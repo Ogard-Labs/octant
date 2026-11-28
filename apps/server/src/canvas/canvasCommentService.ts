@@ -521,27 +521,38 @@ function withHostFacts(
   switch (kind) {
     case "canvas-comment-add": {
       const suppliedContext = Reflect.get(requestInput, "context");
+      const versions = Array.isArray(entry.versions) ? entry.versions : [];
       const validSupplied =
         typeof suppliedContext === "object" &&
         suppliedContext !== null &&
         typeof Reflect.get(suppliedContext, "versionId") === "string"
-          ? entry.versions.find(
+          ? versions.find(
               (version) =>
                 String(version.versionId) === String(Reflect.get(suppliedContext, "versionId")),
             )
           : undefined;
-      const context =
-        validSupplied !== undefined
-          ? {
-              ...(suppliedContext as Record<string, unknown>),
-              versionId: validSupplied.versionId,
-              sequence: validSupplied.sequence,
-            }
-          : {
-              versionId: entry.currentVersion.versionId,
-              sequence: entry.currentVersion.sequence,
-            };
-      return { ...requestInput, author: person, context };
+      if (validSupplied !== undefined) {
+        return {
+          ...requestInput,
+          author: person,
+          context: {
+            ...(suppliedContext as Record<string, unknown>),
+            versionId: validSupplied.versionId,
+            sequence: validSupplied.sequence,
+          },
+        };
+      }
+      if (entry.currentVersion.versionId !== undefined) {
+        return {
+          ...requestInput,
+          author: person,
+          context: {
+            versionId: entry.currentVersion.versionId,
+            sequence: entry.currentVersion.sequence,
+          },
+        };
+      }
+      return { ...requestInput, author: person };
     }
     case "canvas-comment-reply":
       return { ...requestInput, author: person };

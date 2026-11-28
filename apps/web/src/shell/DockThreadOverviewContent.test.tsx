@@ -163,7 +163,7 @@ describe("the dock overview's outputs", () => {
 
     const card = screen.getByRole("region", { name: "Outputs" });
     const rows = within(card).getAllByRole("button");
-    expect(rows.map((row) => row.textContent)).toEqual(["Launch planCanvas", "handoff.mddocs"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["Launch planArtifact", "handoff.mddocs"]);
     await user.click(within(card).getByRole("button", { name: "Open handoff.md" }));
     expect(onOpenDocument).toHaveBeenCalledWith(handoff);
   });
