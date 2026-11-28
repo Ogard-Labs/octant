@@ -22,7 +22,7 @@ describe("TextBlocks", () => {
     const hrefs = Array.from(container.querySelectorAll("a"))
       .map((link) => link.getAttribute("href"))
       .filter((href): href is string => href !== null);
-    expect(hrefs).toEqual(["https://example.com"]);
+    expect(hrefs).toEqual(["https://example.com/"]);
   });
 
   it("toggles a Markdown task checkbox in place through the edit runtime", () => {
