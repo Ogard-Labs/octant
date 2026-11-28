@@ -1067,7 +1067,7 @@ function probeCompilerMajorVersion(command: string): number | undefined {
  * desktop's copy compiled from the staged source against the pinned Electron,
  * as before, and keeps the other platforms' binaries out of the app.
  */
-export const PREBUILDS_REPLACED_BY_REBUILD = [
+const PREBUILDS_REPLACED_BY_REBUILD = [
   "apps/server/node_modules/better-sqlite3/prebuilds",
 ] as const;
 

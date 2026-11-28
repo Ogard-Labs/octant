@@ -1282,6 +1282,14 @@ describe("desktop packaging boundary", () => {
     );
   });
 
+  it("packages and rebuilds against the exact Electron the desktop manifest pins", async () => {
+    const manifest: unknown = JSON.parse(
+      await readFile(new URL("../apps/desktop/package.json", import.meta.url), "utf8"),
+    );
+    expect(manifest).toMatchObject({ devDependencies: { electron: ELECTRON_VERSION } });
+    expect(ELECTRON_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
   it("rebuilds the staged SQLite and PTY native modules for the selected Electron arch", () => {
     expect(createNativeRebuildOptions("/tmp/octant-stage")).toEqual({
       arch: "arm64",

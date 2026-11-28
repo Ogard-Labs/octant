@@ -4,7 +4,7 @@ type SelectClientCertificateListener = (
   event: { readonly preventDefault: () => void },
   webContents: object | null,
   url: string,
-  certificateList: Certificate[],
+  certificateList: ReadonlyArray<Certificate>,
   callback: (certificate?: Certificate) => void,
 ) => void;
 
