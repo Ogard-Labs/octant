@@ -89,6 +89,6 @@ describe("PhoneNotificationSettings", () => {
 
   it("shows a host-only note when opened from a paired browser without the local desktop bridge", () => {
     render(<PhoneNotificationSettings />);
-    expect(screen.getByText(/set up on the host machine/i)).toBeTruthy();
+    expect(screen.getByText(/set up on the computer running Octant/i)).toBeTruthy();
   });
 });

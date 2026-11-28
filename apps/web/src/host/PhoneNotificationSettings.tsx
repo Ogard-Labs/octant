@@ -19,7 +19,7 @@ export const PHONE_NOTIFICATIONS_FACT =
   "Send checked status notifications from this computer straight to Apple and Google for paired phones.";
 
 const PHONE_NOTIFICATIONS_MORE =
-  "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known host secrets before it leaves. Off by default.";
+  "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known secrets on this computer before it leaves. Off by default.";
 
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "invalid-credential":
@@ -238,7 +238,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
         title="Phone notifications"
       >
         <p className="settings-section-line">
-          Phone notifications and push credentials are set up on the host machine.
+          Phone notifications and push credentials are set up on the computer running Octant.
         </p>
       </SettingsSection>
     );
@@ -249,7 +249,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     body = (
       <SettingsState kind={loadFailed ? "error" : "loading"}>
         {loadFailed
-          ? "Phone notification settings could not be read from this host."
+          ? "Phone notification settings could not be read from this computer."
           : "Reading phone notification settings…"}
       </SettingsState>
     );

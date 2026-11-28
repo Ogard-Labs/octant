@@ -105,7 +105,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=error`);
       await page.getByRole("button", { name: "More Canvas actions" }).click();
       await page.getByRole("menuitem", { name: "Share…" }).click();
-      await page.getByText("Public links could not be read from this host.").waitFor();
+      await page.getByText("Public links could not be read from this computer.").waitFor();
       await page.screenshot({
         path: resolve(artifacts, "public-links-unavailable.png"),
       });
