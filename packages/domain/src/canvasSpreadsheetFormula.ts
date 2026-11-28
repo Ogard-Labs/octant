@@ -20,6 +20,7 @@ import {
 
 export const SPREADSHEET_MAX_EVAL_STEPS = 50_000;
 export const SPREADSHEET_MAX_CALL_DEPTH = 64;
+export const SPREADSHEET_MAX_RESULT_STRING_CHARS = 512;
 
 export const SUPPORTED_SPREADSHEET_FUNCTIONS: ReadonlySet<string> = new Set([
   "SUM",
@@ -1268,7 +1269,12 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
         const right = evaluateExpr(expr.right, sheetIdx, depth + 1);
         if (right.kind === "error") return right;
         if (expr.op === "&") {
-          return okVal(`${toText(left.value)}${toText(right.value)}`);
+          const leftText = toText(left.value);
+          const rightText = toText(right.value);
+          if (leftText.length + rightText.length > SPREADSHEET_MAX_RESULT_STRING_CHARS) {
+            return errVal("#VALUE!");
+          }
+          return okVal(`${leftText}${rightText}`);
         }
         if (["=", "<>", "<", "<=", ">", ">="].includes(expr.op)) {
           const cmp = compareScalars(left.value, right.value);
@@ -1627,7 +1633,17 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     if (name === "CONCAT") {
       const flat = collectFlatValues(args, sheetIdx, depth + 1);
       if (!flat.ok) return errVal(flat.error);
-      return okVal(flat.values.map(toText).join(""));
+      let totalLength = 0;
+      const parts: string[] = [];
+      for (const value of flat.values) {
+        const text = toText(value);
+        totalLength += text.length;
+        if (totalLength > SPREADSHEET_MAX_RESULT_STRING_CHARS) {
+          return errVal("#VALUE!");
+        }
+        parts.push(text);
+      }
+      return okVal(parts.join(""));
     }
 
     if (name === "LEN" || name === "TRIM") {

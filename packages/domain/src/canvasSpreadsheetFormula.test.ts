@@ -344,4 +344,40 @@ describe("canvasSpreadsheetFormula", () => {
     const resolved = resolveCanvasChartFromSpreadsheet(chartBlock, [workbook, chartBlock]);
     expect(resolved.series).toEqual([]);
   });
+
+  it("caps formula string concatenation in CONCAT and & before allocating oversized strings", () => {
+    const rows: Array<{
+      readonly id: string;
+      readonly cells: ReadonlyArray<string | { readonly formula: string }>;
+    }> = [{ id: "r1", cells: ["abcdefghij"] }];
+    for (let r = 2; r <= 24; r += 1) {
+      rows.push({
+        id: `r${String(r)}`,
+        cells: [
+          {
+            formula:
+              r % 2 === 0
+                ? `=CONCAT(A${String(r - 1)}, A${String(r - 1)})`
+                : `=A${String(r - 1)}&A${String(r - 1)}`,
+          },
+        ],
+      });
+    }
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "concat-bomb",
+      kind: "spreadsheet",
+      title: "Concat Bomb",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Main",
+          columns: [{ id: "c1", label: "Text", type: "text" }],
+          rows,
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    expect(spreadsheetCellDisplayValue(evaluated.sheets[0]?.rows[23]?.cells[0])).toBe("#VALUE!");
+  });
 });

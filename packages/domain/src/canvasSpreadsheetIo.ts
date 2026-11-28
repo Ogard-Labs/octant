@@ -679,11 +679,38 @@ export function parseCanvasSpreadsheetXlsx(
     let maxRow = -1;
     let maxCol = -1;
 
-    const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
-    let cMatch: RegExpExecArray | null;
-    while ((cMatch = cellRegex.exec(sheetXml)) !== null) {
-      const attrs = cMatch[1] ?? "";
-      const body = cMatch[2] ?? "";
+    // Parse both self-closing blank cells (`<c r="A1" s="1"/>`) and paired
+    // cells (`<c r="B1"><v>42</v></c>`) linearly so a blank self-closing cell
+    // never consumes the following cell's body.
+    let cellPos = 0;
+    while (cellPos < sheetXml.length) {
+      const openIdx = sheetXml.indexOf("<c", cellPos);
+      if (openIdx === -1) break;
+      const afterTag = sheetXml[openIdx + 2] ?? "";
+      if (
+        afterTag !== " " &&
+        afterTag !== "\t" &&
+        afterTag !== "\n" &&
+        afterTag !== "\r" &&
+        afterTag !== ">" &&
+        afterTag !== "/"
+      ) {
+        cellPos = openIdx + 2;
+        continue;
+      }
+      const tagEnd = sheetXml.indexOf(">", openIdx + 2);
+      if (tagEnd === -1) break;
+      const selfClosing = sheetXml[tagEnd - 1] === "/";
+      const attrs = sheetXml.slice(openIdx + 2, selfClosing ? tagEnd - 1 : tagEnd);
+      let body = "";
+      if (selfClosing) {
+        cellPos = tagEnd + 1;
+      } else {
+        const closeIdx = sheetXml.indexOf("</c>", tagEnd + 1);
+        if (closeIdx === -1) break;
+        body = sheetXml.slice(tagEnd + 1, closeIdx);
+        cellPos = closeIdx + 4;
+      }
       const refAttr = parseXmlAttr(attrs, "r");
       if (refAttr === undefined) continue;
       const refParts = /^([A-Za-z]{1,3})(\d{1,6})$/.exec(refAttr);

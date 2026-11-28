@@ -275,4 +275,35 @@ describe("canvasSpreadsheetIo", () => {
     expect(names.every((n) => n.length <= 31)).toBe(true);
     expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
   });
+
+  it("parses self-closing blank XLSX cells without consuming the next populated cell", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sparse" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"/><c r="B1"><v>42</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "sparse",
+      title: "Sparse",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual([null, 42]);
+  });
 });
