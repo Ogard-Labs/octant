@@ -91,7 +91,7 @@ export function EnvironmentFinishWaitPicker(props: {
       })
       .catch(() => {
         if (!active) return;
-        setLoadError("Could not load threads on this host.");
+        setLoadError("Could not load threads on this computer.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -169,7 +169,9 @@ export function EnvironmentFinishWaitPicker(props: {
               ? [
                   {
                     id: "",
-                    label: loading ? "Loading threads…" : "No other threads available on this host",
+                    label: loading
+                      ? "Loading threads…"
+                      : "No other threads available on this computer",
                   },
                 ]
               : targets.map((entry) => ({
