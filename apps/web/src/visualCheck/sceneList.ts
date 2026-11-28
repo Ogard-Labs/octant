@@ -9,6 +9,12 @@ export interface SceneMeta {
   readonly open?: string;
   /** A selector for the part of a long scene the picture should show, scrolled into view. */
   readonly scrollTo?: string;
+  /**
+   * A selector the scene waits for before its picture: a part that loads on
+   * its own, after the first frames. The rail's usage rings load that way,
+   * and the rail's picture was taken with and without them on alternate runs.
+   */
+  readonly waitFor?: string;
   /** The scene is also drawn at 760 wide, where its table or panel reflows. */
   readonly narrow?: boolean;
   /**
@@ -67,7 +73,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "where-menu", open: "button[aria-label^='Where this thread works']" },
   { id: "project-picker", open: "button[aria-label^='Project:']" },
   { id: "mode-picker", open: "button[aria-haspopup='menu']" },
-  { id: "rail" },
+  { id: "rail", waitFor: ".rail-usage-ring" },
   { id: "rail-beside", open: "button[aria-label^='Account menu']" },
   { id: "subagent-progress", narrow: true },
   // The application ground under the sidebar and a workspace column; see
