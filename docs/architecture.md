@@ -2913,6 +2913,14 @@ commands still use the folder, so while the runtime reports one
 Removal keeps the
 branch, so committed work is never lost; a squash or rebase merge leaves the
 original commit uncontained, and that worktree stays for a person to remove.
+A worktree holding an initialized submodule is never force-removed by archive,
+cleanup, or Settings Remove: non-erase removal refuses and names the submodule
+so unpushed submodule commits survive, whereas confirmed erase deletes it after
+warning explicitly that initialized submodule commits will also be deleted.
+Multi-repository worktree sets are listed in Settings › Code › Worktrees
+alongside single-repository worktrees and follow all-or-nothing archive and
+Remove checks across every member (locking receipts in receipt order);
+restorable/automatic cleanup refuses worktree sets.
 Settings › Code › Worktrees lists the managed worktrees archived threads still
 keep, largest first, with the Project, branch, folder, and a bounded size
 (200,000 entries, then "more than"). Remove asks once and runs the same
@@ -6498,17 +6506,53 @@ thread's [guardrail level](#security-and-authority). New tasks may choose an app
   standalone repositories, and `.code-workspace` files offer outside folders
   through the same single-use extra-folder picker receipt (never granting them
   automatically; outside folders failing `extraFolderRefusal` are refused).
-  Multi-repository Code threads stay on current checkouts and carry optional
-  `linkedCheckouts` (up to 15) alongside their primary checkout; single-repository
-  Projects emit no `linkedCheckouts` field and see zero change. Each thread
-  reaches its primary checkout and current `linkedCheckouts` for Git observation,
-  diff, stage, unstage, discard, commit, push, branch switching, and pull-request
-  operations (one repository at a time via a repository picker in Diff and Git/PR,
-  and grouped by repository in a turn's changed-files card), while provider turns,
-  terminals, and checkpoints remain anchored to the primary checkout and
-  revoking an extra folder revokes root resolution for repositories inside it.
-  Not built yet: linked worktree sets branching several repositories together,
-  submodule initialization in new worktree sets, and worktree-set archive/erase.
+  Multi-repository Code threads work both on current checkouts and in linked
+  worktree sets, carrying optional `linkedCheckouts` (up to 15) alongside their
+  primary checkout; single-repository Projects emit no `linkedCheckouts` field,
+  use the unchanged single-repo worktree path and receipt directory, and show no
+  repository picker. Each thread reaches its primary checkout and current
+  `linkedCheckouts` for Git observation, diff, stage, unstage, discard, commit,
+  push, branch switching, and pull-request operations (one repository at a time
+  via a repository picker in Diff and Git/PR, and grouped by repository in a
+  turn's changed-files card), while child runs, workers, automations, and Canvas
+  images remain primary-only and revoking an extra folder revokes root
+  resolution for repositories inside it.
+  Starting a managed worktree thread with `repositories` creates a linked
+  worktree set under one shared thread folder inside the confirmed managed
+  worktree root (one linked worktree per chosen repository on the same branch
+  name so relative sibling paths such as `../lib` keep working), without ever
+  binding the shared thread folder itself as a write root. Before creating any
+  worktree, the host checks branch-name collisions across every chosen
+  repository and issues one managed-root grant per repository. Worktree-set and
+  member receipts live in their own `managed-worktree-set-receipts` directory so
+  single-repository receipts and purge checks stay strictly isolated; any
+  creation failure rolls back already-created members in reverse order, and
+  per-thread roots resolve only while every member receipt is `ready`. For a
+  worktree-set thread, the turn's bound root is the primary repository's linked
+  worktree and its extra bound roots are the other members' linked worktrees
+  in place of their original repository folders (plus any unlinked extra
+  folders), so the original checkouts of chosen repositories are never writable
+  by the confined turn and only host Git launches receive each member's common
+  `.git` after verifying the reciprocal linked-worktree proof. Once every member
+  is `ready`, the host runs non-recursive `git submodule update --init` with
+  hooks (`core.hooksPath=/dev/null`) and `file` transport
+  (`protocol.file.allow=never`) disabled; an initialization failure leaves the
+  thread usable and surfaces a **Try again** action alongside the checkout's
+  submodule listing (state and commit pointer diff; committing and pushing
+  inside submodules stay deferred).
+  Archiving or removing a worktree set is all-or-nothing across every member
+  (locking member receipts in receipt order; every member must be clean,
+  delivered on archive, and idle, or nothing is removed). Any worktree holding
+  an initialized submodule is never force-removed: archive, cleanup, and Remove
+  refuse and name the submodule so unpushed submodule commits survive.
+  Confirmed thread erase still deletes the set's member worktrees, shared folder,
+  and verified linked-worktree Git admin directories (submodule commits
+  included) after warning explicitly that initialized submodule commits will be
+  deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
+  submodules), file rewind on a worktree set covers the conversation only, and
+  forking or moving a worktree-set thread to another computer is refused with a
+  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  alongside single-repository worktrees.
   Language services, debug sessions and repository tests also
   cover an extra folder: a file there is named by its absolute path, and the
   root authority places it in one of the Project's current extra folders (and

@@ -4,9 +4,39 @@ import type {
   ProviderDriverKind,
   ProviderExecutionPolicy,
 } from "@octant/contracts/providers";
+import { folderContainsPath } from "./projectPolicy";
 import { isNativeHarnessDriverKind } from "./providerPolicy";
 
 export type CodeCheckoutReachScope = "primary-only" | "git-and-review";
+
+/**
+ * Computes the extra bound roots for a ready worktree-set thread:
+ * - linked worktree paths replace their original repository folders;
+ * - any Project extra folder that equals or contains a chosen repository's
+ *   original checkout is excluded so a confined turn can never write to an
+ *   original checkout through an extra-folder grant;
+ * - unlinked extra folders remain writable as before;
+ * - the shared thread folder itself is never included.
+ */
+export function resolveWorktreeSetExtraFolders(input: {
+  readonly primaryWorktreePath: string;
+  readonly linkedWorktreePaths: ReadonlyArray<string>;
+  readonly chosenOriginalRepositoryPaths: ReadonlyArray<string>;
+  readonly projectExtraFolders: ReadonlyArray<string>;
+}): ReadonlyArray<string> {
+  const unlinkedExtraFolders = input.projectExtraFolders.filter(
+    (extraFolder) =>
+      !input.chosenOriginalRepositoryPaths.some(
+        (repoRoot) =>
+          extraFolder === repoRoot ||
+          folderContainsPath(extraFolder, repoRoot) ||
+          folderContainsPath(repoRoot, extraFolder),
+      ),
+  );
+  return [...new Set([...input.linkedWorktreePaths, ...unlinkedExtraFolders])].filter(
+    (folder) => folder !== input.primaryWorktreePath,
+  );
+}
 
 export interface ThreadCheckoutMembership {
   readonly checkoutId: CodeCheckoutId;

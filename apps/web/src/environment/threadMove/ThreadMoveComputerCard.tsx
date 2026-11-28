@@ -395,6 +395,7 @@ const FAILURE_SENTENCES: Readonly<Record<ThreadMoveFailureReason, string>> = {
   "transfer-failed": "Part of the thread didn't arrive intact.",
   "no-matching-provider":
     "That computer has no provider of the kind this thread runs on, so it can't continue it.",
+  "worktree-set": "Multi-repository worktree threads can't move to another computer yet.",
 };
 
 function DestinationPicker(props: {
@@ -433,6 +434,9 @@ function DestinationPicker(props: {
         Another computer delegated this thread here, so it stays with that delegation.
       </p>
     );
+  }
+  if (props.listing?.blocked === "worktree-set") {
+    return <p className="environment-move__sentence">{FAILURE_SENTENCES["worktree-set"]}</p>;
   }
   if (props.listing !== undefined && props.destinations.length === 0) {
     return (

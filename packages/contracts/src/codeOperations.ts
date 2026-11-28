@@ -1827,7 +1827,7 @@ export type CodeRewindFilesUnavailableReason = typeof CodeRewindFilesUnavailable
  * not know, so that phone still decodes the preview, shows its own sentence
  * for `unreadable`, and rewinds the conversation only.
  */
-export const CodeRewindFilesUnavailableDetail = Schema.Literal("other-checkout");
+export const CodeRewindFilesUnavailableDetail = Schema.Literal("other-checkout", "worktree-set");
 export type CodeRewindFilesUnavailableDetail = typeof CodeRewindFilesUnavailableDetail.Type;
 /**
  * What a rewind would change. `rollback` says how the conversation continues

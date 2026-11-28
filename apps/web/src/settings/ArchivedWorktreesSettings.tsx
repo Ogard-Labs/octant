@@ -75,36 +75,48 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
     ) : (
       <>
         <div className="setgroup">
-          {worktrees.map((worktree, index) => (
-            <SettingRow
-              description={
-                <>
-                  {props.projectNames.get(String(worktree.projectId)) ?? "Code Project"} ·{" "}
-                  <span className="archived-worktrees__mono">{worktree.branch}</span> ·{" "}
-                  {worktree.sizeComplete
-                    ? formatBytes(worktree.sizeBytes)
-                    : `more than ${formatBytes(worktree.sizeBytes)}`}
-                  <br />
-                  <span className="archived-worktrees__mono">{worktree.path}</span>
-                </>
-              }
-              focused={props.focusedSetting === "archived-worktrees" && index === 0}
-              key={String(worktree.threadId)}
-              label={worktree.title.trim() === "" ? "Untitled thread" : worktree.title}
-              scope="host"
-              settingId="archived-worktrees"
-            >
-              <OctantButton
-                disabled={busy}
-                onClick={() => setConfirming(worktree)}
-                size="sm"
-                type="button"
-                variant="secondary"
+          {worktrees.map((worktree, index) => {
+            const isSet = worktree.repositories !== undefined && worktree.repositories.length > 0;
+            return (
+              <SettingRow
+                description={
+                  <>
+                    {props.projectNames.get(String(worktree.projectId)) ?? "Code Project"} ·{" "}
+                    <span className="archived-worktrees__mono">{worktree.branch}</span>
+                    {isSet ? (
+                      <>
+                        {" "}
+                        · {worktree.repositories?.length}{" "}
+                        {worktree.repositories?.length === 1 ? "repository" : "repositories"} (
+                        {worktree.repositories?.map((repo) => repo.label).join(", ")})
+                      </>
+                    ) : null}{" "}
+                    ·{" "}
+                    {worktree.sizeComplete
+                      ? formatBytes(worktree.sizeBytes)
+                      : `more than ${formatBytes(worktree.sizeBytes)}`}
+                    <br />
+                    <span className="archived-worktrees__mono">{worktree.path}</span>
+                  </>
+                }
+                focused={props.focusedSetting === "archived-worktrees" && index === 0}
+                key={String(worktree.threadId)}
+                label={worktree.title.trim() === "" ? "Untitled thread" : worktree.title}
+                scope="host"
+                settingId="archived-worktrees"
               >
-                Remove
-              </OctantButton>
-            </SettingRow>
-          ))}
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => setConfirming(worktree)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Remove
+                </OctantButton>
+              </SettingRow>
+            );
+          })}
         </div>
         <div className="settings-feedback-slot" aria-live="polite">
           {problem === undefined ? null : (
@@ -120,7 +132,11 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Remove worktree"
+            confirmLabel={
+              confirming.repositories !== undefined && confirming.repositories.length > 0
+                ? "Remove worktree set"
+                : "Remove worktree"
+            }
             destructive
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => {
@@ -129,11 +145,27 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
               void remove(worktree);
             }}
             pending={busy}
-            title="Remove this worktree?"
+            title={
+              confirming.repositories !== undefined && confirming.repositories.length > 0
+                ? "Remove this worktree set?"
+                : "Remove this worktree?"
+            }
           >
-            Deletes {confirming.path}, including ignored files such as build output and installed
-            dependencies. The branch {confirming.branch} and its commits stay. A worktree with
-            uncommitted changes is kept.
+            {confirming.repositories !== undefined && confirming.repositories.length > 0 ? (
+              <>
+                Deletes all {confirming.repositories.length} worktrees under {confirming.path} (
+                {confirming.repositories.map((repo) => repo.label).join(", ")}), including ignored
+                files such as build output and installed dependencies. The branch{" "}
+                {confirming.branch} and its commits stay. A worktree with uncommitted changes or an
+                initialized submodule is kept.
+              </>
+            ) : (
+              <>
+                Deletes {confirming.path}, including ignored files such as build output and
+                installed dependencies. The branch {confirming.branch} and its commits stay. A
+                worktree with uncommitted changes or an initialized submodule is kept.
+              </>
+            )}
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

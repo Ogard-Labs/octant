@@ -1,7 +1,15 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import * as codeContracts from "./code";
-import { decodeProjectRepositoriesList } from "./projectRepositories";
+import {
+  decodeCheckoutSubmodulesView,
+  decodeProjectRepositoriesList,
+  decodeRetryCheckoutSubmodulesResult,
+} from "./projectRepositories";
+import {
+  decodeArchivedWorktreeList,
+  decodeRemoveArchivedWorktreeResult,
+} from "./archivedWorktrees";
 import { decodeHostAnswer } from "./hostAnswer";
 import {
   decodeCodeCheckoutIdentity,
@@ -1355,5 +1363,102 @@ describe("Code managed thread creation contracts", () => {
       projectId: ids.project,
       truncated: false,
     });
+
+    // Multi-repo create-managed-code-thread accepts optional unique repositories and omits them for single-repo commands.
+    const baseManagedCommand = {
+      kind: "create-managed-code-thread" as const,
+      projectId: ids.project,
+      bindingRevisionId: ids.bindingRevision,
+      threadId: ids.thread,
+      title: "Work across app and lib",
+      providerInstanceId: ids.provider,
+      modelId: "gpt-5.4",
+      executionPolicy: "full-access" as const,
+      permissionPersistence: "current-session" as const,
+      deliveryTarget,
+      sourceBranch: "main",
+      startFromOrigin: false,
+    };
+    const singleManaged = codeContracts.decodeCodeCommand(baseManagedCommand);
+    expect(singleManaged.kind).toBe("create-managed-code-thread");
+    if (singleManaged.kind === "create-managed-code-thread") {
+      expect(singleManaged.repositories).toBeUndefined();
+    }
+    const repoB = `repo_${"b".repeat(64)}`;
+    const multiManaged = codeContracts.decodeCodeCommand({
+      ...baseManagedCommand,
+      repositories: [
+        { repositoryId, sourceBranch: "main", startFromOrigin: false },
+        { repositoryId: repoB, sourceBranch: "develop", startFromOrigin: true },
+      ],
+    });
+    expect(multiManaged.kind).toBe("create-managed-code-thread");
+    if (multiManaged.kind === "create-managed-code-thread") {
+      expect(multiManaged.repositories).toHaveLength(2);
+    }
+    expect(() =>
+      codeContracts.decodeCodeCommand({
+        ...baseManagedCommand,
+        repositories: [],
+      }),
+    ).toThrow();
+    expect(() =>
+      codeContracts.decodeCodeCommand({
+        ...baseManagedCommand,
+        repositories: [{ repositoryId }, { repositoryId }],
+      }),
+    ).toThrow();
+
+    // Checkout submodules listing, retry outcome, and archived worktree set/submodule contracts decode cleanly.
+    const submodulesView = decodeCheckoutSubmodulesView({
+      kind: "checkout-submodules",
+      checkoutId: ids.checkout,
+      submodules: [
+        {
+          name: "core",
+          path: "libs/core",
+          state: "modified",
+          expectedOid: "a".repeat(40),
+          headOid: "b".repeat(40),
+          dirty: true,
+        },
+      ],
+      initFailure: "file transport disabled",
+    });
+    expect(submodulesView.submodules[0]?.state).toBe("modified");
+    expect(
+      decodeRetryCheckoutSubmodulesResult({
+        kind: "checkout-submodules-failed",
+        message: "Submodule update failed.",
+        view: submodulesView,
+      }).kind,
+    ).toBe("checkout-submodules-failed");
+
+    const archivedList = decodeArchivedWorktreeList({
+      kind: "archived-worktrees",
+      worktrees: [
+        {
+          threadId: ids.thread,
+          projectId: ids.project,
+          title: "Multi-repo feature",
+          branch: "octant/shared-feature",
+          path: "/workspace/.octant-worktrees/sets/p/t",
+          sizeBytes: 4096,
+          sizeComplete: true,
+          repositories: [
+            { label: "app", path: "/workspace/.octant-worktrees/sets/p/t/app" },
+            { label: "lib", path: "/workspace/.octant-worktrees/sets/p/t/lib" },
+          ],
+        },
+      ],
+    });
+    expect(archivedList.worktrees[0]?.repositories).toHaveLength(2);
+    expect(
+      decodeRemoveArchivedWorktreeResult({
+        kind: "archived-worktree-refused",
+        reason: "initialized-submodule",
+        message: "Submodule libs/core is initialized.",
+      }).kind,
+    ).toBe("archived-worktree-refused");
   });
 });

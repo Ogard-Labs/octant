@@ -10,6 +10,7 @@ import {
   harnessAsksUnderSessionFullAccess,
   harnessAutoReviewEffective,
   inPlaceRestoreRefusalText,
+  resolveWorktreeSetExtraFolders,
   threadReachesCheckout,
   turnBlocksInPlaceRestore,
   type InPlaceRestoreTurn,
@@ -495,5 +496,22 @@ describe("threadReachesCheckout and codeOperationReachScope", () => {
     ]) {
       expect(codeOperationReachScope(kind)).toBe("primary-only");
     }
+  });
+});
+
+describe("resolveWorktreeSetExtraFolders", () => {
+  it("replaces chosen repository roots with linked worktrees while keeping unlinked extra folders", () => {
+    const extraFolders = resolveWorktreeSetExtraFolders({
+      primaryWorktreePath: "/work/.octant-worktrees/sets/p1/t1/app",
+      linkedWorktreePaths: ["/work/.octant-worktrees/sets/p1/t1/lib"],
+      chosenOriginalRepositoryPaths: ["/work/monorepo/app", "/work/lib"],
+      projectExtraFolders: ["/work/lib", "/work/docs", "/work/monorepo"],
+    });
+
+    expect(extraFolders).toEqual(["/work/.octant-worktrees/sets/p1/t1/lib", "/work/docs"]);
+    expect(extraFolders).not.toContain("/work/lib");
+    expect(extraFolders).not.toContain("/work/monorepo");
+    expect(extraFolders).not.toContain("/work/.octant-worktrees/sets/p1/t1");
+    expect(extraFolders).not.toContain("/work/.octant-worktrees/sets/p1/t1/app");
   });
 });

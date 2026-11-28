@@ -106,6 +106,8 @@ export type MovableThreadReading =
       readonly title: string;
       readonly busy: boolean;
       readonly delegated: boolean;
+      /** True when the Code thread owns a multi-repository worktree set (not movable in v1). */
+      readonly worktreeSet?: boolean;
       readonly repositoryRemotes: ReadonlyArray<string>;
     }
   | { readonly status: "missing" };

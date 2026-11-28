@@ -80,4 +80,49 @@ describe("ArchivedWorktreesSettings", () => {
     render(<ArchivedWorktreesSettings client={undefined} projectNames={new Map()} />);
     expect(screen.getByText("Worktrees are managed on the host machine.")).toBeVisible();
   });
+
+  it("lists a multi-repository worktree set, confirms set removal, and surfaces initialized-submodule refusals", async () => {
+    const user = userEvent.setup();
+    const setWorktree: ArchivedWorktree = {
+      threadId,
+      projectId,
+      title: "Shared API change",
+      branch: "octant/shared-api",
+      path: "/repos/.octant-worktrees/sets/p/t",
+      sizeBytes: 6 * 1024 * 1024,
+      sizeComplete: true,
+      repositories: [
+        { label: "app", path: "/repos/.octant-worktrees/sets/p/t/app" },
+        { label: "lib", path: "/repos/.octant-worktrees/sets/p/t/lib" },
+      ],
+    };
+    const list = vi.fn(async () => [setWorktree]);
+    const remove = vi.fn(
+      async (): Promise<RemoveArchivedWorktreeResult> => ({
+        kind: "archived-worktree-refused",
+        reason: "initialized-submodule",
+        message:
+          "Octant kept this worktree because submodule libs/core is initialized. Push or move any submodule commits first.",
+      }),
+    );
+    const listCleanedUp = vi.fn(async () => []);
+    render(
+      <ArchivedWorktreesSettings
+        client={{ list, remove, listCleanedUp, restore: vi.fn() }}
+        projectNames={new Map([[projectId, "Workspace"]])}
+      />,
+    );
+
+    expect(await screen.findByText("Shared API change")).toBeVisible();
+    expect(screen.getByText(/2 repositories/u)).toBeVisible();
+    expect(screen.getByText(/app, lib/u)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Deletes all 2 worktrees under/i)).toBeVisible();
+    expect(within(dialog).getByText(/initialized submodule/i)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Remove worktree set" }));
+
+    expect(await screen.findByText(/submodule libs\/core is initialized/i)).toBeVisible();
+  });
 });

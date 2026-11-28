@@ -92,6 +92,9 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.worktreeSource.remoteName === ""
           ? {}
           : { remoteName: input.composer.worktreeSource.remoteName }),
+        ...(input.composer.repositories?.length
+          ? { repositories: input.composer.repositories.map((repositoryId) => ({ repositoryId })) }
+          : {}),
         ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
         ...(input.composer.issueContext === undefined
           ? {}

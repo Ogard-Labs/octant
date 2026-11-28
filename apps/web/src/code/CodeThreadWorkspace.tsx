@@ -1889,7 +1889,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     reason:
                       preview.files.detail === "other-checkout"
                         ? REWIND_FILES_FROM_OTHER_CHECKOUT
-                        : REWIND_FILES_UNAVAILABLE[preview.files.reason],
+                        : preview.files.detail === "worktree-set"
+                          ? REWIND_FILES_WORKTREE_SET
+                          : REWIND_FILES_UNAVAILABLE[preview.files.reason],
                   },
         };
       });
@@ -3975,6 +3977,8 @@ const REWIND_FILES_UNAVAILABLE: Readonly<
 };
 const REWIND_FILES_FROM_OTHER_CHECKOUT =
   "This point was recorded in another checkout, so only the conversation can be rewound.";
+const REWIND_FILES_WORKTREE_SET =
+  "This thread uses a multi-repository worktree set. Restoring only one repository would mix changes across repositories, so only the conversation can be rewound.";
 
 function previousAssistantMessage(
   messages: ReadonlyArray<CodeController["conversation"][number]>,

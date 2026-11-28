@@ -10,6 +10,11 @@ import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryPropo
 import { CodeLocalReview } from "./CodeLocalReview";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createProjectRepositoriesClient,
+  type ProjectRepositoriesClient,
+} from "@octant/client-runtime/project-repositories-client";
+import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
 import { decodeBrowserThreadId, decodeCodeTerminalId } from "@octant/contracts";
 import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
@@ -142,6 +147,11 @@ export interface CodeWorkspaceProps {
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly approvals?: CodeWorkspaceApprovals;
   readonly client: CodeClient;
+  /** Optional lazy client for checkout submodule status and retry init. */
+  readonly projectRepositoriesClient?: Pick<
+    ProjectRepositoriesClient,
+    "listCheckoutSubmodules" | "retryCheckoutSubmodules"
+  >;
   readonly controller: CodeController;
   /** A search hit's provider turn the thread view brings into view once. */
   readonly revealOperationId?: CodeThreadWorkspaceProps["revealOperationId"];
@@ -1175,7 +1185,36 @@ function GitWorkspaceSurface(
   );
   const [observation, setObservation] = useState<GitObservation>();
   const [failure, setFailure] = useState<string>();
+  const [submodules, setSubmodules] = useState<CheckoutSubmodulesView>();
+  const [retryingSubmodules, setRetryingSubmodules] = useState(false);
   const observationRequestRef = useRef(0);
+  const submodulesRequestRef = useRef(0);
+  const effectiveRepositoriesClient = useMemo(() => {
+    if (props.projectRepositoriesClient !== undefined) return props.projectRepositoriesClient;
+    if (props.serverUrl === undefined || props.windowCapability === undefined) return undefined;
+    try {
+      return createProjectRepositoriesClient({
+        baseUrl: props.serverUrl,
+        fetch: globalThis.fetch,
+        windowCapability: props.windowCapability,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [props.projectRepositoriesClient, props.serverUrl, props.windowCapability]);
+  const observeSubmodules = useCallback(async () => {
+    const listSubmodules = effectiveRepositoriesClient?.listCheckoutSubmodules;
+    if (listSubmodules === undefined) return;
+    const requestId = (submodulesRequestRef.current += 1);
+    try {
+      const view = await listSubmodules(effectiveScope.threadId, effectiveScope.checkoutId);
+      if (submodulesRequestRef.current !== requestId) return;
+      setSubmodules(view);
+    } catch {
+      if (submodulesRequestRef.current !== requestId) return;
+      setSubmodules(undefined);
+    }
+  }, [effectiveRepositoriesClient, effectiveScope]);
   const observe = useCallback(async () => {
     const requestId = (observationRequestRef.current += 1);
     setFailure(undefined);
@@ -1199,11 +1238,31 @@ function GitWorkspaceSurface(
 
   useEffect(() => {
     setObservation(undefined);
+    setSubmodules(undefined);
     void observe();
+    void observeSubmodules();
     return () => {
       observationRequestRef.current += 1;
+      submodulesRequestRef.current += 1;
     };
-  }, [observe]);
+  }, [observe, observeSubmodules]);
+
+  const handleRetrySubmodules = useCallback(() => {
+    const retry = effectiveRepositoriesClient?.retryCheckoutSubmodules;
+    if (retry === undefined) return;
+    setRetryingSubmodules(true);
+    const requestId = (submodulesRequestRef.current += 1);
+    void retry(effectiveScope.threadId, effectiveScope.checkoutId)
+      .then((outcome) => {
+        if (submodulesRequestRef.current !== requestId) return;
+        if (outcome.view !== undefined) setSubmodules(outcome.view);
+        if (outcome.kind === "checkout-submodules-initialized") void observe();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (submodulesRequestRef.current === requestId) setRetryingSubmodules(false);
+      });
+  }, [effectiveRepositoriesClient, effectiveScope, observe]);
 
   const refreshingClient = useMemo(
     (): CodeClient => ({
@@ -1264,6 +1323,13 @@ function GitWorkspaceSurface(
       {...(repositories.length > 1
         ? { repositories, onSelectRepository: setSelectedCheckoutId }
         : {})}
+      {...(submodules === undefined
+        ? {}
+        : {
+            submodules,
+            onRetrySubmodules: handleRetrySubmodules,
+            retryingSubmodules,
+          })}
       {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
       {...(props.onOpenSurface === undefined || !props.offersPullRequest
         ? {}

@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import { runBoundedGit } from "./boundedGit";
@@ -392,4 +392,62 @@ export function parseWorktreeList(output: string): ReadonlyArray<ListedWorktree>
   }
   if (current !== undefined) listed.push(current);
   return listed;
+}
+
+export type InitializedSubmodulesReading =
+  | Readonly<{ status: "observed"; submodules: ReadonlyArray<string> }>
+  | Readonly<{ status: "failed" }>;
+
+/**
+ * Lists initialized submodules inside a worktree without running anything the
+ * repository configured. A worktree with an initialized submodule stores its
+ * submodule Git directory inside `.git/worktrees/<id>/modules/<name>`, so a
+ * forced removal would permanently delete unpushed submodule commits. Every
+ * non-erase removal calls this and refuses while naming the submodule(s).
+ */
+export async function findInitializedSubmodules(
+  worktreePath: string,
+  signal: AbortSignal,
+): Promise<InitializedSubmodulesReading> {
+  const staged = await runHostGit(["-C", worktreePath, "ls-files", "-s", "-z"], signal);
+  if (staged.exitCode !== 0) return { status: "failed" };
+  const gitlinkPaths: string[] = [];
+  for (const raw of staged.stdout.split("\0")) {
+    if (!raw.startsWith("160000 ")) continue;
+    const tab = raw.indexOf("\t");
+    if (tab === -1) continue;
+    const subPath = raw.slice(tab + 1);
+    if (subPath.length > 0) gitlinkPaths.push(subPath);
+  }
+  const initialized: string[] = [];
+  for (const subPath of gitlinkPaths) {
+    try {
+      await lstat(join(worktreePath, subPath, ".git"));
+      initialized.push(subPath);
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== "ENOENT") return { status: "failed" };
+    }
+  }
+  if (initialized.length > 0) {
+    return { status: "observed", submodules: initialized };
+  }
+  // Also check `<gitdir>/modules` in case a submodule Git directory exists
+  // inside this worktree's admin folder even if its working directory was cleared.
+  const directory = await runHostGit(
+    ["-C", worktreePath, "rev-parse", "--absolute-git-dir"],
+    signal,
+  );
+  if (directory.exitCode !== 0) return { status: "failed" };
+  const gitDir = directory.stdout.trim();
+  if (gitDir.length === 0) return { status: "failed" };
+  try {
+    const entries = await readdir(join(gitDir, "modules"));
+    const nonHidden = entries.filter((name) => name.length > 0 && !name.startsWith("."));
+    if (nonHidden.length > 0) {
+      return { status: "observed", submodules: nonHidden.sort() };
+    }
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "ENOENT") return { status: "failed" };
+  }
+  return { status: "observed", submodules: [] };
 }
