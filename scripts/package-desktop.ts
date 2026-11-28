@@ -204,7 +204,25 @@ export function resolveReleaseVersion(
   return configured;
 }
 
-const ELECTRON_VERSION = "43.7.11";
+/** The one Electron pin: `apps/desktop/package.json`, which the native addon builds also read. */
+export const ELECTRON_VERSION = pinnedElectronVersion(
+  readFileSync(fileURLToPath(new URL("../apps/desktop/package.json", import.meta.url)), "utf8"),
+);
+function pinnedElectronVersion(manifestText: string): string {
+  const manifest: unknown = JSON.parse(manifestText);
+  const version =
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "devDependencies" in manifest &&
+    typeof manifest.devDependencies === "object" &&
+    manifest.devDependencies !== null &&
+    "electron" in manifest.devDependencies
+      ? manifest.devDependencies.electron
+      : undefined;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version))
+    throw new Error("apps/desktop/package.json must pin an exact Electron version.");
+  return version;
+}
 function electronDownloadForTarget(
   repositoryRoot: string,
   target: DesktopPackageTarget,
@@ -1042,10 +1060,23 @@ function probeCompilerMajorVersion(command: string): number | undefined {
   }
 }
 
+/**
+ * better-sqlite3 13 carries a prebuilt binary for each platform, and its
+ * binding.gyp builds nothing while the host's is present, so a rebuild would
+ * leave no `build/Release/better_sqlite3.node`. Removing them first keeps the
+ * desktop's copy compiled from the staged source against the pinned Electron,
+ * as before, and keeps the other platforms' binaries out of the app.
+ */
+const PREBUILDS_REPLACED_BY_REBUILD = [
+  "apps/server/node_modules/better-sqlite3/prebuilds",
+] as const;
+
 async function rebuildNativeModules(
   stageRoot: string,
   target: DesktopPackageTarget,
 ): Promise<void> {
+  for (const path of PREBUILDS_REPLACED_BY_REBUILD)
+    await rm(resolve(stageRoot, path), { recursive: true, force: true });
   const options = createNativeRebuildOptions(stageRoot, target);
   if (target.platform !== "linux") {
     await rebuild(options);

@@ -22,17 +22,56 @@ import {
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const preference = "Keep Browser available without windows";
-const endpointContinueReady = (snapshot: string): boolean => {
-  const rows = snapshot.split("\n").filter((row) => row.startsWith("AXButton | Continue |"));
+// Rows read `role | title | description | value`. A name from an aria-label
+// was the description alone, with an empty title, in Electron 43 (Chromium
+// 150); Electron 45 (Chromium 156) gives it as both title and description. A
+// name from content is the title, with an empty description, in both. Waits
+// that required one of those columns never saw the control under the other
+// Electron. A row whose title and description differ carries two texts and
+// names nothing.
+export const controlName = (row: string): string | undefined => {
+  const [, title = "", description = ""] = row.split(" | ");
+  if (title === "") return description === "" ? undefined : description;
+  return description === "" || description === title ? title : undefined;
+};
+const namedControlRows = (
+  snapshot: string,
+  role: string,
+  named: (name: string) => boolean,
+): ReadonlyArray<string> =>
+  snapshot.split("\n").filter((row) => {
+    if (row.split(" | ")[0] !== role) return false;
+    const name = controlName(row);
+    return name !== undefined && named(name);
+  });
+export const hasNamedControl = (snapshot: string, role: string, name: string): boolean =>
+  namedControlRows(snapshot, role, (candidate) => candidate === name).length > 0;
+export const endpointContinueReady = (snapshot: string): boolean => {
+  const rows = namedControlRows(snapshot, "AXButton", (name) => name === "Continue");
   return rows.length === 1 && rows[0]?.endsWith(" | readiness:true") === true;
 };
 // Settings lists a Work section of its own and stays in the tree for a moment
 // after Close Settings is pressed. Revealing that row as it was torn down read
 // -25202 (seen 2026-11-24), so the app's entry counts only once Settings is gone.
 export const workModeEntryReady = (snapshot: string): boolean =>
-  snapshot.includes(" | Work |") &&
+  hasNamedControl(snapshot, "AXButton", "Work") &&
   !snapshot.includes("| Close Settings |") &&
   !snapshot.includes("Back to app");
+// The rail's foot is the person's face. It opens a menu, so it reads as a
+// pop-up button, and its aria-label names it.
+export const accountMenuName = (snapshot: string): string | undefined => {
+  const [row] = namedControlRows(snapshot, "AXPopUpButton", (name) =>
+    name.startsWith("Account menu"),
+  );
+  return row === undefined ? undefined : controlName(row);
+};
+// The Project menu's create row is a listbox option, named in its AXValue.
+// Electron 43 exposed a web listbox option as AXMenuItem; Electron 45 exposes
+// it as AXStaticText. The Swift reader reports it under either role with the
+// fixed name as its title, and reports no other static text.
+export const workFolderOptionShown = (snapshot: string): boolean =>
+  hasNamedControl(snapshot, "AXMenuItem", "New Project from folder…") ||
+  hasNamedControl(snapshot, "AXStaticText", "New Project from folder…");
 
 export type FixedFolderStageMode =
   | "picker-fill-owned-location"
@@ -743,7 +782,7 @@ process.once("SIGINT", () => finish(false));`,
             )
               throw Error("Unexpected fixture field label.");
             const row = `${control.role} | ${control.title || control.fieldLabel || ""} | ${control.description} | ${control.value ?? ""}`;
-            if (control.role === "AXButton" && control.title === "Continue") {
+            if (control.role === "AXButton" && controlName(row) === "Continue") {
               if (
                 typeof control.continueOwnerMatched !== "boolean" ||
                 typeof control.continueOwnerReadError !== "number" ||
@@ -878,14 +917,12 @@ end run`;
         );
         visualStateImages.push(`${phase}-${name}.png`);
       };
-      // Settings opens from the account menu: the rail's foot is the person's
-      // face, whose name carries their profile and plan usage, so the smoke
-      // reads that name from the tree before pressing it.
+      // Settings opens from the account menu. The face's name carries the
+      // person's profile and plan usage, so the smoke reads that name from the
+      // tree before pressing it.
       const openSettings = async () => {
-        // The face opens a menu, so it reads as a pop-up button, not a button.
-        const accountMenuName = /AXPopUpButton \|  \| (Account menu[^|]*?) \|/;
-        const snapshot = await wait("app-account-menu", (s) => accountMenuName.test(s));
-        const name = accountMenuName.exec(snapshot)?.[1];
+        const snapshot = await wait("app-account-menu", (s) => accountMenuName(s) !== undefined);
+        const name = accountMenuName(snapshot);
         if (name === undefined) throw Error("Native account menu has no name.");
         await native("click", name);
         await wait("app-settings-entry", (s) => s.includes("| Settings |"));
@@ -933,12 +970,7 @@ end run`;
           );
           await native("click", "Skip setup");
           await wait("skip", (s) => s.includes("AXButton") && !s.includes("Skip setup"));
-        } else
-          await wait(
-            "restarted-window",
-            (s) => s.includes("AXPopUpButton |  | Account menu"),
-            45_000,
-          );
+        } else await wait("restarted-window", (s) => accountMenuName(s) !== undefined, 45_000);
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
@@ -960,7 +992,9 @@ end run`;
           await native("click", kind);
           await wait(
             "endpoint-fixed-fields",
-            (s) => s.includes("AXTextField | Name |") && s.includes("AXTextField | Address |"),
+            (s) =>
+              hasNamedControl(s, "AXTextField", "Name") &&
+              hasNamedControl(s, "AXTextField", "Address"),
           );
           await native("fill-name", OWNED_BROWSER_FIXTURE_NAME);
           await native("fill-address", provider.baseUrl);
@@ -1002,7 +1036,7 @@ end run`;
             throw Error("Normal Verify tools did not use the exact Responses404 to Chat probe.");
           const verified = await wait(
             "endpoint-verified-result",
-            (s) => s.includes("AXButton | Continue |"),
+            (s) => hasNamedControl(s, "AXButton", "Continue"),
             12_000,
             500,
           );
@@ -1013,7 +1047,7 @@ end run`;
           await native("escape");
           await wait(
             "endpoint-dialog-closed",
-            (s) => !s.includes("Check and add") && !s.includes("AXButton | Continue |"),
+            (s) => !s.includes("Check and add") && !hasNamedControl(s, "AXButton", "Continue"),
           );
           if (projectPickerDiscovery) {
             // Settings is a sheet over the app in a wide window, left by its
@@ -1033,7 +1067,9 @@ end run`;
             await wait("work-mode-entry", workModeEntryReady);
             await native("reveal", "Work");
             await native("click", "Work");
-            await wait("folder-thread-kind", (s) => s.includes("AXCheckBox | In a folder |"));
+            await wait("folder-thread-kind", (s) =>
+              hasNamedControl(s, "AXCheckBox", "In a folder"),
+            );
             await native("reveal", "In a folder");
             await native("click", "In a folder");
             await wait(
@@ -1046,7 +1082,7 @@ end run`;
             // and the start screen has no welcome card: the composer's Project
             // picker offers the same Project root chooser.
             await native("click", "Project: Choose a Project");
-            await wait("work-folder-picker", (s) => s.includes("New Project from folder…"));
+            await wait("work-folder-picker", workFolderOptionShown);
             // The owned fixture has no saved Projects, so the create row is
             // already on screen. Native click still proves its exact bounds.
             await native("click", "New Project from folder…");
@@ -1403,7 +1439,7 @@ end run`;
                 "Pre-Dock exact bundle census found unknown or outside-group task ownership.",
               );
             await native("dock-click");
-            await wait("dock-reopened", (s) => s.includes("AXPopUpButton |  | Account menu"));
+            await wait("dock-reopened", (s) => accountMenuName(s) !== undefined);
             snapshot = await settings();
             await recordPersisted("initial-reopened", true);
             await capture("reopened", snapshot);

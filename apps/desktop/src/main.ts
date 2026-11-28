@@ -2,6 +2,7 @@ import { storedBrowserProfileOfPartitionFolder } from "@octant/domain";
 import { createDesktopBrowserCredentialFill } from "./desktopBrowserCredentialFill";
 import { configureDesktopProcessErrorNet } from "./desktopProcessErrorNet";
 import { createDesktopClientLifetime } from "./desktopClientLifetime";
+import { refuseClientCertificatesWithoutPage } from "./clientCertificates";
 import {
   confirmUnresponsiveFilesClose,
   createDesktopFilesClose,
@@ -6123,6 +6124,7 @@ app.on("window-all-closed", () => {
   }
 });
 app.on("activate", requestActiveWindow);
+refuseClientCertificatesWithoutPage(app);
 app.on("before-quit", (event) => {
   if (quitPrepared) return;
   event.preventDefault();

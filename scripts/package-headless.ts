@@ -362,6 +362,10 @@ export function isHeadlessRuntimeFile(path: string, target: HeadlessArtifactTarg
   if (packageName === "effect") return !inner.startsWith("src/");
   if (packageName === "better-sqlite3") {
     if (inner.startsWith("build/")) return inner === "build/Release/better_sqlite3.node";
+    // Since 13 the package carries one prebuilt N-API binary per platform and
+    // loads the host's when nothing was compiled, which a plain install is.
+    if (inner.startsWith("prebuilds/"))
+      return inner === `prebuilds/${target.platform}-${target.arch}.node`;
     return !/^(?:deps|src)\/|^binding\.gyp$/.test(inner);
   }
   if (packageName === "node-pty") {

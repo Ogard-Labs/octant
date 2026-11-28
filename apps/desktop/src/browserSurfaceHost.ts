@@ -427,7 +427,7 @@ export interface BrowserSurfaceHostOptions {
   }) => BrowserSurfaceViewPort;
   readonly isEmbeddedOwner?: (windowId: string) => boolean;
   /** Stable's system clipboard, for a person's Copy Link or Copy Image Address. */
-  readonly clipboard?: { readonly writeText: (text: string) => void };
+  readonly clipboard?: { readonly writeText: (text: string) => Promise<void> };
   readonly stateChannel?: string;
   readonly isOwnerWindowAvailable?: (windowId: string) => boolean;
   /** When a background execution page with nothing in flight gives up its renderer. */
@@ -2316,8 +2316,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           }
           const text = answer.action === "copy-link" ? link : imageAddress;
           if (text === undefined || options.clipboard === undefined) return false;
-          options.clipboard.writeText(text);
-          return true;
+          return options.clipboard.writeText(text).then(
+            () => true,
+            () => false,
+          );
         },
       },
     );

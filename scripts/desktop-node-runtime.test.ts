@@ -14,6 +14,7 @@ import {
 import {
   createPackagerOptions,
   DESKTOP_PACKAGE_TARGETS,
+  ELECTRON_VERSION,
   validateDarwinBundleIdentity,
 } from "./package-desktop";
 
@@ -52,15 +53,19 @@ describe("standalone packaged worker identity", () => {
       await readFile(new URL("../node_modules/electron/checksums.json", import.meta.url), "utf8"),
     );
     for (const target of Object.values(DESKTOP_PACKAGE_TARGETS)) {
-      const name = `electron-v43.7.11-${target.platform}-${target.arch}.zip`;
       const installedDownload = resolveElectronPackagerDownload({
-        electronVersion: "43.7.11",
+        electronVersion: ELECTRON_VERSION,
         platform: target.platform,
         arch: target.arch,
         installedPackage,
         checksums: installedChecksums,
       });
-      expect(installedDownload.checksums[name]).toMatch(/^[a-f0-9]{64}$/);
+      expect(
+        installedDownload.checksums[
+          `electron-v${ELECTRON_VERSION}-${target.platform}-${target.arch}.zip`
+        ],
+      ).toMatch(/^[a-f0-9]{64}$/);
+      const name = `electron-v43.7.11-${target.platform}-${target.arch}.zip`;
       const input = {
         electronVersion: "43.7.11",
         platform: target.platform,

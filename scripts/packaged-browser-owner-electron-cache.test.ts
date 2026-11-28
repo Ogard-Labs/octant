@@ -13,29 +13,29 @@ import {
 } from "./packaged-browser-owner-electron-cache";
 
 const pinnedRelease = () => ({
-  tag_name: "v43.7.11",
+  tag_name: "v45.5.0",
   draft: false,
   prerelease: false,
   assets: [
     {
-      id: 638764792,
-      name: "electron-v43.7.11-darwin-arm64.zip",
+      id: 788739236,
+      name: "electron-v45.5.0-darwin-arm64.zip",
       state: "uploaded",
-      size: 123515515,
-      digest: "sha256:e60ad7fb9c030ddfb5005a6bc54712bc78c2d3e760f7f010fa5b997e956aaefa",
-      url: "https://api.github.com/repos/electron/electron/releases/assets/638764792",
+      size: 120872990,
+      digest: "sha256:00d345b061064de7e6e2c02bec7ffa1adb7ef488fe4b673bd8ad3e059a182245",
+      url: "https://api.github.com/repos/electron/electron/releases/assets/788739236",
       browser_download_url:
-        "https://github.com/electron/electron/releases/download/v43.7.11/electron-v43.7.11-darwin-arm64.zip",
+        "https://github.com/electron/electron/releases/download/v45.5.0/electron-v45.5.0-darwin-arm64.zip",
     },
     {
-      id: 638792834,
+      id: 788754597,
       name: "SHASUMS256.txt",
       state: "uploaded",
-      size: 7680,
-      digest: "sha256:511bcd0f740c686d5f4dab62ccb95d3b48db8ee2ad7ce5f943527fbca7e8735a",
-      url: "https://api.github.com/repos/electron/electron/releases/assets/638792834",
+      size: 6740,
+      digest: "sha256:054c448bc59cbb549fdec34b866e62828ca74a124d195d47ce0423423e9ff2b7",
+      url: "https://api.github.com/repos/electron/electron/releases/assets/788754597",
       browser_download_url:
-        "https://github.com/electron/electron/releases/download/v43.7.11/SHASUMS256.txt",
+        "https://github.com/electron/electron/releases/download/v45.5.0/SHASUMS256.txt",
     },
   ],
 });
@@ -75,7 +75,7 @@ describe("the owned Browser QA Electron cache", () => {
     expect(await readRelease(new AbortController().signal)).toEqual(pinnedRelease());
     expect(fetcher).toHaveBeenCalledTimes(2);
     for (const [url, options] of fetcher.mock.calls) {
-      expect(url).toBe("https://api.github.com/repos/electron/electron/releases/tags/v43.7.11");
+      expect(url).toBe("https://api.github.com/repos/electron/electron/releases/tags/v45.5.0");
       expect(options).toMatchObject({
         redirect: "manual",
         headers: { authorization: "Bearer synthetic-workflow-token" },
@@ -92,7 +92,7 @@ describe("the owned Browser QA Electron cache", () => {
       .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }))
       .mockResolvedValueOnce(new Response("owned"));
     vi.stubGlobal("fetch", fetcher);
-    const response = await officialAsset(638764792, new AbortController().signal);
+    const response = await officialAsset(788739236, new AbortController().signal);
     expect(await response.text()).toBe("owned");
     expect(fetcher.mock.calls[0]?.[1].headers.authorization).toBe(
       "Bearer synthetic-workflow-token",
@@ -116,7 +116,7 @@ describe("the owned Browser QA Electron cache", () => {
   it("requires the exact stable official release, assets and checksums", () => {
     expect(() => requirePinnedElectronRelease(pinnedRelease())).not.toThrow();
     for (const invalid of [
-      { ...pinnedRelease(), tag_name: "v43.7.12" },
+      { ...pinnedRelease(), tag_name: "v45.5.1" },
       { ...pinnedRelease(), draft: true },
       { ...pinnedRelease(), assets: [...pinnedRelease().assets, pinnedRelease().assets[0]] },
       { ...pinnedRelease(), assets: pinnedRelease().assets.map((asset) => ({ ...asset, id: 1 })) },

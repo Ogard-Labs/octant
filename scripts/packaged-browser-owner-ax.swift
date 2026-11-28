@@ -91,6 +91,46 @@ func pollPostGoObservation(
     )
 }
 
+// A web listbox option is named in its AXValue, with no title or description.
+// Electron 43 (Chromium 150) exposed one as AXMenuItem. Electron 45 (Chromium
+// 156) dropped that override and exposes it as AXStaticText, as Chromium's own
+// aria-option dump for 156 shows, so the Project menu's create row was missing
+// from the controls and the work-folder-picker wait timed out (CI run
+// 46182809449). The option's text child repeats its value, so only the
+// outermost match counts. Only nodes inside an AXList (a list box, or an
+// ordinary list) are read, title, description and value in that order and
+// only as far as needed; no text is kept unless it is the fixed name.
+func isListBoxOptionNamed(
+    _ name: String,
+    role: String,
+    insideListBox: Bool,
+    insideMatchedOption: Bool,
+    title: @autoclosure () -> String,
+    description: @autoclosure () -> String,
+    value: @autoclosure () -> String
+) -> Bool {
+    guard insideListBox, !insideMatchedOption, role == "AXMenuItem" || role == "AXStaticText" else { return false }
+    return title().isEmpty && description().isEmpty && value() == name
+}
+
+// Electron 45 no longer lists AXPress among a web button's actions for this
+// reader: every click receipt in CI run 46182809449 lists only AXShowMenu and
+// AXScrollToVisible, where Electron 43 listed AXPress first. Create Project is
+// clicked with a posted mouse event, never AXPress, so the button must be
+// enabled and its action names readable, not offer AXPress.
+func fixedFolderButtonActionable(enabled: Bool, actionNames: [String]?) -> Bool {
+    guard enabled, let actionNames, actionNames.count <= 32 else { return false }
+    return true
+}
+
+// A control's name, as `controlName` reads a row in the smoke: an aria-label
+// was the description alone in Electron 43 and is both title and description
+// in Electron 45; a name from content is the title in both.
+func controlName(title: String, description: String) -> String? {
+    if title.isEmpty { return description.isEmpty ? nil : description }
+    return description.isEmpty || description == title ? title : nil
+}
+
 // Owned-runner native UI QA. Never requests a TCC permission or reads text-field
 // values or credentials. Dock reads retain only the exact staged bundle icon.
 guard (3...6).contains(CommandLine.arguments.count),
@@ -523,10 +563,9 @@ func fixedFolderButtonEnabled(_ target: AXUIElement) -> Bool {
     var enabled: CFTypeRef?, actions: CFArray?, pid: pid_t = 0
     guard AXUIElementGetPid(target, &pid) == .success, pid == processId,
           AXUIElementCopyAttributeValue(target, kAXEnabledAttribute as CFString, &enabled) == .success,
-          let enabled, CFGetTypeID(enabled) == CFBooleanGetTypeID(), CFEqual(enabled, kCFBooleanTrue),
-          AXUIElementCopyActionNames(target, &actions) == .success,
-          let names = actions as? [String], names.count <= 32, names.contains("AXPress") else { return false }
-    return true
+          let enabled, CFGetTypeID(enabled) == CFBooleanGetTypeID(),
+          AXUIElementCopyActionNames(target, &actions) == .success else { return false }
+    return fixedFolderButtonActionable(enabled: CFEqual(enabled, kCFBooleanTrue), actionNames: actions as? [String])
 }
 if mode == "picker-create-owned-project" {
     let deadline = Date().addingTimeInterval(3)
@@ -1366,7 +1405,7 @@ if mode == "picker-metadata" || mode == "picker-location-prompt" || (fixesOwnedF
 // process has already been identified above; this is not a system-wide tree.
 let controlRoles = Set(["AXButton", "AXCheckBox", "AXSwitch", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField", "AXTextArea", "AXDisclosureTriangle", "AXComboBox", "AXMenuItem"])
 let workFolderOption = "New Project from folder…"
-var pending = (treeIdentityMatched ? (windows as? [AXUIElement] ?? []) : []).map { ($0, 0, false, false) }
+var pending = (treeIdentityMatched ? (windows as? [AXUIElement] ?? []) : []).map { ($0, 0, false, false, false, false) }
 var visited = Set<CFHashCode>()
 var controls: [[String: Any]] = []
 var pressTargets: [AXUIElement] = []
@@ -1391,6 +1430,18 @@ func label(_ node: AXUIElement, _ attribute: CFString) -> String {
     guard result == .success, let text = value as? String else { return "" }
     if text.count > 256 { labelsLimited = true; return "" }
     return text
+}
+// Reads a list box node's text only to compare it with the fixed option name.
+// Unlike `label`, a long text is not a limit on the tree: ordinary lists hold
+// page text of any length, which is compared here and never kept.
+func optionText(_ node: AXUIElement, _ attribute: CFString) -> String {
+    var value: CFTypeRef?
+    let result = AXUIElementCopyAttributeValue(node, attribute, &value)
+    if result != .success && result != .attributeUnsupported && result != .noValue {
+        readErrors += 1
+        nativeReadErrors.insert(result.rawValue)
+    }
+    return result == .success ? value as? String ?? "" : ""
 }
 func binary(_ value: CFTypeRef?) -> Bool? {
     guard let number = value as? NSNumber, number.doubleValue == 0 || number.doubleValue == 1 else { return nil }
@@ -1428,7 +1479,7 @@ func cgBounds(_ row: [String: Any]) -> CGRect? {
     return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
 }
 while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
-    let (node, depth, parentIsToast, parentIsEndpointDialog) = pending[next]
+    let (node, depth, parentIsToast, parentIsEndpointDialog, parentInListBox, parentInWorkFolderOption) = pending[next]
     next += 1
     guard visited.insert(CFHash(node)).inserted else { continue }
     var roleValue: CFTypeRef?
@@ -1464,16 +1515,18 @@ while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
         if text == "Quit Octant?" { quitHintTitleSeen = true }
         if text == "Press ⌘Q again to quit Octant" { quitHintDetailSeen = true }
     }
-    if controlRoles.contains(nodeRole) {
+    // Only the fixed fixture action may escape the comparison: another option
+    // can include a person's folder path.
+    let isWorkFolderOption = isListBoxOptionNamed(
+        workFolderOption, role: nodeRole,
+        insideListBox: parentInListBox, insideMatchedOption: parentInWorkFolderOption,
+        title: optionText(node, kAXTitleAttribute as CFString),
+        description: optionText(node, kAXDescriptionAttribute as CFString),
+        value: optionText(node, kAXValueAttribute as CFString))
+    if controlRoles.contains(nodeRole) || isWorkFolderOption {
         var title = label(node, kAXTitleAttribute as CFString)
         let description = label(node, kAXDescriptionAttribute as CFString)
-        // Electron's listbox option exposes its accessible name in AXValue
-        // while mapped to AXMenuItem. Only the fixed fixture action may escape
-        // the comparison: another option can include a person's folder path.
-        if nodeRole == "AXMenuItem", title.isEmpty, description.isEmpty,
-           label(node, kAXValueAttribute as CFString) == workFolderOption {
-            title = workFolderOption
-        }
+        if isWorkFolderOption { title = workFolderOption }
         var fieldLabel = ""
         if isEndpointDialog, nodeRole == "AXTextField" {
             var associated: CFTypeRef?
@@ -1490,7 +1543,7 @@ while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
             }
         }
         var control: [String: Any] = ["role": nodeRole, "title": title, "description": description, "depth": depth]
-        if mode == "read", nodeRole == "AXButton", title == "Continue" {
+        if mode == "read", nodeRole == "AXButton", controlName(title: title, description: description) == "Continue" {
             var ownerPid: pid_t = 0, enabled: CFTypeRef?
             let ownerStatus = AXUIElementGetPid(node, &ownerPid)
             control["continueOwnerReadError"] = ownerStatus.rawValue
@@ -1554,7 +1607,9 @@ while next < pending.count, next < treeNodeLimit, Date() < treeDeadline {
     let childrenRead = AXUIElementCopyAttributeValue(node, kAXChildrenAttribute as CFString, &childrenValue)
     if childrenRead == .success {
         if let children = childrenValue as? [AXUIElement] {
-            pending.append(contentsOf: children.prefix(max(0, treeNodeLimit - pending.count)).map { ($0, depth + 1, isToast, isEndpointDialog) })
+            let inListBox = parentInListBox || nodeRole == "AXList"
+            let inWorkFolderOption = parentInWorkFolderOption || isWorkFolderOption
+            pending.append(contentsOf: children.prefix(max(0, treeNodeLimit - pending.count)).map { ($0, depth + 1, isToast, isEndpointDialog, inListBox, inWorkFolderOption) })
         } else { readErrors += 1 }
     } else if childrenRead != .attributeUnsupported && childrenRead != .noValue {
         readErrors += 1

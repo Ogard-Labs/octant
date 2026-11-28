@@ -50,10 +50,13 @@ export async function grabWindowFrame(
   await writeFile(page, "<!doctype html><meta charset=utf-8><title>Octant window capture</title>");
   // No "persist:" prefix: the session lives in memory and is gone with the window.
   const capture = session.fromPartition(`octant-window-capture-${randomUUID()}`);
-  // Only the media permission a display stream asks for; everything else is refused.
+  // Only what a display stream asks for; everything else is refused. Since
+  // Electron 45 the stream's request arrives as `display-capture` (it was
+  // `media` before, and a `media`-only grant refused the capture), while the
+  // page's own checks still ask for `media`.
   capture.setPermissionCheckHandler((_contents, permission) => permission === "media");
   capture.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(permission === "media"),
+    callback(permission === "display-capture"),
   );
   capture.setDisplayMediaRequestHandler((_request, callback) => callback({ video: source }));
   const window = new BrowserWindow({
