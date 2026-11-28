@@ -1249,8 +1249,8 @@ interface ChoiceSegment {
 }
 
 /**
- * A row of segments for one setting: the chosen one sits raised in accent ink,
- * and a press shows at once instead of waiting for the saved value to come
+ * A row of segments for one setting: the chosen one is the primary ink on its
+ * wash, and a press shows at once instead of waiting for the saved value to come
  * back. With no segments it keeps the same height and says why in one line.
  */
 function SegmentedChoice(props: {

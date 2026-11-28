@@ -2935,12 +2935,13 @@ Status: Built. Detail: [DESIGN.md: Dialogs and sheets](../../DESIGN.md#dialogs-a
 Accessibility is a baseline for every changed surface, not a late pass.
 
 - Text contrast targets 4.5:1 (3:1 for large text and non-text marks), and state always has text, shape or a label besides colour.
+- The floor holds on a lit row too: meta on a pointed-at, highlighted or open row or field reads in the secondary ink, and on a float accent marks a choice (a check, a dot) but is never its text; a chosen segment's words are the primary ink on its wash (maintainer decision, 2026-11-28).
 - Keyboard focus draws one neutral edge on `:focus-visible` only; feature CSS never suppresses or recolours it.
 - No surface is a keyboard trap; the terminal has a documented chord to move focus out, and remappable chords cycle a thread's visible terminals (maintainer request, 2026-11-25).
 - Accessibility and appearance settings persist through the server-authoritative journal; renderer state is presentation only.
 - A refused server command is never a silent no-op, and loading, denied, empty and error states keep stable geometry.
 
-Status: Built. Detail: [DESIGN.md: Accessibility](../../DESIGN.md#accessibility), [Workspace: Keybinding conflicts](workspace.md#keybinding-conflicts) and [Cycling between terminals](workspace.md#cycling-between-terminals).
+Status: Built. Detail: [DESIGN.md: Accessibility](../../DESIGN.md#accessibility), [Menus](../../DESIGN.md#menus), [Tabs and segmented choices](../../DESIGN.md#tabs-and-segmented-choices), [Workspace: Keybinding conflicts](workspace.md#keybinding-conflicts) and [Cycling between terminals](workspace.md#cycling-between-terminals).
 
 ### Guarded quit
 

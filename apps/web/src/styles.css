@@ -2824,8 +2824,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   white-space: nowrap;
 }
 
-/* The shared segmented tray, stretched to the row. The chosen segment is a
-   raised step in accent ink; the others stay quiet. */
+/* The shared segmented tray, stretched to the row. The chosen segment is the
+   primary ink on its wash; the others stay quiet. Accent marks a choice and is
+   never its text on a float: the accent ink read 3.21:1 on the chosen wash of
+   a dark float (measured 2026-11-28). */
 .composer-model-picker__segments.segmented {
   display: flex;
   width: 100%;
@@ -2849,7 +2851,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__segments > .segment[aria-pressed="true"] {
-  color: var(--octant-accent-text);
+  color: var(--octant-text-primary);
   box-shadow: var(--oct-elev-subtle);
 }
 
@@ -3171,8 +3173,12 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   align-self: center;
 }
 
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .composer-model-picker__row:hover,
 .composer-model-picker__row:focus-within {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 .composer-model-picker__row:active:not(:has(:is(button, a, [role="button"]):active)) {

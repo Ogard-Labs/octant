@@ -703,7 +703,11 @@ html[data-octant-reduced-motion="true"]
    typing goes. The whole field brightens instead of the input drawing the
    global keyboard edge, which on open read as a ring around a field nobody
    had chosen. */
+/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-popover-search:focus-within {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   color: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
@@ -762,7 +766,11 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-muted);
 }
 
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-popover-option:hover {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 .octant-popover-option:active {
@@ -1654,7 +1662,11 @@ html[data-octant-increased-contrast="true"] .turn-actions {
   border-radius: var(--radius-md);
 }
 
+/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-number-stepper:focus-within {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 
