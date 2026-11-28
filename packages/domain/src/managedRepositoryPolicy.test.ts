@@ -46,6 +46,24 @@ describe("managed repository destination derivation", () => {
       });
     }
   });
+
+  it("derives enterprise host segments and rejects invalid hostnames", () => {
+    expect(
+      deriveManagedRepositorySegments({
+        host: "ghe.acme.internal",
+        owner: "octant",
+        name: "octant",
+      }),
+    ).toEqual({
+      kind: "derived",
+      segments: ["ghe.acme.internal", "octant", "octant"],
+    });
+    for (const host of ["localhost", "127.0.0.1", "evil/host", "../escape"]) {
+      expect(
+        deriveManagedRepositorySegments({ host, owner: "octant", name: "octant" }),
+      ).toMatchObject({ kind: "refused" });
+    }
+  });
 });
 
 describe("clone state machine", () => {
@@ -265,6 +283,15 @@ describe("origin URL normalization", () => {
       owner: "octant",
       name: "octant",
     });
+    expect(
+      normalizeGithubOriginUrl("https://ghe.acme.internal/octant/octant.git", "ghe.acme.internal"),
+    ).toEqual({
+      owner: "octant",
+      name: "octant",
+    });
+    expect(
+      normalizeGithubOriginUrl("https://github.com/octant/octant.git", "ghe.acme.internal"),
+    ).toBeUndefined();
   });
 
   it("rejects userinfo, queries, fragments, hosts, protocols, and extra segments", () => {

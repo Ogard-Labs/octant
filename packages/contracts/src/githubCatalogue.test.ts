@@ -681,7 +681,28 @@ describe("GitHub catalogue contracts", () => {
       decodeGithubCatalogueReadRequest({ ...base, state: "closed", closedReason: "duplicate" }),
     ).toThrow();
     expect(() =>
-      decodeGithubCatalogueReadRequest({ ...base, state: "closed", reason: "completed" }),
+      decodeGithubCatalogueReadRequest({
+        ...base,
+        state: "closed",
+        reason: "completed",
+      }),
     ).toThrow();
+  });
+
+  it("accepts a connected gh profile ref on repository catalogue reads and annotates rows", () => {
+    expect(
+      decodeGithubCatalogueReadRequest({
+        kind: "repositories",
+        pageSize: 30,
+        profile: { host: "ghe.acme.internal", login: "alice_corp" },
+      }),
+    ).toMatchObject({ profile: { host: "ghe.acme.internal", login: "alice_corp" } });
+    expect(
+      decodeGithubCatalogueReadResponse({
+        kind: "repository",
+        row: { ...repositoryRow, host: "ghe.acme.internal", accountLogin: "alice_corp" },
+        freshness: { status: "fresh" },
+      }),
+    ).toMatchObject({ row: { host: "ghe.acme.internal", accountLogin: "alice_corp" } });
   });
 });

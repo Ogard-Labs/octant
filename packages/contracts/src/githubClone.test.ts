@@ -310,4 +310,55 @@ describe("GitHub managed clone contracts", () => {
       }),
     ).toThrow();
   });
+
+  it("decodes batch clone requests, disk-only confirm flags, and batch responses", () => {
+    const receiptId = `${"R".repeat(42)}A`;
+    expect(
+      decodeGithubCloneCommand({
+        kind: "request-clone-batch",
+        items: [
+          {
+            requestId,
+            nodeId: "R_kgDOG8x1Aa",
+            expectedOwner: "octant",
+            expectedName: "octant",
+            profile: { host: "ghe.acme.internal", login: "alice_corp" },
+            destination: { parentReceiptId: receiptId, folderName: "octant" },
+          },
+        ],
+      }),
+    ).toMatchObject({ kind: "request-clone-batch", items: [{ expectedName: "octant" }] });
+    expect(() => decodeGithubCloneCommand({ kind: "request-clone-batch", items: [] })).toThrow();
+    expect(
+      decodeGithubCloneCommand({
+        kind: "confirm-clone",
+        requestId,
+        nodeId: "R_kgDOG8x1Aa",
+        confirmation: "confirm-github-managed-clone",
+        destinationDigest: digest,
+        issueBinding: false,
+      }),
+    ).toMatchObject({ kind: "confirm-clone", issueBinding: false });
+    expect(
+      decodeGithubCloneCommandResponse({
+        kind: "batch",
+        results: [
+          {
+            requestId,
+            outcome: {
+              kind: "operation",
+              operation: {
+                ...operation,
+                repository: {
+                  ...operation.repository,
+                  host: "ghe.acme.internal",
+                  accountLogin: "alice_corp",
+                },
+              },
+            },
+          },
+        ],
+      }),
+    ).toMatchObject({ kind: "batch", results: [{ requestId }] });
+  });
 });

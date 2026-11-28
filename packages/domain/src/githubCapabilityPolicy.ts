@@ -1,4 +1,24 @@
-import type { GithubAuthenticationSnapshot } from "@octant/contracts";
+import type {
+  GithubAuthenticationSnapshot,
+  GithubConnectedProfile,
+  GithubProfileList,
+} from "@octant/contracts";
+
+export interface GithubProfileObservation {
+  readonly host: string;
+  readonly login: string;
+  readonly active: boolean;
+  readonly kind: "healthy" | "error";
+  readonly source?: string;
+  readonly scopes?: readonly string[];
+  readonly gitProtocol?: string;
+}
+
+export interface GithubProfilesClassificationInput {
+  readonly externalToken?: boolean;
+  readonly unavailable?: boolean;
+  readonly profiles?: readonly GithubProfileObservation[];
+}
 
 export interface GithubAccountObservation {
   readonly login: string;
@@ -77,4 +97,93 @@ export function classifyGithubAuthentication(
     account: { login: account.login, gitProtocol: "https", scopes },
     capabilities,
   };
+}
+
+/**
+ * Convert all observed `gh` accounts across github.com and Enterprise hosts
+ * into honest per-profile readiness. Insecure storage, non-HTTPS protocols,
+ * unknown credential stores, and errored logins stay visible for remediation
+ * while failing closed before any read or clone runs.
+ */
+export function classifyGithubProfiles(
+  input: GithubProfilesClassificationInput,
+): GithubProfileList {
+  if (input.externalToken) {
+    return {
+      status: "external-token",
+      profiles: [],
+      remediation: "Unset ambient GitHub token environment variables to use signed-in gh profiles.",
+    };
+  }
+  if (input.unavailable) {
+    return { status: "unavailable", profiles: [] };
+  }
+  const classified: GithubConnectedProfile[] = (input.profiles ?? []).slice(0, 32).map((entry) => {
+    const gitProtocol: GithubConnectedProfile["gitProtocol"] =
+      entry.gitProtocol === "https" || entry.gitProtocol === "ssh" ? entry.gitProtocol : "unknown";
+    const scopes = [...new Set(entry.scopes ?? [])].sort();
+    if (entry.kind === "error") {
+      return {
+        host: entry.host,
+        login: entry.login,
+        active: entry.active,
+        gitProtocol,
+        scopes,
+        state: "error",
+        remediation: "Reauthenticate this gh account before cloning.",
+      };
+    }
+    const source = entry.source ?? "";
+    if (isInsecureSource(source)) {
+      return {
+        host: entry.host,
+        login: entry.login,
+        active: entry.active,
+        gitProtocol,
+        scopes,
+        state: "insecure-storage",
+        remediation: "Move this gh credential to secure storage before cloning.",
+      };
+    }
+    if (!SECURE_SOURCES.has(source)) {
+      return {
+        host: entry.host,
+        login: entry.login,
+        active: entry.active,
+        gitProtocol,
+        scopes,
+        state: "unavailable",
+        remediation: "This gh account uses an unsupported credential store.",
+      };
+    }
+    if (gitProtocol !== "https") {
+      return {
+        host: entry.host,
+        login: entry.login,
+        active: entry.active,
+        gitProtocol,
+        scopes,
+        state: "non-https",
+        remediation: `Configure gh on ${entry.host} for HTTPS to clone with Octant.`,
+      };
+    }
+    return {
+      host: entry.host,
+      login: entry.login,
+      active: entry.active,
+      gitProtocol: "https",
+      scopes,
+      state: "ready",
+    };
+  });
+  classified.sort((left, right) => {
+    if (left.host !== right.host) {
+      if (left.host === "github.com") return -1;
+      if (right.host === "github.com") return 1;
+      return left.host.localeCompare(right.host);
+    }
+    if (left.active !== right.active) return left.active ? -1 : 1;
+    return left.login.localeCompare(right.login);
+  });
+  return { status: "ready", profiles: classified };
 }
