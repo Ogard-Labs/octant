@@ -1097,6 +1097,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     );
   }
 
+  // Render the selected historical snapshot verbatim when browsing history;
+  // preserve any dirty head draft in `editSession` for when the person jumps
+  // back to the current version.
+  const displayedDefinition = isHeadSelected ? (editSession.draft ?? definition) : definition;
+
   const selectedEntry = history.find(
     (entry) => String(entry.versionId) === String(selectedVersionId),
   );
@@ -1635,8 +1640,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Network on
         </OctantButton>
       ) : null}
-      {(editSession.draft ?? definition).blocks.filter((block) => block.kind === "heading")
-        .length >= 2 ? (
+      {displayedDefinition.blocks.filter((block) => block.kind === "heading").length >= 2 ? (
         <OctantButton
           aria-expanded={outlineOpen}
           onClick={() => setOutlineOpen((open) => !open)}
@@ -1647,7 +1651,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Outline
         </OctantButton>
       ) : null}
-      {editSession.canUndo || editSession.canRedo || editSession.dirty ? (
+      {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
         <div className="canvas-workspace-tab__edit-controls">
           <OctantButton
             disabled={!editSession.canUndo}
@@ -1840,7 +1844,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             </OctantButton>
           </div>
         ) : null}
-        {(editSession.draft ?? definition).blocks.some(
+        {displayedDefinition.blocks.some(
           (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
         ) ? (
           <div
@@ -1899,8 +1903,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             </OctantButton>
           </div>
         ) : null}
-        {((editSession.draft ?? definition).directions ?? []).length > 0 ||
-        ((editSession.draft ?? definition).blocks.some(
+        {(displayedDefinition.directions ?? []).length > 0 ||
+        (displayedDefinition.blocks.some(
           (block) => block.kind === "mockup" || block.kind === "design",
         ) &&
           documentEditRuntime !== undefined) ? (
@@ -1911,7 +1915,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             role="toolbar"
           >
             <span>Directions:</span>
-            {((editSession.draft ?? definition).directions ?? []).map((dir) => (
+            {(displayedDefinition.directions ?? []).map((dir) => (
               <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
                 <OctantButton
                   aria-pressed={activeDirectionId === String(dir.directionId)}
@@ -1976,7 +1980,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {documentEditRuntime !== undefined && selectedVersionId !== undefined ? (
               <OctantButton
                 onClick={() => {
-                  const currentDef = editSession.draft ?? definition;
+                  const currentDef = displayedDefinition;
                   const nextIndex = (currentDef.directions ?? []).length + 1;
                   const firstTarget = currentDef.blocks.find(
                     (b) => b.kind === "mockup" || b.kind === "design",
@@ -2004,7 +2008,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               </OctantButton>
             ) : null}
             {documentEditRuntime !== undefined &&
-            ((editSession.draft ?? definition).directions ?? []).length >= 2 ? (
+            (displayedDefinition.directions ?? []).length >= 2 ? (
               <>
                 {(
                   ["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>
@@ -2012,7 +2016,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   <OctantButton
                     key={scope}
                     onClick={() => {
-                      const currentDef = editSession.draft ?? definition;
+                      const currentDef = displayedDefinition;
                       const dirs = currentDef.directions ?? [];
                       const fromDir = dirs.at(-1);
                       const toDir = dirs[0];
@@ -2047,7 +2051,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           >
             <strong>Outline</strong>
             <ul>
-              {(editSession.draft ?? definition).blocks
+              {displayedDefinition.blocks
                 .filter(
                   (
                     block,
@@ -2085,7 +2089,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           tool={activeTool}
         >
           <CanvasView
-            input={editSession.draft ?? definition}
+            input={displayedDefinition}
             {...(actionRuntime === undefined ? {} : { actionRuntime })}
             {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
             {...(planRuntime === undefined ? {} : { planRuntime })}

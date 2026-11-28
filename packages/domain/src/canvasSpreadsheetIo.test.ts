@@ -128,4 +128,69 @@ describe("canvasSpreadsheetIo", () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.message).toContain("DOCTYPE");
   });
+
+  it("redacts unsafe formula source in XLSX exports instead of emitting secret formulas", () => {
+    const base = sampleSpreadsheet();
+    const baseSheet = base.sheets[0];
+    if (baseSheet === undefined) throw new Error("expected base sheet");
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...baseSheet,
+          rows: [
+            { id: "r1", cells: ["Key", { formula: '="sk-1234567890abcdefghijklmnop"' }] },
+            { id: "r2", cells: ["Path", { formula: '="/Users/alice/private/key.pem"' }] },
+            { id: "r3", cells: ["Safe", { formula: "=1+2" }] },
+          ],
+        },
+      ],
+    });
+    const xlsxText = new TextDecoder().decode(buildCanvasSpreadsheetXlsx(block));
+    expect(xlsxText).not.toContain("sk-1234567890abcdefghijklmnop");
+    expect(xlsxText).not.toContain("/Users/alice/private/key.pem");
+    expect(xlsxText).toContain("[redacted]");
+    expect(xlsxText).toContain("<f>1+2</f>");
+  });
+
+  it("shifts imported cross-sheet formula row refs using each referenced sheet's own header offset", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Calc" sheetId="1" r:id="rId1"/><sheet name="Data" sheetId="2" r:id="rId2"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+        },
+        {
+          // Calc HAS a text header row on row 1; row 2 sums Data!A1:A2 and adds own B2
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Total</t></is></c><c r="B1" t="inlineStr"><is><t>Bonus</t></is></c></row><row r="2"><c r="A2"><f>SUM(Data!A1:A2)+B2</f><v>35</v></c><c r="B2"><v>5</v></c></row></sheetData></worksheet>',
+        },
+        {
+          // Data has NO header row (numeric values start at A1); A3 references Calc!B2
+          path: "xl/worksheets/sheet2.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>10</v></c></row><row r="2"><c r="A2"><v>20</v></c></row><row r="3"><c r="A3"><f>Calc!B2*2</f><v>10</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "mixed-headers",
+      title: "Mixed Headers",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const calcSheet = parsed.block.sheets[0];
+    const dataSheet = parsed.block.sheets[1];
+    expect(spreadsheetCellDisplayValue(calcSheet?.rows[0]?.cells[0])).toBe(35);
+    expect(spreadsheetCellDisplayValue(dataSheet?.rows[2]?.cells[0])).toBe(10);
+  });
 });

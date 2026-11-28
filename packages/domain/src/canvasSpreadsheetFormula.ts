@@ -166,16 +166,23 @@ export function parseRangeRef(raw: string): ParsedRangeAddress | undefined {
 
 /**
  * Shift 1-based row numbers inside a formula's A1 cell references by `delta`
- * (used when mapping between Octant data rows and Excel worksheets that place
- * column headers on row 1). Leaves string literals untouched.
+ * (or a per-sheet delta resolver for cross-sheet references, where `undefined`
+ * denotes the formula's own sheet). Leaves string literals untouched.
  */
-export function shiftFormulaRowRefs(formula: string, delta: number): string {
-  if (!formula.startsWith("=") || delta === 0) return formula;
+export function shiftFormulaRowRefs(
+  formula: string,
+  delta: number | ((sheetName: string | undefined) => number),
+): string {
+  if (!formula.startsWith("=")) return formula;
+  if (typeof delta === "number" && delta === 0) return formula;
+  const resolveDelta = typeof delta === "function" ? delta : () => delta;
   let out = "=";
   let i = 1;
+  let activeSheetName: string | undefined = undefined;
   while (i < formula.length) {
     const ch = formula[i] ?? "";
     if (ch === '"') {
+      activeSheetName = undefined;
       out += ch;
       i += 1;
       while (i < formula.length) {
@@ -194,6 +201,8 @@ export function shiftFormulaRowRefs(formula: string, delta: number): string {
       continue;
     }
     if (ch === "'") {
+      const start = i;
+      let rawName = "";
       out += ch;
       i += 1;
       while (i < formula.length) {
@@ -203,28 +212,53 @@ export function shiftFormulaRowRefs(formula: string, delta: number): string {
         if (c === "'") {
           if (formula[i] === "'") {
             out += "'";
+            rawName += "'";
             i += 1;
           } else {
             break;
           }
+        } else {
+          rawName += c;
         }
+      }
+      if (formula[i] === "!") {
+        out += "!";
+        i += 1;
+        activeSheetName = rawName;
+      } else if (start >= 0) {
+        activeSheetName = undefined;
       }
       continue;
     }
     const prev = i > 1 ? (formula[i - 1] ?? "") : "";
     if (!/[A-Za-z0-9_.]/.test(prev)) {
       const rest = formula.slice(i);
+      const sheetMatch = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(rest);
+      if (sheetMatch !== null) {
+        const sheetName = sheetMatch[1] ?? "";
+        out += sheetMatch[0];
+        i += sheetMatch[0].length;
+        activeSheetName = sheetName;
+        continue;
+      }
       const match = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})(?![A-Za-z0-9_(])/.exec(rest);
       if (match !== null) {
         const colAbs = match[1] ?? "";
         const colLetters = match[2] ?? "";
         const rowAbs = match[3] ?? "";
         const rowNum = Number.parseInt(match[4] ?? "0", 10);
-        const shifted = Math.max(1, rowNum + delta);
+        const refDelta = resolveDelta(activeSheetName);
+        const shifted = Math.max(1, rowNum + refDelta);
         out += `${colAbs}${colLetters}${rowAbs}${String(shifted)}`;
         i += match[0].length;
+        if (formula[i] !== ":") {
+          activeSheetName = undefined;
+        }
         continue;
       }
+    }
+    if (ch !== ":") {
+      activeSheetName = undefined;
     }
     out += ch;
     i += 1;

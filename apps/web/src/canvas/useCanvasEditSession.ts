@@ -94,10 +94,11 @@ export function useCanvasEditSession<T>(
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Sync external head updates only when the local buffer is clean so an
-  // in-progress edit is never overwritten silently.
+  // in-progress edit is never overwritten silently and its pinned base sequence
+  // never advances past the revision it was edited from.
   useEffect(() => {
-    sequenceRef.current = options.baseSequence;
     if (!dirtyRef.current) {
+      sequenceRef.current = options.baseSequence;
       setDraft(options.baseValue);
       setUndoStack([]);
       setRedoStack([]);
@@ -239,6 +240,7 @@ export function useCanvasEditSession<T>(
   const discard = useCallback(() => {
     clearTimer();
     lastCoalesceRef.current = undefined;
+    sequenceRef.current = options.baseSequence;
     setDraft(options.baseValue);
     draftRef.current = options.baseValue;
     setUndoStack([]);
@@ -247,7 +249,7 @@ export function useCanvasEditSession<T>(
     dirtyRef.current = false;
     setStaleConflict(undefined);
     setErrorMessage(undefined);
-  }, [clearTimer, options.baseValue]);
+  }, [clearTimer, options.baseSequence, options.baseValue]);
 
   const handleKeyDown = useCallback(
     (event: {

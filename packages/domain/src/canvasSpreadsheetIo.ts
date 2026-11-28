@@ -343,6 +343,9 @@ export function buildCanvasSpreadsheetXlsx(
           const cell = row.cells[cIdx];
           if (cell === undefined || cell === null) return "";
           if (isFormulaCell(cell)) {
+            if (!isCanvasShareSafeText(cell.formula)) {
+              return `<c r="${ref}" t="inlineStr"><is><t>[redacted]</t></is></c>`;
+            }
             const shifted = shiftFormulaRowRefs(cell.formula, 1).slice(1);
             const cachedXml =
               cell.error !== undefined
@@ -619,7 +622,21 @@ export function parseCanvasSpreadsheetXlsx(
     );
   }
 
-  const importedSheets: CanvasSpreadsheetSheet[] = [];
+  interface ParsedRawSheet {
+    readonly sIdx: number;
+    readonly name: string;
+    readonly grid: Map<
+      number,
+      Map<number, { readonly cell: CanvasSpreadsheetCellValue; readonly hasFormula: boolean }>
+    >;
+    readonly maxRow: number;
+    readonly colCount: number;
+    readonly hasHeaderRow: boolean;
+  }
+
+  const parsedRawSheets: ParsedRawSheet[] = [];
+  const sheetHeaderOffsetByName = new Map<string, number>();
+
   for (const [sIdx, spec] of sheetSpecs.slice(0, CANVAS_MAX_SPREADSHEET_SHEETS).entries()) {
     const sheetXml = xmlFiles.get(spec.path);
     if (sheetXml === undefined) continue;
@@ -700,31 +717,49 @@ export function parseCanvasSpreadsheetXlsx(
       Array.from(row0.values()).every(
         (entry) => !entry.hasFormula && typeof entry.cell === "string",
       );
-    const dataStartRow = hasHeaderRow ? 1 : 0;
+    const sheetName = spec.name.trim().slice(0, 40) || `Sheet ${String(sIdx + 1)}`;
+    const rowOffset = hasHeaderRow ? -1 : 0;
+    sheetHeaderOffsetByName.set(spec.name.trim().toLowerCase(), rowOffset);
+    sheetHeaderOffsetByName.set(sheetName.toLowerCase(), rowOffset);
+    parsedRawSheets.push({ sIdx, name: sheetName, grid, maxRow, colCount, hasHeaderRow });
+  }
+
+  const importedSheets: CanvasSpreadsheetSheet[] = [];
+  for (const rawSheet of parsedRawSheets) {
+    const row0 = rawSheet.grid.get(0);
+    const dataStartRow = rawSheet.hasHeaderRow ? 1 : 0;
+    const ownOffset = rawSheet.hasHeaderRow ? -1 : 0;
+    const resolveSheetOffset = (refSheet: string | undefined): number => {
+      if (refSheet === undefined) return ownOffset;
+      return sheetHeaderOffsetByName.get(refSheet.trim().toLowerCase()) ?? 0;
+    };
 
     const rows: CanvasSpreadsheetRow[] = [];
     for (
       let r = dataStartRow;
-      r <= Math.min(maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
+      r <= Math.min(rawSheet.maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
       r += 1
     ) {
-      const rowMap = grid.get(r);
-      const cells: CanvasSpreadsheetCellValue[] = Array.from({ length: colCount }, (_, c) => {
-        const entry = rowMap?.get(c);
-        if (entry === undefined) return null;
-        if (hasHeaderRow && isFormulaCell(entry.cell)) {
-          return {
-            ...entry.cell,
-            formula: shiftFormulaRowRefs(entry.cell.formula, -1),
-          };
-        }
-        return entry.cell;
-      });
+      const rowMap = rawSheet.grid.get(r);
+      const cells: CanvasSpreadsheetCellValue[] = Array.from(
+        { length: rawSheet.colCount },
+        (_, c) => {
+          const entry = rowMap?.get(c);
+          if (entry === undefined) return null;
+          if (isFormulaCell(entry.cell)) {
+            return {
+              ...entry.cell,
+              formula: shiftFormulaRowRefs(entry.cell.formula, resolveSheetOffset),
+            };
+          }
+          return entry.cell;
+        },
+      );
       rows.push({ id: `r${String(rows.length + 1)}` as CanvasSpreadsheetRow["id"], cells });
     }
 
-    const columns: CanvasSpreadsheetColumn[] = Array.from({ length: colCount }, (_, c) => {
-      const headerCell = hasHeaderRow ? row0?.get(c)?.cell : undefined;
+    const columns: CanvasSpreadsheetColumn[] = Array.from({ length: rawSheet.colCount }, (_, c) => {
+      const headerCell = rawSheet.hasHeaderRow ? row0?.get(c)?.cell : undefined;
       const label =
         typeof headerCell === "string" && headerCell.trim().length > 0
           ? headerCell.trim().slice(0, 120)
@@ -738,8 +773,8 @@ export function parseCanvasSpreadsheetXlsx(
     const firstCol = columns[0];
     if (firstCol === undefined) continue;
     importedSheets.push({
-      sheetId: `sheet-${String(sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"],
-      name: spec.name.trim().slice(0, 40) || `Sheet ${String(sIdx + 1)}`,
+      sheetId: `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"],
+      name: rawSheet.name,
       columns: [firstCol, ...columns.slice(1)],
       rows,
     });

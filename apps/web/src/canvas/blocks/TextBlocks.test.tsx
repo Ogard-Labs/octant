@@ -8,24 +8,21 @@ import {
 import { TextBlocks, toggleMarkdownTaskCheckbox } from "./TextBlocks";
 
 describe("TextBlocks", () => {
-  it("renders rich-text Markdown safely while stripping raw HTML and javascript links", () => {
+  it("renders rich-text Markdown safely while stripping raw HTML and unsafe links", () => {
     const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "rich-text",
       blockId: decodeCanvasBlockId("rt-1"),
-      text: "Hello **world** with `code` and [safe](https://example.com) plus [bad](javascript:alert(1)) <script>alert(2)</script>",
+      text: "Hello **world** with `code` and [safe](https://example.com) plus [bad-js](javascript:alert(1)) [bad-data](data:text/html,hi) [bad-vb](vbscript:msgbox(1)) <script>alert(2)</script>",
     };
     const { container, getByText } = render(<TextBlocks block={block} />);
     expect(getByText("world").tagName).toBe("STRONG");
     expect(getByText("code").tagName).toBe("CODE");
     expect(container.querySelector("script")).toBeNull();
-    const links = Array.from(container.querySelectorAll("a"));
-    expect(
-      links.some((link) => (link.getAttribute("href") ?? "").startsWith("https://example.com")),
-    ).toBe(true);
-    expect(links.some((link) => (link.getAttribute("href") ?? "").startsWith("javascript:"))).toBe(
-      false,
-    );
+    const hrefs = Array.from(container.querySelectorAll("a"))
+      .map((link) => link.getAttribute("href"))
+      .filter((href): href is string => href !== null);
+    expect(hrefs).toEqual(["https://example.com"]);
   });
 
   it("toggles a Markdown task checkbox in place through the edit runtime", () => {

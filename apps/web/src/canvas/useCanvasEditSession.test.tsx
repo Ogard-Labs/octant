@@ -100,4 +100,55 @@ describe("useCanvasEditSession", () => {
     expect(result.current.dirty).toBe(true);
     expect(result.current.staleConflict).toBe("Head moved to v2 while editing.");
   });
+
+  it("keeps a dirty draft pinned to its original base sequence until discarded", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) =>
+      expectedSequence < 2
+        ? { kind: "stale" as const, message: "Head moved to v2." }
+        : { kind: "accepted" as const, nextSequence: expectedSequence + 1 },
+    );
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { initialProps: { baseValue: "Head v1", baseSequence: 1 } },
+    );
+
+    act(() => {
+      result.current.edit("Head v1 local draft");
+    });
+
+    // Authoritative head advances (e.g. version restore or spreadsheet import)
+    // while local edits are still dirty.
+    rerender({ baseValue: "Restored v2", baseSequence: 2 });
+
+    await act(async () => {
+      const ok = await result.current.flush();
+      expect(ok).toBe(false);
+    });
+    expect(onCommit).toHaveBeenCalledWith("Head v1 local draft", 1);
+    expect(result.current.staleConflict).toBe("Head moved to v2.");
+
+    // Discarding rebases both the draft and its pinned sequence onto v2.
+    act(() => {
+      result.current.discard();
+    });
+    expect(result.current.draft).toBe("Restored v2");
+    expect(result.current.dirty).toBe(false);
+
+    act(() => {
+      result.current.edit("Restored v2 edited");
+    });
+    await act(async () => {
+      const ok = await result.current.flush();
+      expect(ok).toBe(true);
+    });
+    expect(onCommit).toHaveBeenLastCalledWith("Restored v2 edited", 2);
+  });
 });

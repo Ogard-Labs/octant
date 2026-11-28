@@ -35,15 +35,13 @@ function isSafeHttpHref(value: string): boolean {
 
 /**
  * Parse bounded inline Markdown (`**bold**`, `*italic*`, `` `code` ``,
- * `[label](https://...)`) into WordprocessingML `<w:r>` / `<w:hyperlink>` runs.
+ * `[label](https://...)`) into WordprocessingML `<w:r>` / `<w:hyperlink>` runs
+ * using a linear single-pass scanner (no backtracking regexes).
  * All literal text is XML-escaped and redacted for secrets/paths.
  */
 function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
   const text = safeText(raw);
-  const tokenPattern =
-    /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\))/g;
   const runs: string[] = [];
-  let cursor = 0;
 
   const plainRun = (value: string, style?: "bold" | "italic" | "code"): string => {
     const rPr =
@@ -57,32 +55,99 @@ function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
     return `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
   };
 
-  for (const match of text.matchAll(tokenPattern)) {
-    const index = match.index ?? 0;
-    if (index > cursor) runs.push(plainRun(text.slice(cursor, index)));
-    const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
-      runs.push(plainRun(token.slice(2, -2), "bold"));
-    } else if (token.startsWith("*") && token.endsWith("*")) {
-      runs.push(plainRun(token.slice(1, -1), "italic"));
-    } else if (token.startsWith("`") && token.endsWith("`")) {
-      runs.push(plainRun(token.slice(1, -1), "code"));
-    } else {
-      const label = match[2] ?? token;
-      const href = match[3];
-      if (href !== undefined && isSafeHttpHref(href) && isCanvasShareSafeText(href)) {
-        const id = `rId${String(links.length + 2)}`;
-        links.push({ id, href });
-        runs.push(
-          `<w:hyperlink r:id="${id}"><w:r><w:rPr><w:color w:val="1D4ED8"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">${escapeXml(label)}</w:t></w:r></w:hyperlink>`,
-        );
+  let i = 0;
+  let plainStart = 0;
+  let noBold = false;
+  let noItalic = false;
+  let noCode = false;
+  let noLink = false;
+
+  const flushPlain = (end: number): void => {
+    if (end > plainStart) runs.push(plainRun(text.slice(plainStart, end)));
+  };
+
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "*" && text[i + 1] === "*" && !noBold) {
+      const close = text.indexOf("**", i + 2);
+      if (close === -1) {
+        noBold = true;
       } else {
-        runs.push(plainRun(label));
+        const inner = text.slice(i + 2, close);
+        if (inner.length > 0 && !inner.includes("\n") && !inner.includes("*")) {
+          flushPlain(i);
+          runs.push(plainRun(inner, "bold"));
+          i = close + 2;
+          plainStart = i;
+          continue;
+        }
+      }
+    } else if (ch === "*" && text[i + 1] !== "*" && !noItalic) {
+      const close = text.indexOf("*", i + 1);
+      if (close === -1) {
+        noItalic = true;
+      } else {
+        const inner = text.slice(i + 1, close);
+        if (inner.length > 0 && !inner.includes("\n")) {
+          flushPlain(i);
+          runs.push(plainRun(inner, "italic"));
+          i = close + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+    } else if (ch === "`" && !noCode) {
+      const close = text.indexOf("`", i + 1);
+      if (close === -1) {
+        noCode = true;
+      } else {
+        const inner = text.slice(i + 1, close);
+        if (inner.length > 0 && !inner.includes("\n")) {
+          flushPlain(i);
+          runs.push(plainRun(inner, "code"));
+          i = close + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+    } else if (ch === "[" && !noLink) {
+      const closeSep = text.indexOf("](", i + 1);
+      if (closeSep === -1) {
+        noLink = true;
+      } else {
+        const label = text.slice(i + 1, closeSep);
+        if (
+          label.length > 0 &&
+          !label.includes("\n") &&
+          !label.includes("]") &&
+          !label.includes("[")
+        ) {
+          const closeParen = text.indexOf(")", closeSep + 2);
+          if (closeParen > closeSep + 2) {
+            const href = text.slice(closeSep + 2, closeParen);
+            if (!/\s/.test(href) && isSafeHttpHref(href)) {
+              flushPlain(i);
+              if (isCanvasShareSafeText(href)) {
+                const id = `rId${String(links.length + 2)}`;
+                links.push({ id, href });
+                runs.push(
+                  `<w:hyperlink r:id="${id}"><w:r><w:rPr><w:color w:val="1D4ED8"/><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">${escapeXml(label)}</w:t></w:r></w:hyperlink>`,
+                );
+              } else {
+                runs.push(plainRun(label));
+              }
+              i = closeParen + 1;
+              plainStart = i;
+              continue;
+            }
+          }
+        }
       }
     }
-    cursor = index + token.length;
+    i += 1;
   }
-  if (cursor < text.length) runs.push(plainRun(text.slice(cursor)));
+
+  flushPlain(text.length);
   return runs.length === 0 ? '<w:r><w:t xml:space="preserve"></w:t></w:r>' : runs.join("");
 }
 
