@@ -12,6 +12,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  approvedOnlyInThread,
   childRequestHeadline,
   isChildPendingRequest,
   isFindOnlyPendingRequest,
@@ -103,6 +104,8 @@ const NO_REVIEW_REASON = {
  * words as the thread's next turn. A waiting subagent's request, and the
  * agent's own approval or Work question, are only found here: each has one
  * action, Review request, and no answer; the thread's own cards decide them.
+ * So is an approval to enter or leave Plan, whose plan and target level only
+ * the thread's card shows.
  * A question set, whoever asked it, says how many questions wait and offers
  * only Open.
  * The row owns only its own busy state and its refusal line; it carries no
@@ -359,7 +362,8 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       ) : null}
       {open && !deferred ? (
         <div className="pending-request__actions">
-          {isFindOnlyPendingRequest(request) && questionnaire === undefined ? (
+          {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
+          approvedOnlyInThread(request) ? (
             <OctantButton
               onClick={() => props.onOpenThread(request)}
               size="sm"
