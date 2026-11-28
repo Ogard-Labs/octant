@@ -363,6 +363,7 @@ describe("phone native direct v2 push parsers", () => {
         event: "update",
         deepLink: `octant://hosts/${hostId}/threads/work/00000000-0000-4000-8000-000000000002`,
         summary: "Studio Mac · 1 needs you · 1 working",
+        nextRedrawMs: Date.parse("2026-11-28T12:10:00.000Z"),
         lines: ["Approval needed", "Working"],
       });
 
@@ -372,6 +373,7 @@ describe("phone native direct v2 push parsers", () => {
         }).trim(),
       ) as Record<string, unknown>;
       expect(stale.lines).toEqual(["Out of date", "Out of date"]);
+      expect(stale.nextRedrawMs).toBeNull();
 
       const forgotten = JSON.parse(
         execFileSync(

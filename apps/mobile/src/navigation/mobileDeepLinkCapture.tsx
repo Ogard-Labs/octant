@@ -8,6 +8,7 @@ import type {
 import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
+  consumeMobileShareSignal,
   type MobileDeepLinkCaptureState,
 } from "./mobileDeepLinkCaptureState";
 
@@ -17,6 +18,8 @@ export function MobileDeepLinkCapture(props: {
     onDeepLinkConsumed: () => void,
     pendingComputersLink: MobileComputersDeepLinkTarget | undefined,
     pendingQuickAction: MobileQuickActionTarget | undefined,
+    pendingShareSignal: number | undefined,
+    onShareSignalConsumed: () => void,
   ) => ReactNode;
 }) {
   const [state, setState] = useState<MobileDeepLinkCaptureState>({});
@@ -31,10 +34,15 @@ export function MobileDeepLinkCapture(props: {
     return () => subscription.remove();
   }, [openUrl]);
 
+  const onDeepLinkConsumed = useCallback(() => setState(consumeMobileDeepLink), []);
+  const onShareSignalConsumed = useCallback(() => setState(consumeMobileShareSignal), []);
+
   return props.children(
     state.pendingDeepLinkRow,
-    () => setState(consumeMobileDeepLink),
+    onDeepLinkConsumed,
     state.pendingComputersLink,
     state.pendingQuickAction,
+    state.pendingShareSignal,
+    onShareSignalConsumed,
   );
 }

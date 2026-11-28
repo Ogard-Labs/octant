@@ -26,7 +26,7 @@ class OctantMessagingService : FirebaseMessagingService() {
       if (parsed.event == "end") {
         cancelLiveStatus(this, parsed.hostId)
       } else {
-        postLiveStatus(this, parsed)
+        postLiveStatus(this, parsed, rawPayloadJson = data["payload"])
       }
       return
     }
@@ -48,6 +48,7 @@ class OctantMessagingService : FirebaseMessagingService() {
     fun liveStatusTag(hostId: String): String = "live-status:$hostId"
 
     fun cancelLiveStatus(context: Context, hostId: String) {
+      OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, hostId)
       NotificationManagerCompat.from(context).cancel(liveStatusTag(hostId), LIVE_STATUS_NOTIFICATION_ID)
     }
 
@@ -55,11 +56,21 @@ class OctantMessagingService : FirebaseMessagingService() {
      * Posts or updates one ongoing notification per computer (a promoted Live
      * Update on Android 16+ when promotion is permitted, falling back smoothly
      * to an ordinary ongoing notification otherwise). Carries zero action
-     * buttons — awareness only.
+     * buttons — awareness only. Schedules a stale-deadline redraw at `staleAt`
+     * when unfinished rows are present so disconnected computers transition to
+     * "Out of date".
      */
-    fun postLiveStatus(context: Context, status: ParsedLiveStatus) {
+    fun postLiveStatus(
+      context: Context,
+      status: ParsedLiveStatus,
+      rawPayloadJson: String? = null,
+      silentRedraw: Boolean = false,
+    ) {
       val manager = NotificationManagerCompat.from(context)
-      if (!manager.areNotificationsEnabled()) return
+      if (!manager.areNotificationsEnabled()) {
+        OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, status.hostId)
+        return
+      }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         manager.createNotificationChannel(
           NotificationChannel(
@@ -88,6 +99,7 @@ class OctantMessagingService : FirebaseMessagingService() {
           PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+      val silent = silentRedraw || status.urgency != "high"
       val builder =
         NotificationCompat.Builder(context, LIVE_STATUS_CHANNEL_ID)
           .setSmallIcon(context.applicationInfo.icon)
@@ -95,8 +107,8 @@ class OctantMessagingService : FirebaseMessagingService() {
           .setContentText(primaryText)
           .setStyle(inboxStyle)
           .setOngoing(true)
-          .setOnlyAlertOnce(status.urgency != "high")
-          .setSilent(status.urgency != "high")
+          .setOnlyAlertOnce(silent)
+          .setSilent(silent)
           .setContentIntent(pendingOpen)
 
       // Request Android 16+ (API 36) Live Update promotion when allowed; fall
@@ -119,8 +131,10 @@ class OctantMessagingService : FirebaseMessagingService() {
 
       try {
         manager.notify(liveStatusTag(status.hostId), LIVE_STATUS_NOTIFICATION_ID, builder.build())
+        OctantLiveStatusRedrawReceiver.scheduleOrCancel(context, status, rawPayloadJson, nowMs)
       } catch (_: SecurityException) {
         // Notifications were switched off between the check and the post.
+        OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, status.hostId)
       }
     }
 

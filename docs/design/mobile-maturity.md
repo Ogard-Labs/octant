@@ -146,9 +146,10 @@ These rules hold for every phase and are not reopened by any slice:
 | Android | Package `app.octant.mobile`, built by the `android-internal` EAS profile (signed APK, internal distribution, keystore in EAS) from the manually dispatched `.github/workflows/mobile-android-internal.yml`; no backup, no overlay or location permission. The in-tree `octant-device-protection` module sets the secure window and reports key storage; pinned TLS (`modules/octant-pinned-tls/android`) is exercised on a JVM against a real listener by the server pairing smoke test, which CI's server job requires. CI resolves the Expo configuration for each release profile. No EAS build or device acceptance yet |
 | Push contracts | `packages/contracts/src/remotePushNotifications.ts`: v2 registration (`version: 2`, platform, direct platform token, per-kind preferences and opt-in `threadTitles`), `RemotePushStatusV1` availability (`GET /api/remote/auth/push-token`), `PushAlertV2` and `LiveStatusV1` message shapes, `host.push-sender-changed@1`, and the journaled delivery receipt |
 | Push policy | `packages/domain/src/pushLabelPolicy.ts` and `packages/domain/src/pushNotificationPolicy.ts` enforce the single branded `CheckedPushMessageV2` builder under [decision M2](#maintainer-decisions) (closed status words and computer label; thread/project/automation names only for a phone that opted in; every free-text field checked against secret patterns and exact held host secrets, failing closed to a generic placeholder if the check cannot run), deduplication keys, per-device rate limit, and urgency |
-| Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (sending a best-effort Live Activity `end` first). Any host sends directly to APNs (alerts and `liveactivity` push type on `<bundleId>.push-type.liveactivity`) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › General › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working, end at 7h 45m), and Automation runs (`automationNotificationDeliveryService.ts`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
-| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with **Show thread names** and per-computer **Live status** off by default (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`), and Home Screen quick actions (**New chat** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`) |
-| Capture | Chat, Work, and Code threads attach a camera photo, a library image, or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. The listener admits those routes for a paired device (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
+| Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (sending a best-effort Live Activity `end` first). Any host sends directly to APNs (alerts and `liveactivity` push type on `<bundleId>.push-type.liveactivity`) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › General › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working, end at 7h 45m), and Automation runs (`automationNotificationDeliveryService.ts`, delivering to all standing phones and journaling `remote.push-delivery-recorded@1` for runs with a `threadId`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
+| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with **Show thread names** and per-computer **Live status** off by default (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New chat** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`) |
+| Capture | Chat, Work, and Code threads attach a camera photo, a library image, or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. Every mode accepts a file of any type from a paired device within the 10 MiB bound (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired image upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
+| Share into Octant | Text, links, images, and files shared from other apps on iOS (`OctantShareExtension` share extension in `apps/mobile/modules/octant-share/share-extension/`, App Group `group.app.octant.mobile.share` only, no Keychain group, saves and says `"Saved. Open Octant to send."`) and Android (`ShareReceiverActivity` with `SEND` / `SEND_MULTIPLE` intent filters and no extra permission, opening bare `octant://share`) are staged locally and validated by strict `ShareManifestV1`, UUID folder, non-symlink regular-file checks, matching sizes, and byte-level MIME recheck (`apps/mobile/src/share/`). `SendToSheet.tsx` opens behind `AppVaultGate` over `MobileSessionContext`, lists paired computers (disabling stale, unreachable, and restricted ones with the reason), offers New chat (creating the thread only on Send), open threads, and the `ShareDestination` union (`new-chat \| thread \| bot`), populates the composer without auto-sending or marking text typed, uploads via `useThreadAttachments.ts` and the existing mode attachment routes, and cleans up after sending, on Discard, after one day, and when the last computer is removed. Physical-device share passes on iPhone and Android are maintainer gates |
 | Voice | The listener forwards `/api/speech/status` and `/api/speech/transcriptions` to a paired device and never `/api/speech/synthesis`; `speechRoutes.ts` holds each device to its own budget and clip bound, as [Voice](#voice) describes. The phone composers draw a microphone only while the host reports transcription `ready` (`apps/mobile/src/voice/`), recording through `expo-audio`; `app.config.ts` names the one microphone use |
 | Reply detail | The phone draws a thread at its own Reply detail level, else the host's default ([DESIGN.md: Transcript](thread-view.md#transcript)): `useThreadReplyDetail.ts` reads `GET /api/reply-detail` (`replyDetailRoutes.ts`, `settings.read-non-secret`, read-only) when a thread opens and when the app returns to the foreground, and draws Low until it answers. The reasoning panel opens at High and shows its first line at Medium; a settled run of tool calls folds behind "N tool calls" at Low, and a finished call's detail opens at High (`apps/mobile/src/ui/replyDetailPresentation.ts`, `ToolActivity.tsx`). The phone cannot change a level. |
 | Fork and rewind | Every message of a Chat, Work, or Code thread the phone opens offers Fork from here and Rewind to here (`apps/mobile/src/inbox/thread/useThreadTurnActions.ts`, `packages/client-runtime/src/mobileThreadRewind.ts`), through the host's own commands, as [Fork and rewind](#fork-and-rewind) describes. The phone shows the host's preview and asks once, returns the removed message to its composer, and offers nothing while a turn runs or the host is stale. A Code rewind offers files only under Full access; otherwise it rewinds the conversation only and says why. |
@@ -578,11 +579,13 @@ hands checked v2 messages to its hub:
 
 - The listener admits each mode's attachment upload route for a paired device:
   `POST /api/chat/attachments`, and `PUT /api/work/attachments` and
-  `PUT /api/code/attachments`, each only for the media types that mode takes
-  (Chat: text, PNG, JPEG, WebP, GIF, PDF; Work and Code: the four image
-  types) and with that mode's identity headers. Staging a Work image is the
-  Work turn action and a Code image the Code turn action; the route still
-  checks the thread's own authority. No other product route takes an image.
+  `PUT /api/code/attachments`. Since 2026-11-16 every mode takes a file of any
+  type from a paired device (`acceptsAnyAttachmentType` in
+  `remoteRoutePolicy.ts`), with that mode's identity headers, while any `image/*`
+  upload must still be one of the four formats the host cleans (JPEG, PNG,
+  WebP, GIF). Staging a Work attachment is the Work turn action and a Code
+  attachment the Code turn action; the route still checks the thread's own
+  authority. No other product route takes an image.
 - A paired upload is at most 10 MiB in every mode, the Work and Code bound,
   even though Chat at the host takes 25 MiB: the listener holds the whole body
   to check the device's proof before forwarding it, so the bound is what a
@@ -616,6 +619,58 @@ hands checked v2 messages to its hub:
   Attachments upload as soon as they are picked, under the thread's authority,
   and the turn carries only their ids. The copy the camera or picker left in
   the app's cache is deleted when the upload ends, either way.
+
+### Share into Octant from other apps
+
+Approved 2026-11-28: a person can share text, links, images, and files from
+other apps on iOS and Android into Octant, then choose a paired computer and a
+destination inside the unlocked app. All processing stays on the host through
+its existing routes; no new host route, route class, event, or stored secret is
+added.
+
+- **Targets and isolation.** `apps/mobile/plugins/withOctantShare.ts` adds the
+  `OctantShare` iOS share extension target and its dedicated App Group
+  (`group.app.octant.mobile.share`, separate from any widget group) and
+  registers it in EAS `appExtensions`, plus Android's `ShareReceiverActivity`
+  with `SEND` and `SEND_MULTIPLE` intent filters and no extra permission. The
+  iOS extension carries only the App Group entitlement — never a Keychain
+  access group, device key, session, host list, or network code — and saves
+  staged files before showing `"Saved. Open Octant to send."` (never walking
+  the responder chain to open the app).
+- **Staging and bounds.** iOS stages under the App Group's
+  `Library/Caches/share/<uuid>/` with `completeUntilFirstUserAuthentication`
+  file protection and backup exclusion, writing `manifest.json` last by rename.
+  Android copies `content://` streams to `cacheDir/share/<uuid>/` (backup is
+  off) and opens bare `octant://share`. Bounds: at most 16 items per share,
+  10 MiB per item, 40 MiB total, and 5 queued shares (a sixth is refused).
+- **Validation and cleanup.** `parseMobileShareDeepLink` accepts only bare
+  `octant://share` with no parameters, path, or fragment. On launch, foreground
+  return, and `octant://share`, the app requires a UUID folder, strict
+  phone-only `ShareManifestV1` (no unknown fields), regular files (no symlinks),
+  matching sizes, and a byte-level MIME recheck; anything structurally invalid
+  is deleted and named. Staged items are deleted after sending, on Discard,
+  when older than one day (at launch or next share), and when the last paired
+  computer is removed.
+- **Send to… sheet and mapping.** Opens after `AppVaultGate` over
+  `MobileSessionContext`. Lists all paired computers (disabling stale,
+  unreachable, and restricted ones with the reason), offers New chat, open
+  threads the session may send to, and the `ShareDestination` union
+  (`new-chat | thread | bot`, ready for bots to supply rows), and searches
+  across loaded titles. Text up to 20,000 characters goes into the composer and
+  longer text becomes a `.txt` attachment; http and https links become text and
+  are never fetched; JPEG, PNG, WebP, and GIF become image attachments; HEIC is
+  converted to JPEG while staging or else refused; other images are refused
+  because the host cannot clean their metadata; any other file becomes a file
+  attachment. Turn limits stand (Chat 16, Work and Code 8).
+- **Explicit send and provenance.** Choosing a destination populates the
+  composer; nothing is sent automatically, shared text is never marked typed by
+  the person unless edited by them, and shared items never wait in the offline
+  outbox on their own. New chat names the chosen computer on Send and creates
+  its thread only on Send (`createMobileChatThread`, upload via
+  `uploadMobileChatAttachment`, then `sendMobileChatTurn`), so discarding
+  leaves no empty thread. Existing threads upload via `useThreadAttachments.ts`
+  and the mode's existing attachment route. Older hosts that refuse a file type
+  with 403 or 415 keep the items for Retry or Discard.
 
 ### Voice
 
@@ -755,6 +810,10 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P11 | Release credential exposed through CI | Manual dispatch from `main`, protected environment, Expo token only; signing material stays in EAS |
 | P12 | Store build or demo exposes host data or bypasses pairing | Demo has no network and no pairing; store build is the same client with the same authority |
 | P13 | Widget snapshot copied off the phone in a device backup | Snapshot holds checked labels only (honoring "Show thread names"), is stored in App Group `Library/Caches/` (never `UserDefaults`), and sets `isExcludedFromBackup = true` on every write; Apple treats exclusion as guidance rather than an absolute guarantee |
+| T12 | Another app plants items into share staging | Only a share or this app's dedicated App Group writes there; strict `ShareManifestV1`, symlinks refused, bytes rechecked, bounds enforced, and a person's explicit Send |
+| T13 | Staged shared files read later on disk | App sandbox, `completeUntilFirstUserAuthentication` file protection, `Caches` with backup exclusion, and deletion on Send, Discard, after one day, or when the last computer is removed |
+| T14 | Share extension reaches a paired computer | No Keychain group, device key, session, host list, or network code in the extension; verified by automated source and entitlement scans |
+| T15 | Shared text steers an agent or claims personal typing | Populated as an unsent draft the person reviews before tapping Send; never marked typed by the person unless edited by them, and never auto-outboxed |
 
 Residual: Apple and Google (and a forwarding hub for spokes that grant Push) see
 readable status labels and, if the phone opted in to Show thread names, checked
@@ -762,7 +821,9 @@ thread/project/automation names in transit. A compromised host can still send
 whatever notifications its policy allows, and an offline-removed computer that
 still holds an iOS push token can still cause iOS to wake the keyless extension
 (which hides the alert behind the generic placeholder) until the host clears the
-registration or the token expires.
+registration or the token expires. When sharing from another app, a person can
+still pick the wrong paired computer; the Send control names the chosen
+computer. The host continues to strip image metadata from every paired upload.
 
 ## Settled by existing specifications
 

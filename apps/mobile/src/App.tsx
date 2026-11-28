@@ -37,6 +37,8 @@ function AppShell(props: {
   readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
+  readonly pendingShareSignal?: number | undefined;
+  readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
   const { colors, scheme } = useTheme();
 
@@ -112,6 +114,12 @@ function AppShell(props: {
           {...(props.pendingQuickAction === undefined
             ? {}
             : { pendingQuickAction: props.pendingQuickAction })}
+          {...(props.pendingShareSignal === undefined
+            ? {}
+            : { pendingShareSignal: props.pendingShareSignal })}
+          {...(props.onShareSignalConsumed === undefined
+            ? {}
+            : { onShareSignalConsumed: props.onShareSignalConsumed })}
         />
       </View>
     </GestureRoot>
@@ -158,14 +166,23 @@ export default function App() {
   const live = (
     <AppearanceProvider>
       <MobileDeepLinkCapture>
-        {(pendingDeepLinkRow, onDeepLinkConsumed, pendingComputersLink, pendingQuickAction) => (
+        {(
+          pendingDeepLinkRow,
+          onDeepLinkConsumed,
+          pendingComputersLink,
+          pendingQuickAction,
+          pendingShareSignal,
+          onShareSignalConsumed,
+        ) => (
           <AppVaultGate authenticator={authenticator}>
             <MobileSessionProvider>
               <AppShell
                 onDeepLinkConsumed={onDeepLinkConsumed}
+                onShareSignalConsumed={onShareSignalConsumed}
                 {...(pendingDeepLinkRow === undefined ? {} : { pendingDeepLinkRow })}
                 {...(pendingComputersLink === undefined ? {} : { pendingComputersLink })}
                 {...(pendingQuickAction === undefined ? {} : { pendingQuickAction })}
+                {...(pendingShareSignal === undefined ? {} : { pendingShareSignal })}
               />
             </MobileSessionProvider>
           </AppVaultGate>

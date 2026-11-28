@@ -86,4 +86,53 @@ describe("mobile native extension targets and quick actions", () => {
     expect(strings).toContain(">New chat<");
     expect(strings).toContain(">Inbox<");
   });
+
+  it("schedules and cancels Android stale-deadline redraws with no exact-alarm permission", () => {
+    const manifest = readFileSync(
+      join(mobileRoot, "modules", "octant-push", "android", "src", "main", "AndroidManifest.xml"),
+      "utf8",
+    );
+    expect(manifest).toContain('android:name="sh.octant.push.OctantLiveStatusRedrawReceiver"');
+    expect(manifest).toContain('android:exported="false"');
+    expect(manifest).not.toContain("SCHEDULE_EXACT_ALARM");
+    expect(manifest).not.toContain("USE_EXACT_ALARM");
+
+    const messaging = readFileSync(
+      join(
+        mobileRoot,
+        "modules",
+        "octant-push",
+        "android",
+        "src",
+        "main",
+        "java",
+        "sh",
+        "octant",
+        "push",
+        "OctantMessagingService.kt",
+      ),
+      "utf8",
+    );
+    const receiver = readFileSync(
+      join(
+        mobileRoot,
+        "modules",
+        "octant-push",
+        "android",
+        "src",
+        "main",
+        "java",
+        "sh",
+        "octant",
+        "push",
+        "OctantLiveStatusRedrawReceiver.kt",
+      ),
+      "utf8",
+    );
+    expect(messaging).toContain("OctantLiveStatusRedrawReceiver.scheduleOrCancel(");
+    expect(messaging).toContain("OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(");
+    expect(receiver).toContain("context.cacheDir");
+    expect(receiver).toContain("silentRedraw = true");
+    expect(receiver).toContain("OctantForgottenHosts.read(context)");
+  });
 });

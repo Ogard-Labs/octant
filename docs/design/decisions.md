@@ -57,7 +57,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 10        | 7       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
-| [Updates and development](#updates-and-development)                                   | 6         | 5       | 1            | 0                   |
+| [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
 | [Workspace](#workspace)                                                               | 21        | 17      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
@@ -67,13 +67,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 2       | 2            | 0                   |
-| [Device workbench and mobile](#device-workbench-and-mobile)                           | 8         | 5       | 3            | 0                   |
+| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 0       | 2            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **325**   | **217** | **104**      | **4**               |
+| **All areas**                                                                         | **326**   | **219** | **103**      | **4**               |
 
 ## Principles and hard lines
 
@@ -399,15 +399,20 @@ Not built yet:
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Plan mode as level changes](provider-runtimes.md#plan-mode-as-level-changes) and [Native plan capture](provider-runtimes.md#native-plan-capture).
 
-### Codex and OpenCode question forms
+### Provider question sets
 
-Codex's and OpenCode's question forms reach the person through Octant's questionnaire (maintainer decision, 2026-11-14).
+An agent's several questions reach the person as one questionnaire answered once, whichever provider asked (Claude, Codex, OpenCode, an ACP session form, Octant's harness) and in Chat, Work and Code (maintainer decision, 2026-11-28; it replaces the per-question cards the 2026-11-14 entry for Codex and OpenCode described).
 
+- Each question keeps its header, its choices with descriptions, a recommendation (a provider's "(Recommended)" label mark), single or multiple choice, and a written answer where the provider takes one. The provider gets one reply in its own answer shape and its own labels.
+- No question path cuts choices: every one shares a ceiling of twenty, a provider offering more is refused, and a Work, Chat or Code prompt says how many choices it could not show.
+- A set a questionnaire cannot hold (more than four questions, a Codex question with no choices, or a secret question outside Strict) keeps one request per question.
 - Under Strict, a question asking for a secret is refused with a message to the model and never shown.
 - Outside Strict, a Codex secret question is shown, answered in a masked field, and the answer goes to the Codex process in memory only; the journal records only that one was given (maintainer decisions, 2026-11-21).
-- Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value.
+- Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value, and its set is asked on the parent's thread as the same one questionnaire.
+- Rows in Needs you, Inbox and Home say how many questions wait and open the thread; a sidebar or phone row waiting on a question says Input.
+- One real-provider smoke per provider (Claude, Codex, OpenCode, an ACP agent with form questions) and a phone simulator check are maintainer live checks still owed.
 
-Status: Built. Since: 2026-11-14. Detail: [Provider runtimes: Codex](provider-runtimes.md#codex) and [Provider runtimes: OpenCode](provider-runtimes.md#opencode).
+Status: Built. Since: 2026-11-28. Detail: [Provider runtimes: Provider question sets](provider-runtimes.md#provider-question-sets) and [Workspace: Inline questionnaires](workspace.md#inline-questionnaires).
 
 ### Codex runs as itself
 
@@ -2767,17 +2772,14 @@ Status: Built. Detail: [Architecture: Security and authority, Update feed signin
 
 From one confirmation in Settings › Updates, the person can update outdated provider CLIs and Octant across connected computers — desktop apps and headless servers alike — with this local app restarting last (maintainer decision, 2026-11-28).
 
-- Only a device the host's own person paired at Full (or the hub that installed a server over SSH) can start updates; lower access levels, hub-introduced devices, agent grants, routines, peers and hubs acting on unowned hosts are refused.
-- A connected headless server is never skipped merely because it has no desktop app. Valid skip reasons are concrete connectivity, permission, ring (a ring that publishes no headless build), remote-desktop-not-yet-built, or manual-update-required facts.
-- Order is strictly: outdated provider CLIs first via existing `update-provider-cli` (no second updater; the desktop paired-computer channel allows `POST /api/providers/commands` with a 150-second timeout, and a channel timeout re-reads the observed version rather than posting again), then remote Octant servers with one shared drain choice (**Wait up to N minutes for running work** or **Stop now**), then this local app last (**Later** defers only this local app). One host's failure never stops another.
-- Servers installed over SSH reuse the existing hub upkeep path (`/api/shield/servers/member-install`) without new authority.
+- Only a local window or a device the host's own person paired at Full (or the hub that installed a server over SSH) can start updates (`host.service.update`); lower access levels, hub-introduced devices, agent grants, routines, peers and hubs acting on unowned hosts are refused.
+- A connected headless server is never skipped merely because it has no desktop app. Valid skip reasons are concrete connectivity, permission, ring (a ring that publishes no headless build), or older-host manual-update-required facts.
+- Order is strictly: outdated provider CLIs first via existing `update-provider-cli` (no second updater; the desktop paired-computer channel allows `POST /api/providers/commands` with a 150-second timeout, and a channel timeout re-reads the observed version rather than posting again), then remote Octant updates (over-SSH servers via `/api/shield/servers/member-install`, standalone headless hosts and remote desktop apps via intent-only `POST /api/host-control/update`) with one shared drain choice (**Wait up to N minutes for running work** or **Stop now**), then this local app last (**Later** defers only this local app). One host's failure never stops another.
+- Standalone headless hosts download and verify their own signed release via `HeadlessBuilds` (never unsigned, never downgrade, never `--self-built`), drain via `HostDrain`, run `octant server upgrade` outside their own service (`systemd-run --user` / one-shot LaunchAgent) with offline verified SQLite backup restore on migrated rollback, and write an atomic state-directory result file journaled at next startup as `host-update.step@1` beside `host-update.requested@1`. The host data map discloses this on-demand check.
+- Remote desktop hosts hand `/api/host-control/update` requests to desktop main over loopback `/api/desktop/host-update` (bridge-secret authenticated), reusing the signed `appUpdateService` and preserving `resolveUpdateInstallReadiness` so running work holds restart until safe.
+- Live maintainer verification on a real Linux user service, a Mac launch agent, and a second desktop waits on a candidate or stable release publishing signed headless builds.
 
-Not built yet:
-
-- Remote updates for standalone headless hosts through `/api/host-control/update` (offline store restore in the CLI, detached upgrade runner outside the service, result file, `host-update.requested@1` and `host-update.step@1` events, and `hostDataMap` disclosure): follows in the next delivery part.
-- Remote desktop app updates (listed as "Update on that machine." until built): follows in a later slice.
-
-Status: Partly built. Since: 2026-11-28. Detail: [Architecture: Security and authority, Fleet updates across connected computers](../architecture.md#security-and-authority).
+Status: Built. Since: 2026-11-28. Detail: [Architecture: Security and authority, Fleet updates across connected computers](../architecture.md#security-and-authority).
 
 ### A guided tour on the first start
 
@@ -3884,6 +3886,17 @@ The phone can attach a camera photo, library image or file, and dictate a prompt
 - Owed checks: physical-device passes.
 
 Status: Built. Since: 2026-10-26. Detail: [Mobile maturity: capture](mobile-maturity.md#capture) and [voice](mobile-maturity.md#voice).
+
+### Sharing into Octant from other apps
+
+From the system share sheet on iOS and Android, a person can send text, links, images, or files into Octant, then pick a paired computer and New chat, a thread, or a bot inside the unlocked app (maintainer decisions, 2026-11-24, 2026-11-25, and 2026-11-28).
+
+- The iOS share extension (`OctantShare`) carries only a dedicated App Group (`group.app.octant.mobile.share`) — no Keychain group, device key, session, host list, or network code — and saves with `"Saved. Open Octant to send."`. Android receives `SEND` and `SEND_MULTIPLE` with no extra permission and opens bare `octant://share` with no parameters.
+- Staged items are strictly validated (UUID folder, `ShareManifestV1`, regular files with no symlinks, matching sizes, byte-level MIME recheck, 10 MiB per item, 40 MiB total, 16 items, 5 shares) and deleted after sending, on Discard, after one day, and when the last paired computer is removed.
+- "Send to…" opens behind the app's vault gate over the live session, disables stale, unreachable, and restricted computers with the reason, never auto-sends or auto-outboxes, never marks shared text typed, and creates a New chat thread only on Send through the existing attachment and Chat routes.
+- Owed checks: physical-device passes sharing from Photos, Safari, and Files on iPhone and from Gallery and Chrome on Android.
+
+Status: Built. Since: 2026-11-28. Detail: [Mobile maturity: share into Octant from other apps](mobile-maturity.md#share-into-octant-from-other-apps).
 
 ### Android builds and public stores
 

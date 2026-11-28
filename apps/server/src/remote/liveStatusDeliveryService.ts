@@ -59,6 +59,7 @@ interface DeviceActivityState {
   highPrioritySentAtMs: ReadonlyArray<number>;
   deferTimer: ReturnType<typeof setTimeout> | undefined;
   workingRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  workingRefreshDeadlineMs: number | undefined;
   maxDurationTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -66,6 +67,7 @@ const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
   "chat.attempt-updated@1",
   "chat.thread-updated@1",
   "chat.deleted@1",
+  "work.turn-accepted@1",
   "work.turn-updated@1",
   "work.request-recorded@1",
   "work.thread-updated@1",
@@ -73,7 +75,9 @@ const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
   "code.operation-event-recorded@1",
   "code.thread-updated@1",
   "native-harness-approval-asked@1",
+  "native-harness-approval-settled@1",
   "native-harness-question-asked@1",
+  "native-harness-question-settled@1",
 ]);
 
 function deviceKeyOf(hostId: string, deviceId: string): string {
@@ -261,6 +265,7 @@ export class LiveStatusDeliveryService {
         highPrioritySentAtMs: [],
         deferTimer: undefined,
         workingRefreshTimer: undefined,
+        workingRefreshDeadlineMs: undefined,
         maxDurationTimer: undefined,
       };
       this.#states.set(key, state);
@@ -302,6 +307,7 @@ export class LiveStatusDeliveryService {
         current.deviceId,
         state,
         snapshot.counts.working,
+        nowMs,
       );
       return;
     }
@@ -357,6 +363,7 @@ export class LiveStatusDeliveryService {
         current.deviceId,
         state,
         snapshot.counts.working,
+        nowMs,
       );
     }
   }
@@ -431,16 +438,35 @@ export class LiveStatusDeliveryService {
     deviceId: string,
     state: DeviceActivityState,
     workingCount: number,
+    nowMs: number,
   ): void {
+    if (this.#stopped || workingCount <= 0) {
+      if (state.workingRefreshTimer !== undefined) {
+        clearTimeout(state.workingRefreshTimer);
+        state.workingRefreshTimer = undefined;
+      }
+      state.workingRefreshDeadlineMs = undefined;
+      return;
+    }
+    // Anchor the 8-minute working refresh to the last successful delivery so
+    // skipped/unchanged journal events never push the refresh past the 10-minute
+    // stale deadline.
+    const anchorMs = state.lastSentAtMs ?? nowMs;
+    const deadlineMs = anchorMs + LIVE_STATUS_LIMITS.workingRefreshAfterMs;
+    if (state.workingRefreshTimer !== undefined && state.workingRefreshDeadlineMs === deadlineMs) {
+      return;
+    }
     if (state.workingRefreshTimer !== undefined) {
       clearTimeout(state.workingRefreshTimer);
       state.workingRefreshTimer = undefined;
     }
-    if (this.#stopped || workingCount <= 0) return;
+    const delayMs = Math.max(1, deadlineMs - nowMs);
+    state.workingRefreshDeadlineMs = deadlineMs;
     state.workingRefreshTimer = setTimeout(() => {
       state.workingRefreshTimer = undefined;
+      state.workingRefreshDeadlineMs = undefined;
       this.refreshDevice({ hostId, deviceId });
-    }, LIVE_STATUS_LIMITS.workingRefreshAfterMs);
+    }, delayMs);
     state.workingRefreshTimer.unref?.();
   }
 

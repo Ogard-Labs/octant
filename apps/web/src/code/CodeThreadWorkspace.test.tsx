@@ -612,7 +612,7 @@ describe("Code host queue", () => {
       pasteImage(composer, "first.png");
       await screen.findByAltText("first.png");
       await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-      await screen.findByText(/host has not confirmed/);
+      await screen.findByText(/This computer has not confirmed/);
       pasteImage(composer, "later.png");
       await screen.findByAltText("later.png");
       await user.click(screen.getByRole("button", { name: "Check queue" }));
@@ -3004,7 +3004,7 @@ describe("CodeThreadWorkspace", () => {
     );
     expect(result).toEqual({
       status: "refused",
-      reason: "Image attachments are unavailable on this host.",
+      reason: "Image attachments are unavailable on this computer.",
     });
   });
 
@@ -3542,6 +3542,69 @@ describe("CodeThreadWorkspace", () => {
       kind: "input",
       requestId: "req-1",
       response: "pnpm",
+    });
+  });
+
+  it("answers a provider's several questions in one card with one send", async () => {
+    const user = userEvent.setup();
+    const answerProviderRequest = vi.fn(
+      async () => true,
+    ) as CodeController["answerProviderRequest"];
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          answerProviderRequest,
+          providerRequests: [
+            {
+              kind: "input",
+              requestId: "req-2",
+              prompt: "Layout · Checks",
+              options: [],
+              questionnaire: {
+                allowComment: false,
+                questions: [
+                  {
+                    id: "q0",
+                    header: "Layout",
+                    prompt: "Which layout?",
+                    selection: "single",
+                    options: [
+                      { id: "o0", label: "Grid", recommended: true },
+                      { id: "o1", label: "List" },
+                    ],
+                  },
+                  {
+                    id: "q1",
+                    header: "Checks",
+                    prompt: "Which checks?",
+                    selection: "multiple",
+                    options: [
+                      { id: "o0", label: "Lint" },
+                      { id: "o1", label: "Types" },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+    expect(await screen.findAllByRole("form", { name: "Questionnaire" })).toHaveLength(1);
+    await user.click(screen.getByRole("radio", { name: /List/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Types/ }));
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    expect(answerProviderRequest).toHaveBeenCalledExactlyOnceWith({
+      kind: "input",
+      requestId: "req-2",
+      response: JSON.stringify({
+        version: 1,
+        answers: [
+          { questionId: "q0", selectedOptionIds: ["o1"] },
+          { questionId: "q1", selectedOptionIds: ["o1"] },
+        ],
+      }),
     });
   });
 

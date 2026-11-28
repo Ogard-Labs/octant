@@ -294,4 +294,66 @@ describe("LiveStatusDeliveryService", () => {
       cleanup();
     }
   });
+
+  it("anchors the 8-minute working refresh to the last delivery so skipped updates at minute 7 still refresh at minute 8", async () => {
+    vi.useFakeTimers();
+    const { store, cleanup } = makeStore();
+    try {
+      const sent: Array<CheckedPushMessageV2> = [];
+      const transport: PushDeliveryTransport = {
+        providerDelivery: () => "available",
+        send: async ({ message }) => {
+          sent.push(message);
+          return { kind: "delivered" };
+        },
+      };
+
+      const startMs = Date.parse("2026-11-28T12:00:00.000Z");
+      vi.setSystemTime(startMs);
+      const snapshot: LiveStatusHostSnapshot = {
+        counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+        rows: [makeRow("t-anchor", "working")],
+      };
+
+      store.registerLiveStatus({
+        hostId,
+        deviceId,
+        platform: "ios",
+        activityToken: "abcdef0123456789",
+        threadTitles: false,
+        now: new Date(startMs).toISOString(),
+      });
+
+      const service = new LiveStatusDeliveryService({
+        registrations: store,
+        transport,
+        hasStanding: () => true,
+        readSnapshot: () => snapshot,
+        computerLabel: () => "Studio Mac",
+        readHeldSecrets: async () => ({ status: "ready", values: [] }),
+        now: () => Date.now(),
+      });
+
+      // t = 0m: initial working delivery sends and schedules the 8-minute refresh.
+      service.refreshAll();
+      await service.flush();
+      expect(sent).toHaveLength(1);
+
+      // t = 7m: an unchanged journal event is skipped and must preserve the 8-minute deadline.
+      await vi.advanceTimersByTimeAsync(7 * 60_000);
+      service.refreshAll();
+      await service.flush();
+      expect(sent).toHaveLength(1);
+
+      // t = 8m (only 1 minute later, before the 10-minute stale deadline): the anchored timer fires!
+      await vi.advanceTimersByTimeAsync(60_000);
+      await service.flush();
+      expect(sent).toHaveLength(2);
+
+      service.stop();
+    } finally {
+      vi.useRealTimers();
+      cleanup();
+    }
+  });
 });

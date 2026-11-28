@@ -178,13 +178,31 @@ object LiveStatusNotificationParser {
 
   fun isRowOutOfDate(status: String, staleAt: String, nowEpochMs: Long): Boolean {
     if (status == "done" || status == "failed") return false
-    val staleMs =
-      try {
-        Instant.parse(staleAt).toEpochMilli()
-      } catch (_: Exception) {
-        return true
-      }
+    val staleMs = parseStaleEpochMs(staleAt) ?: return true
     return nowEpochMs >= staleMs
+  }
+
+  fun parseStaleEpochMs(staleAt: String): Long? =
+    try {
+      Instant.parse(staleAt).toEpochMilli()
+    } catch (_: Exception) {
+      null
+    }
+
+  fun hasUnfinishedRow(status: ParsedLiveStatus): Boolean =
+    status.rows.any { row -> row.status != "done" && row.status != "failed" }
+
+  /**
+   * Computes the next epoch-millisecond deadline at which an Android ongoing
+   * notification should redraw so unfinished rows switch to "Out of date".
+   * Returns null when the notification is ended, has no unfinished rows, or
+   * has already passed its stale deadline.
+   */
+  fun nextStaleRedrawEpochMs(status: ParsedLiveStatus, nowEpochMs: Long): Long? {
+    if (status.event == "end" || !hasUnfinishedRow(status)) return null
+    val staleMs = parseStaleEpochMs(status.staleAt) ?: return null
+    if (staleMs <= nowEpochMs) return null
+    return staleMs
   }
 
   fun statusLabel(status: String, staleAt: String, nowEpochMs: Long): String {

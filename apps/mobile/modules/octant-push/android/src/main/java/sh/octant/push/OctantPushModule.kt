@@ -57,7 +57,7 @@ class OctantPushModule : Module() {
       if (parsed.event == "end") {
         OctantMessagingService.cancelLiveStatus(context, hostId)
       } else {
-        OctantMessagingService.postLiveStatus(context, parsed)
+        OctantMessagingService.postLiveStatus(context, parsed, rawPayloadJson = payloadJson)
       }
       true
     }

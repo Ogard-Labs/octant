@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildMobileMovesDeepLink,
   buildMobileThreadDeepLink,
+  MOBILE_SHARE_DEEP_LINK,
   parseMobileMovesDeepLink,
   parseMobileNewDevicesDeepLink,
   parseMobileQuickActionDeepLink,
+  parseMobileShareDeepLink,
   parseMobileThreadDeepLink,
 } from "./deepLinks";
 
@@ -56,5 +58,13 @@ describe("mobile deep links", () => {
     expect(parseMobileQuickActionDeepLink("octant://inbox/extra")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("https://new-chat")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://approve")).toBeUndefined();
+  });
+
+  it("accepts only bare octant://share for Android share handoff and rejects any parameter", () => {
+    expect(parseMobileShareDeepLink(MOBILE_SHARE_DEEP_LINK)).toBe(true);
+    expect(parseMobileShareDeepLink("octant://share?path=/tmp/x")).toBe(false);
+    expect(parseMobileShareDeepLink("octant://share/extra")).toBe(false);
+    expect(parseMobileShareDeepLink("octant://share#frag")).toBe(false);
+    expect(parseMobileThreadDeepLink(MOBILE_SHARE_DEEP_LINK)).toBeUndefined();
   });
 });

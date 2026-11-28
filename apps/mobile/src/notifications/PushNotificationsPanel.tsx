@@ -109,6 +109,21 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     try {
       const updated = await livePrefsStore.set(props.transport.hostId, { threadTitles: value });
       setLivePrefs(updated);
+      if (
+        updated.liveStatus &&
+        props.permission.available &&
+        props.permission.platform === "android"
+      ) {
+        const token = await props.permission.getDevicePushToken();
+        if (token !== undefined) {
+          await registerMobileLiveStatusToken({
+            transport: props.transport,
+            platform: "android",
+            activityToken: token,
+            threadTitles: value,
+          });
+        }
+      }
       if (registered !== undefined && props.permission.available) {
         const result = await enablePhoneNotifications({
           transport: props.transport,

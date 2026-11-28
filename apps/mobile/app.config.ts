@@ -109,6 +109,7 @@ const config: ExpoConfig = {
     // so a build made before then signs as it does today.
     ["./plugins/withOctantPush", { enabled: process.env.OCTANT_MOBILE_PUSH === "1" }],
     "./plugins/withOctantQuickActions",
+    "./plugins/withOctantShare",
     "expo-secure-store",
     "expo-local-authentication",
     "expo-font",

@@ -19,11 +19,13 @@ fun main(args: Array<String>) {
   val nowMs = Instant.parse(nowIso).toEpochMilli()
   val lines = LiveStatusNotificationParser.formatLines(parsed, nowMs)
   val summary = LiveStatusNotificationParser.formatSummaryTitle(parsed)
+  val nextRedrawMs = LiveStatusNotificationParser.nextStaleRedrawEpochMs(parsed, nowMs)
   val escapedLines =
     lines.joinToString(",") { line ->
       "\"" + line.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
+  val redrawField = nextRedrawMs?.toString() ?: "null"
   println(
-    """{"status":"parsed","event":"${parsed.event}","deepLink":"${parsed.deepLink}","summary":"${summary.replace("\"", "\\\"")}","lines":[$escapedLines]}"""
+    """{"status":"parsed","event":"${parsed.event}","deepLink":"${parsed.deepLink}","summary":"${summary.replace("\"", "\\\"")}","nextRedrawMs":$redrawField,"lines":[$escapedLines]}"""
   )
 }

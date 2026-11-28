@@ -45,6 +45,10 @@ export function useLiveStatusSync(input: {
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>([]);
   const sequenceRef = useRef(0);
   const activeLiveHosts = useRef(new Set<string>());
+  const liveTokensByHostRef = useRef(new Map<string, string>());
+  const lastSyncedLiveRegRef = useRef(
+    new Map<string, { readonly token: string; readonly threadTitles: boolean }>(),
+  );
   const lastWidgetJson = useRef<string | undefined>(undefined);
   const transportForHostRef = useRef(transportForHost);
   transportForHostRef.current = transportForHost;
@@ -68,20 +72,27 @@ export function useLiveStatusSync(input: {
   }, [enabled, preferences]);
 
   // Forward iOS ActivityKit push token updates to the computer over its
-  // authenticated session so the host can push live updates directly.
+  // authenticated session so the host can push live updates directly. Also
+  // retain the latest token per computer so changing "Show thread names" on a
+  // live-only device immediately re-registers the updated preference.
   useEffect(() => {
     if (!enabled || permission.subscribeLiveStatusPushToken === undefined) return;
     return permission.subscribeLiveStatusPushToken(({ hostId, token }) => {
+      liveTokensByHostRef.current.set(hostId, token);
       const transport = transportForHostRef.current(hostId);
       if (transport === undefined) return;
       const pref = prefListRef.current.find((entry) => entry.hostId === hostId);
       if (pref?.liveStatus !== true) return;
+      const threadTitles = pref.threadTitles === true;
+      lastSyncedLiveRegRef.current.set(hostId, { token, threadTitles });
       void registerMobileLiveStatusToken({
         transport,
         platform: permission.platform,
         activityToken: token,
-        threadTitles: pref.threadTitles,
-      }).catch(() => undefined);
+        threadTitles,
+      }).catch(() => {
+        lastSyncedLiveRegRef.current.delete(hostId);
+      });
     });
   }, [enabled, permission]);
 
@@ -97,11 +108,15 @@ export function useLiveStatusSync(input: {
     for (const hostId of [...activeLiveHosts.current]) {
       if (!activeHostIds.has(hostId)) {
         activeLiveHosts.current.delete(hostId);
+        liveTokensByHostRef.current.delete(hostId);
+        lastSyncedLiveRegRef.current.delete(hostId);
         void permission.endLiveStatus?.(hostId);
         void permission.removeWidgetHost?.(hostId);
       }
     }
     for (const hostId of unauthorizedHosts) {
+      liveTokensByHostRef.current.delete(hostId);
+      lastSyncedLiveRegRef.current.delete(hostId);
       void permission.endLiveStatus?.(hostId);
       void permission.removeWidgetHost?.(hostId);
       void preferences.remove(hostId);
@@ -109,6 +124,47 @@ export function useLiveStatusSync(input: {
 
     const prefByHost = new Map(prefList.map((entry) => [entry.hostId, entry]));
     const nowMs = Date.now();
+
+    // Re-sync live-status host registrations whenever `threadTitles` changes on
+    // a live-only device (both iOS ActivityKit tokens and Android FCM tokens).
+    for (const host of activeHosts) {
+      const pref = prefByHost.get(host.hostId);
+      const transport = transportForHost(host.hostId);
+      if (pref?.liveStatus !== true || transport === undefined) continue;
+      const threadTitles = pref.threadTitles === true;
+      const knownToken = liveTokensByHostRef.current.get(host.hostId);
+      if (knownToken !== undefined) {
+        const last = lastSyncedLiveRegRef.current.get(host.hostId);
+        if (last?.token !== knownToken || last.threadTitles !== threadTitles) {
+          lastSyncedLiveRegRef.current.set(host.hostId, { token: knownToken, threadTitles });
+          void registerMobileLiveStatusToken({
+            transport,
+            platform: permission.platform,
+            activityToken: knownToken,
+            threadTitles,
+          }).catch(() => {
+            lastSyncedLiveRegRef.current.delete(host.hostId);
+          });
+        }
+      } else if (permission.platform === "android" && permission.available) {
+        const hostId = host.hostId;
+        void permission.getDevicePushToken().then((token) => {
+          if (token === undefined) return;
+          liveTokensByHostRef.current.set(hostId, token);
+          const last = lastSyncedLiveRegRef.current.get(hostId);
+          if (last?.token === token && last.threadTitles === threadTitles) return;
+          lastSyncedLiveRegRef.current.set(hostId, { token, threadTitles });
+          void registerMobileLiveStatusToken({
+            transport,
+            platform: "android",
+            activityToken: token,
+            threadTitles,
+          }).catch(() => {
+            lastSyncedLiveRegRef.current.delete(hostId);
+          });
+        });
+      }
+    }
 
     // Update the backup-excluded iOS widget snapshot whenever session rows or
     // preferences change.
@@ -137,6 +193,8 @@ export function useLiveStatusSync(input: {
       const pref = prefByHost.get(host.hostId);
       const optedIn = pref?.liveStatus === true;
       if (!optedIn) {
+        liveTokensByHostRef.current.delete(host.hostId);
+        lastSyncedLiveRegRef.current.delete(host.hostId);
         if (activeLiveHosts.current.has(host.hostId)) {
           activeLiveHosts.current.delete(host.hostId);
           void permission.endLiveStatus?.(host.hostId);

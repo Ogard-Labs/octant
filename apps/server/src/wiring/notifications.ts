@@ -123,8 +123,63 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return undefined;
     };
 
-    // Recent non-working thread outcomes observed during this host run, used
-    // alongside live-turn truth to populate live-status rows.
+    // Outstanding asks (approvals and user-input requests) take precedence over
+    // a still-registered live turn in Work, Code, and Chat because
+    // `LiveTurnRegistry` keeps the turn entry alive while paused on the person.
+    type PendingAskKind = "approval-needed" | "needs-input";
+    interface PendingAskEntry {
+      readonly status: PendingAskKind;
+      readonly updatedAt: UtcTimestamp;
+    }
+    const pendingAsksByThread = new Map<string, Map<string, PendingAskEntry>>();
+
+    const addPendingAsk = (
+      threadId: string,
+      askKey: string,
+      status: PendingAskKind,
+      updatedAt: string,
+    ) => {
+      let asks = pendingAsksByThread.get(threadId);
+      if (asks === undefined) {
+        asks = new Map();
+        pendingAsksByThread.set(threadId, asks);
+      }
+      asks.set(askKey, { status, updatedAt: updatedAt as UtcTimestamp });
+    };
+
+    const clearPendingAsk = (threadId: string, askKey: string) => {
+      const asks = pendingAsksByThread.get(threadId);
+      if (asks === undefined) return;
+      asks.delete(askKey);
+      if (asks.size === 0) pendingAsksByThread.delete(threadId);
+    };
+
+    const clearPendingAsksWithPrefix = (threadId: string, prefix: string) => {
+      const asks = pendingAsksByThread.get(threadId);
+      if (asks === undefined) return;
+      for (const key of [...asks.keys()]) {
+        if (key.startsWith(prefix)) asks.delete(key);
+      }
+      if (asks.size === 0) pendingAsksByThread.delete(threadId);
+    };
+
+    const clearAllPendingAsks = (threadId: string) => {
+      pendingAsksByThread.delete(threadId);
+    };
+
+    const pendingAskOf = (threadId: string): PendingAskEntry | undefined => {
+      const asks = pendingAsksByThread.get(threadId);
+      if (asks === undefined || asks.size === 0) return undefined;
+      let fallback: PendingAskEntry | undefined;
+      for (const entry of asks.values()) {
+        if (entry.status === "approval-needed") return entry;
+        fallback ??= entry;
+      }
+      return fallback;
+    };
+
+    // Recent non-working terminal/parked thread outcomes observed during this
+    // host run, used when no ask is waiting and no live turn is running.
     const observedOutcomes = new Map<
       string,
       { readonly status: LiveStatusRowState; readonly updatedAt: UtcTimestamp }
@@ -135,6 +190,181 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (observedOutcomes.size > 200) {
         const oldest = observedOutcomes.keys().next().value;
         if (oldest !== undefined) observedOutcomes.delete(oldest);
+      }
+    };
+
+    const recordField = (value: unknown, key: string): unknown =>
+      typeof value === "object" && value !== null
+        ? (value as Record<string, unknown>)[key]
+        : undefined;
+
+    const stringField = (value: unknown, key: string): string | undefined => {
+      const field = recordField(value, key);
+      return typeof field === "string" && field.length > 0 ? field : undefined;
+    };
+
+    const observeCommittedEvent = (
+      event: {
+        readonly eventName: string;
+        readonly aggregateId: string;
+        readonly payload: unknown;
+      },
+      nowIso: string,
+    ): void => {
+      switch (event.eventName) {
+        case "work.request-recorded@1": {
+          const kind = stringField(event.payload, "kind");
+          const request = recordField(event.payload, "request");
+          const threadId = stringField(request, "threadId");
+          const requestId = stringField(request, "requestId");
+          if (threadId === undefined || requestId === undefined) return;
+          if (kind === "requested") {
+            const detailKind = stringField(recordField(request, "detail"), "kind");
+            if (detailKind === "approval") {
+              addPendingAsk(threadId, `work:${requestId}`, "approval-needed", nowIso);
+            } else if (detailKind === "user-input") {
+              addPendingAsk(threadId, `work:${requestId}`, "needs-input", nowIso);
+            }
+          } else if (kind !== undefined) {
+            clearPendingAsk(threadId, `work:${requestId}`);
+          }
+          return;
+        }
+        case "work.turn-accepted@1": {
+          const threadId = stringField(event.payload, "threadId");
+          if (threadId !== undefined) clearPendingAsksWithPrefix(threadId, "waiting:");
+          return;
+        }
+        case "work.turn-updated@1": {
+          if (recordField(event.payload, "carried") === true) return;
+          const threadId = stringField(event.payload, "threadId");
+          const status = stringField(event.payload, "status");
+          if (threadId === undefined || status === undefined) return;
+          if (status === "running") {
+            clearPendingAsksWithPrefix(threadId, "waiting:");
+          } else if (status === "completed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "done", nowIso);
+          } else if (status === "failed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "failed", nowIso);
+          } else if (status === "cancelled") {
+            clearAllPendingAsks(threadId);
+          } else if (status === "waiting") {
+            recordOutcome(threadId, "needs-input", nowIso);
+          }
+          return;
+        }
+        case "code.operation-event-recorded@1": {
+          const threadId = stringField(event.payload, "threadId");
+          const frame = recordField(event.payload, "event");
+          const kind = stringField(frame, "kind");
+          if (threadId === undefined || kind === undefined) return;
+          if (kind === "approval-requested") {
+            const approvalId = stringField(frame, "approvalId");
+            if (approvalId !== undefined) {
+              addPendingAsk(threadId, `code-approval:${approvalId}`, "approval-needed", nowIso);
+            }
+          } else if (kind === "approval-answered" || kind === "owner-approval-settled") {
+            const approvalId = stringField(frame, "approvalId");
+            if (approvalId !== undefined) {
+              clearPendingAsk(threadId, `code-approval:${approvalId}`);
+            }
+          } else if (kind === "input-requested") {
+            const requestId = stringField(frame, "requestId");
+            if (requestId !== undefined) {
+              addPendingAsk(threadId, `code-input:${requestId}`, "needs-input", nowIso);
+            }
+          } else if (kind === "operation-state") {
+            const state = stringField(frame, "state");
+            if (state === "running") {
+              clearPendingAsksWithPrefix(threadId, "code-input:");
+              clearPendingAsksWithPrefix(threadId, "waiting:");
+            } else if (state === "completed" || state === "failed" || state === "interrupted") {
+              clearAllPendingAsks(threadId);
+            }
+          } else if (kind === "operation-result") {
+            clearAllPendingAsks(threadId);
+          }
+          return;
+        }
+        case "code.runtime-work-updated@1": {
+          const work = recordField(event.payload, "work");
+          if (stringField(work, "kind") !== "provider-turn") return;
+          const threadId = stringField(work, "threadId");
+          const state = stringField(work, "state");
+          if (threadId === undefined || state === undefined) return;
+          if (state === "running") {
+            clearPendingAsksWithPrefix(threadId, "code-input:");
+            clearPendingAsksWithPrefix(threadId, "waiting:");
+          } else if (state === "completed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "done", nowIso);
+          } else if (state === "failed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "failed", nowIso);
+          } else if (state === "interrupted" || state === "ambiguous") {
+            clearAllPendingAsks(threadId);
+          } else if (state === "waiting") {
+            recordOutcome(threadId, "needs-input", nowIso);
+          }
+          return;
+        }
+        case "native-harness-approval-asked@1": {
+          const id = stringField(event.payload, "id");
+          if (id !== undefined) {
+            addPendingAsk(event.aggregateId, `harness:${id}`, "approval-needed", nowIso);
+          }
+          return;
+        }
+        case "native-harness-approval-settled@1": {
+          const id = stringField(event.payload, "id");
+          if (id !== undefined) clearPendingAsk(event.aggregateId, `harness:${id}`);
+          return;
+        }
+        case "native-harness-question-asked@1": {
+          const id = stringField(event.payload, "id");
+          if (id !== undefined) {
+            addPendingAsk(event.aggregateId, `harness:${id}`, "needs-input", nowIso);
+          }
+          return;
+        }
+        case "native-harness-question-settled@1": {
+          const id = stringField(event.payload, "id");
+          if (id !== undefined) clearPendingAsk(event.aggregateId, `harness:${id}`);
+          return;
+        }
+        case "chat.attempt-updated@1": {
+          const attempt = recordField(event.payload, "attempt");
+          const threadId = stringField(attempt, "threadId");
+          const outcome = stringField(attempt, "outcome");
+          if (threadId === undefined || outcome === undefined) return;
+          if (outcome === "completed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "done", nowIso);
+          } else if (outcome === "failed") {
+            clearAllPendingAsks(threadId);
+            recordOutcome(threadId, "failed", nowIso);
+          } else if (outcome === "cancelled") {
+            clearAllPendingAsks(threadId);
+          } else if (outcome === "waiting") {
+            recordOutcome(threadId, "needs-input", nowIso);
+          }
+          return;
+        }
+        default: {
+          const observed = threadNotificationFactOf(event);
+          if (observed === undefined) return;
+          const status: LiveStatusRowState =
+            observed.kind === "approval-needed"
+              ? "approval-needed"
+              : observed.kind === "waiting"
+                ? "needs-input"
+                : observed.kind === "failure"
+                  ? "failed"
+                  : "done";
+          recordOutcome(observed.threadId, status, nowIso);
+        }
       }
     };
 
@@ -154,9 +384,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (hidden.has(id)) continue;
           const projectName =
             thread.projectId === undefined ? undefined : projectNames.get(String(thread.projectId));
+          const pending = pendingAskOf(id);
           let status: LiveStatusRowState | undefined;
           if (thread.awaitingInput === true) {
             status = thread.awaitingKind === "approval" ? "approval-needed" : "needs-input";
+          } else if (pending !== undefined) {
+            status = pending.status;
           } else if (thread.executing || liveTurns?.read(id) !== undefined) {
             status = "working";
           } else {
@@ -169,7 +402,9 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             status,
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
-            updatedAt: (observedOutcomes.get(id)?.updatedAt ?? thread.updatedAt) as UtcTimestamp,
+            updatedAt: (pending?.updatedAt ??
+              observedOutcomes.get(id)?.updatedAt ??
+              thread.updatedAt) as UtcTimestamp,
           });
         }
       }
@@ -178,9 +413,14 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         for (const thread of workThreadProjection.list()) {
           if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") continue;
           const id = String(thread.id);
+          const pending = pendingAskOf(id);
           const running = liveTurns?.read(id);
           const status: LiveStatusRowState | undefined =
-            running !== undefined ? "working" : observedOutcomes.get(id)?.status;
+            pending !== undefined
+              ? pending.status
+              : running !== undefined
+                ? "working"
+                : observedOutcomes.get(id)?.status;
           if (status === undefined) continue;
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
@@ -189,7 +429,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             status,
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
-            updatedAt: (running?.turnStartedAt ??
+            updatedAt: (pending?.updatedAt ??
+              running?.turnStartedAt ??
               observedOutcomes.get(id)?.updatedAt ??
               thread.updatedAt) as UtcTimestamp,
           });
@@ -199,9 +440,14 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (modes.includes("code")) {
         for (const thread of persistence.readCodeThreads()) {
           const id = String(thread.id);
+          const pending = pendingAskOf(id);
           const running = liveTurns?.read(id);
           const status: LiveStatusRowState | undefined =
-            running !== undefined ? "working" : observedOutcomes.get(id)?.status;
+            pending !== undefined
+              ? pending.status
+              : running !== undefined
+                ? "working"
+                : observedOutcomes.get(id)?.status;
           if (status === undefined) continue;
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
@@ -210,7 +456,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             status,
             title: thread.title,
             ...(projectName === undefined ? {} : { projectName }),
-            updatedAt: (running?.turnStartedAt ??
+            updatedAt: (pending?.updatedAt ??
+              running?.turnStartedAt ??
               observedOutcomes.get(id)?.updatedAt ??
               thread.updatedAt) as UtcTimestamp,
           });
@@ -259,24 +506,19 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     const unsubscribe = persistence.journal.subscribeCommitted((append) => {
       const nowIso = new Date().toISOString();
       for (const event of append.events) {
-        const observed = threadNotificationFactOf(event);
-        if (observed === undefined) continue;
-        const status: LiveStatusRowState =
-          observed.kind === "approval-needed"
-            ? "approval-needed"
-            : observed.kind === "waiting"
-              ? "needs-input"
-              : observed.kind === "failure"
-                ? "failed"
-                : "done";
-        recordOutcome(observed.threadId, status, nowIso);
+        observeCommittedEvent(event, nowIso);
       }
       threadNotifications.onCommittedAppend(append);
       liveStatusNotifications.onCommittedAppend(append);
     });
 
     const notifyWaitingAsk = (ask: { readonly threadId: string; readonly askId: string }): void => {
-      recordOutcome(ask.threadId, "approval-needed", new Date().toISOString());
+      addPendingAsk(
+        ask.threadId,
+        `waiting:${ask.askId}`,
+        "approval-needed",
+        new Date().toISOString(),
+      );
       threadNotifications.notifyWaitingAsk(ask);
       liveStatusNotifications.refreshAll();
     };
