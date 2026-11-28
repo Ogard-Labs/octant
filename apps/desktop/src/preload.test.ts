@@ -1438,7 +1438,7 @@ describe("desktop preload bridge", () => {
     expect(ipc.removeListener).toHaveBeenCalledWith(IPC_CHANNELS.resolvedMaterial, registered);
   });
 
-  it("relays only an honest host vibrancy report and removes only its own subscription", () => {
+  it("relays only an honest native window material report and removes only its own subscription", () => {
     let registered: ((event: unknown, vibrancy: unknown) => void) | undefined;
     const ipc: IpcRendererPort = {
       invoke: vi.fn(),
@@ -1454,12 +1454,15 @@ describe("desktop preload bridge", () => {
     ).subscribeResolvedSidebarVibrancy(listener);
 
     registered?.({}, "sidebar");
+    registered?.({}, "glass");
+    registered?.({}, "mica");
     registered?.({}, "under-window");
+    registered?.({}, "acrylic");
     registered?.({}, { vibrancy: "sidebar" });
     registered?.({}, undefined);
     registered?.({}, null);
 
-    expect(listener.mock.calls).toEqual([["sidebar"], [null]]);
+    expect(listener.mock.calls).toEqual([["sidebar"], ["glass"], ["mica"], [null]]);
     unsubscribe();
     expect(ipc.removeListener).toHaveBeenCalledWith(
       IPC_CHANNELS.resolvedSidebarVibrancy,

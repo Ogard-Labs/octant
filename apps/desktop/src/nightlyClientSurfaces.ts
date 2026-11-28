@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, release as systemRelease } from "node:os";
 import {
   app,
   BrowserWindow,
@@ -32,13 +32,16 @@ import { detectOpenInApplications } from "./openInApplications";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import { createWindowCapture } from "./windowCapture";
 import { grabWindowFrame } from "./windowFrameGrab";
+import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
   createWindowPresentationController,
   INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
+  nativeMaterialSupported,
   observeThermalPerformance,
   resolveWindowPresentation,
   type GlassRefusal,
   type ResolvedSidebarMaterial,
+  type WindowMaterial,
   type WindowPresentation,
   type WindowPresentationController,
 } from "./windowPresentation";
@@ -83,7 +86,7 @@ interface ClientWindow {
   /** What the renderer was last told, repeated when it loads again. */
   readonly shown: {
     material: ResolvedSidebarMaterial;
-    vibrancy: "sidebar" | null;
+    windowMaterial: WindowMaterial | null;
     glassRefusal: GlassRefusal | null;
   };
   loaded: boolean;
@@ -297,7 +300,8 @@ export function installNightlyClientSurfaces(options: {
     platform,
     sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
     sidebarVibrancyMode: "off" as const,
-    compositionSupported: platform === "darwin",
+    compositionSupported: nativeMaterialSupported(platform, systemRelease()),
+    nativeGlassAvailable: windowGlass(writeDiagnostic).available,
     performanceSafe: false,
   });
 
@@ -312,7 +316,7 @@ export function installNightlyClientSurfaces(options: {
       const id = window.webContents.id;
       const shown: ClientWindow["shown"] = {
         material: "opaque",
-        vibrancy: null,
+        windowMaterial: null,
         glassRefusal: null,
       };
       const publish = (channel: string, value: unknown) => {
@@ -322,13 +326,14 @@ export function installNightlyClientSurfaces(options: {
         ...presentationInput(),
         nativeTheme,
         window: {
-          setVibrancy: (value) => window.setVibrancy(value),
+          applyWindowMaterial: (material) =>
+            applyWindowMaterial(window, material, platform, windowGlass(writeDiagnostic)),
           publishResolvedMaterial: (value) => {
             shown.material = value;
             publish(DESKTOP_IPC_CHANNELS.resolvedMaterial, value);
           },
-          publishSidebarVibrancy: (value) => {
-            shown.vibrancy = value;
+          publishWindowMaterial: (value) => {
+            shown.windowMaterial = value;
             publish(DESKTOP_IPC_CHANNELS.resolvedSidebarVibrancy, value);
           },
           publishGlassRefusal: (value) => {
@@ -351,7 +356,7 @@ export function installNightlyClientSurfaces(options: {
       });
       window.webContents.on("did-finish-load", () => {
         publish(DESKTOP_IPC_CHANNELS.resolvedMaterial, shown.material);
-        publish(DESKTOP_IPC_CHANNELS.resolvedSidebarVibrancy, shown.vibrancy);
+        publish(DESKTOP_IPC_CHANNELS.resolvedSidebarVibrancy, shown.windowMaterial);
         publish(DESKTOP_IPC_CHANNELS.resolvedGlassRefusal, shown.glassRefusal);
         client.loaded = true;
         codeLinks.flush((link) => publish(DESKTOP_IPC_CHANNELS.codeDeepLink, link));

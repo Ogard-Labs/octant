@@ -73,6 +73,7 @@ import type {
   RemotePendingPairingRequest,
   RemotePairingTicketSourceClass,
   GlassRefusalReason,
+  HostWindowMaterial,
   ResolvedSidebarMaterial,
   SettlePairedComputerOutcome,
 } from "@octant/contracts/desktop-bridge";
@@ -822,14 +823,14 @@ export interface OctantHostBridge
   /** Whether this window is the one in front; false while another window or app is. */
   readonly subscribeWindowActive?: (listener: (active: boolean) => void) => () => void;
   /**
-   * The host's word that native window vibrancy is actually applied. The
-   * renderer keeps its near-opaque native sidebar wash until this reports
-   * "sidebar", because CSS backdrop-filter cannot frost another app's window —
-   * translucency without host vibrancy shows the desktop behind sharp. Absent
-   * on hosts that never apply vibrancy.
+   * The host's word that a native window material (macOS glass or vibrancy,
+   * Windows Mica) is actually applied. The renderer keeps its near-opaque
+   * native wash until this names one, because CSS backdrop-filter cannot frost
+   * another app's window — translucency without a native material shows the
+   * desktop behind sharp. Absent on hosts that never apply one.
    */
   readonly subscribeResolvedSidebarVibrancy?: (
-    listener: (vibrancy: "sidebar" | null) => void,
+    listener: (material: HostWindowMaterial | null) => void,
   ) => () => void;
   /**
    * Why the host will not draw Glass right now, or null when nothing stands in

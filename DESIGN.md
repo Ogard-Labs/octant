@@ -257,6 +257,36 @@ reason (Reduce transparency, Increase contrast, thermal pressure, an unsupported
 system) or, in a browser, that it has no material to frost. The
 desktop app logs the gate's inputs, and each change of them, to its log.
 
+**The native material, by platform.** Glass is the platform's own material
+behind the web contents, with the one coat below painted over it unchanged; no
+CSS blur stands in for any of them.
+
+| System                    | Material behind the coat                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| macOS 26 and later        | Liquid Glass: AppKit's `NSGlassEffectView`, behind the web contents, with Electron's vibrancy unset       |
+| Older macOS               | Electron's `vibrancy: "sidebar"` (`NSVisualEffectView`)                                                   |
+| Windows 11 22H2 and later | Mica, Electron's `backgroundMaterial`, under the same Glass control (maintainer decision, 2026-11-28)     |
+| Older Windows, and Linux  | none: an opaque framed `#101013` window, no simulated glass; the Glass row says the system is unsupported |
+
+Liquid Glass comes from Octant's own small module, built with the macOS 26 SDK
+and signed with the app (maintainer decision, 2026-11-28). It uses only public
+AppKit, never a private backdrop or window-server API, and it is weak-linked,
+so on an older macOS it loads and reports glass unavailable. When the module is
+missing, fails to load or will not attach, that window keeps sidebar vibrancy:
+the person asked for Glass and nothing in the system refuses it. Reduce
+transparency, Increase contrast (on Windows, transparency effects off and a
+contrast theme) and thermal pressure make the window opaque instead, and the
+host takes the glass away or puts it back when those settings change. Mica starts
+from the opaque frame colour, and the window's background turns clear only once
+Mica is set, so it never flashes black or sharp. The renderer relaxes its
+opaque wash only on the host's word that one of these materials is applied
+(`html[data-octant-host-vibrancy="active"]`), whichever it is.
+
+The native material sits above the application ground, which the renderer
+draws inside the page: it never blurs, recolours, re-tints or covers the
+dither, pixel or ASCII ground, and with Show behind set to Everything the
+ground shows through the coat exactly as it does over vibrancy.
+
 **One coat.** With glass on, the window is one translucent coat over the
 native material, painted once on the shell (`--octant-window-surface`). The
 rail, the title band, the sidebar, the stage, every dock tile, the bottom

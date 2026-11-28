@@ -116,6 +116,7 @@ export const DESKTOP_PEER_STATUS_FILENAME = "octant-desktop-peer-status.node";
 export const DESKTOP_PEER_LINUX_FILENAME = "octant-desktop-peer-linux.node";
 export const DESKTOP_PEER_WINDOWS_FILENAME = "octant-desktop-peer-windows.node";
 export const BROWSER_TEXT_INPUT_FILENAME = "octant-browser-text-input.node";
+export const WINDOW_GLASS_FILENAME = "octant-window-glass.node";
 
 /**
  * The host paths Octant's desktop resolves for its data folder. Nightly's

@@ -49,12 +49,14 @@ import {
   DESKTOP_PEER_STATUS_FILENAME,
   DESKTOP_PEER_LINUX_FILENAME,
   BROWSER_TEXT_INPUT_FILENAME,
+  WINDOW_GLASS_FILENAME,
 } from "../apps/desktop/src/runtimePaths";
 import { buildSandboxScope } from "./build-sandbox-scope";
 import { buildCodeFileHelper } from "./build-code-file-helper";
 import { buildDeviceHelper } from "./build-device-helper";
 import { buildSpeechHelper } from "./build-speech-helper";
 import { buildBrowserTextInput } from "./build-browser-text-input";
+import { buildWindowGlass } from "./build-window-glass";
 import { buildDesktopPeerStatus } from "./build-desktop-peer-status";
 import { buildDesktopPeerLinux } from "./build-desktop-peer-linux";
 import { buildKeychainHelper } from "./build-keychain-helper";
@@ -427,6 +429,7 @@ export const REQUIRED_DARWIN_HELPER_FILES = [
   "Octant.app/Contents/Resources/native/octant-speech-helper",
   "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
+  "Octant.app/Contents/Resources/native/octant-window-glass.node",
   "Octant.app/Contents/Resources/native/cua-driver",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
@@ -593,6 +596,7 @@ export const PACKAGED_LINUX_EXECUTABLE_FILES = [
 export const PACKAGED_ARM64_FILES = [
   "native/octant-desktop-peer-status.node",
   "native/octant-browser-text-input.node",
+  "native/octant-window-glass.node",
   "native/octant-keychain-helper",
   "native/octant-code-file-helper",
   "native/octant-sandbox-scope",
@@ -621,6 +625,7 @@ export const FORBIDDEN_PACKAGED_FILES = [
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-speech-helper",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-browser-text-input.node",
+  "Octant.app/Contents/Resources/app/apps/desktop/dist/native/octant-window-glass.node",
 ] as const;
 /** Darwin helpers must never appear inside a Linux portable tree or AppDir. */
 export const FORBIDDEN_LINUX_HELPER_PATTERNS = [
@@ -631,6 +636,7 @@ export const FORBIDDEN_LINUX_HELPER_PATTERNS = [
   /(?:^|\/)octant-speech-helper$/,
   /(?:^|\/)octant-desktop-peer-status\.node$/,
   /(?:^|\/)octant-browser-text-input\.node$/,
+  /(?:^|\/)octant-window-glass\.node$/,
 ] as const;
 export const FORBIDDEN_PACKAGED_EXECUTABLE_PATTERNS = [
   /^apps\/server\/node_modules\/@anthropic-ai\/claude-agent-sdk-[^/]+\//,
@@ -659,6 +665,7 @@ const ALLOWED_DARWIN_NATIVE_PAYLOADS = new Set([
   "Octant.app/Contents/Resources/native/octant-speech-helper",
   "Octant.app/Contents/Resources/native/octant-desktop-peer-status.node",
   "Octant.app/Contents/Resources/native/octant-browser-text-input.node",
+  "Octant.app/Contents/Resources/native/octant-window-glass.node",
   "Octant.app/Contents/Resources/app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
   "Octant.app/Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "Octant.app/Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
@@ -1545,6 +1552,7 @@ async function packageDarwinDesktop(
   await mkdir(nativeResources, { recursive: true });
   await buildDesktopPeerStatus(join(nativeResources, DESKTOP_PEER_STATUS_FILENAME));
   await buildBrowserTextInput(join(nativeResources, BROWSER_TEXT_INPUT_FILENAME));
+  await buildWindowGlass(join(nativeResources, WINDOW_GLASS_FILENAME));
   await prepareComputerUseDriver(repositoryRoot, join(nativeResources, "cua-driver"));
   await prepareManagedTools(
     repositoryRoot,

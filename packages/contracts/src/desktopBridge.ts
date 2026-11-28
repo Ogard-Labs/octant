@@ -24,6 +24,11 @@ export interface MenuBarOpenThread {
 }
 
 export type ResolvedSidebarMaterial = "opaque" | "translucent";
+/**
+ * The native material behind the window's web contents: macOS 26's Liquid
+ * Glass, Electron's sidebar vibrancy on an older macOS, or Windows 11's Mica.
+ */
+export type HostWindowMaterial = "glass" | "sidebar" | "mica";
 /** Why the host will not draw Glass; absent (null) when nothing stands in the way. */
 export type GlassRefusalReason =
   | "unsupported-platform"

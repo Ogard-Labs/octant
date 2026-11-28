@@ -88,6 +88,7 @@ import type {
   RemotePendingPairingRequest,
   RemotePairingTicketSourceClass,
   GlassRefusalReason,
+  HostWindowMaterial,
   ResolvedSidebarMaterial,
   SettlePairedComputerOutcome,
   SidebarMaterialPreference,
@@ -480,7 +481,7 @@ export interface OctantHostBridge {
   /** Whether this window is the one in front; false while another window or app is. */
   readonly subscribeWindowActive: (listener: (active: boolean) => void) => () => void;
   readonly subscribeResolvedSidebarVibrancy: (
-    listener: (vibrancy: "sidebar" | null) => void,
+    listener: (material: HostWindowMaterial | null) => void,
   ) => () => void;
   readonly subscribeResolvedGlassRefusal: (
     listener: (refusal: GlassRefusalReason | null) => void,
@@ -1372,9 +1373,15 @@ export function createHostBridge(
       ipc.on(IPC_CHANNELS.resolvedMaterial, receive);
       return () => ipc.removeListener(IPC_CHANNELS.resolvedMaterial, receive);
     },
-    subscribeResolvedSidebarVibrancy: (listener: (vibrancy: "sidebar" | null) => void) => {
-      const receive: MaterialListener = (_event, vibrancy) => {
-        if (vibrancy === "sidebar" || vibrancy === null) listener(vibrancy);
+    subscribeResolvedSidebarVibrancy: (listener: (material: HostWindowMaterial | null) => void) => {
+      const receive: MaterialListener = (_event, material) => {
+        if (
+          material === "glass" ||
+          material === "sidebar" ||
+          material === "mica" ||
+          material === null
+        )
+          listener(material);
       };
       ipc.on(IPC_CHANNELS.resolvedSidebarVibrancy, receive);
       return () => ipc.removeListener(IPC_CHANNELS.resolvedSidebarVibrancy, receive);

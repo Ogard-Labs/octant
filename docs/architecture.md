@@ -23878,8 +23878,10 @@ no Octant sandbox claimed
 confinement port still refuses Windows unless its caller opts into the dormant
 launcher, which no production caller does, so every launch that would need
 Octant's sandbox (Strict at every level, including Octant's own terminals and
-commands, and a kept sandbox) fails closed there. Simulator, the Apple workbench, and vibrancy stay
-macOS-only.
+commands, and a kept sandbox) fails closed there. Simulator and the Apple
+workbench stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and
+later) where macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed
+window ([DESIGN.md: Translucency](../DESIGN.md#translucency)).
 
 **Windows sequence** (maintainer decision, 2026-11-14). Each step is its own
 deliverable and keeps every gate above:

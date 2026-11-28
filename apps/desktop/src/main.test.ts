@@ -112,7 +112,7 @@ describe("canonical local host endpoint", () => {
 });
 
 describe("packaged desktop host capabilities", () => {
-  it("reports vibrancy and the Simulator frame only for macOS, and the Android frame on every host", () => {
+  it("reports Glass for macOS and Windows 11, the Simulator frame only for macOS, and the Android frame on every host", () => {
     expect(resolveDesktopHostCapabilities("darwin")).toEqual({
       liveBrowserSupported: false,
       liveAndroidFrameSupported: true,
@@ -123,6 +123,13 @@ describe("packaged desktop host capabilities", () => {
       liveBrowserSupported: false,
       liveAndroidFrameSupported: true,
       liveSimulatorFrameSupported: false,
+      sidebarVibrancySupported: false,
+    });
+    // Glass on Windows is Mica, which Windows 11 22H2 (build 22621) first draws.
+    expect(resolveDesktopHostCapabilities("win32", false, "10.0.22621")).toMatchObject({
+      sidebarVibrancySupported: true,
+    });
+    expect(resolveDesktopHostCapabilities("win32", false, "10.0.19045")).toMatchObject({
       sidebarVibrancySupported: false,
     });
     expect(resolveDesktopHostCapabilities("darwin", true)).toEqual({
