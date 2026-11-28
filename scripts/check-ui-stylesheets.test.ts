@@ -201,6 +201,54 @@ describe("UI stylesheet check", () => {
     ]);
   });
 
+  it("lets only Settings' sheet, a dialog and the sidebar's slide move on the spring, and only while motion is wanted", () => {
+    const wanted = 'html:not([data-octant-reduced-motion="true"])';
+    expect(
+      findStylesheetFindings({
+        [CSS]: [
+          ":root {",
+          "  --oct-ease-spring-surface: linear(0, 1);",
+          "  --oct-motion-spring-surface: 240ms;",
+          "}",
+          "@media (prefers-reduced-motion: no-preference) {",
+          `  ${wanted} .octant-dialog__popup,`,
+          `  ${wanted} .octant-sheet__popup {`,
+          "    transition: scale var(--oct-motion-spring-surface) var(--oct-ease-spring-surface);",
+          "  }",
+          "  @media (min-width: 681px) {",
+          `    ${wanted} .shell.shell-frame[data-octant-sidebar-sliding] {`,
+          "      transition: --w var(--oct-motion-panel) var(--oct-ease-spring-surface);",
+          "    }",
+          "  }",
+          `  ${wanted} .menu { transition: scale var(--oct-motion-fast) var(--oct-ease-spring-surface); }`,
+          "}",
+          `@media (prefers-reduced-motion: no-preference) {`,
+          "  .octant-dialog__popup { transition: scale 1s var(--oct-ease-spring-surface); }",
+          "}",
+          `${wanted} .octant-sheet__popup { transition: translate var(--oct-motion-spring-surface); }`,
+          ":root { --oct-ease-sheet: var(--oct-ease-spring-surface); }",
+        ].join("\n"),
+      })
+        .filter((finding) => finding.rule === "spring-scope")
+        .map((finding) => `${String(finding.line)} ${finding.detail}`),
+    ).toEqual([
+      "15 transition moves .menu on the spring, which only Settings' sheet, a dialog and the sidebar's slide may use",
+      '18 transition reads the spring without html:not([data-octant-reduced-motion="true"]), so Octant\'s Reduce motion setting would not stop it',
+      "20 transition reads the spring outside @media (prefers-reduced-motion: no-preference), so the system's Reduce motion would not stop it",
+      "21 --oct-ease-sheet passes the spring on under another name",
+    ]);
+  });
+
+  it("never baselines a spring outside its three surfaces", () => {
+    const findings = findStylesheetFindings({
+      [CSS]: ".menu { transition: scale var(--oct-motion-fast) var(--oct-ease-spring-surface); }",
+    }).filter((finding) => finding.rule === "spring-scope");
+    expect(compareWithBaseline(findings, {}).map((problem) => problem.rule)).toEqual([
+      "spring-scope",
+    ]);
+    expect(serializeBaseline(findings)).toBe("{}\n");
+  });
+
   it("flags !important outside accessibility fallbacks", () => {
     expect(
       findStylesheetFindings({

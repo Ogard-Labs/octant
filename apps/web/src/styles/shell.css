@@ -2260,25 +2260,24 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      and they move together. The stage's corner and clip leave at once when it
      opens and arrive once the slide has landed when it shuts, so no notch shows
      at the stage's left edge. The title band's drag layer and traffic-light
-     reserve are placed by measured widths, not by this column. */
-  .shell.shell-frame[data-octant-sidebar-sliding] {
-    transition:
-      --octant-rendered-sidebar-width var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-rail-offset var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-stage-gap-left var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-stage-clip-left var(--oct-motion-fast) var(--oct-ease-standard),
-      --octant-stage-corner-left var(--oct-motion-fast) var(--oct-ease-standard);
+     reserve are placed by measured widths, not by this column. The width
+     travels on the surface spring; the shell never sets the attribute under
+     either Reduce motion, and the guards below say so again in the cascade. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(html:not([data-octant-reduced-motion="true"]))
+      .shell.shell-frame[data-octant-sidebar-sliding] {
+      transition:
+        --octant-rendered-sidebar-width var(--oct-motion-panel) var(--oct-ease-spring-surface),
+        --octant-rail-offset var(--oct-motion-panel) var(--oct-ease-spring-surface),
+        --octant-stage-gap-left var(--oct-motion-panel) var(--oct-ease-spring-surface),
+        --octant-stage-clip-left var(--oct-motion-fast) var(--oct-ease-standard),
+        --octant-stage-corner-left var(--oct-motion-fast) var(--oct-ease-standard);
+    }
   }
 
+  /* Shutting, the corner and clip wait for the slide to land. */
   .shell.shell-frame.shell--sidebar-collapsed[data-octant-sidebar-sliding] {
-    transition:
-      --octant-rendered-sidebar-width var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-rail-offset var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-stage-gap-left var(--oct-motion-panel) var(--oct-ease-panel),
-      --octant-stage-clip-left var(--oct-motion-fast) var(--oct-ease-standard)
-        var(--oct-motion-base),
-      --octant-stage-corner-left var(--oct-motion-fast) var(--oct-ease-standard)
-        var(--oct-motion-base);
+    transition-delay: 0s, 0s, 0s, var(--oct-motion-base), var(--oct-motion-base);
   }
 
   /* The sidebar keeps its full width through the slide and its column clips

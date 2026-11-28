@@ -670,27 +670,40 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 
 ### Motion
 
-| Token                    | Value                            | Use                                 |
-| ------------------------ | -------------------------------- | ----------------------------------- |
-| `--oct-motion-fast`      | 150ms                            | Feedback; an overlay arriving       |
-| `--oct-motion-base`      | 200ms                            | Geometry; a switch thumb            |
-| `--oct-dur-fast`         | 100ms                            | An overlay leaving                  |
-| `--oct-motion-panel`     | 300ms                            | The sidebar sliding open or closed  |
-| `--oct-motion-spin`      | 900ms                            | A spinner turn                      |
-| `--oct-motion-crawl`     | 2s                               | A spinner turn under reduced motion |
-| `--oct-motion-pulse`     | 1.6s                             | A live dot                          |
-| `--oct-motion-flowing`   | 36s                              | The Flowing ground's CSS fallback   |
-| `--oct-motion-ground-in` | 1200ms                           | A drawn ground fading in            |
-| `--oct-ease-standard`    | `ease`                           | Ordinary transitions                |
-| `--oct-ease-motion`      | `cubic-bezier(0.22, 1, 0.36, 1)` | Overlays arriving                   |
-| `--oct-ease-color`       | `cubic-bezier(0.4, 0, 0.2, 1)`   | Overlays leaving, colour            |
-| `--oct-ease-panel`       | `cubic-bezier(0.32, 0.72, 0, 1)` | The sidebar's slide                 |
+| Token                         | Value                            | Use                                  |
+| ----------------------------- | -------------------------------- | ------------------------------------ |
+| `--oct-motion-fast`           | 150ms                            | Feedback; an overlay arriving        |
+| `--oct-motion-base`           | 200ms                            | Geometry; a switch thumb             |
+| `--oct-dur-fast`              | 100ms                            | An overlay leaving                   |
+| `--oct-motion-panel`          | 300ms                            | The sidebar sliding open or closed   |
+| `--oct-motion-spring-surface` | 240ms                            | A dialog or Settings' sheet settling |
+| `--oct-motion-spin`           | 900ms                            | A spinner turn                       |
+| `--oct-motion-crawl`          | 2s                               | A spinner turn under reduced motion  |
+| `--oct-motion-pulse`          | 1.6s                             | A live dot                           |
+| `--oct-motion-flowing`        | 36s                              | The Flowing ground's CSS fallback    |
+| `--oct-motion-ground-in`      | 1200ms                           | A drawn ground fading in             |
+| `--oct-ease-standard`         | `ease`                           | Ordinary transitions                 |
+| `--oct-ease-motion`           | `cubic-bezier(0.22, 1, 0.36, 1)` | Overlays arriving                    |
+| `--oct-ease-color`            | `cubic-bezier(0.4, 0, 0.2, 1)`   | Overlays leaving, colour             |
+| `--oct-ease-spring-surface`   | `linear()`, a damped spring      | The three large surfaces below       |
 
 - **Overlays** (menu, context menu, select, combobox, popover, tooltip, hover
   card, dialog, sheet, their scrims) fade in over 150ms and out over 100ms. A
   popup settles from 98% at its anchor, a dialog from 98% about its centre, the
   sheet rises 8px. Only opacity, scale and translate change. A recipe carries
   no arrival classes of its own.
+- **The spring** belongs to three large surfaces and nothing else: a dialog
+  and Settings' sheet settling into place (their scale or rise, over
+  `--oct-motion-spring-surface`; the fade keeps 150ms), and the sidebar
+  sliding open or shut (over `--oct-motion-panel`). It is a damped spring
+  (damping ratio 0.9) written as CSS `linear()`, so no motion library ships:
+  90% of the way by 38% of its time, 99% by 57%, and never more than 0.2%
+  past the mark, so no text or edge visibly bounces. Leaving, a dialog and the
+  sheet keep the quick 100ms fade. Every other control stays on the curves
+  above in the 100 to 200ms band; there is no spring on a menu, a popover, a
+  row or a control, no decorative entrance on content and no sound. `ui:check`
+  refuses the spring anywhere else, and refuses a reading of it that is not
+  behind both Reduce motion switches (maintainer decision, 2026-11-28).
 - **Pointer answers are instant.** Hover, focus and press change a fill, ink,
   border, shadow or underline in the same frame, with no `transition`: a
   fill that fades in over 150 to 200ms reads as a web page (seen 2026-11-16).
@@ -702,7 +715,10 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 - **Press** darkens a fill and moves nothing. Chrome text does not select on a
   drag; controls keep the arrow cursor; the hand is for a real link. Disabled
   is `--oct-disabled-opacity` (0.75), no hover fill, no pointer events.
-- **Reduced motion** (system or setting) removes every transition and holds
+- **Reduced motion** (system or setting) removes every transition, the spring
+  included (its rules apply only under `prefers-reduced-motion:
+no-preference` and without `data-octant-reduced-motion="true"` on the root),
+  and holds
   every drawn ground on a still frame. Running state always has a word or shape
   as well as motion. A spinner is the one thing that keeps moving, one slow
   turn per `--oct-motion-crawl`, because a frozen spinner reads as a hung
@@ -963,7 +979,7 @@ ink, a slash, then the thread's title in the primary ink.
 **Collapse.** Collapsed, the stage is the panel's left side: it keeps the
 outline's corners and the 4px gap from the window's left edge (beside the rail,
 the rail is that gap) and draws no left line. The sidebar slides over
-`--oct-motion-panel` on `--oct-ease-panel`, and the stage's left corners round
+`--oct-motion-panel` on `--oct-ease-spring-surface`, and the stage's left corners round
 only once the slide has ended (`--oct-motion-fast` after `--oct-motion-base`), so
 no notch opens on the way; reduced motion is immediate. Opening, the corners
 leave at once. The title band's drag strip and the traffic-light reserve stay

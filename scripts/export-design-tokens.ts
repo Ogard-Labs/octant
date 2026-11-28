@@ -613,7 +613,7 @@ export const GROUPS: ReadonlyArray<Group> = [
   {
     id: "motion",
     label: "Motion: durations and easings",
-    pattern: /^--oct-(?:motion-[a-z]+|dur-[a-z]+|ease-[a-z]+)$/,
+    pattern: /^--oct-(?:motion-[a-z-]+|dur-[a-z]+|ease-[a-z-]+)$/,
   },
   {
     id: "layout",

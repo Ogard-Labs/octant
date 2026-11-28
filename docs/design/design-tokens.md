@@ -50,8 +50,10 @@ export have the same name and there is no mapping table to maintain:
   `--oct-border`) that point at the roles.
 - One value with one meaning has one token. Motion has `--oct-motion-fast` (150ms, colour
   and overlay entry), `--oct-motion-base` (200ms, geometry) and `--oct-dur-fast` (100ms,
-  an overlay leaving), and `--oct-motion-panel` (300ms, on `--oct-ease-panel`, the
-  sidebar's slide); weight has `--oct-weight-regular`, `-medium`, `-strong` and
+  an overlay leaving), `--oct-motion-panel` (300ms, the sidebar's slide) and
+  `--oct-motion-spring-surface` (240ms, a dialog or Settings' sheet settling), the
+  last two on `--oct-ease-spring-surface`, the spring only those three surfaces take
+  ([Motion](../../DESIGN.md#motion)); weight has `--oct-weight-regular`, `-medium`, `-strong` and
   `-title`; spacing has `--oct-space-*`. Do not add a second name for a value one of
   these already carries. Tokens that share a value by chance but mean different things
   (a control height and an avatar size, a gutter and a space step) stay separate.
@@ -326,9 +328,12 @@ Source: [Motion](../../DESIGN.md#motion),
   `--oct-motion-fast` (150ms) with `--oct-ease-color`; geometry and overlays in 150ms
   with `--oct-ease-motion`, and an overlay leaves faster, in `--oct-dur-fast`
   (100ms). There is no decorative entrance and no ambient motion behind work.
-  Only opacity, scale and translate change on an overlay.
+  Only opacity, scale and translate change on an overlay. A dialog, Settings' sheet
+  and the sidebar's slide settle on `--oct-ease-spring-surface`, a damped spring in
+  CSS `linear()`; nothing else takes it.
 - **Respect reduced motion and reduced transparency.** Under
-  `prefers-reduced-motion` transitions and animations stop without removing state;
+  `prefers-reduced-motion`, or Octant's own Reduce motion setting, transitions (the
+  spring included) and animations stop without removing state;
   a running indicator keeps a shape that reads as busy. Under
   `prefers-reduced-transparency` frosted panels go solid.
 - **Platform face, smooth and strong.** The platform face with grayscale smoothing and the weights
