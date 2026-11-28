@@ -1,0 +1,103 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useCanvasEditSession } from "./useCanvasEditSession";
+
+describe("useCanvasEditSession", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("coalesces rapid edits within 600ms, supports Cmd+Z undo/redo, and commits after idle settle", async () => {
+    let clock = 1_000;
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Hello",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        now: () => clock,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Hello w", "para-1");
+      clock += 200;
+      result.current.edit("Hello world", "para-1");
+    });
+    expect(result.current.draft).toBe("Hello world");
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.canUndo).toBe(true);
+
+    // One undo reverts the coalesced typing burst back to "Hello".
+    act(() => {
+      result.current.handleKeyDown({
+        key: "z",
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        preventDefault: () => undefined,
+      });
+    });
+    expect(result.current.draft).toBe("Hello");
+    expect(result.current.canRedo).toBe(true);
+
+    // Shift+Cmd+Z redoes back to "Hello world".
+    act(() => {
+      result.current.handleKeyDown({
+        key: "z",
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: true,
+        preventDefault: () => undefined,
+      });
+    });
+    expect(result.current.draft).toBe("Hello world");
+
+    // Idle settle commits once after 2.5s.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_600);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith("Hello world", 1);
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("preserves unsaved local edits when the host refuses a stale version", async () => {
+    const onCommit = vi.fn(async () => ({
+      kind: "stale" as const,
+      message: "Head moved to v2 while editing.",
+    }));
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Draft A",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 0,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Draft A edited");
+    });
+
+    await act(async () => {
+      const ok = await result.current.flush();
+      expect(ok).toBe(false);
+    });
+
+    expect(result.current.draft).toBe("Draft A edited");
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.staleConflict).toBe("Head moved to v2 while editing.");
+  });
+});

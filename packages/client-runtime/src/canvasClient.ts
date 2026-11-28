@@ -32,6 +32,8 @@ import {
   CanvasInventoryList,
   type CanvasReviseRequest,
   CanvasReviseResult,
+  type CanvasVersionRestoreCommand,
+  CanvasVersionRestoreResult,
   type CanvasRefreshCancelRequest,
   type CanvasRefreshRequest,
   CanvasRefreshResult,
@@ -141,6 +143,7 @@ export interface CanvasClient {
   runPublishedSnapshot?(input: PublishedSnapshotRunRequest): Promise<CanvasDesignRunStart>;
   /** A read-only transport omits editing and creation rather than offering refused controls. */
   revise?(request: CanvasReviseRequest): Promise<CanvasReviseResult>;
+  restoreVersion?(command: CanvasVersionRestoreCommand): Promise<CanvasVersionRestoreResult>;
   /**
    * Journal a user's node positions as a new immutable version of a board.
    * Optional like the other board-era methods: a transport whose host serves
@@ -423,6 +426,18 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasReviseResult),
+      );
+    },
+    restoreVersion(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/version-restore", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasVersionRestoreResult),
       );
     },
     comments(canvasId) {

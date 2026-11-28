@@ -18,6 +18,8 @@ import {
 } from "@octant/contracts/canvas";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type {
+  CanvasRestoreConflict,
+  CanvasRestoreScope,
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
@@ -76,6 +78,7 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
+import { useCanvasEditSession } from "./useCanvasEditSession";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
   readWorkspaceFrameTheme,
@@ -167,6 +170,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [draftMark, setDraftMark] = useState<CanvasCommentMark | undefined>(undefined);
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<
+    | {
+        readonly targetVersionId: string;
+        readonly scope: CanvasRestoreScope;
+        readonly message: string;
+        readonly conflicts: ReadonlyArray<CanvasRestoreConflict>;
+      }
+    | undefined
+  >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
@@ -680,6 +693,61 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       return result;
     },
     [cancelRefresh, reloadIfRefreshRecorded],
+  );
+
+  const isHeadSelected =
+    selectedVersionId !== undefined && String(selectedVersionId) === tipVersionId;
+  const editSession = useCanvasEditSession<CanvasDefinition | undefined>({
+    baseValue: definition,
+    baseSequence: expectedSequence,
+    editable: isHeadSelected && reviseBase !== null,
+    onCommit: async (_draft, sequence) => ({ kind: "accepted", nextSequence: sequence }),
+  });
+
+  const handleRestoreVersion = useCallback(
+    async (input: {
+      readonly targetVersionId: string;
+      readonly scope: CanvasRestoreScope;
+      readonly acknowledgeConflicts?: boolean;
+    }) => {
+      const restore = props.client?.restoreVersion;
+      if (restore === undefined || reviseBase === null) return;
+      setRestoreBusy(true);
+      try {
+        const result = await restore({
+          kind: "canvas-version-restore",
+          canvasId: props.tab.canvasId,
+          versionId: crypto.randomUUID() as never,
+          targetVersionId: input.targetVersionId as never,
+          scope: input.scope,
+          expectedSequence,
+          acknowledgeConflicts: input.acknowledgeConflicts === true,
+          actor: reviseBase.actor,
+          issuedAt: new Date().toISOString() as never,
+        });
+        if (result.kind === "accepted") {
+          setPendingRestore(undefined);
+          setVersionsOpen(false);
+          await loadCanvas();
+          await loadHistory();
+          await loadExportOffers();
+          return;
+        }
+        if (result.denialCode === "restore-conflicts" && result.conflicts !== undefined) {
+          setPendingRestore({
+            targetVersionId: input.targetVersionId,
+            scope: input.scope,
+            message: result.message,
+            conflicts: result.conflicts,
+          });
+          return;
+        }
+        setPendingRestore(undefined);
+      } finally {
+        setRestoreBusy(false);
+      }
+    },
+    [expectedSequence, loadCanvas, loadExportOffers, loadHistory, props.client, props.tab.canvasId, reviseBase],
   );
 
   const handleShare = useCallback(
@@ -1237,6 +1305,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             setVersionsOpen(false);
             handleSelectVersion(versionId);
           }}
+          {...(props.client?.restoreVersion !== undefined && reviseBase !== null
+            ? {
+                onRestore: (input) => void handleRestoreVersion(input),
+                restoreBusy,
+                ...(pendingRestore === undefined
+                  ? {}
+                  : {
+                      pendingRestore,
+                      onCancelRestore: () => setPendingRestore(undefined),
+                    }),
+              }
+            : {})}
         />
         {previousEntry === undefined ? null : (
           <OctantButton
@@ -1256,6 +1336,39 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <Globe aria-hidden="true" size={14} />
           Network on
         </OctantButton>
+      ) : null}
+      {editSession.canUndo || editSession.canRedo || editSession.dirty ? (
+        <div className="canvas-workspace-tab__edit-controls">
+          <OctantButton
+            disabled={!editSession.canUndo}
+            onClick={editSession.undo}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Undo
+          </OctantButton>
+          <OctantButton
+            disabled={!editSession.canRedo}
+            onClick={editSession.redo}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Redo
+          </OctantButton>
+          {editSession.dirty ? (
+            <OctantButton
+              disabled={editSession.saving}
+              onClick={() => void editSession.flush()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {editSession.saving ? "Saving…" : "Save"}
+            </OctantButton>
+          ) : null}
+        </div>
       ) : null}
       <span className="canvas-workspace-tab__spacer" />
       {props.onAttachContext !== undefined && selectedVersionId !== undefined ? (
@@ -1376,7 +1489,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           tool={activeTool}
         >
           <CanvasView
-            input={definition}
+            input={editSession.draft ?? definition}
             {...(actionRuntime === undefined ? {} : { actionRuntime })}
             {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
             {...(planRuntime === undefined ? {} : { planRuntime })}

@@ -21,6 +21,8 @@ import {
   decodeCanvasId,
   decodeCanvasReviseRequest,
   decodeCanvasReviseResult,
+  decodeCanvasVersionRestoreCommand,
+  decodeCanvasVersionRestoreResult,
   decodeCanvasRefreshCancelRequest,
   decodeCanvasRefreshRequest,
   decodeCanvasRefreshResult,
@@ -51,6 +53,8 @@ import {
   type CanvasHistoryOutcome,
   type CanvasId,
   type CanvasReviseResult,
+  type CanvasVersionRestoreCommand,
+  type CanvasVersionRestoreResult,
   type CanvasRefreshCancelRequest,
   type CanvasRefreshRequest,
   type CanvasRefreshRecipe,
@@ -72,8 +76,10 @@ import {
   admitCanvasDeckProposal,
   admitCanvasPlanTaskRevision,
   admitCanvasRevise,
+  admitCanvasVersionRestore,
   authorizeCanvasCreateRequest,
   buildCreateVersion,
+  computeCanvasCheckpointDiff,
   importCanvasHtmlPage,
   listCanvasVersionHistory,
   projectThreadReferenceCardFromVersion,
@@ -547,6 +553,33 @@ export class CanvasService {
     }
 
     try {
+      const diff =
+        blocks === undefined
+          ? undefined
+          : computeCanvasCheckpointDiff(entry.currentVersion.definition, { blocks });
+      const checkpoint =
+        request.actor.kind === "agent"
+          ? {
+              kind: "agent-turn" as const,
+              turnId: String(request.requestId),
+              ...(diff === undefined || diff.touchedBlockIds.length === 0
+                ? {}
+                : { touchedBlockIds: diff.touchedBlockIds }),
+              ...(diff === undefined || diff.touchedFrameIds.length === 0
+                ? {}
+                : { touchedFrameIds: diff.touchedFrameIds }),
+            }
+          : request.actor.kind === "local-user"
+            ? {
+                kind: "manual-edit" as const,
+                ...(diff === undefined || diff.touchedBlockIds.length === 0
+                  ? {}
+                  : { touchedBlockIds: diff.touchedBlockIds }),
+                ...(diff === undefined || diff.touchedFrameIds.length === 0
+                  ? {}
+                  : { touchedFrameIds: diff.touchedFrameIds }),
+              }
+            : undefined;
       const admitted = admitCanvasRevise({
         request: requestInput,
         current: entry.currentVersion,
@@ -555,6 +588,7 @@ export class CanvasService {
         now: this.#clock(),
         ...(blocks === undefined ? {} : { blocks }),
         ...(presentation === undefined ? {} : { presentation }),
+        ...(checkpoint === undefined ? {} : { checkpoint }),
       });
       this.#eventStore.appendVersion({
         canvasId,
@@ -755,12 +789,25 @@ export class CanvasService {
         message: admitted.message,
       };
     }
+    const diff = computeCanvasCheckpointDiff(
+      entry.currentVersion.definition,
+      admitted.next.definition,
+    );
+    const nextVersion = decodeCanvasVersion({
+      ...admitted.next,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      checkpoint: admitted.next.checkpoint ?? {
+        kind: "manual-edit",
+        ...(diff.touchedBlockIds.length === 0 ? {} : { touchedBlockIds: diff.touchedBlockIds }),
+        ...(diff.touchedFrameIds.length === 0 ? {} : { touchedFrameIds: diff.touchedFrameIds }),
+      },
+    });
     try {
       this.#eventStore.appendVersion({
         canvasId,
         current: entry.currentVersion,
-        next: admitted.next,
-        occurredAt: admitted.next.createdAt,
+        next: nextVersion,
+        occurredAt: nextVersion.createdAt,
       });
     } catch (error) {
       if (isUnreadableMark(error)) {
@@ -768,15 +815,111 @@ export class CanvasService {
       }
       throw error;
     }
+    this.#projection.applyVersionAppended({ canvasId, version: nextVersion });
+    this.#announceVersion(nextVersion);
+    this.#notifyLocalVersionCommitted(nextVersion);
+    return {
+      kind: "accepted",
+      canvasId,
+      versionId: nextVersion.versionId,
+      sequence: nextVersion.sequence,
+    };
+  }
+
+  /**
+   * Restore a Canvas to an earlier version, undo an agent turn, or restore a
+   * subset of blocks as a new immutable restore-point version.
+   */
+  restoreVersion(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
+  ): CanvasVersionRestoreResult {
+    let command: CanvasVersionRestoreCommand;
+    try {
+      command = { ...decodeCanvasVersionRestoreCommand(requestInput), actor: this.#actor };
+    } catch {
+      return decodeCanvasVersionRestoreResult({
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "Canvas version restore command is malformed.",
+      });
+    }
+    const canvasId = decodeCanvasId(command.canvasId);
+    const entry = this.#projection.getById(canvasId);
+    if (entry === undefined) {
+      return decodeCanvasVersionRestoreResult({
+        kind: "denied",
+        denialCode: "unavailable",
+        message: "Artifact is unavailable. Reopen it from the Project.",
+      });
+    }
+    if (!this.#authorize(entry, context, project)) {
+      return decodeCanvasVersionRestoreResult({
+        kind: "denied",
+        denialCode: "unauthorized",
+        message: "Artifact restore is not authorized in this workspace.",
+      });
+    }
+    const already = entry.versions.find(
+      (version) => String(version.versionId) === String(command.versionId),
+    );
+    if (already !== undefined && already.checkpoint?.kind === "restore-point") {
+      return decodeCanvasVersionRestoreResult({
+        kind: "accepted",
+        canvasId,
+        versionId: already.versionId,
+        sequence: already.sequence,
+        restoredFromVersionId:
+          already.checkpoint.restoredFromVersionId ?? command.targetVersionId,
+        restoredFromSequence: already.checkpoint.restoredFromSequence ?? 1,
+      });
+    }
+    const admitted = admitCanvasVersionRestore({
+      command,
+      versions: entry.versions,
+      now: this.#clock(),
+    });
+    if (admitted.kind === "rejected") {
+      return decodeCanvasVersionRestoreResult({
+        kind: "denied",
+        denialCode: admitted.code,
+        message: admitted.message,
+        ...(admitted.conflicts === undefined || admitted.conflicts.length === 0
+          ? {}
+          : { conflicts: [...admitted.conflicts] }),
+      });
+    }
+    try {
+      this.#eventStore.appendVersion({
+        canvasId,
+        current: entry.currentVersion,
+        next: admitted.next,
+        occurredAt: admitted.next.createdAt,
+        ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+      });
+    } catch (error) {
+      if (isUnreadableMark(error)) {
+        return decodeCanvasVersionRestoreResult({
+          kind: "denied",
+          denialCode: "unavailable",
+          message: UNREADABLE_MARK_MESSAGE,
+        });
+      }
+      throw error;
+    }
     this.#projection.applyVersionAppended({ canvasId, version: admitted.next });
     this.#announceVersion(admitted.next);
     this.#notifyLocalVersionCommitted(admitted.next);
-    return {
+    return decodeCanvasVersionRestoreResult({
       kind: "accepted",
       canvasId,
       versionId: admitted.next.versionId,
       sequence: admitted.next.sequence,
-    };
+      restoredFromVersionId: admitted.restoredFromVersionId,
+      restoredFromSequence: admitted.restoredFromSequence,
+    });
   }
 
   /**

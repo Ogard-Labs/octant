@@ -49,6 +49,7 @@ import {
   decodeCanvasChoiceAnswersReviseResult,
   decodeCanvasDiagramLayoutReviseResult,
   decodeCanvasReviseResult,
+  decodeCanvasVersionRestoreResult,
   decodeCanvasRefreshResult,
   decodeCanvasExportDecideRequest,
   decodeCanvasExportNoticeDismissRequest,
@@ -351,6 +352,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "design-page" &&
       route !== "history" &&
       route !== "revise" &&
+      route !== "version-restore" &&
       route !== "layout-revise" &&
       route !== "plan-revise" &&
       route !== "deck-propose" &&
@@ -733,6 +735,80 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // authorization, the same answer shape. A window or a device the host's
       // own person paired may make each; a hub-introduced or restricted device
       // is refused by the person context below.
+      if (route === "version-restore" && request.method === "POST") {
+        const body = await readJson(request);
+        if (body.kind === "too-large") {
+          return failureResponse("Canvas version restore request is too large.", 413, origin);
+        }
+        if (body.kind === "invalid") {
+          return failureResponse("Canvas version restore request is invalid.", 400, origin);
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(
+            (body.value as { canvasId?: unknown }).canvasId ??
+              (() => {
+                throw new Error("missing");
+              })(),
+          );
+        } catch {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas version restore command is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "unauthorized",
+              message: "Artifact restore is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (context.kind === "unavailable") {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "unavailable",
+              message: context.reason,
+            }),
+            200,
+            origin,
+          );
+        }
+        const deviceActor =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal)
+            ? eventActorForPrincipal(principal)
+            : undefined;
+        const result = dependencies.canvasService.restoreVersion(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+          deviceActor,
+        );
+        return jsonResponse(decodeCanvasVersionRestoreResult(result), 200, origin);
+      }
+
       if (
         (route === "layout-revise" ||
           route === "plan-revise" ||
