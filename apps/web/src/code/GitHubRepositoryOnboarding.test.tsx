@@ -393,16 +393,24 @@ describe("GitHubRepositoryOnboardingFlow", () => {
   // option ring, and no GitHub surface declares animation so reduced motion
   // holds by construction.
   it("keeps the GitHub surfaces readable in narrow layouts, at 200% zoom, and under contrast and motion settings", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
-    const githubStart = styles.indexOf(".github-picker");
-    const codeStart = styles.indexOf(".code-", githubStart);
-    const githubStyles = styles.slice(githubStart, codeStart === -1 ? undefined : codeStart);
+    const pickerStyles = readFileSync(
+      resolve(process.cwd(), "src/code/github-repository-picker.css"),
+      "utf8",
+    );
+    const onboardingStyles = readFileSync(
+      resolve(process.cwd(), "src/code/github-onboarding.css"),
+      "utf8",
+    );
+    const githubStyles = `${pickerStyles}\n${onboardingStyles}`;
 
     expect(githubStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*?\.github-picker__facts\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*?\.github-onboarding__facts\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+    expect(githubStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*?\.github-bulk__columns\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).toContain("overflow-wrap: anywhere");
     expect(githubStyles).toMatch(

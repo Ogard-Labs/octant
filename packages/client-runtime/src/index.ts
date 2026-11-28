@@ -26,7 +26,6 @@ export * from "./discoveryClient";
 export * from "./extensionClient";
 export * from "./githubClient";
 export * from "./githubCloneClient";
-export * from "./mobileGithubCloneClient";
 export * from "./goalClient";
 export * from "./goalLoopClient";
 export * from "./nativeHarnessClient";

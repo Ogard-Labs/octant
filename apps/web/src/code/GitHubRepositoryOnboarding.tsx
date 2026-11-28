@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "./github-onboarding.css";
 import { FolderOpen, X } from "../ui/icons";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
@@ -631,7 +632,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         return;
       }
       if (response.kind !== "batch") {
-        setBatchError("The host returned an unexpected batch clone response.");
+        setBatchError("This computer returned an unexpected batch clone response.");
         setPhase({ kind: "pick" });
         return;
       }
@@ -787,7 +788,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         if (response.kind !== "operation") {
           updateBatchEntry(requestId, (current) => ({
             ...current,
-            status: { kind: "failed", message: "Unexpected host response." },
+            status: { kind: "failed", message: "Unexpected response from this computer." },
           }));
           return;
         }
@@ -826,7 +827,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             operation: terminal,
             status: {
               kind: "failed",
-              message: "The host did not issue a Project binding receipt.",
+              message: "This computer did not issue a Project binding receipt.",
             },
           }));
           return;
@@ -1028,7 +1029,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                     type="button"
                     variant="ghost"
                   >
-                    {useHostManagedFolder ? "Choose custom folder" : "Use host default"}
+                    {useHostManagedFolder ? "Choose custom folder" : "Use default folder"}
                   </OctantButton>
                 </div>
                 {useHostManagedFolder ? (
@@ -1087,7 +1088,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               <OctantAlert tone="warning">
                 <div className="github-bulk__collision-alert">
                   <span>
-                    Two or more selected repositories target the same subfolder name in the same
+                    Two or more selected repositories use the same subfolder name in the same
                     folder.
                   </span>
                   <OctantButton
@@ -1109,7 +1110,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             {queue.length === 0 ? (
               <p className="github-onboarding__note github-bulk__empty">
                 Tick one or more repositories on the left. Each repository gets its own subfolder
-                inside the target folder.
+                inside the chosen folder.
               </p>
             ) : (
               <ul aria-label="Selected repositories to clone" className="github-bulk__list">
@@ -1129,7 +1130,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                           defaultFolder.spent !== true
                         ? `Default (${defaultFolder.displayName})`
                         : useHostManagedFolder
-                          ? "Host default"
+                          ? "Default Repositories folder"
                           : "Choose folder";
                   return (
                     <li
@@ -1185,7 +1186,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                               disabled={pickingFolderFor !== undefined}
                               onClick={() => void pickNamedFolder(item.key)}
                               size="sm"
-                              title={`Target folder: ${targetLabel}`}
+                              title={`Destination folder: ${targetLabel}`}
                               type="button"
                               variant="outline"
                             >
@@ -1852,7 +1853,7 @@ function ConfirmationCard(props: {
         </dd>
         {operation.repository.host !== undefined && operation.repository.host !== "github.com" ? (
           <>
-            <dt>Git host</dt>
+            <dt>GitHub domain</dt>
             <dd>{operation.repository.host}</dd>
           </>
         ) : null}

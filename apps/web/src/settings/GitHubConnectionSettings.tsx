@@ -175,7 +175,7 @@ export function GitHubConnectionSettings({
       {connectedProfiles.length > 1 ||
       connectedProfiles.some((profile) => profile.host !== "github.com") ? (
         <SettingsSection
-          description="Signed-in GitHub CLI profiles on this host available for multi-repository cloning."
+          description="Signed-in GitHub CLI profiles on this computer available for multi-repository cloning."
           title="Signed-in Git profiles"
         >
           <ul className="setgroup github-settings__capabilities">

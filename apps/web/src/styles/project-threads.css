@@ -637,14 +637,6 @@
   padding: var(--oct-space-4);
 }
 
-.project-dialog--wide {
-  --octant-dialog-width: 820px;
-
-  width: min(calc(100vw - 32px), 820px);
-  max-width: 820px;
-  max-height: min(88vh, 720px);
-}
-
 .project-dialog__header {
   display: flex;
   align-items: flex-start;

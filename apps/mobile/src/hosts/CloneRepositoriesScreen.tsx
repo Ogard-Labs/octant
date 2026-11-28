@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   browseMobileFolders,
   createMobileCodeProject,
@@ -17,8 +18,7 @@ import {
   listMobileGithubProfiles,
   readMobileGithubCatalogue,
   selectMobileFolder,
-  type MobileRemoteTransport,
-} from "@octant/client-runtime";
+} from "@octant/client-runtime/mobile-github-clone-client";
 import {
   LOCAL_HOST_ID,
   MAX_GITHUB_CLONE_BATCH_ITEMS,

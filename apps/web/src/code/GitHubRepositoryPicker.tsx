@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import "./github-repository-picker.css";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
   GithubCatalogueFreshness,
@@ -18,7 +19,18 @@ import { parseGithubRepositoryReference } from "./githubRepositoryReference";
 import { repoSelectionKey } from "./githubBatchCloneModel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { PopupSkeletonRows } from "../ui/base/PopupSkeletonRows";
-import { loadList, peekList } from "../composer/createFromCache";
+import { peekList } from "../composer/createFromCache";
+import {
+  DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE,
+  GITHUB_RECENT_REPOSITORIES_CACHE_KEY,
+  GITHUB_REPOSITORIES_CACHE_KEY,
+  githubRepositoryCacheKeyFor,
+  loadGithubRecentRepositories,
+  loadGithubRepositories,
+  type GithubRepositoriesResponse,
+} from "./githubRepositoriesReadAhead";
+
+export { loadGithubRecentRepositories, loadGithubRepositories };
 
 /**
  * The searchable, paginated, keyboard-operable GitHub repository picker.
@@ -104,58 +116,7 @@ function describeUnavailable(state: {
     : describeGithubRemediation(state.remediation);
 }
 
-const DEFAULT_PAGE_SIZE = 30;
-
-type RepositoriesResponse = Awaited<ReturnType<GithubClient["readCatalogue"]>>;
-
-const REPOSITORIES_KEY = "github-repositories";
-const RECENT_REPOSITORIES_KEY = "github-recent-repositories";
-
-function cacheKeyFor(base: string, profile?: GithubProfileRef): string {
-  if (profile === undefined) return base;
-  return `${base}:${profile.host.toLowerCase()}:${profile.login.toLowerCase()}`;
-}
-
-/** The first page of repositories, shared with whoever reads ahead of the popup opening. */
-export function loadGithubRepositories(
-  client: GithubClient,
-  options: { readonly refresh?: boolean; readonly profile?: GithubProfileRef } = {},
-): Promise<RepositoriesResponse> {
-  return loadList(
-    client,
-    cacheKeyFor(REPOSITORIES_KEY, options.profile),
-    () =>
-      client.readCatalogue({
-        kind: "repositories",
-        pageSize: DEFAULT_PAGE_SIZE as never,
-        ...(options.profile === undefined ? {} : { profile: options.profile }),
-        // Asked for by the person: the server may not answer from its own cache.
-        ...(options.refresh === true ? { refresh: true } : {}),
-      }),
-    {
-      keep: (response) => response.kind === "repositories",
-      ...(options.refresh === true ? { force: true } : {}),
-    },
-  );
-}
-
-export function loadGithubRecentRepositories(
-  client: GithubClient,
-  profile?: GithubProfileRef,
-): Promise<RepositoriesResponse> {
-  return loadList(
-    client,
-    cacheKeyFor(RECENT_REPOSITORIES_KEY, profile),
-    () =>
-      client.readCatalogue({
-        kind: "recent-repositories",
-        ...(profile === undefined ? {} : { profile }),
-      }),
-    { keep: (response) => response.kind === "recent-repositories" },
-  );
-}
-
-function catalogueStateFrom(response: RepositoriesResponse): CatalogueState {
+function catalogueStateFrom(response: GithubRepositoriesResponse): CatalogueState {
   if (response.kind === "unavailable") {
     return {
       kind: "unavailable",
@@ -189,7 +150,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
     onSelectMany,
     showProfileMeta = false,
   } = props;
-  const pageSize = props.pageSize ?? DEFAULT_PAGE_SIZE;
+  const pageSize = props.pageSize ?? DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE;
   const listboxId = useId();
   const isAllProfiles = profiles !== undefined && profiles.length > 1;
   const singleProfile =
@@ -205,17 +166,17 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
   // What was read ahead of the popup opening is on screen from the first frame.
   const [recents, setRecents] = useState<ReadonlyArray<GithubRepositoryRow>>(() => {
     if (isAllProfiles) return [];
-    const cached = peekList<RepositoriesResponse>(
+    const cached = peekList<GithubRepositoriesResponse>(
       client,
-      cacheKeyFor(RECENT_REPOSITORIES_KEY, singleProfile),
+      githubRepositoryCacheKeyFor(GITHUB_RECENT_REPOSITORIES_CACHE_KEY, singleProfile),
     )?.value;
     return cached?.kind === "recent-repositories" ? cached.rows : [];
   });
   const [catalogue, setCatalogue] = useState<CatalogueState>(() => {
     if (isAllProfiles) return { kind: "loading" };
-    const cached = peekList<RepositoriesResponse>(
+    const cached = peekList<GithubRepositoriesResponse>(
       client,
-      cacheKeyFor(REPOSITORIES_KEY, singleProfile),
+      githubRepositoryCacheKeyFor(GITHUB_REPOSITORIES_CACHE_KEY, singleProfile),
     )?.value;
     return cached === undefined ? { kind: "loading" } : catalogueStateFrom(cached);
   });
@@ -312,11 +273,11 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
 
       // The first page with no search is the one that is read ahead and kept: a
       // cached answer shows at once and is asked again behind it when old.
-      const kept = search === "" && pageSize === DEFAULT_PAGE_SIZE;
-      const cacheKey = cacheKeyFor(REPOSITORIES_KEY, singleProfile);
+      const kept = search === "" && pageSize === DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE;
+      const cacheKey = githubRepositoryCacheKeyFor(GITHUB_REPOSITORIES_CACHE_KEY, singleProfile);
       const cached =
         kept && options.refresh !== true
-          ? peekList<RepositoriesResponse>(client, cacheKey)
+          ? peekList<GithubRepositoriesResponse>(client, cacheKey)
           : undefined;
       if (cached === undefined) setCatalogue({ kind: "loading" });
       else {
