@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasSpreadsheetBlock,
+} from "@octant/contracts/canvas";
+import {
+  applyCanvasSpreadsheetEdits,
+  evaluateCanvasSpreadsheet,
+  evaluateSpreadsheetConditionalFormat,
+  resolveCanvasChartFromSpreadsheet,
+  spreadsheetCellDisplayValue,
+} from "./canvasSpreadsheetFormula";
+
+function sampleWorkbook() {
+  return decodeCanvasSpreadsheetBlock({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId: "sheet-main",
+    kind: "spreadsheet",
+    title: "Q4 Forecast",
+    sheets: [
+      {
+        sheetId: "summary",
+        name: "Summary",
+        columns: [
+          { id: "c1", label: "Region", type: "text" },
+          { id: "c2", label: "Revenue", type: "currency", currencyCode: "USD" },
+          { id: "c3", label: "Margin", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["North", 100, { formula: "=B1*Rates!B1" }] },
+          { id: "r2", cells: ["South", 250, { formula: "=B2*Rates!B1" }] },
+          { id: "r3", cells: ["Total", { formula: "=SUM(B1:B2)" }, { formula: "=ROUND(AVERAGE(C1:C2), 1)" }] },
+          { id: "r4", cells: ["Lookup", { formula: '=XLOOKUP("South", A1:A2, B1:B2, 0)' }, { formula: '=IF(B3>300, "Target", "Below")' }] },
+          { id: "r5", cells: ["Cond", { formula: '=SUMIF(B1:B2, ">150")' }, { formula: '=COUNTIF(B1:B2, ">=100")' }] },
+          { id: "r6", cells: ["Text", { formula: '=CONCAT(LEFT(TRIM("  Alpha  "), 3), "-", LEN("ok"))' }, { formula: "=IFERROR(1/0, 42)" }] },
+        ],
+        conditionalFormats: [
+          { ruleId: "cf1", range: "B1:B3", predicate: "gte", value: 250, tone: "success", badge: "High" },
+          { ruleId: "cf2", range: "B1:B3", predicate: "lt", value: 150, tone: "warning", badge: "Low" },
+        ],
+      },
+      {
+        sheetId: "rates",
+        name: "Rates",
+        columns: [
+          { id: "rc1", label: "Name", type: "text" },
+          { id: "rc2", label: "Value", type: "number" },
+        ],
+        rows: [{ id: "rr1", cells: ["Default", 0.4] }],
+      },
+    ],
+  });
+}
+
+describe("canvasSpreadsheetFormula", () => {
+  it("evaluates cross-sheet references, aggregations, lookups, text helpers, and error trapping deterministically", () => {
+    const evaluated = evaluateCanvasSpreadsheet(sampleWorkbook());
+    const summary = evaluated.sheets[0];
+    if (summary === undefined) throw new Error("expected summary sheet");
+    expect(spreadsheetCellDisplayValue(summary.rows[0]?.cells[2])).toBe(40);
+    expect(spreadsheetCellDisplayValue(summary.rows[1]?.cells[2])).toBe(100);
+    expect(spreadsheetCellDisplayValue(summary.rows[2]?.cells[1])).toBe(350);
+    expect(spreadsheetCellDisplayValue(summary.rows[2]?.cells[2])).toBe(70);
+    expect(spreadsheetCellDisplayValue(summary.rows[3]?.cells[1])).toBe(250);
+    expect(spreadsheetCellDisplayValue(summary.rows[3]?.cells[2])).toBe("Target");
+    expect(spreadsheetCellDisplayValue(summary.rows[4]?.cells[1])).toBe(250);
+    expect(spreadsheetCellDisplayValue(summary.rows[4]?.cells[2])).toBe(2);
+    expect(spreadsheetCellDisplayValue(summary.rows[5]?.cells[1])).toBe("Alp-2");
+    expect(spreadsheetCellDisplayValue(summary.rows[5]?.cells[2])).toBe(42);
+  });
+
+  it("reports explicit #CYCLE!, #DIV/0!, #NAME?, and #REF! errors without throwing", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "errors",
+      kind: "spreadsheet",
+      title: "Error cases",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Errors",
+          columns: [{ id: "c1", label: "Formula", type: "text" }],
+          rows: [
+            { id: "r1", cells: [{ formula: "=A2+1" }] },
+            { id: "r2", cells: [{ formula: "=A1+1" }] },
+            { id: "r3", cells: [{ formula: "=10/0" }] },
+            { id: "r4", cells: [{ formula: "=EVAL(1)" }] },
+            { id: "r5", cells: [{ formula: "=MissingSheet!A1" }] },
+          ],
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    const rows = evaluated.sheets[0]?.rows ?? [];
+    expect(spreadsheetCellDisplayValue(rows[0]?.cells[0])).toBe("#CYCLE!");
+    expect(spreadsheetCellDisplayValue(rows[1]?.cells[0])).toBe("#CYCLE!");
+    expect(spreadsheetCellDisplayValue(rows[2]?.cells[0])).toBe("#DIV/0!");
+    expect(spreadsheetCellDisplayValue(rows[3]?.cells[0])).toBe("#NAME?");
+    expect(spreadsheetCellDisplayValue(rows[4]?.cells[0])).toBe("#REF!");
+  });
+
+  it("resolves spreadsheet-linked chart series and conditional formatting badges", () => {
+    const workbook = sampleWorkbook();
+    const chartBlock = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "rev-chart",
+      kind: "chart",
+      chartType: "bar",
+      title: "Revenue by region",
+      series: [],
+      sourceSheet: {
+        blockId: "sheet-main",
+        sheetId: "summary",
+        categoryRange: "A1:A2",
+        series: [{ label: "Revenue", valueRange: "B1:B2" }],
+      },
+    });
+    if (chartBlock.kind !== "chart") throw new Error("expected chart block");
+    const resolved = resolveCanvasChartFromSpreadsheet(chartBlock, [workbook, chartBlock]);
+    expect(resolved.series[0]?.points).toEqual([
+      { x: "North", y: 100 },
+      { x: "South", y: 250 },
+    ]);
+
+    const rules = workbook.sheets[0]?.conditionalFormats;
+    expect(evaluateSpreadsheetConditionalFormat(300, 1, 1, rules)).toEqual({
+      tone: "success",
+      badge: "High",
+    });
+    expect(evaluateSpreadsheetConditionalFormat(100, 1, 0, rules)).toEqual({
+      tone: "warning",
+      badge: "Low",
+    });
+  });
+
+  it("applies targeted spreadsheet edits and recalculates dependent formulas", () => {
+    const edited = applyCanvasSpreadsheetEdits(sampleWorkbook(), [
+      { op: "set-cell", sheetId: "summary", cell: "B1", value: 200 },
+    ]);
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(spreadsheetCellDisplayValue(edited.block.sheets[0]?.rows[2]?.cells[1])).toBe(450);
+  });
+});

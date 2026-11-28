@@ -29,6 +29,8 @@ import {
   type CanvasDiagramLayoutReviseCommand,
   CanvasDiagramLayoutReviseResult,
   type CanvasDocumentReviseCommand,
+  type CanvasSpreadsheetImportRequest,
+  CanvasSpreadsheetImportResult,
   type CanvasPlanTaskReviseCommand,
   CanvasInventoryList,
   type CanvasReviseRequest,
@@ -156,6 +158,9 @@ export interface CanvasClient {
   reviseDocument?(
     command: CanvasDocumentReviseCommand,
   ): Promise<CanvasDiagramLayoutReviseResult>;
+  importSpreadsheet?(
+    request: CanvasSpreadsheetImportRequest,
+  ): Promise<CanvasSpreadsheetImportResult>;
   /**
    * Journal a person's change to one plan task's status as a new version.
    * Optional: a host without the route leaves plans readable but fixed.
@@ -510,6 +515,18 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    importSpreadsheet(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/spreadsheet-import", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasSpreadsheetImportResult),
       );
     },
     revisePlanTask(body) {

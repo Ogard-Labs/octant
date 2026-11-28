@@ -26,11 +26,13 @@ import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime } from "./designDocument";
 import { GeneratedImageBlock } from "./GeneratedImageBlock";
 import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
+import { SpreadsheetBlock } from "./SpreadsheetBlock";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { ChoiceBlock, type CanvasChoiceRuntime } from "./ChoiceBlock";
 
 export function CanvasBlockRenderer({
   block,
+  allBlocks,
   layoutRuntime,
   planRuntime,
   actionRuntime,
@@ -43,6 +45,8 @@ export function CanvasBlockRenderer({
   nodeComments,
 }: {
   readonly block: CanvasBlock;
+  /** All blocks in the Canvas so linked charts can resolve spreadsheet ranges. */
+  readonly allBlocks?: ReadonlyArray<CanvasBlock>;
   /** Lets a diagram journal a drag; absent on surfaces that cannot. */
   readonly layoutRuntime?: DiagramBoardLayoutRuntime;
   /** Lets a plan journal a task's status; absent on surfaces that cannot. */
@@ -92,6 +96,7 @@ export function CanvasBlockRenderer({
       return (
         <StructuredBlocks
           block={block}
+          {...(allBlocks === undefined ? {} : { allBlocks })}
           {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
           {...(rowComments === undefined ? {} : { rowComments })}
         />
@@ -154,38 +159,10 @@ export function CanvasBlockRenderer({
       return <GeneratedVideoBlock block={block} runtime={videoRuntime} />;
     case "spreadsheet":
       return (
-        <div className="canvas-block__spreadsheet" data-block-id={block.blockId}>
-          {block.title === undefined ? null : <h3>{block.title}</h3>}
-          {block.sheets.map((sheet) => (
-            <div key={sheet.sheetId}>
-              <h4>{sheet.name}</h4>
-              <table>
-                <thead>
-                  <tr>
-                    {sheet.columns.map((column) => (
-                      <th key={column.id}>{column.label}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sheet.rows.map((row) => (
-                    <tr key={row.id}>
-                      {row.cells.map((cell, index) => (
-                        <td key={`${row.id}-${String(index)}`}>
-                          {cell === null
-                            ? ""
-                            : typeof cell === "object" && "formula" in cell
-                              ? String(cell.error ?? cell.cached ?? cell.formula)
-                              : String(cell)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
-        </div>
+        <SpreadsheetBlock
+          block={block}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+        />
       );
     case "plan":
       return (

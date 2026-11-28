@@ -597,6 +597,34 @@ export const CanvasBlockEdit = Schema.Union(
 );
 export type CanvasBlockEdit = typeof CanvasBlockEdit.Type;
 
+export const CanvasSpreadsheetImportRequest = Schema.Struct({
+  kind: Schema.Literal("canvas-spreadsheet-import"),
+  canvasId: CanvasId,
+  expectedSequence: Schema.Int.pipe(Schema.positive()),
+  fileName: boundedNonEmptyText(256),
+  format: Schema.Literal("csv", "tsv", "xlsx"),
+  base64: Schema.NonEmptyString.pipe(Schema.maxLength(7_400_000)),
+  title: Schema.optional(boundedNonEmptyText(120)),
+}).annotations(strict);
+export type CanvasSpreadsheetImportRequest = typeof CanvasSpreadsheetImportRequest.Type;
+
+export const CanvasSpreadsheetImportResult = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    sequence: Schema.Int.pipe(Schema.positive()),
+    blockId: CanvasBlockId,
+    warnings: Schema.Array(boundedNonEmptyText(512)).pipe(Schema.maxItems(64)),
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasBoardDenialCode,
+    message: boundedNonEmptyText(1_024),
+  }).annotations(strict),
+);
+export type CanvasSpreadsheetImportResult = typeof CanvasSpreadsheetImportResult.Type;
+
 // ── Decoders ─────────────────────────────────────────────────────────────────
 
 export const decodeCanvasCommentId = Schema.decodeUnknownSync(CanvasCommentId);
@@ -638,6 +666,12 @@ export const decodeCanvasDocumentReviseCommand = Schema.decodeUnknownSync(
   CanvasDocumentReviseCommand,
 );
 export const decodeCanvasBlockEdit = Schema.decodeUnknownSync(CanvasBlockEdit);
+export const decodeCanvasSpreadsheetImportRequest = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportRequest,
+);
+export const decodeCanvasSpreadsheetImportResult = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportResult,
+);
 export const decodeCanvasDeckProposeCommand = Schema.decodeUnknownSync(CanvasDeckProposeCommand);
 export const decodeCanvasDesignSystemApplyCommand = Schema.decodeUnknownSync(
   CanvasDesignSystemApplyCommand,

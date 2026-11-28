@@ -3319,6 +3319,8 @@ export const CanvasSpreadsheetBlock = Schema.Struct({
   ),
 }).annotations(strict);
 export type CanvasSpreadsheetBlock = typeof CanvasSpreadsheetBlock.Type;
+export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(CanvasSpreadsheetBlock);
+export const decodeCanvasTableRowId = Schema.decodeUnknownSync(CanvasTableRowId);
 
 /**
  * One persistent named design/product direction inside a single Artifact.

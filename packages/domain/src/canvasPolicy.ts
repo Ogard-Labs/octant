@@ -1,5 +1,9 @@
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
+  evaluateCanvasSpreadsheet,
+  resolveCanvasChartFromSpreadsheet,
+} from "./canvasSpreadsheetFormula";
+import {
   canvasCarriesNoLaterFloor,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
@@ -2818,11 +2822,27 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   }
 
   const definition = decodeDefinitionOrReject(input);
-  const decodedInspection = inspectCanvasPayload(definition);
-  const usage = calculateBudgetUsage(definition, decodedInspection);
-  validateCrossReferences(definition);
+  const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
+  const normalizedBlocks = hasSpreadsheet
+    ? definition.blocks.map((block) =>
+        block.kind === "spreadsheet" ? evaluateCanvasSpreadsheet(block) : block,
+      )
+    : definition.blocks;
+  const resolvedBlocks = hasSpreadsheet
+    ? normalizedBlocks.map((block) =>
+        block.kind === "chart" && block.sourceSheet !== undefined
+          ? resolveCanvasChartFromSpreadsheet(block, normalizedBlocks)
+          : block,
+      )
+    : normalizedBlocks;
+  const normalizedDefinition: CanvasDefinition = hasSpreadsheet
+    ? { ...definition, blocks: resolvedBlocks }
+    : definition;
+  const decodedInspection = inspectCanvasPayload(normalizedDefinition);
+  const usage = calculateBudgetUsage(normalizedDefinition, decodedInspection);
+  validateCrossReferences(normalizedDefinition);
   enforceBudgets(usage);
-  return definition;
+  return normalizedDefinition;
 }
 
 export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage {

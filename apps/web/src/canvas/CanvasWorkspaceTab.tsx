@@ -898,8 +898,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const htmlFile = props.client?.htmlFile;
   const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
+  const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
-    async (action: "save-html" | "copy-html" | "save-tsx" | "save-docx") => {
+    async (action: "save-html" | "copy-html" | "save-tsx" | "save-docx" | "save-csv" | "save-xlsx") => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
@@ -908,7 +909,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? ("mockups-tsx" as const)
           : action === "save-docx"
             ? ("docx" as const)
-            : undefined;
+            : action === "save-csv"
+              ? ("csv" as const)
+              : action === "save-xlsx"
+                ? ("xlsx" as const)
+                : undefined;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
@@ -927,6 +932,51 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setHtmlFileBusy(false);
     },
     [holdsDesign, htmlFile, props.tab.canvasId, selectedVersionId],
+  );
+
+  const handleSpreadsheetFileSelected = useCallback(
+    async (file: File) => {
+      const importer = props.client?.importSpreadsheet;
+      if (importer === undefined) return;
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      const format = ext === "xlsx" ? "xlsx" : ext === "tsv" ? "tsv" : "csv";
+      setHtmlFileBusy(true);
+      setHtmlFileMessage(undefined);
+      try {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) {
+          binary += String.fromCharCode(bytes[i] ?? 0);
+        }
+        const base64 = globalThis.btoa(binary);
+        const result = await importer({
+          kind: "canvas-spreadsheet-import",
+          canvasId: props.tab.canvasId,
+          expectedSequence,
+          fileName: file.name,
+          format,
+          base64,
+        });
+        if (result.kind === "accepted") {
+          await loadCanvas();
+          await loadHistory();
+          await loadExportOffers();
+          setHtmlFileMessage(
+            result.warnings.length > 0
+              ? `Imported ${file.name} with ${String(result.warnings.length)} note(s): ${result.warnings[0] ?? ""}`
+              : `Imported ${file.name}.`,
+          );
+        } else {
+          setHtmlFileMessage(result.message);
+        }
+      } catch {
+        setHtmlFileMessage("Spreadsheet import failed. Try a smaller CSV, TSV, or XLSX file.");
+      } finally {
+        setHtmlFileBusy(false);
+      }
+    },
+    [expectedSequence, loadCanvas, loadExportOffers, loadHistory, props.client, props.tab.canvasId],
   );
 
   // One click: the host derives a deck from the version on screen and
@@ -1334,6 +1384,31 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             label: "Print / Save PDF",
             value: "print-pdf" as const,
           },
+          ...(definition?.blocks.some((block) => block.kind === "spreadsheet") !== true
+            ? []
+            : [
+                {
+                  label: "Save as CSV",
+                  value: "save-csv" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+                {
+                  label: "Save as Excel (.xlsx)",
+                  value: "save-xlsx" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+              ]),
+          ...(props.client?.importSpreadsheet === undefined ||
+          !isHeadSelected ||
+          reviseBase === null
+            ? []
+            : [
+                {
+                  label: "Import CSV / Excel…",
+                  value: "import-spreadsheet" as const,
+                  ...(htmlFileBusy ? { disabled: true } : {}),
+                },
+              ]),
           ...(definition?.blocks.some((block) => block.kind === "mockup") !== true
             ? []
             : [
@@ -1622,9 +1697,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               value === "save-html" ||
               value === "copy-html" ||
               value === "save-tsx" ||
-              value === "save-docx"
+              value === "save-docx" ||
+              value === "save-csv" ||
+              value === "save-xlsx"
             ) {
               void takeHtmlFile(value);
+              return;
+            }
+            if (value === "import-spreadsheet") {
+              spreadsheetFileInputRef.current?.click();
               return;
             }
             if (value === "print-pdf") {
@@ -1679,6 +1760,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   return (
     <div className="canvas-workspace-tab">
+      <input
+        accept=".csv,.tsv,.xlsx"
+        aria-label="Import CSV or Excel spreadsheet"
+        hidden
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          event.target.value = "";
+          if (picked !== undefined) void handleSpreadsheetFileSelected(picked);
+        }}
+        ref={spreadsheetFileInputRef}
+        type="file"
+      />
       {hosted ? (
         <CanvasBarControls>
           <span className="canvas-workspace-tab__controls">{toolbarControls}</span>

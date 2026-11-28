@@ -1,3 +1,4 @@
+import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
 import { admitCanvasDesignSystemApply } from "@octant/domain/canvas-design-system-policy";
 import {
@@ -18,6 +19,8 @@ import {
   decodeCanvasDeckProposeCommand,
   decodeCanvasDiagramLayoutReviseCommand,
   decodeCanvasDocumentReviseCommand,
+  decodeCanvasSpreadsheetImportRequest,
+  decodeCanvasSpreadsheetImportResult,
   decodeCanvasPlanTaskReviseCommand,
   decodeCanvasId,
   decodeCanvasReviseRequest,
@@ -43,6 +46,7 @@ import {
   type CanvasVersionId,
   type CanvasBoardDenialCode,
   type CanvasCreateResult,
+  type CanvasSpreadsheetImportResult,
   type CanvasHtmlImportRequest,
   type CanvasHtmlImportResult,
   type CanvasDeckProposeCommand,
@@ -77,6 +81,9 @@ import {
   admitCanvasDiagramLayoutRevision,
   admitCanvasDeckProposal,
   admitCanvasDocumentRevision,
+  parseCanvasSpreadsheetCsv,
+  parseCanvasSpreadsheetXlsx,
+  SPREADSHEET_IMPORT_MAX_BYTES,
   admitCanvasPlanTaskRevision,
   admitCanvasRevise,
   admitCanvasVersionRestore,
@@ -778,6 +785,94 @@ export class CanvasService {
   }
 
   /**
+   * Parse an uploaded CSV, TSV, or XLSX file within strict byte and ZIP safety
+   * caps, append the resulting spreadsheet block as a new immutable version,
+   * and atomically mark the Canvas as carrying outside content.
+   */
+  importSpreadsheet(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+  ): CanvasSpreadsheetImportResult {
+    let req;
+    try {
+      req = decodeCanvasSpreadsheetImportRequest(requestInput);
+    } catch {
+      return decodeCanvasSpreadsheetImportResult({
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "Spreadsheet import request is malformed.",
+      });
+    }
+    const rawBytes = Buffer.from(req.base64, "base64");
+    if (rawBytes.byteLength === 0 || rawBytes.byteLength > SPREADSHEET_IMPORT_MAX_BYTES) {
+      return decodeCanvasSpreadsheetImportResult({
+        kind: "denied",
+        denialCode: "oversized-payload",
+        message: "Uploaded spreadsheet exceeds the 5 MiB size limit or is empty.",
+      });
+    }
+    const blockId = `sheet-${this.#uuid().slice(0, 8)}`;
+    const title = req.title ?? req.fileName.replace(/\.[^.]+$/, "");
+    const parsed =
+      req.format === "xlsx"
+        ? parseCanvasSpreadsheetXlsx(new Uint8Array(rawBytes), {
+            blockId,
+            title,
+            inflateRaw: (compressed, maxOutputLength) =>
+              new Uint8Array(inflateRawSync(compressed, { maxOutputLength })),
+          })
+        : parseCanvasSpreadsheetCsv(rawBytes.toString("utf8"), {
+            blockId,
+            title,
+            format: req.format,
+          });
+    if (!parsed.ok) {
+      return decodeCanvasSpreadsheetImportResult({
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: parsed.message,
+      });
+    }
+    const nextVersionId = decodeCanvasVersionId(this.#uuid());
+    const now = this.#clock();
+    const outcome = this.#appendBoardRevision(
+      { canvasId: req.canvasId, versionId: nextVersionId },
+      context,
+      project,
+      "Spreadsheet import is not authorized in this workspace.",
+      (current) =>
+        admitCanvasDocumentRevision(
+          {
+            kind: "canvas-document-revise",
+            canvasId: req.canvasId,
+            versionId: nextVersionId,
+            blocks: [...current.definition.blocks, parsed.block],
+            actor: this.#actor,
+            expectedSequence: req.expectedSequence,
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            issuedAt: now,
+          },
+          current,
+          nextVersionId,
+          now,
+        ),
+      { importedPage: true },
+    );
+    if (outcome.kind === "denied") {
+      return decodeCanvasSpreadsheetImportResult(outcome);
+    }
+    return decodeCanvasSpreadsheetImportResult({
+      kind: "accepted",
+      canvasId: outcome.canvasId,
+      versionId: outcome.versionId,
+      sequence: outcome.sequence,
+      blockId: parsed.block.blockId,
+      warnings: parsed.warnings.slice(0, 64),
+    });
+  }
+
+  /**
    * The shared tail of a person's board revision: authorize against the
    * Canvas, answer a retried version id with the version already journaled,
    * then admit and append.
@@ -788,6 +883,7 @@ export class CanvasService {
     project: CanvasProjectRecord | undefined,
     unauthorizedMessage: string,
     admit: (current: CanvasVersion) => ReturnType<typeof admitCanvasPlanTaskRevision>,
+    options?: { readonly importedPage?: true },
   ): CanvasDiagramLayoutReviseResult {
     const canvasId = decodeCanvasId(command.canvasId);
     const entry = this.#projection.getById(canvasId);
@@ -839,6 +935,7 @@ export class CanvasService {
         current: entry.currentVersion,
         next: nextVersion,
         occurredAt: nextVersion.createdAt,
+        ...(options?.importedPage === true ? { importedPage: true } : {}),
       });
     } catch (error) {
       if (isUnreadableMark(error)) {

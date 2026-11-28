@@ -14,10 +14,12 @@ import {
 import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
   buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
   canvasShareImagesFor,
+  serializeCanvasSpreadsheetCsv,
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import {
@@ -49,6 +51,7 @@ import {
   decodeCanvasChoiceAnswersOutcome,
   decodeCanvasChoiceAnswersReviseResult,
   decodeCanvasDiagramLayoutReviseResult,
+  decodeCanvasSpreadsheetImportResult,
   decodeCanvasReviseResult,
   decodeCanvasVersionRestoreResult,
   decodeCanvasRefreshResult,
@@ -356,6 +359,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "version-restore" &&
       route !== "layout-revise" &&
       route !== "document-revise" &&
+      route !== "spreadsheet-import" &&
       route !== "plan-revise" &&
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
@@ -937,6 +941,78 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                     context.project,
                   );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
+      }
+
+      if (route === "spreadsheet-import" && request.method === "POST") {
+        const body = await readJson(request, 8_000_000);
+        if (body.kind === "too-large") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "oversized-payload",
+              message: "Uploaded spreadsheet exceeds the 5 MiB size limit.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (body.kind === "invalid") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Spreadsheet import request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
+        } catch {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Spreadsheet import request is missing a valid canvasId.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind !== "ok") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: context.kind === "unauthorized" ? "unauthorized" : "unavailable",
+              message:
+                context.kind === "unavailable"
+                  ? context.reason
+                  : "Spreadsheet import is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const result = dependencies.canvasService.importSpreadsheet(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+        );
+        return jsonResponse(decodeCanvasSpreadsheetImportResult(result), 200, origin);
       }
 
       if (route === "comments" && request.method === "GET") {
@@ -2896,6 +2972,51 @@ async function renderCanvasHtmlFileForReader(
       base64: Buffer.from(bytes).toString("base64"),
     };
   }
+  if (input.form === "csv" || input.form === "xlsx") {
+    const spreadsheet = definition.blocks.find((block) => block.kind === "spreadsheet");
+    if (spreadsheet === undefined) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "This Canvas holds no spreadsheet to export.",
+      };
+    }
+    if (input.form === "csv") {
+      const csv = serializeCanvasSpreadsheetCsv(spreadsheet);
+      const bytes = new TextEncoder().encode(csv);
+      if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+        return {
+          kind: "refused",
+          code: "too-large",
+          message: `The CSV file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+        };
+      }
+      return {
+        kind: "ready-binary",
+        canvasId: input.canvasId,
+        versionId: read.version.versionId,
+        fileName: `${canvasExportStem(definition.title)}.csv`,
+        mimeType: "text/csv;charset=utf-8",
+        base64: Buffer.from(bytes).toString("base64"),
+      };
+    }
+    const bytes = buildCanvasSpreadsheetXlsx(spreadsheet, new Date(read.version.createdAt));
+    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return {
+        kind: "refused",
+        code: "too-large",
+        message: `The Excel workbook exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+      };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}.xlsx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      base64: Buffer.from(bytes).toString("base64"),
+    };
+  }
   const designAssets = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();
   const resolve = dependencies.resolveDesignAssets;
   if (resolve !== undefined) {
@@ -3349,13 +3470,14 @@ function requestPrincipal(request: Request, authenticatedWindowId: WindowId): Cl
 
 async function readJson(
   request: Request,
+  limit = BODY_LIMIT,
 ): Promise<
   | { readonly kind: "ok"; readonly value: unknown }
   | { readonly kind: "invalid" }
   | { readonly kind: "too-large" }
 > {
   const raw = await request.arrayBuffer();
-  if (raw.byteLength > BODY_LIMIT) return { kind: "too-large" };
+  if (raw.byteLength > limit) return { kind: "too-large" };
   try {
     return { kind: "ok", value: JSON.parse(new TextDecoder().decode(raw)) as unknown };
   } catch {

@@ -1,4 +1,5 @@
 import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
+import { resolveCanvasChartFromSpreadsheet } from "@octant/domain";
 import { ChartBlock } from "./ChartBlock";
 import { DiagramBoard, type DiagramBoardLayoutRuntime } from "./DiagramBoard";
 import { TableBlock, type TableRowComments } from "./TableBlock";
@@ -7,18 +8,25 @@ type Block = Extract<CanvasBlock, { readonly kind: "table" | "chart" | "timeline
 
 export function StructuredBlocks({
   block,
+  allBlocks,
   layoutRuntime,
   rowComments,
 }: {
   readonly block: Block;
+  readonly allBlocks?: ReadonlyArray<CanvasBlock>;
   readonly layoutRuntime?: DiagramBoardLayoutRuntime;
   readonly rowComments?: TableRowComments;
 }) {
   switch (block.kind) {
     case "table":
       return <TableBlock block={block} {...(rowComments === undefined ? {} : { rowComments })} />;
-    case "chart":
-      return <ChartBlock block={block} />;
+    case "chart": {
+      const resolved =
+        block.sourceSheet !== undefined && allBlocks !== undefined
+          ? resolveCanvasChartFromSpreadsheet(block, allBlocks)
+          : block;
+      return <ChartBlock block={resolved} />;
+    }
     case "timeline":
       return <TimelineBlock block={block} />;
     case "diagram":

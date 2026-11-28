@@ -68,9 +68,11 @@ import {
   launchGanttExample,
   dashboardExamples,
   applyCanvasBlockEdits,
+  applyCanvasSpreadsheetEdits,
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
 
 export const CANVAS_TOOL_NAME = "octant_canvas";
@@ -816,11 +818,40 @@ interface CanvasAuthoringInput {
   readonly canvasId?: string;
   readonly expectedSequence?: number;
   readonly prompt?: string;
-  /** Empty when `designEdits` or `blockEdits` is set; the edits are applied to the current blocks. */
+  /** Empty when `designEdits`, `blockEdits`, or `spreadsheetEdits` is set. */
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly designEdits?: ReadonlyArray<CanvasDesignEdit>;
   readonly blockEdits?: ReadonlyArray<CanvasBlockEdit>;
+  readonly spreadsheetEdits?: ReadonlyArray<{
+    readonly blockId: string;
+    readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+  }>;
   readonly presentation?: CanvasPresentation;
+}
+
+function parseSpreadsheetEdits(
+  raw: unknown,
+):
+  | ReadonlyArray<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }>
+  | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
+    return { error: `spreadsheetEdits carries one to ${String(MAX_BLOCK_EDITS)} spreadsheet patches.` };
+  }
+  const patches: Array<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }> = [];
+  for (const [index, entry] of raw.entries()) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return { error: `Spreadsheet edit ${String(index + 1)} is not an object.` };
+    }
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec["blockId"] !== "string" || !Array.isArray(rec["ops"]) || rec["ops"].length === 0) {
+      return { error: `Spreadsheet edit ${String(index + 1)} requires blockId and non-empty ops.` };
+    }
+    patches.push({
+      blockId: rec["blockId"],
+      ops: rec["ops"] as ReadonlyArray<CanvasSpreadsheetEditOp>,
+    });
+  }
+  return patches;
 }
 
 function parseBlockEdits(raw: unknown): ReadonlyArray<CanvasBlockEdit> | { error: string } {
@@ -1097,14 +1128,28 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   if (record["blockEdits"] !== undefined) {
     if (operation !== "revise")
       return { error: "blockEdits change a Canvas, so they belong to revise." };
-    if (record["blocks"] !== undefined) {
-      return { error: "Send blocks or blockEdits to revise, not both." };
+    if (record["blocks"] !== undefined || record["spreadsheetEdits"] !== undefined) {
+      return { error: "Send one of blocks, designEdits, blockEdits, or spreadsheetEdits." };
     }
     const parsed = parseBlockEdits(record["blockEdits"]);
     if ("error" in parsed) return parsed;
     blockEdits = parsed;
   }
-  const hasPatchEdits = designEdits !== undefined || blockEdits !== undefined;
+  let spreadsheetEdits:
+    | ReadonlyArray<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }>
+    | undefined;
+  if (record["spreadsheetEdits"] !== undefined) {
+    if (operation !== "revise")
+      return { error: "spreadsheetEdits change a Canvas, so they belong to revise." };
+    if (record["blocks"] !== undefined) {
+      return { error: "Send blocks or spreadsheetEdits to revise, not both." };
+    }
+    const parsed = parseSpreadsheetEdits(record["spreadsheetEdits"]);
+    if ("error" in parsed) return parsed;
+    spreadsheetEdits = parsed;
+  }
+  const hasPatchEdits =
+    designEdits !== undefined || blockEdits !== undefined || spreadsheetEdits !== undefined;
   const blocks: unknown = hasPatchEdits ? [] : record["blocks"];
   if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits)) {
     return { error: "A Canvas needs at least one block." };
@@ -1163,6 +1208,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     blocks: decoded,
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
+    ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
     ...(mermaid.length === 0 ? {} : { mermaid }),
     ...(presentation === undefined ? {} : { presentation }),
     ...(typeof title === "string" ? { title: title.slice(0, MAX_TITLE_CHARS) } : {}),
@@ -1550,7 +1596,9 @@ function canvasToolSet(options: {
 
       if (
         input.operation === "revise" &&
-        (input.designEdits !== undefined || input.blockEdits !== undefined)
+        (input.designEdits !== undefined ||
+          input.blockEdits !== undefined ||
+          input.spreadsheetEdits !== undefined)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -1591,6 +1639,19 @@ function canvasToolSet(options: {
           const edited = applyCanvasBlockEdits(current.version.definition.blocks, input.blockEdits);
           if (!edited.ok) return { result: { error: edited.message }, isError: true };
           input = { ...input, blocks: edited.blocks };
+        } else if (input.spreadsheetEdits !== undefined) {
+          const nextBlocks = [...current.version.definition.blocks];
+          for (const patch of input.spreadsheetEdits) {
+            const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
+            const targetBlock = nextBlocks[idx];
+            if (targetBlock === undefined || targetBlock.kind !== "spreadsheet") {
+              return { result: { error: `${patch.blockId} is not a spreadsheet in this Canvas.` }, isError: true };
+            }
+            const applied = applyCanvasSpreadsheetEdits(targetBlock, patch.ops);
+            if (!applied.ok) return { result: { error: applied.message }, isError: true };
+            nextBlocks[idx] = applied.block;
+          }
+          input = { ...input, blocks: nextBlocks };
         }
       }
 

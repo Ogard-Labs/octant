@@ -141,6 +141,7 @@ export function CanvasDocument({
     >
       <CanvasBlockRenderer
         block={block}
+        allBlocks={definition.blocks}
         {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
         {...(planRuntime === undefined ? {} : { planRuntime })}
         {...(actionRuntime === undefined ? {} : { actionRuntime })}

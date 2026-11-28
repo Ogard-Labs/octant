@@ -217,6 +217,25 @@ const inTreeCanvasDocumentRecipeDocuments = [
     ],
   },
   {
+    id: "spreadsheet-model",
+    title: "Spreadsheet model",
+    summary: "Multi-sheet formula workbook with assumptions, linked charts, and summary notes.",
+    whenToUse:
+      "When someone asks for a spreadsheet, budget, forecast, financial model, or tabular calculator with formulas.",
+    skeleton: [
+      { kind: "heading", role: "Assumptions and key takeaways" },
+      { kind: "rich-text", role: "Key assumptions, drivers, and headline conclusions." },
+      {
+        kind: "spreadsheet",
+        role: "Multi-sheet workbook with deterministic formulas (=SUM, =IF, =XLOOKUP, cross-sheet refs) and conditional formatting.",
+      },
+      {
+        kind: "chart",
+        role: "Chart linked via sourceSheet to the workbook's key totals so edits recalculate both.",
+      },
+    ],
+  },
+  {
     id: "architecture-review",
     title: "Architecture review",
     summary: "Context, the options weighed in a matrix, the decision, and its consequences.",
