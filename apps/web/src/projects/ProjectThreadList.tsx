@@ -680,6 +680,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         awaitingKind: props.thread.awaitingKind,
         limited: props.thread.limited,
         shelf: props.thread.shelf,
+        updatedAt: props.thread.updatedAt,
         now,
       })
     : NO_THREAD_ROW_STATE;
