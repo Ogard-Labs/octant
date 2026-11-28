@@ -33,6 +33,23 @@ export const workModeEntryReady = (snapshot: string): boolean =>
   snapshot.includes(" | Work |") &&
   !snapshot.includes("| Close Settings |") &&
   !snapshot.includes("Back to app");
+// The rail's foot is the person's face. It opens a menu, so it reads as a
+// pop-up button, and its aria-label names it. Electron 43 (Chromium 150) gave
+// that name as the description with an empty title; Electron 45 (Chromium 156)
+// gives it as both, so a match that required the empty title never saw the
+// control. Rows read `role | title | description | value`.
+export const accountMenuName = (snapshot: string): string | undefined => {
+  for (const row of snapshot.split("\n")) {
+    const [role, title, description] = row.split(" | ");
+    if (
+      role === "AXPopUpButton" &&
+      description?.startsWith("Account menu") === true &&
+      (title === "" || title === description)
+    )
+      return description;
+  }
+  return undefined;
+};
 
 export type FixedFolderStageMode =
   | "picker-fill-owned-location"
@@ -878,14 +895,12 @@ end run`;
         );
         visualStateImages.push(`${phase}-${name}.png`);
       };
-      // Settings opens from the account menu: the rail's foot is the person's
-      // face, whose name carries their profile and plan usage, so the smoke
-      // reads that name from the tree before pressing it.
+      // Settings opens from the account menu. The face's name carries the
+      // person's profile and plan usage, so the smoke reads that name from the
+      // tree before pressing it.
       const openSettings = async () => {
-        // The face opens a menu, so it reads as a pop-up button, not a button.
-        const accountMenuName = /AXPopUpButton \|  \| (Account menu[^|]*?) \|/;
-        const snapshot = await wait("app-account-menu", (s) => accountMenuName.test(s));
-        const name = accountMenuName.exec(snapshot)?.[1];
+        const snapshot = await wait("app-account-menu", (s) => accountMenuName(s) !== undefined);
+        const name = accountMenuName(snapshot);
         if (name === undefined) throw Error("Native account menu has no name.");
         await native("click", name);
         await wait("app-settings-entry", (s) => s.includes("| Settings |"));
@@ -933,12 +948,7 @@ end run`;
           );
           await native("click", "Skip setup");
           await wait("skip", (s) => s.includes("AXButton") && !s.includes("Skip setup"));
-        } else
-          await wait(
-            "restarted-window",
-            (s) => s.includes("AXPopUpButton |  | Account menu"),
-            45_000,
-          );
+        } else await wait("restarted-window", (s) => accountMenuName(s) !== undefined, 45_000);
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
@@ -1403,7 +1413,7 @@ end run`;
                 "Pre-Dock exact bundle census found unknown or outside-group task ownership.",
               );
             await native("dock-click");
-            await wait("dock-reopened", (s) => s.includes("AXPopUpButton |  | Account menu"));
+            await wait("dock-reopened", (s) => accountMenuName(s) !== undefined);
             snapshot = await settings();
             await recordPersisted("initial-reopened", true);
             await capture("reopened", snapshot);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  accountMenuName,
   assertFixedFolderStageReceipt,
   workModeEntryReady,
 } from "./smoke-packaged-browser-owner-native";
@@ -63,6 +64,25 @@ describe("packaged Browser owner native smoke", () => {
 
   it("finds the app's Work button once Settings is gone", () => {
     expect(workModeEntryReady([appWorkRow, "AXButton |  | Code | "].join("\n"))).toBe(true);
+  });
+
+  it("finds the account menu whether its name is read as the description alone or as the title too", () => {
+    const name = "Account menu, Set your name";
+    // Electron 43 left the title empty; Electron 45 repeats the name there.
+    expect(accountMenuName(`AXButton | Home | Home | \nAXPopUpButton |  | ${name} | `)).toBe(name);
+    expect(accountMenuName(`AXButton | Home | Home | \nAXPopUpButton | ${name} | ${name} | `)).toBe(
+      name,
+    );
+  });
+
+  it("does not take another pop-up or a button with a different title for the account menu", () => {
+    expect(accountMenuName("AXPopUpButton | More destinations | More destinations | ")).toBe(
+      undefined,
+    );
+    expect(accountMenuName("AXButton |  | Account menu, Set your name | ")).toBe(undefined);
+    expect(accountMenuName("AXPopUpButton | Settings | Account menu, Set your name | ")).toBe(
+      undefined,
+    );
   });
 
   it("accepts a post-Return folder receipt that completed after transient invalid-element reads", () => {
