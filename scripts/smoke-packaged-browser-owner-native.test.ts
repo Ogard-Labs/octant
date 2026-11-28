@@ -7,13 +7,58 @@ import { describe, expect, it } from "vitest";
 import {
   accountMenuName,
   assertFixedFolderStageReceipt,
+  controlName,
+  endpointContinueReady,
+  hasNamedControl,
+  workFolderOptionShown,
   workModeEntryReady,
 } from "./smoke-packaged-browser-owner-native";
 
 // Rows as the packaged app's accessibility tree gave them: Settings lists its
-// Work section by title, and the app's Work button carries a description.
+// Work section by title, and the app's Work button is named by its aria-label,
+// which Electron 43 gave as the description alone and Electron 45 gives as the
+// title too.
 const settingsWorkRow = "AXButton | Work |  | ";
 const appWorkRow = "AXButton |  | Work | ";
+const appWorkRowElectron45 = "AXButton | Work | Work | ";
+
+// Compiles the Swift controller's pure helpers, everything above its entry
+// point, with a harness body that prints "ok" when its expectations hold.
+const runSwiftHelperHarness = async (body: string): Promise<string> => {
+  const swiftSource = fileURLToPath(new URL("./packaged-browser-owner-ax.swift", import.meta.url));
+  const directory = await mkdtemp(join(tmpdir(), "octant-ax-helper-test."));
+  try {
+    // Verify the unmodified production Swift controller still typechecks cleanly.
+    execFileSync("/usr/bin/xcrun", ["swiftc", "-typecheck", swiftSource], {
+      stdio: "pipe",
+      timeout: 30_000,
+    });
+    const fullSource = await readFile(swiftSource, "utf8");
+    const entryOffset = fullSource.indexOf("// Owned-runner native UI QA.");
+    expect(entryOffset).toBeGreaterThan(0);
+    const harnessPath = join(directory, "main.swift");
+    const binaryPath = join(directory, "ax-helper-tests");
+    await writeFile(
+      harnessPath,
+      `${fullSource.slice(0, entryOffset)}\n${String.raw`
+func expect(_ condition: Bool, _ message: String) {
+    if !condition {
+        fputs("FAIL: \(message)\n", stderr)
+        exit(1)
+    }
+}
+`}\n${body}\nprint("ok")\n`,
+      "utf8",
+    );
+    execFileSync("/usr/bin/xcrun", ["swiftc", harnessPath, "-o", binaryPath], {
+      stdio: "pipe",
+      timeout: 30_000,
+    });
+    return execFileSync(binaryPath, [], { encoding: "utf8", timeout: 10_000 }).trim();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+};
 
 const pickerGoReceipt = (overrides?: Readonly<Record<string, unknown>>): string =>
   JSON.stringify({
@@ -85,6 +130,134 @@ describe("packaged Browser owner native smoke", () => {
     );
   });
 
+  it("finds the app's Work button once Settings is gone when its name is read as the title too", () => {
+    expect(workModeEntryReady([appWorkRowElectron45, "AXButton | Code | Code | "].join("\n"))).toBe(
+      true,
+    );
+    expect(
+      workModeEntryReady(
+        [appWorkRowElectron45, "AXButton | Close Settings | Close Settings | "].join("\n"),
+      ),
+    ).toBe(false);
+  });
+
+  it("reads one name from a row whether it is the title, the description, or both", () => {
+    // A name from content is the title; an aria-label was the description alone
+    // in Electron 43 and is both in Electron 45.
+    expect(controlName("AXCheckBox | In a folder |  | ")).toBe("In a folder");
+    expect(controlName("AXButton |  | Work | ")).toBe("Work");
+    expect(controlName("AXButton | Work | Work | ")).toBe("Work");
+    expect(controlName("AXButton |  |  | ")).toBe(undefined);
+    expect(controlName("AXPopUpButton | Settings | Account menu, Set your name | ")).toBe(
+      undefined,
+    );
+  });
+
+  it("finds a named control only under its own role and exact name, in either shape", () => {
+    for (const row of [
+      "AXCheckBox | In a folder |  | ",
+      "AXCheckBox |  | In a folder | ",
+      "AXCheckBox | In a folder | In a folder | ",
+    ])
+      expect(hasNamedControl(`AXButton | Chat |  | \n${row}`, "AXCheckBox", "In a folder")).toBe(
+        true,
+      );
+    expect(hasNamedControl("AXButton | In a folder |  | ", "AXCheckBox", "In a folder")).toBe(
+      false,
+    );
+    expect(hasNamedControl("AXCheckBox | In a folder now |  | ", "AXCheckBox", "In a folder")).toBe(
+      false,
+    );
+    // The endpoint fields' row title is their associated label.
+    expect(hasNamedControl("AXTextField | Name |  | ", "AXTextField", "Name")).toBe(true);
+    expect(hasNamedControl("AXTextField | Name | Name | ", "AXTextField", "Name")).toBe(true);
+  });
+
+  it("sees the endpoint's single ready Continue button whether its name is the title or the description", () => {
+    for (const row of [
+      "AXButton | Continue |  |  | readiness:true",
+      "AXButton |  | Continue |  | readiness:true",
+      "AXButton | Continue | Continue |  | readiness:true",
+    ]) {
+      expect(endpointContinueReady(`AXButton | Back |  | \n${row}`)).toBe(true);
+      expect(endpointContinueReady(row.replace("readiness:true", "readiness:unknown"))).toBe(false);
+      expect(endpointContinueReady(`${row}\n${row}`)).toBe(false);
+    }
+    expect(
+      endpointContinueReady("AXButton | Continue and verify tools |  |  | readiness:true"),
+    ).toBe(false);
+  });
+
+  it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {
+    const option = "New Project from folder…";
+    expect(
+      workFolderOptionShown(
+        `AXPopUpButton |  | Project: Choose a Project | \nAXMenuItem | ${option} |  | `,
+      ),
+    ).toBe(true);
+    expect(
+      workFolderOptionShown(
+        `AXPopUpButton | Project: Choose a Project | Project: Choose a Project | \nAXStaticText | ${option} |  | `,
+      ),
+    ).toBe(true);
+    expect(workFolderOptionShown(`AXButton | ${option} |  | `)).toBe(false);
+    expect(
+      workFolderOptionShown(
+        "AXPopUpButton | Project: Choose a Project | Project: Choose a Project | ",
+      ),
+    ).toBe(false);
+  });
+
+  it.runIf(process.platform === "darwin")(
+    "reads the create row from a list box under either Electron's role, once, and clicks Create Project without an AXPress action",
+    async () => {
+      expect(
+        await runSwiftHelperHarness(String.raw`
+let option = "New Project from folder…"
+var valueReads = 0
+func counted(_ text: String) -> String { valueReads += 1; return text }
+
+// Electron 43 exposed a list box option as AXMenuItem; Electron 45 as AXStaticText.
+for role in ["AXMenuItem", "AXStaticText"] {
+    expect(isListBoxOptionNamed(option, role: role, insideListBox: true, insideMatchedOption: false,
+        title: "", description: "", value: counted(option)), "\(role) option inside a list box should match")
+    // Its text child repeats the name and must not be a second match.
+    expect(!isListBoxOptionNamed(option, role: "AXStaticText", insideListBox: true, insideMatchedOption: true,
+        title: "", description: "", value: counted(option)), "text inside a matched \(role) option must not match again")
+}
+expect(!isListBoxOptionNamed(option, role: "AXStaticText", insideListBox: true, insideMatchedOption: false,
+    title: "", description: "", value: counted("No Project")), "another option must not match")
+expect(!isListBoxOptionNamed(option, role: "AXButton", insideListBox: true, insideMatchedOption: false,
+    title: "", description: "", value: counted(option)), "a button is not a list box option")
+expect(!isListBoxOptionNamed(option, role: "AXMenuItem", insideListBox: true, insideMatchedOption: false,
+    title: "Settings", description: "", value: counted(option)), "a titled menu item is not the option")
+
+// Static text outside a list box is never read.
+valueReads = 0
+expect(!isListBoxOptionNamed(option, role: "AXStaticText", insideListBox: false, insideMatchedOption: false,
+    title: "", description: "", value: counted(option)), "static text outside a list box must not match")
+expect(valueReads == 0, "static text outside a list box must not be read")
+
+// Electron 43 listed AXPress first; Electron 45 does not list it at all.
+expect(fixedFolderButtonActionable(enabled: true, actionNames: ["AXPress", "AXShowMenu", "AXScrollToVisible"]),
+    "Electron 43 button should be actionable")
+expect(fixedFolderButtonActionable(enabled: true, actionNames: ["AXShowMenu", "AXScrollToVisible"]),
+    "Electron 45 button without AXPress should be actionable")
+expect(!fixedFolderButtonActionable(enabled: false, actionNames: ["AXPress"]), "a disabled button must refuse")
+expect(!fixedFolderButtonActionable(enabled: true, actionNames: nil), "unreadable action names must refuse")
+expect(!fixedFolderButtonActionable(enabled: true, actionNames: Array(repeating: "AXShowMenu", count: 33)),
+    "too many action names must refuse")
+
+expect(controlName(title: "Continue", description: "") == "Continue", "name from content")
+expect(controlName(title: "", description: "Continue") == "Continue", "Electron 43 aria-label")
+expect(controlName(title: "Continue", description: "Continue") == "Continue", "Electron 45 aria-label")
+expect(controlName(title: "Continue", description: "Close") == nil, "two different texts name nothing")
+`),
+      ).toBe("ok");
+    },
+    60_000,
+  );
+
   it("accepts a post-Return folder receipt that completed after transient invalid-element reads", () => {
     expect(() =>
       assertFixedFolderStageReceipt("picker-go-owned-location", 4242, pickerGoReceipt()),
@@ -114,35 +287,8 @@ describe("packaged Browser owner native smoke", () => {
   it.runIf(process.platform === "darwin")(
     "tolerates transient -25202 reads in the Swift post-Return poll without resending Return and stops on other errors, identity loss, or deadline",
     async () => {
-      const swiftSource = fileURLToPath(
-        new URL("./packaged-browser-owner-ax.swift", import.meta.url),
-      );
-      const directory = await mkdtemp(join(tmpdir(), "octant-ax-poll-test."));
-      try {
-        // Verify the unmodified production Swift controller still typechecks cleanly.
-        execFileSync("/usr/bin/xcrun", ["swiftc", "-typecheck", swiftSource], {
-          stdio: "pipe",
-          timeout: 30_000,
-        });
-
-        const fullSource = await readFile(swiftSource, "utf8");
-        const entryMarker = "// Owned-runner native UI QA.";
-        const entryOffset = fullSource.indexOf(entryMarker);
-        expect(entryOffset).toBeGreaterThan(0);
-        const pollHelpers = fullSource.slice(0, entryOffset);
-
-        const harnessPath = join(directory, "main.swift");
-        const binaryPath = join(directory, "ax-poll-tests");
-        await writeFile(
-          harnessPath,
-          `${pollHelpers}\n${String.raw`
-func expect(_ condition: Bool, _ message: String) {
-    if !condition {
-        fputs("FAIL: \(message)\n", stderr)
-        exit(1)
-    }
-}
-
+      expect(
+        await runSwiftHelperHarness(String.raw`
 // 1. Error classification admits only -25202 with intact log capacity.
 expect(
     postGoOnlyInvalidElementErrors(
@@ -276,20 +422,8 @@ do {
     expect(identityChecks == 2, "must not re-check identity after a post-read failure")
 }
 
-print("ok")
-`}`,
-          "utf8",
-        );
-
-        execFileSync("/usr/bin/xcrun", ["swiftc", harnessPath, "-o", binaryPath], {
-          stdio: "pipe",
-          timeout: 30_000,
-        });
-        const output = execFileSync(binaryPath, [], { encoding: "utf8", timeout: 10_000 });
-        expect(output.trim()).toBe("ok");
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
+`),
+      ).toBe("ok");
     },
     60_000,
   );
