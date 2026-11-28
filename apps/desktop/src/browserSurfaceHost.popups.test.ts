@@ -22,7 +22,7 @@ async function presentedSurface(options: { readonly agentAttached?: boolean } = 
   const dismissedSelects: string[] = [];
   let finishLoad: () => void = () => {};
   const commands: Array<{ method: string; params: unknown }> = [];
-  const writeText = vi.fn();
+  const writeText = vi.fn(async (_text: string) => undefined);
   const webContents: BrowserSurfaceViewPort["webContents"] = {
     id: 801,
     capturePage: vi.fn(async () => ({ isEmpty: () => false, toJPEG: () => new Uint8Array([1]) })),

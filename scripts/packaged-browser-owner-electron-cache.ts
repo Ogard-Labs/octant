@@ -14,14 +14,14 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { Cache } from "../node_modules/@electron/get/dist/Cache.js";
 
-const version = "43.7.11";
+const version = "45.5.0";
 const archiveName = `electron-v${version}-darwin-arm64.zip`;
-const archiveId = 638764792;
-const archiveBytes = 123515515;
-const archiveHash = "e60ad7fb9c030ddfb5005a6bc54712bc78c2d3e760f7f010fa5b997e956aaefa";
-const manifestId = 638792834;
-const manifestBytes = 7680;
-const manifestHash = "511bcd0f740c686d5f4dab62ccb95d3b48db8ee2ad7ce5f943527fbca7e8735a";
+const archiveId = 788739236;
+const archiveBytes = 120872990;
+const archiveHash = "00d345b061064de7e6e2c02bec7ffa1adb7ef488fe4b673bd8ad3e059a182245";
+const manifestId = 788754597;
+const manifestBytes = 6740;
+const manifestHash = "054c448bc59cbb549fdec34b866e62828ca74a124d195d47ce0423423e9ff2b7";
 const browserUrl = `https://github.com/electron/electron/releases/download/v${version}/${archiveName}`;
 const releaseUrl = `https://api.github.com/repos/electron/electron/releases/tags/v${version}`;
 const repositoryRoot = resolve(import.meta.dirname, "..");

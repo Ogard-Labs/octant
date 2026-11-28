@@ -29,6 +29,7 @@ import { describe, expect, it, vi } from "vitest";
 import { desktopIdentity } from "@octant/host-runtime";
 import {
   DESKTOP_PACKAGE_IDENTITY,
+  ELECTRON_VERSION,
   DESKTOP_PACKAGE_TARGETS,
   PACKAGED_EXECUTABLE_FILES,
   PACKAGED_ARM64_FILES,
@@ -188,7 +189,7 @@ describe("desktop packaging boundary", () => {
       asar: { unpack: expect.stringContaining("cua_driver_node_runtime.node") },
       ignore: /^\/apps\/server(?:\/|$)/,
       dir: "/tmp/octant-stage",
-      electronVersion: "43.7.11",
+      electronVersion: ELECTRON_VERSION,
       extendInfo: {
         OctantDesktopEntryPolicy: "sealed-main-v1",
         OctantHostLaunchPolicy: "host-only-v1",
@@ -217,7 +218,7 @@ describe("desktop packaging boundary", () => {
       arch: "x64",
       asar: false,
       dir: "/tmp/octant-stage",
-      electronVersion: "43.7.11",
+      electronVersion: ELECTRON_VERSION,
       icon: "/tmp/octant-stage/apps/desktop/resources/icon.png",
       name: "Octant",
       out: "/tmp/octant-out",
@@ -1285,7 +1286,7 @@ describe("desktop packaging boundary", () => {
     expect(createNativeRebuildOptions("/tmp/octant-stage")).toEqual({
       arch: "arm64",
       buildPath: "/tmp/octant-stage/apps/server",
-      electronVersion: "43.7.11",
+      electronVersion: ELECTRON_VERSION,
       force: true,
       onlyModules: ["better-sqlite3", "node-pty"],
     });
@@ -1294,7 +1295,7 @@ describe("desktop packaging boundary", () => {
     ).toEqual({
       arch: "x64",
       buildPath: "/tmp/octant-stage/apps/server",
-      electronVersion: "43.7.11",
+      electronVersion: ELECTRON_VERSION,
       force: true,
       onlyModules: ["better-sqlite3", "node-pty"],
     });

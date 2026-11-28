@@ -204,7 +204,25 @@ export function resolveReleaseVersion(
   return configured;
 }
 
-const ELECTRON_VERSION = "43.7.11";
+/** The one Electron pin: `apps/desktop/package.json`, which the native addon builds also read. */
+export const ELECTRON_VERSION = pinnedElectronVersion(
+  readFileSync(fileURLToPath(new URL("../apps/desktop/package.json", import.meta.url)), "utf8"),
+);
+function pinnedElectronVersion(manifestText: string): string {
+  const manifest: unknown = JSON.parse(manifestText);
+  const version =
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "devDependencies" in manifest &&
+    typeof manifest.devDependencies === "object" &&
+    manifest.devDependencies !== null &&
+    "electron" in manifest.devDependencies
+      ? manifest.devDependencies.electron
+      : undefined;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version))
+    throw new Error("apps/desktop/package.json must pin an exact Electron version.");
+  return version;
+}
 function electronDownloadForTarget(
   repositoryRoot: string,
   target: DesktopPackageTarget,
