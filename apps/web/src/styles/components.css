@@ -387,6 +387,24 @@ html[data-octant-increased-contrast="true"]
     translate var(--oct-motion-fast) var(--oct-ease-motion);
 }
 
+/* A dialog and Settings' sheet are the large surfaces among the overlays, so
+   their settle (a dialog's 98% scale, the sheet's 8px rise) runs on the
+   surface spring while the fade keeps the overlays' pace. Leaving, the rule
+   below sets every property back to the quick fade-out: a surface going away
+   does not ask to be watched. Only while motion is wanted, from the system
+   and from the setting, so either Reduce motion leaves the rules below that
+   take the transition away. The guard sits in :where() so the rule keeps one
+   class's weight and the leaving rule's attribute still outranks it. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not([data-octant-reduced-motion="true"])) .octant-dialog__popup,
+  :where(html:not([data-octant-reduced-motion="true"])) .octant-sheet__popup {
+    transition:
+      opacity var(--oct-motion-fast) var(--oct-ease-motion),
+      scale var(--oct-motion-spring-surface) var(--oct-ease-spring-surface),
+      translate var(--oct-motion-spring-surface) var(--oct-ease-spring-surface);
+  }
+}
+
 :is(
   [data-slot="dropdown-menu-content"],
   [data-slot="context-menu-content"],

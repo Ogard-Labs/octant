@@ -30,7 +30,8 @@ export type StylesheetRule =
   | "spacing-scale"
   | "radius-token"
   | "control-height-scale"
-  | "undefined-token";
+  | "undefined-token"
+  | "spring-scope";
 
 export interface StylesheetFinding {
   readonly rule: StylesheetRule;
@@ -64,6 +65,23 @@ const MOTION_PROPERTY =
 // `0s`, `0ms`, and `0.01ms` are the reduced-motion idiom, not a chosen duration.
 const MOTION_LITERAL = /(?<![\w.-])(?!0(?:\.01)?m?s\b)\d*\.?\d+m?s\b/;
 const MOTION_TOKEN = /var\(--oct-motion-[a-z-]+\)/;
+
+// The spring is for three large surfaces only (DESIGN.md, "Motion"): Settings'
+// sheet, a dialog, and the sidebar sliding open or shut. Anything smaller
+// stays on the standard curves, and every reading sits behind both Reduce
+// motion switches by construction, so neither one depends on a later rule
+// winning the cascade.
+const SPRING_TOKEN = /var\(\s*--oct-(?:ease|motion)-spring-surface\s*\)/;
+const SPRING_DEFINITION = /^--oct-(?:ease|motion)-spring-surface$/;
+const SPRING_SUBJECT =
+  /^(?:\.octant-dialog__popup|\.octant-sheet__popup|(?:\.[\w-]+)*\.shell-frame(?![\w-])(?:\.[\w-]+)*\[data-octant-sidebar-sliding\])$/;
+// One media query that wants motion, joined only by `and`: a `not`, or a
+// comma that adds another query, would let the rule apply under Reduce motion.
+const MOTION_WANTED_MEDIA =
+  /^@media\s+(?:\([^()]*\)\s+and\s+)*\(\s*prefers-reduced-motion:\s*no-preference\s*\)(?:\s+and\s+\([^()]*\))*$/;
+const MOTION_WANTED_SETTING = ':not([data-octant-reduced-motion="true"])';
+// The setting lives on the root, so only a guard on the root stops the spring.
+const MOTION_WANTED_ROOT = /(?:^|[\s(])(?:html|:root):not\(\[data-octant-reduced-motion="true"\]\)/;
 
 const SPACING_PROPERTY =
   /^(?:gap|row-gap|column-gap|padding(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?|margin(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?)$/;
@@ -445,6 +463,44 @@ const FLOAT_SUBJECT =
   /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:window-chrome__disclosure|workspace-disclosure)(?![\w-])/;
 const FLOAT_RADIUS = /^var\(\s*--oct-radius-lg\s*\)$/;
 
+/** Every selector of the rule ends on one of the spring's three surfaces. */
+function isSpringSubject(header: string): boolean {
+  return header.split(",").every((selector) => {
+    const compound =
+      selector
+        .trim()
+        .split(/[\s>+~]+/)
+        .pop() ?? "";
+    return SPRING_SUBJECT.test(compound);
+  });
+}
+
+function springScopeProblem(
+  property: string,
+  isToken: boolean,
+  headers: ReadonlyArray<string>,
+): string | undefined {
+  if (isToken) return `${property} passes the spring on under another name`;
+  const selector = resolvedSelector(headers);
+  if (!isSpringSubject(selector)) {
+    const subject =
+      selector
+        .split(",")
+        .pop()
+        ?.trim()
+        .split(/[\s>+~]+/)
+        .pop() ?? selector;
+    return `${property} moves ${subject} on the spring, which only Settings' sheet, a dialog and the sidebar's slide may use`;
+  }
+  if (!headers.some((header) => MOTION_WANTED_MEDIA.test(header.trim()))) {
+    return `${property} reads the spring outside @media (prefers-reduced-motion: no-preference), so the system's Reduce motion would not stop it`;
+  }
+  if (!selector.split(",").every((part) => MOTION_WANTED_ROOT.test(part.trim()))) {
+    return `${property} reads the spring without html${MOTION_WANTED_SETTING}, so Octant's Reduce motion setting would not stop it`;
+  }
+  return undefined;
+}
+
 function isFloatSubject(header: string): boolean {
   return header.split(",").some((selector) => {
     const compound =
@@ -645,6 +701,10 @@ export function findStylesheetFindings(
         const literal = MOTION_LITERAL.exec(value);
         if (literal) push("motion-literal", `${property} uses a raw duration: ${literal[0]}`);
       }
+      if (SPRING_TOKEN.test(value) && !SPRING_DEFINITION.test(name)) {
+        const problem = springScopeProblem(property, isToken, headers);
+        if (problem !== undefined) push("spring-scope", problem);
+      }
       if (IMPORTANT_ANNOTATION.test(value) && !isAccessibilityFallback(headers)) {
         push("important", `${property} uses !important outside an accessibility fallback`);
       }
@@ -767,6 +827,7 @@ export function countFindings(
     "radius-token": {},
     "control-height-scale": {},
     "undefined-token": {},
+    "spring-scope": {},
   };
   for (const finding of findings) {
     const byFile = counts[finding.rule];
@@ -801,8 +862,8 @@ export function compareWithBaseline(
 ): ReadonlyArray<BaselineProblem> {
   const counts = countFindings(findings);
   const problems: BaselineProblem[] = [];
-  // Never baselined: the renderer holds none of either, so one is always new.
-  for (const rule of ["color-literal", "undefined-token"] as const) {
+  // Never baselined: the renderer holds none of these, so one is always new.
+  for (const rule of ["color-literal", "undefined-token", "spring-scope"] as const) {
     for (const file of Object.keys(counts[rule]).sort()) {
       const current = counts[rule][file] ?? 0;
       problems.push({ kind: "exceeded", rule, file, recorded: 0, current });

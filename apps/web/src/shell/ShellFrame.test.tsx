@@ -228,6 +228,21 @@ describe("ShellFrame", () => {
     }
   });
 
+  it("changes at once, without sliding, when Octant's own Reduce motion setting is on", () => {
+    stubWindowMedia(false);
+    document.documentElement.dataset.octantReducedMotion = "true";
+    try {
+      const { container, rerender } = render(frameFor(false, 232));
+      rerender(frameFor(true, 232));
+      expect(
+        container.querySelector(".shell-frame")?.hasAttribute("data-octant-sidebar-sliding"),
+      ).toBe(false);
+    } finally {
+      delete document.documentElement.dataset.octantReducedMotion;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("lays the ground in the frame before the sidebar, the chrome and the workspace", () => {
     const { container } = render(
       <ShellFrame
