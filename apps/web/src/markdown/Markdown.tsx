@@ -5,13 +5,17 @@ import {
   isValidElement,
   memo,
   useContext,
+  useMemo,
+  useRef,
   useState,
+  type ChangeEvent,
   type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { AppWindow, ExternalLink, Link2 } from "../ui/icons";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
   OctantContextMenuContent,
   OctantContextMenuItem,
@@ -32,6 +36,11 @@ export interface MarkdownProps {
   /** Hide unsupported GitHub HTML instead of showing its source in a review. */
   readonly skipHtml?: boolean;
   readonly transformText?: MarkdownTextTransform;
+  /**
+   * When provided, task-list checkboxes (`- [ ]` / `- [x]`) render as enabled,
+   * controlled checkboxes and report their 0-based task index on toggle.
+   */
+  readonly onToggleTaskCheckbox?: (taskIndex: number) => void;
 }
 
 /*
@@ -43,6 +52,9 @@ export interface MarkdownProps {
  * that pointed at them.
  */
 const TextTransform = createContext<MarkdownTextTransform | undefined>(undefined);
+const TaskCheckboxToggle = createContext<
+  ((event: ChangeEvent<HTMLInputElement>) => void) | undefined
+>(undefined);
 
 /**
  * What a link inside rendered Markdown can do beyond opening externally. The
@@ -68,14 +80,30 @@ const TextTransform = createContext<MarkdownTextTransform | undefined>(undefined
  */
 export const Markdown = memo(function Markdown(props: MarkdownProps) {
   const blocks = settledMarkdownBlocks(props.body);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const handleToggleTaskCheckbox = useMemo(
+    () =>
+      props.onToggleTaskCheckbox === undefined
+        ? undefined
+        : (event: ChangeEvent<HTMLInputElement>) => {
+            const container = containerRef.current;
+            if (container === null) return;
+            const checkboxes = Array.from(container.querySelectorAll('input[type="checkbox"]'));
+            const index = checkboxes.indexOf(event.currentTarget);
+            if (index >= 0) props.onToggleTaskCheckbox?.(index);
+          },
+    [props.onToggleTaskCheckbox],
+  );
   return (
-    <div className={props.className}>
+    <div ref={containerRef} className={props.className}>
       <TextTransform value={props.transformText}>
-        {blocks.map((block, index) => (
-          // Index keys are right here: blocks only ever grow at the end while a
-          // reply streams, so an earlier index always names the same block.
-          <MarkdownBlock body={block} index={index} key={index} skipHtml={props.skipHtml} />
-        ))}
+        <TaskCheckboxToggle value={handleToggleTaskCheckbox}>
+          {blocks.map((block, index) => (
+            // Index keys are right here: blocks only ever grow at the end while a
+            // reply streams, so an earlier index always names the same block.
+            <MarkdownBlock body={block} index={index} key={index} skipHtml={props.skipHtml} />
+          ))}
+        </TaskCheckboxToggle>
       </TextTransform>
     </div>
   );
@@ -266,7 +294,38 @@ const components: Components = {
       <Prose>{children}</Prose>
     </th>
   ),
+  input: ({ type, checked, disabled, className }) => (
+    <MarkdownTaskInput checked={checked} className={className} disabled={disabled} type={type} />
+  ),
 };
+
+function MarkdownTaskInput(props: {
+  readonly type: string | undefined;
+  readonly checked: boolean | undefined;
+  readonly disabled: boolean | undefined;
+  readonly className: string | undefined;
+}) {
+  const onToggle = useContext(TaskCheckboxToggle);
+  if (props.type !== "checkbox") return null;
+  if (onToggle !== undefined) {
+    return (
+      <OctantCheckbox
+        checked={Boolean(props.checked)}
+        className={props.className}
+        disabled={false}
+        onChange={onToggle}
+      />
+    );
+  }
+  return (
+    <OctantCheckbox
+      checked={Boolean(props.checked)}
+      className={props.className}
+      disabled={props.disabled ?? true}
+      readOnly
+    />
+  );
+}
 
 function collectText(node: ReactNode): string {
   return Children.toArray(node)

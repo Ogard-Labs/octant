@@ -653,8 +653,14 @@ export type CanvasExportPrepareResult = typeof CanvasExportPrepareResult.Type;
 export const CANVAS_HTML_FILE_MAX_BYTES = 7 * 1024 * 1024;
 export const CANVAS_HTML_FILE_IMAGES_MAX_BYTES = 4 * 1024 * 1024;
 
-/** What one HTML-file request takes: the document, or the mockups' TSX handoff. */
-export const CanvasHtmlFileForm = Schema.Literals(["document", "mockups-tsx"]);
+/** What one HTML-file request takes: HTML document, mockup TSX handoff, Word `.docx`, CSV, or Excel `.xlsx`. */
+export const CanvasHtmlFileForm = Schema.Literals([
+  "document",
+  "mockups-tsx",
+  "docx",
+  "csv",
+  "xlsx",
+]);
 export type CanvasHtmlFileForm = typeof CanvasHtmlFileForm.Type;
 
 export const CanvasHtmlFileRequest = Schema.Struct({
@@ -698,6 +704,24 @@ export const CanvasHtmlFileResult = Schema.Union([
       Schema.makeFilter(
         (value) => canvasExportBodyByteLength(value) <= CANVAS_HTML_FILE_MAX_BYTES,
         { message: "A mockup TSX file must fit the HTML file's byte cap." },
+      ),
+    ),
+  }),
+  // Binary or tabular export (Word `.docx`, CSV, Excel `.xlsx`), returned
+  // directly to the local window for save/download without leaving the host.
+  Schema.Struct({
+    kind: Schema.Literal("ready-binary"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    fileName: CanvasExportFileName,
+    mimeType: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    base64: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.makeFilter(
+        (value) => canvasExportBodyByteLength(value) <= CANVAS_HTML_FILE_MAX_BYTES * 2,
+        {
+          message: "A Canvas binary export must fit its byte cap.",
+        },
       ),
     ),
   }),

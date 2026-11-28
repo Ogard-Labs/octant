@@ -28,10 +28,15 @@ import {
   CanvasCommentsOutcome,
   type CanvasDiagramLayoutReviseCommand,
   CanvasDiagramLayoutReviseResult,
+  type CanvasDocumentReviseCommand,
+  type CanvasSpreadsheetImportRequest,
+  CanvasSpreadsheetImportResult,
   type CanvasPlanTaskReviseCommand,
   CanvasInventoryList,
   type CanvasReviseRequest,
   CanvasReviseResult,
+  type CanvasVersionRestoreCommand,
+  CanvasVersionRestoreResult,
   type CanvasRefreshCancelRequest,
   type CanvasRefreshRequest,
   CanvasRefreshResult,
@@ -45,6 +50,7 @@ import {
   type OctantMode,
   type ProjectId,
   CanvasDesignRunOutcome,
+  CanvasVideoTicketOutcome,
   decodeHostAnswer,
   PublishedSnapshotRunOutcome,
   type PublishedSnapshotRunRequest,
@@ -85,6 +91,11 @@ export type CanvasDesignRunStart =
   | { readonly kind: "ready"; readonly url: string }
   | { readonly kind: "refused"; readonly reason: string };
 
+/** Where a Canvas video block's ranged clip streams from, or why it is unavailable. */
+export type CanvasVideoTicketStart =
+  | { readonly kind: "ready"; readonly url: string; readonly expiresAt: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
@@ -119,6 +130,15 @@ export interface CanvasClient {
     readonly frameId?: string;
   }): Promise<CanvasDesignRunStart>;
   /**
+   * Mints a short-lived ranged clip ticket for a generated video block on this
+   * Canvas version. Absent on hosts without video playback.
+   */
+  videoTicket?(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: string;
+    readonly blockId: string;
+  }): Promise<CanvasVideoTicketStart>;
+  /**
    * A single-use page for the snapshot of a page a Work or Code thread
    * published, built by the host from that thread's own journal. A host
    * without the route omits it and such a page says it cannot run here.
@@ -126,6 +146,7 @@ export interface CanvasClient {
   runPublishedSnapshot?(input: PublishedSnapshotRunRequest): Promise<CanvasDesignRunStart>;
   /** A read-only transport omits editing and creation rather than offering refused controls. */
   revise?(request: CanvasReviseRequest): Promise<CanvasReviseResult>;
+  restoreVersion?(command: CanvasVersionRestoreCommand): Promise<CanvasVersionRestoreResult>;
   /**
    * Journal a user's node positions as a new immutable version of a board.
    * Optional like the other board-era methods: a transport whose host serves
@@ -134,6 +155,10 @@ export interface CanvasClient {
   reviseDiagramLayout?(
     command: CanvasDiagramLayoutReviseCommand,
   ): Promise<CanvasDiagramLayoutReviseResult>;
+  reviseDocument?(command: CanvasDocumentReviseCommand): Promise<CanvasDiagramLayoutReviseResult>;
+  importSpreadsheet?(
+    request: CanvasSpreadsheetImportRequest,
+  ): Promise<CanvasSpreadsheetImportResult>;
   /**
    * Journal a person's change to one plan task's status as a new version.
    * Optional: a host without the route leaves plans readable but fixed.
@@ -342,6 +367,36 @@ export function createCanvasClient(
                 : "This prototype is not available in this workspace.",
           };
     },
+    async videoTicket(input) {
+      const outcome = await request(
+        options.fetch,
+        new URL("/api/canvas/video-ticket", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({
+            canvasId: String(input.canvasId),
+            versionId: input.versionId,
+            blockId: input.blockId,
+          }),
+        },
+        decodeHostAnswer(CanvasVideoTicketOutcome),
+      );
+      return outcome.kind === "ready"
+        ? {
+            kind: "ready",
+            url: new URL(outcome.url, options.baseUrl).toString(),
+            expiresAt: outcome.expiresAt,
+          }
+        : {
+            kind: "unavailable",
+            reason:
+              outcome.kind === "unavailable"
+                ? outcome.reason
+                : "This video is unavailable in this workspace.",
+          };
+    },
     async runPublishedSnapshot(input) {
       const outcome = await request(
         options.fetch,
@@ -378,6 +433,18 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasReviseResult),
+      );
+    },
+    restoreVersion(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/version-restore", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasVersionRestoreResult),
       );
     },
     comments(canvasId) {
@@ -434,6 +501,30 @@ export function createCanvasClient(
           body: JSON.stringify(body),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    reviseDocument(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/document-revise", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    importSpreadsheet(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/spreadsheet-import", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasSpreadsheetImportResult),
       );
     },
     revisePlanTask(body) {

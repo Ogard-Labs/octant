@@ -116,6 +116,8 @@ export function canvasCommentAnchorDescription(
   switch (anchor.kind) {
     case "block":
       return inBlock;
+    case "frame":
+      return `frame "${String(anchor.frameId)}" in ${inBlock}`;
     case "node":
       return `node "${String(anchor.nodeId)}" in ${inBlock}`;
     case "edge":
@@ -181,25 +183,21 @@ export async function enqueueCanvasCommentTurn(
   } catch {
     return { status: "refused", message: "The thread cannot take a message right now." };
   }
+  const selectionEntry = {
+    ...turn.canvasSelection,
+    id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
+  };
   const command = decodeThreadMessageQueueCommand({
     kind: "enqueue",
     scope,
     expectedVersion: snapshot.version,
     requestId: await stableUuid(turn.attemptKey, "request"),
     messageId: await stableUuid(turn.attemptKey, "message"),
-    payload:
-      turn.mode === "chat"
-        ? {
-            mode: "chat",
-            prompt: turn.prompt,
-            canvasSelections: [
-              {
-                ...turn.canvasSelection,
-                id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
-              },
-            ],
-          }
-        : { mode: turn.mode, prompt: turn.prompt },
+    payload: {
+      mode: turn.mode,
+      prompt: turn.prompt,
+      canvasSelections: [selectionEntry],
+    },
   });
   let result: ThreadMessageQueueResult;
   try {

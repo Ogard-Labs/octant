@@ -90,6 +90,10 @@ export class VideoJobProjection implements Projection {
     return this.#byId.get(String(id));
   }
 
+  list(): ReadonlyArray<VideoJob> {
+    return [...this.#byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
   listByScope(scopeId: ImageGenerationScopeId): ReadonlyArray<VideoJob> {
     return [...this.#byId.values()]
       .filter((job) => String(job.scopeId) === String(scopeId))

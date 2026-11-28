@@ -1,5 +1,5 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { EXPORT_SENSITIVE_QUERY_KEYS, isCanvasShareSafeText } from "./canvasExportText";
-import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 export { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { Schema } from "effect";
 import {
@@ -34,11 +34,18 @@ import {
   CANVAS_MAX_MATH_SOURCE_LENGTH,
   CANVAS_MAX_METRIC_SPARKLINE_POINTS,
   CANVAS_MAX_SANKEY_LINKS,
+  CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS,
+  CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH,
+  CANVAS_MAX_SPREADSHEET_ROWS,
+  CANVAS_MAX_SPREADSHEET_SHEETS,
   CANVAS_MAX_TREEMAP_LEAVES,
   CANVAS_MAX_TREEMAP_MEASURES,
   CanvasActor,
   CanvasBarListScale,
   CanvasBlock,
+  CanvasSpreadsheetCurrencyCode,
+  CanvasSpreadsheetErrorCode,
   CanvasDesignBrand,
   CanvasDesignFrame,
   CanvasDesignFrameId,
@@ -90,7 +97,7 @@ import { HostId } from "./host";
 import { ProjectId } from "./projects";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
-  Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
+  GuidString.pipe(Schema.brand<B>(brand));
 const boundedNonEmptyText = (maximum: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maximum));
 const boundedText = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
@@ -172,27 +179,13 @@ export const CANVAS_SHARE_DECISION_FORM_SCHEMA_VERSION = 17;
 // 30. A reader that never learned to draw them refuses the
 // version rather than drawing a block without its picture.
 export const CANVAS_SHARE_IMAGES_SCHEMA_VERSION = 18;
-export const CANVAS_SHARE_SCHEMA_VERSION = 18 as const;
-// The newest Canvas block version a share at this version names. Canvas
-// version 13 added only the table row id, which a share drops, so share
-// version 6 named a block authored at 13 as 12. Version 14 adds chart types a
-// share carries, so share version 7 named blocks up to 14, and version 15 adds
-// the dashboard, so share version 8 named blocks up to 15. Canvas versions 16
-// through 18 add only design fields (the document size and theme, image
-// assets, then running script), and a share refuses a design, so they changed
-// nothing a share carries. Version 19 adds tabs and columns, so share version
-// 9 names blocks up to 19. Version 20 changes only a Canvas's provenance (a
-// Chat Canvas owned by its thread, which is never shared), so a block authored
-// at 20 is shared as 19. Version 21 adds design notes and brand tokens and the
-// richer diagram fields, which a share carries, so share version 11 names
-// blocks up to 21. Version 23 adds the flow block, which a share carries
-// whole, so share version 12 names blocks up to 23. Version 27 adds the
-// choice block, so share version 16 names blocks up to 27. Version 29 adds a
-// decision form's sections and notes, so share version 17 names blocks up to
-// 29. Version 30 adds an image block's generated image, which share version
-// 18 carries, so it names blocks up to 30. A later Canvas bump that adds
-// something a share carries bumps the share version again.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 30 as const;
+// Version 19 carries video block metadata (alt + caption, zero video bytes)
+// and multi-sheet spreadsheets (with host-recomputed cached values), alongside
+// Canvas schema version 31.
+export const CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION = 19;
+export const CANVAS_SHARE_SCHEMA_VERSION = 19 as const;
+// The newest Canvas block version a share at this version names.
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 31 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -211,6 +204,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   15,
   16,
   17,
+  18,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -254,7 +248,7 @@ export const CanvasStaticExportRequest = Schema.Struct({
   exportId: CanvasExportId,
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   hostId: HostId,
   projectId: ProjectId,
   channel: CanvasShareChannel,
@@ -617,11 +611,13 @@ export const CanvasStaticExportBlock = Schema.Union([
       ).check(Schema.isMaxLength(CANVAS_MAX_SANKEY_LINKS)),
     ),
     format: Schema.optional(CanvasNumberFormat),
-  }).check(
-    Schema.makeFilter((block) => canvasChartSeriesIssue(block) === undefined, {
-      message: "Chart series do not match the chart type.",
-    }),
-  ),
+  })
+
+    .check(
+      Schema.makeFilter((block) => canvasChartSeriesIssue(block) === undefined, {
+        message: "Chart series do not match the chart type.",
+      }),
+    ),
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("timeline"),
@@ -637,7 +633,8 @@ export const CanvasStaticExportBlock = Schema.Union([
         detail: Schema.optional(ExportText),
       }),
     ).check(Schema.isMaxLength(512)),
-  }),
+  }), // A shared plan keeps its phases and tasks but drops each task's source ids,
+  // which only resolve against the host that wrote it.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("plan"),
@@ -834,11 +831,14 @@ export const CanvasStaticExportBlock = Schema.Union([
         note: Schema.optional(ExportText),
       }),
     ).check(Schema.isMaxLength(512)),
-  }),
+  }), // A shared mockup is the live block as it stands: every field is drawn
+  // data from closed sets or bounded text, and nothing in it resolves against
+  // the host. The share policy still runs the secret filter over its text.
   Schema.Struct({
     ...exportBlockFields,
     ...exportMockupFields,
-  }),
+  }), // A shared treemap or bar list keeps its readings but drops each leaf's or
+  // row's source id, which only resolves against the host that wrote it.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("treemap"),
@@ -980,8 +980,8 @@ export const CanvasStaticExportBlock = Schema.Union([
     kind: Schema.Literal("code-excerpt"),
     language: boundedToken("CanvasLanguage"),
     code: ExportNonEmptyText,
-    startLine: Schema.optional(PositiveInt),
-    endLine: Schema.optional(PositiveInt),
+    startLine: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    endLine: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   }),
   Schema.Struct({
     ...exportBlockFields,
@@ -1086,7 +1086,8 @@ export const CanvasStaticExportBlock = Schema.Union([
     caption: Schema.optional(ExportText),
     /** The picture, from share version 18: one of the document's `images`. */
     imageRef: Schema.optional(CanvasShareImageRef),
-  }),
+  }), // Layout groups carry only block ids and short pane labels, so they leave
+  // as the author wrote them; the blocks they name are shared beside them.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("tabs"),
@@ -1112,7 +1113,11 @@ export const CanvasStaticExportBlock = Schema.Union([
       Schema.isMinLength(CANVAS_MIN_COLUMN_TRACKS),
       Schema.isMaxLength(CANVAS_MAX_COLUMN_TRACKS),
     ),
-  }),
+  }), // A design leaves as its frames: markup, written as the author wrote it,
+  // which the viewer draws under the frame policy and nothing else. Its
+  // declared images do not leave: an asset names a Project file or an image
+  // job, which resolve only under this host's authority, so a shared frame
+  // draws a placeholder where one was named.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("design"),
@@ -1140,7 +1145,8 @@ export const CanvasStaticExportBlock = Schema.Union([
         }),
       ).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
     ),
-  }),
+  }), // A deck carries references and the presenter's notes never leave, so a
+  // shared deck walks its slides without the notes panel.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("deck"),
@@ -1153,7 +1159,8 @@ export const CanvasStaticExportBlock = Schema.Union([
         variantId: Schema.optional(boundedToken("CanvasMockupVariantId")),
       }),
     ).check(Schema.isMinLength(2), Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES)),
-  }),
+  }), // A choice leaves as its questions. It carries no answer, and the reader
+  // offers no send: a share has no thread to send to.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("choice"),
@@ -1202,7 +1209,8 @@ export const CanvasStaticExportBlock = Schema.Union([
         ),
       ),
     ),
-  }),
+  }), // A flow carries references, not content: the screens it names are shared
+  // beside it, and a journaled placement is a number pair, so it leaves whole.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("flow"),
@@ -1237,6 +1245,83 @@ export const CanvasStaticExportBlock = Schema.Union([
         tone: Schema.optional(CanvasDiagramTone),
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_FLOW_EDGES)),
+  }), // A video block leaves only its redacted alt text and caption — zero video
+  // bytes and no host job ID leave in a share.
+  Schema.Struct({
+    ...exportBlockFields,
+    kind: Schema.Literal("video"),
+    alt: ExportNonEmptyText,
+    caption: Schema.optional(ExportText),
+  }), // A spreadsheet leaves with redacted labels, formulas, and host-recomputed
+  // cached scalar values so share viewers never execute expressions.
+  Schema.Struct({
+    ...exportBlockFields,
+    kind: Schema.Literal("spreadsheet"),
+    title: ExportLabel,
+    sheets: Schema.NonEmptyArray(
+      Schema.Struct({
+        sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+        name: ExportLabel.check(Schema.isMaxLength(40)),
+        columns: Schema.NonEmptyArray(
+          Schema.Struct({
+            id: boundedToken("CanvasTableColumnId"),
+            label: ExportLabel,
+            type: Schema.Literals(["text", "number", "boolean", "date", "currency", "percent"]),
+            format: Schema.optional(CanvasNumberFormat),
+            currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
+            widthPx: Schema.optional(
+              Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 })),
+            ),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS)),
+        rows: Schema.Array(
+          Schema.Struct({
+            id: boundedToken("CanvasTableRowId"),
+            cells: Schema.Array(
+              Schema.Union([
+                ExportScalar,
+                Schema.Struct({
+                  formula: ExportNonEmptyText.check(
+                    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH),
+                  ),
+                  cached: Schema.optional(ExportScalar),
+                  error: Schema.optional(CanvasSpreadsheetErrorCode),
+                }),
+              ]),
+            ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS)),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_ROWS)),
+        frozenRows: Schema.optional(
+          Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 })),
+        ),
+        frozenColumns: Schema.optional(
+          Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 })),
+        ),
+        conditionalFormats: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              ruleId: boundedToken("CanvasSpreadsheetRuleId"),
+              range: ExportNonEmptyText.check(Schema.isMaxLength(64)),
+              predicate: Schema.Literals([
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "eq",
+                "neq",
+                "between",
+                "contains",
+                "is-empty",
+              ]),
+              value: Schema.optional(Schema.Union([Schema.Number, ExportLabel])),
+              upperValue: Schema.optional(Schema.Number),
+              tone: Schema.Literals(["accent", "success", "warning", "danger"]),
+              badge: Schema.optional(ExportLabel.check(Schema.isMaxLength(24))),
+            }),
+          ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS)),
+        ),
+      }),
+    ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS)),
   }),
 ]);
 export type CanvasStaticExportBlock = typeof CanvasStaticExportBlock.Type;
@@ -1247,7 +1332,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
   exportId: CanvasExportId,
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   exportedAt: UtcTimestamp,
   title: boundedNonEmptyText(256).check(
     Schema.makeFilter((value) => isCanvasShareSafeText(value), {
@@ -1271,8 +1356,9 @@ export const CanvasStaticExportDocument = Schema.Struct({
     "canvas-share-static-export-v1",
     "canvas-share-authenticated-snapshot-v1",
   ]),
-}).pipe(
-  Schema.check(
+})
+
+  .check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_IMAGES_SCHEMA_VERSION ||
@@ -1282,19 +1368,15 @@ export const CanvasStaticExportDocument = Schema.Struct({
     Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
       message:
         "A share's images must each be named by a block, match their length, and fit the image budget.",
-    }),
-  ), // Same version gate as the live definition: mockup blocks are declared by
-  // share version 2, which accompanies Canvas schema version 3. A v1
-  // document carrying one is refused at decode, not partially rendered.
-  Schema.check(
+    }), // Same version gate as the live definition: mockup blocks are declared by
+    // share version 2, which accompanies Canvas schema version 3. A v1
+    // document carrying one is refused at decode, not partially rendered.
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MOCKUP_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "mockup"),
       { message: "Mockup blocks require Canvas share version 2." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_VISUALS_SCHEMA_VERSION ||
@@ -1304,48 +1386,36 @@ export const CanvasStaticExportDocument = Schema.Struct({
           "Treemap, heatmap, and bar-list blocks, number formats on charts and table columns, table column displays, and a board's own layout require Canvas share version 3.",
       },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_COMPARISON_MATRIX_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "comparison-matrix"),
       { message: "Comparison matrix blocks require Canvas share version 4." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MATH_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "math"),
       { message: "Math blocks require Canvas share version 5." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_MOCKUP_CATALOG_SCHEMA_VERSION ||
         !document.blocks.some(canvasMockupUsesCatalog),
       { message: "A mockup that uses the catalog requires Canvas share version 6." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FLOW_CHARTS_SCHEMA_VERSION ||
         !document.blocks.some(canvasChartUsesFlowTypes),
       { message: "Funnel, radar, and sankey charts require Canvas share version 7." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_DASHBOARD_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "dashboard"),
       { message: "Dashboard blocks require Canvas share version 8." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_LAYOUT_GROUPS_SCHEMA_VERSION ||
@@ -1360,16 +1430,12 @@ export const CanvasStaticExportDocument = Schema.Struct({
           "Tabs, columns, diagram edge styles and tones, group tones, and the plan's Gantt view require Canvas share version 9.",
       },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FRAMES_SCHEMA_VERSION ||
         !document.blocks.some((block) => block.kind === "design"),
       { message: "Design frames require Canvas share version 10." },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION ||
@@ -1381,8 +1447,6 @@ export const CanvasStaticExportDocument = Schema.Struct({
           "Brand tokens and diagram icons, details, and nested groups require Canvas share version 11.",
       },
     ),
-  ),
-  Schema.check(
     Schema.makeFilter(
       (document) =>
         (document.schemaVersion >= CANVAS_SHARE_FLOW_SCHEMA_VERSION ||
@@ -1396,14 +1460,15 @@ export const CanvasStaticExportDocument = Schema.Struct({
         (document.schemaVersion >= CANVAS_SHARE_CHOICE_SCHEMA_VERSION ||
           !document.blocks.some((block) => block.kind === "choice")) &&
         (document.schemaVersion >= CANVAS_SHARE_DECISION_FORM_SCHEMA_VERSION ||
-          !document.blocks.some((block) => canvasChoiceUsesDecisionForm(block))),
+          !document.blocks.some((block) => canvasChoiceUsesDecisionForm(block))) &&
+        (document.schemaVersion >= CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION ||
+          !document.blocks.some((block) => block.kind === "video" || block.kind === "spreadsheet")),
       {
         message:
-          "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, and a decision form's sections and notes require Canvas share version 17.",
+          "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, and video or spreadsheet blocks require Canvas share version 19.",
       },
     ),
-  ),
-);
+  );
 export type CanvasStaticExportDocument = typeof CanvasStaticExportDocument.Type;
 
 /** Whether a shared block uses a kind or field introduced at share version 3. */
@@ -1434,7 +1499,7 @@ export const CanvasStaticExportReceipt = Schema.Struct({
   exportId: CanvasExportId,
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   exportedAt: UtcTimestamp,
   channel: CanvasShareChannel,
   document: CanvasStaticExportDocument,
@@ -1448,18 +1513,20 @@ export const CanvasStaticExportReceipt = Schema.Struct({
       }),
     ),
   ),
-}).check(
-  Schema.makeFilter(
-    (receipt) =>
-      receipt.channel === "static-export" &&
-      receipt.document.channel === "static-export" &&
-      receipt.document.threatModelId === "canvas-share-static-export-v1",
-    {
-      message:
-        "Canvas static export receipts must embed only static-export documents and threat models.",
-    },
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (receipt) =>
+        receipt.channel === "static-export" &&
+        receipt.document.channel === "static-export" &&
+        receipt.document.threatModelId === "canvas-share-static-export-v1",
+      {
+        message:
+          "Canvas static export receipts must embed only static-export documents and threat models.",
+      },
+    ),
+  );
 export type CanvasStaticExportReceipt = typeof CanvasStaticExportReceipt.Type;
 
 export const decodeCanvasStaticExportRequest = Schema.decodeUnknownSync(

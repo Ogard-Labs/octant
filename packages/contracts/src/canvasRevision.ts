@@ -1,7 +1,15 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
-import { CanvasActor, CanvasId, CanvasSchemaVersion, CanvasVersionId } from "./canvas";
+import {
+  CanvasActor,
+  CanvasBlockId,
+  CanvasDesignFrameId,
+  CanvasId,
+  CanvasSchemaVersion,
+  CanvasVersionCheckpoint,
+  CanvasVersionId,
+} from "./canvas";
 import {
   CANVAS_CREATE_PROMPT_MAX_CHARS,
   CanvasCardSchemaVersion,
@@ -13,8 +21,9 @@ import { HostId } from "./host";
 import { OctantMode } from "./modes";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 
+const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
-  Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
+  GuidString.pipe(Schema.brand<B>(brand));
 const boundedNonEmptyText = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
 const boundedText = (maxLength: number) => Schema.String.check(Schema.isMaxLength(maxLength));
@@ -57,7 +66,7 @@ export const CanvasReviseRequest = Schema.Struct({
   kind: Schema.Literal("canvas-revise"),
   requestId: CanvasReviseRequestId,
   canvasId: CanvasId,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   prompt: boundedNonEmptyText(CANVAS_REVISION_PROMPT_MAX_CHARS),
   hostId: HostId,
   mode: OctantMode,
@@ -67,9 +76,11 @@ export const CanvasReviseRequest = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   requestedAuthority: AgentRunAuthority,
-}).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
-);
+})
+
+  .check(
+    Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  );
 export type CanvasReviseRequest = typeof CanvasReviseRequest.Type;
 
 export const CanvasReviseOutcome = Schema.Literals(["ready", "limited", "failed"]);
@@ -82,7 +93,7 @@ export const CanvasReviseReceipt = Schema.Struct({
   requestId: CanvasReviseRequestId,
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   outcome: CanvasReviseOutcome,
   createdAt: UtcTimestamp,
   recoveryReason: Schema.optional(boundedText(1_024)),
@@ -105,7 +116,7 @@ export type CanvasReviseResult = typeof CanvasReviseResult.Type;
  */
 export const CanvasVersionHistoryEntry = Schema.Struct({
   versionId: CanvasVersionId,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   title: boundedNonEmptyText(256),
   createdAt: UtcTimestamp,
@@ -113,6 +124,7 @@ export const CanvasVersionHistoryEntry = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   promptSummary: Schema.optional(boundedText(512)),
+  checkpoint: Schema.optional(CanvasVersionCheckpoint),
 });
 export type CanvasVersionHistoryEntry = typeof CanvasVersionHistoryEntry.Type;
 
@@ -122,8 +134,90 @@ export const CanvasVersionHistory = Schema.Struct({
   entries: Schema.Array(CanvasVersionHistoryEntry).check(
     Schema.isMaxLength(CANVAS_MAX_VERSION_HISTORY),
   ),
+  totalVersionCount: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  truncated: Schema.optional(Schema.Boolean),
 });
 export type CanvasVersionHistory = typeof CanvasVersionHistory.Type;
+
+// ── Version & agent-turn restore points ──────────────────────────────────────
+
+const BoundedToken = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
+export const CanvasRestoreScope = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("whole-version") }),
+  Schema.Struct({
+    kind: Schema.Literal("agent-turn"),
+    turnId: BoundedToken,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("blocks"),
+    blockIds: Schema.Array(CanvasBlockId).check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    frameIds: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          blockId: CanvasBlockId,
+          frameId: CanvasDesignFrameId,
+        }),
+      ).check(Schema.isMaxLength(128)),
+    ),
+  }),
+]);
+export type CanvasRestoreScope = typeof CanvasRestoreScope.Type;
+
+export const CanvasRestoreConflict = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameId: Schema.optional(CanvasDesignFrameId),
+  modifiedAtSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  modifiedBy: Schema.Literals(["manual-edit", "agent-turn", "restore-point", "unknown"]),
+  reason: boundedNonEmptyText(512),
+});
+export type CanvasRestoreConflict = typeof CanvasRestoreConflict.Type;
+
+export const CanvasVersionRestoreDenialCode = Schema.Literals([
+  "malformed-request",
+  "stale-version",
+  "unauthorized",
+  "unavailable",
+  "unknown-version",
+  "restore-conflicts",
+  "invalid-restore-result",
+]);
+export type CanvasVersionRestoreDenialCode = typeof CanvasVersionRestoreDenialCode.Type;
+
+export const CanvasVersionRestoreCommand = Schema.Struct({
+  kind: Schema.Literal("canvas-version-restore"),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  targetVersionId: CanvasVersionId,
+  scope: CanvasRestoreScope,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  acknowledgeConflicts: Schema.Boolean,
+  actor: CanvasActor,
+  issuedAt: UtcTimestamp,
+});
+export type CanvasVersionRestoreCommand = typeof CanvasVersionRestoreCommand.Type;
+
+export const CanvasVersionRestoreResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+    restoredFromVersionId: CanvasVersionId,
+    restoredFromSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasVersionRestoreDenialCode,
+    message: boundedNonEmptyText(1_024),
+    conflicts: Schema.optional(Schema.Array(CanvasRestoreConflict).check(Schema.isMaxLength(128))),
+  }),
+]);
+export type CanvasVersionRestoreResult = typeof CanvasVersionRestoreResult.Type;
 
 export const CanvasHistoryOutcome = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("ready"), history: CanvasVersionHistory }),
@@ -170,5 +264,17 @@ export const decodeCanvasVersionHistory = Schema.decodeUnknownSync(
 );
 export const decodeCanvasHistoryOutcome = Schema.decodeUnknownSync(
   CanvasHistoryOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasRestoreScope = Schema.decodeUnknownSync(
+  CanvasRestoreScope,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasVersionRestoreCommand = Schema.decodeUnknownSync(
+  CanvasVersionRestoreCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasVersionRestoreResult = Schema.decodeUnknownSync(
+  CanvasVersionRestoreResult,
   STRICT_DECODE_OPTIONS,
 );

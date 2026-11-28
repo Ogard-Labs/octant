@@ -16,7 +16,7 @@ import { MockupBlock } from "./MockupBlock";
 import { StructuredBlocks } from "./StructuredBlocks";
 import type { TableRowComments } from "./TableBlock";
 import type { MockupNodeComments } from "./MockupBlock";
-import { TextBlocks } from "./TextBlocks";
+import { TextBlocks, type CanvasDocumentEditRuntime } from "./TextBlocks";
 import { TreemapBlock } from "./TreemapBlock";
 import { HeatmapBlock } from "./HeatmapBlock";
 import { BarListBlock } from "./BarListBlock";
@@ -25,21 +25,47 @@ import { MathBlock } from "./MathBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime } from "./designDocument";
 import { GeneratedImageBlock } from "./GeneratedImageBlock";
+import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
+import { SpreadsheetBlock } from "./SpreadsheetBlock";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { ChoiceBlock, type CanvasChoiceRuntime } from "./ChoiceBlock";
+import type { CanvasPreviewStressState } from "../canvasPreviewState";
+
+export type CanvasAttachElementCallback = (
+  target:
+    | {
+        readonly kind: "node";
+        readonly blockId: string;
+        readonly nodeId: string;
+        readonly label: string;
+      }
+    | {
+        readonly kind: "frame";
+        readonly blockId: string;
+        readonly frameId: string;
+        readonly label: string;
+      },
+) => void;
 
 export function CanvasBlockRenderer({
   block,
+  allBlocks,
   layoutRuntime,
   planRuntime,
   actionRuntime,
   designAssetRuntime,
   designRunRuntime,
+  videoRuntime,
+  documentEditRuntime,
+  previewStress,
+  onAttachElement,
   choiceRuntime,
   rowComments,
   nodeComments,
 }: {
   readonly block: CanvasBlock;
+  /** All blocks in the Canvas so linked charts can resolve spreadsheet ranges. */
+  readonly allBlocks?: ReadonlyArray<CanvasBlock>;
   /** Lets a diagram journal a drag; absent on surfaces that cannot. */
   readonly layoutRuntime?: DiagramBoardLayoutRuntime;
   /** Lets a plan journal a task's status; absent on surfaces that cannot. */
@@ -53,6 +79,14 @@ export function CanvasBlockRenderer({
   readonly designAssetRuntime?: DesignAssetRuntime;
   /** Reaches the host to run a prototype; absent, a prototype cannot run here. */
   readonly designRunRuntime?: DesignRunRuntime;
+  /** Reaches the host for a generated video's ranged clip ticket. */
+  readonly videoRuntime?: CanvasVideoRuntime;
+  /** Local-first document editing callbacks when editing head directly. */
+  readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** Non-destructive viewport/text-scale/stress preview state. */
+  readonly previewStress?: CanvasPreviewStressState;
+  /** Attach a specific mockup node or design frame element into the thread composer. */
+  readonly onAttachElement?: CanvasAttachElementCallback;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -67,7 +101,12 @@ export function CanvasBlockRenderer({
     case "link":
     case "divider":
     case "citation":
-      return <TextBlocks block={block} />;
+      return (
+        <TextBlocks
+          block={block}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+        />
+      );
     case "metric":
     case "progress":
     case "status":
@@ -80,6 +119,7 @@ export function CanvasBlockRenderer({
       return (
         <StructuredBlocks
           block={block}
+          {...(allBlocks === undefined ? {} : { allBlocks })}
           {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
           {...(rowComments === undefined ? {} : { rowComments })}
         />
@@ -96,7 +136,13 @@ export function CanvasBlockRenderer({
       return <MindmapDiagram block={block} />;
     case "mockup":
       return (
-        <MockupBlock block={block} {...(nodeComments === undefined ? {} : { nodeComments })} />
+        <MockupBlock
+          block={block}
+          {...(nodeComments === undefined ? {} : { nodeComments })}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachElement })}
+        />
       );
     case "treemap":
       return (
@@ -110,6 +156,8 @@ export function CanvasBlockRenderer({
           block={block}
           {...(designAssetRuntime === undefined ? {} : { assetRuntime: designAssetRuntime })}
           {...(designRunRuntime === undefined ? {} : { runRuntime: designRunRuntime })}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachDesignElement: onAttachElement })}
         />
       );
     case "bar-list":
@@ -137,6 +185,15 @@ export function CanvasBlockRenderer({
         <ReferenceBlocks block={block} />
       ) : (
         <GeneratedImageBlock block={block} runtime={designAssetRuntime} />
+      );
+    case "video":
+      return <GeneratedVideoBlock block={block} runtime={videoRuntime} />;
+    case "spreadsheet":
+      return (
+        <SpreadsheetBlock
+          block={block}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+        />
       );
     case "plan":
       return (

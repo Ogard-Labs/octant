@@ -1,3 +1,4 @@
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
  * Tags a person puts on a Canvas to find it again.
  *
@@ -10,9 +11,12 @@
  */
 
 import { Schema } from "effect";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasId } from "./canvasIdentity";
 import { UtcTimestamp } from "./events";
+import { ImageArtifactId } from "./imageGeneration";
+import { VideoJobId } from "./videoGeneration";
+
+const strict = { parseOptions: { onExcessProperty: "error" as const } };
 
 export const CANVAS_TAG_MAX_CHARS = 40;
 export const CANVAS_MAX_TAGS_PER_CANVAS = 12;
@@ -56,7 +60,7 @@ export const CanvasTagAdded = Schema.Struct({
   canvasId: CanvasId,
   tag: CanvasTagName,
   addedAt: UtcTimestamp,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasTagAdded = typeof CanvasTagAdded.Type;
 
@@ -64,7 +68,7 @@ export const CanvasTagRemoved = Schema.Struct({
   canvasId: CanvasId,
   tag: CanvasTagName,
   removedAt: UtcTimestamp,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasTagRemoved = typeof CanvasTagRemoved.Type;
 
@@ -95,7 +99,7 @@ export const CanvasTagCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("accepted"),
     canvasId: CanvasId,
-    sequence: PositiveInt,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
     tags: Schema.Array(CanvasTagName).check(Schema.isMaxLength(CANVAS_MAX_TAGS_PER_CANVAS)),
   }),
   Schema.Struct({
@@ -120,5 +124,98 @@ export const decodeCanvasTagRemoved = Schema.decodeUnknownSync(
 export const decodeCanvasTagEvent = Schema.decodeUnknownSync(CanvasTagEvent, STRICT_DECODE_OPTIONS);
 export const decodeCanvasTagCommandResult = Schema.decodeUnknownSync(
   CanvasTagCommandResult,
+  STRICT_DECODE_OPTIONS,
+);
+
+// ── Host-local tags on generated image & video artifacts ──────────────────────
+
+export const MediaArtifactTagTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("image"),
+    attachmentId: ImageArtifactId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("video"),
+    jobId: VideoJobId,
+  }),
+]);
+export type MediaArtifactTagTarget = typeof MediaArtifactTagTarget.Type;
+
+export const MediaArtifactTagAddCommand = Schema.Struct({
+  kind: Schema.Literal("media-artifact-tag-add"),
+  target: MediaArtifactTagTarget,
+  tag: CanvasTagName,
+  issuedAt: UtcTimestamp,
+});
+export type MediaArtifactTagAddCommand = typeof MediaArtifactTagAddCommand.Type;
+
+export const MediaArtifactTagRemoveCommand = Schema.Struct({
+  kind: Schema.Literal("media-artifact-tag-remove"),
+  target: MediaArtifactTagTarget,
+  tag: CanvasTagName,
+  issuedAt: UtcTimestamp,
+});
+export type MediaArtifactTagRemoveCommand = typeof MediaArtifactTagRemoveCommand.Type;
+
+export const MediaArtifactTagCommand = Schema.Union([
+  MediaArtifactTagAddCommand,
+  MediaArtifactTagRemoveCommand,
+]);
+export type MediaArtifactTagCommand = typeof MediaArtifactTagCommand.Type;
+
+export const MediaArtifactTagAdded = Schema.Struct({
+  target: MediaArtifactTagTarget,
+  tag: CanvasTagName,
+  addedAt: UtcTimestamp,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type MediaArtifactTagAdded = typeof MediaArtifactTagAdded.Type;
+
+export const MediaArtifactTagRemoved = Schema.Struct({
+  target: MediaArtifactTagTarget,
+  tag: CanvasTagName,
+  removedAt: UtcTimestamp,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type MediaArtifactTagRemoved = typeof MediaArtifactTagRemoved.Type;
+
+export const MEDIA_ARTIFACT_TAG_ADDED = "artifact.media-tag-added@1";
+export const MEDIA_ARTIFACT_TAG_REMOVED = "artifact.media-tag-removed@1";
+
+export const MediaArtifactTagEvent = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("added"), event: MediaArtifactTagAdded }),
+  Schema.Struct({ kind: Schema.Literal("removed"), event: MediaArtifactTagRemoved }),
+]);
+export type MediaArtifactTagEvent = typeof MediaArtifactTagEvent.Type;
+
+export const MediaArtifactTagCommandResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    target: MediaArtifactTagTarget,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+    tags: Schema.Array(CanvasTagName).check(Schema.isMaxLength(CANVAS_MAX_TAGS_PER_CANVAS)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasTagDenialCode,
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
+  }),
+]);
+export type MediaArtifactTagCommandResult = typeof MediaArtifactTagCommandResult.Type;
+
+export const decodeMediaArtifactTagCommand = Schema.decodeUnknownResult(
+  MediaArtifactTagCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMediaArtifactTagAdded = Schema.decodeUnknownSync(
+  MediaArtifactTagAdded,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMediaArtifactTagRemoved = Schema.decodeUnknownSync(
+  MediaArtifactTagRemoved,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMediaArtifactTagCommandResult = Schema.decodeUnknownSync(
+  MediaArtifactTagCommandResult,
   STRICT_DECODE_OPTIONS,
 );

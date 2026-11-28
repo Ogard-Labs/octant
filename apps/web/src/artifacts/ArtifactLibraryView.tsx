@@ -3,11 +3,13 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   ArtifactKind,
   ArtifactLibraryEntry,
+  ArtifactLibraryImageEntry,
   ArtifactLibraryListing,
   ArtifactLibrarySource,
   ArtifactLibraryTab,
+  ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
-import type { CanvasId, OctantMode, ProjectId } from "@octant/contracts";
+import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
 import { Layers, LayoutGrid, List, Plus, Search } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -53,15 +55,23 @@ export interface ArtifactLibraryViewProps {
   readonly onTagAdd?: (canvasId: CanvasId, tag: string) => void;
   /** Removes one of the person's own tags; absent when this surface cannot change them. */
   readonly onTagRemove?: (canvasId: CanvasId, tag: string) => void;
+  /** Adds a tag on a generated image or video artifact. */
+  readonly onMediaTagAdd?: (target: MediaArtifactTagTarget, tag: string) => void;
+  /** Removes a tag on a generated image or video artifact. */
+  readonly onMediaTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
+  /** Opens the host-wide image generation studio from the unified Artifacts header. */
+  readonly onOpenImageStudio?: () => void;
   /** What a Claude page's card can do on this surface. */
   readonly claudePageActions?: ClaudePageActions;
 }
 
-/** A Claude type in the kind filter, kept apart from the Canvas kinds. */
+/** A Claude type in the kind filter, kept apart from Octant artifact kinds. */
 const CLAUDE_KIND_PREFIX = "claude:";
 const SOURCES: ReadonlyArray<{ readonly id: ArtifactLibrarySource; readonly label: string }> = [
-  { id: "canvas", label: "Canvas" },
-  { id: "claude", label: "Claude" },
+  { id: "canvas", label: "Artifacts" },
+  { id: "image", label: "Images" },
+  { id: "video", label: "Videos" },
+  { id: "claude", label: "Claude hosted artifacts" },
 ];
 
 const TABS: ReadonlyArray<{ readonly id: ArtifactLibraryTab; readonly label: string }> = [
@@ -73,10 +83,18 @@ const TABS: ReadonlyArray<{ readonly id: ArtifactLibraryTab; readonly label: str
 
 const KINDS: ReadonlyArray<ArtifactKind> = [
   "document",
+  "spreadsheet",
+  "design",
+  "prototype",
+  "deck",
+  "dashboard",
   "diagram",
   "chart",
   "table",
+  "plan",
   "code",
+  "image",
+  "video",
   "mixed",
 ];
 const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -105,6 +123,8 @@ const NO_TAG = "No tags";
 export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
   const { filters, listing } = props;
   const entries = listing?.entries ?? [];
+  const images = listing?.images ?? [];
+  const videos = listing?.videos ?? [];
   const synced = listing?.synced ?? [];
   const claudePages = listing?.claude ?? [];
   const syncActions = {
@@ -141,6 +161,8 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
     listing !== undefined &&
     !props.busy &&
     entries.length === 0 &&
+    images.length === 0 &&
+    videos.length === 0 &&
     synced.length === 0 &&
     claudePages.length === 0 &&
     !hasActiveFilters &&
@@ -176,20 +198,34 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       <SurfaceHeader
         title="Artifacts"
         {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-        {...(props.onCreate === undefined
+        {...(props.onCreate === undefined && props.onOpenImageStudio === undefined
           ? {}
           : {
               actions: (
-                <OctantButton
-                  onClick={props.onCreate}
-                  size="sm"
-                  title="Artifacts are made in a thread. This starts one."
-                  type="button"
-                  variant="secondary"
-                >
-                  <Plus aria-hidden="true" size={12} />
-                  New artifact
-                </OctantButton>
+                <div className="artifact-library__header-actions">
+                  {props.onOpenImageStudio === undefined ? null : (
+                    <OctantButton
+                      onClick={props.onOpenImageStudio}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Generate image
+                    </OctantButton>
+                  )}
+                  {props.onCreate === undefined ? null : (
+                    <OctantButton
+                      onClick={props.onCreate}
+                      size="sm"
+                      title="Artifacts are made in a thread. This starts one."
+                      type="button"
+                      variant="secondary"
+                    >
+                      <Plus aria-hidden="true" size={12} />
+                      New artifact
+                    </OctantButton>
+                  )}
+                </div>
               ),
             })}
       />
@@ -394,8 +430,70 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         />
       )}
 
+      {images.length === 0 ? null : (
+        <SurfaceSection label="Generated images">
+          <ul className="artifact-library__grid artifact-library__grid--grouped">
+            {images.map((image) => (
+              <MediaArtifactCard
+                key={`${String(image.jobId)}:${String(image.attachmentId)}`}
+                kind="image"
+                title={image.prompt ?? "Generated image"}
+                meta={[
+                  image.projectName ?? NO_PROJECT,
+                  image.mime.replace("image/", "").toUpperCase(),
+                ].join(" · ")}
+                tags={image.tags ?? []}
+                target={{ kind: "image", attachmentId: image.attachmentId }}
+                {...(props.onMediaTagAdd === undefined ? {} : { onTagAdd: props.onMediaTagAdd })}
+                {...(props.onMediaTagRemove === undefined
+                  ? {}
+                  : { onTagRemove: props.onMediaTagRemove })}
+              />
+            ))}
+          </ul>
+          {listing?.imageMatchCount !== undefined && listing.imageMatchCount > images.length ? (
+            <p className="oct-meta" role="status">
+              Showing {String(images.length)} of {String(listing.imageMatchCount)} generated images.
+              Narrow the search to see the rest.
+            </p>
+          ) : null}
+        </SurfaceSection>
+      )}
+
+      {videos.length === 0 ? null : (
+        <SurfaceSection label="Generated videos">
+          <ul className="artifact-library__grid artifact-library__grid--grouped">
+            {videos.map((video) => (
+              <MediaArtifactCard
+                key={String(video.jobId)}
+                kind="video"
+                title={video.prompt ?? "Generated video"}
+                meta={[
+                  video.projectName ?? NO_PROJECT,
+                  `${String(video.durationSeconds)}s`,
+                  video.resolution,
+                  video.aspectRatio,
+                ].join(" · ")}
+                tags={video.tags ?? []}
+                target={{ kind: "video", jobId: video.jobId }}
+                {...(props.onMediaTagAdd === undefined ? {} : { onTagAdd: props.onMediaTagAdd })}
+                {...(props.onMediaTagRemove === undefined
+                  ? {}
+                  : { onTagRemove: props.onMediaTagRemove })}
+              />
+            ))}
+          </ul>
+          {listing?.videoMatchCount !== undefined && listing.videoMatchCount > videos.length ? (
+            <p className="oct-meta" role="status">
+              Showing {String(videos.length)} of {String(listing.videoMatchCount)} generated videos.
+              Narrow the search to see the rest.
+            </p>
+          ) : null}
+        </SurfaceSection>
+      )}
+
       {claudePages.length === 0 ? null : (
-        <SurfaceSection label="Published to claude.ai">
+        <SurfaceSection label="Claude hosted artifacts">
           <ul className="artifact-library__claude">
             {claudePages.map((page) => (
               <ClaudePageCard entry={page} key={page.url} {...props.claudePageActions} />
@@ -405,7 +503,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           listing.claudeMatchCount > claudePages.length ? (
             <p className="oct-meta" role="status">
               Showing {String(claudePages.length)} of {String(listing.claudeMatchCount)} Claude
-              pages. Narrow the search to see the rest.
+              hosted artifacts. Narrow the search to see the rest.
             </p>
           ) : null}
         </SurfaceSection>
@@ -427,7 +525,12 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         </SurfaceSection>
       )}
 
-      {props.busy || entries.length > 0 || synced.length > 0 || claudePages.length > 0 ? null : (
+      {props.busy ||
+      entries.length > 0 ||
+      images.length > 0 ||
+      videos.length > 0 ||
+      synced.length > 0 ||
+      claudePages.length > 0 ? null : (
         <OctantEmpty
           layout="line"
           {...(filters.tab === "shared" || hasActiveFilters
@@ -597,5 +700,48 @@ function ArtifactsByTag(
         </SurfaceSection>
       )}
     </div>
+  );
+}
+
+function MediaArtifactCard(props: {
+  readonly kind: "image" | "video";
+  readonly title: string;
+  readonly meta: string;
+  readonly tags: ReadonlyArray<string>;
+  readonly target: MediaArtifactTagTarget;
+  readonly onTagAdd?: (target: MediaArtifactTagTarget, tag: string) => void;
+  readonly onTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
+}) {
+  return (
+    <li className="artifact-card artifact-card--media" data-media-kind={props.kind}>
+      <div className="artifact-card__body">
+        <div className="artifact-card__header">
+          <span className="artifact-card__kind">{props.kind === "image" ? "Image" : "Video"}</span>
+          <strong className="artifact-card__title">{props.title}</strong>
+        </div>
+        <p className="oct-meta">{props.meta}</p>
+        {props.tags.length === 0 ? null : (
+          <div className="artifact-card__tags">
+            {props.tags.map((tag) => (
+              <span className="artifact-card__tag" key={tag}>
+                {tag}
+                {props.onTagRemove === undefined ? null : (
+                  <OctantButton
+                    aria-label={`Remove tag ${tag}`}
+                    className="artifact-card__tag-remove"
+                    onClick={() => props.onTagRemove?.(props.target, tag)}
+                    size="sm"
+                    type="button"
+                    variant="bare"
+                  >
+                    ×
+                  </OctantButton>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </li>
   );
 }

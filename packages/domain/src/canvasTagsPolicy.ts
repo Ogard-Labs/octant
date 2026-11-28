@@ -11,12 +11,16 @@
 import {
   CANVAS_MAX_TAGS_PER_CANVAS,
   CANVAS_TAG_MAX_CHARS,
+  decodeCanvasTagCommand,
+  decodeMediaArtifactTagCommand,
   type CanvasTagAdded,
   type CanvasTagEvent,
   type CanvasTagRemoved,
   type CanvasTagName,
+  type MediaArtifactTagAdded,
+  type MediaArtifactTagEvent,
+  type MediaArtifactTagRemoved,
 } from "@octant/contracts/canvas-tags";
-import { decodeCanvasTagCommand } from "@octant/contracts/canvas-tags";
 
 export type CanvasTagRejectionCode =
   | "malformed-request"
@@ -117,6 +121,78 @@ export function applyCanvasTagEvent(state: CanvasTagState, event: CanvasTagEvent
   switch (event.kind) {
     case "added":
       // A duplicate replayed fact changes nothing but the sequence it brought.
+      return holdsTag(next, event.event.tag)
+        ? next
+        : { ...next, tags: [...next.tags, event.event.tag] };
+    case "removed":
+      return { ...next, tags: next.tags.filter((tag) => tag !== event.event.tag) };
+  }
+}
+
+export type MediaArtifactTagAdmitResult =
+  | { readonly kind: "accepted"; readonly event: MediaArtifactTagAdded }
+  | { readonly kind: "accepted"; readonly event: MediaArtifactTagRemoved }
+  | CanvasTagRejected;
+
+/** Admit one host-local tag command on a generated image or video artifact. */
+export function admitMediaArtifactTagCommand(
+  input: unknown,
+  state: CanvasTagState,
+): MediaArtifactTagAdmitResult {
+  const decoded = decodeMediaArtifactTagCommand(input);
+  if (decoded._tag === "Failure") {
+    return reject("malformed-request", "Media artifact tag command is malformed.");
+  }
+  const command = decoded.success;
+  if (command.tag.length > CANVAS_TAG_MAX_CHARS) {
+    return reject("oversized-payload", "Artifact tag exceeds the allowed length.");
+  }
+  switch (command.kind) {
+    case "media-artifact-tag-add": {
+      if (holdsTag(state, command.tag)) {
+        return reject("duplicate-tag", "Artifact already carries this tag.");
+      }
+      if (state.tags.length >= CANVAS_MAX_TAGS_PER_CANVAS) {
+        return reject(
+          "tag-budget-exceeded",
+          `An artifact carries at most ${CANVAS_MAX_TAGS_PER_CANVAS} tags.`,
+        );
+      }
+      return {
+        kind: "accepted",
+        event: {
+          target: command.target,
+          tag: command.tag,
+          addedAt: command.issuedAt,
+          sequence: state.sequence + 1,
+        },
+      };
+    }
+    case "media-artifact-tag-remove": {
+      if (!holdsTag(state, command.tag)) {
+        return reject("unknown-tag", "Artifact does not carry this tag.");
+      }
+      return {
+        kind: "accepted",
+        event: {
+          target: command.target,
+          tag: command.tag,
+          removedAt: command.issuedAt,
+          sequence: state.sequence + 1,
+        },
+      };
+    }
+  }
+}
+
+/** Fold one journaled media artifact tag fact into the state it follows. */
+export function applyMediaArtifactTagEvent(
+  state: CanvasTagState,
+  event: MediaArtifactTagEvent,
+): CanvasTagState {
+  const next = { ...state, sequence: event.event.sequence };
+  switch (event.kind) {
+    case "added":
       return holdsTag(next, event.event.tag)
         ? next
         : { ...next, tags: [...next.tags, event.event.tag] };

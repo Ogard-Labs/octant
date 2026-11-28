@@ -4,7 +4,6 @@ import {
   Bug,
   Bot,
   CircleDashed,
-  FileStack,
   FileText,
   Files,
   FlaskConical,
@@ -27,7 +26,6 @@ import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
   environment: HostTower,
   browser: Globe2,
-  canvas: FileStack,
   review: GitCompareArrows,
   "pull-requests": GitPullRequest,
   delivery: Truck,

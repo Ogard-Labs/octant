@@ -19,7 +19,7 @@ import { personDecides } from "./hostAnswer";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { ArtifactBundle, decodeArtifactBundle, encodeArtifactBundle } from "./artifactBundle";
-import { CanvasId, CanvasVersionId } from "./canvas";
+import { CanvasId, CanvasVersionId } from "./canvasIdentity";
 import {
   CANVAS_COMMENT_BODY_MAX_CHARS,
   CANVAS_COMMENT_REPLY_BODY_MAX_CHARS,

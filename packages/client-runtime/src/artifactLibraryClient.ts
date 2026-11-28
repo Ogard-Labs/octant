@@ -8,7 +8,12 @@ import {
   ArtifactSyncedResult,
 } from "@octant/contracts/artifact-library";
 import { CanvasHtmlImportResult } from "@octant/contracts/canvas-cards";
-import { CanvasTagCommandResult, type CanvasTagCommand } from "@octant/contracts/canvas-tags";
+import {
+  CanvasTagCommandResult,
+  MediaArtifactTagCommandResult,
+  type CanvasTagCommand,
+  type MediaArtifactTagCommand,
+} from "@octant/contracts/canvas-tags";
 import { decodeHostAnswer } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
 
@@ -156,6 +161,44 @@ export async function changeArtifactTag(
     );
   }
   return decodeHostAnswer(CanvasTagCommandResult)(body);
+}
+
+/** Sends one tag change for a generated image or video artifact to the host. */
+export async function changeMediaArtifactTag(
+  options: ArtifactLibraryClientOptions,
+  command: MediaArtifactTagCommand,
+): Promise<MediaArtifactTagCommandResult> {
+  let url: URL;
+  try {
+    url = new URL("/api/artifacts/tag", options.baseUrl);
+  } catch {
+    throw new ArtifactLibraryClientFailure("Artifact library base URL is invalid.", 0);
+  }
+  if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) {
+    throw new ArtifactLibraryClientFailure("Artifact library base URL must be loopback.", 0);
+  }
+  const fetch = bindFetchPort(options.fetch);
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-octant-window-capability": options.windowCapability,
+      },
+      body: JSON.stringify(command),
+    });
+  } catch {
+    throw new ArtifactLibraryClientFailure("Artifact tags are unavailable.", 0);
+  }
+  const body: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new ArtifactLibraryClientFailure(
+      readString(body, "error") ?? "Artifact tags are unavailable.",
+      response.status,
+    );
+  }
+  return decodeHostAnswer(MediaArtifactTagCommandResult)(body);
 }
 
 function readString(body: unknown, key: string): string | undefined {

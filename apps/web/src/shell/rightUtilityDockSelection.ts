@@ -1412,7 +1412,8 @@ function decodeDockState(value: unknown, tiled: boolean): ThreadUtilityDockState
     ...remembered,
   };
   const fallback = visible.at(-1)?.id;
-  const activeCandidate = typeof candidate.active === "string" ? candidate.active : undefined;
+  const activeCandidate =
+    typeof candidate.active === "string" ? canonicalizePersistedTabId(candidate.active) : undefined;
   // A record that holds cards and names no active tab was showing the overview.
   const active =
     activeCandidate !== undefined && visible.some((tab) => tab.id === activeCandidate)
@@ -1491,8 +1492,10 @@ function decodeDockLayout(
     const tiles: { tabId: string; share: unknown }[] = [];
     for (const entry of item.tiles) {
       if (tiles.length >= MAX_DOCK_TILES_PER_COLUMN) break;
-      if (!isRecord(entry) || typeof entry.tabId !== "string" || taken.has(entry.tabId)) continue;
-      const tab = tabs.find((candidate) => candidate.id === entry.tabId);
+      if (!isRecord(entry) || typeof entry.tabId !== "string") continue;
+      const canonicalTabId = canonicalizePersistedTabId(entry.tabId);
+      if (taken.has(canonicalTabId)) continue;
+      const tab = tabs.find((candidate) => candidate.id === canonicalTabId);
       if (tab === undefined || (tab.surface === "browser" && browserShown)) continue;
       taken.add(tab.id);
       if (tab.surface === "browser") browserShown = true;
@@ -1545,8 +1548,9 @@ function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
       browserContextId = undefined;
     }
   }
+  const canonicalId = canonicalizePersistedTabId(value.id);
   return {
-    id: value.id,
+    id: canonicalId,
     surface,
     ...(browserContextId === undefined ? {} : { browserContextId }),
   };
@@ -1556,8 +1560,14 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function canonicalizePersistedTabId(id: string): string {
+  if (id === "changes") return "review";
+  if (id === "canvas") return "artifacts";
+  return id;
+}
+
 function decodeDockSurfaceId(value: unknown): RightUtilityDockSurfaceId | undefined {
-  const canonical = value === "changes" ? "review" : value;
+  const canonical = value === "changes" ? "review" : value === "canvas" ? "artifacts" : value;
   if (typeof canonical !== "string") return undefined;
   return RIGHT_UTILITY_DOCK_SURFACES.find((surface) => surface.id === canonical)?.id;
 }

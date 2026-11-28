@@ -25,6 +25,12 @@ export async function saveCanvasHtmlFile(
       ? `Saved ${result.fileName}.`
       : "This window cannot save files.";
   }
+  if (result.kind === "ready-binary") {
+    const bytes = decodeBase64Bytes(result.base64);
+    return download(bytes, result.fileName, result.mimeType)
+      ? `Saved ${result.fileName}.`
+      : "This window cannot save files.";
+  }
   if (result.kind !== "ready") return result.message;
   if (!download(result.html, result.fileName, "text/html;charset=utf-8")) {
     return "This window cannot save files. Use Copy HTML instead.";
@@ -38,6 +44,9 @@ export async function copyCanvasHtml(
 ): Promise<string> {
   const result = await render(load, request);
   if (result.kind === "ready-tsx") return "Copy takes the HTML file; save the TSX file instead.";
+  if (result.kind === "ready-binary") {
+    return "Copy takes the HTML file; save this export file instead.";
+  }
   if (result.kind !== "ready") return result.message;
   const clipboard = globalThis.navigator?.clipboard;
   if (clipboard === undefined || typeof clipboard.writeText !== "function") {
@@ -82,7 +91,20 @@ function withNotes(
   return notes.join(" ");
 }
 
-function download(contents: string, fileName: string, type: string): boolean {
+function decodeBase64Bytes(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = globalThis.atob(base64);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function download(
+  contents: string | Uint8Array<ArrayBuffer>,
+  fileName: string,
+  type: string,
+): boolean {
   if (typeof URL.createObjectURL !== "function") return false;
   const url = URL.createObjectURL(new Blob([contents], { type }));
   try {

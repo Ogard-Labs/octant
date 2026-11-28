@@ -14,7 +14,9 @@ describe("describeUtilityTabs", () => {
   });
 
   it("keeps a lone utility tab's bare label", () => {
-    expect(describeUtilityTabs([{ id: "canvas", surface: "canvas" }])[0]?.label).toBe("Canvas");
+    expect(describeUtilityTabs([{ id: "artifacts", surface: "artifacts" }])[0]?.label).toBe(
+      "Artifacts",
+    );
   });
 
   it("drops tabs for unknown utility surfaces", () => {

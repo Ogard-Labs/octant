@@ -1,8 +1,9 @@
 import {
   ArtifactLibraryClientFailure,
   changeArtifactTag,
+  changeMediaArtifactTag,
 } from "@octant/client-runtime/artifact-library-client";
-import type { CanvasTagCommand } from "@octant/contracts/canvas-tags";
+import type { CanvasTagCommand, MediaArtifactTagCommand } from "@octant/contracts/canvas-tags";
 import { useCallback, useState } from "react";
 
 export interface ArtifactTagsOptions {
@@ -10,6 +11,7 @@ export interface ArtifactTagsOptions {
   readonly windowCapability?: string;
   /** Injected in tests and on hosts that build the client elsewhere. */
   readonly load?: typeof changeArtifactTag;
+  readonly loadMedia?: typeof changeMediaArtifactTag;
   /** Called after a change the host accepted, so the listing shows it. */
   readonly onChanged: () => void;
 }
@@ -19,6 +21,8 @@ export interface ArtifactTags {
   readonly message: string | undefined;
   /** Sends one tag change; resolves to whether the host accepted it. */
   readonly change: (command: CanvasTagCommand) => Promise<boolean>;
+  /** Sends one tag change for a generated image or video artifact. */
+  readonly changeMedia: (command: MediaArtifactTagCommand) => Promise<boolean>;
 }
 
 /**
@@ -28,7 +32,7 @@ export interface ArtifactTags {
  * is a fact the person acts on, not an error to retry.
  */
 export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
-  const { serverUrl, windowCapability, load, onChanged } = options;
+  const { serverUrl, windowCapability, load, loadMedia, onChanged } = options;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
 
@@ -69,5 +73,42 @@ export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
     [load, onChanged, serverUrl, windowCapability],
   );
 
-  return { busy, message, change };
+  const changeMedia = useCallback(
+    async (command: MediaArtifactTagCommand): Promise<boolean> => {
+      if (serverUrl === undefined || windowCapability === undefined) {
+        setMessage("Artifact tags are unavailable.");
+        return false;
+      }
+      setBusy(true);
+      try {
+        const result = await (loadMedia ?? changeMediaArtifactTag)(
+          {
+            baseUrl: serverUrl,
+            fetch: globalThis.fetch,
+            windowCapability,
+          },
+          command,
+        );
+        if (result.kind === "accepted") {
+          setMessage(undefined);
+          onChanged();
+          return true;
+        }
+        setMessage(result.message);
+        return false;
+      } catch (error) {
+        setMessage(
+          error instanceof ArtifactLibraryClientFailure
+            ? error.message
+            : "Artifact tags are unavailable.",
+        );
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loadMedia, onChanged, serverUrl, windowCapability],
+  );
+
+  return { busy, message, change, changeMedia };
 }

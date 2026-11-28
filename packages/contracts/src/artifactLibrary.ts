@@ -1,3 +1,4 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
  * The host-wide artifact library.
  *
@@ -9,13 +10,22 @@
  */
 
 import { Schema } from "effect";
-import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CanvasId, CanvasVersionId } from "./canvas";
+import { CanvasId, CanvasVersionId } from "./canvasIdentity";
 import { CANVAS_MAX_TAGS_PER_CANVAS, CanvasTagName } from "./canvasTags";
 import { UtcTimestamp } from "./events";
+import {
+  ImageArtifactId,
+  ImageArtifactMediaType,
+  ImageGenerationScopeId,
+  ImageJobId,
+  ImageJobThreadKind,
+} from "./imageGeneration";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ThreadPublishedSnapshot } from "./threadToolSteps";
+import { VideoJobId, VideoJobThreadKind } from "./videoGeneration";
+
+const strict = { parseOptions: { onExcessProperty: "error" as const } };
 
 export const MAX_ARTIFACT_LIBRARY_ENTRIES = 120;
 export const MAX_ARTIFACT_PREVIEW_CHARACTERS = 4_096;
@@ -29,10 +39,18 @@ export const MAX_ARTIFACT_PREVIEW_CHARACTERS = 4_096;
  */
 export const ArtifactKind = Schema.Literals([
   "document",
+  "spreadsheet",
+  "design",
+  "prototype",
+  "deck",
+  "dashboard",
   "diagram",
   "chart",
   "table",
+  "plan",
   "code",
+  "image",
+  "video",
   "mixed",
 ]);
 export type ArtifactKind = typeof ArtifactKind.Type;
@@ -156,9 +174,9 @@ export const ArtifactLibraryEntry = Schema.Struct({
   mode: OctantMode,
   kind: ArtifactKind,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  versionCount: PositiveInt,
+  versionCount: Schema.Int.check(Schema.isGreaterThan(0)),
   currentVersionId: CanvasVersionId,
-  currentSequence: PositiveInt,
+  currentSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   updatedAt: UtcTimestamp,
   /** Whether a share of this artifact is live right now. */
   shared: Schema.Boolean,
@@ -194,12 +212,12 @@ export const ArtifactLibrarySyncedEntry = Schema.Struct({
   mode: OctantMode,
   kind: ArtifactKind,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  versionCount: PositiveInt,
+  versionCount: Schema.Int.check(Schema.isGreaterThan(0)),
   /**
    * How many heads its history has. Two computers that revised the same
    * version leave two; the person picks one or merges them.
    */
-  headCount: PositiveInt,
+  headCount: Schema.Int.check(Schema.isGreaterThan(0)),
   status: ArtifactSyncStatus,
   /** The computer whose deletion is all that is left, when `status` is `deleted`. */
   deletedOn: Schema.optional(ComputerName),
@@ -208,9 +226,55 @@ export const ArtifactLibrarySyncedEntry = Schema.Struct({
 });
 export type ArtifactLibrarySyncedEntry = typeof ArtifactLibrarySyncedEntry.Type;
 
-/** Where a library entry came from: a Canvas document, or a page Claude published. */
-export const ArtifactLibrarySource = Schema.Literals(["canvas", "claude"]);
+/** Where a library entry came from: a structured artifact, a Claude hosted artifact, or generated media. */
+export const ArtifactLibrarySource = Schema.Literals(["canvas", "claude", "image", "video"]);
 export type ArtifactLibrarySource = typeof ArtifactLibrarySource.Type;
+
+/**
+ * One completed generated image in the unified Artifacts library.
+ * Carries bounded metadata only — never raw image bytes.
+ */
+export const ArtifactLibraryImageEntry = Schema.Struct({
+  attachmentId: ImageArtifactId,
+  jobId: ImageJobId,
+  prompt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  projectId: Schema.optional(ProjectId),
+  projectName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  mode: Schema.optional(OctantMode),
+  threadKind: ImageJobThreadKind,
+  scopeId: ImageGenerationScopeId,
+  mime: ImageArtifactMediaType,
+  size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  createdAt: UtcTimestamp,
+  tags: Schema.optional(
+    Schema.Array(CanvasTagName).check(Schema.isMaxLength(CANVAS_MAX_TAGS_PER_CANVAS)),
+  ),
+});
+export type ArtifactLibraryImageEntry = typeof ArtifactLibraryImageEntry.Type;
+
+/**
+ * One completed generated video clip in the unified Artifacts library.
+ * Carries bounded metadata only — playback streams via authenticated clip tickets.
+ */
+export const ArtifactLibraryVideoEntry = Schema.Struct({
+  jobId: VideoJobId,
+  prompt: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  projectId: Schema.optional(ProjectId),
+  projectName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  mode: Schema.optional(OctantMode),
+  threadKind: VideoJobThreadKind,
+  scopeId: ImageGenerationScopeId,
+  durationSeconds: Schema.Int.check(Schema.isGreaterThan(0)),
+  resolution: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32)),
+  aspectRatio: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32)),
+  audio: Schema.Boolean,
+  size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  createdAt: UtcTimestamp,
+  tags: Schema.optional(
+    Schema.Array(CanvasTagName).check(Schema.isMaxLength(CANVAS_MAX_TAGS_PER_CANVAS)),
+  ),
+});
+export type ArtifactLibraryVideoEntry = typeof ArtifactLibraryVideoEntry.Type;
 
 /** The kind a Claude page reads as when its publish named no Claude artifact type. */
 export const CLAUDE_PLAIN_PAGE_TYPE = "Page";
@@ -241,7 +305,7 @@ export const ArtifactLibraryClaudeEntry = Schema.Struct({
   threadTitle: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
   /** The tool call that published the newest version, which names its snapshot. */
   toolCallId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2048)),
-  versionCount: PositiveInt,
+  versionCount: Schema.Int.check(Schema.isGreaterThan(0)),
   publishedAt: UtcTimestamp,
   /** Present when the newest publish named a local file Octant kept a copy of. */
   snapshot: Schema.optional(Schema.Literals(["html", "markdown"])),
@@ -252,7 +316,7 @@ export type ArtifactLibraryClaudeEntry = typeof ArtifactLibraryClaudeEntry.Type;
 export const ArtifactLibraryClaudeAccount = Schema.Struct({
   account: ClaudeAccountId,
   name: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
-  pageCount: NonNegativeInt,
+  pageCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type ArtifactLibraryClaudeAccount = typeof ArtifactLibraryClaudeAccount.Type;
 
@@ -261,14 +325,14 @@ export const ArtifactLibraryProject = Schema.Struct({
   projectId: ProjectId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   mode: OctantMode,
-  artifactCount: NonNegativeInt,
+  artifactCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type ArtifactLibraryProject = typeof ArtifactLibraryProject.Type;
 
 /** One tag the library's artifacts carry, with how many artifacts carry it. */
 export const ArtifactLibraryTag = Schema.Struct({
   name: CanvasTagName,
-  artifactCount: NonNegativeInt,
+  artifactCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type ArtifactLibraryTag = typeof ArtifactLibraryTag.Type;
 
@@ -340,15 +404,26 @@ export const ArtifactLibraryListing = Schema.Struct({
     ),
   ),
   /** How many Claude pages matched before the page ceiling. */
-  claudeMatchCount: Schema.optional(NonNegativeInt),
+  claudeMatchCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Every Claude account and artifact type this caller's Claude pages carry, whether or not filtered. */
   claudeAccounts: Schema.optional(Schema.Array(ArtifactLibraryClaudeAccount)),
   claudeTypes: Schema.optional(Schema.Array(ClaudeArtifactType)),
+  /** Completed generated images this caller may see, newest first; zero raw bytes. */
+  images: Schema.optional(
+    Schema.Array(ArtifactLibraryImageEntry).check(Schema.isMaxLength(MAX_ARTIFACT_LIBRARY_ENTRIES)),
+  ),
+  imageMatchCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** Completed generated video clips this caller may see, newest first; zero raw bytes. */
+  videos: Schema.optional(
+    Schema.Array(ArtifactLibraryVideoEntry).check(Schema.isMaxLength(MAX_ARTIFACT_LIBRARY_ENTRIES)),
+  ),
+  videoMatchCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** How many artifacts matched before the page ceiling, so a cut list says so. */
-  matchCount: NonNegativeInt,
+  matchCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   truncated: Schema.Boolean,
   generatedAt: UtcTimestamp,
 })
+
   .check(
     Schema.makeFilter(
       (listing) => listing.truncated === listing.entries.length < listing.matchCount,
@@ -397,8 +472,8 @@ export const ArtifactPublicationPreview = Schema.Struct({
   versions: Schema.Array(
     Schema.Struct({
       versionId: CanvasVersionId,
-      sequence: PositiveInt,
-      byteLength: NonNegativeInt,
+      sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+      byteLength: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
       status: Schema.Literals(["eligible", "excluded", "queued", "published"]),
       reason: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
     }),
@@ -411,8 +486,8 @@ export const ArtifactPublicationPreview = Schema.Struct({
     Schema.Struct({
       id: GuidString,
       state: Schema.Literals(["running", "stopped", "finished"]),
-      done: NonNegativeInt,
-      total: NonNegativeInt,
+      done: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
       restoreAvailable: Schema.optional(Schema.Boolean),
       message: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
     }),
@@ -497,16 +572,16 @@ export const ArtifactSyncedCommand = Schema.Union([
 export type ArtifactSyncedCommand = typeof ArtifactSyncedCommand.Type;
 
 export const ArtifactSyncedRefusalReason = Schema.Literals([
-  "stale-preview",
-  "not-found",
-  "no-compatible-thread",
-  "incompatible-thread",
-  "already-open-here",
+  "stale-preview" /** Nothing synced is known for this artifact here. */,
+  "not-found" /** No thread on this computer can take it without widening its authority. */,
+  "no-compatible-thread" /** The thread named cannot take it: wrong mode, read-only, or not active. */,
+  "incompatible-thread" /** It is already open in a thread here; open it from there. */,
+  "already-open-here" /** Merge needs a thread to open the merged version in. */,
   "thread-required",
   "not-two-versions",
   "unknown-version",
-  "not-deleted",
-  "sync-off",
+  "not-deleted" /** Publishing needs sync on and this computer in a replica. */,
+  "sync-off" /** The host refused the version itself; the message says why. */,
   "refused",
 ]);
 export type ArtifactSyncedRefusalReason = typeof ArtifactSyncedRefusalReason.Type;
@@ -521,7 +596,7 @@ export const ArtifactSyncedResult = Schema.Union([
      * Blocks a merge left out: one that names a source the version it was
      * merged into does not list, or one past the block ceiling.
      */
-    omittedBlocks: Schema.optional(PositiveInt),
+    omittedBlocks: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   }),
   Schema.Struct({
     kind: Schema.Literal("artifact-synced-published"),

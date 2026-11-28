@@ -95,7 +95,6 @@ export interface RightUtilityDockSurfaceProps {
   readonly activeTabId?: string;
   readonly agents?: ReactNode;
   readonly browser?: ReactNode;
-  readonly canvas?: ReactNode;
   readonly review?: ReactNode;
   readonly closeButtonRef?: Ref<HTMLButtonElement>;
   readonly delivery?: ReactNode;
@@ -459,7 +458,6 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const contents: Readonly<Partial<Record<RightUtilityDockSurfaceId, ReactNode>>> = {
     agents: props.agents,
     browser: props.browser,
-    canvas: props.canvas,
     review: props.review,
     delivery: props.delivery,
     document: props.document,

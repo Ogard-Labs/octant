@@ -1,3 +1,4 @@
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { CanvasDesignBrand } from "./canvasBrand";
 
@@ -46,6 +47,23 @@ export type DesignSystemToken = typeof DesignSystemToken.Type;
 export const DesignSystemFrontMatterState = Schema.Literals(["absent", "parsed", "invalid"]);
 export type DesignSystemFrontMatterState = typeof DesignSystemFrontMatterState.Type;
 
+export const MAX_DESIGN_SYSTEM_COMPONENTS = 32;
+export const MAX_DESIGN_SYSTEM_COMPONENT_STATES = 8;
+export const MAX_DESIGN_SYSTEM_COMPONENT_PROPS = 12;
+
+export const DesignSystemComponentEntry = Schema.Struct({
+  id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+  description: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+  states: Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(48))).check(
+    Schema.isMaxLength(MAX_DESIGN_SYSTEM_COMPONENT_STATES),
+  ),
+  props: Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64))).check(
+    Schema.isMaxLength(MAX_DESIGN_SYSTEM_COMPONENT_PROPS),
+  ),
+});
+export type DesignSystemComponentEntry = typeof DesignSystemComponentEntry.Type;
+
 export const DesignSystemReading = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
@@ -53,6 +71,12 @@ export const DesignSystemReading = Schema.Struct({
   tokens: Schema.Array(DesignSystemToken),
   /** Every carried or adjusted token, as a design's `brand` takes it. */
   brand: CanvasDesignBrand,
+  /** Optional bounded component catalog declared in `DESIGN.md` front matter. */
+  components: Schema.optional(
+    Schema.Array(DesignSystemComponentEntry).check(
+      Schema.isMaxLength(MAX_DESIGN_SYSTEM_COMPONENTS),
+    ),
+  ),
   /** Front-matter keys Octant does not read, listed so nothing seems lost. */
   ignoredKeys: Schema.Array(Schema.String),
   /** The level-two headings of the prose, in order. */
@@ -151,8 +175,23 @@ export const DesignSystemWriteResult = Schema.Union([
 ]);
 export type DesignSystemWriteResult = typeof DesignSystemWriteResult.Type;
 
-export const decodeDesignSystemLocation = Schema.decodeUnknownSync(DesignSystemLocation);
-export const decodeDesignSystemList = Schema.decodeUnknownSync(DesignSystemList);
-export const decodeDesignSystemDocument = Schema.decodeUnknownSync(DesignSystemDocument);
-export const decodeDesignSystemWriteRequest = Schema.decodeUnknownSync(DesignSystemWriteRequest);
-export const decodeDesignSystemWriteResult = Schema.decodeUnknownSync(DesignSystemWriteResult);
+export const decodeDesignSystemLocation = Schema.decodeUnknownSync(
+  DesignSystemLocation,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDesignSystemList = Schema.decodeUnknownSync(
+  DesignSystemList,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDesignSystemDocument = Schema.decodeUnknownSync(
+  DesignSystemDocument,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDesignSystemWriteRequest = Schema.decodeUnknownSync(
+  DesignSystemWriteRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDesignSystemWriteResult = Schema.decodeUnknownSync(
+  DesignSystemWriteResult,
+  STRICT_DECODE_OPTIONS,
+);

@@ -17,7 +17,9 @@ import {
   admitCanvasCommentCommand,
   admitCanvasDeckProposal,
   admitCanvasDiagramLayoutRevision,
+  admitCanvasDocumentRevision,
   admitCanvasPlanTaskRevision,
+  applyCanvasBlockEdits,
   applyCanvasCommentEvent,
   type CanvasCommentState,
 } from "./canvasBoardPolicy";
@@ -916,6 +918,74 @@ describe("Canvas deck proposal policy", () => {
       "2026-08-01T21:00:01.000Z" as never,
     );
     expect(result).toMatchObject({ kind: "rejected", code: "nothing-to-present" });
+  });
+});
+
+describe("admitCanvasDocumentRevision and applyCanvasBlockEdits", () => {
+  it("applies replace, insert-after, move, and delete block edits while preserving untouched blocks", () => {
+    const initial = deckVersion().definition.blocks;
+    const inserted = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text" as const,
+      blockId: "notes" as never,
+      text: "Updated **summary**",
+    };
+    const edited = applyCanvasBlockEdits(initial, [
+      { op: "insert-after", afterBlockId: "screen" as never, block: inserted },
+      { op: "move", blockId: "signups" as never, afterBlockId: "screen" as never },
+      {
+        op: "replace",
+        blockId: "notes" as never,
+        block: { ...inserted, text: "Revised **summary**" },
+      },
+      { op: "delete", blockId: "screen" as never },
+    ]);
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.blocks.map((block) => String(block.blockId))).toEqual(["signups", "notes"]);
+    const notesBlock = edited.blocks[1];
+    expect(notesBlock?.kind === "rich-text" ? notesBlock.text : "").toBe("Revised **summary**");
+  });
+
+  it("refuses a document revision whose expectedSequence is stale and accepts one matching head", () => {
+    const head = deckVersion();
+    const stale = admitCanvasDocumentRevision(
+      {
+        kind: "canvas-document-revise",
+        canvasId: ids.canvas,
+        versionId: ids.nextVersion,
+        blocks: head.definition.blocks,
+        actor,
+        expectedSequence: 2,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: now,
+      },
+      head,
+      ids.nextVersion,
+      "2026-08-01T21:00:01.000Z" as never,
+    );
+    expect(stale).toMatchObject({ kind: "rejected", code: "stale-version" });
+
+    const accepted = admitCanvasDocumentRevision(
+      {
+        kind: "canvas-document-revise",
+        canvasId: ids.canvas,
+        versionId: ids.nextVersion,
+        title: "Updated Launch Review",
+        blocks: head.definition.blocks,
+        actor,
+        expectedSequence: 1,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: now,
+      },
+      head,
+      ids.nextVersion,
+      "2026-08-01T21:00:01.000Z" as never,
+    );
+    expect(accepted.kind).toBe("accepted");
+    if (accepted.kind !== "accepted") return;
+    expect(accepted.next.sequence).toBe(2);
+    expect(accepted.next.definition.title).toBe("Updated Launch Review");
   });
 });
 

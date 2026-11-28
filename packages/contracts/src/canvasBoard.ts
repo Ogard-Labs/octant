@@ -1,8 +1,9 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
   CanvasActor,
   CanvasBlockId,
+  CanvasDesignFrameId,
   CanvasEdgeId,
   CanvasId,
   CanvasNodeId,
@@ -11,14 +12,21 @@ import {
   CanvasTableRowId,
   CanvasVersionId,
 } from "./canvasIdentity";
-import { CanvasPlanTaskId, CanvasPlanTaskStatus } from "./canvas";
+import {
+  CANVAS_MAX_DIRECTIONS,
+  CanvasBlock,
+  CanvasDirection,
+  CanvasPlanTaskId,
+  CanvasPlanTaskStatus,
+} from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
 
 export { CANVAS_SCHEMA_VERSION };
 
+const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
-  Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
+  GuidString.pipe(Schema.brand<B>(brand));
 const boundedNonEmptyText = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
 
@@ -112,6 +120,20 @@ export const CanvasCommentStrokeAnchor = Schema.Struct({
 });
 export type CanvasCommentStrokeAnchor = typeof CanvasCommentStrokeAnchor.Type;
 
+const BoundedElementToken = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
+export const CanvasCommentFrameAnchor = Schema.Struct({
+  kind: Schema.Literal("frame"),
+  blockId: CanvasBlockId,
+  frameId: CanvasDesignFrameId,
+  elementId: Schema.optional(BoundedElementToken),
+});
+export type CanvasCommentFrameAnchor = typeof CanvasCommentFrameAnchor.Type;
+
 export const CanvasCommentAnchor = Schema.Union([
   CanvasCommentBlockAnchor,
   CanvasCommentNodeAnchor,
@@ -119,8 +141,35 @@ export const CanvasCommentAnchor = Schema.Union([
   CanvasCommentRowAnchor,
   CanvasCommentRegionAnchor,
   CanvasCommentStrokeAnchor,
+  CanvasCommentFrameAnchor,
 ]);
 export type CanvasCommentAnchor = typeof CanvasCommentAnchor.Type;
+
+/**
+ * The artifact revision, viewport, direction, and prototype state a comment
+ * or decision record was made against so a reviewer can reopen that exact view.
+ */
+export const CanvasCommentContext = Schema.Struct({
+  versionId: CanvasVersionId,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  viewport: Schema.optional(
+    Schema.Struct({
+      width: Schema.Int.check(Schema.isBetween({ minimum: 240, maximum: 4_096 })),
+      height: Schema.Int.check(Schema.isBetween({ minimum: 240, maximum: 4_096 })),
+      label: Schema.optional(boundedNonEmptyText(64)),
+    }),
+  ),
+  directionId: Schema.optional(BoundedElementToken),
+  prototypeState: Schema.optional(
+    Schema.Struct({
+      flowBlockId: CanvasBlockId,
+      scenarioId: Schema.optional(BoundedElementToken),
+      screenId: CanvasNodeId,
+      overlayId: Schema.optional(CanvasNodeId),
+    }),
+  ),
+});
+export type CanvasCommentContext = typeof CanvasCommentContext.Type;
 
 // ── Comment entities ───────────────────────────────────────────────────────
 
@@ -155,7 +204,7 @@ export type CanvasCommentOrigin = typeof CanvasCommentOrigin.Type;
  * rather than off a second comment state.
  */
 export const CanvasCommentAgentRequest = Schema.Struct({
-  canvasSequence: PositiveInt,
+  canvasSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   sentAt: UtcTimestamp,
 });
 export type CanvasCommentAgentRequest = typeof CanvasCommentAgentRequest.Type;
@@ -170,6 +219,7 @@ export const CanvasComment = Schema.Struct({
   resolvedAt: Schema.optional(UtcTimestamp),
   resolvedBy: Schema.optional(CanvasActor),
   sentToAgent: Schema.optional(CanvasCommentAgentRequest),
+  context: Schema.optional(CanvasCommentContext),
 });
 export type CanvasComment = typeof CanvasComment.Type;
 
@@ -192,8 +242,9 @@ export const CanvasCommentAddCommand = Schema.Struct({
   anchor: CanvasCommentAnchor,
   author: CanvasActor,
   body: boundedNonEmptyText(CANVAS_COMMENT_BODY_MAX_CHARS),
-  expectedSequence: NonNegativeInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   issuedAt: UtcTimestamp,
+  context: Schema.optional(CanvasCommentContext),
 });
 export type CanvasCommentAddCommand = typeof CanvasCommentAddCommand.Type;
 
@@ -204,7 +255,7 @@ export const CanvasCommentReplyCommand = Schema.Struct({
   replyId: CanvasCommentReplyId,
   author: CanvasActor,
   body: boundedNonEmptyText(CANVAS_COMMENT_REPLY_BODY_MAX_CHARS),
-  expectedSequence: NonNegativeInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   issuedAt: UtcTimestamp,
 });
 export type CanvasCommentReplyCommand = typeof CanvasCommentReplyCommand.Type;
@@ -214,7 +265,7 @@ export const CanvasCommentResolveCommand = Schema.Struct({
   canvasId: CanvasId,
   commentId: CanvasCommentId,
   resolvedBy: CanvasActor,
-  expectedSequence: NonNegativeInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   issuedAt: UtcTimestamp,
 });
 export type CanvasCommentResolveCommand = typeof CanvasCommentResolveCommand.Type;
@@ -224,7 +275,7 @@ export const CanvasCommentDeleteCommand = Schema.Struct({
   canvasId: CanvasId,
   commentId: CanvasCommentId,
   deletedBy: CanvasActor,
-  expectedSequence: NonNegativeInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   issuedAt: UtcTimestamp,
 });
 export type CanvasCommentDeleteCommand = typeof CanvasCommentDeleteCommand.Type;
@@ -240,8 +291,8 @@ export const CanvasCommentSendToAgentCommand = Schema.Struct({
   canvasId: CanvasId,
   commentId: CanvasCommentId,
   sentBy: CanvasActor,
-  canvasSequence: PositiveInt,
-  expectedSequence: NonNegativeInt,
+  canvasSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  expectedSequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   issuedAt: UtcTimestamp,
 });
 export type CanvasCommentSendToAgentCommand = typeof CanvasCommentSendToAgentCommand.Type;
@@ -260,14 +311,14 @@ export type CanvasCommentCommand = typeof CanvasCommentCommand.Type;
 export const CanvasCommentAdded = Schema.Struct({
   canvasId: CanvasId,
   comment: CanvasComment,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasCommentAdded = typeof CanvasCommentAdded.Type;
 
 export const CanvasCommentReplied = Schema.Struct({
   canvasId: CanvasId,
   reply: CanvasCommentReply,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasCommentReplied = typeof CanvasCommentReplied.Type;
 
@@ -276,7 +327,7 @@ export const CanvasCommentResolved = Schema.Struct({
   commentId: CanvasCommentId,
   resolvedBy: CanvasActor,
   resolvedAt: UtcTimestamp,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasCommentResolved = typeof CanvasCommentResolved.Type;
 
@@ -285,7 +336,7 @@ export const CanvasCommentDeleted = Schema.Struct({
   commentId: CanvasCommentId,
   deletedBy: CanvasActor,
   deletedAt: UtcTimestamp,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasCommentDeleted = typeof CanvasCommentDeleted.Type;
 
@@ -293,9 +344,9 @@ export const CanvasCommentSentToAgent = Schema.Struct({
   canvasId: CanvasId,
   commentId: CanvasCommentId,
   sentBy: CanvasActor,
-  canvasSequence: PositiveInt,
+  canvasSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   sentAt: UtcTimestamp,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type CanvasCommentSentToAgent = typeof CanvasCommentSentToAgent.Type;
 
@@ -337,7 +388,7 @@ export const CanvasCommentsOutcome = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ready"),
     canvasId: CanvasId,
-    sequence: NonNegativeInt,
+    sequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     threads: Schema.Array(CanvasCommentThread).check(
       Schema.isMaxLength(CANVAS_MAX_COMMENTS_PER_CANVAS),
     ),
@@ -370,7 +421,7 @@ export const CanvasCommentCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("accepted"),
     canvasId: CanvasId,
-    sequence: PositiveInt,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   }),
   Schema.Struct({
     kind: Schema.Literal("denied"),
@@ -404,7 +455,7 @@ export const CanvasDiagramLayoutReviseCommand = Schema.Struct({
     Schema.isMaxLength(512),
   ),
   actor: CanvasActor,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   issuedAt: UtcTimestamp,
 });
@@ -419,7 +470,7 @@ export const CanvasDiagramLayoutRevised = Schema.Struct({
     Schema.isMaxLength(512),
   ),
   actor: CanvasActor,
-  sequence: PositiveInt,
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   revisedAt: UtcTimestamp,
 });
 export type CanvasDiagramLayoutRevised = typeof CanvasDiagramLayoutRevised.Type;
@@ -448,7 +499,7 @@ export const CanvasDiagramLayoutReviseResult = Schema.Union([
     kind: Schema.Literal("accepted"),
     canvasId: CanvasId,
     versionId: CanvasVersionId,
-    sequence: PositiveInt,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   }),
   Schema.Struct({
     kind: Schema.Literal("denied"),
@@ -469,7 +520,7 @@ export const CanvasDeckProposeCommand = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
   actor: CanvasActor,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   issuedAt: UtcTimestamp,
 });
@@ -485,7 +536,7 @@ export const CanvasDesignSystemApplyCommand = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
   actor: CanvasActor,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   issuedAt: UtcTimestamp,
   designSystem: Schema.NullOr(DesignSystemLocation),
@@ -509,7 +560,7 @@ export const CanvasPlanTaskReviseCommand = Schema.Struct({
   taskId: CanvasPlanTaskId,
   status: CanvasPlanTaskStatus,
   actor: CanvasActor,
-  expectedSequence: PositiveInt,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,
   issuedAt: UtcTimestamp,
 });
@@ -518,6 +569,75 @@ export type CanvasPlanTaskReviseCommand = typeof CanvasPlanTaskReviseCommand.Typ
 /** A board revision's answer: the new version, or why it was refused. */
 export const CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 export type CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
+
+// ── Document & structured block direct revision ──────────────────────────────
+
+export const CanvasDocumentReviseCommand = Schema.Struct({
+  kind: Schema.Literal("canvas-document-revise"),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  title: Schema.optional(boundedNonEmptyText(256)),
+  blocks: Schema.Array(CanvasBlock).check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  directions: Schema.optional(
+    Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
+  ),
+  actor: CanvasActor,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  schemaVersion: CanvasSchemaVersion,
+  issuedAt: UtcTimestamp,
+});
+export type CanvasDocumentReviseCommand = typeof CanvasDocumentReviseCommand.Type;
+
+export const CanvasBlockEdit = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("replace"),
+    blockId: CanvasBlockId,
+    block: CanvasBlock,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("insert-after"),
+    afterBlockId: Schema.optional(CanvasBlockId),
+    block: CanvasBlock,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("delete"),
+    blockId: CanvasBlockId,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("move"),
+    blockId: CanvasBlockId,
+    afterBlockId: Schema.optional(CanvasBlockId),
+  }),
+]);
+export type CanvasBlockEdit = typeof CanvasBlockEdit.Type;
+
+export const CanvasSpreadsheetImportRequest = Schema.Struct({
+  kind: Schema.Literal("canvas-spreadsheet-import"),
+  canvasId: CanvasId,
+  expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
+  fileName: boundedNonEmptyText(256),
+  format: Schema.Literals(["csv", "tsv", "xlsx"]),
+  base64: Schema.NonEmptyString.check(Schema.isMaxLength(7_400_000)),
+  title: Schema.optional(boundedNonEmptyText(120)),
+});
+export type CanvasSpreadsheetImportRequest = typeof CanvasSpreadsheetImportRequest.Type;
+
+export const CanvasSpreadsheetImportResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
+    blockId: CanvasBlockId,
+    warnings: Schema.Array(boundedNonEmptyText(512)).check(Schema.isMaxLength(64)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasBoardDenialCode,
+    message: boundedNonEmptyText(1_024),
+  }),
+]);
+export type CanvasSpreadsheetImportResult = typeof CanvasSpreadsheetImportResult.Type;
 
 // ── Decoders ─────────────────────────────────────────────────────────────────
 
@@ -600,6 +720,22 @@ export const decodeCanvasDiagramLayoutReviseResult = Schema.decodeUnknownSync(
 );
 export const decodeCanvasPlanTaskReviseCommand = Schema.decodeUnknownSync(
   CanvasPlanTaskReviseCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasDocumentReviseCommand = Schema.decodeUnknownSync(
+  CanvasDocumentReviseCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasBlockEdit = Schema.decodeUnknownSync(
+  CanvasBlockEdit,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSpreadsheetImportRequest = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSpreadsheetImportResult = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportResult,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCanvasDeckProposeCommand = Schema.decodeUnknownSync(

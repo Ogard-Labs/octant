@@ -382,4 +382,72 @@ describe("reading the host's artifact library", () => {
   it("offers no tag roster when nothing carries a tag", () => {
     expect(library().list({ tab: "all" } as never, localWindow).tags).toBeUndefined();
   });
+
+  it("lists generated images and videos under Project and host-person authority with unified tags", () => {
+    const service = new ArtifactLibraryService({
+      projection: { snapshot: () => new Map() },
+      projects: () => projects,
+      liveShares: () => new Set(),
+      images: () => [
+        {
+          attachmentId: "a1000000-0000-4000-8000-000000000001" as never,
+          jobId: "a2000000-0000-4000-8000-000000000001" as never,
+          prompt: "Storefront hero banner",
+          projectId: "20000000-0000-4000-8000-000000000001" as never,
+          mode: "work",
+          threadKind: "work-thread",
+          scopeId: "a3000000-0000-4000-8000-000000000001" as never,
+          mime: "image/png",
+          size: 4096,
+          createdAt: "2026-08-18T10:00:00.000Z" as never,
+        },
+        {
+          attachmentId: "a1000000-0000-4000-8000-000000000002" as never,
+          jobId: "a2000000-0000-4000-8000-000000000002" as never,
+          prompt: "Host-wide studio study",
+          threadKind: "image-library",
+          scopeId: "a3000000-0000-4000-8000-000000000002" as never,
+          mime: "image/png",
+          size: 2048,
+          createdAt: "2026-08-18T11:00:00.000Z" as never,
+        },
+      ],
+      videos: () => [
+        {
+          jobId: "b2000000-0000-4000-8000-000000000001" as never,
+          prompt: "Checkout demo clip",
+          projectId: "20000000-0000-4000-8000-000000000001" as never,
+          mode: "work",
+          threadKind: "work-thread",
+          scopeId: "a3000000-0000-4000-8000-000000000001" as never,
+          durationSeconds: 8,
+          resolution: "720p",
+          aspectRatio: "16:9",
+          audio: false,
+          size: 102400,
+          createdAt: "2026-08-18T12:00:00.000Z" as never,
+        },
+      ],
+      mediaTags: (target) => (target.kind === "video" ? ["Launch"] : []),
+      clock: () => "2026-08-18T13:00:00.000Z" as never,
+    });
+
+    const local = service.list({ tab: "all" } as never, localWindow);
+    expect(local.images?.map((item) => item.prompt)).toEqual([
+      "Host-wide studio study",
+      "Storefront hero banner",
+    ]);
+    expect(local.videos?.map((item) => item.prompt)).toEqual(["Checkout demo clip"]);
+    expect(local.tags).toEqual([{ name: "Launch", artifactCount: 1 }]);
+
+    // A paired device never sees host-wide studio images outside a Project.
+    const remote = service.list({ tab: "all" } as never, pairedDevice);
+    expect(remote.images?.map((item) => item.prompt)).toEqual(["Storefront hero banner"]);
+    expect(remote.videos?.map((item) => item.prompt)).toEqual(["Checkout demo clip"]);
+
+    // Source filtering isolates Videos cleanly.
+    const onlyVideos = service.list({ tab: "all", source: "video" } as never, localWindow);
+    expect(onlyVideos.images).toBeUndefined();
+    expect(onlyVideos.videos?.map((item) => item.prompt)).toEqual(["Checkout demo clip"]);
+  });
 });

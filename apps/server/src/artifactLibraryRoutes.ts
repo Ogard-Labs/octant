@@ -11,12 +11,13 @@ import {
 } from "@octant/contracts/canvas-cards";
 import {
   decodeCanvasTagCommandResult,
+  decodeMediaArtifactTagCommandResult,
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,
   type WindowId,
 } from "@octant/contracts";
 import type { ArtifactLibraryService } from "./canvas/artifactLibraryService";
-import type { CanvasTagService } from "./canvas/canvasTagService";
+import type { CanvasTagService, MediaArtifactTagService } from "./canvas/canvasTagService";
 import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { authenticateRouteWindowId, readPrincipalRouteContext } from "./principalRouteContext";
@@ -31,6 +32,8 @@ export interface ArtifactLibraryRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Filing tags onto a Canvas from the library. Absent on hosts without it. */
   readonly tags?: CanvasTagService;
+  /** Filing tags onto generated images and videos from the library. */
+  readonly mediaTags?: MediaArtifactTagService;
   /**
    * The copy a thread's tool call kept of the file it published, read under
    * that thread's own read check for the window. Absent: no Claude page shows
@@ -189,6 +192,34 @@ export function createArtifactLibraryRouteHandler(deps: ArtifactLibraryRouteDepe
       return json(decodeCanvasHtmlImportResult(result), origin);
     }
     if (url.pathname === "/api/artifacts/tag") {
+      const kind =
+        typeof body === "object" && body !== null && "kind" in body
+          ? (body as { kind?: unknown }).kind
+          : undefined;
+      if (kind === "media-artifact-tag-add" || kind === "media-artifact-tag-remove") {
+        const mediaTags = deps.mediaTags;
+        if (mediaTags === undefined) {
+          return json(
+            decodeMediaArtifactTagCommandResult({
+              kind: "denied",
+              denialCode: "unavailable",
+              message: "Artifact tags are unavailable on this host.",
+            }),
+            origin,
+          );
+        }
+        return json(
+          decodeMediaArtifactTagCommandResult(
+            principal.kind === "remote-device" && principalActsAsHostPerson(principal)
+              ? mediaTags.change(body, "local-window", eventActorForPrincipal(principal))
+              : mediaTags.change(
+                  body,
+                  principalActsAsHostPerson(principal) ? "local-window" : "remote-device",
+                ),
+          ),
+          origin,
+        );
+      }
       const tags = deps.tags;
       if (tags === undefined) {
         return json(

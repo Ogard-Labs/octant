@@ -2,17 +2,29 @@ import { principalActsAsHostPerson } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
-import { canvasImageBlockAssets, type CanvasDesignSystem } from "@octant/contracts/canvas";
+import {
+  canvasImageBlockAssets,
+  decodeCanvasVideoTicketOutcome,
+  decodeCanvasVideoTicketRequest,
+  type CanvasDesignSystem,
+  type CanvasVideoBlock,
+  type CanvasVideoTicketOutcome,
+  type CanvasVideoTicketRequest,
+} from "@octant/contracts/canvas";
 import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
+  buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
   canvasShareImagesFor,
+  serializeCanvasSpreadsheetCsv,
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import {
   type CanvasId,
+  decodeUtcTimestamp,
   decodeCanvasActionResult,
   decodeCanvasBlockId,
   decodeCanvasDesignAssetMarks,
@@ -39,7 +51,9 @@ import {
   decodeCanvasChoiceAnswersOutcome,
   decodeCanvasChoiceAnswersReviseResult,
   decodeCanvasDiagramLayoutReviseResult,
+  decodeCanvasSpreadsheetImportResult,
   decodeCanvasReviseResult,
+  decodeCanvasVersionRestoreResult,
   decodeCanvasRefreshResult,
   decodeCanvasExportDecideRequest,
   decodeCanvasExportNoticeDismissRequest,
@@ -216,6 +230,18 @@ export interface CanvasRouteDependencies {
     version?: CanvasDesignAssetVersionContext,
   ) => Promise<ReadonlyArray<CanvasDesignAssetResolution>>;
   /**
+   * Issues a short-lived ranged clip ticket for a video block after the
+   * caller's Canvas read has been reauthorized and the video job's ownership
+   * has been checked against the Canvas version's provenance.
+   */
+  readonly issueCanvasVideoTicket?: (input: {
+    readonly jobId: CanvasVideoBlock["generatedVideoJobId"];
+    readonly provenance: CanvasProvenance;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly sessionNow?: () => number;
+  }) => { readonly url: string; readonly expiresAt: string } | undefined;
+  /**
    * Where a shared snapshot's image bytes are kept, apart from the journal.
    * Absent, a snapshot is served with the images its journaled copy names
    * but no bytes, and readers see each as missing.
@@ -325,11 +351,15 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "get" &&
       route !== "design-assets" &&
       route !== "design-run" &&
+      route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
       route !== "design-page" &&
       route !== "history" &&
       route !== "revise" &&
+      route !== "version-restore" &&
       route !== "layout-revise" &&
+      route !== "document-revise" &&
+      route !== "spreadsheet-import" &&
       route !== "plan-revise" &&
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
@@ -522,6 +552,29 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         return jsonResponse(decodeCanvasDesignRunOutcome(outcome), 200, origin);
       }
 
+      if (route === "video-ticket" && request.method === "POST") {
+        const body = await readJson(request);
+        let parsed: CanvasVideoTicketRequest;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeCanvasVideoTicketRequest(body.value);
+        } catch {
+          return failureResponse("Canvas video ticket request is invalid.", 400, origin);
+        }
+        const bound = readPrincipalRouteContext(request);
+        const outcome = await issueCanvasVideoTicket(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          {
+            request: parsed,
+            windowId: authenticatedWindowId,
+            principal,
+            ...(bound?.sessionNow === undefined ? {} : { sessionNow: bound.sessionNow }),
+          },
+        );
+        return jsonResponse(decodeCanvasVideoTicketOutcome(outcome), 200, origin);
+      }
+
       if (route === "published-snapshot-run" && request.method === "POST") {
         const body = await readJson(request);
         let parsed: PublishedSnapshotRunRequest;
@@ -688,21 +741,98 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // authorization, the same answer shape. A window or a device the host's
       // own person paired may make each; a hub-introduced or restricted device
       // is refused by the person context below.
+      if (route === "version-restore" && request.method === "POST") {
+        const body = await readJson(request);
+        if (body.kind === "too-large") {
+          return failureResponse("Canvas version restore request is too large.", 413, origin);
+        }
+        if (body.kind === "invalid") {
+          return failureResponse("Canvas version restore request is invalid.", 400, origin);
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(
+            (body.value as { canvasId?: unknown }).canvasId ??
+              (() => {
+                throw new Error("missing");
+              })(),
+          );
+        } catch {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas version restore command is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "unauthorized",
+              message: "Artifact restore is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (context.kind === "unavailable") {
+          return jsonResponse(
+            decodeCanvasVersionRestoreResult({
+              kind: "denied",
+              denialCode: "unavailable",
+              message: context.reason,
+            }),
+            200,
+            origin,
+          );
+        }
+        const deviceActor =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal)
+            ? eventActorForPrincipal(principal)
+            : undefined;
+        const result = dependencies.canvasService.restoreVersion(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+          deviceActor,
+        );
+        return jsonResponse(decodeCanvasVersionRestoreResult(result), 200, origin);
+      }
+
       if (
         (route === "layout-revise" ||
+          route === "document-revise" ||
           route === "plan-revise" ||
           route === "deck-propose" ||
           route === "design-system-apply") &&
         request.method === "POST"
       ) {
         const what =
-          route === "plan-revise"
-            ? "plan revision"
-            : route === "deck-propose"
-              ? "deck proposal"
-              : route === "design-system-apply"
-                ? "design system switch"
-                : "layout revision";
+          route === "document-revise"
+            ? "document revision"
+            : route === "plan-revise"
+              ? "plan revision"
+              : route === "deck-propose"
+                ? "deck proposal"
+                : route === "design-system-apply"
+                  ? "design system switch"
+                  : "layout revision";
         const body = await readJson(request);
         const malformed = () =>
           jsonResponse(
@@ -795,16 +925,94 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
         }
         const result =
-          route === "plan-revise"
-            ? dependencies.canvasService.revisePlanTask(body.value, authorization, context.project)
-            : route === "deck-propose"
-              ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
-              : dependencies.canvasService.reviseDiagramLayout(
+          route === "document-revise"
+            ? dependencies.canvasService.reviseDocument(body.value, authorization, context.project)
+            : route === "plan-revise"
+              ? dependencies.canvasService.revisePlanTask(
                   body.value,
                   authorization,
                   context.project,
-                );
+                )
+              : route === "deck-propose"
+                ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
+                : dependencies.canvasService.reviseDiagramLayout(
+                    body.value,
+                    authorization,
+                    context.project,
+                  );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
+      }
+
+      if (route === "spreadsheet-import" && request.method === "POST") {
+        const body = await readJson(request, 8_000_000);
+        if (body.kind === "too-large") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "oversized-payload",
+              message: "Uploaded spreadsheet exceeds the 5 MiB size limit.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (body.kind === "invalid") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Spreadsheet import request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
+        } catch {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Spreadsheet import request is missing a valid canvasId.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind !== "ok") {
+          return jsonResponse(
+            decodeCanvasSpreadsheetImportResult({
+              kind: "denied",
+              denialCode: context.kind === "unauthorized" ? "unauthorized" : "unavailable",
+              message:
+                context.kind === "unavailable"
+                  ? context.reason
+                  : "Spreadsheet import is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const result = dependencies.canvasService.importSpreadsheet(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+        );
+        return jsonResponse(decodeCanvasSpreadsheetImportResult(result), 200, origin);
       }
 
       if (route === "comments" && request.method === "GET") {
@@ -2746,6 +2954,69 @@ async function renderCanvasHtmlFileForReader(
       tsx,
     };
   }
+  if (input.form === "docx") {
+    const bytes = buildCanvasDocx(definition, new Date(read.version.createdAt));
+    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return {
+        kind: "refused",
+        code: "too-large",
+        message: `The Word document exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+      };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}.docx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      base64: Buffer.from(bytes).toString("base64"),
+    };
+  }
+  if (input.form === "csv" || input.form === "xlsx") {
+    const spreadsheet = definition.blocks.find((block) => block.kind === "spreadsheet");
+    if (spreadsheet === undefined) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "This Canvas holds no spreadsheet to export.",
+      };
+    }
+    if (input.form === "csv") {
+      const csv = serializeCanvasSpreadsheetCsv(spreadsheet);
+      const bytes = new TextEncoder().encode(csv);
+      if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+        return {
+          kind: "refused",
+          code: "too-large",
+          message: `The CSV file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+        };
+      }
+      return {
+        kind: "ready-binary",
+        canvasId: input.canvasId,
+        versionId: read.version.versionId,
+        fileName: `${canvasExportStem(definition.title)}.csv`,
+        mimeType: "text/csv;charset=utf-8",
+        base64: Buffer.from(bytes).toString("base64"),
+      };
+    }
+    const bytes = buildCanvasSpreadsheetXlsx(spreadsheet, new Date(read.version.createdAt));
+    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return {
+        kind: "refused",
+        code: "too-large",
+        message: `The Excel workbook exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+      };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}.xlsx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      base64: Buffer.from(bytes).toString("base64"),
+    };
+  }
   const designAssets = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();
   const resolve = dependencies.resolveDesignAssets;
   if (resolve !== undefined) {
@@ -2847,6 +3118,63 @@ async function issueDesignRun(
     versionId: read.version.versionId,
     blockId: block.blockId,
     page: canvasDesignPagePath(ticket),
+  };
+}
+
+async function issueCanvasVideoTicket(
+  dependencies: CanvasRouteDependencies,
+  reader: CanvasReader,
+  input: {
+    readonly request: CanvasVideoTicketRequest;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly sessionNow?: () => number;
+  },
+): Promise<CanvasVideoTicketOutcome> {
+  const unavailable = (reason: string): CanvasVideoTicketOutcome => ({
+    kind: "unavailable",
+    canvasId: input.request.canvasId,
+    reason,
+  });
+  if (dependencies.issueCanvasVideoTicket === undefined) {
+    return unavailable("Video playback is unavailable on this host.");
+  }
+  const read = await resolveCanvasGet(
+    dependencies,
+    reader,
+    input.request.canvasId,
+    input.request.versionId,
+  );
+  if (read.kind === "unauthorized") {
+    return { kind: "unauthorized", canvasId: input.request.canvasId };
+  }
+  if (read.kind !== "ready") {
+    return unavailable("Artifact is unavailable. Reopen it from the Project.");
+  }
+  const block = read.version.definition.blocks.find(
+    (candidate): candidate is CanvasVideoBlock =>
+      candidate.kind === "video" && String(candidate.blockId) === String(input.request.blockId),
+  );
+  if (block === undefined) {
+    return unavailable("That video is not in this artifact version.");
+  }
+  const ticket = dependencies.issueCanvasVideoTicket({
+    jobId: block.generatedVideoJobId,
+    provenance: read.version.definition.provenance,
+    windowId: input.windowId,
+    principal: input.principal,
+    ...(input.sessionNow === undefined ? {} : { sessionNow: input.sessionNow }),
+  });
+  if (ticket === undefined) {
+    return unavailable("Video unavailable.");
+  }
+  return {
+    kind: "ready",
+    canvasId: input.request.canvasId,
+    versionId: read.version.versionId,
+    blockId: block.blockId,
+    url: ticket.url,
+    expiresAt: decodeUtcTimestamp(ticket.expiresAt),
   };
 }
 
@@ -3142,13 +3470,14 @@ function requestPrincipal(request: Request, authenticatedWindowId: WindowId): Cl
 
 async function readJson(
   request: Request,
+  limit = BODY_LIMIT,
 ): Promise<
   | { readonly kind: "ok"; readonly value: unknown }
   | { readonly kind: "invalid" }
   | { readonly kind: "too-large" }
 > {
   const raw = await request.arrayBuffer();
-  if (raw.byteLength > BODY_LIMIT) return { kind: "too-large" };
+  if (raw.byteLength > limit) return { kind: "too-large" };
   try {
     return { kind: "ok", value: JSON.parse(new TextDecoder().decode(raw)) as unknown };
   } catch {

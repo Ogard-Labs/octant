@@ -56,7 +56,7 @@ describe("how wide the right utility dock is", () => {
   it("holds the workbench width for any open flexible tool, whichever tab is in front", () => {
     for (const tool of [
       "review",
-      "canvas",
+      "artifacts",
       "files",
       "terminal",
       "browser",
@@ -130,9 +130,9 @@ describe("how wide the right utility dock is", () => {
   });
 
   it("keeps one width for the tool columns however many tools stack in them", () => {
-    const stacked = { ...narrow, tabSurfaces: ["ios-simulator", "canvas", "files"] };
+    const stacked = { ...narrow, tabSurfaces: ["ios-simulator", "artifacts", "files"] };
     expect(resolveDockPresentationWidth(stacked)).toBe(WORKBENCH_DOCK_WIDTH);
-    expect(resolveDockPresentationWidth({ ...narrow, tabSurfaces: ["canvas"] })).toBe(
+    expect(resolveDockPresentationWidth({ ...narrow, tabSurfaces: ["artifacts"] })).toBe(
       WORKBENCH_DOCK_WIDTH,
     );
   });
@@ -256,12 +256,6 @@ describe("resolving what the right utility dock shows", () => {
         scope: "thread",
       },
       {
-        id: "canvas",
-        label: "Canvas",
-        modes: ["work", "code"],
-        scope: "thread",
-      },
-      {
         id: "plan",
         label: "Plan",
         modes: ["work", "code"],
@@ -336,7 +330,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "artifacts",
         label: "Artifacts",
-        modes: ["work", "code"],
+        modes: ["chat", "work", "code"],
         scope: "thread",
       },
       {
@@ -397,7 +391,7 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({ kind: "closed", reason: "mode-invalid" });
   });
 
-  it("offers only Agents and Tasks for a Chat thread", () => {
+  it("offers Agents, Tasks, and Artifacts for a Chat thread", () => {
     for (const { id } of RIGHT_UTILITY_DOCK_SURFACES) {
       expect(
         resolveRightUtilityDockSurface({
@@ -408,7 +402,7 @@ describe("resolving what the right utility dock shows", () => {
           savedSurface: id,
         }),
       ).toEqual(
-        id === "agents" || id === "tasks"
+        id === "agents" || id === "tasks" || id === "artifacts"
           ? { kind: "surface", surface: surface(id) }
           : { kind: "closed", reason: "mode-invalid" },
       );
@@ -438,6 +432,18 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({
       kind: "surface",
       surface: surface("review"),
+    });
+  });
+
+  it("opens Artifacts for a dock that still names the retired Canvas id", () => {
+    expect(
+      resolveRightUtilityDockSurface({
+        ...validInput,
+        savedSurface: "canvas",
+      }),
+    ).toEqual({
+      kind: "surface",
+      surface: surface("artifacts"),
     });
   });
 

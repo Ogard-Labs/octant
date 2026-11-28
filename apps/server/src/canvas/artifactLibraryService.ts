@@ -2,12 +2,20 @@ import {
   MAX_ARTIFACT_LIBRARY_ENTRIES,
   decodeArtifactLibraryEntry,
   decodeArtifactLibraryListing,
+  type ArtifactLibraryImageEntry,
   type ArtifactLibrarySyncedEntry,
   type ArtifactLibraryEntry,
   type ArtifactLibraryListing,
   type ArtifactLibraryQuery,
+  type ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
-import type { CanvasId, CanvasTagName, ProjectId, UtcTimestamp } from "@octant/contracts";
+import type {
+  CanvasId,
+  CanvasTagName,
+  MediaArtifactTagTarget,
+  ProjectId,
+  UtcTimestamp,
+} from "@octant/contracts";
 import {
   artifactKindForBlocks,
   artifactLibraryQueryListsCanvas,
@@ -15,7 +23,9 @@ import {
   foldClaudePublishes,
   selectArtifactLibraryEntries,
   selectClaudeLibraryEntries,
+  selectImageLibraryEntries,
   selectSyncedArtifactLibraryEntries,
+  selectVideoLibraryEntries,
   type ClaudePublishRecord,
 } from "@octant/domain";
 import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrincipal";
@@ -56,6 +66,19 @@ export interface ArtifactLibraryServiceDependencies {
    * a host without the tag service lists none.
    */
   readonly tags?: (canvasId: CanvasId) => ReadonlyArray<CanvasTagName>;
+  /**
+   * Completed generated images held on this host, with their owning Project
+   * when thread-scoped (absent for host-wide Image Studio and Project-less
+   * Chat threads). Never carries raw image bytes.
+   */
+  readonly images?: () => ReadonlyArray<Omit<ArtifactLibraryImageEntry, "projectName" | "tags">>;
+  /**
+   * Completed generated videos held on this host, with their owning Project
+   * when thread-scoped. Never carries raw clip bytes.
+   */
+  readonly videos?: () => ReadonlyArray<Omit<ArtifactLibraryVideoEntry, "projectName" | "tags">>;
+  /** Host-local filing tags on generated images and videos. */
+  readonly mediaTags?: (target: MediaArtifactTagTarget) => ReadonlyArray<CanvasTagName>;
   /**
    * Whether the Chat thread that owns a Project-less Canvas still holds it.
    * Optional: without it such a Canvas is not listed at all, which keeps a
@@ -163,6 +186,47 @@ export class ArtifactLibraryService {
       return markup === "" ? entry : { ...entry, preview: { format: "svg" as const, markup } };
     });
 
+    const allImages: ArtifactLibraryImageEntry[] = [];
+    for (const image of this.#dependencies.images?.() ?? []) {
+      const mediaTags =
+        this.#dependencies.mediaTags?.({
+          kind: "image",
+          attachmentId: image.attachmentId,
+        }) ?? [];
+      const tagField = mediaTags.length === 0 ? {} : { tags: mediaTags };
+      if (image.projectId === undefined) {
+        if (!principalActsAsHostPerson(principal)) continue;
+        allImages.push({ ...image, ...tagField });
+        continue;
+      }
+      const project = projects.get(String(image.projectId));
+      if (project === undefined) continue;
+      allImages.push({ ...image, projectName: project.name, ...tagField });
+    }
+
+    const allVideos: ArtifactLibraryVideoEntry[] = [];
+    for (const video of this.#dependencies.videos?.() ?? []) {
+      const mediaTags =
+        this.#dependencies.mediaTags?.({
+          kind: "video",
+          jobId: video.jobId,
+        }) ?? [];
+      const tagField = mediaTags.length === 0 ? {} : { tags: mediaTags };
+      if (video.projectId === undefined) {
+        if (!principalActsAsHostPerson(principal)) continue;
+        allVideos.push({ ...video, ...tagField });
+        continue;
+      }
+      const project = projects.get(String(video.projectId));
+      if (project === undefined) continue;
+      allVideos.push({ ...video, projectName: project.name, ...tagField });
+    }
+
+    const matchedImages = selectImageLibraryEntries(allImages, query);
+    const images = matchedImages.slice(0, MAX_ARTIFACT_LIBRARY_ENTRIES);
+    const matchedVideos = selectVideoLibraryEntries(allVideos, query);
+    const videos = matchedVideos.slice(0, MAX_ARTIFACT_LIBRARY_ENTRIES);
+
     const counts = new Map<string, number>();
     for (const entry of all) {
       // Only a Project's artifacts count toward that Project: a thread-owned
@@ -170,7 +234,7 @@ export class ArtifactLibraryService {
       if (entry.projectId === undefined) continue;
       counts.set(String(entry.projectId), (counts.get(String(entry.projectId)) ?? 0) + 1);
     }
-    const roster = artifactTagRoster(all);
+    const roster = artifactTagRoster(all, allImages, allVideos);
 
     // Synced artifacts belong to no Project here, so only the host's own
     // person (at a local window or on a device they paired) sees them.
@@ -205,6 +269,8 @@ export class ArtifactLibraryService {
     return decodeArtifactLibraryListing({
       kind: "artifact-library-listing",
       entries: page,
+      ...(images.length === 0 ? {} : { images, imageMatchCount: matchedImages.length }),
+      ...(videos.length === 0 ? {} : { videos, videoMatchCount: matchedVideos.length }),
       ...(claude.length === 0 ? {} : { claude, claudeMatchCount: claudeMatched.length }),
       ...(claudeAccounts.size === 0
         ? {}

@@ -15,11 +15,24 @@ import {
   type EventEnvelope,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { CANVAS_TAG_ADDED, CANVAS_TAG_REMOVED } from "@octant/contracts/canvas-tags";
+import {
+  CANVAS_TAG_ADDED,
+  CANVAS_TAG_REMOVED,
+  MEDIA_ARTIFACT_TAG_ADDED,
+  MEDIA_ARTIFACT_TAG_REMOVED,
+  MediaArtifactTagAdded,
+  MediaArtifactTagRemoved,
+  MediaArtifactTagTarget,
+  decodeMediaArtifactTagCommandResult,
+  type MediaArtifactTagCommandResult,
+  type MediaArtifactTagEvent,
+} from "@octant/contracts/canvas-tags";
 import {
   EMPTY_CANVAS_TAG_STATE,
   admitCanvasTagCommand,
+  admitMediaArtifactTagCommand,
   applyCanvasTagEvent,
+  applyMediaArtifactTagEvent,
   type CanvasTagState,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -30,17 +43,21 @@ import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/jour
 import type { CanvasProjection, CanvasProjectionEntry } from "./canvasProjection";
 
 export const CANVAS_TAG_AGGREGATE_TYPE = "canvas-tags";
+export const MEDIA_IMAGE_TAG_AGGREGATE_TYPE = "media-image-tags";
+export const MEDIA_VIDEO_TAG_AGGREGATE_TYPE = "media-video-tags";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 
-/** Register the Canvas tag journal frames so they can be appended and replayed. */
+/** Register the Canvas and media artifact tag journal frames so they can be appended and replayed. */
 export function registerCanvasTagEvents(registry: EventRegistry): EventRegistry {
   return registry
     .register(CANVAS_TAG_ADDED, 1, CanvasTagAdded)
-    .register(CANVAS_TAG_REMOVED, 1, CanvasTagRemoved);
+    .register(CANVAS_TAG_REMOVED, 1, CanvasTagRemoved)
+    .register(MEDIA_ARTIFACT_TAG_ADDED, 1, MediaArtifactTagAdded)
+    .register(MEDIA_ARTIFACT_TAG_REMOVED, 1, MediaArtifactTagRemoved);
 }
 
 type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
@@ -237,4 +254,167 @@ function withHostStamp(requestInput: unknown, now: UtcTimestamp): unknown {
 
 function denied(code: CanvasTagDenialCode, message: string): CanvasTagCommandResult {
   return decodeCanvasTagCommandResult({ kind: "denied", denialCode: code, message });
+}
+
+export function mediaArtifactTagKey(target: MediaArtifactTagTarget): string {
+  return target.kind === "image"
+    ? `image:${String(target.attachmentId)}`
+    : `video:${String(target.jobId)}`;
+}
+
+export interface MediaArtifactTagServiceOptions {
+  readonly journal: JournalPort;
+  readonly uuid: () => string;
+  readonly actor: typeof EventActor.Type;
+  readonly clock: () => UtcTimestamp;
+}
+
+export interface MediaArtifactTagServiceDependencies {
+  readonly exists: (target: MediaArtifactTagTarget) => boolean;
+}
+
+/**
+ * Host-local filing tags on generated images and videos, journaled in
+ * `media-artifact-tags` aggregates beside the media jobs themselves.
+ */
+export class MediaArtifactTagService {
+  readonly #journal: JournalPort;
+  readonly #uuid: () => string;
+  readonly #actor: ReturnType<typeof decodeActor>;
+  readonly #clock: () => UtcTimestamp;
+  readonly #exists: MediaArtifactTagServiceDependencies["exists"];
+  readonly #state = new Map<string, CanvasTagState>();
+  #replayed = false;
+
+  constructor(
+    options: MediaArtifactTagServiceOptions,
+    dependencies: MediaArtifactTagServiceDependencies,
+  ) {
+    this.#journal = options.journal;
+    this.#uuid = options.uuid;
+    this.#actor = decodeActor(options.actor);
+    this.#clock = options.clock;
+    this.#exists = dependencies.exists;
+  }
+
+  tags(target: MediaArtifactTagTarget): ReadonlyArray<CanvasTagName> {
+    return this.#stateFor(target).tags;
+  }
+
+  change(
+    requestInput: unknown,
+    caller: "local-window" | "remote-device",
+    actor?: EventActor,
+  ): MediaArtifactTagCommandResult {
+    if (caller !== "local-window") {
+      return mediaDenied(
+        "unauthorized",
+        "Tags can be changed from a window on this computer only.",
+      );
+    }
+    let target: MediaArtifactTagTarget;
+    try {
+      target = decodeMediaArtifactTagTarget((requestInput as { target?: unknown } | null)?.target);
+    } catch {
+      return mediaDenied("malformed-request", "Media artifact tag command is malformed.");
+    }
+    if (!this.#exists(target)) {
+      return mediaDenied("unavailable", "That media artifact is unavailable.");
+    }
+    const state = this.#stateFor(target);
+    const admitted = admitMediaArtifactTagCommand(
+      withHostStamp(requestInput, this.#clock()),
+      state,
+    );
+    if (admitted.kind === "rejected") {
+      return mediaDenied(admitted.code, admitted.message);
+    }
+    const event: MediaArtifactTagEvent =
+      "addedAt" in admitted.event
+        ? { kind: "added", event: admitted.event }
+        : { kind: "removed", event: admitted.event };
+    const key = mediaArtifactTagKey(target);
+    const aggregateType =
+      target.kind === "image" ? MEDIA_IMAGE_TAG_AGGREGATE_TYPE : MEDIA_VIDEO_TAG_AGGREGATE_TYPE;
+    const aggregateId = decodeAggregateId(
+      target.kind === "image" ? String(target.attachmentId) : String(target.jobId),
+    );
+    try {
+      this.#journal.append({
+        aggregate: {
+          aggregateType,
+          aggregateId,
+        },
+        expectedVersion: state.sequence,
+        events: [
+          {
+            eventId: decodeEventId(this.#uuid()),
+            eventName:
+              event.kind === "added" ? MEDIA_ARTIFACT_TAG_ADDED : MEDIA_ARTIFACT_TAG_REMOVED,
+            eventVersion: 1,
+            correlationId: decodeCorrelationId(this.#uuid()),
+            actor: actor ?? this.#actor,
+            occurredAt: event.kind === "added" ? event.event.addedAt : event.event.removedAt,
+            payload: event.event,
+          },
+        ],
+      });
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
+        return mediaDenied("stale-version", "Artifact tags changed on the host; try again.");
+      }
+      throw error;
+    }
+    const next = applyMediaArtifactTagEvent(state, event);
+    this.#state.set(key, next);
+    return decodeMediaArtifactTagCommandResult({
+      kind: "accepted",
+      target,
+      sequence: next.sequence,
+      tags: [...next.tags],
+    });
+  }
+
+  #stateFor(target: MediaArtifactTagTarget): CanvasTagState {
+    if (!this.#replayed) this.#replay();
+    return this.#state.get(mediaArtifactTagKey(target)) ?? EMPTY_CANVAS_TAG_STATE;
+  }
+
+  #replay(): void {
+    this.#replayed = true;
+    for (const envelope of replayAggregateTypesInOrder(this.#journal, [
+      MEDIA_IMAGE_TAG_AGGREGATE_TYPE,
+      MEDIA_VIDEO_TAG_AGGREGATE_TYPE,
+    ])) {
+      const event = mediaEventFromEnvelope(envelope);
+      if (event === undefined) continue;
+      const key = mediaArtifactTagKey(event.event.target);
+      this.#state.set(
+        key,
+        applyMediaArtifactTagEvent(this.#state.get(key) ?? EMPTY_CANVAS_TAG_STATE, event),
+      );
+    }
+  }
+}
+
+const decodeMediaAdded = Schema.decodeUnknownSync(MediaArtifactTagAdded);
+const decodeMediaRemoved = Schema.decodeUnknownSync(MediaArtifactTagRemoved);
+const decodeMediaArtifactTagTarget = Schema.decodeUnknownSync(MediaArtifactTagTarget);
+
+function mediaEventFromEnvelope(envelope: EventEnvelope): MediaArtifactTagEvent | undefined {
+  try {
+    if (envelope.eventName === MEDIA_ARTIFACT_TAG_ADDED) {
+      return { kind: "added", event: decodeMediaAdded(envelope.payload) };
+    }
+    if (envelope.eventName === MEDIA_ARTIFACT_TAG_REMOVED) {
+      return { kind: "removed", event: decodeMediaRemoved(envelope.payload) };
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function mediaDenied(code: CanvasTagDenialCode, message: string): MediaArtifactTagCommandResult {
+  return decodeMediaArtifactTagCommandResult({ kind: "denied", denialCode: code, message });
 }

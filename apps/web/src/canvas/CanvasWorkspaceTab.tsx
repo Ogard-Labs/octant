@@ -18,11 +18,16 @@ import {
 } from "@octant/contracts/canvas";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type {
+  CanvasRestoreConflict,
+  CanvasRestoreScope,
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
 import type { CanvasCommentCommand, CanvasCommentThread } from "@octant/contracts/canvas-board";
-import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
+import {
+  decodeCanvasContextSelection,
+  type CanvasContextSelection,
+} from "@octant/contracts/canvasContext";
 import type {
   CanvasRefreshCancelRequest,
   CanvasRefreshRequest,
@@ -76,6 +81,20 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
+import { useCanvasEditSession } from "./useCanvasEditSession";
+import {
+  CANVAS_PREVIEW_VIEWPORT_PRESETS,
+  DEFAULT_CANVAS_PREVIEW_STRESS,
+  type CanvasPreviewStressState,
+} from "./canvasPreviewState";
+import {
+  adoptCanvasDirectionChanges,
+  branchCanvasDirection,
+  setCanvasDirectionStatus,
+  type DirectionAdoptScope,
+} from "@octant/domain";
+import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
+import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
   readWorkspaceFrameTheme,
@@ -84,6 +103,7 @@ import {
 } from "./blocks/designDocument";
 import { copyCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
+import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -109,6 +129,12 @@ type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
   readonly onAttachContext?: (selection: CanvasContextSelection) => void;
+  /**
+   * Optional external revision token (for example, the thread card's latest
+   * version id when hosted in the Artifacts dock). Changing this softly reloads
+   * head metadata without unmounting the editor or discarding dirty drafts.
+   */
+  readonly revisionKey?: string;
   /**
    * The message queue of the Canvas's owning thread. Without it no comment
    * offers Send to agent; with it the turn still runs under the thread's own
@@ -166,6 +192,21 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [draftMark, setDraftMark] = useState<CanvasCommentMark | undefined>(undefined);
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
+    DEFAULT_CANVAS_PREVIEW_STRESS,
+  );
+  const [activeDirectionId, setActiveDirectionId] = useState<string | undefined>(undefined);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<
+    | {
+        readonly targetVersionId: string;
+        readonly scope: CanvasRestoreScope;
+        readonly message: string;
+        readonly conflicts: ReadonlyArray<CanvasRestoreConflict>;
+      }
+    | undefined
+  >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
@@ -178,8 +219,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [compare, setCompare] = useState<
     | {
         readonly kind: "ready";
-        readonly earlier: { readonly sequence: number; readonly definition: CanvasDefinition };
-        readonly later: { readonly sequence: number; readonly definition: CanvasDefinition };
+        readonly earlier: {
+          readonly sequence: number;
+          readonly versionId?: string;
+          readonly definition: CanvasDefinition;
+        };
+        readonly later: {
+          readonly sequence: number;
+          readonly versionId?: string;
+          readonly definition: CanvasDefinition;
+        };
       }
     | { readonly kind: "unavailable" }
     | undefined
@@ -335,7 +384,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setMessage("Loading canvas…");
     setShares(undefined);
     setExportOffers(undefined);
-    void loadCanvas().then(() => {
+    void loadCanvas(props.tab.initialVersionId).then(() => {
       if (!alive) return;
       void loadHistory();
       void loadShares();
@@ -344,7 +393,34 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     return () => {
       alive = false;
     };
-  }, [props.client, props.tab.canvasId, loadCanvas, loadHistory, loadShares, loadExportOffers]);
+  }, [
+    props.client,
+    props.tab.canvasId,
+    props.tab.initialVersionId,
+    loadCanvas,
+    loadHistory,
+    loadShares,
+    loadExportOffers,
+  ]);
+
+  // Softly refresh when the dock notices a newer version of the same Canvas
+  // without clearing `definition` or unmounting `editSession`.
+  const prevRevisionKeyRef = useRef(props.revisionKey);
+  useEffect(() => {
+    const prev = prevRevisionKeyRef.current;
+    prevRevisionKeyRef.current = props.revisionKey;
+    if (
+      prev === undefined ||
+      props.revisionKey === undefined ||
+      prev === props.revisionKey ||
+      props.client === undefined
+    ) {
+      return;
+    }
+    void loadCanvas();
+    void loadHistory();
+    void loadExportOffers();
+  }, [props.client, props.revisionKey, loadCanvas, loadHistory, loadExportOffers]);
 
   const handleRevise = useCallback(
     async (request: CanvasReviseRequest) => {
@@ -483,6 +559,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }),
     [props.client, props.tab.canvasId, selectedVersionId, network.allowed],
   );
+  const videoRuntime = useMemo<CanvasVideoRuntime | undefined>(() => {
+    const fetchTicket = props.client?.videoTicket;
+    if (fetchTicket === undefined || selectedVersionId === undefined) return undefined;
+    const versionId = String(selectedVersionId);
+    return {
+      ticket: (blockId) =>
+        fetchTicket({
+          canvasId: props.tab.canvasId,
+          versionId,
+          blockId,
+        }),
+    };
+  }, [props.client, props.tab.canvasId, selectedVersionId]);
 
   // A plan task's status is a version of the selected head only, for the same
   // reasons as a drag: the host refuses an older version as stale.
@@ -668,6 +757,152 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     [cancelRefresh, reloadIfRefreshRecorded],
   );
 
+  const isHeadSelected =
+    selectedVersionId !== undefined && String(selectedVersionId) === tipVersionId;
+  const reviseDocument = props.client?.reviseDocument;
+  const editSession = useCanvasEditSession<CanvasDefinition | undefined>({
+    baseValue: definition,
+    baseSequence: expectedSequence,
+    editable: isHeadSelected && reviseBase !== null && reviseDocument !== undefined,
+    onCommit: async (draft, sequence) => {
+      if (draft === undefined || reviseDocument === undefined) {
+        return { kind: "accepted", nextSequence: sequence };
+      }
+      const result = await reviseDocument({
+        kind: "canvas-document-revise",
+        canvasId: props.tab.canvasId,
+        versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+        title: draft.title,
+        blocks: draft.blocks,
+        ...(draft.directions === undefined ? {} : { directions: draft.directions }),
+        actor: LOCAL_PERSON,
+        expectedSequence: sequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+      });
+      if (result.kind === "accepted") {
+        await loadCanvas();
+        await loadHistory();
+        await loadExportOffers();
+        return { kind: "accepted", nextSequence: result.sequence };
+      }
+      if (result.denialCode === "stale-version") {
+        return {
+          kind: "stale",
+          message:
+            "This artifact changed while you were editing. Your local edits are still shown—review or reload before saving again.",
+        };
+      }
+      return { kind: "denied", message: result.message };
+    },
+  });
+
+  const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
+    if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
+    return {
+      onUpdateBlock: (updatedBlock, coalesceKey) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          return {
+            ...current,
+            blocks: current.blocks.map((block) =>
+              String(block.blockId) === String(updatedBlock.blockId) ? updatedBlock : block,
+            ),
+          };
+        }, coalesceKey);
+      },
+      onDeleteBlock: (blockId) => {
+        editSession.edit((current) => {
+          if (current === undefined || current.blocks.length <= 1) return current;
+          return {
+            ...current,
+            blocks: current.blocks.filter((block) => String(block.blockId) !== blockId),
+          };
+        });
+      },
+      onMoveBlock: (blockId, direction) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const target = direction === "up" ? index - 1 : index + 1;
+          if (target < 0 || target >= current.blocks.length) return current;
+          const next = [...current.blocks];
+          const moved = next[index];
+          const swapped = next[target];
+          if (moved === undefined || swapped === undefined) return current;
+          next[index] = swapped;
+          next[target] = moved;
+          return { ...current, blocks: next };
+        });
+      },
+    };
+  }, [editSession.edit, isHeadSelected, reviseBase, reviseDocument]);
+
+  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
+  const headSequence = history.reduce(
+    (head, entry) => Math.max(head, entry.sequence),
+    expectedSequence,
+  );
+
+  const handleRestoreVersion = useCallback(
+    async (input: {
+      readonly targetVersionId: string;
+      readonly scope: CanvasRestoreScope;
+      readonly acknowledgeConflicts?: boolean;
+    }) => {
+      const restore = props.client?.restoreVersion;
+      if (restore === undefined || reviseBase === null) return;
+      setRestoreBusy(true);
+      try {
+        const result = await restore({
+          kind: "canvas-version-restore",
+          canvasId: props.tab.canvasId,
+          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          targetVersionId: decodeCanvasVersionId(input.targetVersionId),
+          scope: input.scope,
+          expectedSequence: headSequence,
+          acknowledgeConflicts: input.acknowledgeConflicts === true,
+          actor: reviseBase.actor,
+          issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+        });
+        if (result.kind === "accepted") {
+          setPendingRestore(undefined);
+          setVersionsOpen(false);
+          await loadCanvas();
+          await loadHistory();
+          await loadExportOffers();
+          return;
+        }
+        if (result.denialCode === "restore-conflicts" && result.conflicts !== undefined) {
+          setPendingRestore({
+            targetVersionId: input.targetVersionId,
+            scope: input.scope,
+            message: result.message,
+            conflicts: result.conflicts,
+          });
+          return;
+        }
+        setPendingRestore(undefined);
+        setHtmlFileMessage(result.message);
+        if (result.denialCode === "stale-version") {
+          await loadHistory();
+        }
+      } finally {
+        setRestoreBusy(false);
+      }
+    },
+    [
+      headSequence,
+      loadCanvas,
+      loadExportOffers,
+      loadHistory,
+      props.client,
+      props.tab.canvasId,
+      reviseBase,
+    ],
+  );
+
   const handleShare = useCallback(
     async (request: CanvasShareSnapshotRequest): Promise<CanvasShareResult> => {
       const share = props.client?.share;
@@ -721,20 +956,32 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // The file reaches only this window, so it names no destination and needs
   // no card; like an HTML export it carries the theme designs are drawn in.
   const htmlFile = props.client?.htmlFile;
-  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
+  const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
-    async (action: "save-html" | "copy-html" | "save-tsx") => {
+    async (
+      action: "save-html" | "copy-html" | "save-tsx" | "save-docx" | "save-csv" | "save-xlsx",
+    ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
+      const form =
+        action === "save-tsx"
+          ? ("mockups-tsx" as const)
+          : action === "save-docx"
+            ? ("docx" as const)
+            : action === "save-csv"
+              ? ("csv" as const)
+              : action === "save-xlsx"
+                ? ("xlsx" as const)
+                : undefined;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
         versionId: selectedVersionId,
-        ...(action === "save-tsx" ? { form: "mockups-tsx" as const } : {}),
-        ...(action !== "save-tsx" && holdsDesign
+        ...(form === undefined ? {} : { form }),
+        ...(form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
           : {}),
       };
@@ -746,6 +993,51 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setHtmlFileBusy(false);
     },
     [holdsDesign, htmlFile, props.tab.canvasId, selectedVersionId],
+  );
+
+  const handleSpreadsheetFileSelected = useCallback(
+    async (file: File) => {
+      const importer = props.client?.importSpreadsheet;
+      if (importer === undefined) return;
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      const format = ext === "xlsx" ? "xlsx" : ext === "tsv" ? "tsv" : "csv";
+      setHtmlFileBusy(true);
+      setHtmlFileMessage(undefined);
+      try {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) {
+          binary += String.fromCharCode(bytes[i] ?? 0);
+        }
+        const base64 = globalThis.btoa(binary);
+        const result = await importer({
+          kind: "canvas-spreadsheet-import",
+          canvasId: props.tab.canvasId,
+          expectedSequence,
+          fileName: file.name,
+          format,
+          base64,
+        });
+        if (result.kind === "accepted") {
+          await loadCanvas();
+          await loadHistory();
+          await loadExportOffers();
+          setHtmlFileMessage(
+            result.warnings.length > 0
+              ? `Imported ${file.name} with ${String(result.warnings.length)} note(s): ${result.warnings[0] ?? ""}`
+              : `Imported ${file.name}.`,
+          );
+        } else {
+          setHtmlFileMessage(result.message);
+        }
+      } catch {
+        setHtmlFileMessage("Spreadsheet import failed. Try a smaller CSV, TSV, or XLSX file.");
+      } finally {
+        setHtmlFileBusy(false);
+      }
+    },
+    [expectedSequence, loadCanvas, loadExportOffers, loadHistory, props.client, props.tab.canvasId],
   );
 
   // One click: the host derives a deck from the version on screen and
@@ -839,6 +1131,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     );
   }
 
+  // Render the selected historical snapshot verbatim when browsing history;
+  // preserve any dirty head draft in `editSession` for when the person jumps
+  // back to the current version.
+  const displayedDefinition = isHeadSelected ? (editSession.draft ?? definition) : definition;
+
   const selectedEntry = history.find(
     (entry) => String(entry.versionId) === String(selectedVersionId),
   );
@@ -854,7 +1151,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const commentsAvailable = commentsClient !== undefined && reviseBase !== null;
   // The agent works on the head, so a request made from an older version on
   // screen could name blocks the head no longer has.
-  const headSequence = history.reduce((head, entry) => Math.max(head, entry.sequence), 0);
   const queueClient = props.queueClient;
   const onSendToAgent =
     queueClient === undefined ||
@@ -874,13 +1170,51 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               anchorLabel,
             }),
             attemptKey: canvasCommentAttemptKey(thread.comment),
-            canvasSelection: {
-              canvasId: props.tab.canvasId,
-              versionId: selectedVersionId,
-              sequence: expectedSequence,
-              displayName: definition.title,
-              scope: "whole-canvas",
-            },
+            canvasSelection: (() => {
+              const anchor = thread.comment.anchor;
+              if (anchor.kind === "frame") {
+                return {
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionId,
+                  sequence: expectedSequence,
+                  displayName: definition.title,
+                  scope: "element" as const,
+                  target: {
+                    kind: "frame" as const,
+                    blockId: anchor.blockId,
+                    frameId: anchor.frameId,
+                    label: anchorLabel,
+                  },
+                };
+              }
+              if (anchor.kind === "node") {
+                return {
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionId,
+                  sequence: expectedSequence,
+                  displayName: definition.title,
+                  scope: "element" as const,
+                  target: {
+                    kind: "node" as const,
+                    blockId: anchor.blockId,
+                    nodeId: String(anchor.nodeId),
+                    label: anchorLabel,
+                  },
+                };
+              }
+              return {
+                canvasId: props.tab.canvasId,
+                versionId: selectedVersionId,
+                sequence: expectedSequence,
+                displayName: definition.title,
+                scope: "element" as const,
+                target: {
+                  kind: "block" as const,
+                  blockId: anchor.blockId,
+                  label: anchorLabel,
+                },
+              };
+            })(),
           });
           return sent.status === "sent"
             ? ({ status: "sent", canvasSequence: expectedSequence } as const)
@@ -1101,6 +1435,45 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
               : {}),
           })),
+          {
+            label: "Save as Word (.docx)",
+            value: "save-docx" as const,
+            ...(htmlFileBusy || !versionSettled
+              ? {
+                  disabled: true,
+                  description: htmlFileBusy ? "Making the Word document…" : "Loading this version…",
+                }
+              : {}),
+          },
+          {
+            label: "Print / Save PDF",
+            value: "print-pdf" as const,
+          },
+          ...(definition?.blocks.some((block) => block.kind === "spreadsheet") !== true
+            ? []
+            : [
+                {
+                  label: "Save as CSV",
+                  value: "save-csv" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+                {
+                  label: "Save as Excel (.xlsx)",
+                  value: "save-xlsx" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+              ]),
+          ...(props.client?.importSpreadsheet === undefined ||
+          !isHeadSelected ||
+          reviseBase === null
+            ? []
+            : [
+                {
+                  label: "Import CSV / Excel…",
+                  value: "import-spreadsheet" as const,
+                  ...(htmlFileBusy ? { disabled: true } : {}),
+                },
+              ]),
           ...(definition?.blocks.some((block) => block.kind === "mockup") !== true
             ? []
             : [
@@ -1170,12 +1543,55 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     commentsReturnFocus.current = null;
   };
 
+  const openComparePair = async (earlierVersionId: string, laterVersionId: string) => {
+    setVersionsOpen(false);
+    if (props.client === undefined) return;
+    const [earlierOutcome, laterOutcome] = await Promise.all([
+      props.client.get(props.tab.canvasId, earlierVersionId),
+      props.client.get(props.tab.canvasId, laterVersionId),
+    ]);
+    setCompare(
+      earlierOutcome.kind === "ready" && laterOutcome.kind === "ready"
+        ? {
+            kind: "ready",
+            earlier: {
+              sequence: earlierOutcome.version.sequence,
+              versionId: String(earlierOutcome.version.versionId),
+              definition: earlierOutcome.version.definition,
+            },
+            later: {
+              sequence: laterOutcome.version.sequence,
+              versionId: String(laterOutcome.version.versionId),
+              definition: laterOutcome.version.definition,
+            },
+          }
+        : { kind: "unavailable" },
+    );
+  };
+
+  const openShowChangeForVersion = async (targetVersionId: string) => {
+    const target = history.find((entry) => String(entry.versionId) === targetVersionId);
+    if (target === undefined) return;
+    const prev = history
+      .filter((entry) => entry.sequence < target.sequence)
+      .reduce<CanvasVersionHistoryEntry | undefined>(
+        (best, entry) => (best === undefined || entry.sequence > best.sequence ? entry : best),
+        undefined,
+      );
+    if (prev === undefined) return;
+    await openComparePair(String(prev.versionId), String(target.versionId));
+  };
+
   const openCompare = async () => {
     setVersionsOpen(false);
     if (props.client === undefined || previousEntry === undefined) return;
     // The pair is the one the button named: the version on screen and the one
     // before it, fixed at the click so a later load cannot swap one side.
-    const later = { sequence: expectedSequence, definition };
+    const later = {
+      sequence: expectedSequence,
+      ...(selectedVersionId === undefined ? {} : { versionId: String(selectedVersionId) }),
+      definition,
+    };
     const outcome = await props.client.get(props.tab.canvasId, String(previousEntry.versionId));
     setCompare(
       outcome.kind === "ready"
@@ -1183,6 +1599,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             kind: "ready",
             earlier: {
               sequence: outcome.version.sequence,
+              versionId: String(outcome.version.versionId),
               definition: outcome.version.definition,
             },
             later,
@@ -1223,6 +1640,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             setVersionsOpen(false);
             handleSelectVersion(versionId);
           }}
+          onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
+          {...(props.client?.restoreVersion !== undefined && reviseBase !== null
+            ? {
+                onRestore: (input) => void handleRestoreVersion(input),
+                restoreBusy,
+                ...(pendingRestore === undefined
+                  ? {}
+                  : {
+                      pendingRestore,
+                      onCancelRestore: () => setPendingRestore(undefined),
+                    }),
+              }
+            : {})}
         />
         {previousEntry === undefined ? null : (
           <OctantButton
@@ -1242,6 +1672,50 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <Globe aria-hidden="true" size={14} />
           Network on
         </OctantButton>
+      ) : null}
+      {displayedDefinition.blocks.filter((block) => block.kind === "heading").length >= 2 ? (
+        <OctantButton
+          aria-expanded={outlineOpen}
+          onClick={() => setOutlineOpen((open) => !open)}
+          size="sm"
+          type="button"
+          variant={outlineOpen ? "secondary" : "ghost"}
+        >
+          Outline
+        </OctantButton>
+      ) : null}
+      {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
+        <div className="canvas-workspace-tab__edit-controls">
+          <OctantButton
+            disabled={!editSession.canUndo}
+            onClick={editSession.undo}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Undo
+          </OctantButton>
+          <OctantButton
+            disabled={!editSession.canRedo}
+            onClick={editSession.redo}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Redo
+          </OctantButton>
+          {editSession.dirty ? (
+            <OctantButton
+              disabled={editSession.saving}
+              onClick={() => void editSession.flush()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {editSession.saving ? "Saving…" : "Save"}
+            </OctantButton>
+          ) : null}
+        </div>
       ) : null}
       <span className="canvas-workspace-tab__spacer" />
       {props.onAttachContext !== undefined && selectedVersionId !== undefined ? (
@@ -1284,8 +1758,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantMenu
           items={overflowItems}
           onValueChange={(value) => {
-            if (value === "save-html" || value === "copy-html" || value === "save-tsx") {
+            if (
+              value === "save-html" ||
+              value === "copy-html" ||
+              value === "save-tsx" ||
+              value === "save-docx" ||
+              value === "save-csv" ||
+              value === "save-xlsx"
+            ) {
               void takeHtmlFile(value);
+              return;
+            }
+            if (value === "import-spreadsheet") {
+              spreadsheetFileInputRef.current?.click();
+              return;
+            }
+            if (value === "print-pdf") {
+              globalThis.print?.();
               return;
             }
             if (value === "propose-deck") {
@@ -1317,6 +1806,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Project images are shown as they are now
         </p>
       ) : null}
+      {editSession.errorMessage === undefined && editSession.staleConflict === undefined ? null : (
+        <p className="canvas-workspace-tab__notice" data-testid="canvas-edit-status" role="status">
+          {editSession.staleConflict ?? editSession.errorMessage}
+        </p>
+      )}
       {htmlFileMessage === undefined ? null : (
         <p
           className="canvas-workspace-tab__notice"
@@ -1331,6 +1825,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   return (
     <div className="canvas-workspace-tab">
+      <input
+        accept=".csv,.tsv,.xlsx"
+        aria-label="Import CSV or Excel spreadsheet"
+        hidden
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          event.target.value = "";
+          if (picked !== undefined) void handleSpreadsheetFileSelected(picked);
+        }}
+        ref={spreadsheetFileInputRef}
+        type="file"
+      />
       {hosted ? (
         <CanvasBarControls>
           <span className="canvas-workspace-tab__controls">{toolbarControls}</span>
@@ -1347,14 +1853,277 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable ? "true" : "false"}
+        onBlur={(event) => {
+          if (
+            editSession.dirty &&
+            isHeadSelected &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            void editSession.flush();
+          }
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && activeTool !== "select") setTool("select");
         }}
       >
         {commentsAvailable ? <CanvasToolRail onToolChange={setTool} tool={activeTool} /> : null}
+        {selectedVersionId !== undefined &&
+        tipVersionId !== "" &&
+        String(selectedVersionId) !== tipVersionId ? (
+          <div
+            className="canvas-workspace-tab__historical-banner"
+            data-testid="canvas-historical-banner"
+            role="status"
+          >
+            <span>Viewing v{String(expectedSequence)} (read-only historical version)</span>
+            <OctantButton
+              onClick={() => handleSelectVersion(tipVersionId)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Jump to current
+            </OctantButton>
+          </div>
+        ) : null}
+        {displayedDefinition.blocks.some(
+          (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
+        ) ? (
+          <div
+            aria-label="Preview and stress-test controls"
+            className="canvas-workspace-tab__preview-bar"
+            data-testid="canvas-preview-stress-bar"
+            role="toolbar"
+          >
+            <span>Viewport:</span>
+            {CANVAS_PREVIEW_VIEWPORT_PRESETS.map((preset) => (
+              <OctantButton
+                key={preset.label}
+                aria-pressed={previewStress.viewportWidth === preset.width}
+                onClick={() =>
+                  setPreviewStress((prev) => ({ ...prev, viewportWidth: preset.width }))
+                }
+                size="sm"
+                type="button"
+                variant={previewStress.viewportWidth === preset.width ? "secondary" : "ghost"}
+              >
+                {preset.label}
+              </OctantButton>
+            ))}
+            <span>Text:</span>
+            {([1, 1.25, 1.5] as const).map((scale) => (
+              <OctantButton
+                key={String(scale)}
+                aria-pressed={previewStress.textScale === scale}
+                onClick={() => setPreviewStress((prev) => ({ ...prev, textScale: scale }))}
+                size="sm"
+                type="button"
+                variant={previewStress.textScale === scale ? "secondary" : "ghost"}
+              >
+                {String(Math.round(scale * 100))}%
+              </OctantButton>
+            ))}
+            <OctantButton
+              aria-pressed={previewStress.longLabels}
+              onClick={() =>
+                setPreviewStress((prev) => ({ ...prev, longLabels: !prev.longLabels }))
+              }
+              size="sm"
+              type="button"
+              variant={previewStress.longLabels ? "secondary" : "ghost"}
+            >
+              Long labels
+            </OctantButton>
+            <OctantButton
+              aria-pressed={previewStress.emptyData}
+              onClick={() => setPreviewStress((prev) => ({ ...prev, emptyData: !prev.emptyData }))}
+              size="sm"
+              type="button"
+              variant={previewStress.emptyData ? "secondary" : "ghost"}
+            >
+              Empty data
+            </OctantButton>
+          </div>
+        ) : null}
+        {(displayedDefinition.directions ?? []).length > 0 ||
+        (displayedDefinition.blocks.some(
+          (block) => block.kind === "mockup" || block.kind === "design",
+        ) &&
+          documentEditRuntime !== undefined) ? (
+          <div
+            aria-label="Design directions"
+            className="canvas-workspace-tab__directions-bar"
+            data-testid="canvas-directions-bar"
+            role="toolbar"
+          >
+            <span>Directions:</span>
+            {(displayedDefinition.directions ?? []).map((dir) => (
+              <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
+                <OctantButton
+                  aria-pressed={activeDirectionId === String(dir.directionId)}
+                  onClick={() =>
+                    setActiveDirectionId((prev) =>
+                      prev === String(dir.directionId) ? undefined : String(dir.directionId),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant={activeDirectionId === String(dir.directionId) ? "secondary" : "ghost"}
+                >
+                  {dir.name} ({dir.status})
+                </OctantButton>
+                {documentEditRuntime !== undefined && dir.status !== "chosen" ? (
+                  <OctantButton
+                    onClick={() =>
+                      editSession.edit((current) =>
+                        current === undefined
+                          ? current
+                          : setCanvasDirectionStatus(
+                              current,
+                              String(dir.directionId),
+                              "chosen",
+                              decodeUtcTimestamp(new Date().toISOString()),
+                            ),
+                      )
+                    }
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Choose
+                  </OctantButton>
+                ) : null}
+                {props.onStartPlanTask !== undefined &&
+                props.tab.projectId !== null &&
+                (props.tab.mode === "work" || props.tab.mode === "code") ? (
+                  <OctantButton
+                    onClick={() => {
+                      if (
+                        props.tab.projectId === null ||
+                        (props.tab.mode !== "work" && props.tab.mode !== "code")
+                      ) {
+                        return;
+                      }
+                      props.onStartPlanTask?.({
+                        mode: props.tab.mode,
+                        projectId: props.tab.projectId,
+                        prompt: `Continue from direction "${dir.name}" (${String(dir.directionId)}) in artifact "${definition.title}" at v${String(expectedSequence)}.`,
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Continue in new thread…
+                  </OctantButton>
+                ) : null}
+              </span>
+            ))}
+            {documentEditRuntime !== undefined && selectedVersionId !== undefined ? (
+              <OctantButton
+                onClick={() => {
+                  const currentDef = displayedDefinition;
+                  const nextIndex = (currentDef.directions ?? []).length + 1;
+                  const firstTarget = currentDef.blocks.find(
+                    (b) => b.kind === "mockup" || b.kind === "design",
+                  );
+                  if (firstTarget === undefined) return;
+                  const branched = branchCanvasDirection({
+                    definition: currentDef,
+                    sourceBlockIds: [String(firstTarget.blockId)],
+                    directionId: `dir-${String(nextIndex)}`,
+                    name: `Direction ${String.fromCharCode(64 + nextIndex)}`,
+                    originVersionId: selectedVersionId,
+                    originSequence: expectedSequence,
+                    createdAt: decodeUtcTimestamp(new Date().toISOString()),
+                  });
+                  if (branched.ok) {
+                    editSession.edit(branched.definition);
+                    setActiveDirectionId(String(branched.direction.directionId));
+                  }
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                + Branch direction
+              </OctantButton>
+            ) : null}
+            {documentEditRuntime !== undefined &&
+            (displayedDefinition.directions ?? []).length >= 2 ? (
+              <>
+                {(
+                  ["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>
+                ).map((scope) => (
+                  <OctantButton
+                    key={scope}
+                    onClick={() => {
+                      const currentDef = displayedDefinition;
+                      const dirs = currentDef.directions ?? [];
+                      const fromDir = dirs.at(-1);
+                      const toDir = dirs[0];
+                      if (fromDir === undefined || toDir === undefined) return;
+                      const adopted = adoptCanvasDirectionChanges({
+                        definition: currentDef,
+                        fromDirectionId: String(fromDir.directionId),
+                        toDirectionId: String(toDir.directionId),
+                        scope,
+                      });
+                      if (adopted.ok) editSession.edit(adopted.definition);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Adopt {scope}
+                  </OctantButton>
+                ))}
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {/* The document scrolls on its own so the drawer beside it stays put,
             and it is its own stacking context so a sticky table header stays
             inside it rather than painting over the drawer's controls. */}
+        {outlineOpen ? (
+          <nav
+            aria-label="Document outline"
+            className="canvas-workspace-tab__outline"
+            data-testid="canvas-document-outline"
+          >
+            <strong>Outline</strong>
+            <ul>
+              {displayedDefinition.blocks
+                .filter(
+                  (
+                    block,
+                  ): block is Extract<
+                    CanvasDefinition["blocks"][number],
+                    { readonly kind: "heading" }
+                  > => block.kind === "heading",
+                )
+                .map((heading) => (
+                  <li key={heading.blockId} data-level={heading.level}>
+                    <OctantButton
+                      onClick={() => {
+                        const target = document.querySelector(
+                          `[data-block-id="${CSS.escape(String(heading.blockId))}"]`,
+                        );
+                        if (target instanceof HTMLElement) {
+                          target.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="bare"
+                    >
+                      {heading.text}
+                    </OctantButton>
+                  </li>
+                ))}
+            </ul>
+          </nav>
+        ) : null}
         <CanvasToolSurface
           isAnchor={(choiceId) => anchorIds.has(choiceId)}
           onMark={openCommentsOnMark}
@@ -1362,12 +2131,45 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           tool={activeTool}
         >
           <CanvasView
-            input={definition}
+            input={displayedDefinition}
             {...(actionRuntime === undefined ? {} : { actionRuntime })}
             {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
             {...(planRuntime === undefined ? {} : { planRuntime })}
             {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+            {...(videoRuntime === undefined ? {} : { videoRuntime })}
+            {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+            previewStress={previewStress}
+            {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+              ? {
+                  onAttachElement: ((target) => {
+                    props.onAttachContext?.(
+                      decodeCanvasContextSelection({
+                        id: globalThis.crypto.randomUUID(),
+                        canvasId: props.tab.canvasId,
+                        versionId: selectedVersionId,
+                        sequence: expectedSequence,
+                        displayName: definition.title,
+                        scope: "element",
+                        target:
+                          target.kind === "node"
+                            ? {
+                                kind: "node",
+                                blockId: target.blockId,
+                                nodeId: target.nodeId,
+                                label: target.label,
+                              }
+                            : {
+                                kind: "frame",
+                                blockId: target.blockId,
+                                frameId: target.frameId,
+                                label: target.label,
+                              },
+                      }),
+                    );
+                  }) satisfies CanvasAttachElementCallback,
+                }
+              : {})}
             choiceRuntime={choiceRuntime}
             {...(commentsAvailable
               ? {
@@ -1422,6 +2224,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               onThreadsChange={setCommentThreads}
               send={commentsClient.send}
               history={history}
+              {...(selectedVersionId === undefined
+                ? {}
+                : { currentVersionId: selectedVersionId, currentSequence: expectedSequence })}
+              onOpenInContext={(ctx) => {
+                handleSelectVersion(String(ctx.versionId));
+              }}
+              onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
               {...(onSendToAgent === undefined ? {} : { onSendToAgent })}
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
@@ -1554,7 +2363,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {compare !== undefined ? (
           <OctantDialog label="Compare versions" onClose={() => setCompare(undefined)} open>
             {compare?.kind === "ready" ? (
-              <CanvasVersionCompare earlier={compare.earlier} later={compare.later} />
+              <CanvasVersionCompare
+                earlier={compare.earlier}
+                later={compare.later}
+                history={history}
+                onPickVersions={(earlierId, laterId) => void openComparePair(earlierId, laterId)}
+              />
             ) : compare?.kind === "unavailable" ? (
               <p className="canvas-compare__note">The earlier version is unavailable.</p>
             ) : null}

@@ -3,6 +3,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
+import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { SendChatTurnCommand } from "./chat";
 import { CodeAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./code";
 import { ComputerUseDestinationSelection } from "./desktopLease";
@@ -62,6 +63,7 @@ export const ThreadMessageQueuePayload = Schema.Union([
     threadMentionIds: work.threadMentionIds,
     sideChatReturns: work.sideChatReturns,
     fileMentionPaths: work.fileMentionPaths,
+    canvasSelections: work.canvasSelections,
   }),
   Schema.Struct({
     mode: Schema.Literal("code"),
@@ -72,6 +74,11 @@ export const ThreadMessageQueuePayload = Schema.Union([
     typedByPerson: Schema.optional(Schema.Literal(true)),
     attachmentIds: Schema.optional(
       Schema.Array(CodeAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    ),
+    canvasSelections: Schema.optional(
+      Schema.Array(CanvasContextSelection).check(
+        Schema.isMaxLength(MAX_CHAT_TURN_CANVAS_SELECTIONS),
+      ),
     ),
     extensionSelections: Schema.optional(
       Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),

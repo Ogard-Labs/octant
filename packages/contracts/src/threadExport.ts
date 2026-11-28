@@ -8,6 +8,7 @@
  */
 
 import { Schema } from "effect";
+import { ArtifactKind } from "./artifactLibrary";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserCaptureId } from "./browserAutomation";
 import { UtcTimestamp } from "./events";
@@ -78,7 +79,7 @@ export const ThreadExportArtifact = Schema.Struct({
   versionId: NonEmptyTrimmedString,
   sequence: PositiveInt,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  kind: Schema.Literals(["document", "diagram", "chart", "table", "code", "mixed"]),
+  kind: ArtifactKind,
   updatedAt: UtcTimestamp,
   definition: Schema.Unknown,
 });

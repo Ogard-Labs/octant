@@ -23,7 +23,6 @@ const TOOL_GROUPS: ReadonlyArray<{
       "delivery",
       "agents",
       "document",
-      "canvas",
       "artifacts",
       "review",
     ],

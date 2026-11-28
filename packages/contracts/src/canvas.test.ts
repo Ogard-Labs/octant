@@ -2374,7 +2374,64 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_THREAD_OWNED_SCHEMA_VERSION).toBe(20);
     expect(CANVAS_DESIGN_FIELDS_SCHEMA_VERSION).toBe(21);
     expect(CANVAS_DECISION_FORM_SCHEMA_VERSION).toBe(29);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION);
+    expect(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION).toBe(30);
+    expect(CANVAS_SCHEMA_VERSION).toBe(31);
+  });
+
+  it("gates video, spreadsheet, mockup layout/style, flow scenarios, and directions at version 31", () => {
+    const videoBlock = {
+      blockId: "clip-1",
+      schemaVersion: 31,
+      kind: "video",
+      generatedVideoJobId: "11111111-1111-4111-8111-111111111111",
+      alt: "Launch teaser",
+      caption: "Generated product clip",
+    } as const;
+    const spreadsheetBlock = {
+      blockId: "sheet-1",
+      schemaVersion: 31,
+      kind: "spreadsheet",
+      title: "Q1 Model",
+      sheets: [
+        {
+          sheetId: "main",
+          name: "Summary",
+          columns: [
+            { id: "item", label: "Item", type: "text" as const },
+            {
+              id: "amount",
+              label: "Amount",
+              type: "currency" as const,
+              currencyCode: "USD" as const,
+            },
+          ],
+          rows: [
+            { id: "r1", cells: ["Revenue", 1200] },
+            { id: "r2", cells: ["Total", { formula: "=SUM(B1:B1)", cached: 1200 }] },
+          ],
+        },
+      ],
+    } as const;
+    const decoded = decodeCanvasDefinition({
+      ...definition,
+      schemaVersion: 31,
+      blocks: [videoBlock, spreadsheetBlock],
+    });
+    expect(decoded.blocks).toHaveLength(2);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 30,
+        blocks: [videoBlock],
+      }),
+    ).toThrow(/Canvas schema version 31/);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 30,
+        blocks: [spreadsheetBlock],
+      }),
+    ).toThrow(/Canvas schema version 31/);
   });
 
   it("lets an image block draw a generated image from version 30, and keeps the reference through a version round trip", () => {

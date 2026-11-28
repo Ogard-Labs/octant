@@ -174,6 +174,7 @@ export function admitCanvasChoiceAnswersRevision(
           ...(change.customAnswer === undefined ? {} : { customAnswer: change.customAnswer }),
           ...(change.note === undefined ? {} : { note: change.note }),
           ...(change.acceptedRecommendation === true ? { acceptedRecommendation: true } : {}),
+          ...(change.reviewContext === undefined ? {} : { reviewContext: change.reviewContext }),
           author: person,
           answeredAt: at,
         },
