@@ -164,7 +164,7 @@ export function classifyGithubProfiles(
         gitProtocol,
         scopes,
         state: "non-https",
-        remediation: `Configure gh on ${entry.host} for HTTPS to clone with Octant.`,
+        remediation: "Configure this gh profile for HTTPS git protocol before cloning with Octant.",
       };
     }
     return {

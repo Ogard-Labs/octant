@@ -141,12 +141,23 @@ describe("GitHub managed clone contracts", () => {
         kind: "request-clone",
         requestId,
         nodeId: "R_kgDOG8x1Aa",
-        expectedOwner: "octant",
+        expectedOwner: "corp_dev",
         expectedName: "octant",
         destination: { parentReceiptId: receiptId, folderName: "my-project" },
       }),
-    ).toMatchObject({ destination: { folderName: "my-project" } });
-    for (const folderName of ["..", ".", "a/b", "a".repeat(101), ""]) {
+    ).toMatchObject({ expectedOwner: "corp_dev", destination: { folderName: "my-project" } });
+    for (const folderName of [
+      "..",
+      ".",
+      "a/b",
+      "a".repeat(101),
+      "",
+      ".octant-incoming",
+      ".OCTANT-QUARANTINE",
+      ".git",
+      "repo.git",
+      "repo.",
+    ]) {
       expect(() =>
         decodeGithubCloneCommand({
           kind: "request-clone",

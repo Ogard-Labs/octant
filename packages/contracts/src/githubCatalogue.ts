@@ -29,9 +29,9 @@ const boundedBody = (maxBytes: number) =>
     ),
   );
 
-/** GitHub login: 1–39 alphanumerics with single interior hyphens. */
+/** GitHub owner login: 1–39 alphanumerics with interior hyphens or underscores (includes EMU). */
 export const GithubRepositoryOwner = Schema.String.pipe(
-  Schema.filter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(value)),
+  Schema.filter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/.test(value)),
 );
 export type GithubRepositoryOwner = typeof GithubRepositoryOwner.Type;
 

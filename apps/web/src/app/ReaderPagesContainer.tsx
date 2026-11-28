@@ -159,6 +159,7 @@ export interface ReaderPagesContainerProps {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly projects: ProjectController["projects"];
   readonly projectsListOpen: boolean;
+  readonly githubCloneAvailable?: boolean;
   readonly railPlaceholder?: { readonly title: string; readonly message: string };
   readonly reviewEntries: ReturnType<typeof buildReviewEntries>;
   readonly reviewOpen: boolean;
@@ -568,7 +569,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             availabilityByProject={availabilityByProject}
             threadCountByProject={projectThreadCounts}
             onAddProject={() => openProjectCreate()}
-            onCloneRepositories={() => openProjectCreate("code", { source: "github", bulk: true })}
+            {...(props.githubCloneAvailable === true
+              ? {
+                  onCloneRepositories: () =>
+                    openProjectCreate("code", { source: "github", bulk: true }),
+                }
+              : {})}
             onBack={() => actions.setProjectsListOpen(false)}
             onOpenProject={(project) => void openSelectedProject(project)}
             projects={allProjects}

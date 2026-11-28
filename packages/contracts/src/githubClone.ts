@@ -173,6 +173,17 @@ export const GithubCloneTransitioned = Schema.Struct({
 }).annotations(strict);
 export type GithubCloneTransitioned = typeof GithubCloneTransitioned.Type;
 
+const RESERVED_CLONE_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
+
+export const GithubCloneFolderName = GithubRepositoryName.pipe(
+  Schema.filter((value) => {
+    const lower = value.toLowerCase();
+    return (
+      !RESERVED_CLONE_FOLDER_NAMES.has(lower) && !lower.endsWith(".git") && !lower.endsWith(".")
+    );
+  }),
+);
+
 /**
  * A user-chosen clone destination. The parent folder is named by a one-time
  * host-issued binding receipt (native picker or host folder browser), so the
@@ -181,7 +192,7 @@ export type GithubCloneTransitioned = typeof GithubCloneTransitioned.Type;
  */
 export const GithubCloneDestinationSelection = Schema.Struct({
   parentReceiptId: BindingReceiptId,
-  folderName: GithubRepositoryName,
+  folderName: GithubCloneFolderName,
 }).annotations(strict);
 export type GithubCloneDestinationSelection = typeof GithubCloneDestinationSelection.Type;
 

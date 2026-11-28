@@ -143,6 +143,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   const [reposError, setReposError] = useState<string>();
   const [repos, setRepos] = useState<ReadonlyArray<GithubRepositoryRow>>([]);
   const [nextCursor, setNextCursor] = useState<string>();
+  const [profileCursors, setProfileCursors] = useState<
+    ReadonlyArray<{ readonly profile: GithubProfileRef; readonly cursor: string }>
+  >([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkError, setLinkError] = useState<string>();
@@ -161,25 +164,83 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   const cancelRemainingRef = useRef(false);
   const cancelledIdsRef = useRef(new Set<string>());
   const aliveRef = useRef(true);
+  const profileGenRef = useRef(0);
   const repoGenRef = useRef(0);
+  const linkGenRef = useRef(0);
+  const pendingRefreshRef = useRef(false);
+  const awaitingConfirmationRef = useRef<
+    | {
+        readonly transport: MobileRemoteTransport;
+        readonly requestIds: ReadonlyArray<string>;
+      }
+    | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (step.kind === "confirm" && transport !== undefined) {
+      awaitingConfirmationRef.current = {
+        transport,
+        requestIds: step.entries
+          .filter(
+            (entry): entry is Extract<PreparedItem, { kind: "ready" }> => entry.kind === "ready",
+          )
+          .map((entry) => entry.operation.requestId),
+      };
+    } else {
+      awaitingConfirmationRef.current = undefined;
+    }
+  }, [step, transport]);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      cancelRemainingRef.current = true;
+      const pending = awaitingConfirmationRef.current;
+      awaitingConfirmationRef.current = undefined;
+      if (pending !== undefined) {
+        for (const requestId of pending.requestIds) {
+          void executeMobileGithubClone(pending.transport, {
+            kind: "cancel-clone",
+            requestId,
+          });
+        }
+      }
     };
   }, []);
 
   // Reset host-bound state whenever the user switches target computer.
   const selectHost = (hostId: string) => {
     if (hostId === selectedHostId) return;
+    cancelRemainingRef.current = true;
+    const pending = awaitingConfirmationRef.current;
+    awaitingConfirmationRef.current = undefined;
+    if (pending !== undefined) {
+      for (const requestId of pending.requestIds) {
+        void executeMobileGithubClone(pending.transport, {
+          kind: "cancel-clone",
+          requestId,
+        });
+      }
+    }
+    profileGenRef.current += 1;
+    repoGenRef.current += 1;
+    linkGenRef.current += 1;
+    pendingRefreshRef.current = false;
     setSelectedHostId(hostId);
     setProfiles([]);
     setProfilesError(undefined);
     setActiveProfileFilter("__all__");
+    setSearchText("");
+    setOwnerFilter("__all__");
     setRepos([]);
     setReposError(undefined);
     setNextCursor(undefined);
+    setProfileCursors([]);
+    setLoadingMore(false);
+    setLinkBusy(false);
+    setLinkError(undefined);
+    setFolderPickerTarget(undefined);
     setQueue([]);
     setDestinations([]);
     setDefaultDestinationId(undefined);
@@ -189,10 +250,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
   // Load connected gh profiles for the selected computer.
   const loadProfiles = useCallback(async (activeTransport: MobileRemoteTransport) => {
+    const generation = ++profileGenRef.current;
     setProfilesLoading(true);
     setProfilesError(undefined);
     const result = await listMobileGithubProfiles(activeTransport);
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || generation !== profileGenRef.current) return;
     setProfilesLoading(false);
     if (result.status !== "ready") {
       setProfiles([]);
@@ -259,6 +321,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       setReposLoading(true);
       setReposError(undefined);
       setNextCursor(undefined);
+      setProfileCursors([]);
+      setLoadingMore(false);
 
       if (isAllProfiles) {
         const settled = await Promise.all(
@@ -277,11 +341,24 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         setReposLoading(false);
         const merged: Array<GithubRepositoryRow> = [];
         const seen = new Set<string>();
+        const nextProfileCursors: Array<{
+          readonly profile: GithubProfileRef;
+          readonly cursor: string;
+        }> = [];
         let failed = 0;
         for (const entry of settled) {
           if (entry.result.status !== "ready" || entry.result.value.kind !== "repositories") {
             failed += 1;
             continue;
+          }
+          if (
+            entry.result.value.page.hasNextPage &&
+            entry.result.value.page.endCursor !== undefined
+          ) {
+            nextProfileCursors.push({
+              profile: { host: entry.target.host, login: entry.target.login },
+              cursor: entry.result.value.page.endCursor,
+            });
           }
           for (const row of entry.result.value.page.rows) {
             const tagged: GithubRepositoryRow = {
@@ -296,6 +373,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           }
         }
         setRepos(merged);
+        setProfileCursors(nextProfileCursors);
         if (merged.length === 0 && failed === readyProfiles.length) {
           setReposError("Could not read repositories from this computer's GitHub profiles.");
         }
@@ -347,6 +425,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     }
     if (profilesLoading) return;
     if (profiles.length > 0 && readyProfiles.length === 0) return;
+    const refresh = pendingRefreshRef.current;
+    pendingRefreshRef.current = false;
+    if (refresh) {
+      void loadRepos(transport, searchQuery, { refresh: true });
+      return;
+    }
     const timer = setTimeout(() => {
       void loadRepos(transport, searchQuery);
     }, 200);
@@ -453,21 +537,33 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
   const addPastedReference = async () => {
     if (transport === undefined || parsedReference === undefined || linkBusy) return;
+    const generation = ++linkGenRef.current;
     setLinkBusy(true);
     setLinkError(undefined);
-    const targetProfile =
-      parsedReference.host !== undefined
-        ? readyProfiles.find((candidate) => candidate.host === parsedReference.host)
-        : singleProfileRef;
+    let targetProfile: GithubProfileRef | undefined;
+    if (parsedReference.host !== undefined) {
+      const wantedHost = parsedReference.host.toLowerCase();
+      const matched =
+        singleProfileRef !== undefined && singleProfileRef.host.toLowerCase() === wantedHost
+          ? singleProfileRef
+          : readyProfiles.find((candidate) => candidate.host.toLowerCase() === wantedHost);
+      if (matched !== undefined) {
+        targetProfile = { host: matched.host, login: matched.login };
+      } else if (wantedHost !== "github.com" || readyProfiles.length > 0) {
+        setLinkBusy(false);
+        setLinkError(`No ready GitHub profile is signed in for ${parsedReference.host}.`);
+        return;
+      }
+    } else {
+      targetProfile = singleProfileRef;
+    }
     const result = await readMobileGithubCatalogue(transport, {
       kind: "repository",
       owner: parsedReference.owner,
       name: parsedReference.name,
-      ...(targetProfile === undefined
-        ? {}
-        : { profile: { host: targetProfile.host, login: targetProfile.login } }),
+      ...(targetProfile === undefined ? {} : { profile: targetProfile }),
     });
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || generation !== linkGenRef.current) return;
     setLinkBusy(false);
     if (result.status !== "ready") {
       setLinkError(result.message);
@@ -490,16 +586,83 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             accountLogin: result.value.row.accountLogin ?? targetProfile.login,
           };
     const key = mobileRepoKey(tagged);
-    setQueue((current) =>
-      current.some((item) => item.key === key)
-        ? current
-        : [...current, { key, repository: tagged, folderName: tagged.name }],
-    );
+    let limitHit = false;
+    setQueue((current) => {
+      if (current.some((item) => item.key === key)) return current;
+      if (current.length >= MAX_GITHUB_CLONE_BATCH_ITEMS) {
+        limitHit = true;
+        return current;
+      }
+      return [...current, { key, repository: tagged, folderName: tagged.name }];
+    });
+    if (limitHit) {
+      setNotice(`Select up to ${String(MAX_GITHUB_CLONE_BATCH_ITEMS)} repositories per batch.`);
+      return;
+    }
     setSearchText("");
   };
 
   const loadMoreRepos = async () => {
-    if (transport === undefined || nextCursor === undefined || loadingMore || isAllProfiles) return;
+    if (transport === undefined || loadingMore) return;
+    const generation = repoGenRef.current;
+    if (isAllProfiles) {
+      if (profileCursors.length === 0) return;
+      setLoadingMore(true);
+      const settled = await Promise.all(
+        profileCursors.map(async (entry) => ({
+          profile: entry.profile,
+          result: await readMobileGithubCatalogue(transport, {
+            kind: "repositories",
+            pageSize: 30 as never,
+            cursor: entry.cursor as never,
+            profile: entry.profile,
+            ...(searchQuery === "" ? {} : { search: searchQuery }),
+          }),
+        })),
+      );
+      if (!aliveRef.current || generation !== repoGenRef.current) return;
+      setLoadingMore(false);
+      const added: Array<GithubRepositoryRow> = [];
+      const nextProfileCursors: Array<{
+        readonly profile: GithubProfileRef;
+        readonly cursor: string;
+      }> = [];
+      for (const entry of settled) {
+        if (entry.result.status !== "ready" || entry.result.value.kind !== "repositories") {
+          continue;
+        }
+        if (
+          entry.result.value.page.hasNextPage &&
+          entry.result.value.page.endCursor !== undefined
+        ) {
+          nextProfileCursors.push({
+            profile: entry.profile,
+            cursor: entry.result.value.page.endCursor,
+          });
+        }
+        for (const row of entry.result.value.page.rows) {
+          added.push({
+            ...row,
+            host: row.host ?? entry.profile.host,
+            accountLogin: row.accountLogin ?? entry.profile.login,
+          });
+        }
+      }
+      setRepos((current) => {
+        const seen = new Set(current.map((row) => mobileRepoKey(row)));
+        const merged = [...current];
+        for (const row of added) {
+          const key = mobileRepoKey(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(row);
+        }
+        return merged;
+      });
+      setProfileCursors(nextProfileCursors);
+      return;
+    }
+    if (nextCursor === undefined) return;
     setLoadingMore(true);
     const result = await readMobileGithubCatalogue(transport, {
       kind: "repositories",
@@ -508,7 +671,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       ...(singleProfileRef === undefined ? {} : { profile: singleProfileRef }),
       ...(searchQuery === "" ? {} : { search: searchQuery }),
     });
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || generation !== repoGenRef.current) return;
     setLoadingMore(false);
     if (result.status !== "ready" || result.value.kind !== "repositories") return;
     const moreRows = result.value.page.rows.map((row) =>
@@ -540,7 +703,19 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       receiptId: choice.receiptId,
       displayName: choice.displayName,
     };
-    setDestinations((current) => [...current.filter((entry) => entry.spent !== true), folder]);
+    const referencedIds = new Set<string>();
+    if (target !== "default" && defaultDestinationId !== undefined) {
+      referencedIds.add(defaultDestinationId);
+    }
+    for (const item of queue) {
+      if (item.key !== target && item.destinationId !== undefined) {
+        referencedIds.add(item.destinationId);
+      }
+    }
+    setDestinations((current) => [
+      ...current.filter((entry) => entry.spent !== true || referencedIds.has(entry.id)),
+      folder,
+    ]);
     if (target === "default") {
       setDefaultDestinationId(id);
     } else {
@@ -594,15 +769,15 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       items,
     });
     if (!aliveRef.current) return;
-    if (consumedIds.size > 0) {
-      setDestinations((current) =>
-        current.map((folder) => (consumedIds.has(folder.id) ? { ...folder, spent: true } : folder)),
-      );
-    }
     if (outcome.status !== "ready") {
       setNotice(outcome.message);
       setStep({ kind: "configure" });
       return;
+    }
+    if (consumedIds.size > 0) {
+      setDestinations((current) =>
+        current.map((folder) => (consumedIds.has(folder.id) ? { ...folder, spent: true } : folder)),
+      );
     }
     if (outcome.value.kind === "refused") {
       setNotice(outcome.value.remediation ?? REFUSAL_MESSAGES[outcome.value.reason]);
@@ -689,7 +864,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   };
 
   const runBatchClones = async (prepared: ReadonlyArray<PreparedItem>) => {
-    if (transport === undefined) return;
+    const activeTransport = transport;
+    if (activeTransport === undefined) return;
     const readyEntries = prepared.filter(
       (entry): entry is Extract<PreparedItem, { kind: "ready" }> => entry.kind === "ready",
     );
@@ -711,15 +887,19 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     const workerCount = Math.min(CLONE_CONCURRENCY, readyEntries.length);
 
     const runOne = async (entry: Extract<PreparedItem, { kind: "ready" }>) => {
+      if (!aliveRef.current) return;
       const requestId = entry.operation.requestId;
       if (cancelRemainingRef.current || cancelledIdsRef.current.has(requestId)) {
-        void executeMobileGithubClone(transport, { kind: "cancel-clone", requestId });
+        if (!cancelledIdsRef.current.has(requestId)) {
+          cancelledIdsRef.current.add(requestId);
+          void executeMobileGithubClone(activeTransport, { kind: "cancel-clone", requestId });
+        }
         updateRunEntry(requestId, (current) => ({ ...current, status: { kind: "cancelled" } }));
         return;
       }
       updateRunEntry(requestId, (current) => ({ ...current, status: { kind: "running" } }));
       const outcome = await executeMobileGithubClone(
-        transport,
+        activeTransport,
         entry.operation.mode === "clone"
           ? {
               kind: "confirm-clone",
@@ -748,6 +928,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       }
       if (outcome.value.kind === "refused") {
         const refused = outcome.value;
+        if (
+          refused.reason === "conflict" &&
+          (cancelRemainingRef.current || cancelledIdsRef.current.has(requestId))
+        ) {
+          updateRunEntry(requestId, (current) => ({
+            ...current,
+            status: { kind: "cancelled" },
+          }));
+          return;
+        }
         updateRunEntry(requestId, (current) => ({
           ...current,
           status: {
@@ -801,12 +991,18 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         return;
       }
       const projectName = entry.item.folderName.trim() || terminal.repository.name;
-      await bindProjectForEntry(transport, requestId, projectName, outcome.value.binding.receiptId);
+      await bindProjectForEntry(
+        activeTransport,
+        requestId,
+        projectName,
+        outcome.value.binding.receiptId,
+      );
     };
 
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
         while (true) {
+          if (!aliveRef.current) return;
           const index = nextIndex;
           nextIndex += 1;
           const nextEntry = readyEntries[index];
@@ -992,8 +1188,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
   }
 
   const hostLabel = selectedHost?.label ?? "computer";
+  const hasMoreRepos = isAllProfiles ? profileCursors.length > 0 : nextCursor !== undefined;
   const defaultFolder =
     defaultDestinationId === undefined ? undefined : destinationsById.get(defaultDestinationId);
+  const defaultNeedsRechoose =
+    defaultDestinationId !== undefined &&
+    (defaultFolder === undefined || defaultFolder.spent === true);
   const activeNamedFolders = destinations.filter((folder) => folder.spent !== true);
   const hasInvalidSubfolder = queue.some((item) => !isValidMobileSubfolderName(item.folderName));
   const hasSpentFolder = queue.some((item) => {
@@ -1015,8 +1215,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   label: "Refresh repositories",
                   icon: "refresh-outline" as const,
                   onPress: () => {
+                    pendingRefreshRef.current = true;
                     void loadProfiles(transport);
-                    void loadRepos(transport, searchQuery, { refresh: true });
                   },
                   testID: "mobile-clone-refresh",
                 },
@@ -1266,13 +1466,13 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                           icon="git-branch-outline"
                           key={key}
                           label={`${row.owner}/${row.name}`}
-                          last={index === visibleRepos.length - 1 && nextCursor === undefined}
+                          last={index === visibleRepos.length - 1 && !hasMoreRepos}
                           onPress={() => toggleRepo(row)}
                           testID={`mobile-clone-repo-${row.owner}-${row.name}`}
                         />
                       );
                     })}
-                    {nextCursor !== undefined ? (
+                    {hasMoreRepos ? (
                       <ListRow
                         label={loadingMore ? "Loading more…" : "Load more repositories"}
                         labelTone={colors.accent}
@@ -1297,7 +1497,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 detail={
                   defaultFolder !== undefined && defaultFolder.spent !== true
                     ? `Selected folder on ${hostLabel}`
-                    : defaultFolder?.spent === true
+                    : defaultNeedsRechoose
                       ? "Previous selection was used — tap to choose again"
                       : `Host default (Repositories/<host>/<owner>/<repo>)`
                 }
@@ -1306,7 +1506,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 label={
                   defaultFolder !== undefined && defaultFolder.spent !== true
                     ? defaultFolder.displayName
-                    : "Choose destination folder on host"
+                    : defaultNeedsRechoose
+                      ? "Choose folder again"
+                      : "Choose destination folder on host"
                 }
                 last={defaultDestinationId === undefined}
                 onPress={() => setFolderPickerTarget("default")}
@@ -1362,18 +1564,26 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 item.destinationId === undefined
                   ? undefined
                   : destinationsById.get(item.destinationId);
+              const itemNeedsRechoose =
+                (item.destinationId !== undefined &&
+                  (itemDest === undefined || itemDest.spent === true)) ||
+                (item.destinationId === undefined && defaultNeedsRechoose);
               const folderLabel =
-                itemDest !== undefined && itemDest.spent !== true
-                  ? itemDest.displayName
-                  : defaultFolder !== undefined && defaultFolder.spent !== true
-                    ? `Default (${defaultFolder.displayName})`
+                item.destinationId !== undefined
+                  ? itemDest !== undefined && itemDest.spent !== true
+                    ? itemDest.displayName
+                    : "Choose folder again"
+                  : defaultDestinationId !== undefined
+                    ? defaultFolder !== undefined && defaultFolder.spent !== true
+                      ? `Default (${defaultFolder.displayName})`
+                      : "Choose folder again"
                     : "Host default";
               return (
                 <View
                   key={item.key}
                   style={[
                     styles.inlineCard,
-                    hasCollision || invalid ? styles.inlineCardError : null,
+                    hasCollision || invalid || itemNeedsRechoose ? styles.inlineCardError : null,
                   ]}
                 >
                   <View style={styles.cardHead}>
@@ -1463,11 +1673,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   </View>
                   {invalid ? (
                     <Text style={styles.cardDetail}>
-                      Subfolder name must be one folder segment without slashes.
+                      Use 1–100 letters, numbers, &quot;.&quot;, &quot;-&quot;, or &quot;_&quot;
+                      (not .git or ending in &quot;.&quot;).
                     </Text>
                   ) : hasCollision ? (
                     <Text style={styles.cardDetail}>
                       Conflicts with another selected repository in the same folder.
+                    </Text>
+                  ) : itemNeedsRechoose ? (
+                    <Text style={styles.cardDetail}>
+                      Choose a destination folder again before continuing.
                     </Text>
                   ) : null}
                 </View>
@@ -1540,6 +1755,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     accessibilityRole="button"
                     onPress={() => {
                       cancelledIdsRef.current.add(entry.operation.requestId);
+                      if (entry.status.kind === "queued") {
+                        updateRunEntry(entry.operation.requestId, (current) => ({
+                          ...current,
+                          status: { kind: "cancelled" },
+                        }));
+                      }
                       if (transport !== undefined) {
                         void executeMobileGithubClone(transport, {
                           kind: "cancel-clone",
@@ -1656,10 +1877,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               accessibilityRole="button"
               onPress={() => {
                 cancelRemainingRef.current = true;
-                if (transport !== undefined) {
-                  for (const entry of step.entries) {
-                    if (entry.status.kind === "queued" || entry.status.kind === "running") {
-                      cancelledIdsRef.current.add(entry.operation.requestId);
+                for (const entry of step.entries) {
+                  if (entry.status.kind === "queued" || entry.status.kind === "running") {
+                    cancelledIdsRef.current.add(entry.operation.requestId);
+                    if (entry.status.kind === "queued") {
+                      updateRunEntry(entry.operation.requestId, (current) => ({
+                        ...current,
+                        status: { kind: "cancelled" },
+                      }));
+                    }
+                    if (transport !== undefined) {
                       void executeMobileGithubClone(transport, {
                         kind: "cancel-clone",
                         requestId: entry.operation.requestId,
@@ -1725,9 +1952,21 @@ function HostFolderBrowserSheet(props: {
   const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<FolderBrowseResult>();
+  const aliveRef = useRef(true);
+  const genRef = useRef(0);
+  const lastParentIdRef = useRef<FolderCandidateId | undefined>(undefined);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(
     async (parentCandidateId?: FolderCandidateId) => {
+      const generation = ++genRef.current;
+      lastParentIdRef.current = parentCandidateId;
       setLoading(true);
       setError(undefined);
       const outcome = await browseMobileFolders(props.transport, {
@@ -1735,6 +1974,7 @@ function HostFolderBrowserSheet(props: {
         mode: "code",
         ...(parentCandidateId === undefined ? {} : { parentCandidateId }),
       });
+      if (!aliveRef.current || generation !== genRef.current) return;
       setLoading(false);
       if (outcome.status !== "ready") {
         setError(outcome.message);
@@ -1746,11 +1986,18 @@ function HostFolderBrowserSheet(props: {
   );
 
   useEffect(() => {
+    genRef.current += 1;
+    lastParentIdRef.current = undefined;
+    setResult(undefined);
+    setError(undefined);
+    setLoading(false);
+    setSelecting(false);
     if (props.visible) void load();
   }, [load, props.visible]);
 
   const choose = async (candidate: FolderCandidate) => {
-    if (!candidate.isSelectable || selecting) return;
+    if (!candidate.isSelectable || selecting || loading) return;
+    const generation = genRef.current;
     setSelecting(true);
     setError(undefined);
     const outcome = await selectMobileFolder(props.transport, {
@@ -1758,6 +2005,7 @@ function HostFolderBrowserSheet(props: {
       mode: "code",
       candidateId: candidate.candidateId,
     });
+    if (!aliveRef.current || generation !== genRef.current) return;
     setSelecting(false);
     if (outcome.status !== "ready") {
       setError(outcome.message);
@@ -1771,6 +2019,7 @@ function HostFolderBrowserSheet(props: {
 
   return (
     <BottomSheet
+      dismissible={!selecting}
       onClose={props.onClose}
       size="full"
       testID="mobile-clone-folder-sheet"
@@ -1792,7 +2041,7 @@ function HostFolderBrowserSheet(props: {
             {result.breadcrumbs.map((crumb, index) => (
               <Pressable
                 accessibilityRole="button"
-                disabled={crumb.candidateId === undefined}
+                disabled={crumb.candidateId === undefined || loading || selecting}
                 key={`${crumb.candidateId ?? "current"}-${String(index)}`}
                 onPress={() => {
                   if (crumb.candidateId !== undefined) void load(crumb.candidateId);
@@ -1819,21 +2068,45 @@ function HostFolderBrowserSheet(props: {
         ) : null}
 
         {error !== undefined ? (
-          <Text
-            style={{
-              color: colors.danger,
-              fontSize: typography.detail.fontSize,
-              paddingHorizontal: space.md,
-              paddingBottom: space.sm,
-            }}
-          >
-            {error}
-          </Text>
+          <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.xs }}>
+            <Text style={{ color: colors.danger, fontSize: typography.detail.fontSize }}>
+              {error}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={loading || selecting}
+              onPress={() => void load(lastParentIdRef.current)}
+              style={{
+                alignSelf: "flex-start",
+                paddingHorizontal: space.sm,
+                paddingVertical: 6,
+                borderRadius: radii.sm,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.hairline,
+              }}
+            >
+              <Text
+                style={{
+                  color: colors.accent,
+                  fontSize: typography.detail.fontSize,
+                  fontWeight: "500",
+                }}
+              >
+                Retry
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
 
         {loading ? (
           <View style={{ alignItems: "center", padding: space.lg }}>
             <ActivityIndicator color={colors.accent} />
+          </View>
+        ) : result !== undefined && result.candidates.length === 0 ? (
+          <View style={{ alignItems: "center", padding: space.lg }}>
+            <Text style={{ color: colors.textSecondary, fontSize: typography.detail.fontSize }}>
+              No subfolders here.
+            </Text>
           </View>
         ) : result !== undefined ? (
           <ListSection footer="Tap a folder to open it, or tap Select to clone repositories into it.">
@@ -1853,6 +2126,7 @@ function HostFolderBrowserSheet(props: {
               >
                 <Pressable
                   accessibilityRole="button"
+                  disabled={loading || selecting}
                   onPress={() => void load(candidate.candidateId)}
                   style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm }}
                 >

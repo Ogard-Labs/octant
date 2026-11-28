@@ -58,7 +58,12 @@ export interface ShellDialogHostProps {
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
-  readonly onCreatedProject: (projectId: ProjectId, mode: OctantMode, name: string) => void;
+  readonly onCreatedProject: (
+    projectId: ProjectId,
+    mode: OctantMode,
+    name: string,
+    options?: { readonly bulk?: boolean },
+  ) => void;
   readonly searchOpen: boolean;
   readonly searchQuery: string;
   readonly searchThreads: ReadonlyArray<ThreadSearchThread>;

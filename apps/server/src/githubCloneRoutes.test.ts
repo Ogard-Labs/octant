@@ -170,12 +170,13 @@ describe("GitHub clone routes", () => {
       ],
     };
 
+    const phoneDeviceId = "71000000-0000-4000-8000-0000000000de";
     const pairedFull = commandRequest(batchBody);
     bindPrincipalRouteContext(pairedFull, {
       principal: {
         kind: "remote-device",
         hostId: "host",
-        deviceId: "phone",
+        deviceId: phoneDeviceId,
         credentialGeneration: 1,
         origin: "https://remote.test",
         protocolVersion: 1,
@@ -187,6 +188,13 @@ describe("GitHub clone routes", () => {
     });
     expect((await handler(pairedFull))?.status).toBe(200);
     expect(service.execute).toHaveBeenCalledOnce();
+    expect(service.execute).toHaveBeenCalledWith(
+      batchBody,
+      expect.objectContaining({
+        actor: { kind: "remote-device", actorId: phoneDeviceId, deviceId: phoneDeviceId },
+      }),
+      expect.any(AbortSignal),
+    );
 
     for (const deniedPrincipal of [
       {

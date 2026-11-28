@@ -5,8 +5,9 @@ import type {
   GithubRepositoryRow,
 } from "@octant/contracts";
 
-const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[^/\\:]{1,128}$/;
-const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const RESERVED_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 
 export interface MobileDestinationFolder {
@@ -60,10 +61,10 @@ export function mobileProfileLabel(
 
 export function isValidMobileSubfolderName(name: string): boolean {
   const trimmed = name.trim();
-  if (trimmed === "" || !SUBFOLDER_NAME_PATTERN.test(trimmed)) return false;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const code = trimmed.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) return false;
+  if (!SUBFOLDER_NAME_PATTERN.test(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  if (RESERVED_FOLDER_NAMES.has(lower) || lower.endsWith(".git") || lower.endsWith(".")) {
+    return false;
   }
   return true;
 }
@@ -119,7 +120,10 @@ export function resolveMobileCollisions(
       used = new Set<string>();
       taken.set(target, used);
     }
-    const base = `${item.repository.owner}-${item.repository.name}`.slice(0, 120);
+    const rawBase = `${item.repository.owner}-${item.repository.name}`
+      .slice(0, 92)
+      .replace(/\.+$/, "");
+    const base = rawBase === "" || rawBase.toLowerCase().endsWith(".git") ? "repo" : rawBase;
     let candidate = base;
     let suffix = 2;
     while (used.has(candidate.toLowerCase())) {
@@ -138,11 +142,12 @@ export function parseMobileRepoReference(
   const trimmed = input.trim().replace(/\/+$/, "");
   if (trimmed === "") return undefined;
 
-  const githubMatch = /^(?:https:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)$/.exec(
+  const githubMatch = /^(?:https:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)$/i.exec(
     trimmed,
   );
   if (githubMatch !== null) {
-    return refFromParts(githubMatch[1] ?? "", githubMatch[2] ?? "");
+    const ref = refFromParts(githubMatch[1] ?? "", githubMatch[2] ?? "");
+    return ref === undefined ? undefined : { ...ref, host: "github.com" };
   }
 
   if (allowedHosts !== undefined && allowedHosts.length > 0) {
@@ -155,7 +160,7 @@ export function parseMobileRepoReference(
       if (allowed.has(matchedHost)) {
         const ref = refFromParts(hostMatch[2] ?? "", hostMatch[3] ?? "");
         if (ref !== undefined) {
-          return matchedHost === "github.com" ? ref : { ...ref, host: matchedHost };
+          return { ...ref, host: matchedHost };
         }
       }
     }

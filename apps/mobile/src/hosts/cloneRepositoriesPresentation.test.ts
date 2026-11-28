@@ -42,8 +42,17 @@ describe("cloneRepositoriesPresentation", () => {
     expect([...detectMobileFolderCollisions(resolved, "dest-1")]).toEqual([]);
   });
 
-  it("parses github.com and allowed enterprise URLs while refusing unknown hosts", () => {
+  it("parses github.com and allowed enterprise URLs while preserving explicit hosts and refusing unknown hosts", () => {
     expect(parseMobileRepoReference("octant/octant")).toEqual({
+      owner: "octant",
+      name: "octant",
+    });
+    expect(parseMobileRepoReference("corp_dev/service")).toEqual({
+      owner: "corp_dev",
+      name: "service",
+    });
+    expect(parseMobileRepoReference("HTTPS://GitHub.com/octant/octant.git")).toEqual({
+      host: "github.com",
       owner: "octant",
       name: "octant",
     });
@@ -62,9 +71,35 @@ describe("cloneRepositoriesPresentation", () => {
     ).toBeUndefined();
   });
 
-  it("validates subfolder names and formats profile and clone labels", () => {
+  it("validates subfolder names strictly and keeps resolved collisions within contract limits", () => {
     expect(isValidMobileSubfolderName("my-repo")).toBe(true);
     expect(isValidMobileSubfolderName("../bad")).toBe(false);
+    expect(isValidMobileSubfolderName("has space")).toBe(false);
+    expect(isValidMobileSubfolderName(".octant-incoming")).toBe(false);
+    expect(isValidMobileSubfolderName(".git")).toBe(false);
+    expect(isValidMobileSubfolderName("repo.git")).toBe(false);
+    expect(isValidMobileSubfolderName("repo.")).toBe(false);
+    expect(isValidMobileSubfolderName("a".repeat(101))).toBe(false);
+
+    const longName = "r".repeat(95);
+    const resolved = resolveMobileCollisions(
+      [
+        {
+          key: "github.com|R_1",
+          repository: repo({ nodeId: "R_1", owner: "long-org-name", name: longName }),
+          folderName: longName,
+        },
+        {
+          key: "github.com|R_2",
+          repository: repo({ nodeId: "R_2", owner: "long-org-name", name: longName }),
+          folderName: longName,
+        },
+      ],
+      "dest-1",
+    );
+    expect(resolved.every((entry) => isValidMobileSubfolderName(entry.folderName))).toBe(true);
+    expect([...detectMobileFolderCollisions(resolved, "dest-1")]).toEqual([]);
+
     expect(mobileProfileLabel({ host: "github.com", login: "henrik" })).toBe("henrik");
     expect(mobileProfileLabel({ host: "ghe.acme.internal", login: "corp" })).toBe(
       "corp · ghe.acme.internal",

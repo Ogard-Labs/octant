@@ -65,7 +65,7 @@ describe("githubBatchCloneModel", () => {
     expect([...detectBatchFolderCollisions(resolved, "folder-1")]).toEqual([]);
   });
 
-  it("rejects empty, traversal, and separator folder names", () => {
+  it("rejects empty, traversal, reserved, trailing-dot, and contract-invalid folder names", () => {
     expect(isValidSubfolderName("my-repo")).toBe(true);
     expect(isValidSubfolderName("repo.v2")).toBe(true);
     expect(isValidSubfolderName("")).toBe(false);
@@ -74,5 +74,29 @@ describe("githubBatchCloneModel", () => {
     expect(isValidSubfolderName("sub/dir")).toBe(false);
     expect(isValidSubfolderName("sub\\dir")).toBe(false);
     expect(isValidSubfolderName("bad:name")).toBe(false);
+    expect(isValidSubfolderName("has space")).toBe(false);
+    expect(isValidSubfolderName(".octant-incoming")).toBe(false);
+    expect(isValidSubfolderName(".octant-quarantine")).toBe(false);
+    expect(isValidSubfolderName(".git")).toBe(false);
+    expect(isValidSubfolderName("repo.git")).toBe(false);
+    expect(isValidSubfolderName("repo.")).toBe(false);
+    expect(isValidSubfolderName("a".repeat(101))).toBe(false);
+  });
+
+  it("keeps owner-prefixed collision resolutions within the 100-character folder limit", () => {
+    const longName = "r".repeat(95);
+    const a: GithubBatchQueueItem = {
+      key: "github.com|R_1",
+      repository: row({ nodeId: "R_1", owner: "long-org-name", name: longName }),
+      folderName: longName,
+    };
+    const b: GithubBatchQueueItem = {
+      key: "github.com|R_2",
+      repository: row({ nodeId: "R_2", owner: "long-org-name", name: longName }),
+      folderName: longName,
+    };
+    const resolved = resolveCollisionsWithOwnerPrefix([a, b], "folder-1");
+    expect(resolved.every((item) => isValidSubfolderName(item.folderName))).toBe(true);
+    expect([...detectBatchFolderCollisions(resolved, "folder-1")]).toEqual([]);
   });
 });

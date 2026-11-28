@@ -6,7 +6,7 @@
  * cloned.
  */
 
-const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 
 export interface GithubRepositoryReference {
@@ -22,11 +22,12 @@ export function parseGithubRepositoryReference(
   const trimmed = input.trim().replace(/\/+$/, "");
   if (trimmed === "") return undefined;
 
-  const githubMatch = /^(?:https:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)$/.exec(
+  const githubMatch = /^(?:https:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)$/i.exec(
     trimmed,
   );
   if (githubMatch !== null) {
-    return referenceFromParts(githubMatch[1] ?? "", githubMatch[2] ?? "");
+    const ref = referenceFromParts(githubMatch[1] ?? "", githubMatch[2] ?? "");
+    return ref === undefined ? undefined : { ...ref, host: "github.com" };
   }
 
   // Allow pasted HTTPS URLs for any signed-in Enterprise host known to this
@@ -43,7 +44,7 @@ export function parseGithubRepositoryReference(
       if (normalizedAllowed.has(matchedHost)) {
         const ref = referenceFromParts(enterpriseMatch[2] ?? "", enterpriseMatch[3] ?? "");
         if (ref !== undefined) {
-          return matchedHost === "github.com" ? ref : { ...ref, host: matchedHost };
+          return { ...ref, host: matchedHost };
         }
       }
     }

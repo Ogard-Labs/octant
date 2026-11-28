@@ -12,6 +12,11 @@ import type {
 } from "@octant/contracts";
 import { decodeGithubCatalogueReadResponse } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
+import {
+  cacheBackoffHolds,
+  extendCacheBackoff,
+  type CacheBackoff,
+} from "@octant/domain/cache-backoff-policy";
 import { CacheStatsProjection, type CacheStatsRecorder } from "../cacheStatsProjection";
 import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GithubProfileResolution } from "./githubCapabilityService";
@@ -139,7 +144,8 @@ export class GithubCatalogueService {
   #recents: GithubRepositoryRow[] = [];
   readonly #profileRecents = new Map<string, GithubRepositoryRow[]>();
   #cachedAccountKey: string | undefined;
-  #heldFailure: "rate-limited" | "unavailable" | undefined;
+  readonly #heldFailures = new Map<string, "rate-limited" | "unavailable">();
+  readonly #hostBackoffs = new Map<string, CacheBackoff>();
 
   constructor(options: {
     readonly port: CataloguePort;
@@ -169,6 +175,24 @@ export class GithubCatalogueService {
     if (request.kind === "recent-repositories") {
       if (request.profile !== undefined) {
         const key = profileKey(request.profile);
+        if (this.#resolveProfile === undefined) {
+          this.#profileRecents.delete(key);
+          return {
+            kind: "unavailable",
+            capability: "repository-catalogue",
+            reason: "unavailable",
+          };
+        }
+        const resolution = await this.#resolveProfile(request.profile, signal);
+        if (resolution.status === "refused") {
+          this.#profileRecents.delete(key);
+          return {
+            kind: "unavailable",
+            capability: "repository-catalogue",
+            reason:
+              resolution.reason === "non-https-git-protocol" ? "unavailable" : resolution.reason,
+          };
+        }
         return this.#decodeOrUnavailable(
           { kind: "recent-repositories", rows: this.#profileRecents.get(key) ?? [] },
           "repository-catalogue",
@@ -191,6 +215,7 @@ export class GithubCatalogueService {
       }
       const resolution = await this.#resolveProfile(request.profile, signal);
       if (resolution.status === "refused") {
+        this.#profileRecents.delete(profileKey(request.profile));
         return {
           kind: "unavailable",
           capability,
@@ -198,7 +223,8 @@ export class GithubCatalogueService {
             resolution.reason === "non-https-git-protocol" ? "unavailable" : resolution.reason,
           ...(resolution.reason === "non-https-git-protocol"
             ? {
-                remediation: `Configure gh on ${request.profile.host} for HTTPS to browse and clone repositories.`,
+                remediation:
+                  "Configure this gh profile for HTTPS git protocol to browse and clone repositories.",
               }
             : {}),
         };
@@ -216,6 +242,9 @@ export class GithubCatalogueService {
         };
       }
     }
+    const profileHost = resolvedProfile?.host.toLowerCase();
+    const isPrimaryHost = profileHost === undefined || profileHost === "github.com";
+    const hostKey = isPrimaryHost ? "github-catalogue" : `github-catalogue:${profileHost}`;
     const cacheKey = JSON.stringify({ ...request, refresh: undefined });
     const refresh = request.kind === "repositories" && request.refresh === true;
     if (!refresh) {
@@ -224,13 +253,17 @@ export class GithubCatalogueService {
         this.#cacheStats.recordHit("github-catalogue");
         return cached.response;
       }
-      // A GitHub that just failed will usually fail again, and retrying on every
-      // expired entry turns one outage into a request per read — which for a
-      // rate-limited account is what keeps it limited. While the streak is
-      // pacing, an expired entry is served with its stale label instead. A
-      // refresh the user asked for is never held back.
-      if (this.#cacheStats.holdsUnattendedRefresh("github-catalogue")) {
-        const heldReason = this.#heldFailure ?? "unavailable";
+      // A GitHub host that just failed will usually fail again, and retrying on
+      // every expired entry turns one outage into a request per read — which
+      // for a rate-limited account is what keeps it limited. Primary and
+      // Enterprise hosts pace independently so an off-VPN Enterprise outage
+      // never blocks github.com reads. A refresh the user asked for is never
+      // held back.
+      const held = isPrimaryHost
+        ? this.#cacheStats.holdsUnattendedRefresh("github-catalogue")
+        : cacheBackoffHolds(this.#hostBackoffs.get(hostKey), this.#now());
+      if (held) {
+        const heldReason = this.#heldFailures.get(hostKey) ?? "unavailable";
         if (cached !== undefined) {
           this.#cacheStats.recordHit("github-catalogue");
           return this.#decodeOrUnavailable(
@@ -248,8 +281,12 @@ export class GithubCatalogueService {
     this.#cacheStats.recordMiss("github-catalogue");
     const result = await this.#fetch(request, signal, resolvedProfile);
     if (result.kind === "ok") {
-      this.#heldFailure = undefined;
-      this.#cacheStats.recordRefreshSucceeded("github-catalogue");
+      this.#heldFailures.delete(hostKey);
+      if (isPrimaryHost) {
+        this.#cacheStats.recordRefreshSucceeded("github-catalogue");
+      } else {
+        this.#hostBackoffs.delete(hostKey);
+      }
       const response = this.#decodeOrUnavailable(result.value, capability);
       if (response.kind !== "unavailable") this.#storeCache(cacheKey, response);
       return response;
@@ -261,8 +298,15 @@ export class GithubCatalogueService {
     // bounded stale view. Authorization losses drop straight to unavailable so
     // revoked access never keeps private data actionable.
     if (result.kind === "rate-limited" || result.kind === "unavailable") {
-      this.#heldFailure = result.kind;
-      this.#cacheStats.recordRefreshFailed("github-catalogue");
+      this.#heldFailures.set(hostKey, result.kind);
+      if (isPrimaryHost) {
+        this.#cacheStats.recordRefreshFailed("github-catalogue");
+      } else {
+        this.#hostBackoffs.set(
+          hostKey,
+          extendCacheBackoff(this.#hostBackoffs.get(hostKey), this.#now()),
+        );
+      }
       const cached = this.#cache.get(cacheKey);
       if (cached !== undefined) {
         const staleReason: GithubCatalogueStaleReason = refresh
@@ -291,6 +335,24 @@ export class GithubCatalogueService {
   ): Promise<GithubCatalogueReadResponse> {
     if (command.profile !== undefined) {
       const key = profileKey(command.profile);
+      if (this.#resolveProfile === undefined) {
+        this.#profileRecents.delete(key);
+        return {
+          kind: "unavailable",
+          capability: "repository-catalogue",
+          reason: "unavailable",
+        };
+      }
+      const resolution = await this.#resolveProfile(command.profile, signal);
+      if (resolution.status === "refused") {
+        this.#profileRecents.delete(key);
+        return {
+          kind: "unavailable",
+          capability: "repository-catalogue",
+          reason:
+            resolution.reason === "non-https-git-protocol" ? "unavailable" : resolution.reason,
+        };
+      }
       const row = this.#knownRows.get(`${key}|${command.nodeId}`);
       if (row === undefined) {
         return {
@@ -345,7 +407,9 @@ export class GithubCatalogueService {
       this.#cache.clear();
       this.#knownRows.clear();
       this.#recents = [];
-      this.#heldFailure = undefined;
+      this.#profileRecents.clear();
+      this.#heldFailures.delete("github-catalogue");
+      this.#hostBackoffs.clear();
       this.#cacheStats.clearBackoff("github-catalogue");
     }
     this.#cachedAccountKey = accountKey;

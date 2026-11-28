@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
   GithubAuthenticationCommand,
@@ -63,45 +63,71 @@ export function GitHubConnectionSettings({
   const [commandError, setCommandError] = useState<string>();
   const [logoutArmed, setLogoutArmed] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const requestGenRef = useRef(0);
+
+  const loadProfiles = useCallback(
+    (generation: number) => {
+      if (typeof client.listProfiles !== "function") {
+        setConnectedProfiles([]);
+        return;
+      }
+      void client
+        .listProfiles()
+        .then((list) => {
+          if (generation !== requestGenRef.current) return;
+          setConnectedProfiles(list.status === "ready" ? list.profiles : []);
+        })
+        .catch(() => {
+          if (generation === requestGenRef.current) setConnectedProfiles([]);
+        });
+    },
+    [client],
+  );
 
   const refresh = useCallback(async () => {
+    const generation = ++requestGenRef.current;
     try {
       const snapshot = await client.authenticationSnapshot();
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({ kind: "ready", snapshot });
-      if (typeof client.listProfiles === "function") {
-        void client
-          .listProfiles()
-          .then((list) => {
-            setConnectedProfiles(list.status === "ready" ? list.profiles : []);
-          })
-          .catch(() => undefined);
-      }
+      loadProfiles(generation);
     } catch (error) {
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({
         kind: "error",
         message: error instanceof Error ? error.message : "GitHub status is unavailable.",
       });
     }
-  }, [client]);
+  }, [client, loadProfiles]);
 
   useEffect(() => {
     setSnapshotState({ kind: "loading" });
+    setConnectedProfiles([]);
     void refresh();
+    return () => {
+      requestGenRef.current += 1;
+    };
   }, [refresh]);
 
   const runCommand = async (command: GithubAuthenticationCommand) => {
+    const generation = ++requestGenRef.current;
     setCommandBusy(true);
     setCommandError(undefined);
     try {
       const snapshot = await client.executeAuthenticationCommand(command);
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({ kind: "ready", snapshot });
+      loadProfiles(generation);
     } catch (error) {
+      if (generation !== requestGenRef.current) return;
       setCommandError(
         error instanceof Error ? error.message : "The GitHub command could not be delivered.",
       );
     } finally {
-      setCommandBusy(false);
-      setLogoutArmed(false);
+      if (generation === requestGenRef.current) {
+        setCommandBusy(false);
+        setLogoutArmed(false);
+      }
     }
   };
 

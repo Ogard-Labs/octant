@@ -52,6 +52,8 @@ export interface GitHubRepositoryPickerProps {
   readonly profile?: GithubProfileRef;
   /** Merge repositories across all listed ready `gh` profiles ("All profiles" mode). */
   readonly profiles?: ReadonlyArray<GithubProfileRef>;
+  /** All ready profiles on this host so pasted URLs resolve their explicit host even while filtered. */
+  readonly allProfiles?: ReadonlyArray<GithubProfileRef>;
   /** Signed-in hostnames allowed when pasting a repository URL into the search box. */
   readonly allowedHosts?: ReadonlyArray<string>;
   /** When true, clicking a row toggles it in the multi-select queue instead of opening single-repo flow. */
@@ -79,6 +81,10 @@ type CatalogueState =
       readonly rows: ReadonlyArray<GithubRepositoryRow>;
       readonly hasNextPage: boolean;
       readonly endCursor?: string;
+      readonly profileCursors?: ReadonlyArray<{
+        readonly profile: GithubProfileRef;
+        readonly cursor: string;
+      }>;
       readonly freshness: GithubCatalogueFreshness;
       readonly partialNote?: string;
     };
@@ -220,6 +226,8 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
         if (operation !== generation.current) return;
         const merged: Array<GithubRepositoryRow> = [];
         const seen = new Set<string>();
+        const nextCursors: Array<{ readonly profile: GithubProfileRef; readonly cursor: string }> =
+          [];
         let failedProfiles = 0;
         let stale = false;
         let staleReason: GithubCatalogueFreshness["staleReason"];
@@ -232,6 +240,9 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
           if (page.freshness.status === "stale") {
             stale = true;
             staleReason = page.freshness.staleReason;
+          }
+          if (page.hasNextPage && page.endCursor !== undefined) {
+            nextCursors.push({ profile: entry.value.target, cursor: page.endCursor });
           }
           for (const row of page.rows) {
             const tagged: GithubRepositoryRow = {
@@ -255,7 +266,8 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
         setCatalogue({
           kind: "ready",
           rows: merged,
-          hasNextPage: false,
+          hasNextPage: nextCursors.length > 0,
+          ...(nextCursors.length > 0 ? { profileCursors: nextCursors } : {}),
           freshness: stale
             ? { status: "stale", ...(staleReason === undefined ? {} : { staleReason }) }
             : { status: "fresh" },
@@ -328,6 +340,11 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
       setRecents([]);
       return;
     }
+    const cachedRecents = peekList<GithubRepositoriesResponse>(
+      client,
+      githubRepositoryCacheKeyFor(GITHUB_RECENT_REPOSITORIES_CACHE_KEY, singleProfile),
+    )?.value;
+    setRecents(cachedRecents?.kind === "recent-repositories" ? cachedRecents.rows : []);
     const readCatalogue = client.readCatalogue;
     if (typeof readCatalogue !== "function") return;
     const pending = loadGithubRecentRepositories(client, singleProfile);
@@ -348,7 +365,70 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
   }, [client, isAllProfiles, profileScopeKey]);
 
   const loadMore = async () => {
-    if (isAllProfiles || catalogue.kind !== "ready" || catalogue.endCursor === undefined) return;
+    if (catalogue.kind !== "ready") return;
+    if (isAllProfiles) {
+      const cursors = catalogue.profileCursors;
+      if (cursors === undefined || cursors.length === 0) return;
+      const operation = generation.current;
+      setLoadingMore(true);
+      try {
+        const settled = await Promise.allSettled(
+          cursors.map(async ({ profile: target, cursor }) => ({
+            target,
+            response: await client.readCatalogue({
+              kind: "repositories",
+              pageSize: pageSize as never,
+              cursor: cursor as never,
+              profile: target,
+              ...(trimmedQuery === "" ? {} : { search: trimmedQuery }),
+            }),
+          })),
+        );
+        if (operation !== generation.current) return;
+        const nextCursors: Array<{ readonly profile: GithubProfileRef; readonly cursor: string }> =
+          [];
+        const additions: Array<GithubRepositoryRow> = [];
+        for (const entry of settled) {
+          if (entry.status !== "fulfilled" || entry.value.response.kind !== "repositories") {
+            continue;
+          }
+          const page = entry.value.response.page;
+          if (page.hasNextPage && page.endCursor !== undefined) {
+            nextCursors.push({ profile: entry.value.target, cursor: page.endCursor });
+          }
+          for (const row of page.rows) {
+            additions.push({
+              ...row,
+              host: row.host ?? entry.value.target.host,
+              accountLogin: row.accountLogin ?? entry.value.target.login,
+            });
+          }
+        }
+        setCatalogue((current) => {
+          if (current.kind !== "ready") return current;
+          const seen = new Set(current.rows.map((row) => repoSelectionKey(row)));
+          const deduped = [...current.rows];
+          for (const row of additions) {
+            const key = repoSelectionKey(row);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            deduped.push(row);
+          }
+          return {
+            ...current,
+            rows: deduped,
+            hasNextPage: nextCursors.length > 0,
+            ...(nextCursors.length > 0 ? { profileCursors: nextCursors } : { profileCursors: [] }),
+          };
+        });
+      } catch {
+        // The already-loaded rows remain valid; the user can retry Load more.
+      } finally {
+        if (operation === generation.current) setLoadingMore(false);
+      }
+      return;
+    }
+    if (catalogue.endCursor === undefined) return;
     const operation = generation.current;
     setLoadingMore(true);
     try {
@@ -363,9 +443,17 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
       if (response.kind !== "repositories") return;
       setCatalogue((current) => {
         if (current.kind !== "ready") return current;
+        const seen = new Set(current.rows.map((row) => repoSelectionKey(row)));
+        const merged = [...current.rows];
+        for (const row of response.page.rows) {
+          const key = repoSelectionKey(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(row);
+        }
         return {
           kind: "ready",
-          rows: [...current.rows, ...response.page.rows],
+          rows: merged,
           hasNextPage: response.page.hasNextPage,
           ...(response.page.endCursor === undefined ? {} : { endCursor: response.page.endCursor }),
           freshness: response.page.freshness,
@@ -374,25 +462,30 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
     } catch {
       // The already-loaded rows remain valid; the user can retry Load more.
     } finally {
-      setLoadingMore(false);
+      if (operation === generation.current) setLoadingMore(false);
     }
   };
 
   const showRecents =
     !isAllProfiles && trimmedQuery === "" && ownerFilter === "__all__" && recents.length > 0;
   const unfilteredOptions: ReadonlyArray<GithubRepositoryRow> = useMemo(() => {
-    const rows = catalogue.kind === "ready" ? catalogue.rows : [];
-    const normalizedRows =
+    const tagRow = (row: GithubRepositoryRow): GithubRepositoryRow =>
       singleProfile === undefined
-        ? rows
-        : rows.map((row) => ({
+        ? row
+        : {
             ...row,
             host: row.host ?? singleProfile.host,
             accountLogin: row.accountLogin ?? singleProfile.login,
-          }));
+          };
+    const rows = catalogue.kind === "ready" ? catalogue.rows : [];
+    const normalizedRows = rows.map(tagRow);
     if (!showRecents) return normalizedRows;
-    const recentIds = new Set(recents.map((row) => repoSelectionKey(row)));
-    return [...recents, ...normalizedRows.filter((row) => !recentIds.has(repoSelectionKey(row)))];
+    const normalizedRecents = recents.map(tagRow);
+    const recentIds = new Set(normalizedRecents.map((row) => repoSelectionKey(row)));
+    return [
+      ...normalizedRecents,
+      ...normalizedRows.filter((row) => !recentIds.has(repoSelectionKey(row))),
+    ];
   }, [catalogue, recents, showRecents, singleProfile]);
 
   const distinctOwners: ReadonlyArray<string> = useMemo(() => {
@@ -453,11 +546,23 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
     setLinkBusy(true);
     setLinkError(undefined);
     try {
-      const targetProfile =
-        reference.host !== undefined
-          ? (profiles?.find((candidate) => candidate.host === reference.host) ??
-            (singleProfile?.host === reference.host ? singleProfile : undefined))
-          : singleProfile;
+      let targetProfile: GithubProfileRef | undefined;
+      if (reference.host !== undefined) {
+        const wantedHost = reference.host.toLowerCase();
+        const pool = props.allProfiles ?? profiles;
+        const matched =
+          singleProfile !== undefined && singleProfile.host.toLowerCase() === wantedHost
+            ? singleProfile
+            : pool?.find((candidate) => candidate.host.toLowerCase() === wantedHost);
+        if (matched !== undefined) {
+          targetProfile = matched;
+        } else if (wantedHost !== "github.com" || (pool !== undefined && pool.length > 0)) {
+          setLinkError(`No ready GitHub profile is signed in for ${reference.host}.`);
+          return;
+        }
+      } else {
+        targetProfile = singleProfile;
+      }
       const response = await client.readCatalogue({
         kind: "repository",
         owner: reference.owner,
@@ -680,6 +785,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
               <OctantListbox
                 activeDescendantId={activeOption === undefined ? undefined : optionId(activeOption)}
                 aria-label="GitHub repositories"
+                aria-multiselectable={multiSelect}
                 as="ul"
                 className="github-picker__listbox"
                 onKeyDown={(event) => {
@@ -823,6 +929,7 @@ function RepositoryOption(props: {
             className="github-picker__checkbox"
             onChange={() => props.onToggle?.()}
             onClick={(event) => event.stopPropagation()}
+            tabIndex={-1}
           />
         )}
         <span className="github-picker__option-name">

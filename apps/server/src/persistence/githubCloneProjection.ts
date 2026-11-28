@@ -87,14 +87,18 @@ export class GithubCloneProjection implements Projection {
     readonly host?: string;
     readonly nodeId: string;
     readonly digest: string;
+    readonly destinationPath?: string;
   }): GithubCloneOperation | undefined {
     const host = input.host ?? "github.com";
+    const normalizedPath = input.destinationPath?.toLowerCase();
     for (const operation of this.#byRequestId.values()) {
       if (!ACTIVE_STATES.has(operation.state)) continue;
       if (
         ((operation.repository.host ?? "github.com") === host &&
           operation.repository.nodeId === input.nodeId) ||
-        operation.destination.digest === input.digest
+        operation.destination.digest === input.digest ||
+        (normalizedPath !== undefined &&
+          operation.destination.destinationPath.toLowerCase() === normalizedPath)
       ) {
         return operation;
       }

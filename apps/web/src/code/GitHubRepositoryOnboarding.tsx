@@ -3,15 +3,15 @@ import "./github-onboarding.css";
 import { FolderOpen, X } from "../ui/icons";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import {
-  MAX_GITHUB_CLONE_BATCH_ITEMS,
-  type GithubCloneBatchItem,
-  type GithubCloneBindingReceipt,
-  type GithubCloneOperation,
-  type GithubCloneRefusalReason,
-  type GithubConnectedProfile,
-  type GithubProfileRef,
-  type GithubRepositoryRow,
+import { MAX_GITHUB_CLONE_BATCH_ITEMS } from "@octant/contracts/github-clone";
+import type {
+  GithubCloneBatchItem,
+  GithubCloneBindingReceipt,
+  GithubCloneOperation,
+  GithubCloneRefusalReason,
+  GithubConnectedProfile,
+  GithubProfileRef,
+  GithubRepositoryRow,
 } from "@octant/contracts";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -51,7 +51,11 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly hostName: string;
   /** Creates the ordinary Code Project from the one-time binding receipt. */
   readonly createProject: (name: string, receiptId: string) => Promise<string | undefined>;
-  readonly onProjectCreated?: (projectId: string, name: string) => void;
+  readonly onProjectCreated?: (
+    projectId: string,
+    name: string,
+    options?: { readonly bulk?: boolean },
+  ) => void;
   /**
    * When present, the person chooses one or more parent folders through a
    * host-issued receipt before requesting. Absent uses the host's managed
@@ -60,6 +64,10 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly chooseDestination?: () => Promise<GithubCloneDestinationChoice | undefined>;
   /** Start directly in multi-repository bulk clone layout (e.g. from "Clone repositories"). */
   readonly initialMode?: "single" | "bulk";
+  /** Allow switching into multi-repository bulk clone mode (default true). */
+  readonly allowBulk?: boolean;
+  /** Allow cloning to disk without creating a Code Project (default true). */
+  readonly allowDiskOnly?: boolean;
   /** Notifies the hosting dialog whenever the wider bulk layout is active. */
   readonly onBulkActiveChange?: (active: boolean) => void;
   /** Done on the completed step; the owner closes whatever holds the flow. */
@@ -174,24 +182,45 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   const [pickingFolderFor, setPickingFolderFor] = useState<string>();
   const [batchError, setBatchError] = useState<string>();
 
+  const allowBulk = props.allowBulk ?? true;
+  const allowDiskOnly = props.allowDiskOnly ?? true;
   const [phase, setPhase] = useState<FlowPhase>({ kind: "pick" });
   const cancelRemainingRef = useRef(false);
   const cancelledRequestIdsRef = useRef(new Set<string>());
+  const awaitingConfirmationIdsRef = useRef(new Set<string>());
   const aliveRef = useRef(true);
 
   const bulkActive =
-    props.initialMode === "bulk" ||
-    queue.length > 0 ||
-    phase.kind === "batch-requesting" ||
-    phase.kind === "batch-confirm" ||
-    phase.kind === "batch-running";
+    allowBulk &&
+    (props.initialMode === "bulk" ||
+      queue.length > 0 ||
+      phase.kind === "batch-requesting" ||
+      phase.kind === "batch-confirm" ||
+      phase.kind === "batch-running");
+
+  useEffect(() => {
+    const ids = new Set<string>();
+    if (phase.kind === "confirm") {
+      ids.add(phase.operation.requestId);
+    } else if (phase.kind === "batch-confirm") {
+      for (const entry of phase.entries) {
+        if (entry.kind === "ready") ids.add(entry.operation.requestId);
+      }
+    }
+    awaitingConfirmationIdsRef.current = ids;
+  }, [phase]);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      cancelRemainingRef.current = true;
+      for (const requestId of awaitingConfirmationIdsRef.current) {
+        void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
+      }
+      awaitingConfirmationIdsRef.current.clear();
     };
-  }, []);
+  }, [cloneClient]);
 
   useEffect(() => {
     onBulkActiveChange?.(bulkActive);
@@ -253,10 +282,14 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     const found = readyProfiles.find((candidate) => profileKey(candidate) === activeProfileFilter);
     return found === undefined ? undefined : { host: found.host, login: found.login };
   }, [activeProfileFilter, readyProfiles]);
+  const allReadyProfileList: ReadonlyArray<GithubProfileRef> = useMemo(
+    () => readyProfiles.map((candidate) => ({ host: candidate.host, login: candidate.login })),
+    [readyProfiles],
+  );
   const allReadyProfileRefs: ReadonlyArray<GithubProfileRef> | undefined = useMemo(() => {
     if (activeProfileFilter !== "__all__" || readyProfiles.length <= 1) return undefined;
-    return readyProfiles.map((candidate) => ({ host: candidate.host, login: candidate.login }));
-  }, [activeProfileFilter, readyProfiles]);
+    return allReadyProfileList;
+  }, [activeProfileFilter, allReadyProfileList, readyProfiles.length]);
 
   const selectedKeys = useMemo(() => new Set(queue.map((item) => item.key)), [queue]);
   const effectiveDefaultDestId = useHostManagedFolder ? undefined : defaultDestinationId;
@@ -387,7 +420,21 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         receiptId: choice.receiptId,
         displayName: choice.displayName,
       };
-      setDestinations((current) => [...current.filter((entry) => entry.spent !== true), folder]);
+      setDestinations((current) => {
+        const stillReferenced = new Set<string>();
+        if (target !== "default" && defaultDestinationId !== undefined) {
+          stillReferenced.add(defaultDestinationId);
+        }
+        for (const item of queue) {
+          if (item.key !== target && item.destinationId !== undefined) {
+            stillReferenced.add(item.destinationId);
+          }
+        }
+        return [
+          ...current.filter((entry) => entry.spent !== true || stillReferenced.has(entry.id)),
+          folder,
+        ];
+      });
       if (target === "default") {
         setDefaultDestinationId(id);
         setUseHostManagedFolder(false);
@@ -556,13 +603,13 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   };
 
   const backFromConfirm = (operation: GithubCloneOperation) => {
+    void cloneClient
+      .execute({ kind: "cancel-clone", requestId: operation.requestId })
+      .catch(() => undefined);
     if (chooseDestination === undefined) {
       setPhase({ kind: "pick" });
       return;
     }
-    void cloneClient
-      .execute({ kind: "cancel-clone", requestId: operation.requestId })
-      .catch(() => undefined);
     returnToDestination();
   };
 
@@ -712,7 +759,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         ...entry,
         status: { kind: "completed", projectName },
       }));
-      onProjectCreated?.(projectId, projectName);
+      onProjectCreated?.(projectId, projectName, { bulk: true });
     } catch {
       if (!aliveRef.current) return;
       updateBatchEntry(requestId, (entry) => ({
@@ -742,12 +789,18 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
     const runOne = async (entry: Extract<BatchPreparedEntry, { kind: "ready" }>) => {
       const requestId = entry.operation.requestId;
-      if (cancelRemainingRef.current || cancelledRequestIdsRef.current.has(requestId)) {
+      if (
+        !aliveRef.current ||
+        cancelRemainingRef.current ||
+        cancelledRequestIdsRef.current.has(requestId)
+      ) {
         void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
-        updateBatchEntry(requestId, (current) => ({
-          ...current,
-          status: { kind: "cancelled" },
-        }));
+        if (aliveRef.current) {
+          updateBatchEntry(requestId, (current) => ({
+            ...current,
+            status: { kind: "cancelled" },
+          }));
+        }
         return;
       }
       updateBatchEntry(requestId, (current) => ({
@@ -776,6 +829,13 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         );
         if (!aliveRef.current) return;
         if (response.kind === "refused") {
+          if (response.reason === "conflict" && cancelledRequestIdsRef.current.has(requestId)) {
+            updateBatchEntry(requestId, (current) => ({
+              ...current,
+              status: { kind: "cancelled" },
+            }));
+            return;
+          }
           updateBatchEntry(requestId, (current) => ({
             ...current,
             status: {
@@ -849,6 +909,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
         while (true) {
+          if (!aliveRef.current) return;
           const index = nextIndex;
           nextIndex += 1;
           const nextEntry = readyEntries[index];
@@ -938,6 +999,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     const pickerElement = (
       <GitHubRepositoryPicker
         allowedHosts={allowedHosts}
+        {...(allReadyProfileList.length > 0 ? { allProfiles: allReadyProfileList } : {})}
         client={props.client}
         multiSelect={bulkActive}
         onSelect={(row) => {
@@ -950,8 +1012,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           setFolderName(row.name);
           setPhase({ kind: "destination", repository: row });
         }}
-        onSelectMany={selectManyRows}
-        onToggleSelect={toggleQueueRow}
+        {...(allowBulk ? { onSelectMany: selectManyRows, onToggleSelect: toggleQueueRow } : {})}
         {...(allReadyProfileRefs === undefined ? {} : { profiles: allReadyProfileRefs })}
         {...(selectedProfileRef === undefined ? {} : { profile: selectedProfileRef })}
         {...(selection === undefined ? {} : { selectedNodeId: selection.nodeId })}
@@ -981,11 +1042,14 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     const hasInvalidSubfolder = queue.some((item) => !isValidSubfolderName(item.folderName));
     const needsFolderChoice =
       chooseDestination !== undefined &&
-      !useHostManagedFolder &&
       queue.some((item) => {
-        const destId = item.destinationId ?? defaultDestinationId;
-        if (destId === undefined) return true;
-        const folder = destinationsById.get(destId);
+        if (item.destinationId !== undefined) {
+          const overrideFolder = destinationsById.get(item.destinationId);
+          return overrideFolder === undefined || overrideFolder.spent === true;
+        }
+        if (useHostManagedFolder) return false;
+        if (defaultDestinationId === undefined) return true;
+        const folder = destinationsById.get(defaultDestinationId);
         return folder === undefined || folder.spent === true;
       });
     const canReview =
@@ -1122,20 +1186,30 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       ? undefined
                       : destinationsById.get(item.destinationId);
                   const ownerGroupCount = ownerCounts.get(item.repository.owner) ?? 1;
+                  const itemFolderSpent =
+                    item.destinationId !== undefined &&
+                    (itemDest === undefined || itemDest.spent === true);
+                  const defaultFolderSpent =
+                    item.destinationId === undefined &&
+                    !useHostManagedFolder &&
+                    defaultDestinationId !== undefined &&
+                    (defaultFolder === undefined || defaultFolder.spent === true);
                   const targetLabel =
-                    itemDest !== undefined && itemDest.spent !== true
-                      ? itemDest.displayName
-                      : !useHostManagedFolder &&
-                          defaultFolder !== undefined &&
-                          defaultFolder.spent !== true
-                        ? `Default (${defaultFolder.displayName})`
-                        : useHostManagedFolder
-                          ? "Default Repositories folder"
-                          : "Choose folder";
+                    item.destinationId !== undefined
+                      ? itemFolderSpent
+                        ? "Choose folder again"
+                        : (itemDest?.displayName ?? "Choose folder again")
+                      : !useHostManagedFolder
+                        ? defaultFolderSpent
+                          ? "Choose default folder again"
+                          : defaultFolder !== undefined
+                            ? `Default (${defaultFolder.displayName})`
+                            : "Choose folder"
+                        : "Default Repositories folder";
                   return (
                     <li
                       className={
-                        hasCollision || invalidName
+                        hasCollision || invalidName || itemFolderSpent || defaultFolderSpent
                           ? "github-bulk__item github-bulk__item--error"
                           : "github-bulk__item"
                       }
@@ -1257,7 +1331,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       </div>
                       {invalidName ? (
                         <p className="github-onboarding__note">
-                          Enter a single folder name without slashes or colons.
+                          Use 1–100 letters, numbers, dots, underscores, or hyphens (no trailing dot
+                          or .git).
                         </p>
                       ) : hasCollision ? (
                         <p className="github-onboarding__note">
@@ -1507,7 +1582,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
   return (
     <SingleFlowBody
-      addAsCodeProjects={addAsCodeProjects}
+      addAsCodeProjects={allowDiskOnly ? addAsCodeProjects : true}
+      allowDiskOnly={allowDiskOnly}
       hostName={props.hostName}
       phase={phase}
       destination={destination}
@@ -1545,6 +1621,7 @@ interface SingleFlowBodyProps {
   readonly destination: GithubCloneDestinationChoice | undefined;
   readonly folderName: string;
   readonly addAsCodeProjects: boolean;
+  readonly allowDiskOnly: boolean;
   readonly chooseDestination?: () => Promise<GithubCloneDestinationChoice | undefined>;
   readonly onAddAsCodeProjectsChange: (value: boolean) => void;
   readonly onChooseDestination: (choice: GithubCloneDestinationChoice) => void;
@@ -1590,6 +1667,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
       return (
         <ConfirmationCard
           addAsCodeProjects={props.addAsCodeProjects}
+          allowDiskOnly={props.allowDiskOnly}
           hostName={props.hostName}
           onAddAsCodeProjectsChange={props.onAddAsCodeProjectsChange}
           onBack={() => props.onBackFromConfirm(phase.operation)}
@@ -1833,6 +1911,7 @@ function ConfirmationCard(props: {
   readonly hostName: string;
   readonly operation: GithubCloneOperation;
   readonly addAsCodeProjects: boolean;
+  readonly allowDiskOnly: boolean;
   readonly onAddAsCodeProjectsChange: (value: boolean) => void;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
@@ -1879,14 +1958,16 @@ function ConfirmationCard(props: {
           touched.
         </p>
       )}
-      <label className="project-dialog__git-init" htmlFor="github-single-add-project">
-        <OctantCheckbox
-          checked={props.addAsCodeProjects}
-          id="github-single-add-project"
-          onChange={(event) => props.onAddAsCodeProjectsChange(event.target.checked)}
-        />
-        <span>Add as a Code Project</span>
-      </label>
+      {props.allowDiskOnly ? (
+        <label className="project-dialog__git-init" htmlFor="github-single-add-project">
+          <OctantCheckbox
+            checked={props.addAsCodeProjects}
+            id="github-single-add-project"
+            onChange={(event) => props.onAddAsCodeProjectsChange(event.target.checked)}
+          />
+          <span>Add as a Code Project</span>
+        </label>
+      ) : null}
       <div className="github-onboarding__actions">
         <OctantButton onClick={props.onConfirm} size="sm" type="button" variant="default">
           {attach ? "Attach existing checkout" : "Clone repository"}

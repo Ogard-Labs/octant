@@ -60,35 +60,41 @@ export function prepareGhProfileEnvironment(
     return undefined;
   }
   if (target.active) {
-    const environment: NodeJS.ProcessEnv =
-      target.host === "github.com" ? baseEnvironment : { ...baseEnvironment, GH_HOST: target.host };
     return {
-      environment,
+      environment: { ...baseEnvironment, GH_HOST: target.host },
       host: target.host,
       requiresViewerCheck: false,
       cleanup: () => undefined,
     };
   }
-  const configDir = mkdtempSync(join(tmpdir(), "octant-gh-profile-"));
-  const hostsYaml = [
-    `${target.host}:`,
-    "    git_protocol: https",
-    "    users:",
-    `        ${target.login}:`,
-    `    user: ${target.login}`,
-    "",
-  ].join("\n");
+  let configDir: string | undefined;
   try {
+    configDir = mkdtempSync(join(tmpdir(), "octant-gh-profile-"));
+    const hostsYaml = [
+      `${JSON.stringify(target.host)}:`,
+      "    git_protocol: https",
+      "    users:",
+      `        ${JSON.stringify(target.login)}:`,
+      `    user: ${JSON.stringify(target.login)}`,
+      "",
+    ].join("\n");
     writeFileSync(join(configDir, "hosts.yml"), hostsYaml, { mode: 0o600 });
   } catch {
-    rmSync(configDir, { recursive: true, force: true });
+    if (configDir !== undefined) {
+      try {
+        rmSync(configDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup of the ephemeral temp directory.
+      }
+    }
     return undefined;
   }
+  const ownedDir = configDir;
   let cleaned = false;
   return {
     environment: {
       ...baseEnvironment,
-      GH_CONFIG_DIR: configDir,
+      GH_CONFIG_DIR: ownedDir,
       GH_HOST: target.host,
     },
     host: target.host,
@@ -97,7 +103,7 @@ export function prepareGhProfileEnvironment(
       if (cleaned) return;
       cleaned = true;
       try {
-        rmSync(configDir, { recursive: true, force: true });
+        rmSync(ownedDir, { recursive: true, force: true });
       } catch {
         // Best-effort cleanup of a token-free ephemeral hosts.yml directory.
       }

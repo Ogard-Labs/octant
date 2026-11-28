@@ -430,7 +430,8 @@ function decodeAllProfiles(stdout: string): GhProfilesObservation {
   const profiles: GithubProfileObservation[] = [];
   for (const [rawHost, hostAccounts] of Object.entries(root.hosts)) {
     const host = rawHost.toLowerCase();
-    if (!isValidGithubHost(host) || !Array.isArray(hostAccounts)) return { kind: "unavailable" };
+    if (!Array.isArray(hostAccounts)) return { kind: "unavailable" };
+    if (!isValidGithubHost(host)) continue;
     for (const entry of hostAccounts) {
       const decoded = decodeHostProfileAccount(entry, host);
       if (decoded === undefined) return { kind: "unavailable" };
@@ -449,10 +450,15 @@ function decodeHostProfileAccount(
   if (entryHost !== undefined && entryHost !== expectedHost) return undefined;
   if (value.state === "error") {
     if (
-      !hasExactKeys(value, ["login", "active", "state", "gitProtocol"], ["error", "host"]) ||
+      !hasExactKeys(
+        value,
+        ["login", "active", "state"],
+        ["error", "host", "gitProtocol", "tokenSource", "scopes"],
+      ) ||
       typeof value.login !== "string" ||
       !isValidGithubLogin(value.login) ||
-      typeof value.gitProtocol !== "string" ||
+      (value.gitProtocol !== undefined && typeof value.gitProtocol !== "string") ||
+      (value.tokenSource !== undefined && typeof value.tokenSource !== "string") ||
       (value.error !== undefined && typeof value.error !== "string")
     ) {
       return undefined;
@@ -462,28 +468,31 @@ function decodeHostProfileAccount(
       login: value.login,
       active: value.active,
       kind: "error",
-      gitProtocol: value.gitProtocol,
+      gitProtocol: typeof value.gitProtocol === "string" ? value.gitProtocol : "",
     };
   }
   if (
     !hasExactKeys(
       value,
-      ["login", "active", "scopes", "tokenSource", "gitProtocol"],
-      ["host", "state"],
+      ["login", "active", "tokenSource"],
+      ["host", "state", "scopes", "gitProtocol"],
     ) ||
     typeof value.login !== "string" ||
     !isValidGithubLogin(value.login) ||
     typeof value.tokenSource !== "string" ||
-    typeof value.gitProtocol !== "string" ||
+    (value.gitProtocol !== undefined && typeof value.gitProtocol !== "string") ||
     (value.state !== undefined && value.state !== "success")
   ) {
     return undefined;
   }
-  const rawScopes = Array.isArray(value.scopes)
-    ? value.scopes
-    : typeof value.scopes === "string"
-      ? value.scopes.split(",")
-      : undefined;
+  const rawScopes =
+    value.scopes === undefined
+      ? []
+      : Array.isArray(value.scopes)
+        ? value.scopes
+        : typeof value.scopes === "string"
+          ? value.scopes.split(",")
+          : undefined;
   if (rawScopes === undefined || rawScopes.some((scope) => typeof scope !== "string")) {
     return undefined;
   }
@@ -497,7 +506,7 @@ function decodeHostProfileAccount(
       .map(String)
       .map((scope) => scope.trim())
       .filter(Boolean),
-    gitProtocol: value.gitProtocol,
+    gitProtocol: typeof value.gitProtocol === "string" ? value.gitProtocol : "",
   };
 }
 

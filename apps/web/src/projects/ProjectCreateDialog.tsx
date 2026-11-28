@@ -50,7 +50,12 @@ export interface ProjectCreateDialogProps {
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
-  readonly onCreated: (projectId: ProjectId, mode: OctantMode, name: string) => void;
+  readonly onCreated: (
+    projectId: ProjectId,
+    mode: OctantMode,
+    name: string,
+    options?: { readonly bulk?: boolean },
+  ) => void;
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
@@ -586,7 +591,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             className="project-dialog__source-track segmented"
             onValueChange={(value) => {
               const selected = value[0];
-              if (selected !== undefined) setSource(selected);
+              if (selected !== undefined) {
+                setSource(selected);
+                if (selected !== "github") setBulkActive(props.initialGithubMode === "bulk");
+              }
             }}
             value={[source]}
           >
@@ -623,8 +631,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                 : { initialMode: props.initialGithubMode })}
               onBulkActiveChange={setBulkActive}
               onDone={props.onClose}
-              onProjectCreated={(projectId, projectName) => {
-                props.onCreated(decodeProjectId(projectId), "code", projectName);
+              onProjectCreated={(projectId, projectName, options) => {
+                if (options === undefined) {
+                  props.onCreated(decodeProjectId(projectId), "code", projectName);
+                } else {
+                  props.onCreated(decodeProjectId(projectId), "code", projectName, options);
+                }
               }}
             />
           </Suspense>

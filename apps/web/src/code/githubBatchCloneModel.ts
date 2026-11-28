@@ -6,7 +6,8 @@ import type { GithubProfileRef, GithubRepositoryRow } from "@octant/contracts";
  * collision detection testable without React or host I/O.
  */
 
-const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[^/\\:]{1,128}$/;
+const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const RESERVED_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
 
 export interface NamedDestinationFolder {
   readonly id: string;
@@ -37,11 +38,10 @@ export function profileKey(profile: GithubProfileRef): string {
 
 export function isValidSubfolderName(name: string): boolean {
   const trimmed = name.trim();
-  if (trimmed === "" || trimmed !== name.trim()) return false;
   if (!SUBFOLDER_NAME_PATTERN.test(trimmed)) return false;
-  for (let index = 0; index < trimmed.length; index += 1) {
-    const code = trimmed.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return false;
+  const lower = trimmed.toLowerCase();
+  if (RESERVED_FOLDER_NAMES.has(lower) || lower.endsWith(".git") || lower.endsWith(".")) {
+    return false;
   }
   return true;
 }
@@ -118,7 +118,10 @@ export function resolveCollisionsWithOwnerPrefix(
       used = new Set<string>();
       taken.set(destination, used);
     }
-    const base = `${item.repository.owner}-${item.repository.name}`.slice(0, 120);
+    const rawBase = `${item.repository.owner}-${item.repository.name}`
+      .slice(0, 92)
+      .replace(/\.+$/, "");
+    const base = rawBase === "" || rawBase.toLowerCase().endsWith(".git") ? "repo" : rawBase;
     let candidate = base;
     let suffix = 2;
     while (used.has(candidate.toLowerCase())) {

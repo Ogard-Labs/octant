@@ -142,7 +142,7 @@ describe("GitHub catalogue routes", () => {
     );
   });
 
-  it("allows an authenticated paired device to read the owning host's catalogue", async () => {
+  it("allows an authenticated host-person-paired device to read the owning host's catalogue", async () => {
     const handler = createHandler();
     const value = jsonRequest("/api/github/catalogue/reads", {
       kind: "issues",
@@ -155,6 +155,7 @@ describe("GitHub catalogue routes", () => {
         kind: "remote-device",
         hostId: "host",
         deviceId: "device",
+        admittedBy: "host-person",
         credentialGeneration: 1,
         origin: "https://remote.test",
         protocolVersion: 1,
@@ -166,6 +167,65 @@ describe("GitHub catalogue routes", () => {
 
     expect((await handler(value))?.status).toBe(200);
     expect(catalogue.read).toHaveBeenCalledOnce();
+  });
+
+  it("rejects hub-introduced, restricted, and agent-grant principals on catalogue reads and recents", async () => {
+    const handler = createHandler();
+    const principals = [
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "hub-guest",
+        admittedBy: "hub-roster",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-guest",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "restricted-phone",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-ro",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "agent-grant",
+        admittedBy: "host-person",
+        origin: "octant-agent-access",
+        credentialGeneration: 1,
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-agent",
+      },
+    ];
+    for (const principal of principals) {
+      const readReq = jsonRequest("/api/github/catalogue/reads", {
+        kind: "repositories",
+        pageSize: 10,
+      });
+      bindPrincipalRouteContext(readReq, { principal: principal as any, scopeId: "scope" as any });
+      expect((await handler(readReq))?.status).toBe(403);
+
+      const recentsReq = jsonRequest("/api/github/catalogue/recents", {
+        nodeId: "R_1",
+      });
+      bindPrincipalRouteContext(recentsReq, {
+        principal: principal as any,
+        scopeId: "scope" as any,
+      });
+      expect((await handler(recentsReq))?.status).toBe(403);
+    }
+    expect(catalogue.read).not.toHaveBeenCalled();
+    expect(catalogue.recordRecentRepository).not.toHaveBeenCalled();
   });
 
   it("rejects non-user principals before any GitHub read", async () => {

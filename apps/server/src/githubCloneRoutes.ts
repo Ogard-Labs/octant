@@ -1,11 +1,13 @@
 import {
   decodeGithubCloneCommand,
+  type EventActor,
   type GithubCloneCommand,
   type GithubCloneCommandResponse,
   type GithubCloneOperationList,
   type WindowId,
 } from "@octant/contracts";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
+import { eventActorForPrincipal } from "./principalEventActor";
 import { resolvePrincipalRouteContext } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -17,7 +19,7 @@ const OPERATIONS_ROUTE = "/api/github/clone/operations";
 interface GithubCloneRoutePort {
   execute(
     command: GithubCloneCommand,
-    context: { readonly windowId: WindowId },
+    context: { readonly windowId: WindowId; readonly actor?: EventActor },
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse>;
   list(): GithubCloneOperationList;
@@ -79,7 +81,11 @@ export function createGithubCloneRouteHandler(dependencies: {
         return failure("invalid", 400, origin);
       }
       return response(
-        await dependencies.service.execute(command, { windowId: context.scopeId }, request.signal),
+        await dependencies.service.execute(
+          command,
+          { windowId: context.scopeId, actor: eventActorForPrincipal(context.principal) },
+          request.signal,
+        ),
         200,
         origin,
       );

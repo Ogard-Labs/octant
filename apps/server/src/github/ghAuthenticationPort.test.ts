@@ -866,4 +866,55 @@ describe("GhAuthenticationPort", () => {
     });
     expect(command.run).not.toHaveBeenCalled();
   });
+
+  it("keeps healthy profiles usable alongside an errored enterprise profile or scope-less token", async () => {
+    const command = {
+      run: vi.fn(async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "github.com": [
+              {
+                login: "fine-grained",
+                active: true,
+                tokenSource: "keyring",
+                gitProtocol: "https",
+              },
+            ],
+            "ghe.acme.internal": [
+              {
+                login: "corp_dev",
+                active: true,
+                state: "error",
+                tokenSource: "keyring",
+                error: "dial tcp: lookup ghe.acme.internal: no such host",
+              },
+            ],
+          },
+        }),
+      })),
+    };
+    const port = new GhAuthenticationPort({ command, inheritedEnvironment: {} });
+    await expect(port.observeProfiles(new AbortController().signal)).resolves.toEqual({
+      kind: "observed",
+      profiles: [
+        {
+          host: "github.com",
+          login: "fine-grained",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: [],
+          gitProtocol: "https",
+        },
+        {
+          host: "ghe.acme.internal",
+          login: "corp_dev",
+          active: true,
+          kind: "error",
+          gitProtocol: "",
+        },
+      ],
+    });
+  });
 });

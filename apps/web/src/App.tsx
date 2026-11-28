@@ -9958,6 +9958,7 @@ function LaunchedShell(
                           projectNames={workingNowProjectNames}
                           projects={projectController.projects}
                           projectsListOpen={projectsListOpen}
+                          githubCloneAvailable={projectCreateGithub !== undefined}
                           {...(railPlaceholder === undefined ? {} : { railPlaceholder })}
                           reviewEntries={reviewEntries}
                           reviewOpen={reviewOpen}
@@ -10244,9 +10245,10 @@ function LaunchedShell(
                 initializeGit,
               );
             }}
-            onCreatedProject={(projectId, mode, name) => {
-              // First run is still asking; creating a Project is a prerequisite
-              // round-trip, not the thread handoff.
+            onCreatedProject={(projectId, mode, name, options) => {
+              // Bulk cloning adds multiple Code Projects without stealing focus
+              // or clearing an active draft thread; first-run also stays in place.
+              if (options?.bulk === true) return;
               if (controller.settings?.firstRunOnboarding === "pending") return;
               void openDraftInKnownProject(projectId, mode, name);
             }}

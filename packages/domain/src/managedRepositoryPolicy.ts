@@ -7,7 +7,7 @@ import type {
 
 const HOSTNAME_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const OID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
@@ -299,6 +299,9 @@ export function verifyClonedRepository(
   }
   const fresh = input.freshObservation;
   if (fresh === undefined) return { decision: "failed", code: "stale-read" };
+  if ((fresh.host ?? "github.com") !== expectedHost) {
+    return { decision: "failed", code: "wrong-origin" };
+  }
   if (fresh.nodeId !== input.expected.nodeId) {
     return { decision: "failed", code: "node-identity-mismatch" };
   }
