@@ -6,7 +6,8 @@ import type { CanvasActionBlock } from "@octant/contracts/canvas-actions";
 import { canvasReadingOrder, type CanvasReadingItem } from "@octant/domain/canvas-dashboard-layout";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import type { CanvasCommentMark } from "./canvasTools";
-import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
+import { CanvasBlockRenderer, type CanvasAttachElementCallback } from "./blocks/CanvasBlock";
+import type { CanvasPreviewStressState } from "./canvasPreviewState";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
 import { FlowBoard } from "./blocks/FlowBoard";
@@ -18,7 +19,9 @@ import { CanvasActionPanel } from "./CanvasActionPanel";
 import type { CanvasActionRuntime } from "./canvasActionRuntime";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
+import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import "../styles/canvas.css";
 
 export interface CanvasDocumentProps {
@@ -46,6 +49,14 @@ export interface CanvasDocumentProps {
    * script says it cannot run here.
    */
   readonly designRunRuntime?: DesignRunRuntime;
+  /** Host-owned clip tickets for generated video blocks. */
+  readonly videoRuntime?: CanvasVideoRuntime;
+  /** Local-first document editing runtime for editable text/document blocks on head. */
+  readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** Non-destructive viewport/text-scale/stress preview state. */
+  readonly previewStress?: CanvasPreviewStressState;
+  /** Attach an element inside a mockup or static design into the thread composer. */
+  readonly onAttachElement?: CanvasAttachElementCallback;
   /**
    * Sends a person's answer to a choice block to the Canvas's own thread, or
    * says why this surface cannot. Without it a choice reads only.
@@ -97,6 +108,10 @@ export function CanvasDocument({
   planRuntime,
   designAssetRuntime,
   designRunRuntime,
+  videoRuntime,
+  documentEditRuntime,
+  previewStress,
+  onAttachElement,
   choiceRuntime,
   comments,
   placement = "document",
@@ -133,11 +148,16 @@ export function CanvasDocument({
     >
       <CanvasBlockRenderer
         block={block}
+        allBlocks={definition.blocks}
         {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
         {...(planRuntime === undefined ? {} : { planRuntime })}
         {...(actionRuntime === undefined ? {} : { actionRuntime })}
         {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
         {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+        {...(videoRuntime === undefined ? {} : { videoRuntime })}
+        {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+        {...(previewStress === undefined ? {} : { previewStress })}
+        {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
         {...(comments === undefined || block.kind !== "table"
           ? {}

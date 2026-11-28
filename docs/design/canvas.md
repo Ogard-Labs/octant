@@ -2530,3 +2530,64 @@ renderers load when a Canvas is first shown, with a local opening status while
 that code loads; a thread without a shown Canvas does not load the block
 renderers or math engine. Comment and version labels stay separate from
 document rendering. This changes loading only, not Canvas authority or validation.
+
+## Unified Artifacts, rich documents, spreadsheets, and interactive design
+
+At schema version 31 (and share schema version 19), user-facing surfaces unify
+Canvases, generated images, and generated videos under **Artifacts** (one right
+utility dock surface and a 14-kind taxonomy: `document`, `spreadsheet`,
+`design`, `prototype`, `deck`, `dashboard`, `diagram`, `chart`, `table`,
+`plan`, `code`, `image`, `video`, `mixed`). Wire contracts, journal aggregates,
+and `octant_canvas` keep their existing names for continuity.
+
+- **Images and videos as artifacts.** Completed generated images and videos
+  appear in the Artifacts library under the same thread/Project read authority,
+  support host-local tags (`media-image-tags` and `media-video-tags`), never
+  expose raw bytes or prompt text in library listings, and embed into documents
+  via `image` and `video` blocks (`POST /api/canvas/video-ticket` issues
+  short-lived ranged clip tickets for playback).
+- **Local-first editing, checkpoints, restore, and visual diff.** Direct edits
+  on the head version maintain a 100-step local undo/redo stack with 600 ms
+  coalescing and 2.5 s idle settle, committing one immutable version via
+  `POST /api/canvas/document-revise` stamped `manual-edit` (`agent-turn` for
+  agent revisions, `restore-point` for restores). `POST /api/canvas/version-restore`
+  restores full versions, targeted blocks, or pre-agent checkpoints with
+  conflict preview. Version comparison renders both visual side-by-side panes
+  and structural summaries, and opening a historical version shows a read-only
+  banner without disturbing local head drafts. Element-scoped context
+  selections (`block`, `frame`, `node`) work across Chat, Work, and Code, and
+  comments anchor to `frame` targets with versioned context replay.
+- **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
+  blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
+  task checkboxes) with direct inline editing, a collapsible heading outline
+  for multi-section documents, targeted agent `blockEdits`, selectable-text
+  `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
+- **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
+  evaluate formulas deterministically in `packages/domain` without `eval` or
+  `Function` (29 whitelisted functions, cross-sheet references, 3-color cycle
+  detection `#CYCLE!`, explicit `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`/`#N/A`/`#NUM!`
+  errors, 50,000-step and 64-depth caps), drive live charts via `sourceSheet`,
+  apply semantic conditional formatting tones with accessible badges, support
+  targeted agent `spreadsheetEdits` and the `spreadsheet-model` recipe, and
+  provide zero-dependency CSV/TSV/XLSX export and bounded import
+  (`POST /api/canvas/spreadsheet-import`, 5 MiB upload cap, 16 MiB inflated
+  cap, 50:1 zip-bomb cap, 64-entry cap, XXE refusal, unsupported-function
+  degradation warnings, and atomic `canvas.outside-content-carried@1` marking).
+- **Direct mockup editing, precision tools, and preview stress bar.**
+  Structured `mockup` blocks support node selection, inline copy editing,
+  structured layout/style/breakpoint (`compact`/`medium`/`expanded`) and
+  one-level instance slot/state overrides, precision align/distribute/gap-ruler/
+  bulk-token-swap edits, and three-way field-level `mockupEdits` merges that
+  preserve disjoint manual edits and fail closed on overlapping field
+  conflicts. Static `design` frames expose `data-octant-id` anchors without
+  granting `allow-scripts` (running prototypes keep `allow-scripts` alone).
+  A non-destructive preview bar tests viewport width, text scale (100%–150%),
+  long labels, and empty data without mutating stored definitions.
+- **Stateful UX prototypes, persistent named directions, and decision context.**
+  `FlowPlayer` executes declarative overlay stacks (with Esc/backdrop dismiss),
+  closed-pattern form validation, async loading/failure/retry transitions, and
+  deterministic replayable `scenarios`. Named `CanvasDirection` records track
+  branched alternatives inside one linear artifact journal (preserving mockup
+  `nodeId`s across branches), support selective `copy`/`style`/`layout`/`all`
+  adoption, cross-thread continuation inside the artifact's Project, and
+  `reviewContext` persistence on `canvas-choice-answers`.

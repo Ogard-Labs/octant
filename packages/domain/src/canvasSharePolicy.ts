@@ -412,6 +412,32 @@ function sanitizeBlock(
           : images.refFor({ kind: "generated-image", imageId: generatedImageId });
       return (imageRef === undefined ? rest : { ...rest, imageRef }) as CanvasStaticExportBlock;
     }
+    case "video": {
+      // A generated video's job id is host authority and raw video bytes never
+      // leave the host in a static export or public share.
+      const { generatedVideoJobId: _generatedVideoJobId, ...rest } = block;
+      assertNoSecretShape(rest, `block.${block.blockId}`);
+      return rest as CanvasStaticExportBlock;
+    }
+    case "spreadsheet": {
+      assertNoSecretShape(block, `block.${block.blockId}`);
+      return block as CanvasStaticExportBlock;
+    }
+    case "flow": {
+      const { scenarios: _scenarios, ...flowRest } = block;
+      const screens = flowRest.screens.map(({ presentation: _presentation, ...screen }) => screen);
+      const edges = flowRest.edges.map(
+        ({
+          action: _action,
+          validateScreen: _validateScreen,
+          asyncOutcome: _asyncOutcome,
+          ...edge
+        }) => edge,
+      );
+      const shared = { ...flowRest, screens, edges };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared as CanvasStaticExportBlock;
+    }
     case "design":
       // A design's markup leaves as written, so it leaves only when the
       // person sharing it has said they know that.
@@ -441,7 +467,7 @@ function sanitizeBlock(
       // a shared chart leaves as its readings and the Canvas around it names it.
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
-      const { title: _title, subtitle: _subtitle, ...rest } = block;
+      const { title: _title, subtitle: _subtitle, sourceSheet: _sourceSheet, ...rest } = block;
       const shared = {
         ...rest,
         series: rest.series.map((series) => {
@@ -620,6 +646,20 @@ export function canvasShareImagesFor(
 const THREAD_OWNED_SHARE_REFUSAL =
   "A Canvas that belongs to a Chat thread outside a Project cannot be shared.";
 
+function activeShareBlocks(
+  definition: Pick<CanvasDefinition, "blocks" | "directions">,
+): ReadonlyArray<CanvasBlock> {
+  const directions = definition.directions;
+  if (directions === undefined || directions.length === 0) return definition.blocks;
+  const discardedBlockIds = new Set<string>();
+  for (const direction of directions) {
+    if (direction.status !== "discarded") continue;
+    for (const blockId of direction.blockIds) discardedBlockIds.add(String(blockId));
+  }
+  if (discardedBlockIds.size === 0) return definition.blocks;
+  return definition.blocks.filter((block) => !discardedBlockIds.has(String(block.blockId)));
+}
+
 export function buildCanvasStaticExportDocument(input: {
   readonly request: CanvasStaticExportRequest;
   readonly current: CanvasVersion;
@@ -630,7 +670,7 @@ export function buildCanvasStaticExportDocument(input: {
   const definition = input.current.definition;
   const markupAcknowledged = input.request.consent.acknowledgedMarkupSharedAsWritten === true;
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = definition.blocks.map((block) =>
+  const blocks = activeShareBlocks(definition).map((block) =>
     sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images)),
   );
   assertNoSecretShape(definition.title, "title");
@@ -670,14 +710,15 @@ export function buildCanvasStaticExportDocument(input: {
  * markup leaves as written; without it a design refuses the whole payload.
  */
 export function buildCanvasPublicShareDocument(input: {
-  readonly definition: Pick<CanvasDefinition, "title" | "blocks">;
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks" | "directions">;
   readonly publishedAt: UtcTimestamp | string;
   readonly markupAcknowledged: boolean;
   /** The generated images the host resolved for this version; absent, none leave. */
   readonly images?: CanvasShareResolvedImages;
 }): CanvasPublicShareDocument {
   const definition = input.definition;
-  for (const block of definition.blocks) {
+  const activeBlocks = activeShareBlocks(definition);
+  for (const block of activeBlocks) {
     if (block.kind === "action") {
       reject(
         "unsafe-payload",
@@ -687,7 +728,7 @@ export function buildCanvasPublicShareDocument(input: {
   }
   assertNoSecretShape(definition.title, "title");
   const images = new SharedImages(input.images ?? new Map());
-  const blocks = definition.blocks.map((block) =>
+  const blocks = activeBlocks.map((block) =>
     sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
   );
   const summary = publicShareSummary(blocks);

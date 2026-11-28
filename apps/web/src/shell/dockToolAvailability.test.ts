@@ -37,7 +37,7 @@ describe("which live tools the dock may offer", () => {
     expect(isAuthorizedCanvasDocument({ status: "failed" })).toBe(false);
   });
 
-  it("keeps Plan, Delivery, and Canvas off the launcher until the host confirms they exist", () => {
+  it("keeps Plan and Delivery off the launcher until the host confirms they exist", () => {
     const unknown = {
       hasPlanArtifact: "unknown" as const,
       hasDelivery: "unknown" as const,
@@ -50,7 +50,7 @@ describe("which live tools the dock may offer", () => {
     };
     expect(isDockToolLaunchable("plan", unknown)).toBe(false);
     expect(isDockToolLaunchable("delivery", unknown)).toBe(false);
-    expect(isDockToolLaunchable("canvas", unknown)).toBe(false);
+    expect(isDockToolLaunchable("artifacts", unknown)).toBe(true);
     expect(isDockToolStillOpenable("plan", unknown)).toBe(true);
     expect(
       isDockToolLaunchable("plan", {
@@ -139,7 +139,7 @@ describe("which live tools the dock may offer", () => {
     } as const;
     for (const surface of [
       "plan",
-      "canvas",
+      "artifacts",
       "document",
       "side-chat",
       "agents",
@@ -168,7 +168,14 @@ describe("which live tools the dock may offer", () => {
       hasExistingThread: true,
       serverWork: true,
     } as const;
-    for (const surface of ["plan", "canvas", "document", "side-chat", "agents", "files"] as const) {
+    for (const surface of [
+      "plan",
+      "artifacts",
+      "document",
+      "side-chat",
+      "agents",
+      "files",
+    ] as const) {
       expect(isDockToolLaunchable(surface as never, capabilities)).toBe(true);
     }
     for (const surface of ["terminal", "tests", "review", "browser"] as const) {

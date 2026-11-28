@@ -67,6 +67,20 @@ describe("reading what an artifact is", () => {
       artifactKindForBlocks([{ kind: "heading" }, { kind: "link" }, { kind: "divider" }]),
     ).toBe("document");
   });
+
+  it("classifies design, mockup, running prototypes, flows, decks, dashboards, plans, spreadsheets, and media distinctly", () => {
+    expect(artifactKindForBlocks([{ kind: "mockup" }])).toBe("design");
+    expect(artifactKindForBlocks([{ kind: "design" }])).toBe("design");
+    expect(artifactKindForBlocks([{ kind: "design", runsScript: true }])).toBe("prototype");
+    expect(artifactKindForBlocks([{ kind: "flow" }])).toBe("prototype");
+    expect(artifactKindForBlocks([{ kind: "deck" }])).toBe("deck");
+    expect(artifactKindForBlocks([{ kind: "dashboard" }])).toBe("dashboard");
+    expect(artifactKindForBlocks([{ kind: "plan" }])).toBe("plan");
+    expect(artifactKindForBlocks([{ kind: "spreadsheet" }])).toBe("spreadsheet");
+    expect(artifactKindForBlocks([{ kind: "image" }])).toBe("image");
+    expect(artifactKindForBlocks([{ kind: "video" }])).toBe("video");
+    expect(artifactKindForBlocks([{ kind: "mockup" }, { kind: "deck" }])).toBe("mixed");
+  });
 });
 
 describe("selecting the artifacts a library query asks for", () => {

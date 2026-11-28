@@ -11,7 +11,6 @@ export type RightUtilityDockSurfaceId =
   | "browser"
   | "files"
   | "document"
-  | "canvas"
   | "artifacts"
   | "plan"
   | "delivery"
@@ -154,7 +153,7 @@ export const FLEXIBLE_DOCK_SURFACES: ReadonlySet<string> = new Set([
   "browser",
   "terminal",
   "review",
-  "canvas",
+  "artifacts",
   "document",
   "files",
   "ios-simulator",
@@ -428,12 +427,6 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
-    id: "canvas",
-    label: "Canvas",
-    modes: ["work", "code"],
-    scope: "thread",
-  },
-  {
     id: "plan",
     label: "Plan",
     modes: ["work", "code"],
@@ -513,11 +506,11 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
-    // The thread's Project's artifacts, read from the host-wide library
-    // clamped to that one Project; Chat has no Project to list.
+    // The thread's active artifact and Project artifacts in one flexible surface,
+    // including Project-less thread-owned artifacts in Chat.
     id: "artifacts",
     label: "Artifacts",
-    modes: ["work", "code"],
+    modes: ["chat", "work", "code"],
     scope: "thread",
   },
   {
@@ -536,21 +529,20 @@ const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSu
     browser: RIGHT_UTILITY_DOCK_SURFACES[2],
     files: RIGHT_UTILITY_DOCK_SURFACES[3],
     document: RIGHT_UTILITY_DOCK_SURFACES[4],
-    canvas: RIGHT_UTILITY_DOCK_SURFACES[5],
-    plan: RIGHT_UTILITY_DOCK_SURFACES[6],
-    delivery: RIGHT_UTILITY_DOCK_SURFACES[7],
-    agents: RIGHT_UTILITY_DOCK_SURFACES[8],
-    review: RIGHT_UTILITY_DOCK_SURFACES[9],
-    "pull-requests": RIGHT_UTILITY_DOCK_SURFACES[10],
-    terminal: RIGHT_UTILITY_DOCK_SURFACES[11],
-    tests: RIGHT_UTILITY_DOCK_SURFACES[12],
-    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[13],
-    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[14],
-    desktop: RIGHT_UTILITY_DOCK_SURFACES[15],
-    debug: RIGHT_UTILITY_DOCK_SURFACES[16],
-    vitals: RIGHT_UTILITY_DOCK_SURFACES[17],
-    artifacts: RIGHT_UTILITY_DOCK_SURFACES[18],
-    tasks: RIGHT_UTILITY_DOCK_SURFACES[19],
+    plan: RIGHT_UTILITY_DOCK_SURFACES[5],
+    delivery: RIGHT_UTILITY_DOCK_SURFACES[6],
+    agents: RIGHT_UTILITY_DOCK_SURFACES[7],
+    review: RIGHT_UTILITY_DOCK_SURFACES[8],
+    "pull-requests": RIGHT_UTILITY_DOCK_SURFACES[9],
+    terminal: RIGHT_UTILITY_DOCK_SURFACES[10],
+    tests: RIGHT_UTILITY_DOCK_SURFACES[11],
+    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[12],
+    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[13],
+    desktop: RIGHT_UTILITY_DOCK_SURFACES[14],
+    debug: RIGHT_UTILITY_DOCK_SURFACES[15],
+    vitals: RIGHT_UTILITY_DOCK_SURFACES[16],
+    artifacts: RIGHT_UTILITY_DOCK_SURFACES[17],
+    tasks: RIGHT_UTILITY_DOCK_SURFACES[18],
   };
 
 export function resolveRightUtilityDockSurface(
@@ -593,9 +585,11 @@ function isRightUtilityDockSurfaceId(value: unknown): value is RightUtilityDockS
 }
 
 /**
- * A dock that still names the retired Changes id is asking for Review: that
- * tool is the same local-diff destination, renamed.
+ * A dock that still names the retired Changes or Canvas id is asking for
+ * Review or Artifacts: both were renamed or consolidated into one tool.
  */
 function canonicalizeDockSurface(value: unknown): unknown {
-  return value === "changes" ? "review" : value;
+  if (value === "changes") return "review";
+  if (value === "canvas") return "artifacts";
+  return value;
 }

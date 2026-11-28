@@ -23,10 +23,18 @@ export interface ArtifactCardProps {
 
 export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
   document: "Document",
+  spreadsheet: "Spreadsheet",
+  design: "Design",
+  prototype: "Prototype",
+  deck: "Deck",
+  dashboard: "Dashboard",
   diagram: "Diagram",
   chart: "Chart",
   table: "Table",
+  plan: "Plan",
   code: "Code",
+  image: "Image",
+  video: "Video",
   mixed: "Mixed",
 };
 

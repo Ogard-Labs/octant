@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export const CANVAS_EDIT_UNDO_LIMIT = 100;
+export const CANVAS_EDIT_COALESCE_MS = 600;
+export const CANVAS_EDIT_IDLE_SETTLE_MS = 2_500;
+
+export type CanvasEditCommitOutcome =
+  | { readonly kind: "accepted"; readonly nextSequence: number }
+  | { readonly kind: "stale"; readonly message: string }
+  | { readonly kind: "denied"; readonly message: string };
+
+export interface CanvasEditSessionOptions<T> {
+  /** Authoritative value from the current Canvas head version. */
+  readonly baseValue: T;
+  /** Current authoritative head sequence. */
+  readonly baseSequence: number;
+  /** Whether local editing is currently permitted (head version & write-capable). */
+  readonly editable: boolean;
+  /** Persist the settled draft to the host as one immutable version. */
+  readonly onCommit: (draft: T, expectedSequence: number) => Promise<CanvasEditCommitOutcome>;
+  readonly undoLimit?: number;
+  readonly coalesceMs?: number;
+  readonly settleMs?: number;
+  readonly now?: () => number;
+}
+
+export interface CanvasEditSession<T> {
+  readonly draft: T;
+  readonly dirty: boolean;
+  readonly saving: boolean;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly staleConflict: string | undefined;
+  readonly errorMessage: string | undefined;
+  /** Apply a local edit; coalesces rapid edits sharing `coalesceKey` within 600ms. */
+  readonly edit: (next: T | ((previous: T) => T), coalesceKey?: string) => void;
+  readonly undo: () => void;
+  readonly redo: () => void;
+  /** Commit pending changes immediately (e.g. Cmd+S, blur, or before an agent turn). */
+  readonly flush: () => Promise<boolean>;
+  /** Discard local unsaved edits and adopt the latest authoritative baseValue. */
+  readonly discard: () => void;
+  /** Handle Cmd+Z / Ctrl+Z and Shift+Cmd+Z / Ctrl+Y inside editable surfaces. */
+  readonly handleKeyDown: (event: {
+    readonly key: string;
+    readonly metaKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly shiftKey: boolean;
+    readonly preventDefault: () => void;
+  }) => boolean;
+}
+
+interface UndoSnapshot<T> {
+  readonly value: T;
+  readonly coalesceKey?: string;
+  readonly recordedAt: number;
+}
+
+/**
+ * Shared local-first editing buffer for structured artifact editors (documents,
+ * spreadsheets, mockups, flows). Keystrokes and drags stay instant in local
+ * memory with 100-step undo/redo and 600ms coalescing, then flush to one
+ * immutable journal version on explicit save, 2.5s idle settle, or blur.
+ *
+ * A `stale-version` answer never discards the local draft: the buffer stays
+ * dirty and surfaces `staleConflict` so the person keeps their unsaved work.
+ */
+export function useCanvasEditSession<T>(
+  options: CanvasEditSessionOptions<T>,
+): CanvasEditSession<T> {
+  const undoLimit = options.undoLimit ?? CANVAS_EDIT_UNDO_LIMIT;
+  const coalesceMs = options.coalesceMs ?? CANVAS_EDIT_COALESCE_MS;
+  const settleMs = options.settleMs ?? CANVAS_EDIT_IDLE_SETTLE_MS;
+  const now = options.now ?? Date.now;
+
+  const [draft, setDraft] = useState<T>(options.baseValue);
+  const [undoStack, setUndoStack] = useState<ReadonlyArray<UndoSnapshot<T>>>([]);
+  const [redoStack, setRedoStack] = useState<ReadonlyArray<T>>([]);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [staleConflict, setStaleConflict] = useState<string | undefined>(undefined);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const editableRef = useRef(options.editable);
+  editableRef.current = options.editable;
+  const onCommitRef = useRef(options.onCommit);
+  onCommitRef.current = options.onCommit;
+  const sequenceRef = useRef(options.baseSequence);
+  const lastCoalesceRef = useRef<{ readonly key: string; readonly at: number } | undefined>(
+    undefined,
+  );
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingFlushRef = useRef(false);
+
+  // Sync external head updates only when the local buffer is clean so an
+  // in-progress edit is never overwritten silently and its pinned base sequence
+  // never advances past the revision it was edited from.
+  useEffect(() => {
+    if (!dirtyRef.current) {
+      sequenceRef.current = options.baseSequence;
+      setDraft(options.baseValue);
+      setUndoStack([]);
+      setRedoStack([]);
+      setStaleConflict(undefined);
+    }
+  }, [options.baseSequence, options.baseValue]);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+  }, []);
+
+  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+
+  const flush = useCallback(async (): Promise<boolean> => {
+    clearTimer();
+    if (!dirtyRef.current || !options.editable) return !dirtyRef.current;
+    if (savingRef.current) {
+      pendingFlushRef.current = true;
+      return false;
+    }
+    setSaving(true);
+    savingRef.current = true;
+    pendingFlushRef.current = false;
+    setErrorMessage(undefined);
+    const snapshotToCommit = draftRef.current;
+    let shouldFollowUp = false;
+    try {
+      const outcome = await options.onCommit(snapshotToCommit, sequenceRef.current);
+      if (outcome.kind === "accepted") {
+        sequenceRef.current = outcome.nextSequence;
+        setStaleConflict(undefined);
+        // Only clear dirty if no newer edit landed while the commit was in flight.
+        if (Object.is(draftRef.current, snapshotToCommit)) {
+          setDirty(false);
+          dirtyRef.current = false;
+        } else {
+          shouldFollowUp = true;
+        }
+        return true;
+      }
+      if (outcome.kind === "stale") {
+        setStaleConflict(outcome.message);
+        return false;
+      }
+      setErrorMessage(outcome.message);
+      return false;
+    } catch {
+      setErrorMessage("Could not save changes to this artifact.");
+      return false;
+    } finally {
+      setSaving(false);
+      savingRef.current = false;
+      if (shouldFollowUp && dirtyRef.current && options.editable) {
+        if (pendingFlushRef.current) {
+          pendingFlushRef.current = false;
+          void flushRef.current();
+        } else if (timerRef.current === undefined && settleMs > 0) {
+          timerRef.current = setTimeout(() => {
+            void flushRef.current();
+          }, settleMs);
+        }
+      }
+    }
+  }, [clearTimer, options, settleMs]);
+  flushRef.current = flush;
+
+  const scheduleSettle = useCallback(() => {
+    clearTimer();
+    if (settleMs <= 0) return;
+    timerRef.current = setTimeout(() => {
+      void flush();
+    }, settleMs);
+  }, [clearTimer, flush, settleMs]);
+
+  // On unmount, cancel any pending idle timer and flush unsaved dirty edits so
+  // navigating away (e.g. clicking "All artifacts") before the 2.5s settle
+  // window never silently drops local changes.
+  useEffect(
+    () => () => {
+      clearTimer();
+      if (dirtyRef.current && editableRef.current && !savingRef.current) {
+        void onCommitRef.current(draftRef.current, sequenceRef.current).catch(() => undefined);
+      }
+    },
+    [clearTimer],
+  );
+
+  const edit = useCallback(
+    (next: T | ((previous: T) => T), coalesceKey?: string) => {
+      if (!options.editable) return;
+      const previous = draftRef.current;
+      const resolved = typeof next === "function" ? (next as (prev: T) => T)(previous) : next;
+      if (Object.is(resolved, previous)) return;
+
+      const at = now();
+      const last = lastCoalesceRef.current;
+      const shouldCoalesce =
+        coalesceKey !== undefined &&
+        last !== undefined &&
+        last.key === coalesceKey &&
+        at - last.at <= coalesceMs;
+
+      if (!shouldCoalesce) {
+        setUndoStack((stack) => {
+          const entry: UndoSnapshot<T> = {
+            value: previous,
+            recordedAt: at,
+            ...(coalesceKey === undefined ? {} : { coalesceKey }),
+          };
+          const appended = [...stack, entry];
+          return appended.length > undoLimit
+            ? appended.slice(appended.length - undoLimit)
+            : appended;
+        });
+      }
+      lastCoalesceRef.current = coalesceKey === undefined ? undefined : { key: coalesceKey, at };
+      setRedoStack([]);
+      setDraft(resolved);
+      draftRef.current = resolved;
+      setDirty(true);
+      dirtyRef.current = true;
+      setErrorMessage(undefined);
+      scheduleSettle();
+    },
+    [coalesceMs, now, options.editable, scheduleSettle, undoLimit],
+  );
+
+  const undo = useCallback(() => {
+    if (!options.editable) return;
+    lastCoalesceRef.current = undefined;
+    setUndoStack((stack) => {
+      const target = stack.at(-1);
+      if (target === undefined) return stack;
+      const current = draftRef.current;
+      setRedoStack((redoEntries) => [...redoEntries, current]);
+      setDraft(target.value);
+      draftRef.current = target.value;
+      const remaining = stack.slice(0, -1);
+      const stillDirty = remaining.length > 0 || !Object.is(target.value, options.baseValue);
+      setDirty(stillDirty);
+      dirtyRef.current = stillDirty;
+      if (stillDirty) scheduleSettle();
+      else clearTimer();
+      return remaining;
+    });
+  }, [clearTimer, options.baseValue, options.editable, scheduleSettle]);
+
+  const redo = useCallback(() => {
+    if (!options.editable) return;
+    lastCoalesceRef.current = undefined;
+    setRedoStack((stack) => {
+      const target = stack.at(-1);
+      if (target === undefined) return stack;
+      const current = draftRef.current;
+      setUndoStack((undoEntries) => {
+        const appended = [...undoEntries, { value: current, recordedAt: now() }];
+        return appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
+      });
+      setDraft(target);
+      draftRef.current = target;
+      setDirty(true);
+      dirtyRef.current = true;
+      scheduleSettle();
+      return stack.slice(0, -1);
+    });
+  }, [now, options.editable, scheduleSettle, undoLimit]);
+
+  const discard = useCallback(() => {
+    clearTimer();
+    pendingFlushRef.current = false;
+    lastCoalesceRef.current = undefined;
+    sequenceRef.current = options.baseSequence;
+    setDraft(options.baseValue);
+    draftRef.current = options.baseValue;
+    setUndoStack([]);
+    setRedoStack([]);
+    setDirty(false);
+    dirtyRef.current = false;
+    setStaleConflict(undefined);
+    setErrorMessage(undefined);
+  }, [clearTimer, options.baseSequence, options.baseValue]);
+
+  const handleKeyDown = useCallback(
+    (event: {
+      readonly key: string;
+      readonly metaKey: boolean;
+      readonly ctrlKey: boolean;
+      readonly shiftKey: boolean;
+      readonly preventDefault: () => void;
+    }): boolean => {
+      if (!options.editable) return false;
+      const primary = event.metaKey || event.ctrlKey;
+      if (!primary) return false;
+      const lower = event.key.toLowerCase();
+      if (lower === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return true;
+      }
+      if (lower === "y" && event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        redo();
+        return true;
+      }
+      if (lower === "s") {
+        event.preventDefault();
+        void flush();
+        return true;
+      }
+      return false;
+    },
+    [flush, options.editable, redo, undo],
+  );
+
+  return {
+    draft,
+    dirty,
+    saving,
+    canUndo: undoStack.length > 0,
+    canRedo: redoStack.length > 0,
+    staleConflict,
+    errorMessage,
+    edit,
+    undo,
+    redo,
+    flush,
+    discard,
+    handleKeyDown,
+  };
+}

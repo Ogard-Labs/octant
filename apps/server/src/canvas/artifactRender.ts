@@ -89,6 +89,8 @@ const DRAWN_KINDS = new Set<CanvasBlock["kind"]>([
   "progress",
   "status",
   "image",
+  "video",
+  "spreadsheet",
 ]);
 
 export interface ArtifactThumbnailPalette {
@@ -249,6 +251,7 @@ function drawBlock(
       };
     case "table":
     case "key-value":
+    case "spreadsheet":
       return { markup: grid(y, width, palette), height: 34 };
     case "chart":
       return { markup: bars(block, y, width, palette), height: 44 };
@@ -292,6 +295,16 @@ function drawBlock(
         markup: `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="34" rx="3" fill="${palette.muted}" opacity="0.35"/>`,
         height: 34,
       };
+    case "video": {
+      const cx = Math.round(PADDING + width / 2);
+      const cy = Math.round(y + 17);
+      return {
+        markup:
+          `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="34" rx="3" fill="${palette.muted}" opacity="0.35"/>` +
+          `<polygon points="${String(cx - 5)},${String(cy - 6)} ${String(cx - 5)},${String(cy + 6)} ${String(cx + 6)},${String(cy)}" fill="${palette.ink}" opacity="0.75"/>`,
+        height: 34,
+      };
+    }
     default:
       return undefined;
   }

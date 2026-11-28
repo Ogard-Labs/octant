@@ -78,6 +78,7 @@
     "./persistent-browser-owner": "./src/persistentBrowserOwner.ts",
     "./browser-extensions": "./src/browserExtensions.ts",
     "./canvas": "./src/canvas.ts",
+    "./canvas-identity": "./src/canvasIdentity.ts",
     "./canvas-actions": "./src/canvasActions.ts",
     "./canvasContext": "./src/canvasContext.ts",
     "./canvas-cards": "./src/canvasCards.ts",

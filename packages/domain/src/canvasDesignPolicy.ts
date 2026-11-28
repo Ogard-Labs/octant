@@ -128,6 +128,32 @@ export function canvasDesignMarkupRefusal(
 }
 
 /**
+ * Extract all `data-octant-id` anchor ids declared in a static design frame's
+ * markup along with any duplicates so editors and validators can warn cleanly.
+ */
+export function extractDesignOctantIds(markup: string): {
+  readonly ids: ReadonlyArray<string>;
+  readonly duplicateIds: ReadonlyArray<string>;
+} {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  const ids: string[] = [];
+  const regex = /\bdata-octant-id\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(markup)) !== null) {
+    const raw = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    if (raw.length === 0 || raw.length > 128) continue;
+    if (seen.has(raw)) {
+      duplicates.add(raw);
+    } else {
+      seen.add(raw);
+      ids.push(raw);
+    }
+  }
+  return { ids, duplicateIds: Array.from(duplicates) };
+}
+
+/**
  * Why a shared stylesheet cannot be used as written, or `undefined`. It is
  * written into each frame inside one style element, so it must not be able to
  * close that element and start markup of its own.

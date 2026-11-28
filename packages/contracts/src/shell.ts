@@ -3,6 +3,8 @@ import { AppReleaseRing } from "./appUpdates";
 
 import { AppleProjectPath } from "./appleToolchain";
 import { AgentRunId, AgentRunParentThreadId } from "./agentRun";
+import { CanvasContextElementTarget } from "./canvasContext";
+import { CanvasVersionId } from "./canvasIdentity";
 import { ChatThreadId } from "./chat";
 import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from "./code";
 import { WorkThreadId } from "./workThreads";
@@ -69,7 +71,7 @@ import { OctantMode } from "./modes";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ProjectId } from "./projects";
 import { ThreadBoardPullRequestIdentity } from "./threadBoardPullRequests";
-import { CanvasId } from "./canvas";
+import { CanvasId } from "./canvasIdentity";
 import {
   AutoCompactIdleMinutes,
   AutoCompactLimitPercent,
@@ -1662,6 +1664,10 @@ const CanvasWorkspaceTab = Schema.Struct({
   title: Schema.NonEmptyTrimmedString,
   canvasId: CanvasId,
   projectId: Schema.NullOr(ProjectId),
+  /** Optional historical revision to open pinned when reopening from a conversation link. */
+  initialVersionId: Schema.optional(CanvasVersionId),
+  /** Optional block, frame, or node to focus and highlight on open. */
+  focusTarget: Schema.optional(CanvasContextElementTarget),
 }).annotations(strict);
 
 /**

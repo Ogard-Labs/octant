@@ -7340,7 +7340,9 @@ export class ChatService {
       this.#contextEntry(
         thread,
         "workspace-context",
-        selection.displayName,
+        selection.scope === "element"
+          ? `${selection.displayName} · ${selection.target.label ?? selection.target.kind}`
+          : selection.displayName,
         32,
         "compressible",
         { kind: "canvas-selection", referenceId: String(selection.id) },

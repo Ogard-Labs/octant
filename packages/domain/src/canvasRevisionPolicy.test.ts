@@ -6,11 +6,14 @@ import {
 } from "@octant/contracts/canvas";
 import {
   admitCanvasRevise,
+  admitCanvasVersionRestore,
   applyPromptRefinement,
   buildRevisionVersion,
   clampRevisionProvenance,
   CanvasRevisionPolicyRejected,
+  computeCanvasCheckpointDiff,
   listCanvasVersionHistory,
+  previewCanvasRestoreConflicts,
   projectVersionHistoryEntry,
 } from "./canvasRevisionPolicy";
 
@@ -257,5 +260,173 @@ describe("canvasRevisionPolicy", () => {
     expect(JSON.stringify(authored.definition.blocks)).not.toContain(
       "Add the journal to the picture.",
     );
+  });
+
+  it("refuses an unacknowledged restore when later edits conflict, and appends a restore-point version once acknowledged", () => {
+    const v1 = version();
+    const v2 = buildRevisionVersion({
+      canvasId,
+      current: v1,
+      nextVersionId: ids.version2 as never,
+      prompt: "Agent updates summary",
+      actor: { kind: "agent", actorId: ids.actor as never },
+      providerInstanceId: v1.definition.provenance.providerInstanceId,
+      modelId: "octant-revise-model" as never,
+      createdAt: later as never,
+      blocks: [
+        {
+          ...v1.definition.blocks[0]!,
+          text: "Agent heading",
+        } as never,
+        {
+          blockId: "agent-note" as never,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          text: "Added by agent turn",
+        } as never,
+      ],
+      checkpoint: {
+        kind: "agent-turn",
+        turnId: "turn-1",
+        touchedBlockIds: [v1.definition.blocks[0]!.blockId, "agent-note" as never],
+      },
+    });
+    const v3Id = "33333333-3333-4333-8333-333333333334";
+    const v3 = buildRevisionVersion({
+      canvasId,
+      current: v2,
+      nextVersionId: v3Id as never,
+      prompt: "Manual polish",
+      actor: v1.createdBy,
+      providerInstanceId: v1.definition.provenance.providerInstanceId,
+      modelId: "octant-revise-model" as never,
+      createdAt: "2026-08-01T21:10:00.000Z" as never,
+      blocks: [
+        {
+          ...v2.definition.blocks[0]!,
+          text: "Manual heading edit",
+        } as never,
+        v2.definition.blocks[1]!,
+      ],
+      checkpoint: {
+        kind: "manual-edit",
+        touchedBlockIds: [v1.definition.blocks[0]!.blockId],
+      },
+    });
+
+    expect(computeCanvasCheckpointDiff(v1.definition, v2.definition).touchedBlockIds).toContain(
+      "agent-note",
+    );
+
+    const conflicts = previewCanvasRestoreConflicts({
+      versions: [v1, v2, v3],
+      targetVersionId: v2.versionId,
+      scope: { kind: "agent-turn", turnId: "turn-1" },
+    });
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]?.modifiedAtSequence).toBe(3);
+
+    const refused = admitCanvasVersionRestore({
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: ids.canvas,
+        versionId: "33333333-3333-4333-8333-333333333335",
+        targetVersionId: ids.version2,
+        scope: { kind: "agent-turn", turnId: "turn-1" },
+        expectedSequence: 3,
+        acknowledgeConflicts: false,
+        actor: v1.createdBy,
+        issuedAt: "2026-08-01T21:15:00.000Z",
+      },
+      versions: [v1, v2, v3],
+      now: "2026-08-01T21:15:00.000Z" as never,
+    });
+    expect(refused.kind).toBe("rejected");
+    if (refused.kind === "rejected") {
+      expect(refused.code).toBe("restore-conflicts");
+      expect(refused.conflicts).toHaveLength(1);
+    }
+
+    const accepted = admitCanvasVersionRestore({
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: ids.canvas,
+        versionId: "33333333-3333-4333-8333-333333333335",
+        targetVersionId: ids.version2,
+        scope: { kind: "agent-turn", turnId: "turn-1" },
+        expectedSequence: 3,
+        acknowledgeConflicts: true,
+        actor: v1.createdBy,
+        issuedAt: "2026-08-01T21:15:00.000Z",
+      },
+      versions: [v1, v2, v3],
+      now: "2026-08-01T21:15:00.000Z" as never,
+    });
+    expect(accepted.kind).toBe("accepted");
+    if (accepted.kind === "accepted") {
+      expect(accepted.next.sequence).toBe(4);
+      expect(accepted.next.checkpoint?.kind).toBe("restore-point");
+      expect(accepted.next.checkpoint?.restoredFromSequence).toBe(1);
+      expect(accepted.next.definition.blocks.map((b) => String(b.blockId))).toEqual([
+        String(v1.definition.blocks[0]!.blockId),
+      ]);
+    }
+  });
+
+  it("clears optional designSystem and directions absent from a restored whole version", () => {
+    const v1 = version();
+    const v2 = decodeCanvasVersion({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: ids.canvas,
+      versionId: ids.version2,
+      sequence: 2,
+      definition: {
+        ...definition,
+        title: "Updated with design system",
+        designSystem: {
+          name: "Acme",
+          brand: { "color-accent": "#2563eb" },
+        },
+        directions: [
+          {
+            directionId: "dir-1",
+            name: "Option A",
+            status: "active",
+            origin: {
+              versionId: ids.version,
+              sequence: 1,
+              blockId: "block-1",
+            },
+            blockIds: ["block-1"],
+            createdAt: later,
+          },
+        ],
+      },
+      createdBy: provenance.actor,
+      createdAt: later,
+    });
+
+    const restored = admitCanvasVersionRestore({
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: ids.canvas,
+        versionId: "33333333-3333-4333-8333-333333333336",
+        targetVersionId: ids.version,
+        scope: { kind: "whole-version" },
+        expectedSequence: 2,
+        acknowledgeConflicts: true,
+        actor: v1.createdBy,
+        issuedAt: "2026-08-01T21:20:00.000Z",
+      },
+      versions: [v1, v2],
+      now: "2026-08-01T21:20:00.000Z" as never,
+    });
+
+    expect(restored.kind).toBe("accepted");
+    if (restored.kind === "accepted") {
+      expect(restored.next.definition.title).toBe(v1.definition.title);
+      expect(restored.next.definition.designSystem).toBeUndefined();
+      expect(restored.next.definition.directions).toBeUndefined();
+    }
   });
 });

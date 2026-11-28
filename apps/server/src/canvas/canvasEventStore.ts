@@ -117,6 +117,8 @@ export interface AppendCanvasVersionInput {
   readonly next: CanvasVersion;
   readonly occurredAt: UtcTimestamp;
   readonly refreshReceipt?: CanvasRefreshReceipt;
+  /** The appended version carries content imported from outside Octant (e.g., CSV/XLSX). */
+  readonly importedPage?: true;
   /**
    * Who the journal names for the version append, when not the store's own
    * actor: a device the host's own person paired, which acts as that person
@@ -273,22 +275,26 @@ export class CanvasEventStore {
 
     let committed;
     try {
-      committed = this.#carryingOutsideContent(next, input.occurredAt, () =>
-        this.#journal.append({
-          aggregate: { aggregateType: CANVAS_AGGREGATE_TYPE, aggregateId },
-          expectedVersion,
-          events: [
-            {
-              eventId,
-              eventName: CANVAS_VERSION_APPENDED,
-              eventVersion: 1,
-              correlationId,
-              actor: input.actor ?? this.#actor,
-              occurredAt: input.occurredAt,
-              payload,
-            },
-          ],
-        }),
+      committed = this.#carryingOutsideContent(
+        next,
+        input.occurredAt,
+        () =>
+          this.#journal.append({
+            aggregate: { aggregateType: CANVAS_AGGREGATE_TYPE, aggregateId },
+            expectedVersion,
+            events: [
+              {
+                eventId,
+                eventName: CANVAS_VERSION_APPENDED,
+                eventVersion: 1,
+                correlationId,
+                actor: input.actor ?? this.#actor,
+                occurredAt: input.occurredAt,
+                payload,
+              },
+            ],
+          }),
+        input.importedPage === true ? [importedPageWriter(next.versionId)] : [],
       );
     } catch (error) {
       throw this.#wrapConcurrency(error);

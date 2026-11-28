@@ -37,7 +37,8 @@ import {
   createThreadImageResults,
   type ThreadImageResults,
 } from "@octant/client-runtime/image-generation-client";
-import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import { createLazyCanvasClient } from "../app/lazyCanvasClient";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   createFolderBrowseClient,
@@ -326,7 +327,7 @@ export function createRemoteProductClients(
     fetch: createRemoteProductFetch({ bridge }),
     windowCapability: NO_WINDOW_CAPABILITY,
   };
-  const canvas = createCanvasClient(port);
+  const canvas = createLazyCanvasClient(port);
   // A server Project's port forward listens on the loopback of the computer
   // that runs the host, not this browser's, so only a window there is offered
   // one; the host refuses every device too.

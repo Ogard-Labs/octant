@@ -1,5 +1,9 @@
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
+  evaluateCanvasSpreadsheet,
+  resolveCanvasChartFromSpreadsheet,
+} from "./canvasSpreadsheetFormula";
+import {
   canvasCarriesNoLaterFloor,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
@@ -16,6 +20,7 @@ import {
   CANVAS_MAX_DESIGN_FRAMES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_IMAGES,
+  CANVAS_MAX_VIDEOS,
   CANVAS_MAX_MATRIX_CELLS,
   CANVAS_MAX_MATRIX_CRITERIA,
   CANVAS_MAX_MATRIX_OPTIONS,
@@ -101,6 +106,7 @@ export type CanvasPolicyRejectionCode =
   | "node-budget-exceeded"
   | "edge-budget-exceeded"
   | "image-budget-exceeded"
+  | "video-budget-exceeded"
   | "payload-budget-exceeded"
   | "duplicate-block-id"
   | "duplicate-source-id"
@@ -366,6 +372,7 @@ export interface CanvasBudgetUsage {
   readonly diagramNodes: number;
   readonly diagramEdges: number;
   readonly imageCount: number;
+  readonly videoCount: number;
   readonly payloadBytes: number;
 }
 
@@ -378,6 +385,7 @@ function calculateBudgetUsage(
   let diagramNodes = 0;
   let diagramEdges = 0;
   let imageCount = 0;
+  let videoCount = 0;
 
   for (const block of definition.blocks) {
     switch (block.kind) {
@@ -413,6 +421,9 @@ function calculateBudgetUsage(
       case "image":
         imageCount += 1;
         break;
+      case "video":
+        videoCount += 1;
+        break;
       default:
         break;
     }
@@ -427,6 +438,7 @@ function calculateBudgetUsage(
     diagramNodes,
     diagramEdges,
     imageCount,
+    videoCount,
     payloadBytes: inspection.payloadBytes,
   };
 }
@@ -507,6 +519,7 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
   const blocks = (input as { blocks: ReadonlyArray<unknown> }).blocks;
   if (blocks.length > CANVAS_MAX_BLOCKS) return "block-budget-exceeded";
   let imageCount = 0;
+  let videoCount = 0;
   for (const candidate of blocks) {
     if (typeof candidate !== "object" || candidate === null) continue;
     const block = candidate as {
@@ -540,6 +553,7 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
       links?: unknown;
     };
     if (block.kind === "image") imageCount += 1;
+    if (block.kind === "video") videoCount += 1;
     if (
       block.kind === "table" &&
       Array.isArray(block.rows) &&
@@ -767,6 +781,7 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
     }
   }
   if (imageCount > CANVAS_MAX_IMAGES) return "image-budget-exceeded";
+  if (videoCount > CANVAS_MAX_VIDEOS) return "video-budget-exceeded";
   return undefined;
 }
 
@@ -2780,6 +2795,9 @@ function enforceBudgets(usage: CanvasBudgetUsage): void {
   if (usage.imageCount > CANVAS_MAX_IMAGES) {
     reject("image-budget-exceeded", `Canvas images exceed ${CANVAS_MAX_IMAGES}.`);
   }
+  if (usage.videoCount > CANVAS_MAX_VIDEOS) {
+    reject("video-budget-exceeded", `Canvas videos exceed ${CANVAS_MAX_VIDEOS}.`);
+  }
   if (usage.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES) {
     reject("payload-budget-exceeded", `Canvas payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`);
   }
@@ -2804,11 +2822,27 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   }
 
   const definition = decodeDefinitionOrReject(input);
-  const decodedInspection = inspectCanvasPayload(definition);
-  const usage = calculateBudgetUsage(definition, decodedInspection);
-  validateCrossReferences(definition);
+  const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
+  const normalizedBlocks = hasSpreadsheet
+    ? definition.blocks.map((block) =>
+        block.kind === "spreadsheet" ? evaluateCanvasSpreadsheet(block) : block,
+      )
+    : definition.blocks;
+  const resolvedBlocks = hasSpreadsheet
+    ? normalizedBlocks.map((block) =>
+        block.kind === "chart" && block.sourceSheet !== undefined
+          ? resolveCanvasChartFromSpreadsheet(block, normalizedBlocks)
+          : block,
+      )
+    : normalizedBlocks;
+  const normalizedDefinition: CanvasDefinition = hasSpreadsheet
+    ? { ...definition, blocks: resolvedBlocks }
+    : definition;
+  const decodedInspection = inspectCanvasPayload(normalizedDefinition);
+  const usage = calculateBudgetUsage(normalizedDefinition, decodedInspection);
+  validateCrossReferences(normalizedDefinition);
   enforceBudgets(usage);
-  return definition;
+  return normalizedDefinition;
 }
 
 export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage {

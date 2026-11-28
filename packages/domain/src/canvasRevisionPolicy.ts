@@ -4,21 +4,31 @@ import {
   decodeCanvasId,
   decodeCanvasVersionId,
   type CanvasActor,
+  type CanvasBlock,
+  type CanvasBlockId,
   type CanvasDefinition,
+  type CanvasDesignFrameId,
   type CanvasId,
   type CanvasPresentation,
   type CanvasVersion,
+  type CanvasVersionCheckpoint,
   type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import {
+  CANVAS_MAX_VERSION_HISTORY,
   decodeCanvasReviseDenialCode,
   decodeCanvasReviseReceiptId,
   decodeCanvasReviseRequest,
   decodeCanvasVersionHistory,
   decodeCanvasVersionHistoryEntry,
+  decodeCanvasVersionRestoreCommand,
+  type CanvasRestoreConflict,
+  type CanvasRestoreScope,
   type CanvasReviseDenialCode,
   type CanvasReviseRequest,
   type CanvasVersionHistoryEntry,
+  type CanvasVersionRestoreCommand,
+  type CanvasVersionRestoreDenialCode,
 } from "@octant/contracts/canvas-revision";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
@@ -153,6 +163,84 @@ export interface BuildRevisionVersionInput {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly createdAt: UtcTimestamp;
+  readonly checkpoint?: CanvasVersionCheckpoint;
+}
+
+/**
+ * Compute which block ids and design frame ids changed between two Canvas
+ * definitions, for tagging journal checkpoints and restore conflict detection.
+ */
+export function computeCanvasCheckpointDiff(
+  previous: Pick<CanvasDefinition, "blocks">,
+  next: Pick<CanvasDefinition, "blocks">,
+): {
+  readonly touchedBlockIds: ReadonlyArray<CanvasBlockId>;
+  readonly touchedFrameIds: ReadonlyArray<{
+    readonly blockId: CanvasBlockId;
+    readonly frameId: CanvasDesignFrameId;
+  }>;
+} {
+  const prevById = new Map<string, CanvasBlock>(
+    previous.blocks.map((block) => [String(block.blockId), block]),
+  );
+  const nextById = new Map<string, CanvasBlock>(
+    next.blocks.map((block) => [String(block.blockId), block]),
+  );
+  const touchedBlockIds: CanvasBlockId[] = [];
+  const touchedFrameIds: Array<{
+    readonly blockId: CanvasBlockId;
+    readonly frameId: CanvasDesignFrameId;
+  }> = [];
+  const seen = new Set<string>();
+  const addBlock = (blockId: CanvasBlockId) => {
+    const key = String(blockId);
+    if (seen.has(key)) return;
+    seen.add(key);
+    touchedBlockIds.push(blockId);
+  };
+
+  for (const nextBlock of next.blocks) {
+    const prevBlock = prevById.get(String(nextBlock.blockId));
+    if (prevBlock === undefined || JSON.stringify(prevBlock) !== JSON.stringify(nextBlock)) {
+      addBlock(nextBlock.blockId);
+      if (nextBlock.kind === "design") {
+        const prevFrames =
+          prevBlock?.kind === "design"
+            ? new Map(prevBlock.frames.map((frame) => [String(frame.frameId), frame]))
+            : new Map();
+        const nextFrameKeys = new Set<string>();
+        for (const frame of nextBlock.frames) {
+          const fk = String(frame.frameId);
+          nextFrameKeys.add(fk);
+          const prevFrame = prevFrames.get(fk);
+          if (prevFrame === undefined || JSON.stringify(prevFrame) !== JSON.stringify(frame)) {
+            touchedFrameIds.push({ blockId: nextBlock.blockId, frameId: frame.frameId });
+          }
+        }
+        if (prevBlock?.kind === "design") {
+          for (const frame of prevBlock.frames) {
+            if (!nextFrameKeys.has(String(frame.frameId))) {
+              touchedFrameIds.push({ blockId: nextBlock.blockId, frameId: frame.frameId });
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const prevBlock of previous.blocks) {
+    if (!nextById.has(String(prevBlock.blockId))) {
+      addBlock(prevBlock.blockId);
+      if (prevBlock.kind === "design") {
+        for (const frame of prevBlock.frames) {
+          touchedFrameIds.push({ blockId: prevBlock.blockId, frameId: frame.frameId });
+        }
+      }
+    }
+  }
+  return {
+    touchedBlockIds: touchedBlockIds.slice(0, 128),
+    touchedFrameIds: touchedFrameIds.slice(0, 128),
+  };
 }
 
 /**
@@ -198,6 +286,7 @@ export function buildRevisionVersion(input: BuildRevisionVersionInput): CanvasVe
     definition: refinedDefinition,
     createdBy: input.actor,
     createdAt: input.createdAt,
+    ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
   };
   return assertCanvasVersionAppend(input.canvasId, input.current, nextEnvelope);
 }
@@ -217,6 +306,7 @@ export function projectVersionHistoryEntry(
     providerInstanceId: provenance.providerInstanceId,
     modelId: provenance.modelId,
     ...(promptSummary === undefined ? {} : { promptSummary }),
+    ...(version.checkpoint === undefined ? {} : { checkpoint: version.checkpoint }),
   };
   return decodeCanvasVersionHistoryEntry(entry);
 }
@@ -231,7 +321,9 @@ export function listCanvasVersionHistory(
   if (current === undefined) {
     reject("unavailable", "Canvas has no version history.");
   }
-  const entries = sorted.map((version) =>
+  const truncated = sorted.length > CANVAS_MAX_VERSION_HISTORY;
+  const visible = truncated ? sorted.slice(sorted.length - CANVAS_MAX_VERSION_HISTORY) : sorted;
+  const entries = visible.map((version) =>
     projectVersionHistoryEntry(
       version,
       promptSummaries.get(String(version.versionId)) ?? undefined,
@@ -241,6 +333,7 @@ export function listCanvasVersionHistory(
     canvasId,
     currentVersionId: current.versionId,
     entries,
+    ...(truncated ? { totalVersionCount: sorted.length, truncated: true } : {}),
   });
 }
 
@@ -254,6 +347,8 @@ export interface AdmitCanvasReviseInput {
   readonly blocks?: ReadonlyArray<CanvasDefinition["blocks"][number]>;
   /** A new thread presentation, when the author chose one. */
   readonly presentation?: CanvasPresentation;
+  /** Optional server-stamped checkpoint metadata for this revision. */
+  readonly checkpoint?: CanvasVersionCheckpoint;
 }
 
 export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
@@ -321,6 +416,7 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     createdAt: input.now,
     ...(input.blocks === undefined ? {} : { blocks: input.blocks }),
     ...(input.presentation === undefined ? {} : { presentation: input.presentation }),
+    ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
   });
   const receipt = {
     schemaVersion: 1 as const,
@@ -334,4 +430,365 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     createdAt: input.now,
   };
   return { kind: "accepted", next, receipt };
+}
+
+export type CanvasVersionRestoreAdmitResult =
+  | {
+      readonly kind: "accepted";
+      readonly next: CanvasVersion;
+      readonly restoredFromVersionId: CanvasVersionId;
+      readonly restoredFromSequence: number;
+    }
+  | {
+      readonly kind: "rejected";
+      readonly code: CanvasVersionRestoreDenialCode;
+      readonly message: string;
+      readonly conflicts?: ReadonlyArray<CanvasRestoreConflict>;
+    };
+
+function resolveRestoreBaseline(
+  sorted: ReadonlyArray<CanvasVersion>,
+  targetVersionId: CanvasVersionId,
+  scope: CanvasRestoreScope,
+):
+  | {
+      readonly baseline: CanvasVersion;
+      readonly scopeBlockIds: ReadonlySet<string> | "all";
+      readonly scopeFramesByBlock: ReadonlyMap<string, ReadonlySet<string>>;
+      readonly skipSequences: ReadonlySet<number>;
+    }
+  | undefined {
+  const current = sorted.at(-1);
+  if (current === undefined) return undefined;
+
+  if (scope.kind === "agent-turn") {
+    const turnVersions = sorted.filter(
+      (version) =>
+        version.checkpoint?.kind === "agent-turn" && version.checkpoint.turnId === scope.turnId,
+    );
+    const earliest = turnVersions[0];
+    if (earliest === undefined) return undefined;
+    const earliestIndex = sorted.findIndex((version) => version.sequence === earliest.sequence);
+    const baseline = earliestIndex > 0 ? sorted[earliestIndex - 1] : undefined;
+    if (baseline === undefined) return undefined;
+    const blockIds = new Set<string>();
+    const framesByBlock = new Map<string, Set<string>>();
+    const skipSequences = new Set<number>();
+    for (const version of turnVersions) {
+      skipSequences.add(version.sequence);
+      const prevIdx = sorted.findIndex((v) => v.sequence === version.sequence) - 1;
+      const prev = prevIdx >= 0 ? sorted[prevIdx] : undefined;
+      const diff =
+        prev === undefined
+          ? {
+              touchedBlockIds: version.checkpoint?.touchedBlockIds ?? [],
+              touchedFrameIds: version.checkpoint?.touchedFrameIds ?? [],
+            }
+          : computeCanvasCheckpointDiff(prev.definition, version.definition);
+      for (const id of version.checkpoint?.touchedBlockIds ?? diff.touchedBlockIds) {
+        blockIds.add(String(id));
+      }
+      for (const frame of version.checkpoint?.touchedFrameIds ?? diff.touchedFrameIds) {
+        const set = framesByBlock.get(String(frame.blockId)) ?? new Set<string>();
+        set.add(String(frame.frameId));
+        framesByBlock.set(String(frame.blockId), set);
+      }
+    }
+    return { baseline, scopeBlockIds: blockIds, scopeFramesByBlock: framesByBlock, skipSequences };
+  }
+
+  const baseline = sorted.find((version) => String(version.versionId) === String(targetVersionId));
+  if (baseline === undefined) return undefined;
+
+  if (scope.kind === "whole-version") {
+    return {
+      baseline,
+      scopeBlockIds: "all",
+      scopeFramesByBlock: new Map(),
+      skipSequences: new Set(),
+    };
+  }
+
+  const blockIds = new Set<string>(scope.blockIds.map(String));
+  const framesByBlock = new Map<string, Set<string>>();
+  for (const frame of scope.frameIds ?? []) {
+    const key = String(frame.blockId);
+    blockIds.add(key);
+    const set = framesByBlock.get(key) ?? new Set<string>();
+    set.add(String(frame.frameId));
+    framesByBlock.set(key, set);
+  }
+  return {
+    baseline,
+    scopeBlockIds: blockIds,
+    scopeFramesByBlock: framesByBlock,
+    skipSequences: new Set(),
+  };
+}
+
+/**
+ * Inspect versions strictly after the restore target to report any blocks or
+ * frames that were subsequently edited (by manual edits, agent turns, or prior
+ * restores) and would be overwritten by this restore.
+ */
+export function previewCanvasRestoreConflicts(input: {
+  readonly versions: ReadonlyArray<CanvasVersion>;
+  readonly targetVersionId: CanvasVersionId;
+  readonly scope: CanvasRestoreScope;
+}): ReadonlyArray<CanvasRestoreConflict> {
+  const sorted = [...input.versions].sort((left, right) => left.sequence - right.sequence);
+  const resolved = resolveRestoreBaseline(sorted, input.targetVersionId, input.scope);
+  if (resolved === undefined) return [];
+  const { baseline, scopeBlockIds, scopeFramesByBlock, skipSequences } = resolved;
+
+  const conflicts: CanvasRestoreConflict[] = [];
+  const reported = new Set<string>();
+  const laterThreshold = skipSequences.size > 0 ? Math.max(...skipSequences) : baseline.sequence;
+
+  for (let index = 0; index < sorted.length; index += 1) {
+    const version = sorted[index];
+    const previous = index > 0 ? sorted[index - 1] : undefined;
+    if (version === undefined || previous === undefined) continue;
+    if (version.sequence <= laterThreshold || skipSequences.has(version.sequence)) continue;
+
+    const diff = computeCanvasCheckpointDiff(previous.definition, version.definition);
+    const modifiedBy =
+      version.checkpoint?.kind ??
+      (version.createdBy.kind === "agent"
+        ? "agent-turn"
+        : version.createdBy.kind === "local-user"
+          ? "manual-edit"
+          : "unknown");
+    for (const blockId of diff.touchedBlockIds) {
+      const key = String(blockId);
+      if (scopeBlockIds !== "all" && !scopeBlockIds.has(key)) continue;
+      const scopedFrames = scopeFramesByBlock.get(key);
+      if (scopedFrames !== undefined && scopedFrames.size > 0) {
+        const matchingFrames = diff.touchedFrameIds.filter(
+          (frame) => String(frame.blockId) === key && scopedFrames.has(String(frame.frameId)),
+        );
+        for (const frame of matchingFrames) {
+          const conflictKey = `${key}:${String(frame.frameId)}`;
+          if (reported.has(conflictKey)) continue;
+          reported.add(conflictKey);
+          conflicts.push({
+            blockId: frame.blockId,
+            frameId: frame.frameId,
+            modifiedAtSequence: version.sequence,
+            modifiedBy,
+            reason: `Frame "${String(frame.frameId)}" in block "${key}" was modified in v${String(version.sequence)}.`,
+          });
+        }
+        continue;
+      }
+      if (reported.has(key)) continue;
+      reported.add(key);
+      conflicts.push({
+        blockId,
+        modifiedAtSequence: version.sequence,
+        modifiedBy,
+        reason: `Block "${key}" was modified in v${String(version.sequence)}.`,
+      });
+    }
+  }
+  return conflicts.slice(0, 128);
+}
+
+/**
+ * Admit a version restore command as a new immutable version appended at head.
+ * Never mutates historical versions; fails closed when unacknowledged conflicts
+ * exist or when a partial restore would produce an invalid Canvas definition.
+ */
+export function admitCanvasVersionRestore(input: {
+  readonly command: unknown;
+  readonly versions: ReadonlyArray<CanvasVersion>;
+  readonly now: UtcTimestamp;
+}): CanvasVersionRestoreAdmitResult {
+  let command: CanvasVersionRestoreCommand;
+  try {
+    command = decodeCanvasVersionRestoreCommand(input.command);
+  } catch {
+    return {
+      kind: "rejected",
+      code: "malformed-request",
+      message: "Canvas version restore command is malformed.",
+    };
+  }
+  const sorted = [...input.versions].sort((left, right) => left.sequence - right.sequence);
+  const current = sorted.at(-1);
+  if (current === undefined) {
+    return {
+      kind: "rejected",
+      code: "unavailable",
+      message: "Canvas has no version history.",
+    };
+  }
+  if (command.expectedSequence !== current.sequence) {
+    return {
+      kind: "rejected",
+      code: "stale-version",
+      message: "Canvas version changed while restoring; reload and try again.",
+    };
+  }
+  const resolved = resolveRestoreBaseline(sorted, command.targetVersionId, command.scope);
+  if (resolved === undefined) {
+    return {
+      kind: "rejected",
+      code: "unknown-version",
+      message: "The version or agent turn to restore could not be found.",
+    };
+  }
+  const { baseline, scopeBlockIds, scopeFramesByBlock } = resolved;
+  const conflicts = previewCanvasRestoreConflicts({
+    versions: sorted,
+    targetVersionId: command.targetVersionId,
+    scope: command.scope,
+  });
+  if (conflicts.length > 0 && !command.acknowledgeConflicts) {
+    return {
+      kind: "rejected",
+      code: "restore-conflicts",
+      message: `Restoring from v${String(baseline.sequence)} will overwrite ${String(conflicts.length)} later edit${conflicts.length === 1 ? "" : "s"}. Review and confirm to proceed.`,
+      conflicts,
+    };
+  }
+
+  let nextBlocks: ReadonlyArray<CanvasBlock>;
+  if (scopeBlockIds === "all") {
+    nextBlocks = baseline.definition.blocks;
+  } else {
+    const baselineById = new Map<string, CanvasBlock>(
+      baseline.definition.blocks.map((block) => [String(block.blockId), block]),
+    );
+    const currentById = new Map<string, CanvasBlock>(
+      current.definition.blocks.map((block) => [String(block.blockId), block]),
+    );
+    const merged: CanvasBlock[] = [];
+    const placed = new Set<string>();
+
+    for (const currentBlock of current.definition.blocks) {
+      const key = String(currentBlock.blockId);
+      if (!scopeBlockIds.has(key)) {
+        merged.push(currentBlock);
+        placed.add(key);
+        continue;
+      }
+      const baselineBlock = baselineById.get(key);
+      if (baselineBlock === undefined) {
+        // Block was added after baseline and is in restore scope: omit it.
+        continue;
+      }
+      const scopedFrames = scopeFramesByBlock.get(key);
+      if (
+        scopedFrames !== undefined &&
+        scopedFrames.size > 0 &&
+        currentBlock.kind === "design" &&
+        baselineBlock.kind === "design"
+      ) {
+        const baselineFramesById = new Map(
+          baselineBlock.frames.map((frame) => [String(frame.frameId), frame]),
+        );
+        const restoredFrames = currentBlock.frames.flatMap((frame) => {
+          const fk = String(frame.frameId);
+          if (!scopedFrames.has(fk)) return [frame];
+          const oldFrame = baselineFramesById.get(fk);
+          return oldFrame === undefined ? [] : [oldFrame];
+        });
+        for (const oldFrame of baselineBlock.frames) {
+          const fk = String(oldFrame.frameId);
+          if (
+            scopedFrames.has(fk) &&
+            !restoredFrames.some((candidate) => String(candidate.frameId) === fk)
+          ) {
+            restoredFrames.push(oldFrame);
+          }
+        }
+        if (restoredFrames.length > 0) {
+          const [firstFrame, ...otherFrames] = restoredFrames;
+          if (firstFrame !== undefined) {
+            merged.push({ ...currentBlock, frames: [firstFrame, ...otherFrames] });
+            placed.add(key);
+          }
+        }
+        continue;
+      }
+      merged.push(baselineBlock);
+      placed.add(key);
+    }
+
+    // Re-insert scoped blocks that existed in baseline but were deleted before head.
+    for (const baselineBlock of baseline.definition.blocks) {
+      const key = String(baselineBlock.blockId);
+      if (scopeBlockIds.has(key) && !placed.has(key) && !currentById.has(key)) {
+        merged.push(baselineBlock);
+        placed.add(key);
+      }
+    }
+    nextBlocks = merged;
+  }
+
+  let validatedDefinition: CanvasDefinition;
+  try {
+    const reprovenanced = clampRevisionProvenance({
+      current: current.definition,
+      actor: command.actor,
+      providerInstanceId: current.definition.provenance.providerInstanceId,
+      modelId: current.definition.provenance.modelId,
+      createdAt: input.now,
+    });
+    const {
+      designSystem: _currentDesignSystem,
+      directions: _currentDirections,
+      ...reprovenancedWithoutOptionalMeta
+    } = reprovenanced;
+    validatedDefinition = validateCanvasDefinition({
+      ...(scopeBlockIds === "all" ? reprovenancedWithoutOptionalMeta : reprovenanced),
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      ...(scopeBlockIds === "all"
+        ? {
+            title: baseline.definition.title,
+            ...(baseline.definition.designSystem === undefined
+              ? {}
+              : { designSystem: baseline.definition.designSystem }),
+            ...(baseline.definition.directions === undefined
+              ? {}
+              : { directions: baseline.definition.directions }),
+          }
+        : {}),
+      blocks: [...nextBlocks],
+    });
+  } catch (error) {
+    return {
+      kind: "rejected",
+      code: "invalid-restore-result",
+      message:
+        error instanceof CanvasPolicyRejected
+          ? `Cannot restore this selection cleanly: ${error.message}`
+          : "Restoring this selection would leave the artifact in an invalid state.",
+    };
+  }
+
+  const diff = computeCanvasCheckpointDiff(current.definition, validatedDefinition);
+  const next = assertCanvasVersionAppend(command.canvasId, current, {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    canvasId: command.canvasId,
+    versionId: command.versionId,
+    sequence: current.sequence + 1,
+    definition: validatedDefinition,
+    createdBy: command.actor,
+    createdAt: input.now,
+    checkpoint: {
+      kind: "restore-point",
+      restoredFromVersionId: baseline.versionId,
+      restoredFromSequence: baseline.sequence,
+      ...(diff.touchedBlockIds.length === 0 ? {} : { touchedBlockIds: diff.touchedBlockIds }),
+      ...(diff.touchedFrameIds.length === 0 ? {} : { touchedFrameIds: diff.touchedFrameIds }),
+    },
+  });
+  return {
+    kind: "accepted",
+    next,
+    restoredFromVersionId: baseline.versionId,
+    restoredFromSequence: baseline.sequence,
+  };
 }

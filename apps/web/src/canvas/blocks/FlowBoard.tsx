@@ -3,6 +3,11 @@ import {
   CANVAS_MOCKUP_DEVICE_NAME,
   canvasMockupCallouts,
   canvasMockupFrames,
+  createFlowRuntimeState,
+  dismissCanvasFlowOverlay,
+  setFlowFormValue,
+  settleCanvasFlowAsync,
+  stepCanvasFlowPrototype,
   type CanvasMockupFrame,
 } from "@octant/domain";
 import type { CanvasFlowScreenSourceBlock } from "@octant/domain";
@@ -21,6 +26,8 @@ import {
 import { ChevronLeft, Play, RotateCcw, X } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import type { DesignAssetRuntime } from "./designDocument";
@@ -528,14 +535,18 @@ function FlowPlayer(props: {
   readonly startScreenId: string;
 }) {
   const { block, blocks } = props;
-  const [current, setCurrent] = useState(props.startScreenId);
-  const [history, setHistory] = useState<ReadonlyArray<string>>([]);
+  const [runtime, setRuntime] = useState(() => ({
+    ...createFlowRuntimeState(block),
+    currentScreenId: props.startScreenId,
+  }));
+  const activeScreenId =
+    runtime.pendingAsync?.loadingScreenId ?? runtime.overlayStack.at(-1) ?? runtime.currentScreenId;
   const [stageRef, stage] = useSize();
   const fullscreen = useFullscreen<HTMLDivElement>();
   const sources = useMemo(() => flowScreenSources(block, blocks), [block, blocks]);
   const layout = useMemo(() => layoutCanvasFlow(block, sources), [block, sources]);
-  const box = layout.screens.find((screen) => screen.screenId === current);
-  const screen = block.screens.find((candidate) => String(candidate.screenId) === current);
+  const box = layout.screens.find((screen) => screen.screenId === activeScreenId);
+  const screen = block.screens.find((candidate) => String(candidate.screenId) === activeScreenId);
   const mockupBlock =
     screen === undefined
       ? undefined
@@ -543,8 +554,6 @@ function FlowPlayer(props: {
           (candidate): candidate is CanvasMockupBlock =>
             candidate.kind === "mockup" && String(candidate.blockId) === String(screen.blockId),
         );
-  // The player draws a screen at its intrinsic size — the device's viewport,
-  // not the board's capped thumbnail width — scaled to fit the stage.
   const intrinsic =
     box === undefined || box.scale === 0
       ? undefined
@@ -554,43 +563,40 @@ function FlowPlayer(props: {
       ? 1
       : Math.min(1, stage.width / intrinsic.width, stage.height / Math.max(intrinsic.height, 1));
 
-  // The edges leaving the current screen: the ones with a hotspot reach their
-  // target from inside the mockup's own drawing; the rest wait in the Go to
-  // list, so no transition is left without a place to tap.
-  const leaving = block.edges.filter((edge) => String(edge.fromScreenId) === current);
-  // A designed screen's own anchors navigate the flow: the frame is drawn
-  // same-origin (it still runs nothing), so the page's hash is readable and a
-  // link the author wrote as #octant-flow:<screen> moves the prototype. Only
-  // a target an edge from this screen declares is followed, so the edge stays
-  // the authority. The listener is attached to the frame's window on every
-  // load, because a srcdoc page replaces the window it was first given. The
-  // exported site lists these edges as links: a sandboxed frame there cannot
-  // reach out without script.
-  // The host is state, not a ref: the design screen mounts once the stage is
-  // measured, after the first effect has run.
+  // Automatically settle declarative async transitions after delayMs.
+  useEffect(() => {
+    const pending = runtime.pendingAsync;
+    if (pending === undefined) return;
+    const timer = setTimeout(() => {
+      setRuntime((prev) => settleCanvasFlowAsync(prev));
+    }, pending.delayMs);
+    return () => clearTimeout(timer);
+  }, [runtime.pendingAsync]);
+
+  const leaving = block.edges.filter((edge) => String(edge.fromScreenId) === activeScreenId);
   const [designHost, setDesignHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const host = designHost;
     if (mockupBlock !== undefined || host === null) return;
-    const declared = new Set(
+    const declared = new Map(
       block.edges
-        .filter((edge) => String(edge.fromScreenId) === current && edge.fromNodeId !== undefined)
-        .map((edge) => String(edge.toScreenId)),
+        .filter(
+          (edge) => String(edge.fromScreenId) === activeScreenId && edge.fromNodeId !== undefined,
+        )
+        .map((edge) => [String(edge.toScreenId), String(edge.edgeId)] as const),
     );
     let attached: Window | null = null;
     const followAnchor = () => {
       const target = flowDesignHotspotTarget(attached?.location.hash ?? "");
-      if (target === undefined || !declared.has(target)) return;
-      setHistory((path) => [...path, current]);
-      setCurrent(target);
+      const edgeId = target === undefined ? undefined : declared.get(target);
+      if (edgeId === undefined) return;
+      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
     };
     const attach = (frame: HTMLIFrameElement) => {
       attached?.removeEventListener("hashchange", followAnchor);
       attached = frame.contentWindow;
       attached?.addEventListener("hashchange", followAnchor);
     };
-    // A frame's load does not bubble, so the host listens in the capture
-    // phase; the frame may mount after this effect, once the stage is sized.
     const onLoad = (event: Event) => {
       if (event.target instanceof HTMLIFrameElement) attach(event.target);
     };
@@ -601,29 +607,38 @@ function FlowPlayer(props: {
       host.removeEventListener("load", onLoad, true);
       attached?.removeEventListener("hashchange", followAnchor);
     };
-  }, [block, current, designHost, mockupBlock]);
-  const go = (target: string) => {
-    setHistory((path) => [...path, current]);
-    setCurrent(target);
-  };
+  }, [activeScreenId, block, blocks, designHost, mockupBlock]);
+
+  const triggerEdge = useCallback(
+    (edgeId: string) => {
+      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
+    },
+    [block, blocks],
+  );
   const hotspots: MockupHotspots = useMemo(
     () =>
       new Map(
         leaving.flatMap((edge) =>
           edge.fromNodeId === undefined
             ? []
-            : ([[String(edge.fromNodeId), () => go(String(edge.toScreenId))]] as const),
+            : ([[String(edge.fromNodeId), () => triggerEdge(String(edge.edgeId))]] as const),
         ),
       ),
-    // The handlers close over the current screen only through `go`, which the
-    // state update already carries, so the map is rebuilt when edges change.
-    [block, current],
+    [leaving, triggerEdge],
   );
-  // Every edge leaving a design screen is also listed, so its target stays
-  // reachable from the keyboard and when the page's anchor is not followed.
   const screenLevel = leaving.filter(
     (edge) => edge.fromNodeId === undefined || mockupBlock === undefined,
   );
+  const validatedFields =
+    mockupBlock === undefined
+      ? []
+      : mockupBlock.nodes.filter(
+          (node) =>
+            node.component === "form-field" ||
+            node.component === "select" ||
+            node.validation !== undefined,
+        );
+  const validationList = Object.entries(runtime.validationErrors);
 
   return (
     <OctantDialog
@@ -633,19 +648,62 @@ function FlowPlayer(props: {
       open
       restoreFocus={props.restoreFocus}
     >
-      <div className="canvas-flow-player__body" ref={fullscreen.ref}>
+      <div
+        className="canvas-flow-player__body"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && runtime.overlayStack.length > 0) {
+            event.stopPropagation();
+            setRuntime((prev) => dismissCanvasFlowOverlay(prev));
+          }
+        }}
+        ref={fullscreen.ref}
+      >
         <header className="canvas-flow-player__bar">
           <span className="canvas-flow-player__title">{block.title}</span>
-          <span className="canvas-flow-player__hint">Tap a control to move between screens</span>
+          {(block.scenarios ?? []).length > 0 ? (
+            <OctantSelectField
+              aria-label="Prototype scenario"
+              onValueChange={(chosen) => {
+                setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
+              }}
+              options={[
+                { id: "", label: "Default scenario" },
+                ...(block.scenarios ?? []).map((scenario) => ({
+                  id: String(scenario.scenarioId),
+                  label: scenario.name,
+                })),
+              ]}
+              value={runtime.scenarioId ?? ""}
+            />
+          ) : (
+            <span className="canvas-flow-player__hint">Tap a control to move between screens</span>
+          )}
           <div className="canvas-flow-player__actions">
+            {runtime.overlayStack.length > 0 ? (
+              <OctantButton
+                onClick={() => setRuntime((prev) => dismissCanvasFlowOverlay(prev))}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Dismiss overlay
+              </OctantButton>
+            ) : null}
             <OctantButton
               aria-label="Go back"
-              disabled={history.length === 0}
+              disabled={runtime.history.length <= 1}
               onClick={() =>
-                setHistory((path) => {
-                  const last = path.at(-1);
-                  if (last !== undefined) setCurrent(last);
-                  return path.slice(0, -1);
+                setRuntime((prev) => {
+                  if (prev.history.length <= 1) return prev;
+                  const nextHistory = prev.history.slice(0, -1);
+                  const target = nextHistory.at(-1) ?? prev.currentScreenId;
+                  return {
+                    ...prev,
+                    currentScreenId: target,
+                    overlayStack: [],
+                    history: nextHistory,
+                    validationErrors: {},
+                  };
                 })
               }
               size="icon-sm"
@@ -655,10 +713,14 @@ function FlowPlayer(props: {
               <ChevronLeft aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
-              onClick={() => {
-                setHistory([]);
-                setCurrent(props.startScreenId);
-              }}
+              onClick={() =>
+                setRuntime({
+                  ...createFlowRuntimeState(block, runtime.scenarioId),
+                  ...(runtime.scenarioId === undefined
+                    ? { currentScreenId: props.startScreenId }
+                    : {}),
+                })
+              }
               size="sm"
               type="button"
               variant="ghost"
@@ -678,7 +740,62 @@ function FlowPlayer(props: {
             </OctantButton>
           </div>
         </header>
-        <div className="canvas-flow-player__stage" ref={stageRef}>
+        {runtime.statusMessage === undefined ? null : (
+          <div
+            className="canvas-flow-player__status"
+            data-testid="canvas-flow-status"
+            role="status"
+          >
+            <span>{runtime.statusMessage}</span>
+            {runtime.pendingAsync !== undefined ? (
+              <OctantButton
+                onClick={() => setRuntime((prev) => settleCanvasFlowAsync(prev))}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Complete now
+              </OctantButton>
+            ) : null}
+          </div>
+        )}
+        {validationList.length > 0 ? (
+          <OctantAlert
+            className="canvas-flow-player__errors"
+            role="alert"
+            testId="canvas-flow-validation-errors"
+            tone="danger"
+          >
+            {validationList.map(([nodeId, msg]) => (
+              <p key={nodeId}>{msg}</p>
+            ))}
+          </OctantAlert>
+        ) : null}
+        {validatedFields.length > 0 ? (
+          <div className="canvas-flow-player__inputs" data-testid="canvas-flow-form-inputs">
+            {validatedFields.map((field) => {
+              const key = String(field.nodeId);
+              const val = runtime.formValues[key] ?? field.value ?? "";
+              return (
+                <label key={key}>
+                  {field.label}
+                  <OctantInput
+                    aria-label={field.label}
+                    onChange={(event) =>
+                      setRuntime((prev) => setFlowFormValue(prev, key, event.target.value))
+                    }
+                    value={typeof val === "string" ? val : String(val)}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        ) : null}
+        <div
+          className="canvas-flow-player__stage"
+          data-overlay-depth={String(runtime.overlayStack.length)}
+          ref={stageRef}
+        >
           {box === undefined || screen === undefined ? null : (
             <div
               className="canvas-flow-player__screen"
@@ -738,7 +855,7 @@ function FlowPlayer(props: {
               {screenLevel.map((edge) => (
                 <OctantButton
                   key={String(edge.edgeId)}
-                  onClick={() => go(String(edge.toScreenId))}
+                  onClick={() => triggerEdge(String(edge.edgeId))}
                   size="sm"
                   type="button"
                   variant="secondary"

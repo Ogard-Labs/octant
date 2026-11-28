@@ -16,7 +16,7 @@ const browser = surface("browser");
 const files = surface("files");
 const terminal = surface("terminal");
 const tests = surface("tests");
-const canvas = surface("canvas");
+const canvas = surface("artifacts");
 
 describe("the dock tool strip", () => {
   it.each(["label", "buttons"])(
@@ -177,10 +177,10 @@ describe("the dock tool strip", () => {
     );
 
     expect(screen.getByRole("tab", { name: "Browser" })).toBeVisible();
-    expect(screen.queryByRole("tab", { name: "Canvas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Artifacts" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "1 more open tab" }));
-    await user.click(screen.getByRole("button", { name: "Canvas" }));
-    expect(onSelect).toHaveBeenCalledWith("canvas");
+    await user.click(screen.getByRole("button", { name: "Artifacts" }));
+    expect(onSelect).toHaveBeenCalledWith("artifacts");
   });
 
   it("closes the overflow menu with Escape while focus is still on its count", async () => {
@@ -197,9 +197,9 @@ describe("the dock tool strip", () => {
 
     const count = screen.getByRole("button", { name: "1 more open tab" });
     await user.click(count);
-    expect(screen.getByRole("button", { name: "Canvas" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Artifacts" })).toBeVisible();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("button", { name: "Canvas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Artifacts" })).not.toBeInTheDocument();
     expect(count).toHaveFocus();
   });
 
@@ -215,7 +215,7 @@ describe("the dock tool strip", () => {
     const onMenuAction = vi.fn();
     render(
       <DockToolStrip
-        active="canvas"
+        active="artifacts"
         capacity={3}
         menuFor={(tabId) =>
           tabId === "files"
@@ -244,19 +244,19 @@ describe("the dock tool strip", () => {
   it("gives a tab with no menu items no menu, and marks shown tabs for assistive technology", () => {
     render(
       <DockToolStrip
-        active="canvas"
+        active="artifacts"
         capacity={3}
         menuFor={() => []}
         onClose={vi.fn()}
         onSelect={vi.fn()}
-        shown={new Set(["files", "canvas"])}
+        shown={new Set(["files", "artifacts"])}
         tabs={[files, canvas, terminal]}
       />,
     );
     fireEvent.contextMenu(screen.getByRole("tab", { name: "Files" }));
     expect(screen.queryByRole("menuitem")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-description", "Shown");
-    expect(screen.getByRole("tab", { name: "Canvas" })).not.toHaveAttribute("aria-description");
+    expect(screen.getByRole("tab", { name: "Artifacts" })).not.toHaveAttribute("aria-description");
     expect(screen.getByRole("tab", { name: "Terminal" })).not.toHaveAttribute("aria-description");
   });
 
@@ -269,12 +269,12 @@ describe("the dock tool strip", () => {
       tabs: [files, canvas],
     };
     const { rerender } = render(<DockToolStrip {...props} menuFor={() => []} />);
-    const before = screen.getByRole("tab", { name: "Canvas" });
+    const before = screen.getByRole("tab", { name: "Artifacts" });
     before.focus();
     rerender(
       <DockToolStrip {...props} menuFor={() => [{ label: "Show beside", value: "beside" }]} />,
     );
-    expect(screen.getByRole("tab", { name: "Canvas" })).toBe(before);
+    expect(screen.getByRole("tab", { name: "Artifacts" })).toBe(before);
     expect(before).toHaveFocus();
   });
 
@@ -289,7 +289,10 @@ describe("the dock tool strip", () => {
         tabs={[files, canvas]}
       />,
     );
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Canvas" }), { key: "F10", shiftKey: true });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Artifacts" }), {
+      key: "F10",
+      shiftKey: true,
+    });
     expect(await screen.findByRole("menuitem", { name: "Show beside" })).toBeVisible();
   });
 

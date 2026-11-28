@@ -49,7 +49,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // literal set names each earlier version explicitly and ends at the current
 // one, so a future bump cannot silently drop an intermediate version from the
 // set that decodes.
-export const CANVAS_SCHEMA_VERSION = 30 as const;
+export const CANVAS_SCHEMA_VERSION = 31 as const;
 export const CanvasSchemaVersion = Schema.Literal(
   1,
   2,
@@ -80,6 +80,7 @@ export const CanvasSchemaVersion = Schema.Literal(
   27,
   28,
   29,
+  30,
   CANVAS_SCHEMA_VERSION,
 );
 export type CanvasSchemaVersion = typeof CanvasSchemaVersion.Type;
@@ -96,6 +97,7 @@ const boundedToken = <B extends string>(brand: B) =>
 
 export const CanvasId = brandedUuid("CanvasId");
 export type CanvasId = typeof CanvasId.Type;
+export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId);
 export const CanvasVersionId = brandedUuid("CanvasVersionId");
 export type CanvasVersionId = typeof CanvasVersionId.Type;
 export const CanvasSourceId = brandedUuid("CanvasSourceId");
@@ -110,6 +112,44 @@ export type CanvasEdgeId = typeof CanvasEdgeId.Type;
 // filter, and a revision that inserts or removes rows; an index would not.
 export const CanvasTableRowId = boundedToken("CanvasTableRowId");
 export type CanvasTableRowId = typeof CanvasTableRowId.Type;
+export const CanvasDesignFrameId = boundedToken("CanvasDesignFrameId");
+export type CanvasDesignFrameId = typeof CanvasDesignFrameId.Type;
+
+export const CanvasVersionCheckpointKind = Schema.Literal(
+  "manual-edit",
+  "agent-turn",
+  "restore-point",
+);
+export type CanvasVersionCheckpointKind = typeof CanvasVersionCheckpointKind.Type;
+
+/**
+ * Server-stamped provenance metadata for a journaled Canvas version.
+ *
+ * Groups edits from one agent turn, marks clean user checkpoints from local
+ * editing buffers, and links restore points back to the version they restored.
+ * Always optional so historical versions lacking it replay unchanged.
+ */
+export const CanvasVersionCheckpoint = Schema.Struct({
+  kind: CanvasVersionCheckpointKind,
+  turnId: Schema.optional(
+    Schema.NonEmptyTrimmedString.pipe(
+      Schema.maxLength(128),
+      Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+    ),
+  ),
+  touchedBlockIds: Schema.optional(Schema.Array(CanvasBlockId).pipe(Schema.maxItems(128))),
+  touchedFrameIds: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        blockId: CanvasBlockId,
+        frameId: CanvasDesignFrameId,
+      }).annotations(strict),
+    ).pipe(Schema.maxItems(128)),
+  ),
+  restoredFromVersionId: Schema.optional(CanvasVersionId),
+  restoredFromSequence: Schema.optional(Schema.Int.pipe(Schema.positive())),
+}).annotations(strict);
+export type CanvasVersionCheckpoint = typeof CanvasVersionCheckpoint.Type;
 
 // A Canvas actor is either the system, a local user, or an agent operating on
 // the user's behalf. The agent kind is admitted for board actions such as

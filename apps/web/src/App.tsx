@@ -581,7 +581,7 @@ import {
 import { useAppleSimulatorPaneOffer } from "./apple/useAppleSimulatorPaneOffer";
 import { useAndroidEmulatorPaneOffer } from "./android/useAndroidEmulatorPaneOffer";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
-import { decodeCanvasId } from "@octant/contracts/canvas";
+import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
@@ -4100,15 +4100,15 @@ function LaunchedShell(
     setWrittenDocumentsByThread((current) => new Map(current).set(key, next));
     if (!open) return;
     setDockVisible(true);
-    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "canvas"));
+    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "artifacts"));
   }
   /**
-   * The host handed the thread off: its document is a Canvas of that thread,
-   * so the Canvas tool opens on it beside the transcript, once, like any
+   * The host handed the thread off: its document is an artifact of that thread,
+   * so the Artifacts tool opens on it beside the transcript, once, like any
    * document a turn wrote. The dock rises only when that thread is the one in
    * front, because the handoff opens the document without moving focus.
    */
-  /** The person asked to see a Canvas drawn in the thread beside that thread. */
+  /** The person asked to see an artifact drawn in the thread beside that thread. */
   function openCanvasInSidebar(card: CanvasThreadReferenceCard): void {
     const key = threadUtilityDockKey(card.scope.mode, String(card.originThreadId));
     const document = {
@@ -4122,7 +4122,7 @@ function LaunchedShell(
         showWrittenDocument(current.get(key) ?? NO_WRITTEN_DOCUMENTS, document),
       ),
     );
-    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "canvas"));
+    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "artifacts"));
     setDockVisible(true);
   }
   /** The person picked one of the dock thread's outputs: its tool opens on it. */
@@ -4136,7 +4136,7 @@ function LaunchedShell(
       ),
     );
     setDockStatesByThread((current) =>
-      openThreadUtilityTab(current, key, document.kind === "canvas" ? "canvas" : "document"),
+      openThreadUtilityTab(current, key, document.kind === "canvas" ? "artifacts" : "document"),
     );
     setDockVisible(true);
   }
@@ -4150,8 +4150,8 @@ function LaunchedShell(
     // is. Raising the dock is the part that only makes sense in front: a row
     // menu can hand off a thread the pane is not showing, and the dock renders
     // the pane's thread, so it would open on another thread's tools with no
-    // handed-off Canvas in them. The offer waits instead.
-    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "canvas"));
+    // handed-off artifact in them. The offer waits instead.
+    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "artifacts"));
     if (dockThreadKeyRef.current !== key) return;
     setDockVisible(true);
   }

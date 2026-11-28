@@ -1,6 +1,14 @@
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
-import { CanvasActor, CanvasId, CanvasSchemaVersion, CanvasVersionId } from "./canvas";
+import {
+  CanvasActor,
+  CanvasBlockId,
+  CanvasDesignFrameId,
+  CanvasId,
+  CanvasSchemaVersion,
+  CanvasVersionCheckpoint,
+  CanvasVersionId,
+} from "./canvas";
 import {
   CANVAS_CREATE_PROMPT_MAX_CHARS,
   CanvasCardSchemaVersion,
@@ -114,6 +122,7 @@ export const CanvasVersionHistoryEntry = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.pipe(Schema.maxLength(200)),
   promptSummary: Schema.optional(boundedText(512)),
+  checkpoint: Schema.optional(CanvasVersionCheckpoint),
 }).annotations(strict);
 export type CanvasVersionHistoryEntry = typeof CanvasVersionHistoryEntry.Type;
 
@@ -123,8 +132,89 @@ export const CanvasVersionHistory = Schema.Struct({
   entries: Schema.Array(CanvasVersionHistoryEntry).pipe(
     Schema.maxItems(CANVAS_MAX_VERSION_HISTORY),
   ),
+  totalVersionCount: Schema.optional(Schema.Int.pipe(Schema.positive())),
+  truncated: Schema.optional(Schema.Boolean),
 }).annotations(strict);
 export type CanvasVersionHistory = typeof CanvasVersionHistory.Type;
+
+// ── Version & agent-turn restore points ──────────────────────────────────────
+
+const BoundedToken = Schema.NonEmptyTrimmedString.pipe(
+  Schema.maxLength(128),
+  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
+export const CanvasRestoreScope = Schema.Union(
+  Schema.Struct({ kind: Schema.Literal("whole-version") }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("agent-turn"),
+    turnId: BoundedToken,
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("blocks"),
+    blockIds: Schema.Array(CanvasBlockId).pipe(Schema.minItems(1), Schema.maxItems(128)),
+    frameIds: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          blockId: CanvasBlockId,
+          frameId: CanvasDesignFrameId,
+        }).annotations(strict),
+      ).pipe(Schema.maxItems(128)),
+    ),
+  }).annotations(strict),
+);
+export type CanvasRestoreScope = typeof CanvasRestoreScope.Type;
+
+export const CanvasRestoreConflict = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameId: Schema.optional(CanvasDesignFrameId),
+  modifiedAtSequence: Schema.Int.pipe(Schema.positive()),
+  modifiedBy: Schema.Literal("manual-edit", "agent-turn", "restore-point", "unknown"),
+  reason: boundedNonEmptyText(512),
+}).annotations(strict);
+export type CanvasRestoreConflict = typeof CanvasRestoreConflict.Type;
+
+export const CanvasVersionRestoreDenialCode = Schema.Literal(
+  "malformed-request",
+  "stale-version",
+  "unauthorized",
+  "unavailable",
+  "unknown-version",
+  "restore-conflicts",
+  "invalid-restore-result",
+);
+export type CanvasVersionRestoreDenialCode = typeof CanvasVersionRestoreDenialCode.Type;
+
+export const CanvasVersionRestoreCommand = Schema.Struct({
+  kind: Schema.Literal("canvas-version-restore"),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  targetVersionId: CanvasVersionId,
+  scope: CanvasRestoreScope,
+  expectedSequence: Schema.Int.pipe(Schema.positive()),
+  acknowledgeConflicts: Schema.Boolean,
+  actor: CanvasActor,
+  issuedAt: UtcTimestamp,
+}).annotations(strict);
+export type CanvasVersionRestoreCommand = typeof CanvasVersionRestoreCommand.Type;
+
+export const CanvasVersionRestoreResult = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    sequence: Schema.Int.pipe(Schema.positive()),
+    restoredFromVersionId: CanvasVersionId,
+    restoredFromSequence: Schema.Int.pipe(Schema.positive()),
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasVersionRestoreDenialCode,
+    message: boundedNonEmptyText(1_024),
+    conflicts: Schema.optional(Schema.Array(CanvasRestoreConflict).pipe(Schema.maxItems(128))),
+  }).annotations(strict),
+);
+export type CanvasVersionRestoreResult = typeof CanvasVersionRestoreResult.Type;
 
 export const CanvasHistoryOutcome = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("ready"), history: CanvasVersionHistory }).annotations(
@@ -148,3 +238,10 @@ export const decodeCanvasReviseResult = Schema.decodeUnknownSync(CanvasReviseRes
 export const decodeCanvasVersionHistoryEntry = Schema.decodeUnknownSync(CanvasVersionHistoryEntry);
 export const decodeCanvasVersionHistory = Schema.decodeUnknownSync(CanvasVersionHistory);
 export const decodeCanvasHistoryOutcome = Schema.decodeUnknownSync(CanvasHistoryOutcome);
+export const decodeCanvasRestoreScope = Schema.decodeUnknownSync(CanvasRestoreScope);
+export const decodeCanvasVersionRestoreCommand = Schema.decodeUnknownSync(
+  CanvasVersionRestoreCommand,
+);
+export const decodeCanvasVersionRestoreResult = Schema.decodeUnknownSync(
+  CanvasVersionRestoreResult,
+);

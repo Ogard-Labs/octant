@@ -20,7 +20,6 @@ const DocumentModule = lazy(() => import("../dockModules/DocumentModule"));
 const PlanModule = lazy(() => import("../dockModules/PlanModule"));
 const TasksModule = lazy(() => import("../dockModules/TasksModule"));
 const DeliveryModule = lazy(() => import("../dockModules/DeliveryModule"));
-const CanvasModule = lazy(() => import("../dockModules/CanvasModule"));
 const ReviewModule = lazy(() => import("../dockModules/ReviewModule"));
 const ProjectPullRequestsModule = lazy(() => import("../dockModules/ProjectPullRequestsModule"));
 const TerminalModule = lazy(() => import("../dockModules/TerminalModule"));
@@ -87,14 +86,6 @@ export const dockModuleInputs = {
   document: ["codeClient", "serverUrl", "subject", "windowCapability", "writtenDocumentPath"],
   plan: ["planClient", "subject"],
   delivery: ["shipClient", "subject"],
-  canvas: [
-    "canvasClient",
-    "canvasRevision",
-    "serverUrl",
-    "subject",
-    "windowCapability",
-    "writtenCanvasId",
-  ],
   review: [
     "agentRunClient",
     "requestedAgentReview",
@@ -165,7 +156,14 @@ export const dockModuleInputs = {
   debug: ["onOpenFile", "serverUrl", "subject", "windowCapability", "codeClient", "codeThreadView"],
   environment: [],
   vitals: ["serverUrl", "subject", "windowCapability"],
-  artifacts: ["canvasClient", "canvasRevision", "serverUrl", "subject", "windowCapability"],
+  artifacts: [
+    "canvasClient",
+    "canvasRevision",
+    "serverUrl",
+    "subject",
+    "windowCapability",
+    "writtenCanvasId",
+  ],
   tasks: ["subject"],
 } as const satisfies Readonly<
   Record<RightUtilityDockSurfaceId, ReadonlyArray<keyof ThreadUtilityDockContentProps>>
@@ -191,7 +189,6 @@ export const dockModules: Readonly<
   document: (props) => createElement(DocumentModule, inputs(props, dockModuleInputs.document)),
   plan: (props) => createElement(PlanModule, inputs(props, dockModuleInputs.plan)),
   delivery: (props) => createElement(DeliveryModule, inputs(props, dockModuleInputs.delivery)),
-  canvas: (props) => createElement(CanvasModule, inputs(props, dockModuleInputs.canvas)),
   review: (props) => createElement(ReviewModule, inputs(props, dockModuleInputs.review)),
   "pull-requests": (props) =>
     createElement(ProjectPullRequestsModule, inputs(props, dockModuleInputs["pull-requests"])),

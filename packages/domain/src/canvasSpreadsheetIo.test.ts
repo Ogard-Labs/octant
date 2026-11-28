@@ -1,0 +1,341 @@
+import { describe, expect, it } from "vitest";
+import { CANVAS_SCHEMA_VERSION, decodeCanvasSpreadsheetBlock } from "@octant/contracts/canvas";
+import { buildSupportBundleZip } from "./supportBundlePolicy";
+import {
+  buildCanvasSpreadsheetXlsx,
+  parseCanvasSpreadsheetCsv,
+  parseCanvasSpreadsheetXlsx,
+  serializeCanvasSpreadsheetCsv,
+} from "./canvasSpreadsheetIo";
+import { spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
+
+function sampleSpreadsheet() {
+  return decodeCanvasSpreadsheetBlock({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId: "budget",
+    kind: "spreadsheet",
+    title: "Budget",
+    sheets: [
+      {
+        sheetId: "s1",
+        name: "Plan",
+        columns: [
+          { id: "c1", label: "Item", type: "text" },
+          { id: "c2", label: "Amount", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Hosting", 120] },
+          { id: "r2", cells: ["Domains", 30] },
+          { id: "r3", cells: ["Total", { formula: "=SUM(B1:B2)" }] },
+        ],
+      },
+    ],
+  });
+}
+
+describe("canvasSpreadsheetIo", () => {
+  it("round-trips CSV export and import while neutralizing formula-injection text and redacting secrets", () => {
+    const base = sampleSpreadsheet();
+    const baseSheet = base.sheets[0];
+    if (baseSheet === undefined) throw new Error("expected base sheet");
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...baseSheet,
+          rows: [
+            { id: "r1", cells: ["=CMD|calc", 10] },
+            { id: "r2", cells: ["sk-1234567890abcdefghijklmnop", 20] },
+            { id: "r3", cells: ["Total", { formula: "=SUM(B1:B2)" }] },
+          ],
+        },
+      ],
+    });
+    const csv = serializeCanvasSpreadsheetCsv(block);
+    expect(csv).toContain("'=CMD|calc");
+    expect(csv).not.toContain("sk-1234567890abcdefghijklmnop");
+    expect(csv).toContain("[redacted]");
+    expect(csv).toContain("Total,30");
+
+    const parsed = parseCanvasSpreadsheetCsv("Name,Score\nAlice,95\nBob,88\n", {
+      blockId: "imp-1",
+      title: "Scores",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.columns.map((c) => c.label)).toEqual(["Name", "Score"]);
+    expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual(["Alice", 95]);
+  });
+
+  it("round-trips OOXML .xlsx export and import while preserving supported formulas", () => {
+    const xlsx = buildCanvasSpreadsheetXlsx(sampleSpreadsheet());
+    expect(xlsx[0]).toBe(0x50);
+    expect(xlsx[1]).toBe(0x4b);
+
+    const parsed = parseCanvasSpreadsheetXlsx(xlsx, {
+      blockId: "reimported",
+      title: "Budget Reimport",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.warnings).toEqual([]);
+    const totalCell = parsed.block.sheets[0]?.rows[2]?.cells[1];
+    expect(spreadsheetCellDisplayValue(totalCell)).toBe(150);
+  });
+
+  it("degrades unsupported Excel functions to cached values with a structured warning and rejects XXE XML", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbookWithUnsupported = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Calc" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Val</t></is></c></row><row r="2"><c r="A2"><f>WEBSERVICE("https://example.com")</f><v>99</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const degraded = parseCanvasSpreadsheetXlsx(workbookWithUnsupported, {
+      blockId: "degraded",
+      title: "Degraded",
+    });
+    expect(degraded.ok).toBe(true);
+    if (!degraded.ok) return;
+    expect(degraded.warnings.length).toBe(1);
+    expect(degraded.warnings[0]).toContain("WEBSERVICE");
+    expect(degraded.block.sheets[0]?.rows[0]?.cells[0]).toBe(99);
+
+    const xxeZip = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><workbook/>',
+        },
+      ],
+      fixedDate,
+    );
+    const refused = parseCanvasSpreadsheetXlsx(xxeZip, { blockId: "xxe", title: "XXE" });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.message).toContain("DOCTYPE");
+  });
+
+  it("redacts unsafe formula source in XLSX exports instead of emitting secret formulas", () => {
+    const base = sampleSpreadsheet();
+    const baseSheet = base.sheets[0];
+    if (baseSheet === undefined) throw new Error("expected base sheet");
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...baseSheet,
+          rows: [
+            { id: "r1", cells: ["Key", { formula: '="sk-1234567890abcdefghijklmnop"' }] },
+            { id: "r2", cells: ["Path", { formula: '="/Users/alice/private/key.pem"' }] },
+            { id: "r3", cells: ["Safe", { formula: "=1+2" }] },
+          ],
+        },
+      ],
+    });
+    const xlsxText = new TextDecoder().decode(buildCanvasSpreadsheetXlsx(block));
+    expect(xlsxText).not.toContain("sk-1234567890abcdefghijklmnop");
+    expect(xlsxText).not.toContain("/Users/alice/private/key.pem");
+    expect(xlsxText).toContain("[redacted]");
+    expect(xlsxText).toContain("<f>1+2</f>");
+  });
+
+  it("shifts imported cross-sheet formula row refs using each referenced sheet's own header offset", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Calc" sheetId="1" r:id="rId1"/><sheet name="Data" sheetId="2" r:id="rId2"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+        },
+        {
+          // Calc HAS a text header row on row 1; row 2 sums Data!A1:A2 and adds own B2
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Total</t></is></c><c r="B1" t="inlineStr"><is><t>Bonus</t></is></c></row><row r="2"><c r="A2"><f>SUM(Data!A1:A2)+B2</f><v>35</v></c><c r="B2"><v>5</v></c></row></sheetData></worksheet>',
+        },
+        {
+          // Data has NO header row (numeric values start at A1); A3 references Calc!B2
+          path: "xl/worksheets/sheet2.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>10</v></c></row><row r="2"><c r="A2"><v>20</v></c></row><row r="3"><c r="A3"><f>Calc!B2*2</f><v>10</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "mixed-headers",
+      title: "Mixed Headers",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const calcSheet = parsed.block.sheets[0];
+    const dataSheet = parsed.block.sheets[1];
+    expect(spreadsheetCellDisplayValue(calcSheet?.rows[0]?.cells[0])).toBe(35);
+    expect(spreadsheetCellDisplayValue(dataSheet?.rows[2]?.cells[0])).toBe(10);
+  });
+
+  it("resolves root-relative /xl/worksheets/ relationship targets cleanly on XLSX import", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="RootRel" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Metric</t></is></c></row><row r="2"><c r="A2"><v>77</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "root-rel",
+      title: "Root Relative",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells[0]).toBe(77);
+  });
+
+  it("disambiguates >31-char sheet names on XLSX export and rewrites qualified formula refs", () => {
+    const longA = "Quarterly Revenue Forecast North Zone A";
+    const longB = "Quarterly Revenue Forecast North Zone B";
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "long-names",
+      kind: "spreadsheet",
+      title: "Long Sheet Names",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: longA,
+          columns: [{ id: "c1", label: "Val", type: "number" }],
+          rows: [{ id: "r1", cells: [12] }],
+        },
+        {
+          sheetId: "s2",
+          name: longB,
+          columns: [{ id: "c1", label: "Val", type: "number" }],
+          rows: [{ id: "r1", cells: [30] }],
+        },
+        {
+          sheetId: "s3",
+          name: "Total",
+          columns: [{ id: "c1", label: "Sum", type: "number" }],
+          rows: [
+            {
+              id: "r1",
+              cells: [
+                {
+                  formula: `='${longA}'!A1+'${longB}'!A1`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    const reimported = parseCanvasSpreadsheetXlsx(xlsx, {
+      blockId: "reimported-long",
+      title: "Reimported Long",
+    });
+    expect(reimported.ok).toBe(true);
+    if (!reimported.ok) return;
+    const names = reimported.block.sheets.map((s) => s.name);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3);
+    expect(names.every((n) => n.length <= 31)).toBe(true);
+    expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
+  });
+
+  it("parses self-closing blank XLSX cells without consuming the next populated cell", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sparse" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"/><c r="B1"><v>42</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "sparse",
+      title: "Sparse",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual([null, 42]);
+  });
+
+  it("preserves cached values with a warning when an XLSX formula uses unsupported syntax", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Rates" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>100*10%</f><v>10</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "unsupported-syntax",
+      title: "Rates",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.warnings.some((w) => w.includes("unsupported formula syntax"))).toBe(true);
+    expect(spreadsheetCellDisplayValue(parsed.block.sheets[0]?.rows[0]?.cells[0])).toBe(10);
+  });
+});

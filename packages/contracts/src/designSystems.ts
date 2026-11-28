@@ -46,6 +46,23 @@ export type DesignSystemToken = typeof DesignSystemToken.Type;
 export const DesignSystemFrontMatterState = Schema.Literal("absent", "parsed", "invalid");
 export type DesignSystemFrontMatterState = typeof DesignSystemFrontMatterState.Type;
 
+export const MAX_DESIGN_SYSTEM_COMPONENTS = 32;
+export const MAX_DESIGN_SYSTEM_COMPONENT_STATES = 8;
+export const MAX_DESIGN_SYSTEM_COMPONENT_PROPS = 12;
+
+export const DesignSystemComponentEntry = Schema.Struct({
+  id: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64)),
+  name: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(120)),
+  description: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256))),
+  states: Schema.Array(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(48))).pipe(
+    Schema.maxItems(MAX_DESIGN_SYSTEM_COMPONENT_STATES),
+  ),
+  props: Schema.Array(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64))).pipe(
+    Schema.maxItems(MAX_DESIGN_SYSTEM_COMPONENT_PROPS),
+  ),
+});
+export type DesignSystemComponentEntry = typeof DesignSystemComponentEntry.Type;
+
 export const DesignSystemReading = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
@@ -53,6 +70,10 @@ export const DesignSystemReading = Schema.Struct({
   tokens: Schema.Array(DesignSystemToken),
   /** Every carried or adjusted token, as a design's `brand` takes it. */
   brand: CanvasDesignBrand,
+  /** Optional bounded component catalog declared in `DESIGN.md` front matter. */
+  components: Schema.optional(
+    Schema.Array(DesignSystemComponentEntry).pipe(Schema.maxItems(MAX_DESIGN_SYSTEM_COMPONENTS)),
+  ),
   /** Front-matter keys Octant does not read, listed so nothing seems lost. */
   ignoredKeys: Schema.Array(Schema.String),
   /** The level-two headings of the prose, in order. */

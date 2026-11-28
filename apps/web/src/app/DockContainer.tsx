@@ -731,11 +731,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             ? undefined
             : threadUtility("browser")
         }
-        canvas={
-          bottomPanelOpen && activeBottomSurface?.id === "canvas"
-            ? undefined
-            : threadUtility("canvas")
-        }
         document={
           bottomPanelOpen && activeBottomSurface?.id === "document"
             ? undefined
@@ -789,7 +784,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         desktop={threadUtility("desktop")}
         debug={threadUtility("debug")}
         vitals={threadUtility("vitals")}
-        artifacts={threadUtility("artifacts")}
+        artifacts={
+          bottomPanelOpen && activeBottomSurface?.id === "artifacts"
+            ? undefined
+            : threadUtility("artifacts")
+        }
         tasks={threadUtility("tasks")}
         {...(isNarrow
           ? {

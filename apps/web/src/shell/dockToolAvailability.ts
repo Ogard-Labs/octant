@@ -64,7 +64,7 @@ export interface DockToolCapabilities {
 const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "side-chat",
   "document",
-  "canvas",
+  "artifacts",
   "plan",
   "tasks",
   "agents",
@@ -83,7 +83,7 @@ const SERVER_WORK_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "files",
   "side-chat",
   "document",
-  "canvas",
+  "artifacts",
   "plan",
   "tasks",
   "agents",
@@ -102,7 +102,6 @@ export function isDockToolLaunchable(
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
   if (surface === "delivery") return capabilities.hasDelivery === true;
-  if (surface === "canvas") return capabilities.hasCanvasDocument === true;
   if (surface === "document") return capabilities.hasWrittenDocument;
   // Always listed: a tool that comes and goes with the Project moved the
   // menu under the pointer. `dockToolUnavailableReason` draws it disabled.
@@ -125,7 +124,6 @@ export function isDockToolStillOpenable(
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;
   if (surface === "delivery") return capabilities.hasDelivery !== false;
-  if (surface === "canvas") return capabilities.hasCanvasDocument !== false;
   if (surface === "document") return capabilities.hasWrittenDocument;
   if (surface === "ios-simulator") return capabilities.hasAppleSimulator;
   if (surface === "agents") {

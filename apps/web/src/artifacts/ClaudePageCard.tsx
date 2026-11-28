@@ -93,7 +93,7 @@ export function ClaudePageCard(
     if (copyToCanvas === undefined) return;
     const typed = title.trim();
     if (typed.length === 0) {
-      setCopy({ kind: "open", problem: "Give the Canvas a title." });
+      setCopy({ kind: "open", problem: "Give the artifact a title." });
       return;
     }
     setCopy({ kind: "copying" });
@@ -130,7 +130,7 @@ export function ClaudePageCard(
         )}
         {copyToCanvas === undefined || copy.kind !== "closed" ? null : (
           <OctantButton onClick={() => setCopy({ kind: "open" })} size="xs" variant="ghost">
-            Copy into Canvas
+            Copy into Artifacts
           </OctantButton>
         )}
       </div>
@@ -141,7 +141,7 @@ export function ClaudePageCard(
       ) : null}
       {copy.kind === "open" || copy.kind === "copying" ? (
         <form
-          aria-label="Copy into Canvas"
+          aria-label="Copy into Artifacts"
           className="artifact-library__claude-copy"
           noValidate
           onSubmit={(event) => {
@@ -150,11 +150,11 @@ export function ClaudePageCard(
           }}
         >
           <p className="oct-meta">
-            A new Canvas in {entry.projectName}, from the copy Octant kept when this page was
+            A new artifact in {entry.projectName}, from the copy Octant kept when this page was
             published. Anything it would load from the internet is taken out.
           </p>
           <label className="canvas-html-import__label" htmlFor={titleId}>
-            Canvas title
+            Artifact title
           </label>
           <OctantInput
             className="input"
@@ -183,9 +183,9 @@ export function ClaudePageCard(
         </form>
       ) : null}
       {copy.kind === "copied" ? (
-        <section aria-label="Copied into Canvas" className="artifact-library__claude-copy">
+        <section aria-label="Copied into Artifacts" className="artifact-library__claude-copy">
           <OctantAlert
-            title={`“${copy.result.card.title}” is now a Canvas in ${entry.projectName}`}
+            title={`“${copy.result.card.title}” is now an artifact in ${entry.projectName}`}
             tone="success"
             action={
               <OctantButton
@@ -200,7 +200,7 @@ export function ClaudePageCard(
           >
             <p className="canvas-html-import__line">
               {copy.result.frame === "running"
-                ? "It runs its own script, contained like any Canvas prototype."
+                ? "It runs its own script, contained like any interactive prototype."
                 : "It is drawn as a static page and runs no script."}
             </p>
           </OctantAlert>

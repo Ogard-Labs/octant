@@ -7,8 +7,10 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
   decodeCanvasBlock,
+  decodeCanvasBlockEdit,
   decodeCanvasId,
   type CanvasActor,
+  type CanvasBlockEdit,
   type CanvasChoiceAnswer,
   type CanvasDesignBrand,
   type CanvasDocumentRecipe,
@@ -65,9 +67,14 @@ import {
   designBriefExample,
   launchGanttExample,
   dashboardExamples,
+  applyCanvasBlockEdits,
+  applyCanvasSpreadsheetEdits,
+  mergeMockupAgentEdits,
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  type CanvasMockupNodeEdit,
+  type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
 
 export const CANVAS_TOOL_NAME = "octant_canvas";
@@ -96,6 +103,7 @@ const INLINE_REVISED_WHERE_SHOWN =
  * runaway author is refused before a definition is assembled rather than after.
  */
 const MAX_AUTHORED_BLOCKS = 128;
+const MAX_BLOCK_EDITS = 32;
 const MAX_TITLE_CHARS = 120;
 const MAX_DESCRIBED_BLOCK_KINDS = 3;
 const MAX_DESIGN_EDITS = 16;
@@ -167,16 +175,21 @@ export const canvasDefinitionSchema = {
       minItems: 1,
       maxItems: MAX_AUTHORED_BLOCKS,
       items: { type: "object" },
-      description:
-        "Required for create and revise (unless designEdits). Complete document blocks matching the schemas from describe; revise replaces the block list.",
+      description: "Complete blocks from describe (create/revise unless edit patch).",
     },
     designEdits: {
       type: "array",
       minItems: 1,
       maxItems: MAX_DESIGN_EDITS,
       items: { type: "object" },
-      description:
-        "For revise, instead of blocks: [{blockId, frames?, styles?, removeFrameIds?}] edits designs in place. See describe design.",
+      description: "For revise: [{blockId, frames?, styles?, removeFrameIds?}].",
+    },
+    blockEdits: {
+      type: "array",
+      minItems: 1,
+      maxItems: MAX_BLOCK_EDITS,
+      items: { type: "object" },
+      description: "For revise: [{op, blockId?, afterBlockId?, block?}].",
     },
     presentation: {
       type: "string",
@@ -769,7 +782,7 @@ export function canvasToolDescription(
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
       : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
     "Operations: describe, list, read, create, revise, preview. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds it returns their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
-    "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. Text renders as plain text, not Markdown: give each section its own heading block (the Canvas title is already shown, so do not repeat it), and use key-value, table, status, or callout blocks instead of Markdown lists, bold, or code spans.",
+    "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
     "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison: a chart, a few metrics, a small dashboard, a short table, a diagram, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, plans, mockups, device-size designs, and work the user will keep editing stay in the sidebar (leave presentation out), beside a summary when one helps; when the host shows a card instead, the result says why in presentationNote.",
     "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
@@ -807,10 +820,103 @@ interface CanvasAuthoringInput {
   readonly canvasId?: string;
   readonly expectedSequence?: number;
   readonly prompt?: string;
-  /** Empty when `designEdits` is set; the edits are applied to the current blocks. */
+  /** Empty when `designEdits`, `blockEdits`, `spreadsheetEdits`, or `mockupEdits` is set. */
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly designEdits?: ReadonlyArray<CanvasDesignEdit>;
+  readonly blockEdits?: ReadonlyArray<CanvasBlockEdit>;
+  readonly spreadsheetEdits?: ReadonlyArray<{
+    readonly blockId: string;
+    readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+  }>;
+  readonly mockupEdits?: ReadonlyArray<{
+    readonly blockId: string;
+    readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+  }>;
   readonly presentation?: CanvasPresentation;
+}
+
+function parseMockupEdits(
+  raw: unknown,
+):
+  | ReadonlyArray<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }>
+  | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
+    return { error: `mockupEdits carries one to ${String(MAX_BLOCK_EDITS)} mockup patches.` };
+  }
+  const patches: Array<{
+    readonly blockId: string;
+    readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+  }> = [];
+  for (const [index, entry] of raw.entries()) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return { error: `Mockup edit ${String(index + 1)} is not an object.` };
+    }
+    const rec = entry as Record<string, unknown>;
+    if (
+      typeof rec["blockId"] !== "string" ||
+      !Array.isArray(rec["edits"]) ||
+      rec["edits"].length === 0
+    ) {
+      return { error: `Mockup edit ${String(index + 1)} requires blockId and non-empty edits.` };
+    }
+    patches.push({
+      blockId: rec["blockId"],
+      edits: rec["edits"] as ReadonlyArray<CanvasMockupNodeEdit>,
+    });
+  }
+  return patches;
+}
+
+function parseSpreadsheetEdits(raw: unknown):
+  | ReadonlyArray<{
+      readonly blockId: string;
+      readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+    }>
+  | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
+    return {
+      error: `spreadsheetEdits carries one to ${String(MAX_BLOCK_EDITS)} spreadsheet patches.`,
+    };
+  }
+  const patches: Array<{
+    readonly blockId: string;
+    readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+  }> = [];
+  for (const [index, entry] of raw.entries()) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return { error: `Spreadsheet edit ${String(index + 1)} is not an object.` };
+    }
+    const rec = entry as Record<string, unknown>;
+    if (
+      typeof rec["blockId"] !== "string" ||
+      !Array.isArray(rec["ops"]) ||
+      rec["ops"].length === 0
+    ) {
+      return { error: `Spreadsheet edit ${String(index + 1)} requires blockId and non-empty ops.` };
+    }
+    patches.push({
+      blockId: rec["blockId"],
+      ops: rec["ops"] as ReadonlyArray<CanvasSpreadsheetEditOp>,
+    });
+  }
+  return patches;
+}
+
+function parseBlockEdits(raw: unknown): ReadonlyArray<CanvasBlockEdit> | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
+    return { error: `blockEdits carries one to ${String(MAX_BLOCK_EDITS)} block changes.` };
+  }
+  const edits: CanvasBlockEdit[] = [];
+  for (const [index, entry] of raw.entries()) {
+    try {
+      edits.push(decodeCanvasBlockEdit(entry));
+    } catch {
+      return {
+        error: `Block edit ${String(index + 1)} is invalid: use op replace, insert-after, delete, or move with valid block fields.`,
+      };
+    }
+  }
+  return edits;
 }
 
 function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { error: string } {
@@ -1059,15 +1165,65 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   if (record["designEdits"] !== undefined) {
     if (operation !== "revise")
       return { error: "designEdits change a Canvas, so they belong to revise." };
-    if (record["blocks"] !== undefined) {
-      return { error: "Send blocks or designEdits to revise, not both." };
+    if (record["blocks"] !== undefined || record["blockEdits"] !== undefined) {
+      return { error: "Send blocks, designEdits, or blockEdits to revise, not more than one." };
     }
     const parsed = parseDesignEdits(record["designEdits"]);
     if ("error" in parsed) return parsed;
     designEdits = parsed;
   }
-  const blocks: unknown = designEdits === undefined ? record["blocks"] : [];
-  if (!Array.isArray(blocks) || (blocks.length === 0 && designEdits === undefined)) {
+  let blockEdits: ReadonlyArray<CanvasBlockEdit> | undefined;
+  if (record["blockEdits"] !== undefined) {
+    if (operation !== "revise")
+      return { error: "blockEdits change a Canvas, so they belong to revise." };
+    if (record["blocks"] !== undefined || record["spreadsheetEdits"] !== undefined) {
+      return { error: "Send one of blocks, designEdits, blockEdits, or spreadsheetEdits." };
+    }
+    const parsed = parseBlockEdits(record["blockEdits"]);
+    if ("error" in parsed) return parsed;
+    blockEdits = parsed;
+  }
+  let spreadsheetEdits:
+    | ReadonlyArray<{
+        readonly blockId: string;
+        readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+      }>
+    | undefined;
+  if (record["spreadsheetEdits"] !== undefined) {
+    if (operation !== "revise")
+      return { error: "spreadsheetEdits change a Canvas, so they belong to revise." };
+    if (record["blocks"] !== undefined || record["mockupEdits"] !== undefined) {
+      return {
+        error: "Send one of blocks, designEdits, blockEdits, spreadsheetEdits, or mockupEdits.",
+      };
+    }
+    const parsed = parseSpreadsheetEdits(record["spreadsheetEdits"]);
+    if ("error" in parsed) return parsed;
+    spreadsheetEdits = parsed;
+  }
+  let mockupEdits:
+    | ReadonlyArray<{
+        readonly blockId: string;
+        readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+      }>
+    | undefined;
+  if (record["mockupEdits"] !== undefined) {
+    if (operation !== "revise")
+      return { error: "mockupEdits change a Canvas, so they belong to revise." };
+    if (record["blocks"] !== undefined) {
+      return { error: "Send blocks or mockupEdits to revise, not both." };
+    }
+    const parsed = parseMockupEdits(record["mockupEdits"]);
+    if ("error" in parsed) return parsed;
+    mockupEdits = parsed;
+  }
+  const hasPatchEdits =
+    designEdits !== undefined ||
+    blockEdits !== undefined ||
+    spreadsheetEdits !== undefined ||
+    mockupEdits !== undefined;
+  const blocks: unknown = hasPatchEdits ? [] : record["blocks"];
+  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits)) {
     return { error: "A Canvas needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
@@ -1123,6 +1279,9 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     operation,
     blocks: decoded,
     ...(designEdits === undefined ? {} : { designEdits }),
+    ...(blockEdits === undefined ? {} : { blockEdits }),
+    ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
+    ...(mockupEdits === undefined ? {} : { mockupEdits }),
     ...(mermaid.length === 0 ? {} : { mermaid }),
     ...(presentation === undefined ? {} : { presentation }),
     ...(typeof title === "string" ? { title: title.slice(0, MAX_TITLE_CHARS) } : {}),
@@ -1508,7 +1667,13 @@ function canvasToolSet(options: {
         return previewToolResult(outcome, imagesInToolResults);
       }
 
-      if (input.operation === "revise" && input.designEdits !== undefined) {
+      if (
+        input.operation === "revise" &&
+        (input.designEdits !== undefined ||
+          input.blockEdits !== undefined ||
+          input.spreadsheetEdits !== undefined ||
+          input.mockupEdits !== undefined)
+      ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
             result: { error: "Revising a Canvas needs its id and the version being revised." },
@@ -1540,9 +1705,62 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
-        const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
-        if ("error" in edited) return { result: { error: edited.error }, isError: true };
-        input = { ...input, blocks: edited.blocks };
+        if (input.designEdits !== undefined) {
+          const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
+          if ("error" in edited) return { result: { error: edited.error }, isError: true };
+          input = { ...input, blocks: edited.blocks };
+        } else if (input.blockEdits !== undefined) {
+          const edited = applyCanvasBlockEdits(current.version.definition.blocks, input.blockEdits);
+          if (!edited.ok) return { result: { error: edited.message }, isError: true };
+          input = { ...input, blocks: edited.blocks };
+        } else if (input.spreadsheetEdits !== undefined) {
+          const nextBlocks = [...current.version.definition.blocks];
+          for (const patch of input.spreadsheetEdits) {
+            const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
+            const targetBlock = nextBlocks[idx];
+            if (targetBlock === undefined || targetBlock.kind !== "spreadsheet") {
+              return {
+                result: { error: `${patch.blockId} is not a spreadsheet in this Canvas.` },
+                isError: true,
+              };
+            }
+            const applied = applyCanvasSpreadsheetEdits(targetBlock, patch.ops);
+            if (!applied.ok) return { result: { error: applied.message }, isError: true };
+            nextBlocks[idx] = applied.block;
+          }
+          input = { ...input, blocks: nextBlocks };
+        } else if (input.mockupEdits !== undefined) {
+          const nextBlocks = [...current.version.definition.blocks];
+          for (const patch of input.mockupEdits) {
+            const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
+            const targetBlock = nextBlocks[idx];
+            if (targetBlock === undefined || targetBlock.kind !== "mockup") {
+              return {
+                result: { error: `${patch.blockId} is not a mockup in this Canvas.` },
+                isError: true,
+              };
+            }
+            const merged = mergeMockupAgentEdits({
+              base: targetBlock,
+              current: targetBlock,
+              edits: patch.edits,
+            });
+            if (merged.kind === "error") {
+              return { result: { error: merged.message }, isError: true };
+            }
+            if (merged.kind === "conflict") {
+              return {
+                result: {
+                  error: "Mockup edits conflict with manual edits on the same fields.",
+                  conflicts: merged.conflicts,
+                },
+                isError: true,
+              };
+            }
+            nextBlocks[idx] = merged.block;
+          }
+          input = { ...input, blocks: nextBlocks };
+        }
       }
 
       if (input.operation === "create") {

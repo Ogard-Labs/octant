@@ -107,3 +107,118 @@ it("lists the Project's artifacts in the library's table and thins its columns f
     /@container \(max-width: 360px\)\s*\{\s*\.artifact-table-row__action\s*\{\s*display: none;/,
   );
 });
+
+it("opens the thread's active artifact directly and switches to the Project list with one click", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(listing)),
+  );
+  const threadId = "11111111-1111-4111-8111-111111111111";
+  const canvasId = "10000000-0000-4000-8000-00000000000a";
+  const canvasClient = {
+    threadReferenceCards: vi.fn(async () => ({
+      mode: "work" as const,
+      threadId,
+      projectId,
+      cards: [
+        {
+          schemaVersion: 1 as const,
+          kind: "canvas-reference-card" as const,
+          cardId: "20000000-0000-4000-8000-000000000001",
+          canvasId,
+          versionId: "30000000-0000-4000-8000-000000000001",
+          title: "Active brief",
+          scope: {
+            hostId: "local",
+            mode: "work" as const,
+            workspace: { kind: "work-project" as const, projectId },
+          },
+          originThreadId: threadId,
+          status: "ready" as const,
+          authority: {
+            filesystem: false,
+            shell: false,
+            git: false,
+            network: false,
+            tools: true,
+            subagents: false,
+            executionPolicy: "plan" as const,
+            permissionPersistence: "current-session" as const,
+          },
+          actorId: "99999999-9999-4999-8999-999999999999",
+          providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          modelId: "octant-test-model",
+          createdAt: "2026-08-18T06:00:00.000Z",
+          actionCount: 0,
+        },
+      ],
+    })),
+    get: vi.fn(async () => ({ kind: "unavailable" as const })),
+  };
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "work", threadId, projectId: projectId as never }}
+      windowCapability="cap"
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Active brief" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "All artifacts" }));
+  expect(await screen.findByRole("button", { name: /Launch plan/ })).toBeVisible();
+});
+
+it("opens a Project-less Chat thread's own artifact without requiring a Project", async () => {
+  const threadId = "11111111-1111-4111-8111-111111111112";
+  const canvasClient = {
+    threadReferenceCards: vi.fn(async () => ({
+      mode: "chat" as const,
+      threadId,
+      projectId: null,
+      cards: [
+        {
+          schemaVersion: 1 as const,
+          kind: "canvas-reference-card" as const,
+          cardId: "20000000-0000-4000-8000-000000000002",
+          canvasId: "10000000-0000-4000-8000-00000000000b",
+          versionId: "30000000-0000-4000-8000-000000000002",
+          title: "Chat sketch",
+          scope: {
+            hostId: "local",
+            mode: "chat" as const,
+            workspace: { kind: "chat-virtual" as const, projectId: null },
+          },
+          originThreadId: threadId,
+          status: "ready" as const,
+          authority: {
+            filesystem: false,
+            shell: false,
+            git: false,
+            network: false,
+            tools: true,
+            subagents: false,
+            executionPolicy: "plan" as const,
+            permissionPersistence: "current-session" as const,
+          },
+          actorId: "99999999-9999-4999-8999-999999999999",
+          providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          modelId: "octant-test-model",
+          createdAt: "2026-08-18T06:00:00.000Z",
+          actionCount: 0,
+        },
+      ],
+    })),
+    get: vi.fn(async () => ({ kind: "unavailable" as const })),
+  };
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "chat", threadId }}
+      windowCapability="cap"
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Chat sketch" })).toBeVisible();
+});

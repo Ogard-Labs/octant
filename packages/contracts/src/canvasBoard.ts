@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import {
   CanvasActor,
   CanvasBlockId,
+  CanvasDesignFrameId,
   CanvasEdgeId,
   CanvasId,
   CanvasNodeId,
@@ -10,7 +11,13 @@ import {
   CanvasTableRowId,
   CanvasVersionId,
 } from "./canvasIdentity";
-import { CanvasPlanTaskId, CanvasPlanTaskStatus } from "./canvas";
+import {
+  CANVAS_MAX_DIRECTIONS,
+  CanvasBlock,
+  CanvasDirection,
+  CanvasPlanTaskId,
+  CanvasPlanTaskStatus,
+} from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
 
@@ -111,6 +118,19 @@ export const CanvasCommentStrokeAnchor = Schema.Struct({
 }).annotations(strict);
 export type CanvasCommentStrokeAnchor = typeof CanvasCommentStrokeAnchor.Type;
 
+const BoundedElementToken = Schema.NonEmptyTrimmedString.pipe(
+  Schema.maxLength(128),
+  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
+export const CanvasCommentFrameAnchor = Schema.Struct({
+  kind: Schema.Literal("frame"),
+  blockId: CanvasBlockId,
+  frameId: CanvasDesignFrameId,
+  elementId: Schema.optional(BoundedElementToken),
+}).annotations(strict);
+export type CanvasCommentFrameAnchor = typeof CanvasCommentFrameAnchor.Type;
+
 export const CanvasCommentAnchor = Schema.Union(
   CanvasCommentBlockAnchor,
   CanvasCommentNodeAnchor,
@@ -118,8 +138,35 @@ export const CanvasCommentAnchor = Schema.Union(
   CanvasCommentRowAnchor,
   CanvasCommentRegionAnchor,
   CanvasCommentStrokeAnchor,
+  CanvasCommentFrameAnchor,
 );
 export type CanvasCommentAnchor = typeof CanvasCommentAnchor.Type;
+
+/**
+ * The artifact revision, viewport, direction, and prototype state a comment
+ * or decision record was made against so a reviewer can reopen that exact view.
+ */
+export const CanvasCommentContext = Schema.Struct({
+  versionId: CanvasVersionId,
+  sequence: Schema.Int.pipe(Schema.positive()),
+  viewport: Schema.optional(
+    Schema.Struct({
+      width: Schema.Int.pipe(Schema.between(240, 4_096)),
+      height: Schema.Int.pipe(Schema.between(240, 4_096)),
+      label: Schema.optional(boundedNonEmptyText(64)),
+    }).annotations(strict),
+  ),
+  directionId: Schema.optional(BoundedElementToken),
+  prototypeState: Schema.optional(
+    Schema.Struct({
+      flowBlockId: CanvasBlockId,
+      scenarioId: Schema.optional(BoundedElementToken),
+      screenId: CanvasNodeId,
+      overlayId: Schema.optional(CanvasNodeId),
+    }).annotations(strict),
+  ),
+}).annotations(strict);
+export type CanvasCommentContext = typeof CanvasCommentContext.Type;
 
 // ── Comment entities ───────────────────────────────────────────────────────
 
@@ -169,6 +216,7 @@ export const CanvasComment = Schema.Struct({
   resolvedAt: Schema.optional(UtcTimestamp),
   resolvedBy: Schema.optional(CanvasActor),
   sentToAgent: Schema.optional(CanvasCommentAgentRequest),
+  context: Schema.optional(CanvasCommentContext),
 }).annotations(strict);
 export type CanvasComment = typeof CanvasComment.Type;
 
@@ -193,6 +241,7 @@ export const CanvasCommentAddCommand = Schema.Struct({
   body: boundedNonEmptyText(CANVAS_COMMENT_BODY_MAX_CHARS),
   expectedSequence: Schema.Int.pipe(Schema.nonNegative()),
   issuedAt: UtcTimestamp,
+  context: Schema.optional(CanvasCommentContext),
 }).annotations(strict);
 export type CanvasCommentAddCommand = typeof CanvasCommentAddCommand.Type;
 
@@ -516,6 +565,75 @@ export type CanvasPlanTaskReviseCommand = typeof CanvasPlanTaskReviseCommand.Typ
 export const CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 export type CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 
+// ── Document & structured block direct revision ──────────────────────────────
+
+export const CanvasDocumentReviseCommand = Schema.Struct({
+  kind: Schema.Literal("canvas-document-revise"),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  title: Schema.optional(boundedNonEmptyText(256)),
+  blocks: Schema.Array(CanvasBlock).pipe(Schema.minItems(1), Schema.maxItems(128)),
+  directions: Schema.optional(
+    Schema.Array(CanvasDirection).pipe(Schema.maxItems(CANVAS_MAX_DIRECTIONS)),
+  ),
+  actor: CanvasActor,
+  expectedSequence: Schema.Int.pipe(Schema.positive()),
+  schemaVersion: CanvasSchemaVersion,
+  issuedAt: UtcTimestamp,
+}).annotations(strict);
+export type CanvasDocumentReviseCommand = typeof CanvasDocumentReviseCommand.Type;
+
+export const CanvasBlockEdit = Schema.Union(
+  Schema.Struct({
+    op: Schema.Literal("replace"),
+    blockId: CanvasBlockId,
+    block: CanvasBlock,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("insert-after"),
+    afterBlockId: Schema.optional(CanvasBlockId),
+    block: CanvasBlock,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("delete"),
+    blockId: CanvasBlockId,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("move"),
+    blockId: CanvasBlockId,
+    afterBlockId: Schema.optional(CanvasBlockId),
+  }).annotations(strict),
+);
+export type CanvasBlockEdit = typeof CanvasBlockEdit.Type;
+
+export const CanvasSpreadsheetImportRequest = Schema.Struct({
+  kind: Schema.Literal("canvas-spreadsheet-import"),
+  canvasId: CanvasId,
+  expectedSequence: Schema.Int.pipe(Schema.positive()),
+  fileName: boundedNonEmptyText(256),
+  format: Schema.Literal("csv", "tsv", "xlsx"),
+  base64: Schema.NonEmptyString.pipe(Schema.maxLength(7_400_000)),
+  title: Schema.optional(boundedNonEmptyText(120)),
+}).annotations(strict);
+export type CanvasSpreadsheetImportRequest = typeof CanvasSpreadsheetImportRequest.Type;
+
+export const CanvasSpreadsheetImportResult = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("accepted"),
+    canvasId: CanvasId,
+    versionId: CanvasVersionId,
+    sequence: Schema.Int.pipe(Schema.positive()),
+    blockId: CanvasBlockId,
+    warnings: Schema.Array(boundedNonEmptyText(512)).pipe(Schema.maxItems(64)),
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("denied"),
+    denialCode: CanvasBoardDenialCode,
+    message: boundedNonEmptyText(1_024),
+  }).annotations(strict),
+);
+export type CanvasSpreadsheetImportResult = typeof CanvasSpreadsheetImportResult.Type;
+
 // ── Decoders ─────────────────────────────────────────────────────────────────
 
 export const decodeCanvasCommentId = Schema.decodeUnknownSync(CanvasCommentId);
@@ -552,6 +670,16 @@ export const decodeCanvasDiagramLayoutReviseResult = Schema.decodeUnknownSync(
 );
 export const decodeCanvasPlanTaskReviseCommand = Schema.decodeUnknownSync(
   CanvasPlanTaskReviseCommand,
+);
+export const decodeCanvasDocumentReviseCommand = Schema.decodeUnknownSync(
+  CanvasDocumentReviseCommand,
+);
+export const decodeCanvasBlockEdit = Schema.decodeUnknownSync(CanvasBlockEdit);
+export const decodeCanvasSpreadsheetImportRequest = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportRequest,
+);
+export const decodeCanvasSpreadsheetImportResult = Schema.decodeUnknownSync(
+  CanvasSpreadsheetImportResult,
 );
 export const decodeCanvasDeckProposeCommand = Schema.decodeUnknownSync(CanvasDeckProposeCommand);
 export const decodeCanvasDesignSystemApplyCommand = Schema.decodeUnknownSync(
