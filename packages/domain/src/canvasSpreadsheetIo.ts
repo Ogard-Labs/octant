@@ -20,6 +20,7 @@ import {
   extractFormulaFunctionNames,
   indexToColumnLetters,
   isFormulaCell,
+  rewriteFormulaSheetNames,
   shiftFormulaRowRefs,
   spreadsheetCellDisplayValue,
   SUPPORTED_SPREADSHEET_FUNCTIONS,
@@ -297,10 +298,35 @@ export function buildCanvasSpreadsheetXlsx(
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
+  // Excel caps worksheet names at 31 characters and requires uniqueness
+  // case-insensitively. Build a collision-free exported-name map and apply it
+  // to both workbook sheet declarations and qualified formula references.
+  const usedLowerNames = new Set<string>();
+  const exportedSheetNames: string[] = [];
+  const exportedRenames = new Map<string, string>();
+  evaluated.sheets.forEach((sheet, idx) => {
+    const cleaned =
+      redactCellText(sheet.name)
+        .replace(/[:\\/?*[\]]/g, " ")
+        .trim() || `Sheet ${String(idx + 1)}`;
+    let candidate = cleaned.slice(0, 31).trim() || `Sheet ${String(idx + 1)}`;
+    let suffix = 2;
+    while (usedLowerNames.has(candidate.toLowerCase())) {
+      const tag = ` (${String(suffix)})`;
+      candidate = `${cleaned.slice(0, Math.max(1, 31 - tag.length)).trim()}${tag}`;
+      suffix += 1;
+    }
+    usedLowerNames.add(candidate.toLowerCase());
+    exportedSheetNames.push(candidate);
+    if (candidate !== sheet.name) {
+      exportedRenames.set(sheet.name.toLowerCase(), candidate);
+    }
+  });
+
   const workbookSheetsXml = evaluated.sheets
     .map(
-      (sheet, idx) =>
-        `<sheet name="${escapeXml(redactCellText(sheet.name).slice(0, 31))}" sheetId="${String(idx + 1)}" r:id="rId${String(idx + 1)}"/>`,
+      (_, idx) =>
+        `<sheet name="${escapeXml(exportedSheetNames[idx] ?? `Sheet ${String(idx + 1)}`)}" sheetId="${String(idx + 1)}" r:id="rId${String(idx + 1)}"/>`,
     )
     .join("");
 
@@ -346,7 +372,8 @@ export function buildCanvasSpreadsheetXlsx(
             if (!isCanvasShareSafeText(cell.formula)) {
               return `<c r="${ref}" t="inlineStr"><is><t>[redacted]</t></is></c>`;
             }
-            const shifted = shiftFormulaRowRefs(cell.formula, 1).slice(1);
+            const renamed = rewriteFormulaSheetNames(cell.formula, exportedRenames);
+            const shifted = shiftFormulaRowRefs(renamed, 1).slice(1);
             const cachedXml =
               cell.error !== undefined
                 ? `<v>${escapeXml(cell.error)}</v>`

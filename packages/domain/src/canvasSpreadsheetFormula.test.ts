@@ -291,4 +291,57 @@ describe("canvasSpreadsheetFormula", () => {
     // Cross-sheet ref Data!A3 (30) shifted to Data!A2 -> still 30
     expect(afterDelete.sheets[1]?.rows[0]?.cells[0]).toEqual({ formula: "=Data!A2", cached: 30 });
   });
+
+  it("honors MATCH ascending (1/default), exact (0), and descending (-1) match modes", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "match-modes",
+      kind: "spreadsheet",
+      title: "MATCH modes",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Match",
+          columns: [
+            { id: "c1", label: "Asc", type: "number" },
+            { id: "c2", label: "Desc", type: "number" },
+            { id: "c3", label: "Out", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: [10, 30, { formula: "=MATCH(15, A1:A2, 1)" }] },
+            { id: "r2", cells: [20, 20, { formula: "=MATCH(15, A1:A2)" }] },
+            { id: "r3", cells: [30, 10, { formula: "=MATCH(15, A1:A2, 0)" }] },
+            { id: "r4", cells: [40, 5, { formula: "=MATCH(25, B1:B3, -1)" }] },
+          ],
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    const rows = evaluated.sheets[0]?.rows ?? [];
+    expect(spreadsheetCellDisplayValue(rows[0]?.cells[2])).toBe(1);
+    expect(spreadsheetCellDisplayValue(rows[1]?.cells[2])).toBe(1);
+    expect(spreadsheetCellDisplayValue(rows[2]?.cells[2])).toBe("#N/A");
+    expect(spreadsheetCellDisplayValue(rows[3]?.cells[2])).toBe(1);
+  });
+
+  it("rejects out-of-bounds linked-chart ranges like A1:ZZZ99999 without allocating", () => {
+    const workbook = sampleWorkbook();
+    const chartBlock = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "huge-chart",
+      kind: "chart",
+      chartType: "bar",
+      title: "Huge range chart",
+      series: [],
+      sourceSheet: {
+        blockId: "sheet-main",
+        sheetId: "summary",
+        categoryRange: "A1:ZZZ99999",
+        series: [{ label: "Bad", valueRange: "B1:ZZZ99999" }],
+      },
+    });
+    if (chartBlock.kind !== "chart") throw new Error("expected chart block");
+    const resolved = resolveCanvasChartFromSpreadsheet(chartBlock, [workbook, chartBlock]);
+    expect(resolved.series).toEqual([]);
+  });
 });

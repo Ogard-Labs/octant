@@ -268,14 +268,18 @@ export function shiftFormulaRowRefs(
 
 /**
  * Rewrite qualified sheet references (`OldName!A1`, `'Old Name'!A1:B2`) inside
- * a formula when a sheet is renamed, preserving string literals verbatim.
+ * a formula in a single pass using a case-insensitive rename map, preserving
+ * string literals verbatim.
  */
-export function rewriteFormulaSheetName(formula: string, oldName: string, newName: string): string {
-  if (!formula.startsWith("=") || oldName.toLowerCase() === newName.toLowerCase()) return formula;
-  const targetLower = oldName.toLowerCase();
-  const formattedPrefix = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(newName)
-    ? `${newName}!`
-    : `'${newName.replaceAll("'", "''")}'!`;
+export function rewriteFormulaSheetNames(
+  formula: string,
+  renamesByLowerName: ReadonlyMap<string, string>,
+): string {
+  if (!formula.startsWith("=") || renamesByLowerName.size === 0) return formula;
+  const formatPrefix = (nextName: string): string =>
+    /^[A-Za-z_][A-Za-z0-9_.]*$/.test(nextName)
+      ? `${nextName}!`
+      : `'${nextName.replaceAll("'", "''")}'!`;
   let out = "=";
   let i = 1;
   while (i < formula.length) {
@@ -318,7 +322,8 @@ export function rewriteFormulaSheetName(formula: string, oldName: string, newNam
       }
       if (formula[i] === "!") {
         i += 1;
-        out += rawName.toLowerCase() === targetLower ? formattedPrefix : formula.slice(start, i);
+        const mapped = renamesByLowerName.get(rawName.toLowerCase());
+        out += mapped === undefined ? formula.slice(start, i) : formatPrefix(mapped);
       } else {
         out += formula.slice(start, i);
       }
@@ -330,7 +335,8 @@ export function rewriteFormulaSheetName(formula: string, oldName: string, newNam
       const sheetMatch = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(rest);
       if (sheetMatch !== null) {
         const name = sheetMatch[1] ?? "";
-        out += name.toLowerCase() === targetLower ? formattedPrefix : sheetMatch[0];
+        const mapped = renamesByLowerName.get(name.toLowerCase());
+        out += mapped === undefined ? sheetMatch[0] : formatPrefix(mapped);
         i += sheetMatch[0].length;
         continue;
       }
@@ -339,6 +345,15 @@ export function rewriteFormulaSheetName(formula: string, oldName: string, newNam
     i += 1;
   }
   return out;
+}
+
+/**
+ * Rewrite qualified sheet references (`OldName!A1`, `'Old Name'!A1:B2`) inside
+ * a formula when a sheet is renamed, preserving string literals verbatim.
+ */
+export function rewriteFormulaSheetName(formula: string, oldName: string, newName: string): string {
+  if (!formula.startsWith("=") || oldName.toLowerCase() === newName.toLowerCase()) return formula;
+  return rewriteFormulaSheetNames(formula, new Map([[oldName.toLowerCase(), newName]]));
 }
 
 /**
@@ -1489,13 +1504,39 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       if (args[1].kind !== "range") return errVal("#VALUE!");
       const rangeRes = evaluateRange2D(args[1], sheetIdx, depth + 1);
       if (!rangeRes.ok) return errVal(rangeRes.error);
+      // Excel MATCH defaults match_type to 1 (ascending approximate match) when omitted.
+      let matchType = 1;
+      if (args[2] !== undefined) {
+        const modeRes = evaluateExpr(args[2], sheetIdx, depth + 1);
+        if (modeRes.kind === "error") return modeRes;
+        const parsedMode = toNumber(modeRes.value);
+        if (parsedMode === undefined) return errVal("#VALUE!");
+        matchType = parsedMode === 0 ? 0 : parsedMode > 0 ? 1 : -1;
+      }
       const flat = rangeRes.matrix.flat();
+      if (matchType === 0) {
+        for (let i = 0; i < flat.length; i += 1) {
+          const item = flat[i];
+          if (item === undefined || item.kind === "error") continue;
+          if (compareScalars(item.value, needle.value) === 0) return okVal(i + 1);
+        }
+        return errVal("#N/A");
+      }
+      let bestIndex = -1;
       for (let i = 0; i < flat.length; i += 1) {
         const item = flat[i];
-        if (item === undefined || item.kind === "error") continue;
-        if (compareScalars(item.value, needle.value) === 0) return okVal(i + 1);
+        if (item === undefined || item.kind === "error" || item.value === null) continue;
+        if (typeof item.value !== typeof needle.value) continue;
+        const cmp = compareScalars(item.value, needle.value);
+        if (matchType > 0) {
+          if (cmp <= 0) bestIndex = i;
+          else break;
+        } else {
+          if (cmp >= 0) bestIndex = i;
+          else break;
+        }
       }
-      return errVal("#N/A");
+      return bestIndex >= 0 ? okVal(bestIndex + 1) : errVal("#N/A");
     }
 
     if (name === "VLOOKUP") {
@@ -1716,6 +1757,29 @@ function matchesConditionalRule(
   return false;
 }
 
+const CHART_SOURCE_RANGE_MAX_CELLS = 500;
+
+function isBoundedSheetRange(
+  range: {
+    readonly startRow: number;
+    readonly endRow: number;
+    readonly startCol: number;
+    readonly endCol: number;
+  },
+  sheet: CanvasSpreadsheetSheet,
+): boolean {
+  if (
+    range.startRow < 0 ||
+    range.startCol < 0 ||
+    range.endRow >= sheet.rows.length ||
+    range.endCol >= sheet.columns.length
+  ) {
+    return false;
+  }
+  const cellCount = (range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1);
+  return cellCount > 0 && cellCount <= CHART_SOURCE_RANGE_MAX_CELLS;
+}
+
 /**
  * Resolve a chart block's optional `sourceSheet` against the artifact's
  * spreadsheet blocks so linked charts stay synchronized on screen, in exports,
@@ -1737,7 +1801,7 @@ export function resolveCanvasChartFromSpreadsheet(
   if (sheet === undefined) return chart;
 
   const categoryRange = parseRangeRef(source.categoryRange);
-  if (categoryRange === undefined) return chart;
+  if (categoryRange === undefined || !isBoundedSheetRange(categoryRange, sheet)) return chart;
   const categories: string[] = [];
   for (let r = categoryRange.startRow; r <= categoryRange.endRow; r += 1) {
     for (let c = categoryRange.startCol; c <= categoryRange.endCol; c += 1) {
@@ -1749,13 +1813,12 @@ export function resolveCanvasChartFromSpreadsheet(
 
   const resolvedSeries: CanvasChartBlock["series"] = source.series.flatMap((binding, seriesIdx) => {
     const valRange = parseRangeRef(binding.valueRange);
+    if (valRange === undefined || !isBoundedSheetRange(valRange, sheet)) return [];
     const values: number[] = [];
-    if (valRange !== undefined) {
-      for (let r = valRange.startRow; r <= valRange.endRow; r += 1) {
-        for (let c = valRange.startCol; c <= valRange.endCol; c += 1) {
-          const display = spreadsheetCellDisplayValue(sheet.rows[r]?.cells[c]);
-          values.push(typeof display === "number" && Number.isFinite(display) ? display : 0);
-        }
+    for (let r = valRange.startRow; r <= valRange.endRow; r += 1) {
+      for (let c = valRange.startCol; c <= valRange.endCol; c += 1) {
+        const display = spreadsheetCellDisplayValue(sheet.rows[r]?.cells[c]);
+        values.push(typeof display === "number" && Number.isFinite(display) ? display : 0);
       }
     }
     const points = categories.map((x, index) => ({

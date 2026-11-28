@@ -224,4 +224,55 @@ describe("canvasSpreadsheetIo", () => {
     if (!parsed.ok) return;
     expect(parsed.block.sheets[0]?.rows[0]?.cells[0]).toBe(77);
   });
+
+  it("disambiguates >31-char sheet names on XLSX export and rewrites qualified formula refs", () => {
+    const longA = "Quarterly Revenue Forecast North Zone A";
+    const longB = "Quarterly Revenue Forecast North Zone B";
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "long-names",
+      kind: "spreadsheet",
+      title: "Long Sheet Names",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: longA,
+          columns: [{ id: "c1", label: "Val", type: "number" }],
+          rows: [{ id: "r1", cells: [12] }],
+        },
+        {
+          sheetId: "s2",
+          name: longB,
+          columns: [{ id: "c1", label: "Val", type: "number" }],
+          rows: [{ id: "r1", cells: [30] }],
+        },
+        {
+          sheetId: "s3",
+          name: "Total",
+          columns: [{ id: "c1", label: "Sum", type: "number" }],
+          rows: [
+            {
+              id: "r1",
+              cells: [
+                {
+                  formula: `='${longA}'!A1+'${longB}'!A1`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    const reimported = parseCanvasSpreadsheetXlsx(xlsx, {
+      blockId: "reimported-long",
+      title: "Reimported Long",
+    });
+    expect(reimported.ok).toBe(true);
+    if (!reimported.ok) return;
+    const names = reimported.block.sheets.map((s) => s.name);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3);
+    expect(names.every((n) => n.length <= 31)).toBe(true);
+    expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
+  });
 });
