@@ -11,16 +11,15 @@ import {
 } from "@octant/contracts/host-update";
 import { Schema } from "effect";
 
-const strict = { parseOptions: { onExcessProperty: "error" as const } };
-const BoundedLabel = Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64));
-const BoundedPath = Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(4_096));
+const BoundedLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64));
+const BoundedPath = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096));
 
-export const HostUpdateTerminalOutcome = Schema.Literal(
+export const HostUpdateTerminalOutcome = Schema.Literals([
   "updated",
   "rolled-back",
   "recovery-required",
   "failed",
-);
+]);
 export type HostUpdateTerminalOutcome = typeof HostUpdateTerminalOutcome.Type;
 
 /**
@@ -44,7 +43,7 @@ export const HostUpdateResultFile = Schema.Struct({
   failureReason: Schema.optional(HostUpdateFailureReason),
   storeRestored: Schema.optional(Schema.Boolean),
   completedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type HostUpdateResultFile = typeof HostUpdateResultFile.Type;
 
 /**
@@ -64,7 +63,7 @@ export const HostUpdatePendingFile = Schema.Struct({
   drain: HostUpdateDrain,
   storeMigration: Schema.Boolean,
   startedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type HostUpdatePendingFile = typeof HostUpdatePendingFile.Type;
 
 /**
@@ -84,7 +83,7 @@ export const HostUpdateContextFile = Schema.Struct({
   resultPath: BoundedPath,
   cleanupWorkDir: Schema.optional(BoundedPath),
   cleanupLaunchdPlist: Schema.optional(BoundedPath),
-}).annotations(strict);
+});
 export type HostUpdateContextFile = typeof HostUpdateContextFile.Type;
 
 export const decodeHostUpdateResultFile = Schema.decodeUnknownSync(HostUpdateResultFile, {

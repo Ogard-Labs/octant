@@ -1,9 +1,9 @@
 import { Schema } from "effect";
+import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import { ProjectId } from "./projects";
 
-const strict = { parseOptions: { onExcessProperty: "error" as const } };
-const text = (max: number) => Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(max));
+const text = (max: number) => Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
 
 /**
  * A managed worktree whose Code thread is archived and that is still on disk:
@@ -14,41 +14,41 @@ const text = (max: number) => Schema.NonEmptyTrimmedString.pipe(Schema.maxLength
 export const ArchivedWorktreeMember = Schema.Struct({
   label: text(255),
   path: text(4096),
-}).annotations(strict);
+});
 export type ArchivedWorktreeMember = typeof ArchivedWorktreeMember.Type;
 
 export const ArchivedWorktree = Schema.Struct({
   threadId: CodeThreadId,
   projectId: ProjectId,
-  title: Schema.String.pipe(Schema.maxLength(512)),
+  title: Schema.String.check(Schema.isMaxLength(512)),
   branch: text(255),
   path: text(4096),
-  sizeBytes: Schema.NonNegativeInt,
+  sizeBytes: NonNegativeInt,
   sizeComplete: Schema.Boolean,
   /**
    * Member worktrees when this row represents a multi-repository worktree set.
    * Omitted for single-repository worktrees.
    */
   repositories: Schema.optional(
-    Schema.Array(ArchivedWorktreeMember).pipe(Schema.minItems(1), Schema.maxItems(16)),
+    Schema.Array(ArchivedWorktreeMember).check(Schema.isMinLength(1), Schema.isMaxLength(16)),
   ),
-}).annotations(strict);
+});
 export type ArchivedWorktree = typeof ArchivedWorktree.Type;
 
 export const ArchivedWorktreeList = Schema.Struct({
   kind: Schema.Literal("archived-worktrees"),
-  worktrees: Schema.Array(ArchivedWorktree).pipe(Schema.maxItems(1_000)),
-}).annotations(strict);
+  worktrees: Schema.Array(ArchivedWorktree).check(Schema.isMaxLength(1_000)),
+});
 export type ArchivedWorktreeList = typeof ArchivedWorktreeList.Type;
 
 /** Removing carries `confirmed: true`: the window asks first. */
 export const RemoveArchivedWorktreeRequest = Schema.Struct({
   threadId: CodeThreadId,
   confirmed: Schema.Literal(true),
-}).annotations(strict);
+});
 export type RemoveArchivedWorktreeRequest = typeof RemoveArchivedWorktreeRequest.Type;
 
-export const ArchivedWorktreeRefusalReason = Schema.Literal(
+export const ArchivedWorktreeRefusalReason = Schema.Literals([
   "malformed",
   "unauthorized",
   "not-archived",
@@ -57,26 +57,31 @@ export const ArchivedWorktreeRefusalReason = Schema.Literal(
   "initialized-submodule",
   "turn-running",
   "busy",
-);
+]);
 export type ArchivedWorktreeRefusalReason = typeof ArchivedWorktreeRefusalReason.Type;
 
-export const RemoveArchivedWorktreeResult = Schema.Union(
+export const RemoveArchivedWorktreeResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("archived-worktree-removed"),
     threadId: CodeThreadId,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     kind: Schema.Literal("archived-worktree-refused"),
     reason: ArchivedWorktreeRefusalReason,
     message: text(512),
-  }).annotations(strict),
-);
+  }),
+]);
 export type RemoveArchivedWorktreeResult = typeof RemoveArchivedWorktreeResult.Type;
 
 export const decodeRemoveArchivedWorktreeRequest = Schema.decodeUnknownSync(
   RemoveArchivedWorktreeRequest,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemoveArchivedWorktreeResult = Schema.decodeUnknownSync(
   RemoveArchivedWorktreeResult,
+  STRICT_DECODE_OPTIONS,
 );
-export const decodeArchivedWorktreeList = Schema.decodeUnknownSync(ArchivedWorktreeList);
+export const decodeArchivedWorktreeList = Schema.decodeUnknownSync(
+  ArchivedWorktreeList,
+  STRICT_DECODE_OPTIONS,
+);

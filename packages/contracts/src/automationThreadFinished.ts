@@ -1,12 +1,13 @@
 import { Schema } from "effect";
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ProjectId } from "./projects";
 
-const strict = { parseOptions: { onExcessProperty: "error" as const } };
-const brandedUuid = <B extends string>(brand: B) => Schema.UUID.pipe(Schema.brand(brand));
+const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
+  Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 const boundedText = (maximum: number) =>
-  Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(maximum));
+  Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maximum));
 
 /** Default lifetime of a wait-on-thread trigger before it expires without firing. */
 export const AUTOMATION_THREAD_FINISH_DEFAULT_EXPIRY_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -34,32 +35,32 @@ export type AutomationFinishWaitId = typeof AutomationFinishWaitId.Type;
  * - `done`: the board says `done` from unambiguous evidence or a person marked
  *   the thread complete/done.
  */
-export const AutomationThreadFinishCondition = Schema.Literal("turn-finished", "done");
+export const AutomationThreadFinishCondition = Schema.Literals(["turn-finished", "done"]);
 export type AutomationThreadFinishCondition = typeof AutomationThreadFinishCondition.Type;
 
-export const AutomationFinishWaitState = Schema.Literal(
+export const AutomationFinishWaitState = Schema.Literals([
   "armed",
   "fired",
   "missed",
   "expired",
   "cancelled",
   "unavailable",
-);
+]);
 export type AutomationFinishWaitState = typeof AutomationFinishWaitState.Type;
 
-export const AutomationFinishWaitTargetStatus = Schema.Literal(
+export const AutomationFinishWaitTargetStatus = Schema.Literals([
   "working",
   "waiting",
   "idle",
   "done",
   "unavailable",
-);
+]);
 export type AutomationFinishWaitTargetStatus = typeof AutomationFinishWaitTargetStatus.Type;
 
 /** One local thread a person may pick as the waited-on target in the arm sheet. */
 export const AutomationFinishWaitTargetCandidate = Schema.Struct({
-  threadId: Schema.UUID,
-  mode: Schema.Literal("chat", "work", "code"),
+  threadId: GuidString,
+  mode: Schema.Literals(["chat", "work", "code"]),
   projectId: ProjectId,
   projectName: boundedText(255),
   title: boundedText(255),
@@ -67,18 +68,22 @@ export const AutomationFinishWaitTargetCandidate = Schema.Struct({
   alreadyTurnFinished: Schema.Boolean,
   alreadyDone: Schema.Boolean,
   hostId: HostId,
-}).annotations(strict);
+});
 export type AutomationFinishWaitTargetCandidate = typeof AutomationFinishWaitTargetCandidate.Type;
 
 export const AutomationFinishWaitTargetsResponse = Schema.Struct({
   kind: Schema.Literal("automation-finish-wait-targets"),
-  targets: Schema.Array(AutomationFinishWaitTargetCandidate).pipe(Schema.maxItems(200)),
-}).annotations(strict);
+  targets: Schema.Array(AutomationFinishWaitTargetCandidate).check(Schema.isMaxLength(200)),
+});
 export type AutomationFinishWaitTargetsResponse = typeof AutomationFinishWaitTargetsResponse.Type;
 
-export const decodeAutomationFinishWaitId = Schema.decodeUnknownSync(AutomationFinishWaitId);
+export const decodeAutomationFinishWaitId = Schema.decodeUnknownSync(
+  AutomationFinishWaitId,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeAutomationFinishWaitTargetsResponse = Schema.decodeUnknownSync(
   AutomationFinishWaitTargetsResponse,
+  STRICT_DECODE_OPTIONS,
 );
 
 const THREAD_FINISHED_HEADING_PREFIX = "Follow-up started after thread ";

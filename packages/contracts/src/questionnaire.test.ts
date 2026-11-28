@@ -15,7 +15,7 @@ const question = {
 describe("questionnaire contracts", () => {
   it("decodes bounded app-tool questionnaires and rejects unknown ask fields even in host answers", () => {
     expect(
-      Schema.decodeUnknownSync(NativeHarnessAskUserArguments)({
+      Schema.decodeUnknownSync(NativeHarnessAskUserArguments, { onExcessProperty: "error" })({
         prompt: "Exports",
         questionnaire: { questions: [question] },
       }).questionnaire?.questions,
@@ -43,7 +43,9 @@ describe("questionnaire contracts", () => {
       ],
     },
   ])("refuses ambiguous identities and invalid questionnaire limits", (value) => {
-    expect(() => Schema.decodeUnknownSync(Questionnaire)(value)).toThrow();
+    expect(() =>
+      Schema.decodeUnknownSync(Questionnaire, { onExcessProperty: "error" })(value),
+    ).toThrow();
   });
   it("keeps a short header and up to twenty choices a provider offered", () => {
     const decoded = Schema.decodeUnknownSync(Questionnaire)({

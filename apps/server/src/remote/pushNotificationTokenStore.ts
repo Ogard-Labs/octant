@@ -190,53 +190,55 @@ export function pushDestinationStands(
 
 const StoredRegistrationV2 = Schema.Struct({
   version: Schema.Literal(2),
-  hostId: Schema.NonEmptyTrimmedString,
-  deviceId: Schema.NonEmptyTrimmedString,
+  hostId: Schema.Trimmed.check(Schema.isNonEmpty()),
+  deviceId: Schema.Trimmed.check(Schema.isNonEmpty()),
   platform: RemotePushPlatform,
   token: Schema.NonEmptyString,
   preferences: RemotePushPreferencesV1,
-  collapseKey: Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9_-]{43}$/)),
-  updatedAt: Schema.NonEmptyTrimmedString,
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+  collapseKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
+  updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
+});
 
 const StoredLiveStatusRegistrationV1 = Schema.Struct({
   version: Schema.Literal(1),
-  hostId: Schema.NonEmptyTrimmedString,
-  deviceId: Schema.NonEmptyTrimmedString,
+  hostId: Schema.Trimmed.check(Schema.isNonEmpty()),
+  deviceId: Schema.Trimmed.check(Schema.isNonEmpty()),
   platform: RemotePushPlatform,
   activityToken: Schema.optional(Schema.NonEmptyString),
   pushToStartToken: Schema.optional(Schema.NonEmptyString),
-  channelId: Schema.optional(Schema.NonEmptyTrimmedString),
+  channelId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
   threadTitles: Schema.optional(Schema.Boolean),
-  updatedAt: Schema.NonEmptyTrimmedString,
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+  updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
+});
 
 const StoredRegistrationsV2 = Schema.Struct({
   registrations: Schema.Array(StoredRegistrationV2),
   liveStatusRegistrations: Schema.optional(Schema.Array(StoredLiveStatusRegistrationV1)),
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+});
 const decodeStoredRegistrationsV2 = Schema.decodeUnknownSync(
-  Schema.parseJson(StoredRegistrationsV2),
+  Schema.fromJsonString(StoredRegistrationsV2),
+  { onExcessProperty: "error" },
 );
 
 /** Legacy v1 shape on disk before direct push: cleared on load as `destination-gone`. */
 const LegacyStoredRegistrationV1 = Schema.Struct({
-  hostId: Schema.NonEmptyTrimmedString,
-  deviceId: Schema.NonEmptyTrimmedString,
+  hostId: Schema.Trimmed.check(Schema.isNonEmpty()),
+  deviceId: Schema.Trimmed.check(Schema.isNonEmpty()),
   platform: RemotePushPlatform,
   token: Schema.NonEmptyString,
-  notificationPublicKey: Schema.NonEmptyTrimmedString,
+  notificationPublicKey: Schema.Trimmed.check(Schema.isNonEmpty()),
   preferences: RemotePushPreferencesV1,
-  collapseKey: Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9_-]{43}$/)),
-  updatedAt: Schema.NonEmptyTrimmedString,
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+  collapseKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
+  updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
+});
 
 const LegacyStoredRegistrationsV1 = Schema.Struct({
   version: Schema.optional(Schema.Literal(1)),
   registrations: Schema.Array(LegacyStoredRegistrationV1),
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+});
 const decodeLegacyStoredRegistrationsV1 = Schema.decodeUnknownSync(
-  Schema.parseJson(LegacyStoredRegistrationsV1),
+  Schema.fromJsonString(LegacyStoredRegistrationsV1),
+  { onExcessProperty: "error" },
 );
 
 function keyOf(hostId: string, deviceId: string): string {

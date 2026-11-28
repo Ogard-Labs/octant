@@ -1,3 +1,4 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { ActorId } from "./events";
 
@@ -50,7 +51,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // one, so a future bump cannot silently drop an intermediate version from the
 // set that decodes.
 export const CANVAS_SCHEMA_VERSION = 31 as const;
-export const CanvasSchemaVersion = Schema.Literal(
+export const CanvasSchemaVersion = Schema.Literals([
   1,
   2,
   3,
@@ -82,22 +83,26 @@ export const CanvasSchemaVersion = Schema.Literal(
   29,
   30,
   CANVAS_SCHEMA_VERSION,
-);
+]);
 export type CanvasSchemaVersion = typeof CanvasSchemaVersion.Type;
 export const CanvasBlockSchemaVersion = CanvasSchemaVersion;
 export type CanvasBlockSchemaVersion = CanvasSchemaVersion;
 
-const brandedUuid = <B extends string>(brand: B) => Schema.UUID.pipe(Schema.brand(brand));
-const boundedToken = <B extends string>(brand: B) =>
-  Schema.NonEmptyTrimmedString.pipe(
-    Schema.maxLength(128),
-    Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-    Schema.brand(brand),
+const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
+  GuidString.pipe(Schema.brand<B>(brand));
+const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
+  Schema.Trimmed.pipe(
+    Schema.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(128),
+      Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+    ),
+    Schema.brand<B>(brand),
   );
 
 export const CanvasId = brandedUuid("CanvasId");
 export type CanvasId = typeof CanvasId.Type;
-export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId);
+export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId, STRICT_DECODE_OPTIONS);
 export const CanvasVersionId = brandedUuid("CanvasVersionId");
 export type CanvasVersionId = typeof CanvasVersionId.Type;
 export const CanvasSourceId = brandedUuid("CanvasSourceId");
@@ -115,11 +120,11 @@ export type CanvasTableRowId = typeof CanvasTableRowId.Type;
 export const CanvasDesignFrameId = boundedToken("CanvasDesignFrameId");
 export type CanvasDesignFrameId = typeof CanvasDesignFrameId.Type;
 
-export const CanvasVersionCheckpointKind = Schema.Literal(
+export const CanvasVersionCheckpointKind = Schema.Literals([
   "manual-edit",
   "agent-turn",
   "restore-point",
-);
+]);
 export type CanvasVersionCheckpointKind = typeof CanvasVersionCheckpointKind.Type;
 
 /**
@@ -132,32 +137,33 @@ export type CanvasVersionCheckpointKind = typeof CanvasVersionCheckpointKind.Typ
 export const CanvasVersionCheckpoint = Schema.Struct({
   kind: CanvasVersionCheckpointKind,
   turnId: Schema.optional(
-    Schema.NonEmptyTrimmedString.pipe(
-      Schema.maxLength(128),
-      Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+    Schema.Trimmed.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(128),
+      Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
     ),
   ),
-  touchedBlockIds: Schema.optional(Schema.Array(CanvasBlockId).pipe(Schema.maxItems(128))),
+  touchedBlockIds: Schema.optional(Schema.Array(CanvasBlockId).check(Schema.isMaxLength(128))),
   touchedFrameIds: Schema.optional(
     Schema.Array(
       Schema.Struct({
         blockId: CanvasBlockId,
         frameId: CanvasDesignFrameId,
-      }).annotations(strict),
-    ).pipe(Schema.maxItems(128)),
+      }),
+    ).check(Schema.isMaxLength(128)),
   ),
   restoredFromVersionId: Schema.optional(CanvasVersionId),
-  restoredFromSequence: Schema.optional(Schema.Int.pipe(Schema.positive())),
-}).annotations(strict);
+  restoredFromSequence: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+});
 export type CanvasVersionCheckpoint = typeof CanvasVersionCheckpoint.Type;
 
 // A Canvas actor is either the system, a local user, or an agent operating on
 // the user's behalf. The agent kind is admitted for board actions such as
 // layout revisions and comment threading that may originate from a provider
 // turn or an explicit user gesture.
-export const CanvasActor = Schema.Union(
-  Schema.Struct({ kind: Schema.Literal("system"), actorId: ActorId }).annotations(strict),
-  Schema.Struct({ kind: Schema.Literal("local-user"), actorId: ActorId }).annotations(strict),
-  Schema.Struct({ kind: Schema.Literal("agent"), actorId: ActorId }).annotations(strict),
-);
+export const CanvasActor = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("system"), actorId: ActorId }),
+  Schema.Struct({ kind: Schema.Literal("local-user"), actorId: ActorId }),
+  Schema.Struct({ kind: Schema.Literal("agent"), actorId: ActorId }),
+]);
 export type CanvasActor = typeof CanvasActor.Type;

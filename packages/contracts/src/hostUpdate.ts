@@ -2,19 +2,17 @@ import { Schema } from "effect";
 import { AggregateId, EventActor, UtcTimestamp } from "./events";
 import { decodeHostAnswer } from "./hostAnswer";
 
-const strict = { parseOptions: { onExcessProperty: "error" as const } };
-
-const BoundedLabel = Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64));
-const BoundedCount = Schema.Int.pipe(Schema.between(0, 1_000_000));
-const BoundedUpdateMessage = Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512));
+const BoundedLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64));
+const BoundedCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }));
+const BoundedUpdateMessage = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512));
 const HOST_UPDATE_DRAIN_MAX_MINUTES = 60;
 
 // ── Host-owned update (/api/host-control/update) ────────────────────────────
 
-export const HostUpdateHostKind = Schema.Literal("headless", "desktop");
+export const HostUpdateHostKind = Schema.Literals(["headless", "desktop"]);
 export type HostUpdateHostKind = typeof HostUpdateHostKind.Type;
 
-export const HostUpdateRing = Schema.Literal("stable", "candidate", "preview");
+export const HostUpdateRing = Schema.Literals(["stable", "candidate", "preview"]);
 export type HostUpdateRing = typeof HostUpdateRing.Type;
 
 /**
@@ -22,13 +20,15 @@ export type HostUpdateRing = typeof HostUpdateRing.Type;
  * Matches the drain options of over-SSH updates so one confirmation governs
  * the whole fleet.
  */
-export const HostUpdateDrain = Schema.Union(
+export const HostUpdateDrain = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("wait"),
-    minutes: Schema.Int.pipe(Schema.between(1, HOST_UPDATE_DRAIN_MAX_MINUTES)),
-  }).annotations(strict),
-  Schema.Struct({ kind: Schema.Literal("stop-now") }).annotations(strict),
-);
+    minutes: Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: HOST_UPDATE_DRAIN_MAX_MINUTES }),
+    ),
+  }),
+  Schema.Struct({ kind: Schema.Literal("stop-now") }),
+]);
 export type HostUpdateDrain = typeof HostUpdateDrain.Type;
 
 /**
@@ -36,23 +36,23 @@ export type HostUpdateDrain = typeof HostUpdateDrain.Type;
  * expected current version, and drain choice — NEVER a URL, file path, version
  * choice, or command arguments. Excess properties fail decoding closed.
  */
-export const HostUpdateRequest = Schema.Union(
+export const HostUpdateRequest = Schema.Union([
   Schema.Struct({
     action: Schema.Literal("prepare"),
     requestId: AggregateId,
     expectedCurrentVersion: BoundedLabel,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     action: Schema.Literal("start"),
     requestId: AggregateId,
     expectedCurrentVersion: BoundedLabel,
     drain: HostUpdateDrain,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     action: Schema.Literal("status"),
     requestId: Schema.optional(AggregateId),
-  }).annotations(strict),
-);
+  }),
+]);
 export type HostUpdateRequest = typeof HostUpdateRequest.Type;
 
 export const HOST_UPDATE_STEPS = [
@@ -65,7 +65,7 @@ export const HOST_UPDATE_STEPS = [
   "roll-back",
   "install",
 ] as const;
-export const HostUpdateStep = Schema.Literal(...HOST_UPDATE_STEPS);
+export const HostUpdateStep = Schema.Literals(HOST_UPDATE_STEPS);
 export type HostUpdateStep = typeof HostUpdateStep.Type;
 
 /**
@@ -93,10 +93,10 @@ export const HOST_UPDATE_FAILURE_REASONS = [
   "not-writable",
   "install-failed",
 ] as const;
-export const HostUpdateFailureReason = Schema.Literal(...HOST_UPDATE_FAILURE_REASONS);
+export const HostUpdateFailureReason = Schema.Literals(HOST_UPDATE_FAILURE_REASONS);
 export type HostUpdateFailureReason = typeof HostUpdateFailureReason.Type;
 
-export const HostUpdateState = Schema.Literal(
+export const HostUpdateState = Schema.Literals([
   "idle",
   "preparing",
   "update-available",
@@ -109,7 +109,7 @@ export const HostUpdateState = Schema.Literal(
   "recovery-required",
   "refused",
   "failed",
-);
+]);
 export type HostUpdateState = typeof HostUpdateState.Type;
 
 /**
@@ -131,7 +131,7 @@ export const HostUpdateStatus = Schema.Struct({
   activeAgentCount: Schema.optional(BoundedCount),
   activityUnconfirmed: Schema.optional(Schema.Boolean),
   message: Schema.optional(BoundedUpdateMessage),
-}).annotations(strict);
+});
 export type HostUpdateStatus = typeof HostUpdateStatus.Type;
 
 export const HOST_UPDATE_AGGREGATE_TYPE = "host-update";
@@ -147,16 +147,16 @@ export const HostUpdateRequested = Schema.Struct({
   ring: HostUpdateRing,
   drain: HostUpdateDrain,
   requestedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type HostUpdateRequested = typeof HostUpdateRequested.Type;
 
-export const HostUpdateStepOutcome = Schema.Literal(
+export const HostUpdateStepOutcome = Schema.Literals([
   "succeeded",
   "failed",
   "rolled-back",
   "recovery-required",
   "waiting-for-work",
-);
+]);
 export type HostUpdateStepOutcome = typeof HostUpdateStepOutcome.Type;
 
 export const HostUpdateStepRecorded = Schema.Struct({
@@ -172,7 +172,7 @@ export const HostUpdateStepRecorded = Schema.Struct({
   failureReason: Schema.optional(HostUpdateFailureReason),
   storeRestored: Schema.optional(Schema.Boolean),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type HostUpdateStepRecorded = typeof HostUpdateStepRecorded.Type;
 
 /**
@@ -183,17 +183,17 @@ export const DesktopHostUpdatePending = Schema.Struct({
   pending: Schema.NullOr(
     Schema.Struct({
       requestId: AggregateId,
-      action: Schema.Literal("prepare", "start"),
+      action: Schema.Literals(["prepare", "start"]),
       expectedCurrentVersion: BoundedLabel,
       drain: Schema.optional(HostUpdateDrain),
-    }).annotations(strict),
+    }),
   ),
-}).annotations(strict);
+});
 export type DesktopHostUpdatePending = typeof DesktopHostUpdatePending.Type;
 
 export const DesktopHostUpdateReport = Schema.Struct({
   requestId: AggregateId,
-  state: Schema.Literal(
+  state: Schema.Literals([
     "update-available",
     "up-to-date",
     "running",
@@ -202,7 +202,7 @@ export const DesktopHostUpdateReport = Schema.Struct({
     "updated",
     "refused",
     "failed",
-  ),
+  ]),
   fromVersion: BoundedLabel,
   toVersion: Schema.optional(BoundedLabel),
   ring: Schema.optional(HostUpdateRing),
@@ -211,7 +211,7 @@ export const DesktopHostUpdateReport = Schema.Struct({
   activeAgentCount: Schema.optional(BoundedCount),
   activityUnconfirmed: Schema.optional(Schema.Boolean),
   message: Schema.optional(BoundedUpdateMessage),
-}).annotations(strict);
+});
 export type DesktopHostUpdateReport = typeof DesktopHostUpdateReport.Type;
 
 // ── Decoders ────────────────────────────────────────────────────────────────

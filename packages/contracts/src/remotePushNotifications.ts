@@ -1,28 +1,31 @@
 import { Schema } from "effect";
+import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { DeviceId, StableHostId } from "./remoteAccess";
 import { UtcTimestamp } from "./events";
 
-const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const encoder = new TextEncoder();
 const boundedText = (maximumBytes: number) =>
-  Schema.String.pipe(Schema.filter((value) => encoder.encode(value).byteLength <= maximumBytes));
-const boundedNonEmptyText = (maximumBytes: number) =>
-  Schema.NonEmptyTrimmedString.pipe(
-    Schema.filter((value) => encoder.encode(value).byteLength <= maximumBytes),
+  Schema.String.check(
+    Schema.makeFilter((value) => encoder.encode(value).byteLength <= maximumBytes),
   );
-const nonNegativeInt = Schema.Int.pipe(Schema.greaterThanOrEqualTo(0));
+const boundedNonEmptyText = (maximumBytes: number) =>
+  Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.makeFilter((value) => encoder.encode(value).byteLength <= maximumBytes),
+  );
+const nonNegativeInt = NonNegativeInt;
 const unpaddedBase64Url = (minimum: number, maximum: number) =>
-  Schema.String.pipe(
-    Schema.pattern(/^[A-Za-z0-9_-]+$/),
-    Schema.minLength(minimum),
-    Schema.maxLength(maximum),
+  Schema.String.check(
+    Schema.isPattern(/^[A-Za-z0-9_-]+$/),
+    Schema.isMinLength(minimum),
+    Schema.isMaxLength(maximum),
   );
 
 /** Opaque platform push token (APNs hex or FCM registration token); never logged by Octant hosts. */
 export const RemotePushToken = boundedNonEmptyText(4_096);
 export type RemotePushToken = typeof RemotePushToken.Type;
 
-export const RemotePushPlatform = Schema.Literal("ios", "android");
+export const RemotePushPlatform = Schema.Literals(["ios", "android"]);
 export type RemotePushPlatform = typeof RemotePushPlatform.Type;
 
 /**
@@ -42,7 +45,7 @@ export const RemotePushPreferencesV1 = Schema.Struct({
    * sends none and is told (maintainer decision, 2026-11-19).
    */
   newDevices: Schema.optional(Schema.Boolean),
-}).annotations(strict);
+});
 export type RemotePushPreferencesV1 = typeof RemotePushPreferencesV1.Type;
 
 /**
@@ -56,20 +59,20 @@ export const RemotePushTokenRegistrationV2 = Schema.Struct({
   platform: RemotePushPlatform,
   token: RemotePushToken,
   preferences: RemotePushPreferencesV1,
-}).annotations(strict);
+});
 export type RemotePushTokenRegistrationV2 = typeof RemotePushTokenRegistrationV2.Type;
 
-export const RemotePushTokenClearV1 = Schema.Struct({}).annotations(strict);
+export const RemotePushTokenClearV1 = Schema.Struct({});
 export type RemotePushTokenClearV1 = typeof RemotePushTokenClearV1.Type;
 
 export const RemotePushTokenReceiptV1 = Schema.Struct({
-  result: Schema.Literal("registered", "already-registered", "cleared", "already-cleared"),
+  result: Schema.Literals(["registered", "already-registered", "cleared", "already-cleared"]),
   occurredAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushTokenReceiptV1 = typeof RemotePushTokenReceiptV1.Type;
 
 /** Why a host cannot deliver push notifications right now. */
-export const RemotePushUnavailableReason = Schema.Literal("off", "no-credentials");
+export const RemotePushUnavailableReason = Schema.Literals(["off", "no-credentials"]);
 export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Type;
 
 /**
@@ -77,7 +80,7 @@ export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Typ
  * A host without credentials or with direct send switched off reports unavailable
  * and never falls back to a gateway or third-party push service.
  */
-export const RemotePushStatusV1 = Schema.Union(
+export const RemotePushStatusV1 = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
     /**
@@ -89,14 +92,14 @@ export const RemotePushStatusV1 = Schema.Union(
       Schema.Struct({
         ios: Schema.Boolean,
         android: Schema.Boolean,
-      }).annotations(strict),
+      }),
     ),
-  }).annotations(strict),
+  }),
   Schema.Struct({
     status: Schema.Literal("unavailable"),
     reason: RemotePushUnavailableReason,
-  }).annotations(strict),
-);
+  }),
+]);
 export type RemotePushStatusV1 = typeof RemotePushStatusV1.Type;
 
 /**
@@ -113,9 +116,9 @@ export const RemotePushRegistrationRecordedV1 = Schema.Struct({
   hostId: StableHostId,
   deviceId: DeviceId,
   platform: RemotePushPlatform,
-  change: Schema.Literal("added", "changed"),
+  change: Schema.Literals(["added", "changed"]),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushRegistrationRecordedV1 = typeof RemotePushRegistrationRecordedV1.Type;
 
 /**
@@ -125,7 +128,7 @@ export type RemotePushRegistrationRecordedV1 = typeof RemotePushRegistrationReco
  * or the delivery path refused the destination as gone (including legacy v1
  * registrations cleared on upgrade).
  */
-export const RemotePushRegistrationClearReason = Schema.Literal(
+export const RemotePushRegistrationClearReason = Schema.Literals([
   "device-cleared",
   "signed-out",
   "self-revoked",
@@ -134,7 +137,7 @@ export const RemotePushRegistrationClearReason = Schema.Literal(
   "credential-expired",
   "device-without-standing",
   "destination-gone",
-);
+]);
 export type RemotePushRegistrationClearReason = typeof RemotePushRegistrationClearReason.Type;
 
 export const RemotePushRegistrationClearedV1 = Schema.Struct({
@@ -142,18 +145,18 @@ export const RemotePushRegistrationClearedV1 = Schema.Struct({
   deviceId: DeviceId,
   reason: RemotePushRegistrationClearReason,
   clearedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushRegistrationClearedV1 = typeof RemotePushRegistrationClearedV1.Type;
 
-export const RemotePushNotificationKind = Schema.Literal(
+export const RemotePushNotificationKind = Schema.Literals([
   "completion",
   "waiting",
   "failure",
   "approval-needed",
-);
+]);
 export type RemotePushNotificationKind = typeof RemotePushNotificationKind.Type;
 
-export const RemotePushNotificationMode = Schema.Literal("chat", "work", "code");
+export const RemotePushNotificationMode = Schema.Literals(["chat", "work", "code"]);
 export type RemotePushNotificationMode = typeof RemotePushNotificationMode.Type;
 
 export const RemotePushMoveWaitingKind = Schema.Literal("move-waiting");
@@ -162,17 +165,17 @@ export type RemotePushMoveWaitingKind = typeof RemotePushMoveWaitingKind.Type;
 export const RemotePushDeviceJoinedKind = Schema.Literal("device-joined");
 export type RemotePushDeviceJoinedKind = typeof RemotePushDeviceJoinedKind.Type;
 
-export const RemotePushAlertKind = Schema.Literal(
+export const RemotePushAlertKind = Schema.Literals([
   "completion",
   "waiting",
   "failure",
   "approval-needed",
   "move-waiting",
   "device-joined",
-);
+]);
 export type RemotePushAlertKind = typeof RemotePushAlertKind.Type;
 
-export const RemotePushUrgency = Schema.Literal("high", "normal");
+export const RemotePushUrgency = Schema.Literals(["high", "normal"]);
 export type RemotePushUrgency = typeof RemotePushUrgency.Type;
 
 /**
@@ -205,17 +208,17 @@ export const PushAlertV2 = Schema.Struct({
   urgency: RemotePushUrgency,
   sequence: nonNegativeInt,
   occurredAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type PushAlertV2 = typeof PushAlertV2.Type;
 
 /** Fixed status word for one row of live agent status. */
-export const LiveStatusRowState = Schema.Literal(
+export const LiveStatusRowState = Schema.Literals([
   "needs-input",
   "approval-needed",
   "failed",
   "working",
   "done",
-);
+]);
 export type LiveStatusRowState = typeof LiveStatusRowState.Type;
 
 export const LiveStatusRowV1 = Schema.Struct({
@@ -225,7 +228,7 @@ export const LiveStatusRowV1 = Schema.Struct({
   title: Schema.optional(boundedNonEmptyText(80)),
   projectName: Schema.optional(boundedNonEmptyText(60)),
   updatedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type LiveStatusRowV1 = typeof LiveStatusRowV1.Type;
 
 export const LiveStatusCountsV1 = Schema.Struct({
@@ -233,10 +236,10 @@ export const LiveStatusCountsV1 = Schema.Struct({
   failed: nonNegativeInt,
   working: nonNegativeInt,
   done: nonNegativeInt,
-}).annotations(strict);
+});
 export type LiveStatusCountsV1 = typeof LiveStatusCountsV1.Type;
 
-export const LiveStatusEventV1 = Schema.Literal("start", "update", "end");
+export const LiveStatusEventV1 = Schema.Literals(["start", "update", "end"]);
 export type LiveStatusEventV1 = typeof LiveStatusEventV1.Type;
 
 /**
@@ -251,12 +254,12 @@ export const LiveStatusV1 = Schema.Struct({
   computerName: boundedNonEmptyText(80),
   event: LiveStatusEventV1,
   counts: LiveStatusCountsV1,
-  rows: Schema.Array(LiveStatusRowV1).pipe(Schema.maxItems(5)),
+  rows: Schema.Array(LiveStatusRowV1).check(Schema.isMaxLength(5)),
   sequence: nonNegativeInt,
   occurredAt: UtcTimestamp,
   staleAt: UtcTimestamp,
   urgency: RemotePushUrgency,
-}).annotations(strict);
+});
 export type LiveStatusV1 = typeof LiveStatusV1.Type;
 
 /**
@@ -264,16 +267,16 @@ export type LiveStatusV1 = typeof LiveStatusV1.Type;
  * or a live-status update. Host code obtains a branded instance only from the
  * domain push builder after the host-side secret check has run.
  */
-export const PushMessageV2 = Schema.Union(
+export const PushMessageV2 = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("alert"),
     alert: PushAlertV2,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     type: Schema.Literal("live-status"),
     liveStatus: LiveStatusV1,
-  }).annotations(strict),
-);
+  }),
+]);
 export type PushMessageV2 = typeof PushMessageV2.Type;
 
 /**
@@ -285,19 +288,19 @@ export const HOST_PUSH_SENDER_EVENT_NAMES = {
   changed: "host.push-sender-changed@1",
 } as const;
 
-export const HostPushSenderChangeKind = Schema.Literal(
+export const HostPushSenderChangeKind = Schema.Literals([
   "switch-changed",
   "environment-changed",
   "credential-changed",
   "credential-removed",
-);
+]);
 export type HostPushSenderChangeKind = typeof HostPushSenderChangeKind.Type;
 
 export const HostPushSenderChangedV1 = Schema.Struct({
   change: HostPushSenderChangeKind,
   platform: Schema.optional(RemotePushPlatform),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type HostPushSenderChangedV1 = typeof HostPushSenderChangedV1.Type;
 
 /**
@@ -308,20 +311,20 @@ export const REMOTE_PUSH_DELIVERY_EVENT_NAMES = {
   recorded: "remote.push-delivery-recorded@1",
 } as const;
 
-export const RemotePushDeliveryOutcome = Schema.Literal(
+export const RemotePushDeliveryOutcome = Schema.Literals([
   "delivered",
   "failed",
   "rate-limited",
   "destination-gone",
-);
+]);
 export type RemotePushDeliveryOutcome = typeof RemotePushDeliveryOutcome.Type;
 
 /** Outcomes returned by the Inbox recent-notifications read (excludes `destination-gone`). */
-export const RemotePushDeliveryRecentOutcome = Schema.Literal(
+export const RemotePushDeliveryRecentOutcome = Schema.Literals([
   "delivered",
   "failed",
   "rate-limited",
-);
+]);
 export type RemotePushDeliveryRecentOutcome = typeof RemotePushDeliveryRecentOutcome.Type;
 
 /**
@@ -334,13 +337,13 @@ export const RemotePushDeliveryItemV1 = Schema.Struct({
   kind: RemotePushNotificationKind,
   outcome: RemotePushDeliveryRecentOutcome,
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushDeliveryItemV1 = typeof RemotePushDeliveryItemV1.Type;
 
 export const RemotePushDeliveryListV1 = Schema.Struct({
   hostId: StableHostId,
-  deliveries: Schema.Array(RemotePushDeliveryItemV1).pipe(Schema.maxItems(100)),
-}).annotations(strict);
+  deliveries: Schema.Array(RemotePushDeliveryItemV1).check(Schema.isMaxLength(100)),
+});
 export type RemotePushDeliveryListV1 = typeof RemotePushDeliveryListV1.Type;
 
 /**
@@ -356,25 +359,23 @@ export const RemoteLiveStatusTokenRegistrationV1 = Schema.Struct({
   channelId: Schema.optional(boundedNonEmptyText(256)),
   /** Per-computer "Show thread names" flag (off unless explicitly enabled). */
   threadTitles: Schema.optional(Schema.Boolean),
-})
-  .pipe(
-    Schema.filter(
-      (value) =>
-        value.activityToken !== undefined ||
-        value.pushToStartToken !== undefined ||
-        value.channelId !== undefined,
-    ),
-  )
-  .annotations(strict);
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      value.activityToken !== undefined ||
+      value.pushToStartToken !== undefined ||
+      value.channelId !== undefined,
+  ),
+);
 export type RemoteLiveStatusTokenRegistrationV1 = typeof RemoteLiveStatusTokenRegistrationV1.Type;
 
-export const RemoteLiveStatusTokenClearV1 = Schema.Struct({}).annotations(strict);
+export const RemoteLiveStatusTokenClearV1 = Schema.Struct({});
 export type RemoteLiveStatusTokenClearV1 = typeof RemoteLiveStatusTokenClearV1.Type;
 
 export const RemoteLiveStatusTokenReceiptV1 = Schema.Struct({
-  result: Schema.Literal("registered", "already-registered", "cleared", "already-cleared"),
+  result: Schema.Literals(["registered", "already-registered", "cleared", "already-cleared"]),
   occurredAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemoteLiveStatusTokenReceiptV1 = typeof RemoteLiveStatusTokenReceiptV1.Type;
 
 export const RemotePushDeliveryRecordedV1 = Schema.Struct({
@@ -384,9 +385,9 @@ export const RemotePushDeliveryRecordedV1 = Schema.Struct({
   kind: RemotePushNotificationKind,
   outcome: RemotePushDeliveryOutcome,
   /** A bounded slug such as `provider-unavailable`; never a provider's message. */
-  failureCategory: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-z0-9-]{1,64}$/))),
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushDeliveryRecordedV1 = typeof RemotePushDeliveryRecordedV1.Type;
 
 /**
@@ -402,9 +403,9 @@ export const RemotePushMoveWaitingDeliveryRecordedV1 = Schema.Struct({
   hostId: StableHostId,
   deviceId: DeviceId,
   outcome: RemotePushDeliveryOutcome,
-  failureCategory: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-z0-9-]{1,64}$/))),
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushMoveWaitingDeliveryRecordedV1 =
   typeof RemotePushMoveWaitingDeliveryRecordedV1.Type;
 
@@ -420,48 +421,72 @@ export const REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES = {
 export const RemotePushDeviceJoinedDeliveryRecordedV1 = Schema.Struct({
   hostId: StableHostId,
   deviceId: DeviceId,
-  alertId: Schema.UUID,
+  alertId: GuidString,
   outcome: RemotePushDeliveryOutcome,
-  failureCategory: Schema.optional(Schema.String.pipe(Schema.pattern(/^[a-z0-9-]{1,64}$/))),
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
   recordedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type RemotePushDeviceJoinedDeliveryRecordedV1 =
   typeof RemotePushDeviceJoinedDeliveryRecordedV1.Type;
 
 export const decodeRemotePushTokenRegistrationV2 = Schema.decodeUnknownSync(
   RemotePushTokenRegistrationV2,
+  STRICT_DECODE_OPTIONS,
 );
-export const decodeRemotePushTokenClearV1 = Schema.decodeUnknownSync(RemotePushTokenClearV1);
-export const decodeRemotePushTokenReceiptV1 = Schema.decodeUnknownSync(RemotePushTokenReceiptV1);
-export const decodeRemotePushStatusV1 = Schema.decodeUnknownSync(RemotePushStatusV1);
+export const decodeRemotePushTokenClearV1 = Schema.decodeUnknownSync(
+  RemotePushTokenClearV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemotePushTokenReceiptV1 = Schema.decodeUnknownSync(
+  RemotePushTokenReceiptV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemotePushStatusV1 = Schema.decodeUnknownSync(
+  RemotePushStatusV1,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeRemotePushRegistrationRecordedV1 = Schema.decodeUnknownSync(
   RemotePushRegistrationRecordedV1,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemotePushRegistrationClearedV1 = Schema.decodeUnknownSync(
   RemotePushRegistrationClearedV1,
+  STRICT_DECODE_OPTIONS,
 );
-export const decodePushAlertV2 = Schema.decodeUnknownSync(PushAlertV2);
-export const decodeLiveStatusV1 = Schema.decodeUnknownSync(LiveStatusV1);
-export const decodePushMessageV2 = Schema.decodeUnknownSync(PushMessageV2);
-export const decodeHostPushSenderChangedV1 = Schema.decodeUnknownSync(HostPushSenderChangedV1);
+export const decodePushAlertV2 = Schema.decodeUnknownSync(PushAlertV2, STRICT_DECODE_OPTIONS);
+export const decodeLiveStatusV1 = Schema.decodeUnknownSync(LiveStatusV1, STRICT_DECODE_OPTIONS);
+export const decodePushMessageV2 = Schema.decodeUnknownSync(PushMessageV2, STRICT_DECODE_OPTIONS);
+export const decodeHostPushSenderChangedV1 = Schema.decodeUnknownSync(
+  HostPushSenderChangedV1,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeRemotePushDeviceJoinedDeliveryRecordedV1 = Schema.decodeUnknownSync(
   RemotePushDeviceJoinedDeliveryRecordedV1,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemotePushMoveWaitingDeliveryRecordedV1 = Schema.decodeUnknownSync(
   RemotePushMoveWaitingDeliveryRecordedV1,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemotePushDeliveryRecordedV1 = Schema.decodeUnknownSync(
   RemotePushDeliveryRecordedV1,
+  STRICT_DECODE_OPTIONS,
 );
-export const decodeRemotePushDeliveryListV1 = Schema.decodeUnknownSync(RemotePushDeliveryListV1);
+export const decodeRemotePushDeliveryListV1 = Schema.decodeUnknownSync(
+  RemotePushDeliveryListV1,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeRemoteLiveStatusTokenRegistrationV1 = Schema.decodeUnknownSync(
   RemoteLiveStatusTokenRegistrationV1,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemoteLiveStatusTokenClearV1 = Schema.decodeUnknownSync(
   RemoteLiveStatusTokenClearV1,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodeRemoteLiveStatusTokenReceiptV1 = Schema.decodeUnknownSync(
   RemoteLiveStatusTokenReceiptV1,
+  STRICT_DECODE_OPTIONS,
 );
 
 // Re-export DeviceId usage for registration stores (host-scoped).

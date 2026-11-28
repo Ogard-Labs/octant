@@ -66,9 +66,10 @@ export interface PushSenderSetting {
 const StoredPushSenderSetting = Schema.Struct({
   enabled: Schema.Boolean,
   environment: HubDirectPushEnvironment,
-}).annotations({ parseOptions: { onExcessProperty: "error" } });
+});
 const decodeStoredPushSenderSetting = Schema.decodeUnknownSync(
-  Schema.parseJson(StoredPushSenderSetting),
+  Schema.fromJsonString(StoredPushSenderSetting),
+  { onExcessProperty: "error" },
 );
 
 const DEFAULT_SETTING: PushSenderSetting = {

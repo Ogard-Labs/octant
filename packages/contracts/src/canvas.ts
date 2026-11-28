@@ -1,3 +1,4 @@
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
 import {
@@ -432,30 +433,33 @@ export const DEFAULT_CANVAS_BUDGETS = {
 } as const;
 export type CanvasBudgetLimits = typeof DEFAULT_CANVAS_BUDGETS;
 
-const boundedText = (maxLength: number) => Schema.String.pipe(Schema.maxLength(maxLength));
+const boundedText = (maxLength: number) => Schema.String.check(Schema.isMaxLength(maxLength));
 const boundedNonEmptyText = (maxLength: number) =>
-  Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(maxLength));
-const boundedToken = <B extends string>(brand: B) =>
-  Schema.NonEmptyTrimmedString.pipe(
-    Schema.maxLength(128),
-    Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-    Schema.brand(brand),
+  Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
+const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
+  Schema.Trimmed.pipe(
+    Schema.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(128),
+      Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+    ),
+    Schema.brand<B>(brand),
   );
 
-const FiniteNumber = Schema.Number.pipe(
-  Schema.filter(Number.isFinite, { message: () => "Canvas numbers must be finite." }),
+const FiniteNumber = Schema.Number.check(
+  Schema.makeFilter(Number.isFinite, { message: "Canvas numbers must be finite." }),
 );
 const CanvasText = boundedText(CANVAS_MAX_TEXT_LENGTH);
 const CanvasNonEmptyText = boundedNonEmptyText(CANVAS_MAX_TEXT_LENGTH);
 const CanvasLabel = boundedNonEmptyText(512);
-const CanvasDisplayName = boundedNonEmptyText(256).pipe(
-  Schema.filter((value) => !/[\\/]/.test(value), {
-    message: () => "Canvas display names must not contain path separators.",
+const CanvasDisplayName = boundedNonEmptyText(256).check(
+  Schema.makeFilter((value) => !/[\\/]/.test(value), {
+    message: "Canvas display names must not contain path separators.",
   }),
 );
-const CanvasUrl = Schema.String.pipe(
-  Schema.maxLength(2_048),
-  Schema.filter(
+const CanvasUrl = Schema.String.check(
+  Schema.isMaxLength(2_048),
+  Schema.makeFilter(
     (value) => {
       try {
         const parsed = new URL(value);
@@ -468,15 +472,18 @@ const CanvasUrl = Schema.String.pipe(
         return false;
       }
     },
-    { message: () => "Canvas links must be credential-free http(s) URLs." },
+    { message: "Canvas links must be credential-free http(s) URLs." },
   ),
 );
-const CanvasOpaqueRef = Schema.NonEmptyTrimmedString.pipe(
-  Schema.maxLength(256),
-  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-  Schema.filter((value) => !value.toLowerCase().startsWith("file:"), {
-    message: () => "Canvas source references must be opaque tokens, not file URLs.",
-  }),
+const CanvasOpaqueRef = Schema.Trimmed.pipe(
+  Schema.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(256),
+    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+    Schema.makeFilter((value) => !value.toLowerCase().startsWith("file:"), {
+      message: "Canvas source references must be opaque tokens, not file URLs.",
+    }),
+  ),
   Schema.brand("CanvasOpaqueRef"),
 );
 export type CanvasOpaqueRef = typeof CanvasOpaqueRef.Type;
@@ -488,11 +495,11 @@ const CanvasProvenanceCommon = {
   projectId: ProjectId,
   actor: CanvasActor,
   providerInstanceId: ProviderInstanceId,
-  modelId: ProviderModelId.pipe(Schema.maxLength(200)),
+  modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   createdAt: UtcTimestamp,
 } as const;
 
-export const CanvasProvenance = Schema.Union(
+export const CanvasProvenance = Schema.Union([
   // A Chat Canvas belongs to its thread's Chat Project, or, when the thread
   // is in none, to the thread alone (`projectId: null`, from
   // `CANVAS_THREAD_OWNED_SCHEMA_VERSION`). Work and Code always have a Project.
@@ -501,21 +508,21 @@ export const CanvasProvenance = Schema.Union(
     mode: Schema.Literal("chat"),
     projectId: Schema.NullOr(ProjectId),
     threadId: ChatThreadId,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
     mode: Schema.Literal("work"),
     threadId: WorkThreadId,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
     mode: Schema.Literal("code"),
     threadId: CodeThreadId,
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasProvenance = typeof CanvasProvenance.Type;
 
-export const CanvasSourceKind = Schema.Literal(
+export const CanvasSourceKind = Schema.Literals([
   "attachment",
   "file",
   "artifact",
@@ -524,13 +531,13 @@ export const CanvasSourceKind = Schema.Literal(
   "evidence",
   "image",
   "thread",
-);
+]);
 export type CanvasSourceKind = typeof CanvasSourceKind.Type;
 
 export const CanvasSourceVersion = Schema.Struct({
-  contentSha256: Schema.String.pipe(Schema.pattern(/^[a-f0-9]{64}$/)),
+  contentSha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   observedAt: UtcTimestamp,
-}).annotations(strict);
+});
 export type CanvasSourceVersion = typeof CanvasSourceVersion.Type;
 
 export const CanvasSourceManifestEntry = Schema.Struct({
@@ -541,11 +548,11 @@ export const CanvasSourceManifestEntry = Schema.Struct({
   opaqueRef: CanvasOpaqueRef,
   displayName: CanvasDisplayName,
   sourceVersion: Schema.optional(CanvasSourceVersion),
-}).annotations(strict);
+});
 export type CanvasSourceManifestEntry = typeof CanvasSourceManifestEntry.Type;
 
-export const CanvasSourceManifest = Schema.Array(CanvasSourceManifestEntry).pipe(
-  Schema.maxItems(CANVAS_MAX_SOURCE_ENTRIES),
+export const CanvasSourceManifest = Schema.Array(CanvasSourceManifestEntry).check(
+  Schema.isMaxLength(CANVAS_MAX_SOURCE_ENTRIES),
 );
 export type CanvasSourceManifest = typeof CanvasSourceManifest.Type;
 
@@ -556,7 +563,7 @@ const CanvasBlockFields = {
   schemaVersion: CanvasSchemaVersion,
 } as const;
 
-export const CanvasBlockKind = Schema.Literal(
+export const CanvasBlockKind = Schema.Literals([
   "heading",
   "rich-text",
   "callout",
@@ -603,25 +610,25 @@ export const CanvasBlockKind = Schema.Literal(
   "flow",
   "deck",
   "choice",
-);
+]);
 export type CanvasBlockKind = typeof CanvasBlockKind.Type;
 
 export const CanvasHeadingBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("heading"),
-  level: Schema.Int.pipe(Schema.between(1, 6)),
+  level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 })),
   text: CanvasNonEmptyText,
-}).annotations(strict);
+});
 export type CanvasHeadingBlock = typeof CanvasHeadingBlock.Type;
 
 export const CanvasRichTextBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("rich-text"),
   text: CanvasNonEmptyText,
-}).annotations(strict);
+});
 export type CanvasRichTextBlock = typeof CanvasRichTextBlock.Type;
 
-export const CanvasCalloutTone = Schema.Literal("info", "success", "warning", "danger");
+export const CanvasCalloutTone = Schema.Literals(["info", "success", "warning", "danger"]);
 export type CanvasCalloutTone = typeof CanvasCalloutTone.Type;
 
 export const CanvasCalloutBlock = Schema.Struct({
@@ -630,7 +637,7 @@ export const CanvasCalloutBlock = Schema.Struct({
   tone: CanvasCalloutTone,
   title: Schema.optional(CanvasLabel),
   text: CanvasNonEmptyText,
-}).annotations(strict);
+});
 export type CanvasCalloutBlock = typeof CanvasCalloutBlock.Type;
 
 export const CanvasLinkBlock = Schema.Struct({
@@ -638,13 +645,13 @@ export const CanvasLinkBlock = Schema.Struct({
   kind: Schema.Literal("link"),
   label: CanvasLabel,
   href: CanvasUrl,
-}).annotations(strict);
+});
 export type CanvasLinkBlock = typeof CanvasLinkBlock.Type;
 
 export const CanvasDividerBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("divider"),
-}).annotations(strict);
+});
 export type CanvasDividerBlock = typeof CanvasDividerBlock.Type;
 
 export const CanvasCitationBlock = Schema.Struct({
@@ -653,7 +660,7 @@ export const CanvasCitationBlock = Schema.Struct({
   sourceId: CanvasSourceId,
   label: CanvasLabel,
   quote: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasCitationBlock = typeof CanvasCitationBlock.Type;
 
 /**
@@ -666,16 +673,16 @@ export type CanvasCitationBlock = typeof CanvasCitationBlock.Type;
  * shared by charts, metrics, and tables, so one word means the same reading
  * everywhere it appears.
  */
-export const CanvasNumberFormat = Schema.Literal(
+export const CanvasNumberFormat = Schema.Literals([
   "number",
   "compact",
   "percent",
   "bytes",
   "duration",
-);
+]);
 export type CanvasNumberFormat = typeof CanvasNumberFormat.Type;
 
-export const CanvasScalar = Schema.Union(CanvasText, FiniteNumber, Schema.Boolean, Schema.Null);
+export const CanvasScalar = Schema.Union([CanvasText, FiniteNumber, Schema.Boolean, Schema.Null]);
 export type CanvasScalar = typeof CanvasScalar.Type;
 
 /**
@@ -685,7 +692,7 @@ export type CanvasScalar = typeof CanvasScalar.Type;
  * (latency, failures), and `neutral` that the metric has no good side (a count
  * of open items that should simply be watched). Absent reads as neutral.
  */
-export const CanvasMetricDirection = Schema.Literal("up", "down", "neutral");
+export const CanvasMetricDirection = Schema.Literals(["up", "down", "neutral"]);
 export type CanvasMetricDirection = typeof CanvasMetricDirection.Type;
 
 export const CanvasMetricBlock = Schema.Struct({
@@ -702,25 +709,31 @@ export const CanvasMetricBlock = Schema.Struct({
    * array is bounded so a sparkline stays a glance rather than a chart.
    */
   sparkline: Schema.optional(
-    Schema.Array(FiniteNumber).pipe(Schema.maxItems(CANVAS_MAX_METRIC_SPARKLINE_POINTS)),
+    Schema.Array(FiniteNumber).check(Schema.isMaxLength(CANVAS_MAX_METRIC_SPARKLINE_POINTS)),
   ),
   /** How a delta reads; absent means the arrow gives direction without a tone. */
   goodDirection: Schema.optional(CanvasMetricDirection),
   /** A short note under the value, e.g. "since last release". */
   caption: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
 
 export const CanvasProgressBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("progress"),
   label: CanvasLabel,
-  value: FiniteNumber.pipe(Schema.between(0, 1)),
+  value: FiniteNumber.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
   detail: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasProgressBlock = typeof CanvasProgressBlock.Type;
 
-export const CanvasStatusTone = Schema.Literal("neutral", "info", "success", "warning", "danger");
+export const CanvasStatusTone = Schema.Literals([
+  "neutral",
+  "info",
+  "success",
+  "warning",
+  "danger",
+]);
 export type CanvasStatusTone = typeof CanvasStatusTone.Type;
 
 export const CanvasStatusBlock = Schema.Struct({
@@ -729,23 +742,29 @@ export const CanvasStatusBlock = Schema.Struct({
   label: CanvasLabel,
   value: CanvasLabel,
   tone: CanvasStatusTone,
-}).annotations(strict);
+});
 export type CanvasStatusBlock = typeof CanvasStatusBlock.Type;
 
 export const CanvasKeyValueEntry = Schema.Struct({
   key: CanvasLabel,
   value: CanvasScalar,
-}).annotations(strict);
+});
 export type CanvasKeyValueEntry = typeof CanvasKeyValueEntry.Type;
 
 export const CanvasKeyValueBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("key-value"),
-  entries: Schema.Array(CanvasKeyValueEntry).pipe(Schema.maxItems(CANVAS_MAX_SUMMARY_ITEMS)),
-}).annotations(strict);
+  entries: Schema.Array(CanvasKeyValueEntry).check(Schema.isMaxLength(CANVAS_MAX_SUMMARY_ITEMS)),
+});
 export type CanvasKeyValueBlock = typeof CanvasKeyValueBlock.Type;
 
-export const CanvasTableColumnType = Schema.Literal("text", "number", "boolean", "date", "status");
+export const CanvasTableColumnType = Schema.Literals([
+  "text",
+  "number",
+  "boolean",
+  "date",
+  "status",
+]);
 export type CanvasTableColumnType = typeof CanvasTableColumnType.Type;
 
 /**
@@ -758,7 +777,7 @@ export type CanvasTableColumnType = typeof CanvasTableColumnType.Type;
  * carries a reading on its own, and both fall back to the plain value under
  * forced colours.
  */
-export const CanvasTableColumnDisplay = Schema.Literal("text", "bar", "heat", "status");
+export const CanvasTableColumnDisplay = Schema.Literals(["text", "bar", "heat", "status"]);
 export type CanvasTableColumnDisplay = typeof CanvasTableColumnDisplay.Type;
 
 // `format` and `display` are additive optional presentation fields on the
@@ -774,13 +793,13 @@ export const CanvasTableColumn = Schema.Struct({
   type: CanvasTableColumnType,
   format: Schema.optional(CanvasNumberFormat),
   display: Schema.optional(CanvasTableColumnDisplay),
-}).annotations(strict);
+});
 export type CanvasTableColumn = typeof CanvasTableColumn.Type;
 
 export const CanvasTableCell = CanvasScalar;
 export type CanvasTableCell = typeof CanvasTableCell.Type;
-export const CanvasTableRowCells = Schema.Array(CanvasTableCell).pipe(
-  Schema.maxItems(CANVAS_MAX_TABLE_COLUMNS),
+export const CanvasTableRowCells = Schema.Array(CanvasTableCell).check(
+  Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
 );
 export type CanvasTableRowCells = typeof CanvasTableRowCells.Type;
 
@@ -795,10 +814,10 @@ export type CanvasTableRowCells = typeof CanvasTableRowCells.Type;
 export const CanvasTableKeyedRow = Schema.Struct({
   id: CanvasTableRowId,
   cells: CanvasTableRowCells,
-}).annotations(strict);
+});
 export type CanvasTableKeyedRow = typeof CanvasTableKeyedRow.Type;
 
-export const CanvasTableRow = Schema.Union(CanvasTableRowCells, CanvasTableKeyedRow);
+export const CanvasTableRow = Schema.Union([CanvasTableRowCells, CanvasTableKeyedRow]);
 export type CanvasTableRow = typeof CanvasTableRow.Type;
 
 /** A table row's values in column order, whether or not the row names itself. */
@@ -828,12 +847,14 @@ export function canvasTableUsesRowIds(block: {
 export const CanvasTableBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("table"),
-  columns: Schema.NonEmptyArray(CanvasTableColumn).pipe(Schema.maxItems(CANVAS_MAX_TABLE_COLUMNS)),
-  rows: Schema.Array(CanvasTableRow).pipe(Schema.maxItems(CANVAS_MAX_TABLE_ROWS)),
-}).annotations(strict);
+  columns: Schema.NonEmptyArray(CanvasTableColumn).check(
+    Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
+  ),
+  rows: Schema.Array(CanvasTableRow).check(Schema.isMaxLength(CANVAS_MAX_TABLE_ROWS)),
+});
 export type CanvasTableBlock = typeof CanvasTableBlock.Type;
 
-export const CanvasChartType = Schema.Literal(
+export const CanvasChartType = Schema.Literals([
   "line",
   "bar",
   "area",
@@ -847,7 +868,7 @@ export const CanvasChartType = Schema.Literal(
   "funnel",
   "radar",
   "sankey",
-);
+]);
 export type CanvasChartType = typeof CanvasChartType.Type;
 
 /** Whether a block is a chart of a type introduced at the flow-charts version. */
@@ -875,29 +896,29 @@ export const CanvasChartLink = Schema.Struct({
   source: CanvasChartCategoryLabel,
   target: CanvasChartCategoryLabel,
   value: FiniteNumber,
-}).annotations(strict);
+});
 export type CanvasChartLink = typeof CanvasChartLink.Type;
 
 export const CanvasChartPoint = Schema.Struct({
-  x: Schema.Union(FiniteNumber, CanvasText),
+  x: Schema.Union([FiniteNumber, CanvasText]),
   y: FiniteNumber,
   /** A short callout drawn beside the point, such as "+344". */
   note: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_NOTE_LENGTH)),
   /** Marks the reading the chart is about; the rest of its series recedes. */
   emphasis: Schema.optional(Schema.Literal(true)),
-}).annotations(strict);
+});
 export type CanvasChartPoint = typeof CanvasChartPoint.Type;
 
 /** Which mark a series draws on a bar-and-line chart. Other chart types omit it. */
-export const CanvasChartMark = Schema.Literal("bar", "line");
+export const CanvasChartMark = Schema.Literals(["bar", "line"]);
 export type CanvasChartMark = typeof CanvasChartMark.Type;
 
 export const CanvasChartSeries = Schema.Struct({
   seriesId: boundedToken("CanvasSeriesId"),
   label: CanvasLabel,
-  points: Schema.NonEmptyArray(CanvasChartPoint).pipe(Schema.maxItems(CANVAS_MAX_CHART_POINTS)),
+  points: Schema.NonEmptyArray(CanvasChartPoint).check(Schema.isMaxLength(CANVAS_MAX_CHART_POINTS)),
   mark: Schema.optional(CanvasChartMark),
-}).annotations(strict);
+});
 export type CanvasChartSeries = typeof CanvasChartSeries.Type;
 
 /**
@@ -1113,10 +1134,10 @@ export const CanvasChartSourceSheet = Schema.Struct({
     Schema.Struct({
       label: CanvasLabel,
       valueRange: boundedNonEmptyText(64),
-      mark: Schema.optional(Schema.Literal("bar", "line")),
-    }).annotations(strict),
-  ).pipe(Schema.minItems(1), Schema.maxItems(CANVAS_MAX_SERIES)),
-}).annotations(strict);
+      mark: Schema.optional(Schema.Literals(["bar", "line"])),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(CANVAS_MAX_SERIES)),
+});
 export type CanvasChartSourceSheet = typeof CanvasChartSourceSheet.Type;
 
 export const CanvasChartBlock = Schema.Struct({
@@ -1127,22 +1148,22 @@ export const CanvasChartBlock = Schema.Struct({
   title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
   /** What is measured and over which span. */
   subtitle: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
-  series: Schema.Array(CanvasChartSeries).pipe(Schema.maxItems(CANVAS_MAX_SERIES)),
+  series: Schema.Array(CanvasChartSeries).check(Schema.isMaxLength(CANVAS_MAX_SERIES)),
   /** A sankey's flows; every other chart type omits it. */
   links: Schema.optional(
-    Schema.Array(CanvasChartLink).pipe(Schema.maxItems(CANVAS_MAX_SANKEY_LINKS)),
+    Schema.Array(CanvasChartLink).check(Schema.isMaxLength(CANVAS_MAX_SANKEY_LINKS)),
   ),
   /** How numeric axis values and readings read; absent groups by locale. */
   format: Schema.optional(CanvasNumberFormat),
   /** Optional binding to a spreadsheet block's sheet and ranges inside this artifact. */
   sourceSheet: Schema.optional(CanvasChartSourceSheet),
 })
-  .annotations(strict)
-  .pipe(
-    Schema.filter(
+
+  .check(
+    Schema.makeFilter(
       (block) => block.sourceSheet !== undefined || canvasChartSeriesIssue(block) === undefined,
       {
-        message: () => "Chart series do not match the chart type.",
+        message: "Chart series do not match the chart type.",
       },
     ),
   );
@@ -1156,7 +1177,7 @@ export type CanvasChartBlock = typeof CanvasChartBlock.Type;
  * on the mid-point of the colour domain, so a reading above the middle takes
  * the positive family and one below it the negative family.
  */
-export const CanvasTreemapScale = Schema.Literal("sequential", "diverging", "categorical");
+export const CanvasTreemapScale = Schema.Literals(["sequential", "diverging", "categorical"]);
 export type CanvasTreemapScale = typeof CanvasTreemapScale.Type;
 
 export const CanvasTreemapMeasureId = boundedToken("CanvasTreemapMeasureId");
@@ -1166,7 +1187,7 @@ export const CanvasTreemapMeasure = Schema.Struct({
   measureId: CanvasTreemapMeasureId,
   label: CanvasLabel,
   format: Schema.optional(CanvasNumberFormat),
-}).annotations(strict);
+});
 export type CanvasTreemapMeasure = typeof CanvasTreemapMeasure.Type;
 
 /**
@@ -1184,16 +1205,16 @@ export const CanvasTreemapNode = Schema.Struct({
   /** A leaf may name a manifest source; the host reauthorizes opening it. */
   sourceId: Schema.optional(CanvasSourceId),
   /** The leaf's value for each declared measure. Groups carry none. */
-  values: Schema.optional(Schema.Record({ key: CanvasTreemapMeasureId, value: FiniteNumber })),
-}).annotations(strict);
+  values: Schema.optional(Schema.Record(CanvasTreemapMeasureId, FiniteNumber)),
+});
 export type CanvasTreemapNode = typeof CanvasTreemapNode.Type;
 
 export const CanvasTreemapBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("treemap"),
-  nodes: Schema.Array(CanvasTreemapNode).pipe(Schema.maxItems(CANVAS_MAX_TREEMAP_LEAVES)),
-  measures: Schema.NonEmptyArray(CanvasTreemapMeasure).pipe(
-    Schema.maxItems(CANVAS_MAX_TREEMAP_MEASURES),
+  nodes: Schema.Array(CanvasTreemapNode).check(Schema.isMaxLength(CANVAS_MAX_TREEMAP_LEAVES)),
+  measures: Schema.NonEmptyArray(CanvasTreemapMeasure).check(
+    Schema.isMaxLength(CANVAS_MAX_TREEMAP_MEASURES),
   ),
   /** The measure rectangles are sized by when the block first draws. */
   sizeBy: CanvasTreemapMeasureId,
@@ -1202,7 +1223,7 @@ export const CanvasTreemapBlock = Schema.Struct({
   colorScale: Schema.optional(CanvasTreemapScale),
   /** The node a static export starts from; absent draws the whole hierarchy. */
   startNodeId: Schema.optional(CanvasNodeId),
-}).annotations(strict);
+});
 export type CanvasTreemapBlock = typeof CanvasTreemapBlock.Type;
 
 /**
@@ -1214,10 +1235,10 @@ export type CanvasTreemapBlock = typeof CanvasTreemapBlock.Type;
  * a missing coordinate apart from a zero: an absent cell is not a reading of
  * nothing.
  */
-export const CanvasHeatmapScale = Schema.Literal("sequential", "diverging");
+export const CanvasHeatmapScale = Schema.Literals(["sequential", "diverging"]);
 export type CanvasHeatmapScale = typeof CanvasHeatmapScale.Type;
 
-export const CanvasHeatmapLayout = Schema.Literal("matrix", "calendar");
+export const CanvasHeatmapLayout = Schema.Literals(["matrix", "calendar"]);
 export type CanvasHeatmapLayout = typeof CanvasHeatmapLayout.Type;
 
 export const CanvasHeatmapRowId = boundedToken("CanvasHeatmapRowId");
@@ -1228,13 +1249,13 @@ export type CanvasHeatmapColumnId = typeof CanvasHeatmapColumnId.Type;
 export const CanvasHeatmapRow = Schema.Struct({
   rowId: CanvasHeatmapRowId,
   label: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasHeatmapRow = typeof CanvasHeatmapRow.Type;
 
 export const CanvasHeatmapColumn = Schema.Struct({
   columnId: CanvasHeatmapColumnId,
   label: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasHeatmapColumn = typeof CanvasHeatmapColumn.Type;
 
 const CanvasHeatmapNote = boundedText(CANVAS_MAX_HEATMAP_NOTE_LENGTH);
@@ -1251,18 +1272,18 @@ export const CanvasHeatmapCell = Schema.Struct({
   columnId: CanvasHeatmapColumnId,
   value: FiniteNumber,
   note: Schema.optional(CanvasHeatmapNote),
-}).annotations(strict);
+});
 export type CanvasHeatmapCell = typeof CanvasHeatmapCell.Type;
 
 /** A calendar date as `YYYY-MM-DD`; a rolled-over value such as 2026-02-30 fails. */
-export const CanvasHeatmapDate = Schema.String.pipe(
-  Schema.pattern(/^\d{4}-\d{2}-\d{2}$/),
-  Schema.filter(
+export const CanvasHeatmapDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
+  Schema.makeFilter(
     (value) => {
       const parsed = new Date(`${value}T00:00:00.000Z`);
       return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
     },
-    { message: () => "A heatmap date must be a real calendar date." },
+    { message: "A heatmap date must be a real calendar date." },
   ),
 );
 export type CanvasHeatmapDate = typeof CanvasHeatmapDate.Type;
@@ -1271,7 +1292,7 @@ export const CanvasHeatmapDay = Schema.Struct({
   date: CanvasHeatmapDate,
   value: FiniteNumber,
   note: Schema.optional(CanvasHeatmapNote),
-}).annotations(strict);
+});
 export type CanvasHeatmapDay = typeof CanvasHeatmapDay.Type;
 
 const CanvasHeatmapFields = {
@@ -1287,25 +1308,25 @@ const CanvasHeatmapFields = {
 export const CanvasHeatmapMatrixBlock = Schema.Struct({
   ...CanvasHeatmapFields,
   layout: Schema.Literal("matrix"),
-  rows: Schema.NonEmptyArray(CanvasHeatmapRow).pipe(Schema.maxItems(CANVAS_MAX_HEATMAP_ROWS)),
-  columns: Schema.NonEmptyArray(CanvasHeatmapColumn).pipe(
-    Schema.maxItems(CANVAS_MAX_HEATMAP_COLUMNS),
+  rows: Schema.NonEmptyArray(CanvasHeatmapRow).check(Schema.isMaxLength(CANVAS_MAX_HEATMAP_ROWS)),
+  columns: Schema.NonEmptyArray(CanvasHeatmapColumn).check(
+    Schema.isMaxLength(CANVAS_MAX_HEATMAP_COLUMNS),
   ),
-  cells: Schema.Array(CanvasHeatmapCell).pipe(Schema.maxItems(CANVAS_MAX_HEATMAP_CELLS)),
-}).annotations(strict);
+  cells: Schema.Array(CanvasHeatmapCell).check(Schema.isMaxLength(CANVAS_MAX_HEATMAP_CELLS)),
+});
 export type CanvasHeatmapMatrixBlock = typeof CanvasHeatmapMatrixBlock.Type;
 
 export const CanvasHeatmapCalendarBlock = Schema.Struct({
   ...CanvasHeatmapFields,
   layout: Schema.Literal("calendar"),
-  days: Schema.NonEmptyArray(CanvasHeatmapDay).pipe(Schema.maxItems(CANVAS_MAX_HEATMAP_DAYS)),
-}).annotations(strict);
+  days: Schema.NonEmptyArray(CanvasHeatmapDay).check(Schema.isMaxLength(CANVAS_MAX_HEATMAP_DAYS)),
+});
 export type CanvasHeatmapCalendarBlock = typeof CanvasHeatmapCalendarBlock.Type;
 
-export const CanvasHeatmapBlock = Schema.Union(
+export const CanvasHeatmapBlock = Schema.Union([
   CanvasHeatmapMatrixBlock,
   CanvasHeatmapCalendarBlock,
-);
+]);
 export type CanvasHeatmapBlock = typeof CanvasHeatmapBlock.Type;
 
 /**
@@ -1315,7 +1336,7 @@ export type CanvasHeatmapBlock = typeof CanvasHeatmapBlock.Type;
  * itself is the point; `sequential` reads each bar's length through the shared
  * scale, which is right when the magnitude is. Absent reads as neutral.
  */
-export const CanvasBarListScale = Schema.Literal("neutral", "sequential");
+export const CanvasBarListScale = Schema.Literals(["neutral", "sequential"]);
 export type CanvasBarListScale = typeof CanvasBarListScale.Type;
 
 /**
@@ -1331,13 +1352,13 @@ export const CanvasBarListRow = Schema.Struct({
   value: FiniteNumber,
   secondaryValue: Schema.optional(FiniteNumber),
   sourceId: Schema.optional(CanvasSourceId),
-}).annotations(strict);
+});
 export type CanvasBarListRow = typeof CanvasBarListRow.Type;
 
 export const CanvasBarListBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("bar-list"),
-  rows: Schema.NonEmptyArray(CanvasBarListRow).pipe(Schema.maxItems(CANVAS_MAX_BAR_LIST_ROWS)),
+  rows: Schema.NonEmptyArray(CanvasBarListRow).check(Schema.isMaxLength(CANVAS_MAX_BAR_LIST_ROWS)),
   /** The reading's name, shown in the tooltip and the table header. */
   valueLabel: Schema.optional(CanvasLabel),
   /** The second reading's name, when rows carry one. */
@@ -1347,7 +1368,7 @@ export const CanvasBarListBlock = Schema.Struct({
   /** How the second reading reads; defaults to the primary format. */
   secondaryFormat: Schema.optional(CanvasNumberFormat),
   scale: Schema.optional(CanvasBarListScale),
-}).annotations(strict);
+});
 export type CanvasBarListBlock = typeof CanvasBarListBlock.Type;
 
 /**
@@ -1369,7 +1390,7 @@ export const CanvasMatrixOption = Schema.Struct({
   label: CanvasLabel,
   /** A short line under the option's name, e.g. "managed, EU region". */
   detail: Schema.optional(CanvasMatrixNote),
-}).annotations(strict);
+});
 export type CanvasMatrixOption = typeof CanvasMatrixOption.Type;
 
 /**
@@ -1377,20 +1398,22 @@ export type CanvasMatrixOption = typeof CanvasMatrixOption.Type;
  * counts toward a weighted score, so a low cost or a "no" on lock-in scores
  * well. Absent reads as higher.
  */
-export const CanvasMatrixPreference = Schema.Literal("higher", "lower");
+export const CanvasMatrixPreference = Schema.Literals(["higher", "lower"]);
 export type CanvasMatrixPreference = typeof CanvasMatrixPreference.Type;
 
 export const CanvasMatrixCriterion = Schema.Struct({
   criterionId: CanvasMatrixCriterionId,
   label: CanvasLabel,
   /** Relative importance; absent counts as 1, and 0 keeps the row out of the score. */
-  weight: Schema.optional(FiniteNumber.pipe(Schema.between(0, CANVAS_MAX_MATRIX_WEIGHT))),
+  weight: Schema.optional(
+    FiniteNumber.check(Schema.isBetween({ minimum: 0, maximum: CANVAS_MAX_MATRIX_WEIGHT })),
+  ),
   prefer: Schema.optional(CanvasMatrixPreference),
   detail: Schema.optional(CanvasMatrixNote),
-}).annotations(strict);
+});
 export type CanvasMatrixCriterion = typeof CanvasMatrixCriterion.Type;
 
-export const CanvasMatrixGlyph = Schema.Literal("yes", "partial", "no");
+export const CanvasMatrixGlyph = Schema.Literals(["yes", "partial", "no"]);
 export type CanvasMatrixGlyph = typeof CanvasMatrixGlyph.Type;
 
 const CanvasMatrixCellCoordinate = {
@@ -1406,20 +1429,20 @@ const CanvasMatrixCellCoordinate = {
 export const CanvasMatrixScoreCell = Schema.Struct({
   ...CanvasMatrixCellCoordinate,
   score: FiniteNumber,
-}).annotations(strict);
+});
 export const CanvasMatrixTextCell = Schema.Struct({
   ...CanvasMatrixCellCoordinate,
   text: boundedNonEmptyText(CANVAS_MAX_MATRIX_CELL_TEXT_LENGTH),
-}).annotations(strict);
+});
 export const CanvasMatrixGlyphCell = Schema.Struct({
   ...CanvasMatrixCellCoordinate,
   glyph: CanvasMatrixGlyph,
-}).annotations(strict);
-export const CanvasMatrixCell = Schema.Union(
+});
+export const CanvasMatrixCell = Schema.Union([
   CanvasMatrixScoreCell,
   CanvasMatrixTextCell,
   CanvasMatrixGlyphCell,
-);
+]);
 export type CanvasMatrixCell = typeof CanvasMatrixCell.Type;
 
 /** The scale scores are read on, e.g. 1 to 5. Absent spans zero to the largest score. */
@@ -1427,10 +1450,10 @@ export const CanvasMatrixScoreRange = Schema.Struct({
   min: FiniteNumber,
   max: FiniteNumber,
 })
-  .annotations(strict)
-  .pipe(
-    Schema.filter((range) => range.min < range.max, {
-      message: () => "A comparison matrix score range must run from a lower to a higher score.",
+
+  .check(
+    Schema.makeFilter((range) => range.min < range.max, {
+      message: "A comparison matrix score range must run from a lower to a higher score.",
     }),
   );
 export type CanvasMatrixScoreRange = typeof CanvasMatrixScoreRange.Type;
@@ -1438,19 +1461,19 @@ export type CanvasMatrixScoreRange = typeof CanvasMatrixScoreRange.Type;
 export const CanvasComparisonMatrixBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("comparison-matrix"),
-  options: Schema.NonEmptyArray(CanvasMatrixOption).pipe(
-    Schema.maxItems(CANVAS_MAX_MATRIX_OPTIONS),
+  options: Schema.NonEmptyArray(CanvasMatrixOption).check(
+    Schema.isMaxLength(CANVAS_MAX_MATRIX_OPTIONS),
   ),
-  criteria: Schema.NonEmptyArray(CanvasMatrixCriterion).pipe(
-    Schema.maxItems(CANVAS_MAX_MATRIX_CRITERIA),
+  criteria: Schema.NonEmptyArray(CanvasMatrixCriterion).check(
+    Schema.isMaxLength(CANVAS_MAX_MATRIX_CRITERIA),
   ),
-  cells: Schema.Array(CanvasMatrixCell).pipe(Schema.maxItems(CANVAS_MAX_MATRIX_CELLS)),
+  cells: Schema.Array(CanvasMatrixCell).check(Schema.isMaxLength(CANVAS_MAX_MATRIX_CELLS)),
   scoreRange: Schema.optional(CanvasMatrixScoreRange),
   /** The option the author recommends; drawn apart, never inferred from the scores. */
   recommendedOptionId: Schema.optional(CanvasMatrixOptionId),
   /** Why the recommended option, in a sentence or two. */
   recommendation: Schema.optional(boundedText(CANVAS_MAX_MATRIX_NOTE_LENGTH * 2)),
-}).annotations(strict);
+});
 export type CanvasComparisonMatrixBlock = typeof CanvasComparisonMatrixBlock.Type;
 
 /**
@@ -1474,7 +1497,7 @@ export const CanvasMathDisplayBlock = Schema.Struct({
   source: CanvasMathSource,
   /** What the formula is, e.g. "Bayes' theorem"; drawn under it and read first. */
   caption: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MATH_CAPTION_LENGTH)),
-}).annotations(strict);
+});
 export type CanvasMathDisplayBlock = typeof CanvasMathDisplayBlock.Type;
 
 // One run is either prose or a formula. Each shape is strict, so a run naming
@@ -1482,24 +1505,24 @@ export type CanvasMathDisplayBlock = typeof CanvasMathDisplayBlock.Type;
 // Prose keeps its edge spaces: they are what separate a word from the formula
 // beside it, so a prose run need only hold something other than whitespace.
 export const CanvasMathTextRun = Schema.Struct({
-  text: boundedText(CANVAS_MAX_MATH_PARAGRAPH_LENGTH).pipe(
-    Schema.filter((value) => value.trim().length > 0, {
-      message: () => "A math paragraph's prose run must not be blank.",
+  text: boundedText(CANVAS_MAX_MATH_PARAGRAPH_LENGTH).check(
+    Schema.makeFilter((value) => value.trim().length > 0, {
+      message: "A math paragraph's prose run must not be blank.",
     }),
   ),
-}).annotations(strict);
+});
 export const CanvasMathFormulaRun = Schema.Struct({
   math: CanvasMathSource,
-}).annotations(strict);
-export const CanvasMathRun = Schema.Union(CanvasMathTextRun, CanvasMathFormulaRun);
+});
+export const CanvasMathRun = Schema.Union([CanvasMathTextRun, CanvasMathFormulaRun]);
 export type CanvasMathRun = typeof CanvasMathRun.Type;
 
 export const CanvasMathInlineBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("math"),
   layout: Schema.Literal("inline"),
-  runs: Schema.NonEmptyArray(CanvasMathRun).pipe(Schema.maxItems(CANVAS_MAX_MATH_RUNS)),
-}).annotations(strict);
+  runs: Schema.NonEmptyArray(CanvasMathRun).check(Schema.isMaxLength(CANVAS_MAX_MATH_RUNS)),
+});
 export type CanvasMathInlineBlock = typeof CanvasMathInlineBlock.Type;
 
 export type CanvasMathBlock = CanvasMathDisplayBlock | CanvasMathInlineBlock;
@@ -1511,14 +1534,14 @@ export const CanvasTimelineItem = Schema.Struct({
   endAt: Schema.optional(UtcTimestamp),
   status: Schema.optional(CanvasStatusTone),
   detail: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasTimelineItem = typeof CanvasTimelineItem.Type;
 
 export const CanvasTimelineBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("timeline"),
-  items: Schema.Array(CanvasTimelineItem).pipe(Schema.maxItems(CANVAS_MAX_TIMELINE_ITEMS)),
-}).annotations(strict);
+  items: Schema.Array(CanvasTimelineItem).check(Schema.isMaxLength(CANVAS_MAX_TIMELINE_ITEMS)),
+});
 export type CanvasTimelineBlock = typeof CanvasTimelineBlock.Type;
 
 // Diagram v2 fields: a node may carry an explicit user or agent placement, and
@@ -1534,11 +1557,11 @@ export type CanvasTimelineBlock = typeof CanvasTimelineBlock.Type;
  * draws every node as the plain box, even a role that names a shape.
  */
 export const CANVAS_DIAGRAM_NODE_ROLES = ["process", "decision", "terminator"] as const;
-export const CanvasDiagramNodeRole = Schema.Literal(...CANVAS_DIAGRAM_NODE_ROLES);
+export const CanvasDiagramNodeRole = Schema.Literals(CANVAS_DIAGRAM_NODE_ROLES);
 export type CanvasDiagramNodeRole = typeof CanvasDiagramNodeRole.Type;
 
 /** Whether a line ends in an arrowhead, or is dashed to read as optional or async. */
-export const CanvasDiagramEdgeStyle = Schema.Literal("line", "arrow", "dashed");
+export const CanvasDiagramEdgeStyle = Schema.Literals(["line", "arrow", "dashed"]);
 export type CanvasDiagramEdgeStyle = typeof CanvasDiagramEdgeStyle.Type;
 
 /**
@@ -1546,13 +1569,13 @@ export type CanvasDiagramEdgeStyle = typeof CanvasDiagramEdgeStyle.Type;
  * success, warning, and danger roles. A tone is emphasis beside the label and
  * the line style, never the only thing that carries a distinction.
  */
-export const CanvasDiagramTone = Schema.Literal(
+export const CanvasDiagramTone = Schema.Literals([
   "neutral",
   "accent",
   "success",
   "warning",
   "danger",
-);
+]);
 export type CanvasDiagramTone = typeof CanvasDiagramTone.Type;
 
 /**
@@ -1578,7 +1601,7 @@ export const CANVAS_DIAGRAM_NODE_ICONS = [
   "user",
   "analytics",
 ] as const;
-export const CanvasDiagramNodeIcon = Schema.Literal(...CANVAS_DIAGRAM_NODE_ICONS);
+export const CanvasDiagramNodeIcon = Schema.Literals(CANVAS_DIAGRAM_NODE_ICONS);
 export type CanvasDiagramNodeIcon = typeof CanvasDiagramNodeIcon.Type;
 
 export const CanvasDiagramNode = Schema.Struct({
@@ -1591,10 +1614,10 @@ export const CanvasDiagramNode = Schema.Struct({
   x: Schema.optional(FiniteNumber),
   y: Schema.optional(FiniteNumber),
   positioned: Schema.optional(Schema.Literal(true)),
-}).annotations(strict);
+});
 export type CanvasDiagramNode = typeof CanvasDiagramNode.Type;
 
-export const CanvasDiagramLayoutKind = Schema.Literal("auto", "manual");
+export const CanvasDiagramLayoutKind = Schema.Literals(["auto", "manual"]);
 export type CanvasDiagramLayoutKind = typeof CanvasDiagramLayoutKind.Type;
 
 export const CanvasDiagramEdge = Schema.Struct({
@@ -1604,7 +1627,7 @@ export const CanvasDiagramEdge = Schema.Struct({
   label: Schema.optional(CanvasLabel),
   style: Schema.optional(CanvasDiagramEdgeStyle),
   tone: Schema.optional(CanvasDiagramTone),
-}).annotations(strict);
+});
 export type CanvasDiagramEdge = typeof CanvasDiagramEdge.Type;
 
 /**
@@ -1618,7 +1641,7 @@ export type CanvasDiagramEdge = typeof CanvasDiagramEdge.Type;
 export const CanvasDiagramGroup = Schema.Struct({
   groupId: boundedToken("CanvasGroupId"),
   label: CanvasLabel,
-  nodeIds: Schema.Array(CanvasNodeId).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
+  nodeIds: Schema.Array(CanvasNodeId).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   /** A region's tone, so a zone map reads as areas rather than outlines. */
   tone: Schema.optional(CanvasDiagramTone),
   /**
@@ -1627,7 +1650,7 @@ export const CanvasDiagramGroup = Schema.Struct({
    * `CANVAS_MAX_DIAGRAM_GROUP_DEPTH`.
    */
   parentGroupId: Schema.optional(boundedToken("CanvasGroupId")),
-}).annotations(strict);
+});
 export type CanvasDiagramGroup = typeof CanvasDiagramGroup.Type;
 
 /**
@@ -1676,20 +1699,20 @@ export function isCanvasDiagramNodeRole(role: unknown): role is CanvasDiagramNod
 }
 
 /** Which way the diagram reads. Layout follows it; it is never inferred. */
-export const CanvasDiagramFlow = Schema.Literal("down", "right");
+export const CanvasDiagramFlow = Schema.Literals(["down", "right"]);
 export type CanvasDiagramFlow = typeof CanvasDiagramFlow.Type;
 
 export const CanvasDiagramBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("diagram"),
-  nodes: Schema.Array(CanvasDiagramNode).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
-  edges: Schema.Array(CanvasDiagramEdge).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_EDGES)),
+  nodes: Schema.Array(CanvasDiagramNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
+  edges: Schema.Array(CanvasDiagramEdge).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES)),
   groups: Schema.optional(
-    Schema.Array(CanvasDiagramGroup).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_GROUPS)),
+    Schema.Array(CanvasDiagramGroup).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_GROUPS)),
   ),
   flow: Schema.optional(CanvasDiagramFlow),
   layout: Schema.optional(CanvasDiagramLayoutKind),
-}).annotations(strict);
+});
 export type CanvasDiagramBlock = typeof CanvasDiagramBlock.Type;
 
 /**
@@ -1704,7 +1727,7 @@ export type CanvasDiagramBlock = typeof CanvasDiagramBlock.Type;
 export const CanvasSequenceParticipant = Schema.Struct({
   participantId: CanvasNodeId,
   label: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasSequenceParticipant = typeof CanvasSequenceParticipant.Type;
 
 export const CanvasSequenceMessage = Schema.Struct({
@@ -1712,7 +1735,7 @@ export const CanvasSequenceMessage = Schema.Struct({
   from: CanvasNodeId,
   to: CanvasNodeId,
   label: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasSequenceMessage = typeof CanvasSequenceMessage.Type;
 
 export const CanvasSequenceActivation = Schema.Struct({
@@ -1720,7 +1743,7 @@ export const CanvasSequenceActivation = Schema.Struct({
   participantId: CanvasNodeId,
   startMessageId: CanvasEdgeId,
   endMessageId: CanvasEdgeId,
-}).annotations(strict);
+});
 export type CanvasSequenceActivation = typeof CanvasSequenceActivation.Type;
 
 export const CanvasSequenceNote = Schema.Struct({
@@ -1728,23 +1751,23 @@ export const CanvasSequenceNote = Schema.Struct({
   text: CanvasLabel,
   participantId: Schema.optional(CanvasNodeId),
   afterMessageId: Schema.optional(CanvasEdgeId),
-}).annotations(strict);
+});
 export type CanvasSequenceNote = typeof CanvasSequenceNote.Type;
 
 export const CanvasSequenceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("sequence"),
-  participants: Schema.Array(CanvasSequenceParticipant).pipe(
-    Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES),
+  participants: Schema.Array(CanvasSequenceParticipant).check(
+    Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES),
   ),
-  messages: Schema.Array(CanvasSequenceMessage).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_EDGES)),
+  messages: Schema.Array(CanvasSequenceMessage).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES)),
   activations: Schema.optional(
-    Schema.Array(CanvasSequenceActivation).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
+    Schema.Array(CanvasSequenceActivation).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   ),
   notes: Schema.optional(
-    Schema.Array(CanvasSequenceNote).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_GROUPS)),
+    Schema.Array(CanvasSequenceNote).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_GROUPS)),
   ),
-}).annotations(strict);
+});
 export type CanvasSequenceBlock = typeof CanvasSequenceBlock.Type;
 
 /**
@@ -1755,7 +1778,7 @@ export type CanvasSequenceBlock = typeof CanvasSequenceBlock.Type;
  * edges, under the same budgets as a board. A transition names itself; an
  * initial or final state is a role, not a second block.
  */
-export const CanvasStateRole = Schema.Literal("initial", "final");
+export const CanvasStateRole = Schema.Literals(["initial", "final"]);
 export type CanvasStateRole = typeof CanvasStateRole.Type;
 
 export const CanvasStateNode = Schema.Struct({
@@ -1763,7 +1786,7 @@ export const CanvasStateNode = Schema.Struct({
   label: CanvasLabel,
   role: Schema.optional(CanvasStateRole),
   parentId: Schema.optional(CanvasNodeId),
-}).annotations(strict);
+});
 export type CanvasStateNode = typeof CanvasStateNode.Type;
 
 export const CanvasStateTransition = Schema.Struct({
@@ -1771,15 +1794,17 @@ export const CanvasStateTransition = Schema.Struct({
   source: CanvasNodeId,
   target: CanvasNodeId,
   label: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasStateTransition = typeof CanvasStateTransition.Type;
 
 export const CanvasStateBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("state"),
-  states: Schema.Array(CanvasStateNode).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
-  transitions: Schema.Array(CanvasStateTransition).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_EDGES)),
-}).annotations(strict);
+  states: Schema.Array(CanvasStateNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
+  transitions: Schema.Array(CanvasStateTransition).check(
+    Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
+  ),
+});
 export type CanvasStateBlock = typeof CanvasStateBlock.Type;
 
 /**
@@ -1790,7 +1815,7 @@ export type CanvasStateBlock = typeof CanvasStateBlock.Type;
  * picture and the export read the same word, and a rolled-back runtime that
  * never learned a new value still refuses it as a corrupt document.
  */
-export const CanvasErCardinality = Schema.Literal("one", "zero-or-one", "many", "one-or-many");
+export const CanvasErCardinality = Schema.Literals(["one", "zero-or-one", "many", "one-or-many"]);
 export type CanvasErCardinality = typeof CanvasErCardinality.Type;
 
 export const CanvasErAttribute = Schema.Struct({
@@ -1800,17 +1825,17 @@ export const CanvasErAttribute = Schema.Struct({
   type: CanvasLabel,
   /** Whether the attribute is (part of) the entity's key. Absent reads as false. */
   key: Schema.optional(Schema.Literal(true)),
-}).annotations(strict);
+});
 export type CanvasErAttribute = typeof CanvasErAttribute.Type;
 
 /** An entity and its named attributes. Attributes nest one level, never deeper. */
 export const CanvasErEntity = Schema.Struct({
   entityId: CanvasNodeId,
   label: CanvasLabel,
-  attributes: Schema.Array(CanvasErAttribute).pipe(
-    Schema.maxItems(CANVAS_MAX_ER_ATTRIBUTES_PER_ENTITY),
+  attributes: Schema.Array(CanvasErAttribute).check(
+    Schema.isMaxLength(CANVAS_MAX_ER_ATTRIBUTES_PER_ENTITY),
   ),
-}).annotations(strict);
+});
 export type CanvasErEntity = typeof CanvasErEntity.Type;
 
 /**
@@ -1827,19 +1852,21 @@ export const CanvasErRelationship = Schema.Struct({
   sourceCardinality: CanvasErCardinality,
   targetCardinality: CanvasErCardinality,
   label: Schema.optional(CanvasLabel),
-}).annotations(strict);
+});
 export type CanvasErRelationship = typeof CanvasErRelationship.Type;
 
 export const CanvasErBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("er"),
-  entities: Schema.Array(CanvasErEntity).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
-  relationships: Schema.Array(CanvasErRelationship).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_EDGES)),
-}).annotations(strict);
+  entities: Schema.Array(CanvasErEntity).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
+  relationships: Schema.Array(CanvasErRelationship).check(
+    Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
+  ),
+});
 export type CanvasErBlock = typeof CanvasErBlock.Type;
 
 /** Who owns a lane: a person or role (`actor`) or a group (`team`). */
-export const CanvasSwimlaneKind = Schema.Literal("actor", "team");
+export const CanvasSwimlaneKind = Schema.Literals(["actor", "team"]);
 export type CanvasSwimlaneKind = typeof CanvasSwimlaneKind.Type;
 
 /** A lane, ordered by its position in the block. Absent kind reads as `actor`. */
@@ -1847,7 +1874,7 @@ export const CanvasSwimlaneLane = Schema.Struct({
   laneId: boundedToken("CanvasSwimlaneLaneId"),
   label: CanvasLabel,
   kind: Schema.optional(CanvasSwimlaneKind),
-}).annotations(strict);
+});
 export type CanvasSwimlaneLane = typeof CanvasSwimlaneLane.Type;
 
 /**
@@ -1859,7 +1886,7 @@ export const CanvasSwimlaneStep = Schema.Struct({
   laneId: boundedToken("CanvasSwimlaneLaneId"),
   label: CanvasLabel,
   decision: Schema.optional(Schema.Literal(true)),
-}).annotations(strict);
+});
 export type CanvasSwimlaneStep = typeof CanvasSwimlaneStep.Type;
 
 export const CanvasSwimlaneConnection = Schema.Struct({
@@ -1867,18 +1894,20 @@ export const CanvasSwimlaneConnection = Schema.Struct({
   source: CanvasNodeId,
   target: CanvasNodeId,
   label: Schema.optional(CanvasLabel),
-}).annotations(strict);
+});
 export type CanvasSwimlaneConnection = typeof CanvasSwimlaneConnection.Type;
 
 export const CanvasSwimlaneBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("swimlane"),
-  lanes: Schema.NonEmptyArray(CanvasSwimlaneLane).pipe(Schema.maxItems(CANVAS_MAX_SWIMLANE_LANES)),
-  steps: Schema.Array(CanvasSwimlaneStep).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
-  connections: Schema.Array(CanvasSwimlaneConnection).pipe(
-    Schema.maxItems(CANVAS_MAX_DIAGRAM_EDGES),
+  lanes: Schema.NonEmptyArray(CanvasSwimlaneLane).check(
+    Schema.isMaxLength(CANVAS_MAX_SWIMLANE_LANES),
   ),
-}).annotations(strict);
+  steps: Schema.Array(CanvasSwimlaneStep).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
+  connections: Schema.Array(CanvasSwimlaneConnection).check(
+    Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
+  ),
+});
 export type CanvasSwimlaneBlock = typeof CanvasSwimlaneBlock.Type;
 
 const CanvasMindmapNote = boundedText(CANVAS_MAX_MINDMAP_NOTE_LENGTH);
@@ -1895,17 +1924,17 @@ export const CanvasMindmapNode = Schema.Struct({
   label: CanvasLabel,
   parentId: Schema.optional(CanvasNodeId),
   note: Schema.optional(CanvasMindmapNote),
-}).annotations(strict);
+});
 export type CanvasMindmapNode = typeof CanvasMindmapNode.Type;
 
 export const CanvasMindmapBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("mindmap"),
-  nodes: Schema.Array(CanvasMindmapNode).pipe(Schema.maxItems(CANVAS_MAX_DIAGRAM_NODES)),
-}).annotations(strict);
+  nodes: Schema.Array(CanvasMindmapNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
+});
 export type CanvasMindmapBlock = typeof CanvasMindmapBlock.Type;
 
-const CanvasLineNumber = Schema.Int.pipe(Schema.positive());
+const CanvasLineNumber = Schema.Int.check(Schema.isGreaterThan(0));
 
 export const CanvasCodeExcerptBlock = Schema.Struct({
   ...CanvasBlockFields,
@@ -1915,34 +1944,34 @@ export const CanvasCodeExcerptBlock = Schema.Struct({
   sourceId: Schema.optional(CanvasSourceId),
   startLine: Schema.optional(CanvasLineNumber),
   endLine: Schema.optional(CanvasLineNumber),
-}).annotations(strict);
+});
 export type CanvasCodeExcerptBlock = typeof CanvasCodeExcerptBlock.Type;
 
 export const CanvasPseudocodeBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("pseudocode"),
   code: CanvasNonEmptyText,
-}).annotations(strict);
+});
 export type CanvasPseudocodeBlock = typeof CanvasPseudocodeBlock.Type;
 
 export const CanvasDiffLine = Schema.Struct({
-  kind: Schema.Literal("add", "remove", "context"),
+  kind: Schema.Literals(["add", "remove", "context"]),
   text: CanvasText,
-}).annotations(strict);
+});
 export type CanvasDiffLine = typeof CanvasDiffLine.Type;
 
 export const CanvasDiffHunk = Schema.Struct({
   header: CanvasLabel,
-  lines: Schema.Array(CanvasDiffLine).pipe(Schema.maxItems(CANVAS_MAX_DIFF_LINES)),
-}).annotations(strict);
+  lines: Schema.Array(CanvasDiffLine).check(Schema.isMaxLength(CANVAS_MAX_DIFF_LINES)),
+});
 export type CanvasDiffHunk = typeof CanvasDiffHunk.Type;
 
 export const CanvasDiffBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("diff"),
   sourceId: Schema.optional(CanvasSourceId),
-  hunks: Schema.Array(CanvasDiffHunk).pipe(Schema.maxItems(CANVAS_MAX_DIFF_HUNKS)),
-}).annotations(strict);
+  hunks: Schema.Array(CanvasDiffHunk).check(Schema.isMaxLength(CANVAS_MAX_DIFF_HUNKS)),
+});
 export type CanvasDiffBlock = typeof CanvasDiffBlock.Type;
 
 export const CanvasSourceReferenceBlock = Schema.Struct({
@@ -1951,10 +1980,10 @@ export const CanvasSourceReferenceBlock = Schema.Struct({
   sourceId: CanvasSourceId,
   label: CanvasLabel,
   detail: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasSourceReferenceBlock = typeof CanvasSourceReferenceBlock.Type;
 
-export const CanvasSummaryKind = Schema.Literal(
+export const CanvasSummaryKind = Schema.Literals([
   "task",
   "thread",
   "subagent",
@@ -1963,14 +1992,14 @@ export const CanvasSummaryKind = Schema.Literal(
   "usage",
   "test",
   "pull-request",
-);
+]);
 export type CanvasSummaryKind = typeof CanvasSummaryKind.Type;
 
 export const CanvasSummaryItem = Schema.Struct({
   label: CanvasLabel,
   value: Schema.optional(CanvasScalar),
   status: Schema.optional(CanvasStatusTone),
-}).annotations(strict);
+});
 export type CanvasSummaryItem = typeof CanvasSummaryItem.Type;
 
 export const CanvasSummaryBlock = Schema.Struct({
@@ -1978,8 +2007,8 @@ export const CanvasSummaryBlock = Schema.Struct({
   kind: Schema.Literal("summary"),
   summaryKind: CanvasSummaryKind,
   title: CanvasLabel,
-  items: Schema.Array(CanvasSummaryItem).pipe(Schema.maxItems(CANVAS_MAX_SUMMARY_ITEMS)),
-}).annotations(strict);
+  items: Schema.Array(CanvasSummaryItem).check(Schema.isMaxLength(CANVAS_MAX_SUMMARY_ITEMS)),
+});
 export type CanvasSummaryBlock = typeof CanvasSummaryBlock.Type;
 
 // A plan is phases of tasks that the person and the agent both work in. A
@@ -1991,16 +2020,16 @@ export type CanvasSummaryBlock = typeof CanvasSummaryBlock.Type;
 // Tasks sit in one list that names each task's phase rather than nesting
 // inside phases: nested, a task's dependency list lands past the Canvas depth
 // budget the policy enforces on every version envelope.
-export const CanvasPlanTaskStatus = Schema.Literal("todo", "doing", "blocked", "done");
+export const CanvasPlanTaskStatus = Schema.Literals(["todo", "doing", "blocked", "done"]);
 export type CanvasPlanTaskStatus = typeof CanvasPlanTaskStatus.Type;
 
-export const CanvasPlanView = Schema.Literal("checklist", "kanban", "timeline", "gantt");
+export const CanvasPlanView = Schema.Literals(["checklist", "kanban", "timeline", "gantt"]);
 export type CanvasPlanView = typeof CanvasPlanView.Type;
 
 export const CanvasPlanOwner = Schema.Struct({
-  kind: Schema.Literal("person", "agent"),
+  kind: Schema.Literals(["person", "agent"]),
   label: Schema.optional(CanvasLabel),
-}).annotations(strict);
+});
 export type CanvasPlanOwner = typeof CanvasPlanOwner.Type;
 
 export const CanvasPlanTaskId = boundedToken("CanvasPlanTaskId");
@@ -2012,7 +2041,7 @@ export type CanvasPlanPhaseId = typeof CanvasPlanPhaseId.Type;
 export const CanvasPlanPhase = Schema.Struct({
   phaseId: CanvasPlanPhaseId,
   title: CanvasLabel,
-}).annotations(strict);
+});
 export type CanvasPlanPhase = typeof CanvasPlanPhase.Type;
 
 export const CanvasPlanTask = Schema.Struct({
@@ -2027,12 +2056,12 @@ export const CanvasPlanTask = Schema.Struct({
   startAt: Schema.optional(UtcTimestamp),
   dueAt: Schema.optional(UtcTimestamp),
   dependsOn: Schema.optional(
-    Schema.Array(CanvasPlanTaskId).pipe(Schema.maxItems(CANVAS_MAX_PLAN_TASK_DEPENDENCIES)),
+    Schema.Array(CanvasPlanTaskId).check(Schema.isMaxLength(CANVAS_MAX_PLAN_TASK_DEPENDENCIES)),
   ),
   sourceIds: Schema.optional(
-    Schema.Array(CanvasSourceId).pipe(Schema.maxItems(CANVAS_MAX_PLAN_TASK_SOURCES)),
+    Schema.Array(CanvasSourceId).check(Schema.isMaxLength(CANVAS_MAX_PLAN_TASK_SOURCES)),
   ),
-}).annotations(strict);
+});
 export type CanvasPlanTask = typeof CanvasPlanTask.Type;
 
 /**
@@ -2076,11 +2105,11 @@ export const CANVAS_MOCKUP_LIBRARY_COMPONENTS = [
   "chat-message",
   "instance",
 ] as const;
-export const CanvasMockupComponent = Schema.Literal(
+export const CanvasMockupComponent = Schema.Literals([
   ...CANVAS_MOCKUP_LEGACY_COMPONENTS,
   ...CANVAS_MOCKUP_CATALOG_COMPONENTS,
   ...CANVAS_MOCKUP_LIBRARY_COMPONENTS,
-);
+]);
 export type CanvasMockupComponent = typeof CanvasMockupComponent.Type;
 
 /**
@@ -2088,12 +2117,12 @@ export type CanvasMockupComponent = typeof CanvasMockupComponent.Type;
  * page with a blank address bar, `dock-panel` a narrow tool panel, and
  * `custom` a frame of the block's own `size`.
  */
-export const CanvasMockupDevice = Schema.Literal(
+export const CanvasMockupDevice = Schema.Literals([
   ...CANVAS_MOCKUP_LEGACY_DEVICES,
   "browser",
   "dock-panel",
   "custom",
-);
+]);
 export type CanvasMockupDevice = typeof CanvasMockupDevice.Type;
 
 /** The nominal frame each preset is drawn at, in CSS pixels. */
@@ -2116,18 +2145,24 @@ export const CANVAS_MOCKUP_DEVICE_SIZE: Readonly<
  * `wireframe` draws neutral ink and hairlines only. `styled` draws the same
  * tree with the active theme's tokens: accent, tones, and surfaces.
  */
-export const CanvasMockupFidelity = Schema.Literal("wireframe", "styled");
+export const CanvasMockupFidelity = Schema.Literals(["wireframe", "styled"]);
 export type CanvasMockupFidelity = typeof CanvasMockupFidelity.Type;
 
 /** A semantic tone for a button, badge, or toast; the theme decides the colour. */
-export const CanvasMockupTone = Schema.Literal("neutral", "accent", "success", "warning", "danger");
+export const CanvasMockupTone = Schema.Literals([
+  "neutral",
+  "accent",
+  "success",
+  "warning",
+  "danger",
+]);
 export type CanvasMockupTone = typeof CanvasMockupTone.Type;
 
 /**
  * The bundled icon set. Names are meanings, not a vendor's glyph names; each
  * surface maps them to its own drawing.
  */
-export const CanvasMockupIcon = Schema.Literal(
+export const CanvasMockupIcon = Schema.Literals([
   "search",
   "settings",
   "user",
@@ -2152,7 +2187,7 @@ export const CanvasMockupIcon = Schema.Literal(
   "filter",
   "info",
   "warning",
-);
+]);
 export type CanvasMockupIcon = typeof CanvasMockupIcon.Type;
 
 const CanvasMockupText = boundedNonEmptyText(CANVAS_MAX_MOCKUP_TEXT_LENGTH);
@@ -2160,9 +2195,9 @@ const CanvasMockupCell = boundedText(CANVAS_MAX_MOCKUP_TEXT_LENGTH);
 const CanvasMockupNodeId = boundedToken("CanvasMockupNodeId");
 export const CanvasMockupVariantId = boundedToken("CanvasMockupVariantId");
 export type CanvasMockupVariantId = typeof CanvasMockupVariantId.Type;
-const CanvasMockupFrameEdge = Schema.Int.pipe(
-  Schema.greaterThanOrEqualTo(CANVAS_MOCKUP_MIN_FRAME_EDGE),
-  Schema.lessThanOrEqualTo(CANVAS_MOCKUP_MAX_FRAME_EDGE),
+const CanvasMockupFrameEdge = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(CANVAS_MOCKUP_MIN_FRAME_EDGE),
+  Schema.isLessThanOrEqualTo(CANVAS_MOCKUP_MAX_FRAME_EDGE),
 );
 
 /**
@@ -2172,43 +2207,43 @@ const CanvasMockupFrameEdge = Schema.Int.pipe(
  * policy names; none of them carries markup, a style, or an image source.
  */
 
-const CanvasMockupSpace = Schema.Union(
-  Schema.Int.pipe(Schema.between(0, 128)),
-  Schema.String.pipe(Schema.pattern(/^\$space-[a-z0-9][a-z0-9-]{0,31}$/)),
-);
-const CanvasMockupColorRef = Schema.Union(
-  Schema.Literal("surface", "ground", "accent", "muted", "border", "transparent"),
-  Schema.String.pipe(Schema.pattern(/^\$color-[a-z0-9][a-z0-9-]{0,31}$/)),
-);
-const CanvasMockupRadiusRef = Schema.Union(
-  Schema.Int.pipe(Schema.between(0, 64)),
-  Schema.String.pipe(Schema.pattern(/^\$radius-[a-z0-9][a-z0-9-]{0,31}$/)),
-);
-const CanvasMockupDimension = Schema.Union(
-  Schema.Literal("auto", "fill"),
-  Schema.Int.pipe(Schema.between(16, 2_560)),
-);
+const CanvasMockupSpace = Schema.Union([
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 128 })),
+  Schema.String.check(Schema.isPattern(/^\$space-[a-z0-9][a-z0-9-]{0,31}$/)),
+]);
+const CanvasMockupColorRef = Schema.Union([
+  Schema.Literals(["surface", "ground", "accent", "muted", "border", "transparent"]),
+  Schema.String.check(Schema.isPattern(/^\$color-[a-z0-9][a-z0-9-]{0,31}$/)),
+]);
+const CanvasMockupRadiusRef = Schema.Union([
+  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 64 })),
+  Schema.String.check(Schema.isPattern(/^\$radius-[a-z0-9][a-z0-9-]{0,31}$/)),
+]);
+const CanvasMockupDimension = Schema.Union([
+  Schema.Literals(["auto", "fill"]),
+  Schema.Int.check(Schema.isBetween({ minimum: 16, maximum: 2_560 })),
+]);
 
 export const CanvasMockupNodeLayout = Schema.Struct({
-  direction: Schema.optional(Schema.Literal("column", "row")),
+  direction: Schema.optional(Schema.Literals(["column", "row"])),
   gap: Schema.optional(CanvasMockupSpace),
   padding: Schema.optional(
-    Schema.Union(
+    Schema.Union([
       CanvasMockupSpace,
       Schema.Struct({
         top: CanvasMockupSpace,
         right: CanvasMockupSpace,
         bottom: CanvasMockupSpace,
         left: CanvasMockupSpace,
-      }).annotations(strict),
-    ),
+      }),
+    ]),
   ),
-  align: Schema.optional(Schema.Literal("start", "center", "end", "stretch")),
-  justify: Schema.optional(Schema.Literal("start", "center", "end", "between")),
+  align: Schema.optional(Schema.Literals(["start", "center", "end", "stretch"])),
+  justify: Schema.optional(Schema.Literals(["start", "center", "end", "between"])),
   wrap: Schema.optional(Schema.Boolean),
   width: Schema.optional(CanvasMockupDimension),
   height: Schema.optional(CanvasMockupDimension),
-}).annotations(strict);
+});
 export type CanvasMockupNodeLayout = typeof CanvasMockupNodeLayout.Type;
 
 export const CanvasMockupNodeStyle = Schema.Struct({
@@ -2216,31 +2251,31 @@ export const CanvasMockupNodeStyle = Schema.Struct({
   textColor: Schema.optional(CanvasMockupColorRef),
   borderColor: Schema.optional(CanvasMockupColorRef),
   radius: Schema.optional(CanvasMockupRadiusRef),
-  textSize: Schema.optional(Schema.Literal("xs", "sm", "base", "lg", "xl", "2xl")),
-  fontWeight: Schema.optional(Schema.Literal("normal", "medium", "semibold", "bold")),
+  textSize: Schema.optional(Schema.Literals(["xs", "sm", "base", "lg", "xl", "2xl"])),
+  fontWeight: Schema.optional(Schema.Literals(["normal", "medium", "semibold", "bold"])),
   hidden: Schema.optional(Schema.Boolean),
-}).annotations(strict);
+});
 export type CanvasMockupNodeStyle = typeof CanvasMockupNodeStyle.Type;
 
 export const CanvasMockupNodeResponsivePatch = Schema.Struct({
   layout: Schema.optional(CanvasMockupNodeLayout),
   style: Schema.optional(CanvasMockupNodeStyle),
   gridColumns: Schema.optional(
-    Schema.Int.pipe(
-      Schema.greaterThanOrEqualTo(1),
-      Schema.lessThanOrEqualTo(CANVAS_MAX_MOCKUP_GRID_COLUMNS),
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(CANVAS_MAX_MOCKUP_GRID_COLUMNS),
     ),
   ),
-}).annotations(strict);
+});
 export type CanvasMockupNodeResponsivePatch = typeof CanvasMockupNodeResponsivePatch.Type;
 
 export const CanvasMockupFieldValidation = Schema.Struct({
   required: Schema.optional(Schema.Boolean),
-  minLength: Schema.optional(Schema.Int.pipe(Schema.between(0, 512))),
-  maxLength: Schema.optional(Schema.Int.pipe(Schema.between(1, 2_048))),
-  pattern: Schema.optional(Schema.Literal("email", "number", "currency", "url", "date")),
+  minLength: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 512 }))),
+  maxLength: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_048 }))),
+  pattern: Schema.optional(Schema.Literals(["email", "number", "currency", "url", "date"])),
   errorMessage: CanvasMockupText,
-}).annotations(strict);
+});
 export type CanvasMockupFieldValidation = typeof CanvasMockupFieldValidation.Type;
 
 export const CanvasMockupSlotOverride = Schema.Struct({
@@ -2248,9 +2283,11 @@ export const CanvasMockupSlotOverride = Schema.Struct({
   value: Schema.optional(CanvasMockupText),
   on: Schema.optional(Schema.Boolean),
   tone: Schema.optional(CanvasMockupTone),
-  progress: Schema.optional(Schema.Int.pipe(Schema.nonNegative(), Schema.lessThanOrEqualTo(100))),
+  progress: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(100)),
+  ),
   hidden: Schema.optional(Schema.Boolean),
-}).annotations(strict);
+});
 export type CanvasMockupSlotOverride = typeof CanvasMockupSlotOverride.Type;
 
 export const CanvasMockupNode = Schema.Struct({
@@ -2268,25 +2305,27 @@ export const CanvasMockupNode = Schema.Struct({
   icon: Schema.optional(CanvasMockupIcon),
   /** A table's column headings and its rows of cells. */
   columns: Schema.optional(
-    Schema.Array(CanvasMockupText).pipe(
-      Schema.minItems(1),
-      Schema.maxItems(CANVAS_MAX_MOCKUP_TABLE_COLUMNS),
+    Schema.Array(CanvasMockupText).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_MOCKUP_TABLE_COLUMNS),
     ),
   ),
   rows: Schema.optional(
     Schema.Array(
-      Schema.Array(CanvasMockupCell).pipe(Schema.maxItems(CANVAS_MAX_MOCKUP_TABLE_COLUMNS)),
-    ).pipe(Schema.maxItems(CANVAS_MAX_MOCKUP_TABLE_ROWS)),
+      Schema.Array(CanvasMockupCell).check(Schema.isMaxLength(CANVAS_MAX_MOCKUP_TABLE_COLUMNS)),
+    ).check(Schema.isMaxLength(CANVAS_MAX_MOCKUP_TABLE_ROWS)),
   ),
   /** How many columns a grid lays its children in. */
   gridColumns: Schema.optional(
-    Schema.Int.pipe(
-      Schema.greaterThanOrEqualTo(1),
-      Schema.lessThanOrEqualTo(CANVAS_MAX_MOCKUP_GRID_COLUMNS),
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(CANVAS_MAX_MOCKUP_GRID_COLUMNS),
     ),
   ),
   /** A progress bar's or slider's reading, or a stepper's current step, 0 to 100. */
-  progress: Schema.optional(Schema.Int.pipe(Schema.nonNegative(), Schema.lessThanOrEqualTo(100))),
+  progress: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(100)),
+  ),
   /** The reusable definition an instance places. */
   defId: Schema.optional(boundedToken("CanvasMockupDefId")),
   /** Structured layout rules; zero raw CSS strings. */
@@ -2299,27 +2338,27 @@ export const CanvasMockupNode = Schema.Struct({
       compact: Schema.optional(CanvasMockupNodeResponsivePatch),
       medium: Schema.optional(CanvasMockupNodeResponsivePatch),
       expanded: Schema.optional(CanvasMockupNodeResponsivePatch),
-    }).annotations(strict),
+    }),
   ),
   /** Optional named state for component instances (e.g. default, loading, error, disabled). */
-  state: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(48))),
+  state: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(48))),
   /** Per-slot property overrides on a component instance, keyed by slotId. */
   overrides: Schema.optional(
-    Schema.Record({
-      key: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64)),
-      value: CanvasMockupSlotOverride,
-    }),
+    Schema.Record(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+      CanvasMockupSlotOverride,
+    ),
   ),
   /** Optional declarative validation rule for form inputs in interactive flows. */
   validation: Schema.optional(CanvasMockupFieldValidation),
-}).annotations(strict);
+});
 export type CanvasMockupNode = typeof CanvasMockupNode.Type;
 
 /** One frame of a side-by-side set: a state (Empty, Error) or an alternative (A, B). */
 export const CanvasMockupVariant = Schema.Struct({
   variantId: CanvasMockupVariantId,
   label: CanvasMockupText,
-}).annotations(strict);
+});
 export type CanvasMockupVariant = typeof CanvasMockupVariant.Type;
 
 /**
@@ -2329,19 +2368,20 @@ export type CanvasMockupVariant = typeof CanvasMockupVariant.Type;
 export const CanvasMockupAnnotation = Schema.Struct({
   nodeId: CanvasMockupNodeId,
   note: boundedNonEmptyText(CANVAS_MAX_MOCKUP_NOTE_LENGTH),
-}).annotations(strict);
+});
 export type CanvasMockupAnnotation = typeof CanvasMockupAnnotation.Type;
 
 export const CanvasMockupDefinitionSlot = Schema.Struct({
-  slotId: Schema.NonEmptyTrimmedString.pipe(
-    Schema.maxLength(64),
-    Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+  slotId: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(64),
+    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
   ),
   nodeId: CanvasMockupNodeId,
   editableFields: Schema.Array(
-    Schema.Literal("label", "value", "on", "tone", "progress", "hidden"),
-  ).pipe(Schema.minItems(1), Schema.maxItems(6)),
-}).annotations(strict);
+    Schema.Literals(["label", "value", "on", "tone", "progress", "hidden"]),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
+});
 export type CanvasMockupDefinitionSlot = typeof CanvasMockupDefinitionSlot.Type;
 
 /** One reusable local component: a fixed subtree placed by instances. */
@@ -2349,14 +2389,16 @@ export const CanvasMockupDefinition = Schema.Struct({
   defId: boundedToken("CanvasMockupDefId"),
   label: CanvasMockupText,
   variants: Schema.optional(
-    Schema.Array(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(48))).pipe(Schema.maxItems(8)),
+    Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(48))).check(
+      Schema.isMaxLength(8),
+    ),
   ),
-  slots: Schema.optional(Schema.Array(CanvasMockupDefinitionSlot).pipe(Schema.maxItems(12))),
-  nodes: Schema.Array(CanvasMockupNode).pipe(
-    Schema.minItems(1),
-    Schema.maxItems(CANVAS_MAX_MOCKUP_DEFINITION_NODES),
+  slots: Schema.optional(Schema.Array(CanvasMockupDefinitionSlot).check(Schema.isMaxLength(12))),
+  nodes: Schema.Array(CanvasMockupNode).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_MOCKUP_DEFINITION_NODES),
   ),
-}).annotations(strict);
+});
 export type CanvasMockupDefinition = typeof CanvasMockupDefinition.Type;
 
 export const CanvasMockupBlock = Schema.Struct({
@@ -2365,27 +2407,25 @@ export const CanvasMockupBlock = Schema.Struct({
   device: CanvasMockupDevice,
   /** The frame of a `custom` device. Presets carry their own size. */
   size: Schema.optional(
-    Schema.Struct({ width: CanvasMockupFrameEdge, height: CanvasMockupFrameEdge }).annotations(
-      strict,
-    ),
+    Schema.Struct({ width: CanvasMockupFrameEdge, height: CanvasMockupFrameEdge }),
   ),
   fidelity: Schema.optional(CanvasMockupFidelity),
   title: CanvasMockupText,
   variants: Schema.optional(
-    Schema.Array(CanvasMockupVariant).pipe(
-      Schema.minItems(2),
-      Schema.maxItems(CANVAS_MAX_MOCKUP_VARIANTS),
+    Schema.Array(CanvasMockupVariant).check(
+      Schema.isMinLength(2),
+      Schema.isMaxLength(CANVAS_MAX_MOCKUP_VARIANTS),
     ),
   ),
-  nodes: Schema.Array(CanvasMockupNode).pipe(Schema.maxItems(CANVAS_MAX_MOCKUP_NODES)),
+  nodes: Schema.Array(CanvasMockupNode).check(Schema.isMaxLength(CANVAS_MAX_MOCKUP_NODES)),
   annotations: Schema.optional(
-    Schema.Array(CanvasMockupAnnotation).pipe(Schema.maxItems(CANVAS_MAX_MOCKUP_ANNOTATIONS)),
+    Schema.Array(CanvasMockupAnnotation).check(Schema.isMaxLength(CANVAS_MAX_MOCKUP_ANNOTATIONS)),
   ),
   /** Local components this block's instances place. */
   definitions: Schema.optional(
-    Schema.Array(CanvasMockupDefinition).pipe(Schema.maxItems(CANVAS_MAX_MOCKUP_DEFINITIONS)),
+    Schema.Array(CanvasMockupDefinition).check(Schema.isMaxLength(CANVAS_MAX_MOCKUP_DEFINITIONS)),
   ),
-}).annotations(strict);
+});
 export type CanvasMockupBlock = typeof CanvasMockupBlock.Type;
 
 /**
@@ -2393,7 +2433,13 @@ export type CanvasMockupBlock = typeof CanvasMockupBlock.Type;
  * page, or a 16:9 slide, each at a fixed viewport, or a `document` as wide as
  * the Canvas column and as tall as its content, such as an article or a spec.
  */
-export const CanvasDesignSize = Schema.Literal("phone", "tablet", "desktop", "slide", "document");
+export const CanvasDesignSize = Schema.Literals([
+  "phone",
+  "tablet",
+  "desktop",
+  "slide",
+  "document",
+]);
 export type CanvasDesignSize = typeof CanvasDesignSize.Type;
 /** The sizes drawn at a fixed viewport and scaled to fit. */
 export type CanvasDesignDeviceSize = Exclude<CanvasDesignSize, "document">;
@@ -2405,7 +2451,7 @@ export type CanvasDesignDeviceSize = Exclude<CanvasDesignSize, "document">;
  * `workspace`; a device size defaults to `none`, so a product screen keeps its
  * own brand. `brand` draws the page with the design's own `brand` tokens.
  */
-export const CanvasDesignTheme = Schema.Literal("workspace", "none", "brand");
+export const CanvasDesignTheme = Schema.Literals(["workspace", "none", "brand"]);
 export type CanvasDesignTheme = typeof CanvasDesignTheme.Type;
 
 /**
@@ -2496,7 +2542,7 @@ export const CanvasDesignFrame = Schema.Struct({
   html: CanvasDesignMarkup,
   /** Plain-text notes for the presenter or reviewer; shown as text, never as markup. */
   notes: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DESIGN_NOTES_LENGTH)),
-}).annotations(strict);
+});
 export type CanvasDesignFrame = typeof CanvasDesignFrame.Type;
 
 /**
@@ -2505,7 +2551,7 @@ export type CanvasDesignFrame = typeof CanvasDesignFrame.Type;
  * quote, parenthesis, or space around it wherever it is written.
  */
 export const CanvasDesignAssetId = Schema.String.pipe(
-  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+  Schema.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
   Schema.brand("CanvasDesignAssetId"),
 );
 export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
@@ -2521,20 +2567,20 @@ export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
  * names a screenshot the Browser kept for the Canvas's own thread; the Browser
  * is a Work and Code tool, so a Chat Canvas refuses it.
  */
-export const CanvasDesignAssetSource = Schema.Union(
+export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("generated-image"),
     imageId: ImageArtifactId,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     kind: Schema.Literal("project-file"),
-    path: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(1_024)),
-  }).annotations(strict),
+    path: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
+  }),
   Schema.Struct({
     kind: Schema.Literal("browser-capture"),
     captureId: BrowserCaptureId,
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasDesignAssetSource = typeof CanvasDesignAssetSource.Type;
 
 export const CanvasDesignAsset = Schema.Struct({
@@ -2542,7 +2588,7 @@ export const CanvasDesignAsset = Schema.Struct({
   source: CanvasDesignAssetSource,
   /** What the image shows, for the author's own reference and the warnings. */
   description: Schema.optional(CanvasMockupText),
-}).annotations(strict);
+});
 export type CanvasDesignAsset = typeof CanvasDesignAsset.Type;
 
 /**
@@ -2563,13 +2609,13 @@ export const CanvasDesignBlock = Schema.Struct({
   runsScript: Schema.optional(Schema.Literal(true)),
   styles: Schema.optional(CanvasDesignMarkup),
   assets: Schema.optional(
-    Schema.Array(CanvasDesignAsset).pipe(Schema.maxItems(CANVAS_MAX_DESIGN_ASSETS)),
+    Schema.Array(CanvasDesignAsset).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
   ),
-  frames: Schema.Array(CanvasDesignFrame).pipe(
-    Schema.minItems(1),
-    Schema.maxItems(CANVAS_MAX_DESIGN_FRAMES),
+  frames: Schema.Array(CanvasDesignFrame).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_DESIGN_FRAMES),
   ),
-}).annotations(strict);
+});
 export type CanvasDesignBlock = typeof CanvasDesignBlock.Type;
 
 /** Whether a plan names the Gantt view, which arrived at the diagram-styles version. */
@@ -2581,12 +2627,12 @@ export function canvasPlanUsesGantt(block: {
 }
 
 /** The image types a design asset may resolve to, read from the bytes. */
-export const CanvasDesignAssetMediaType = Schema.Literal(
+export const CanvasDesignAssetMediaType = Schema.Literals([
   "image/png",
   "image/jpeg",
   "image/gif",
   "image/webp",
-);
+]);
 export type CanvasDesignAssetMediaType = typeof CanvasDesignAssetMediaType.Type;
 
 /**
@@ -2600,14 +2646,14 @@ export type CanvasDesignAssetMediaType = typeof CanvasDesignAssetMediaType.Type;
  * was recorded, so the current bytes are withheld rather than drawn as if they
  * belonged to that version.
  */
-export const CanvasDesignAssetUnavailableReason = Schema.Literal(
+export const CanvasDesignAssetUnavailableReason = Schema.Literals([
   "missing",
   "refused",
   "too-large",
   "design-budget",
   "not-an-image",
   "changed",
-);
+]);
 export type CanvasDesignAssetUnavailableReason = typeof CanvasDesignAssetUnavailableReason.Type;
 
 /**
@@ -2625,50 +2671,50 @@ export type CanvasDesignAssetMark = typeof CanvasDesignAssetMark.Type;
  * versions and mark unrecorded ones, keeping the newest version live.
  * `recorded`: compare even the newest version (the preview miniature).
  */
-export const CanvasDesignAssetMarks = Schema.Literal("labelled", "recorded");
+export const CanvasDesignAssetMarks = Schema.Literals(["labelled", "recorded"]);
 export type CanvasDesignAssetMarks = typeof CanvasDesignAssetMarks.Type;
 
-export const CanvasDesignAssetResolution = Schema.Union(
+export const CanvasDesignAssetResolution = Schema.Union([
   Schema.Struct({
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("resolved"),
     mediaType: CanvasDesignAssetMediaType,
     // Base64 of at most the per-image budget.
-    data: Schema.String.pipe(
-      Schema.maxLength(Math.ceil(CANVAS_DESIGN_ASSET_MAX_BYTES / 3) * 4),
-      Schema.pattern(/^[A-Za-z0-9+/]*={0,2}$/),
+    data: Schema.String.check(
+      Schema.isMaxLength(Math.ceil(CANVAS_DESIGN_ASSET_MAX_BYTES / 3) * 4),
+      Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
     ),
     mark: Schema.optional(CanvasDesignAssetMark),
-  }).annotations(strict),
+  }),
   Schema.Struct({
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("unavailable"),
     reason: CanvasDesignAssetUnavailableReason,
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasDesignAssetResolution = typeof CanvasDesignAssetResolution.Type;
 
 /**
  * One design's declared images as the host resolved them for this reader,
  * now. Never stored: a reader asks again each time it draws the design.
  */
-export const CanvasDesignAssetsOutcome = Schema.Union(
+export const CanvasDesignAssetsOutcome = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ready"),
     canvasId: CanvasId,
     versionId: CanvasVersionId,
     blockId: CanvasBlockId,
-    assets: Schema.Array(CanvasDesignAssetResolution).pipe(
-      Schema.maxItems(CANVAS_MAX_DESIGN_ASSETS),
+    assets: Schema.Array(CanvasDesignAssetResolution).check(
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS),
     ),
-  }).annotations(strict),
-  Schema.Struct({ kind: Schema.Literal("unauthorized"), canvasId: CanvasId }).annotations(strict),
+  }),
+  Schema.Struct({ kind: Schema.Literal("unauthorized"), canvasId: CanvasId }),
   Schema.Struct({
     kind: Schema.Literal("unavailable"),
     canvasId: CanvasId,
     reason: boundedNonEmptyText(512),
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasDesignAssetsOutcome = typeof CanvasDesignAssetsOutcome.Type;
 
 // ── Flow ──────────────────────────────────────────────────────────────────────
@@ -2726,7 +2772,7 @@ export const CANVAS_FLOW_HOTSPOT_COMPONENTS = [
   "slider",
 ] as const;
 export type CanvasFlowHotspotComponent = (typeof CANVAS_FLOW_HOTSPOT_COMPONENTS)[number];
-export const CanvasFlowHotspotComponent = Schema.Literal(...CANVAS_FLOW_HOTSPOT_COMPONENTS);
+export const CanvasFlowHotspotComponent = Schema.Literals(CANVAS_FLOW_HOTSPOT_COMPONENTS);
 
 /**
  * One screen on the board: a mockup block at one variant (absent is its
@@ -2734,13 +2780,13 @@ export const CanvasFlowHotspotComponent = Schema.Literal(...CANVAS_FLOW_HOTSPOT_
  * are a journaled placement, set by a person's drag through the layout-revise
  * path, and `positioned` says the placement is authoritative.
  */
-export const CanvasFlowScreenPresentation = Schema.Literal(
+export const CanvasFlowScreenPresentation = Schema.Literals([
   "screen",
   "modal",
   "drawer",
   "sheet",
   "toast",
-);
+]);
 export type CanvasFlowScreenPresentation = typeof CanvasFlowScreenPresentation.Type;
 
 export const CanvasFlowScreen = Schema.Struct({
@@ -2755,7 +2801,7 @@ export const CanvasFlowScreen = Schema.Struct({
   x: Schema.optional(FiniteNumber),
   y: Schema.optional(FiniteNumber),
   positioned: Schema.optional(Schema.Literal(true)),
-}).annotations(strict);
+});
 export type CanvasFlowScreen = typeof CanvasFlowScreen.Type;
 
 /**
@@ -2768,23 +2814,23 @@ export type CanvasFlowScreen = typeof CanvasFlowScreen.Type;
 export const CanvasFlowAnnotation = Schema.Struct({
   nodeId: CanvasNodeId,
   note: boundedNonEmptyText(CANVAS_MAX_FLOW_ANNOTATION_LENGTH),
-}).annotations(strict);
+});
 export type CanvasFlowAnnotation = typeof CanvasFlowAnnotation.Type;
 
-export const CanvasFlowEdgeAction = Schema.Literal(
+export const CanvasFlowEdgeAction = Schema.Literals([
   "navigate",
   "open-overlay",
   "dismiss-overlay",
   "submit-form",
-);
+]);
 export type CanvasFlowEdgeAction = typeof CanvasFlowEdgeAction.Type;
 
 export const CanvasFlowAsyncOutcome = Schema.Struct({
   loadingScreenId: Schema.optional(CanvasNodeId),
-  delayMs: Schema.optional(Schema.Int.pipe(Schema.between(150, 3_000))),
-  defaultOutcome: Schema.Literal("success", "failure"),
+  delayMs: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 150, maximum: 3_000 }))),
+  defaultOutcome: Schema.Literals(["success", "failure"]),
   failureScreenId: Schema.optional(CanvasNodeId),
-}).annotations(strict);
+});
 export type CanvasFlowAsyncOutcome = typeof CanvasFlowAsyncOutcome.Type;
 
 export const CanvasFlowEdge = Schema.Struct({
@@ -2797,7 +2843,7 @@ export const CanvasFlowEdge = Schema.Struct({
   action: Schema.optional(CanvasFlowEdgeAction),
   validateScreen: Schema.optional(Schema.Boolean),
   asyncOutcome: Schema.optional(CanvasFlowAsyncOutcome),
-}).annotations(strict);
+});
 export type CanvasFlowEdge = typeof CanvasFlowEdge.Type;
 
 export const CanvasFlowScenario = Schema.Struct({
@@ -2805,22 +2851,22 @@ export const CanvasFlowScenario = Schema.Struct({
   name: CanvasLabel,
   startScreenId: CanvasNodeId,
   initialValues: Schema.optional(
-    Schema.Record({
-      key: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(128)),
-      value: Schema.Union(Schema.String.pipe(Schema.maxLength(512)), Schema.Boolean),
-    }),
+    Schema.Record(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+      Schema.Union([Schema.String.check(Schema.isMaxLength(512)), Schema.Boolean]),
+    ),
   ),
-  emptyDataNodeIds: Schema.optional(Schema.Array(CanvasNodeId).pipe(Schema.maxItems(32))),
+  emptyDataNodeIds: Schema.optional(Schema.Array(CanvasNodeId).check(Schema.isMaxLength(32))),
   edgeOutcomes: Schema.optional(
-    Schema.Record({
-      key: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(128)),
-      value: Schema.Array(Schema.Literal("success", "failure")).pipe(
-        Schema.minItems(1),
-        Schema.maxItems(16),
+    Schema.Record(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+      Schema.Array(Schema.Literals(["success", "failure"])).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(16),
       ),
-    }),
+    ),
   ),
-}).annotations(strict);
+});
 export type CanvasFlowScenario = typeof CanvasFlowScenario.Type;
 
 /**
@@ -2833,18 +2879,18 @@ export const CanvasFlowBlock = Schema.Struct({
   kind: Schema.Literal("flow"),
   title: CanvasLabel,
   layout: Schema.optional(CanvasDiagramLayoutKind),
-  screens: Schema.Array(CanvasFlowScreen).pipe(
-    Schema.minItems(1),
-    Schema.maxItems(CANVAS_MAX_FLOW_SCREENS),
+  screens: Schema.Array(CanvasFlowScreen).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_FLOW_SCREENS),
   ),
-  edges: Schema.Array(CanvasFlowEdge).pipe(Schema.maxItems(CANVAS_MAX_FLOW_EDGES)),
+  edges: Schema.Array(CanvasFlowEdge).check(Schema.isMaxLength(CANVAS_MAX_FLOW_EDGES)),
   annotations: Schema.optional(
-    Schema.Array(CanvasFlowAnnotation).pipe(Schema.maxItems(CANVAS_MAX_FLOW_ANNOTATIONS)),
+    Schema.Array(CanvasFlowAnnotation).check(Schema.isMaxLength(CANVAS_MAX_FLOW_ANNOTATIONS)),
   ),
   scenarios: Schema.optional(
-    Schema.Array(CanvasFlowScenario).pipe(Schema.maxItems(CANVAS_MAX_FLOW_SCENARIOS)),
+    Schema.Array(CanvasFlowScenario).check(Schema.isMaxLength(CANVAS_MAX_FLOW_SCENARIOS)),
   ),
-}).annotations(strict);
+});
 export type CanvasFlowBlock = typeof CanvasFlowBlock.Type;
 
 /** Whether a flow carries callouts, which arrived at the annotations version. */
@@ -2888,18 +2934,18 @@ export const CanvasDeckSlide = Schema.Struct({
   /** A mockup slide names the variant it shows; required when the mockup declares variants. */
   variantId: Schema.optional(CanvasMockupVariantId),
   notes: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DESIGN_NOTES_LENGTH)),
-}).annotations(strict);
+});
 export type CanvasDeckSlide = typeof CanvasDeckSlide.Type;
 
 export const CanvasDeckBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("deck"),
   title: CanvasLabel,
-  slides: Schema.Array(CanvasDeckSlide).pipe(
-    Schema.minItems(2),
-    Schema.maxItems(CANVAS_MAX_DECK_SLIDES),
+  slides: Schema.Array(CanvasDeckSlide).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES),
   ),
-}).annotations(strict);
+});
 export type CanvasDeckBlock = typeof CanvasDeckBlock.Type;
 
 // ── Choice ────────────────────────────────────────────────────────────────────
@@ -2917,13 +2963,13 @@ export const CANVAS_MAX_CHOICE_SECTION_INTRO_LENGTH = 1_024;
 
 /** A titled group of a decision form's questions, in the order the form draws them. */
 export const CanvasChoiceSection = Schema.Struct({
-  id: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64)),
+  id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
   title: boundedNonEmptyText(CANVAS_MAX_CHOICE_SECTION_TITLE_LENGTH),
   intro: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHOICE_SECTION_INTRO_LENGTH)),
-  questionIds: Schema.Array(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64))).pipe(
-    Schema.minItems(1),
-  ),
-}).annotations(strict);
+  questionIds: Schema.Array(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  ).check(Schema.isMinLength(1)),
+});
 export type CanvasChoiceSection = typeof CanvasChoiceSection.Type;
 
 /**
@@ -2973,14 +3019,14 @@ export const CanvasChoiceBlock = Schema.Struct({
   kind: Schema.Literal("choice"),
   prompt: boundedNonEmptyText(CANVAS_MAX_CHOICE_PROMPT_LENGTH),
   questions: CanvasChoiceQuestions,
-  sections: Schema.optional(Schema.Array(CanvasChoiceSection).pipe(Schema.minItems(1))),
+  sections: Schema.optional(Schema.Array(CanvasChoiceSection).check(Schema.isMinLength(1))),
 })
-  .annotations(strict)
-  .pipe(
-    Schema.filter(
+
+  .check(
+    Schema.makeFilter(
       (block) => canvasChoiceSectionsPlaceEveryQuestion(block.questions, block.sections),
       {
-        message: () => "A choice block's sections must place every question exactly once.",
+        message: "A choice block's sections must place every question exactly once.",
       },
     ),
   );
@@ -3015,7 +3061,7 @@ export const CanvasDesignRunRequest = Schema.Struct({
   blockId: CanvasBlockId,
   /** The frame the page opens on; the design's first frame when omitted. */
   frameId: Schema.optional(CanvasDesignFrameId),
-}).annotations(strict);
+});
 export type CanvasDesignRunRequest = typeof CanvasDesignRunRequest.Type;
 
 /**
@@ -3023,23 +3069,23 @@ export type CanvasDesignRunRequest = typeof CanvasDesignRunRequest.Type;
  * the host holding a single-use ticket; the reader loads it in a frame
  * sandboxed to `allow-scripts` alone, so the page's origin is opaque.
  */
-export const CanvasDesignRunOutcome = Schema.Union(
+export const CanvasDesignRunOutcome = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ready"),
     canvasId: CanvasId,
     versionId: CanvasVersionId,
     blockId: CanvasBlockId,
-    page: Schema.String.pipe(
-      Schema.pattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),
+    page: Schema.String.check(
+      Schema.isPattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),
     ),
-  }).annotations(strict),
-  Schema.Struct({ kind: Schema.Literal("unauthorized"), canvasId: CanvasId }).annotations(strict),
+  }),
+  Schema.Struct({ kind: Schema.Literal("unauthorized"), canvasId: CanvasId }),
   Schema.Struct({
     kind: Schema.Literal("unavailable"),
     canvasId: CanvasId,
     reason: boundedNonEmptyText(512),
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasDesignRunOutcome = typeof CanvasDesignRunOutcome.Type;
 
 /**
@@ -3049,25 +3095,25 @@ export type CanvasDesignRunOutcome = typeof CanvasDesignRunOutcome.Type;
  * carries becomes the page.
  */
 export const PublishedSnapshotRunRequest = Schema.Struct({
-  mode: Schema.Literal("work", "code"),
-  threadId: Schema.UUID,
+  mode: Schema.Literals(["work", "code"]),
+  threadId: GuidString,
   toolCallId: boundedNonEmptyText(255),
-}).annotations(strict);
+});
 export type PublishedSnapshotRunRequest = typeof PublishedSnapshotRunRequest.Type;
 
 /** A published snapshot's running page, offered once, under the design page's rules. */
-export const PublishedSnapshotRunOutcome = Schema.Union(
+export const PublishedSnapshotRunOutcome = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ready"),
-    page: Schema.String.pipe(
-      Schema.pattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),
+    page: Schema.String.check(
+      Schema.isPattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),
     ),
-  }).annotations(strict),
+  }),
   Schema.Struct({
     kind: Schema.Literal("unavailable"),
     reason: boundedNonEmptyText(512),
-  }).annotations(strict),
-);
+  }),
+]);
 export type PublishedSnapshotRunOutcome = typeof PublishedSnapshotRunOutcome.Type;
 
 export const CanvasPlanBlock = Schema.Struct({
@@ -3075,9 +3121,9 @@ export const CanvasPlanBlock = Schema.Struct({
   kind: Schema.Literal("plan"),
   title: CanvasLabel,
   view: Schema.optional(CanvasPlanView),
-  phases: Schema.NonEmptyArray(CanvasPlanPhase).pipe(Schema.maxItems(CANVAS_MAX_PLAN_PHASES)),
-  tasks: Schema.Array(CanvasPlanTask).pipe(Schema.maxItems(CANVAS_MAX_PLAN_TASKS)),
-}).annotations(strict);
+  phases: Schema.NonEmptyArray(CanvasPlanPhase).check(Schema.isMaxLength(CANVAS_MAX_PLAN_PHASES)),
+  tasks: Schema.Array(CanvasPlanTask).check(Schema.isMaxLength(CANVAS_MAX_PLAN_TASKS)),
+});
 export type CanvasPlanBlock = typeof CanvasPlanBlock.Type;
 
 const CanvasReferenceFields = {
@@ -3090,31 +3136,31 @@ const CanvasReferenceFields = {
 export const CanvasArtifactReferenceBlock = Schema.Struct({
   ...CanvasReferenceFields,
   kind: Schema.Literal("artifact-reference"),
-}).annotations(strict);
+});
 export type CanvasArtifactReferenceBlock = typeof CanvasArtifactReferenceBlock.Type;
 
 export const CanvasFileReferenceBlock = Schema.Struct({
   ...CanvasReferenceFields,
   kind: Schema.Literal("file-reference"),
-}).annotations(strict);
+});
 export type CanvasFileReferenceBlock = typeof CanvasFileReferenceBlock.Type;
 
 export const CanvasPreviewReferenceBlock = Schema.Struct({
   ...CanvasReferenceFields,
   kind: Schema.Literal("preview-reference"),
-}).annotations(strict);
+});
 export type CanvasPreviewReferenceBlock = typeof CanvasPreviewReferenceBlock.Type;
 
 export const CanvasBrowserReferenceBlock = Schema.Struct({
   ...CanvasReferenceFields,
   kind: Schema.Literal("browser-reference"),
-}).annotations(strict);
+});
 export type CanvasBrowserReferenceBlock = typeof CanvasBrowserReferenceBlock.Type;
 
 export const CanvasEvidenceReferenceBlock = Schema.Struct({
   ...CanvasReferenceFields,
   kind: Schema.Literal("evidence-reference"),
-}).annotations(strict);
+});
 export type CanvasEvidenceReferenceBlock = typeof CanvasEvidenceReferenceBlock.Type;
 
 /**
@@ -3135,11 +3181,11 @@ export const CanvasImageBlock = Schema.Struct({
   alt: CanvasNonEmptyText,
   caption: Schema.optional(CanvasText),
 })
-  .annotations(strict)
-  .pipe(
-    Schema.filter(
+
+  .check(
+    Schema.makeFilter(
       (block) => (block.sourceId === undefined) !== (block.generatedImageId === undefined),
-      { message: () => "An image block names exactly one of sourceId or generatedImageId." },
+      { message: "An image block names exactly one of sourceId or generatedImageId." },
     ),
   );
 export type CanvasImageBlock = typeof CanvasImageBlock.Type;
@@ -3177,42 +3223,42 @@ export const CanvasVideoBlock = Schema.Struct({
   generatedVideoJobId: VideoJobId,
   alt: CanvasNonEmptyText,
   caption: Schema.optional(CanvasText),
-}).annotations(strict);
+});
 export type CanvasVideoBlock = typeof CanvasVideoBlock.Type;
 
 export const CanvasVideoTicketRequest = Schema.Struct({
   canvasId: CanvasId,
   versionId: Schema.optional(CanvasVersionId),
   blockId: CanvasBlockId,
-}).annotations(strict);
+});
 export type CanvasVideoTicketRequest = typeof CanvasVideoTicketRequest.Type;
 
-export const CanvasVideoTicketOutcome = Schema.Union(
+export const CanvasVideoTicketOutcome = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ready"),
     canvasId: CanvasId,
     versionId: CanvasVersionId,
     blockId: CanvasBlockId,
-    url: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512)),
+    url: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
     expiresAt: UtcTimestamp,
-    durationSeconds: Schema.optional(Schema.Int.pipe(Schema.positive())),
-    resolution: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(32))),
-  }).annotations(strict),
+    durationSeconds: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    resolution: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32))),
+  }),
   Schema.Struct({
     kind: Schema.Literal("unauthorized"),
     canvasId: CanvasId,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     kind: Schema.Literal("unavailable"),
     canvasId: CanvasId,
     reason: CanvasNonEmptyText,
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasVideoTicketOutcome = typeof CanvasVideoTicketOutcome.Type;
 
 // ── Multi-sheet formula spreadsheet block ────────────────────────────────────
 
-export const CanvasSpreadsheetErrorCode = Schema.Literal(
+export const CanvasSpreadsheetErrorCode = Schema.Literals([
   "#REF!",
   "#DIV/0!",
   "#CYCLE!",
@@ -3220,25 +3266,29 @@ export const CanvasSpreadsheetErrorCode = Schema.Literal(
   "#NAME?",
   "#N/A",
   "#NUM!",
-);
+]);
 export type CanvasSpreadsheetErrorCode = typeof CanvasSpreadsheetErrorCode.Type;
 
 export const CanvasSpreadsheetFormulaCell = Schema.Struct({
-  formula: Schema.NonEmptyTrimmedString.pipe(
-    Schema.maxLength(CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH),
-    Schema.filter((value) => value.startsWith("="), {
-      message: () => "Spreadsheet formulas must begin with '='.",
+  formula: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH),
+    Schema.makeFilter((value) => value.startsWith("="), {
+      message: "Spreadsheet formulas must begin with '='.",
     }),
   ),
   cached: Schema.optional(CanvasScalar),
   error: Schema.optional(CanvasSpreadsheetErrorCode),
-}).annotations(strict);
+});
 export type CanvasSpreadsheetFormulaCell = typeof CanvasSpreadsheetFormulaCell.Type;
 
-export const CanvasSpreadsheetCellValue = Schema.Union(CanvasScalar, CanvasSpreadsheetFormulaCell);
+export const CanvasSpreadsheetCellValue = Schema.Union([
+  CanvasScalar,
+  CanvasSpreadsheetFormulaCell,
+]);
 export type CanvasSpreadsheetCellValue = typeof CanvasSpreadsheetCellValue.Type;
 
-export const CanvasSpreadsheetCurrencyCode = Schema.Literal(
+export const CanvasSpreadsheetCurrencyCode = Schema.Literals([
   "USD",
   "EUR",
   "GBP",
@@ -3249,31 +3299,31 @@ export const CanvasSpreadsheetCurrencyCode = Schema.Literal(
   "SEK",
   "NOK",
   "DKK",
-);
+]);
 export type CanvasSpreadsheetCurrencyCode = typeof CanvasSpreadsheetCurrencyCode.Type;
 
 export const CanvasSpreadsheetColumn = Schema.Struct({
   id: boundedToken("CanvasTableColumnId"),
   label: CanvasLabel,
-  type: Schema.Literal("text", "number", "boolean", "date", "currency", "percent"),
+  type: Schema.Literals(["text", "number", "boolean", "date", "currency", "percent"]),
   format: Schema.optional(CanvasNumberFormat),
   currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
-  widthPx: Schema.optional(Schema.Int.pipe(Schema.between(48, 480))),
-}).annotations(strict);
+  widthPx: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 }))),
+});
 export type CanvasSpreadsheetColumn = typeof CanvasSpreadsheetColumn.Type;
 
 export const CanvasSpreadsheetRow = Schema.Struct({
   id: CanvasTableRowId,
-  cells: Schema.Array(CanvasSpreadsheetCellValue).pipe(
-    Schema.maxItems(CANVAS_MAX_SPREADSHEET_COLUMNS),
+  cells: Schema.Array(CanvasSpreadsheetCellValue).check(
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS),
   ),
-}).annotations(strict);
+});
 export type CanvasSpreadsheetRow = typeof CanvasSpreadsheetRow.Type;
 
 export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
   ruleId: boundedToken("CanvasSpreadsheetRuleId"),
   range: boundedNonEmptyText(64),
-  predicate: Schema.Literal(
+  predicate: Schema.Literals([
     "gt",
     "gte",
     "lt",
@@ -3283,42 +3333,48 @@ export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
     "between",
     "contains",
     "is-empty",
-  ),
-  value: Schema.optional(Schema.Union(FiniteNumber, CanvasLabel)),
+  ]),
+  value: Schema.optional(Schema.Union([FiniteNumber, CanvasLabel])),
   upperValue: Schema.optional(FiniteNumber),
-  tone: Schema.Literal("accent", "success", "warning", "danger"),
+  tone: Schema.Literals(["accent", "success", "warning", "danger"]),
   badge: Schema.optional(boundedNonEmptyText(24)),
-}).annotations(strict);
+});
 export type CanvasSpreadsheetConditionalFormat = typeof CanvasSpreadsheetConditionalFormat.Type;
 
 export const CanvasSpreadsheetSheet = Schema.Struct({
   sheetId: boundedToken("CanvasSpreadsheetSheetId"),
   name: boundedNonEmptyText(40),
-  columns: Schema.NonEmptyArray(CanvasSpreadsheetColumn).pipe(
-    Schema.maxItems(CANVAS_MAX_SPREADSHEET_COLUMNS),
+  columns: Schema.NonEmptyArray(CanvasSpreadsheetColumn).check(
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS),
   ),
-  rows: Schema.Array(CanvasSpreadsheetRow).pipe(Schema.maxItems(CANVAS_MAX_SPREADSHEET_ROWS)),
-  frozenRows: Schema.optional(Schema.Int.pipe(Schema.between(0, 10))),
-  frozenColumns: Schema.optional(Schema.Int.pipe(Schema.between(0, 6))),
+  rows: Schema.Array(CanvasSpreadsheetRow).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_ROWS)),
+  frozenRows: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
+  frozenColumns: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
   conditionalFormats: Schema.optional(
-    Schema.Array(CanvasSpreadsheetConditionalFormat).pipe(
-      Schema.maxItems(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
+    Schema.Array(CanvasSpreadsheetConditionalFormat).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
     ),
   ),
-}).annotations(strict);
+});
 export type CanvasSpreadsheetSheet = typeof CanvasSpreadsheetSheet.Type;
 
 export const CanvasSpreadsheetBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("spreadsheet"),
   title: CanvasLabel,
-  sheets: Schema.NonEmptyArray(CanvasSpreadsheetSheet).pipe(
-    Schema.maxItems(CANVAS_MAX_SPREADSHEET_SHEETS),
+  sheets: Schema.NonEmptyArray(CanvasSpreadsheetSheet).check(
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS),
   ),
-}).annotations(strict);
+});
 export type CanvasSpreadsheetBlock = typeof CanvasSpreadsheetBlock.Type;
-export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(CanvasSpreadsheetBlock);
-export const decodeCanvasTableRowId = Schema.decodeUnknownSync(CanvasTableRowId);
+export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(
+  CanvasSpreadsheetBlock,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasTableRowId = Schema.decodeUnknownSync(
+  CanvasTableRowId,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * One persistent named design/product direction inside a single Artifact.
@@ -3327,21 +3383,21 @@ export const decodeCanvasTableRowId = Schema.decodeUnknownSync(CanvasTableRowId)
 export const CanvasDirection = Schema.Struct({
   directionId: boundedToken("CanvasDirectionId"),
   name: CanvasLabel,
-  status: Schema.Literal("active", "chosen", "discarded"),
+  status: Schema.Literals(["active", "chosen", "discarded"]),
   origin: Schema.Struct({
     versionId: CanvasVersionId,
-    sequence: Schema.Int.pipe(Schema.positive()),
+    sequence: Schema.Int.check(Schema.isGreaterThan(0)),
     blockId: CanvasBlockId,
     screenId: Schema.optional(boundedNonEmptyText(128)),
-  }).annotations(strict),
-  blockIds: Schema.Array(CanvasBlockId).pipe(
-    Schema.minItems(1),
-    Schema.maxItems(CANVAS_MAX_BLOCKS),
+  }),
+  blockIds: Schema.Array(CanvasBlockId).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_BLOCKS),
   ),
   rationale: Schema.optional(boundedNonEmptyText(2_000)),
   createdAt: UtcTimestamp,
   decidedAt: Schema.optional(UtcTimestamp),
-}).annotations(strict);
+});
 export type CanvasDirection = typeof CanvasDirection.Type;
 
 /**
@@ -3365,8 +3421,10 @@ export type CanvasDashboardCellKind = (typeof CANVAS_DASHBOARD_CELL_KINDS)[numbe
  */
 export const CanvasDashboardCell = Schema.Struct({
   blockId: CanvasBlockId,
-  span: Schema.optional(Schema.Int.pipe(Schema.between(1, CANVAS_MAX_DASHBOARD_COLUMNS))),
-}).annotations(strict);
+  span: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_DASHBOARD_COLUMNS })),
+  ),
+});
 export type CanvasDashboardCell = typeof CanvasDashboardCell.Type;
 
 /**
@@ -3383,11 +3441,13 @@ export const CanvasDashboardBlock = Schema.Struct({
   /** Names the region a screen reader lands on. */
   title: CanvasLabel,
   /** Columns on a wide grid; absent means four. Narrow widths draw one. */
-  columns: Schema.optional(Schema.Int.pipe(Schema.between(1, CANVAS_MAX_DASHBOARD_COLUMNS))),
-  cells: Schema.NonEmptyArray(CanvasDashboardCell).pipe(
-    Schema.maxItems(CANVAS_MAX_DASHBOARD_CELLS),
+  columns: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_DASHBOARD_COLUMNS })),
   ),
-}).annotations(strict);
+  cells: Schema.NonEmptyArray(CanvasDashboardCell).check(
+    Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS),
+  ),
+});
 export type CanvasDashboardBlock = typeof CanvasDashboardBlock.Type;
 
 /**
@@ -3402,33 +3462,33 @@ export type CanvasDashboardBlock = typeof CanvasDashboardBlock.Type;
  */
 export const CanvasTabsPane = Schema.Struct({
   label: boundedNonEmptyText(CANVAS_MAX_TABS_LABEL_LENGTH),
-  blockIds: Schema.NonEmptyArray(CanvasBlockId).pipe(Schema.maxItems(CANVAS_MAX_BLOCKS)),
-}).annotations(strict);
+  blockIds: Schema.NonEmptyArray(CanvasBlockId).check(Schema.isMaxLength(CANVAS_MAX_BLOCKS)),
+});
 export type CanvasTabsPane = typeof CanvasTabsPane.Type;
 
 export const CanvasTabsBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("tabs"),
-  panes: Schema.Array(CanvasTabsPane).pipe(
-    Schema.minItems(2),
-    Schema.maxItems(CANVAS_MAX_TABS_PANES),
+  panes: Schema.Array(CanvasTabsPane).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(CANVAS_MAX_TABS_PANES),
   ),
-}).annotations(strict);
+});
 export type CanvasTabsBlock = typeof CanvasTabsBlock.Type;
 
 export const CanvasColumnTrack = Schema.Struct({
-  blockIds: Schema.NonEmptyArray(CanvasBlockId).pipe(Schema.maxItems(CANVAS_MAX_BLOCKS)),
-}).annotations(strict);
+  blockIds: Schema.NonEmptyArray(CanvasBlockId).check(Schema.isMaxLength(CANVAS_MAX_BLOCKS)),
+});
 export type CanvasColumnTrack = typeof CanvasColumnTrack.Type;
 
 export const CanvasColumnsBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("columns"),
-  tracks: Schema.Array(CanvasColumnTrack).pipe(
-    Schema.minItems(CANVAS_MIN_COLUMN_TRACKS),
-    Schema.maxItems(CANVAS_MAX_COLUMN_TRACKS),
+  tracks: Schema.Array(CanvasColumnTrack).check(
+    Schema.isMinLength(CANVAS_MIN_COLUMN_TRACKS),
+    Schema.isMaxLength(CANVAS_MAX_COLUMN_TRACKS),
   ),
-}).annotations(strict);
+});
 export type CanvasColumnsBlock = typeof CanvasColumnsBlock.Type;
 
 export type CanvasLayoutGroupBlock = CanvasTabsBlock | CanvasColumnsBlock;
@@ -3447,7 +3507,7 @@ export function canvasLayoutGroupChildIds(
     : block.tracks.flatMap((track) => track.blockIds);
 }
 
-export const CanvasBlock = Schema.Union(
+export const CanvasBlock = Schema.Union([
   CanvasHeadingBlock,
   CanvasRichTextBlock,
   CanvasCalloutBlock,
@@ -3483,8 +3543,7 @@ export const CanvasBlock = Schema.Union(
   CanvasMockupBlock,
   CanvasDesignBlock,
   CanvasPlanBlock,
-  CanvasTreemapBlock,
-  // A heatmap has two layouts with different shapes, so both structs join the
+  CanvasTreemapBlock, // A heatmap has two layouts with different shapes, so both structs join the
   // union directly rather than nesting a union: the block catalog derives one
   // kind per member, and a nested union would hide its members from it.
   CanvasHeatmapMatrixBlock,
@@ -3493,8 +3552,7 @@ export const CanvasBlock = Schema.Union(
   CanvasComparisonMatrixBlock,
   CanvasMathDisplayBlock,
   CanvasMathInlineBlock,
-  CanvasDashboardBlock,
-  // Typed actions (Canvas D). The block is a declarative reference to an
+  CanvasDashboardBlock, // Typed actions (Canvas D). The block is a declarative reference to an
   // allowlisted command; the server reauthorizes every action before any side
   // effect, so union membership never makes a definition executable.
   CanvasActionBlock,
@@ -3503,7 +3561,7 @@ export const CanvasBlock = Schema.Union(
   CanvasFlowBlock,
   CanvasDeckBlock,
   CanvasChoiceBlock,
-);
+]);
 export type CanvasBlock = typeof CanvasBlock.Type;
 
 // Where the author asked the originating thread to show a Canvas. `inline`
@@ -3514,7 +3572,7 @@ export type CanvasBlock = typeof CanvasBlock.Type;
 // effective value (the thread reference card's `presentation`), never by this
 // field alone. Either way the Canvas is one journaled object: the hint never
 // copies it.
-export const CanvasPresentation = Schema.Literal("inline", "sidebar");
+export const CanvasPresentation = Schema.Literals(["inline", "sidebar"]);
 export type CanvasPresentation = typeof CanvasPresentation.Type;
 
 /**
@@ -3825,7 +3883,7 @@ export const CanvasDesignSystem = Schema.Struct({
   name: boundedNonEmptyText(128),
   source: Schema.optional(boundedNonEmptyText(1024)),
   brand: CanvasDesignBrand,
-}).annotations(strict);
+});
 export type CanvasDesignSystem = typeof CanvasDesignSystem.Type;
 
 export const CanvasDefinition = Schema.Struct({
@@ -3836,25 +3894,25 @@ export const CanvasDefinition = Schema.Struct({
   presentation: Schema.optional(CanvasPresentation),
   designSystem: Schema.optional(CanvasDesignSystem),
   directions: Schema.optional(
-    Schema.Array(CanvasDirection).pipe(Schema.maxItems(CANVAS_MAX_DIRECTIONS)),
+    Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),
   blocks: Schema.Array(CanvasBlock)
-    .pipe(Schema.maxItems(CANVAS_MAX_BLOCKS))
-    .pipe(
-      Schema.filter(
+    .check(Schema.isMaxLength(CANVAS_MAX_BLOCKS))
+    .check(
+      Schema.makeFilter(
         (blocks) => blocks.filter((block) => block.kind === "image").length <= CANVAS_MAX_IMAGES,
-        { message: () => `Canvas image blocks exceed ${CANVAS_MAX_IMAGES}.` },
+        { message: `Canvas image blocks exceed ${CANVAS_MAX_IMAGES}.` },
       ),
     )
-    .pipe(
-      Schema.filter(
+    .check(
+      Schema.makeFilter(
         (blocks) => blocks.filter((block) => block.kind === "video").length <= CANVAS_MAX_VIDEOS,
-        { message: () => `Canvas video blocks exceed ${CANVAS_MAX_VIDEOS}.` },
+        { message: `Canvas video blocks exceed ${CANVAS_MAX_VIDEOS}.` },
       ),
     ),
 })
-  .annotations(strict)
-  .pipe(
+
+  .check(
     // Version-gated blocks and hints: a rolled-back runtime that never
     // learned a kind or hint must see a document carrying it as a declared
     // future version, not as a document that failed to decode. Each gate
@@ -3863,9 +3921,9 @@ export const CanvasDefinition = Schema.Struct({
     // crossed Effect's inference-depth cliff (a definition's type degraded to
     // unknown in downstream typechecks), and a table cannot — a new floor is
     // a new row.
-    Schema.filter((definition) => canvasCarriesNoLaterFloor(definition), {
-      message: (issue) => canvasLaterFloorMessage(issue.actual),
-    }),
+    Schema.makeFilter((definition) =>
+      canvasCarriesNoLaterFloor(definition) ? true : canvasLaterFloorMessage(definition),
+    ),
   );
 export type CanvasDefinition = typeof CanvasDefinition.Type;
 
@@ -3873,45 +3931,101 @@ export const CanvasVersion = Schema.Struct({
   schemaVersion: CanvasSchemaVersion,
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  sequence: Schema.Int.pipe(Schema.positive()),
+  sequence: Schema.Int.check(Schema.isGreaterThan(0)),
   definition: CanvasDefinition,
   createdBy: CanvasActor,
   createdAt: UtcTimestamp,
   checkpoint: Schema.optional(CanvasVersionCheckpoint),
-}).annotations(strict);
+});
 export type CanvasVersion = typeof CanvasVersion.Type;
 
 // ── Decoders ────────────────────────────────────────────────────────────────
 
-export const decodeCanvasVersionId = Schema.decodeUnknownSync(CanvasVersionId);
-export const decodeCanvasSourceId = Schema.decodeUnknownSync(CanvasSourceId);
-export const decodeCanvasBlockId = Schema.decodeUnknownSync(CanvasBlockId);
-export const decodeCanvasDesignAssetId = Schema.decodeUnknownSync(CanvasDesignAssetId);
-export const decodeCanvasSchemaVersion = Schema.decodeUnknownSync(CanvasSchemaVersion);
-export const decodeCanvasActor = Schema.decodeUnknownSync(CanvasActor);
-export const decodeCanvasProvenance = Schema.decodeUnknownSync(CanvasProvenance);
-export const decodeCanvasSourceVersion = Schema.decodeUnknownSync(CanvasSourceVersion);
-export const decodeCanvasSourceManifestEntry = Schema.decodeUnknownSync(CanvasSourceManifestEntry);
-export const decodeCanvasSourceManifest = Schema.decodeUnknownSync(CanvasSourceManifest);
-export const decodeCanvasBlockKind = Schema.decodeUnknownSync(CanvasBlockKind);
-export const decodeCanvasBlock = Schema.decodeUnknownSync(CanvasBlock);
-export const decodeCanvasDefinition = Schema.decodeUnknownSync(CanvasDefinition);
-export const decodeCanvasVersion = Schema.decodeUnknownSync(CanvasVersion);
-export const decodeCanvasPresentation = Schema.decodeUnknownSync(CanvasPresentation);
-export const decodeCanvasDiagramLayoutKind = Schema.decodeUnknownSync(CanvasDiagramLayoutKind);
-export const decodeCanvasPlanTaskId = Schema.decodeUnknownSync(CanvasPlanTaskId);
-export const decodeCanvasNodeId = Schema.decodeUnknownSync(CanvasNodeId);
-export const decodeCanvasDesignAssetMarks = Schema.decodeUnknownSync(CanvasDesignAssetMarks);
-export const decodeCanvasDesignAssetsOutcome = Schema.decodeUnknownSync(CanvasDesignAssetsOutcome);
-export const decodeCanvasVideoTicketRequest = Schema.decodeUnknownSync(CanvasVideoTicketRequest);
-export const decodeCanvasVideoTicketOutcome = Schema.decodeUnknownSync(CanvasVideoTicketOutcome);
-export const decodeCanvasDesignRunRequest = Schema.decodeUnknownSync(CanvasDesignRunRequest);
-export const decodeCanvasDesignRunOutcome = Schema.decodeUnknownSync(CanvasDesignRunOutcome);
+export const decodeCanvasVersionId = Schema.decodeUnknownSync(
+  CanvasVersionId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSourceId = Schema.decodeUnknownSync(CanvasSourceId, STRICT_DECODE_OPTIONS);
+export const decodeCanvasBlockId = Schema.decodeUnknownSync(CanvasBlockId, STRICT_DECODE_OPTIONS);
+export const decodeCanvasDesignAssetId = Schema.decodeUnknownSync(
+  CanvasDesignAssetId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSchemaVersion = Schema.decodeUnknownSync(
+  CanvasSchemaVersion,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasActor = Schema.decodeUnknownSync(CanvasActor, STRICT_DECODE_OPTIONS);
+export const decodeCanvasProvenance = Schema.decodeUnknownSync(
+  CanvasProvenance,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSourceVersion = Schema.decodeUnknownSync(
+  CanvasSourceVersion,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSourceManifestEntry = Schema.decodeUnknownSync(
+  CanvasSourceManifestEntry,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasSourceManifest = Schema.decodeUnknownSync(
+  CanvasSourceManifest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasBlockKind = Schema.decodeUnknownSync(
+  CanvasBlockKind,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasBlock = Schema.decodeUnknownSync(CanvasBlock, STRICT_DECODE_OPTIONS);
+export const decodeCanvasDefinition = Schema.decodeUnknownSync(
+  CanvasDefinition,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasVersion = Schema.decodeUnknownSync(CanvasVersion, STRICT_DECODE_OPTIONS);
+export const decodeCanvasPresentation = Schema.decodeUnknownSync(
+  CanvasPresentation,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasDiagramLayoutKind = Schema.decodeUnknownSync(
+  CanvasDiagramLayoutKind,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasPlanTaskId = Schema.decodeUnknownSync(
+  CanvasPlanTaskId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasNodeId = Schema.decodeUnknownSync(CanvasNodeId, STRICT_DECODE_OPTIONS);
+export const decodeCanvasDesignAssetMarks = Schema.decodeUnknownSync(
+  CanvasDesignAssetMarks,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasDesignAssetsOutcome = Schema.decodeUnknownSync(
+  CanvasDesignAssetsOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasVideoTicketRequest = Schema.decodeUnknownSync(
+  CanvasVideoTicketRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasVideoTicketOutcome = Schema.decodeUnknownSync(
+  CanvasVideoTicketOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasDesignRunRequest = Schema.decodeUnknownSync(
+  CanvasDesignRunRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasDesignRunOutcome = Schema.decodeUnknownSync(
+  CanvasDesignRunOutcome,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodePublishedSnapshotRunRequest = Schema.decodeUnknownSync(
   PublishedSnapshotRunRequest,
+  STRICT_DECODE_OPTIONS,
 );
 export const decodePublishedSnapshotRunOutcome = Schema.decodeUnknownSync(
   PublishedSnapshotRunOutcome,
+  STRICT_DECODE_OPTIONS,
 );
 
 // ── Journaled lifecycle events ──────────────────────────────────────────────
@@ -3925,7 +4039,7 @@ export const decodePublishedSnapshotRunOutcome = Schema.decodeUnknownSync(
 export const CanvasCreated = Schema.Struct({
   canvasId: CanvasId,
   version: CanvasVersion,
-}).annotations(strict);
+});
 export type CanvasCreated = typeof CanvasCreated.Type;
 
 export const CanvasVersionAppended = Schema.Struct({
@@ -3934,7 +4048,7 @@ export const CanvasVersionAppended = Schema.Struct({
   // Optional refresh receipt is carried in the same journal event as the
   // version so successful refreshes are idempotent across crash boundaries.
   refreshReceipt: Schema.optional(Schema.Unknown),
-}).annotations(strict);
+});
 export type CanvasVersionAppended = typeof CanvasVersionAppended.Type;
 
 export const CANVAS_AGGREGATE_TYPE = "canvas";
@@ -3944,8 +4058,11 @@ export const CANVAS_VERSION_APPENDED = "canvas.version-appended@1";
 export const CANVAS_EVENT_NAMES = [CANVAS_CREATED, CANVAS_VERSION_APPENDED] as const;
 export type CanvasEventName = (typeof CANVAS_EVENT_NAMES)[number];
 
-export const decodeCanvasCreated = Schema.decodeUnknownSync(CanvasCreated);
-export const decodeCanvasVersionAppended = Schema.decodeUnknownSync(CanvasVersionAppended);
+export const decodeCanvasCreated = Schema.decodeUnknownSync(CanvasCreated, STRICT_DECODE_OPTIONS);
+export const decodeCanvasVersionAppended = Schema.decodeUnknownSync(
+  CanvasVersionAppended,
+  STRICT_DECODE_OPTIONS,
+);
 
 // ── Version Project image digests ───────────────────────────────────────────
 //
@@ -3953,31 +4070,31 @@ export const decodeCanvasVersionAppended = Schema.decodeUnknownSync(CanvasVersio
 // a replaced Project file as the original without copying image bytes into the
 // journal or changing the strict CanvasVersion shape.
 
-const CanvasVersionImageSha256 = Schema.String.pipe(Schema.pattern(/^[0-9a-f]{64}$/));
+const CanvasVersionImageSha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 
-export const CanvasVersionImageDigest = Schema.Union(
+export const CanvasVersionImageDigest = Schema.Union([
   Schema.Struct({
     blockId: CanvasBlockId,
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("recorded"),
     sha256: CanvasVersionImageSha256,
-  }).annotations(strict),
+  }),
   Schema.Struct({
     blockId: CanvasBlockId,
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("unavailable"),
-  }).annotations(strict),
-);
+  }),
+]);
 export type CanvasVersionImageDigest = typeof CanvasVersionImageDigest.Type;
 
 export const CanvasVersionImagesRecorded = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
-  images: Schema.Array(CanvasVersionImageDigest).pipe(
-    Schema.minItems(1),
-    Schema.maxItems(CANVAS_MAX_BLOCKS * CANVAS_MAX_DESIGN_ASSETS),
+  images: Schema.Array(CanvasVersionImageDigest).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_BLOCKS * CANVAS_MAX_DESIGN_ASSETS),
   ),
-}).annotations(strict);
+});
 export type CanvasVersionImagesRecorded = typeof CanvasVersionImagesRecorded.Type;
 
 export const CANVAS_VERSION_IMAGES_AGGREGATE_TYPE = "canvas-version-images";
@@ -3985,4 +4102,5 @@ export const CANVAS_VERSION_IMAGES_RECORDED = "canvas.version-images-recorded@1"
 
 export const decodeCanvasVersionImagesRecorded = Schema.decodeUnknownSync(
   CanvasVersionImagesRecorded,
+  STRICT_DECODE_OPTIONS,
 );
