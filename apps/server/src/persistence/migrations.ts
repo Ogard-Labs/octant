@@ -2965,6 +2965,26 @@ CREATE INDEX validation_evidence_authority_idx
       AND event_name = 'thread.finished-receipt-recorded@1'
       AND json_extract(payload_json, '$.mode') = 'code';`,
   },
+  {
+    version: 116,
+    name: "create_push_delivery_recent_projection",
+    sql: `
+      CREATE TABLE push_delivery_recent (
+        event_id TEXT PRIMARY KEY CHECK(length(trim(event_id)) > 0),
+        host_id TEXT NOT NULL CHECK(length(trim(host_id)) > 0),
+        device_id TEXT NOT NULL CHECK(length(trim(device_id)) > 0),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        kind TEXT NOT NULL CHECK(kind IN ('completion', 'waiting', 'failure', 'approval-needed')),
+        outcome TEXT NOT NULL CHECK(outcome IN ('delivered', 'failed', 'rate-limited')),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+      ) STRICT;
+      CREATE INDEX push_delivery_recent_device_idx
+        ON push_delivery_recent(host_id, device_id, recorded_at DESC, last_sequence DESC);
+      CREATE INDEX push_delivery_recent_thread_idx
+        ON push_delivery_recent(thread_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -5,6 +5,9 @@
 // computers the person removed from this phone.
 
 import UserNotifications
+#if canImport(WidgetKit)
+  import WidgetKit
+#endif
 
 class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
@@ -34,6 +37,23 @@ class NotificationService: UNNotificationServiceExtension {
     content.body = parsed.body
     content.userInfo = ["url": parsed.deepLink]
     content.threadIdentifier = parsed.hostId
+
+    // Refresh the backup-excluded widget snapshot in App Group Library/Caches
+    // using only the already-checked push alert fields.
+    let updated = WidgetSnapshotStore.applyAlert(
+      hostId: parsed.hostId,
+      kind: parsed.kind,
+      threadId: octant["threadId"] as? String,
+      mode: octant["mode"] as? String,
+      title: parsed.title,
+      body: parsed.body
+    )
+    if updated {
+      #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+      #endif
+    }
+
     contentHandler(content)
   }
 

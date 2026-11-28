@@ -507,6 +507,7 @@ import {
 import { BrowserPageProjection } from "./browserPageProjection";
 import { ProjectTerminalProjection } from "./projectTerminalProjection";
 import { RemoteServerGrantProjection } from "./remoteServerGrantProjection";
+import { PushDeliveryRecentProjection } from "./pushDeliveryRecentProjection";
 import { AgentAccessProjection } from "./agentAccessProjection";
 import {
   AGENT_ACCESS_EVENT_NAMES,
@@ -1201,6 +1202,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new ProjectTerminalProjection())
       .register(new BrowserPageProjection())
       .register(new RemoteServerGrantProjection())
+      .register(new PushDeliveryRecentProjection())
       .register(new AgentAccessProjection())
       .register(new ThreadRetentionProjection())
       .register(new HostMemoryLimitsProjection())

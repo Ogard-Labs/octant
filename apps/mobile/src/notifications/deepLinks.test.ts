@@ -4,6 +4,7 @@ import {
   buildMobileThreadDeepLink,
   parseMobileMovesDeepLink,
   parseMobileNewDevicesDeepLink,
+  parseMobileQuickActionDeepLink,
   parseMobileThreadDeepLink,
 } from "./deepLinks";
 
@@ -46,5 +47,14 @@ describe("mobile deep links", () => {
       parseMobileNewDevicesDeepLink(`octant://hosts/${hostId}/new-devices/extra`),
     ).toBeUndefined();
     expect(parseMobileNewDevicesDeepLink(`https://hosts/${hostId}/new-devices`)).toBeUndefined();
+  });
+
+  it("parses New chat and Inbox quick action links and rejects queries or extra paths", () => {
+    expect(parseMobileQuickActionDeepLink("octant://new-chat")).toBe("new-chat");
+    expect(parseMobileQuickActionDeepLink("octant://inbox")).toBe("inbox");
+    expect(parseMobileQuickActionDeepLink("octant://new-chat?prompt=auto-send")).toBeUndefined();
+    expect(parseMobileQuickActionDeepLink("octant://inbox/extra")).toBeUndefined();
+    expect(parseMobileQuickActionDeepLink("https://new-chat")).toBeUndefined();
+    expect(parseMobileQuickActionDeepLink("octant://approve")).toBeUndefined();
   });
 });

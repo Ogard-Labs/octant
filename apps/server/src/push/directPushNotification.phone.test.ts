@@ -10,7 +10,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { decodeStableHostId, type UtcTimestamp } from "@octant/contracts";
-import { buildPushAlert } from "@octant/domain/push-notification-policy";
+import {
+  buildLiveStatusPushMessage,
+  buildPushAlert,
+} from "@octant/domain/push-notification-policy";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const pushModuleRoot = join(repoRoot, "apps", "mobile", "modules", "octant-push");
@@ -245,6 +248,139 @@ describe("phone native direct v2 push parsers", () => {
       ).toEqual({ status: "placeholder" });
 
       expect(run(["v=1", "ek=abc", "ct=def"])).toEqual({ status: "placeholder" });
+    },
+  );
+
+  it.skipIf(!canRunSwift)(
+    "stores iOS widget snapshots in Library/Caches with isExcludedFromBackup on every write, transitions unfinished rows to Out of date at 10 minutes, and removes hosts",
+    () => {
+      const binary = join(scratch, "widget-snapshot-swift");
+      execFileSync(
+        "swiftc",
+        [
+          join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "test", "ios", "widget_main.swift"),
+          "-o",
+          binary,
+        ],
+        { stdio: "pipe" },
+      );
+      const output = JSON.parse(execFileSync(binary, [], { encoding: "utf8" }).trim()) as Record<
+        string,
+        unknown
+      >;
+      expect(output).toEqual({
+        relativePath: "/Library/Caches/octant-widget-snapshot.json",
+        savedFirst: true,
+        excludedAfterSave: true,
+        applied: true,
+        excludedAfterAlert: true,
+        labelBeforeStale: "Working",
+        labelAtStale: "Out of date",
+        doneLabelAtStale: "Done",
+        removed: true,
+        excludedAfterRemove: true,
+        remainingHosts: 0,
+      });
+    },
+  );
+
+  it.skipIf(!canRunKotlin && !requireKotlin)(
+    "parses host LiveStatusV1 payloads in Android Kotlin, marks unfinished rows Out of date at 10 minutes, and drops forgotten hosts",
+    () => {
+      const jar = join(scratch, "live-status-kotlin.jar");
+      execFileSync(
+        "kotlinc",
+        [
+          join(
+            pushModuleRoot,
+            "android",
+            "src",
+            "main",
+            "java",
+            "sh",
+            "octant",
+            "push",
+            "DirectNotification.kt",
+          ),
+          join(
+            pushModuleRoot,
+            "android",
+            "src",
+            "main",
+            "java",
+            "sh",
+            "octant",
+            "push",
+            "LiveStatusNotification.kt",
+          ),
+          join(pushModuleRoot, "test", "android", "LiveStatusMain.kt"),
+          "-include-runtime",
+          "-d",
+          jar,
+        ],
+        { stdio: "pipe" },
+      );
+
+      const built = buildLiveStatusPushMessage({
+        hostId,
+        computerLabel: "Studio Mac",
+        event: "update",
+        counts: { needsYou: 1, failed: 0, working: 1, done: 0 },
+        rows: [
+          {
+            threadId,
+            mode: "code",
+            status: "working",
+            title: "Build release",
+            projectName: "Octant",
+            updatedAt: occurredAt,
+          },
+          {
+            threadId: "00000000-0000-4000-8000-000000000002",
+            mode: "work",
+            status: "approval-needed",
+            title: "Approve deploy",
+            updatedAt: occurredAt,
+          },
+        ],
+        threadTitles: false,
+        sequence: 1,
+        occurredAt,
+        staleAt: "2026-11-28T12:10:00.000Z" as UtcTimestamp,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (built.type !== "live-status") throw new Error("expected live-status");
+      const payloadJson = JSON.stringify(built.liveStatus);
+
+      const fresh = JSON.parse(
+        execFileSync("java", ["-jar", jar, payloadJson, hostId, "2026-11-28T12:05:00.000Z"], {
+          encoding: "utf8",
+        }).trim(),
+      ) as Record<string, unknown>;
+      expect(fresh).toEqual({
+        status: "parsed",
+        event: "update",
+        deepLink: `octant://hosts/${hostId}/threads/work/00000000-0000-4000-8000-000000000002`,
+        summary: "Studio Mac · 1 needs you · 1 working",
+        lines: ["Approval needed", "Working"],
+      });
+
+      const stale = JSON.parse(
+        execFileSync("java", ["-jar", jar, payloadJson, hostId, "2026-11-28T12:10:00.000Z"], {
+          encoding: "utf8",
+        }).trim(),
+      ) as Record<string, unknown>;
+      expect(stale.lines).toEqual(["Out of date", "Out of date"]);
+
+      const forgotten = JSON.parse(
+        execFileSync(
+          "java",
+          ["-jar", jar, payloadJson, hostId, "2026-11-28T12:05:00.000Z", hostId],
+          { encoding: "utf8" },
+        ).trim(),
+      ) as Record<string, unknown>;
+      expect(forgotten).toEqual({ status: "dropped" });
     },
   );
 });

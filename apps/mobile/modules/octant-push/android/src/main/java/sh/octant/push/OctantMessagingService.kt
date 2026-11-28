@@ -20,9 +20,16 @@ import com.google.firebase.messaging.RemoteMessage
 class OctantMessagingService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     val data = message.data
-    // Live-status snapshots are handled separately from alert notifications.
-    if (data["type"] == "live-status") return
     val forgotten = OctantForgottenHosts.read(this)
+    if (data["type"] == "live-status") {
+      val parsed = LiveStatusNotificationParser.parseFcmData(data, forgotten) ?: return
+      if (parsed.event == "end") {
+        cancelLiveStatus(this, parsed.hostId)
+      } else {
+        postLiveStatus(this, parsed)
+      }
+      return
+    }
     val hostId = data["hostId"]
     if (hostId != null && forgotten.contains(hostId)) return
     val parsed = DirectNotificationParser.parse(data, forgotten)
@@ -35,6 +42,87 @@ class OctantMessagingService : FirebaseMessagingService() {
 
   companion object {
     private const val CHANNEL_ID = "octant-threads"
+    private const val LIVE_STATUS_CHANNEL_ID = "octant-live-status"
+    private const val LIVE_STATUS_NOTIFICATION_ID = 0x4F435401
+
+    fun liveStatusTag(hostId: String): String = "live-status:$hostId"
+
+    fun cancelLiveStatus(context: Context, hostId: String) {
+      NotificationManagerCompat.from(context).cancel(liveStatusTag(hostId), LIVE_STATUS_NOTIFICATION_ID)
+    }
+
+    /**
+     * Posts or updates one ongoing notification per computer (a promoted Live
+     * Update on Android 16+ when promotion is permitted, falling back smoothly
+     * to an ordinary ongoing notification otherwise). Carries zero action
+     * buttons — awareness only.
+     */
+    fun postLiveStatus(context: Context, status: ParsedLiveStatus) {
+      val manager = NotificationManagerCompat.from(context)
+      if (!manager.areNotificationsEnabled()) return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+          NotificationChannel(
+            LIVE_STATUS_CHANNEL_ID,
+            "Live agent status",
+            NotificationManager.IMPORTANCE_LOW,
+          )
+        )
+      }
+      val nowMs = System.currentTimeMillis()
+      val title = LiveStatusNotificationParser.formatSummaryTitle(status)
+      val lines = LiveStatusNotificationParser.formatLines(status, nowMs)
+      val primaryText = lines.firstOrNull() ?: "No active threads"
+      val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
+      for (line in lines) inboxStyle.addLine(line)
+
+      val open =
+        Intent(Intent.ACTION_VIEW, Uri.parse(status.deepLink))
+          .setPackage(context.packageName)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      val pendingOpen =
+        PendingIntent.getActivity(
+          context,
+          liveStatusTag(status.hostId).hashCode(),
+          open,
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+      val builder =
+        NotificationCompat.Builder(context, LIVE_STATUS_CHANNEL_ID)
+          .setSmallIcon(context.applicationInfo.icon)
+          .setContentTitle(title)
+          .setContentText(primaryText)
+          .setStyle(inboxStyle)
+          .setOngoing(true)
+          .setOnlyAlertOnce(status.urgency != "high")
+          .setSilent(status.urgency != "high")
+          .setContentIntent(pendingOpen)
+
+      // Request Android 16+ (API 36) Live Update promotion when allowed; fall
+      // back to an ordinary ongoing notification if unavailable or declined.
+      if (Build.VERSION.SDK_INT >= 36) {
+        try {
+          val systemManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+          val canPromoteMethod = systemManager.javaClass.getMethod("canPostPromotedNotifications")
+          val canPromote = canPromoteMethod.invoke(systemManager) as? Boolean == true
+          if (canPromote) {
+            val requestPromoted =
+              builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+            requestPromoted.invoke(builder, true)
+          }
+        } catch (_: Throwable) {
+          // Graceful fallback to an ordinary ongoing notification.
+        }
+      }
+
+      try {
+        manager.notify(liveStatusTag(status.hostId), LIVE_STATUS_NOTIFICATION_ID, builder.build())
+      } catch (_: SecurityException) {
+        // Notifications were switched off between the check and the post.
+      }
+    }
 
     fun post(context: Context, parsed: DirectNotification?) {
       val manager = NotificationManagerCompat.from(context)

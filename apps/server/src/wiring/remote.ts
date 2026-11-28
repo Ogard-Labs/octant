@@ -257,6 +257,7 @@ import { createPrivateListenerAdministrationRouteHandler } from "../remote/priva
 import { createPrivateListenerSetting } from "../remote/privateListenerSetting";
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
 import type { ThreadNotificationDeliveryService } from "../remote/threadNotificationDeliveryService";
+import type { LiveStatusDeliveryService } from "../remote/liveStatusDeliveryService";
 import {
   boundHostRuntimeDiagnostics,
   createReleaseFeedVerifier,
@@ -433,6 +434,10 @@ export type RemoteDependencies = {
     readonly threadNotifications: Pick<
       ThreadNotificationDeliveryService,
       "notifyMoveWaiting" | "notifyDeviceJoined"
+    >;
+    readonly liveStatusNotifications?: Pick<
+      LiveStatusDeliveryService,
+      "endDeviceBestEffort" | "refreshDevice"
     >;
     /** What this start did with the turns a restart cut off. */
     readonly restartRecovery: () => HostRestartRecovery | undefined;
@@ -785,6 +790,15 @@ export function wireRemote(deps: RemoteDependencies) {
         pushStatus:
           services.pushStatus ??
           (() => pushSenderService.pushStatusForPhone(spokePushService.granted())),
+        onBeforeClearLiveStatus:
+          services.onBeforeClearLiveStatus ??
+          ((input) => deps.liveStatusNotifications?.endDeviceBestEffort(input)),
+        onPushTokenPreferencesChanged:
+          services.onPushTokenPreferencesChanged ??
+          ((input) => deps.liveStatusNotifications?.refreshDevice({ ...input, forceRedraw: true })),
+        onLiveStatusTokenChanged:
+          services.onLiveStatusTokenChanged ??
+          ((input) => deps.liveStatusNotifications?.refreshDevice({ ...input, forceRedraw: true })),
         hubWebOrigin: services.hubWebOrigin ?? (() => spokeLinkService.hubWebOrigin()),
         spokeWebOrigins:
           services.spokeWebOrigins ??

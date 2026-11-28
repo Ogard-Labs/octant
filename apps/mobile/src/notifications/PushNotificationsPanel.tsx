@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import {
+  clearMobileLiveStatusToken,
   MobileInboxFailure,
   readMobilePushStatus,
+  registerMobileLiveStatusToken,
   type MobilePushStatusResult,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import {
+  mobileLiveStatusPreferences,
+  type HostLiveStatusPreference,
+  type LiveStatusPreferencesStore,
+} from "./liveStatusPreferences";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import {
   enablePhoneNotifications,
@@ -23,6 +30,8 @@ export interface PushNotificationsPanelProps {
   readonly hostLabel: string;
   /** Which computers this phone registered with, and under which token. */
   readonly book: PushRegistrationBook;
+  /** Optional per-computer live-status and thread-name preference store. */
+  readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
   /** The device id the computer knows this phone by, read from the pairing. */
   readonly resolveDeviceId: () => Promise<string | undefined>;
 }
@@ -36,6 +45,12 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const [registered, setRegistered] = useState<
     { readonly newDevices: boolean; readonly threadTitles: boolean } | undefined
   >();
+  const livePrefsStore = props.liveStatusPreferences ?? mobileLiveStatusPreferences();
+  const [livePrefs, setLivePrefs] = useState<HostLiveStatusPreference>({
+    hostId: props.transport?.hostId ?? "",
+    liveStatus: false,
+    threadTitles: false,
+  });
   const hostId = props.transport?.hostId;
 
   useEffect(() => {
@@ -52,10 +67,15 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             },
       );
     });
+    if (hostId !== undefined) {
+      void livePrefsStore.get(hostId).then((entry) => {
+        if (live) setLivePrefs(entry);
+      });
+    }
     return () => {
       live = false;
     };
-  }, [props.book, hostId, message]);
+  }, [props.book, hostId, livePrefsStore, message]);
 
   useEffect(() => {
     const transport = props.transport;
@@ -81,6 +101,80 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       live = false;
     };
   }, [props.transport, props.permission, props.book]);
+
+  const updateThreadTitles = async (value: boolean) => {
+    if (props.transport === undefined) return;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const updated = await livePrefsStore.set(props.transport.hostId, { threadTitles: value });
+      setLivePrefs(updated);
+      if (registered !== undefined && props.permission.available) {
+        const result = await enablePhoneNotifications({
+          transport: props.transport,
+          deviceId: await props.resolveDeviceId(),
+          permission: props.permission,
+          book: props.book,
+          threadTitles: value,
+        });
+        setMessage(
+          result.status === "registered"
+            ? value
+              ? "Lock screen notifications, Live Activity, and widgets will include thread and project names."
+              : "Lock screen notifications, Live Activity, and widgets will show only status and computer name."
+            : result.status === "cancelled"
+              ? "Notifications were turned off for this computer."
+              : formatEnableRefusal(result.reason, props.hostLabel),
+        );
+      } else {
+        setMessage(
+          value
+            ? "Live status and widgets will include thread and project names."
+            : "Live status and widgets will show only status and computer name.",
+        );
+      }
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Could not change the setting.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleLiveStatus = async (value: boolean) => {
+    if (props.transport === undefined) return;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const updated = await livePrefsStore.set(props.transport.hostId, { liveStatus: value });
+      setLivePrefs(updated);
+      if (!value) {
+        await props.permission.endLiveStatus?.(props.transport.hostId);
+        await clearMobileLiveStatusToken(props.transport).catch(() => undefined);
+        setMessage("Live status is off for this computer.");
+      } else {
+        if (props.permission.platform === "android" && props.permission.available) {
+          const token = await props.permission.getDevicePushToken();
+          if (token !== undefined) {
+            await registerMobileLiveStatusToken({
+              transport: props.transport,
+              platform: "android",
+              activityToken: token,
+              threadTitles: updated.threadTitles,
+            }).catch(() => undefined);
+          }
+        }
+        setMessage(
+          props.permission.platform === "ios"
+            ? "Live status is on. A Live Activity will appear while agents work on this computer."
+            : "Live status is on. An ongoing notification will show active agents on this computer.",
+        );
+      }
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Could not change live status.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const updatePreference = async (
     patch: { readonly newDevices?: boolean; readonly threadTitles?: boolean },
@@ -162,6 +256,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         hostId: props.transport.hostId,
         permission: props.permission,
         book: props.book,
+        liveStatusPreferences: livePrefsStore,
         transport: props.transport,
       });
       setMessage(
@@ -281,52 +376,63 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           your paired hosts.
         </Text>
       )}
-      {registered === undefined || !props.permission.available ? null : (
+      {props.transport === undefined ? null : (
         <>
+          <View style={styles.row} testID="mobile-push-live-status">
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Live status</Text>
+              <Text style={styles.help}>
+                {props.permission.platform === "ios"
+                  ? "Show active agents on the Lock Screen and Dynamic Island while a turn runs."
+                  : "Show an ongoing notification (Live Update on Android 16+) while agents work."}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Live status"
+              disabled={busy}
+              onValueChange={(value) => void toggleLiveStatus(value)}
+              value={livePrefs.liveStatus}
+            />
+          </View>
           <View style={styles.row} testID="mobile-push-thread-titles">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>Show thread names</Text>
               <Text style={styles.help}>
-                Include thread and project names on the lock screen. Checked against secrets on this
-                computer before sending.
+                Include thread and project names in notifications, Live Activity, and widgets.
+                Checked against secrets on this computer before sending.
               </Text>
             </View>
             <Switch
               accessibilityLabel="Show thread names"
               disabled={busy}
-              onValueChange={(value) =>
-                void updatePreference(
-                  { threadTitles: value },
-                  "Lock screen notifications will include thread and project names.",
-                  "Lock screen notifications will show only status and computer name.",
-                  value,
-                )
-              }
-              value={registered.threadTitles}
-            />
-          </View>
-          <View style={styles.row} testID="mobile-push-new-devices">
-            <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>New devices</Text>
-              <Text style={styles.help}>
-                Hear when a device joins this computer's hub or pairs with it, with its name.
-              </Text>
-            </View>
-            <Switch
-              accessibilityLabel="New devices"
-              disabled={busy}
-              onValueChange={(value) =>
-                void updatePreference(
-                  { newDevices: value },
-                  "This phone will hear when a new device joins or pairs.",
-                  "This phone will no longer hear about new devices from this computer.",
-                  value,
-                )
-              }
-              value={registered.newDevices}
+              onValueChange={(value) => void updateThreadTitles(value)}
+              value={registered?.threadTitles ?? livePrefs.threadTitles}
             />
           </View>
         </>
+      )}
+      {registered === undefined || !props.permission.available ? null : (
+        <View style={styles.row} testID="mobile-push-new-devices">
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel}>New devices</Text>
+            <Text style={styles.help}>
+              Hear when a device joins this computer's hub or pairs with it, with its name.
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="New devices"
+            disabled={busy}
+            onValueChange={(value) =>
+              void updatePreference(
+                { newDevices: value },
+                "This phone will hear when a new device joins or pairs.",
+                "This phone will no longer hear about new devices from this computer.",
+                value,
+              )
+            }
+            value={registered.newDevices}
+          />
+        </View>
       )}
       {props.transport !== undefined ? (
         <Pressable

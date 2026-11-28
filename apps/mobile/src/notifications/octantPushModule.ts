@@ -10,6 +10,7 @@ import type {
  */
 export interface OctantPushNativeModule {
   readonly isSupported: () => unknown;
+  readonly isLiveStatusSupported?: () => unknown;
   /** Answers `granted`, `denied`, or `undetermined`. */
   readonly permissionStatus: () => Promise<unknown>;
   /** Asks the system on iOS; on Android only reads the setting. */
@@ -18,8 +19,16 @@ export interface OctantPushNativeModule {
   readonly devicePushToken: () => Promise<unknown>;
   /** Removes a computer from the forgotten-host list when re-enabling push. */
   readonly allowHost?: (hostId: string) => Promise<unknown>;
-  /** Answers `true` once delivered notifications are cleared and the host is forgotten. */
+  /** Answers `true` once delivered notifications, Live Activities, and widget rows are cleared and the host is forgotten. */
   readonly forgetHost: (hostId: string) => Promise<unknown>;
+  readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<unknown>;
+  readonly endLiveStatus?: (hostId: string) => Promise<unknown>;
+  readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<unknown>;
+  readonly removeWidgetHost?: (hostId: string) => Promise<unknown>;
+  readonly addListener?: (
+    eventName: string,
+    listener: (payload: unknown) => void,
+  ) => { readonly remove: () => void };
 }
 
 /** The same bound the host puts on a registered token (`RemotePushToken`). */
@@ -56,9 +65,18 @@ export function createNativeNotificationPermissionPort(
     }
   };
   const available = supported();
+  const liveStatusSupported = (() => {
+    if (native === null || native.isLiveStatusSupported === undefined) return false;
+    try {
+      return native.isLiveStatusSupported() === true;
+    } catch {
+      return false;
+    }
+  })();
 
   return {
     available,
+    liveStatusSupported,
     platform: options.platform,
     async getStatus() {
       if (native === null || !available) return "undetermined";
@@ -109,6 +127,62 @@ export function createNativeNotificationPermissionPort(
       if (native === null) return;
       if ((await native.forgetHost(hostId)) !== true) {
         throw new Error("The phone could not clear notifications for this computer.");
+      }
+    },
+    async updateLiveStatus(hostId, payloadJson) {
+      if (native === null || native.updateLiveStatus === undefined) return false;
+      try {
+        return (await native.updateLiveStatus(hostId, payloadJson)) === true;
+      } catch {
+        return false;
+      }
+    },
+    async endLiveStatus(hostId) {
+      if (native === null || native.endLiveStatus === undefined) return;
+      try {
+        await native.endLiveStatus(hostId);
+      } catch {
+        // Best-effort cleanup.
+      }
+    },
+    async writeWidgetSnapshot(snapshotJson) {
+      if (native === null || native.writeWidgetSnapshot === undefined) return false;
+      try {
+        return (await native.writeWidgetSnapshot(snapshotJson)) === true;
+      } catch {
+        return false;
+      }
+    },
+    async removeWidgetHost(hostId) {
+      if (native === null || native.removeWidgetHost === undefined) return;
+      try {
+        await native.removeWidgetHost(hostId);
+      } catch {
+        // Best-effort cleanup.
+      }
+    },
+    subscribeLiveStatusPushToken(listener) {
+      if (native === null || native.addListener === undefined) return () => undefined;
+      try {
+        const sub = native.addListener("onLiveStatusPushToken", (payload) => {
+          if (typeof payload !== "object" || payload === null) return;
+          const record = payload as Record<string, unknown>;
+          const hostId = record.hostId;
+          const token = record.token;
+          if (
+            typeof hostId === "string" &&
+            hostId.length > 0 &&
+            typeof token === "string" &&
+            token.trim() === token &&
+            token.length > 0 &&
+            new TextEncoder().encode(token).byteLength <= PLATFORM_TOKEN_MAX_BYTES
+          ) {
+            listener({ hostId, token });
+          }
+        });
+        return () => sub.remove();
+      } catch {
+        return () => undefined;
       }
     },
   };

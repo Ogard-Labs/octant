@@ -70,6 +70,8 @@ export function NewThreadProvider(props: {
   /** A Start pressed on To-dos: the sheet opens with it once this computer's Projects are read. */
   readonly todoStart?: Todo | undefined;
   readonly onTodoStartOpened?: (() => void) | undefined;
+  /** Monotonic trigger from a Home Screen "New chat" quick action; opens the composer without sending. */
+  readonly quickActionNewChatKey?: number | undefined;
   /** Whether the list took the link to a thread a Start made. */
   readonly onTodoLinked?:
     | ((todoId: string, thread: MobileStartedThread, linked: boolean) => void)
@@ -388,6 +390,13 @@ export function NewThreadProvider(props: {
     setCodeRetry(undefined);
     setOpen(true);
   }, []);
+  const handledQuickActionKey = useRef(0);
+  useEffect(() => {
+    const key = props.quickActionNewChatKey ?? 0;
+    if (key === 0 || key === handledQuickActionKey.current) return;
+    handledQuickActionKey.current = key;
+    openNewThread();
+  }, [openNewThread, props.quickActionNewChatKey]);
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,

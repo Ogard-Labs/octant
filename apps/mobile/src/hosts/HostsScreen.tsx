@@ -6,6 +6,7 @@ import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../cop
 import { useTheme } from "../../design-system";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
@@ -94,6 +95,7 @@ export function HostsScreen(props: {
         hostId,
         permission: notificationPermission,
         book: pushRegistrations,
+        liveStatusPreferences: mobileLiveStatusPreferences(),
         transport: transportForHost(hostId),
       })
         .then((forgotten) => {

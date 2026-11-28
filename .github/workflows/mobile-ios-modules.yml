@@ -85,14 +85,24 @@ jobs:
               -configuration Debug \
               CODE_SIGNING_ALLOWED=NO
           done
-      # The notification service extension is a target of the app project, added
-      # by the app's config plugin, so it is built from that project.
+      # The notification service and status widget extensions are targets of the
+      # app project, added by the app's config plugin, so they are built from
+      # that project.
       - name: Build the notification service extension for the Simulator
         working-directory: apps/mobile/ios
         run: |
           xcodebuild build \
             -project Octant.xcodeproj \
             -target OctantNotificationService \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build the status widget and Live Activity extension for the Simulator
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild build \
+            -project Octant.xcodeproj \
+            -target OctantStatusWidgetExtension \
             -sdk iphonesimulator \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO

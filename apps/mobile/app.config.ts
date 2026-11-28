@@ -56,6 +56,22 @@ const config: ExpoConfig = {
       // reason. No Bonjour service is declared, since Octant browses none.
       NSLocalNetworkUsageDescription:
         "Octant connects to computers you pair with on your local network.",
+      // Home-screen Quick Actions: awareness/navigation shortcuts only, opening
+      // behind the ordinary vault and session gate with no auto-send or mutation.
+      UIApplicationShortcutItems: [
+        {
+          UIApplicationShortcutItemType: "octant.quick-action.new-chat",
+          UIApplicationShortcutItemTitle: "New chat",
+          UIApplicationShortcutItemIconSymbolName: "square.and.pencil",
+          UIApplicationShortcutItemUserInfo: { url: "octant://new-chat" },
+        },
+        {
+          UIApplicationShortcutItemType: "octant.quick-action.inbox",
+          UIApplicationShortcutItemTitle: "Inbox",
+          UIApplicationShortcutItemIconSymbolName: "tray",
+          UIApplicationShortcutItemUserInfo: { url: "octant://inbox" },
+        },
+      ],
     },
   },
   android: {
@@ -92,6 +108,7 @@ const config: ExpoConfig = {
     // made with the push capability on its App ID (`OCTANT_MOBILE_PUSH=1`),
     // so a build made before then signs as it does today.
     ["./plugins/withOctantPush", { enabled: process.env.OCTANT_MOBILE_PUSH === "1" }],
+    "./plugins/withOctantQuickActions",
     "expo-secure-store",
     "expo-local-authentication",
     "expo-font",

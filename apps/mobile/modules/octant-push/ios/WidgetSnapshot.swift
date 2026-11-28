@@ -1,0 +1,338 @@
+// Shared widget snapshot model and App Group cache store.
+//
+// Imported by the app's push module, the keyless notification service
+// extension, and the WidgetKit extension. Imports Foundation only: no network,
+// no Keychain, no credentials.
+//
+// Storage contract: snapshots live strictly under the shared status App Group's
+// `Library/Caches/` directory (never UserDefaults), and `isExcludedFromBackup`
+// is set to `true` on every write after atomic rename so device backups never
+// carry widget data.
+
+import Foundation
+
+public struct WidgetCountsV1: Codable, Equatable, Hashable {
+  public let needsYou: Int
+  public let failed: Int
+  public let working: Int
+  public let done: Int
+
+  public init(needsYou: Int, failed: Int, working: Int, done: Int) {
+    self.needsYou = needsYou
+    self.failed = failed
+    self.working = working
+    self.done = done
+  }
+}
+
+public struct WidgetRowV1: Codable, Equatable, Hashable {
+  public let hostId: String
+  public let threadId: String
+  public let mode: String
+  public let status: String
+  public let title: String?
+  public let projectName: String?
+  public let computerName: String
+  public let updatedAt: String
+
+  public init(
+    hostId: String,
+    threadId: String,
+    mode: String,
+    status: String,
+    title: String?,
+    projectName: String?,
+    computerName: String,
+    updatedAt: String
+  ) {
+    self.hostId = hostId
+    self.threadId = threadId
+    self.mode = mode
+    self.status = status
+    self.title = title
+    self.projectName = projectName
+    self.computerName = computerName
+    self.updatedAt = updatedAt
+  }
+
+  public var deepLinkURL: URL? {
+    URL(string: "octant://hosts/\(hostId)/threads/\(mode)/\(threadId)")
+  }
+}
+
+public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
+  public let hostId: String
+  public let computerName: String
+  public let counts: WidgetCountsV1
+  public let rows: [WidgetRowV1]
+  public let updatedAt: String
+  public let staleAt: String
+
+  public init(
+    hostId: String,
+    computerName: String,
+    counts: WidgetCountsV1,
+    rows: [WidgetRowV1],
+    updatedAt: String,
+    staleAt: String
+  ) {
+    self.hostId = hostId
+    self.computerName = computerName
+    self.counts = counts
+    self.rows = rows
+    self.updatedAt = updatedAt
+    self.staleAt = staleAt
+  }
+}
+
+public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
+  public let version: Int
+  public let hosts: [WidgetHostSnapshotV1]
+  public let updatedAt: String
+  public let staleAt: String
+
+  public init(
+    version: Int = 1,
+    hosts: [WidgetHostSnapshotV1],
+    updatedAt: String,
+    staleAt: String
+  ) {
+    self.version = version
+    self.hosts = hosts
+    self.updatedAt = updatedAt
+    self.staleAt = staleAt
+  }
+}
+
+public enum WidgetSnapshotStore {
+  public static let suiteInfoKey = "OctantStatusAppGroup"
+  public static let fileName = "octant-widget-snapshot.json"
+  public static let staleIntervalSeconds: TimeInterval = 10 * 60
+  public static let maxRowsPerHost = 5
+
+  private static let statusPriority: [String: Int] = [
+    "approval-needed": 0,
+    "needs-input": 1,
+    "failed": 2,
+    "working": 3,
+    "done": 4,
+  ]
+
+  public static func appGroupContainerURL() -> URL? {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: suiteInfoKey) as? String,
+      !group.isEmpty
+    else { return nil }
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+  }
+
+  public static func snapshotURL(inContainer containerURL: URL) -> URL {
+    containerURL
+      .appendingPathComponent("Library", isDirectory: true)
+      .appendingPathComponent("Caches", isDirectory: true)
+      .appendingPathComponent(fileName, isDirectory: false)
+  }
+
+  public static func load(fromContainer containerURL: URL? = appGroupContainerURL()) -> WidgetSnapshotV1? {
+    guard let containerURL else { return nil }
+    let url = snapshotURL(inContainer: containerURL)
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    guard let decoded = try? JSONDecoder().decode(WidgetSnapshotV1.self, from: data),
+      decoded.version == 1
+    else { return nil }
+    return decoded
+  }
+
+  /// Writes the snapshot under `Library/Caches/` and sets
+  /// `isExcludedFromBackup = true` on every write after the atomic rename.
+  @discardableResult
+  public static func save(
+    _ snapshot: WidgetSnapshotV1,
+    toContainer containerURL: URL? = appGroupContainerURL()
+  ) -> Bool {
+    guard let containerURL else { return false }
+    let url = snapshotURL(inContainer: containerURL)
+    let directory = url.deletingLastPathComponent()
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      var dirValues = URLResourceValues()
+      dirValues.isExcludedFromBackup = true
+      var mutableDirectory = directory
+      try? mutableDirectory.setResourceValues(dirValues)
+
+      let data = try JSONEncoder().encode(snapshot)
+      try data.write(to: url, options: .atomic)
+
+      var fileValues = URLResourceValues()
+      fileValues.isExcludedFromBackup = true
+      var mutableFile = url
+      try mutableFile.setResourceValues(fileValues)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  @discardableResult
+  public static func removeHost(
+    _ hostId: String,
+    inContainer containerURL: URL? = appGroupContainerURL(),
+    now: Date = Date()
+  ) -> Bool {
+    guard let containerURL else { return false }
+    guard let current = load(fromContainer: containerURL) else { return true }
+    let remaining = current.hosts.filter { $0.hostId != hostId }
+    let isoNow = isoString(now)
+    let isoStale = isoString(now.addingTimeInterval(staleIntervalSeconds))
+    let updated = WidgetSnapshotV1(
+      version: 1,
+      hosts: remaining,
+      updatedAt: isoNow,
+      staleAt: isoStale
+    )
+    return save(updated, toContainer: containerURL)
+  }
+
+  /// Updates the cached widget snapshot on arrival of a checked direct v2 push
+  /// alert for a non-forgotten host, preserving `isExcludedFromBackup = true`.
+  @discardableResult
+  public static func applyAlert(
+    hostId: String,
+    kind: String,
+    threadId: String?,
+    mode: String?,
+    title: String,
+    body: String,
+    occurredAt: Date = Date(),
+    inContainer containerURL: URL? = appGroupContainerURL()
+  ) -> Bool {
+    guard let containerURL, let threadId, let mode else { return false }
+    let status: String
+    switch kind {
+    case "approval-needed": status = "approval-needed"
+    case "waiting": status = "needs-input"
+    case "failure": status = "failed"
+    case "completion": status = "done"
+    default: return false
+    }
+
+    let isoNow = isoString(occurredAt)
+    let isoStale = isoString(occurredAt.addingTimeInterval(staleIntervalSeconds))
+    let current = load(fromContainer: containerURL)
+    let existingHost = current?.hosts.first(where: { $0.hostId == hostId })
+    let computerName = existingHost?.computerName ?? extractComputerName(from: body)
+
+    // Extract optional thread title only if the checked alert carried one
+    // after `": "`; when "Show thread names" is off, no title is present.
+    let extractedTitle = extractCheckedTitle(from: title)
+
+    let newRow = WidgetRowV1(
+      hostId: hostId,
+      threadId: threadId,
+      mode: mode,
+      status: status,
+      title: extractedTitle,
+      projectName: nil,
+      computerName: computerName,
+      updatedAt: isoNow
+    )
+
+    var hostRows = (existingHost?.rows ?? []).filter { $0.threadId != threadId }
+    hostRows.append(newRow)
+    hostRows.sort { left, right in
+      let lp = statusPriority[left.status] ?? 99
+      let rp = statusPriority[right.status] ?? 99
+      if lp != rp { return lp < rp }
+      return left.updatedAt > right.updatedAt
+    }
+    if hostRows.count > maxRowsPerHost {
+      hostRows = Array(hostRows.prefix(maxRowsPerHost))
+    }
+
+    let counts = computeCounts(rows: hostRows)
+    let updatedHost = WidgetHostSnapshotV1(
+      hostId: hostId,
+      computerName: computerName,
+      counts: counts,
+      rows: hostRows,
+      updatedAt: isoNow,
+      staleAt: isoStale
+    )
+
+    var hosts = (current?.hosts ?? []).filter { $0.hostId != hostId }
+    hosts.append(updatedHost)
+    let snapshot = WidgetSnapshotV1(
+      version: 1,
+      hosts: hosts,
+      updatedAt: isoNow,
+      staleAt: isoStale
+    )
+    return save(snapshot, toContainer: containerURL)
+  }
+
+  /// Unfinished rows (`working`, `needs-input`, `approval-needed`) read
+  /// "Out of date" once `now` reaches or passes `staleAt`.
+  public static func isRowOutOfDate(status: String, staleAt: String, now: Date) -> Bool {
+    if status == "done" || status == "failed" { return false }
+    guard let deadline = parseISO(staleAt) else { return true }
+    return now >= deadline
+  }
+
+  public static func statusLabel(for status: String, staleAt: String, now: Date) -> String {
+    if isRowOutOfDate(status: status, staleAt: staleAt, now: now) {
+      return "Out of date"
+    }
+    switch status {
+    case "approval-needed": return "Approval needed"
+    case "needs-input": return "Needs input"
+    case "failed": return "Failed"
+    case "working": return "Working"
+    case "done": return "Done"
+    default: return "Update"
+    }
+  }
+
+  public static func parseISO(_ text: String) -> Date? {
+    let withFrac = ISO8601DateFormatter()
+    withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let parsed = withFrac.date(from: text) { return parsed }
+    let plain = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    return plain.date(from: text)
+  }
+
+  public static func isoString(_ date: Date) -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.string(from: date)
+  }
+
+  private static func computeCounts(rows: [WidgetRowV1]) -> WidgetCountsV1 {
+    var needsYou = 0
+    var failed = 0
+    var working = 0
+    var done = 0
+    for row in rows {
+      switch row.status {
+      case "approval-needed", "needs-input": needsYou += 1
+      case "failed": failed += 1
+      case "working": working += 1
+      default: done += 1
+      }
+    }
+    return WidgetCountsV1(needsYou: needsYou, failed: failed, working: working, done: done)
+  }
+
+  private static func extractComputerName(from body: String) -> String {
+    if let range = body.range(of: "On ") {
+      let candidate = String(body[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+      if !candidate.isEmpty { return candidate }
+    }
+    return "Your computer"
+  }
+
+  private static func extractCheckedTitle(from alertTitle: String) -> String? {
+    guard let range = alertTitle.range(of: ": ") else { return nil }
+    let candidate = String(alertTitle[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+    return candidate.isEmpty ? nil : candidate
+  }
+}

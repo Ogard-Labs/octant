@@ -24,13 +24,24 @@ import {
 } from "expo/config-plugins";
 
 export const NOTIFICATION_SERVICE_TARGET = "OctantNotificationService";
+/** Distinct from any CocoaPods module name (`OctantPush`, etc.) so `ExpoModulesProvider.swift` compiles cleanly. */
+export const STATUS_WIDGET_TARGET = "OctantStatusWidgetExtension";
 const APP_GROUP_SUFFIX = "status";
 const EXTENSION_BUNDLE_SUFFIX = "notification-service";
+const WIDGET_BUNDLE_SUFFIX = "status-widget";
 const IOS_DEPLOYMENT_TARGET = "16.4";
 
-/** Files shared with the app's module, then the extension's own, relative to the module. */
-const SHARED_SOURCES = ["ios/DirectNotification.swift"] as const;
-const EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
+/** Files shared with the app's module, then each extension's own, relative to the module. */
+const NOTIFICATION_SHARED_SOURCES = [
+  "ios/DirectNotification.swift",
+  "ios/WidgetSnapshot.swift",
+] as const;
+const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
+const WIDGET_SHARED_SOURCES = [
+  "ios/WidgetSnapshot.swift",
+  "ios/AgentActivityAttributes.swift",
+] as const;
+const WIDGET_EXTENSION_SOURCES = ["status-widget/OctantStatusWidget.swift"] as const;
 
 function bundleIdentifierOf(config: { ios?: { bundleIdentifier?: string | undefined } }): string {
   const bundleIdentifier = config.ios?.bundleIdentifier;
@@ -47,6 +58,10 @@ export function statusAppGroup(bundleIdentifier: string): string {
 
 export function extensionBundleIdentifier(bundleIdentifier: string): string {
   return `${bundleIdentifier}.${EXTENSION_BUNDLE_SUFFIX}`;
+}
+
+export function statusWidgetBundleIdentifier(bundleIdentifier: string): string {
+  return `${bundleIdentifier}.${WIDGET_BUNDLE_SUFFIX}`;
 }
 
 /** The extension's entitlements file: the shared non-secret status App Group only. */
@@ -87,88 +102,127 @@ const withPushEntitlements: ConfigPlugin = (config) => {
   return withInfoPlist(config, (mod) => {
     mod.modResults[STATUS_APP_GROUP_INFO_KEY] = group;
     mod.modResults[PUSH_ENABLED_INFO_KEY] = true;
+    mod.modResults.NSSupportsLiveActivities = true;
     return mod;
   });
 };
 
-const withNotificationServiceTarget: ConfigPlugin = (config) => {
+function addExtensionTarget(input: {
+  readonly project: Awaited<ReturnType<Parameters<typeof withXcodeProject>[1]>>["modResults"];
+  readonly projectRoot: string;
+  readonly platformProjectRoot: string;
+  readonly targetName: string;
+  readonly targetBundleId: string;
+  readonly appBundleId: string;
+  readonly statusGroup: string;
+  readonly teamId: string | undefined;
+  readonly infoPlistSource: string;
+  readonly sourceFiles: ReadonlyArray<string>;
+}): void {
+  const { project } = input;
+  if (project.pbxTargetByName(input.targetName)) return;
+
+  const moduleRoot = join(input.projectRoot, "modules", "octant-push");
+  const folder = join(input.platformProjectRoot, input.targetName);
+  mkdirSync(folder, { recursive: true });
+  const sources: string[] = [];
+  for (const source of input.sourceFiles) {
+    const name = source.slice(source.lastIndexOf("/") + 1);
+    copyFileSync(join(moduleRoot, source), join(folder, name));
+    sources.push(name);
+  }
+  const infoPlist = readFileSync(join(moduleRoot, input.infoPlistSource), "utf8").replace(
+    "__STATUS_APP_GROUP__",
+    input.statusGroup,
+  );
+  writeFileSync(join(folder, "Info.plist"), infoPlist);
+  const entitlementsName = `${input.targetName}.entitlements`;
+  writeFileSync(join(folder, entitlementsName), extensionEntitlements(input.appBundleId));
+
+  const pbxGroup = project.addPbxGroup(
+    [...sources, "Info.plist", entitlementsName],
+    input.targetName,
+    input.targetName,
+  );
+  const mainGroup = project.getFirstProject().firstProject.mainGroup;
+  project.addToPbxGroup(pbxGroup.uuid, mainGroup);
+
+  const target = project.addTarget(
+    input.targetName,
+    "app_extension",
+    input.targetName,
+    input.targetBundleId,
+  );
+  const objects = project.hash.project.objects;
+  objects.PBXTargetDependency ??= {};
+  objects.PBXContainerItemProxy ??= {};
+  project.addTargetDependency(project.getFirstTarget().uuid, [target.uuid]);
+  project.addBuildPhase(sources, "PBXSourcesBuildPhase", "Sources", target.uuid);
+  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+
+  const allSettings = Object.values(
+    project.pbxXCBuildConfigurationSection() as Record<string, unknown>,
+  ).flatMap((entry) => {
+    const settings = (entry as { buildSettings?: Record<string, string> } | null)?.buildSettings;
+    return settings === undefined ? [] : [settings];
+  });
+  const appSettings = allSettings.find(
+    (settings) => settings.PRODUCT_BUNDLE_IDENTIFIER === `"${input.appBundleId}"`,
+  );
+  for (const settings of allSettings) {
+    if (settings.PRODUCT_NAME !== `"${input.targetName}"`) continue;
+    settings.PRODUCT_BUNDLE_IDENTIFIER = `"${input.targetBundleId}"`;
+    settings.INFOPLIST_FILE = `"${input.targetName}/Info.plist"`;
+    settings.CODE_SIGN_ENTITLEMENTS = `"${input.targetName}/${entitlementsName}"`;
+    settings.IPHONEOS_DEPLOYMENT_TARGET = IOS_DEPLOYMENT_TARGET;
+    settings.SWIFT_VERSION = "5.9";
+    settings.TARGETED_DEVICE_FAMILY = '"1,2"';
+    settings.CODE_SIGN_STYLE = "Automatic";
+    if (input.teamId !== undefined) settings.DEVELOPMENT_TEAM = input.teamId;
+    for (const inherited of ["MARKETING_VERSION", "CURRENT_PROJECT_VERSION"] as const) {
+      const value = appSettings?.[inherited];
+      if (value !== undefined) settings[inherited] = value;
+    }
+  }
+}
+
+const withExtensionTargets: ConfigPlugin = (config) => {
   const bundleIdentifier = bundleIdentifierOf(config);
   const group = statusAppGroup(bundleIdentifier);
   const teamId = config.ios?.appleTeamId;
   return withXcodeProject(config, (mod) => {
-    const project = mod.modResults;
-    // Prebuild can run over a project it already changed.
-    if (project.pbxTargetByName(NOTIFICATION_SERVICE_TARGET)) return mod;
-
-    const moduleRoot = join(mod.modRequest.projectRoot, "modules", "octant-push");
-    const folder = join(mod.modRequest.platformProjectRoot, NOTIFICATION_SERVICE_TARGET);
-    mkdirSync(folder, { recursive: true });
-    const sources: string[] = [];
-    for (const source of [...SHARED_SOURCES, ...EXTENSION_SOURCES]) {
-      const name = source.slice(source.lastIndexOf("/") + 1);
-      copyFileSync(join(moduleRoot, source), join(folder, name));
-      sources.push(name);
-    }
-    const infoPlist = readFileSync(
-      join(moduleRoot, "notification-service", "Info.plist"),
-      "utf8",
-    ).replace("__STATUS_APP_GROUP__", group);
-    writeFileSync(join(folder, "Info.plist"), infoPlist);
-    const entitlementsName = `${NOTIFICATION_SERVICE_TARGET}.entitlements`;
-    writeFileSync(join(folder, entitlementsName), extensionEntitlements(bundleIdentifier));
-
-    const pbxGroup = project.addPbxGroup(
-      [...sources, "Info.plist", entitlementsName],
-      NOTIFICATION_SERVICE_TARGET,
-      NOTIFICATION_SERVICE_TARGET,
-    );
-    const mainGroup = project.getFirstProject().firstProject.mainGroup;
-    project.addToPbxGroup(pbxGroup.uuid, mainGroup);
-
-    const target = project.addTarget(
-      NOTIFICATION_SERVICE_TARGET,
-      "app_extension",
-      NOTIFICATION_SERVICE_TARGET,
-      extensionBundleIdentifier(bundleIdentifier),
-    );
-    const objects = project.hash.project.objects;
-    objects.PBXTargetDependency ??= {};
-    objects.PBXContainerItemProxy ??= {};
-    project.addTargetDependency(project.getFirstTarget().uuid, [target.uuid]);
-    project.addBuildPhase(sources, "PBXSourcesBuildPhase", "Sources", target.uuid);
-    project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
-    project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
-
-    const allSettings = Object.values(
-      project.pbxXCBuildConfigurationSection() as Record<string, unknown>,
-    ).flatMap((entry) => {
-      const settings = (entry as { buildSettings?: Record<string, string> } | null)?.buildSettings;
-      return settings === undefined ? [] : [settings];
+    addExtensionTarget({
+      project: mod.modResults,
+      projectRoot: mod.modRequest.projectRoot,
+      platformProjectRoot: mod.modRequest.platformProjectRoot,
+      targetName: NOTIFICATION_SERVICE_TARGET,
+      targetBundleId: extensionBundleIdentifier(bundleIdentifier),
+      appBundleId: bundleIdentifier,
+      statusGroup: group,
+      teamId,
+      infoPlistSource: "notification-service/Info.plist",
+      sourceFiles: [...NOTIFICATION_SHARED_SOURCES, ...NOTIFICATION_EXTENSION_SOURCES],
     });
-    const appSettings = allSettings.find(
-      (settings) => settings.PRODUCT_BUNDLE_IDENTIFIER === `"${bundleIdentifier}"`,
-    );
-    for (const settings of allSettings) {
-      if (settings.PRODUCT_NAME !== `"${NOTIFICATION_SERVICE_TARGET}"`) continue;
-      settings.PRODUCT_BUNDLE_IDENTIFIER = `"${extensionBundleIdentifier(bundleIdentifier)}"`;
-      settings.INFOPLIST_FILE = `"${NOTIFICATION_SERVICE_TARGET}/Info.plist"`;
-      settings.CODE_SIGN_ENTITLEMENTS = `"${NOTIFICATION_SERVICE_TARGET}/${entitlementsName}"`;
-      settings.IPHONEOS_DEPLOYMENT_TARGET = IOS_DEPLOYMENT_TARGET;
-      settings.SWIFT_VERSION = "5.0";
-      settings.TARGETED_DEVICE_FAMILY = '"1,2"';
-      settings.CODE_SIGN_STYLE = "Automatic";
-      if (teamId !== undefined) settings.DEVELOPMENT_TEAM = teamId;
-      for (const inherited of ["MARKETING_VERSION", "CURRENT_PROJECT_VERSION"] as const) {
-        const value = appSettings?.[inherited];
-        if (value !== undefined) settings[inherited] = value;
-      }
-    }
+    addExtensionTarget({
+      project: mod.modResults,
+      projectRoot: mod.modRequest.projectRoot,
+      platformProjectRoot: mod.modRequest.platformProjectRoot,
+      targetName: STATUS_WIDGET_TARGET,
+      targetBundleId: statusWidgetBundleIdentifier(bundleIdentifier),
+      appBundleId: bundleIdentifier,
+      statusGroup: group,
+      teamId,
+      infoPlistSource: "status-widget/Info.plist",
+      sourceFiles: [...WIDGET_SHARED_SOURCES, ...WIDGET_EXTENSION_SOURCES],
+    });
     return mod;
   });
 };
 
 const withExtensionCredentials: ConfigPlugin = (config) => {
   const bundleIdentifier = bundleIdentifierOf(config);
+  const group = statusAppGroup(bundleIdentifier);
   const eas = (config.extra?.eas ?? {}) as Record<string, unknown>;
   const build = (eas.build ?? {}) as Record<string, unknown>;
   const experimental = (build.experimental ?? {}) as Record<string, unknown>;
@@ -192,7 +246,14 @@ const withExtensionCredentials: ConfigPlugin = (config) => {
                   targetName: NOTIFICATION_SERVICE_TARGET,
                   bundleIdentifier: extensionBundleIdentifier(bundleIdentifier),
                   entitlements: {
-                    "com.apple.security.application-groups": [statusAppGroup(bundleIdentifier)],
+                    "com.apple.security.application-groups": [group],
+                  },
+                },
+                {
+                  targetName: STATUS_WIDGET_TARGET,
+                  bundleIdentifier: statusWidgetBundleIdentifier(bundleIdentifier),
+                  entitlements: {
+                    "com.apple.security.application-groups": [group],
                   },
                 },
               ],
@@ -206,7 +267,7 @@ const withExtensionCredentials: ConfigPlugin = (config) => {
 
 const withOctantPush: ConfigPlugin<{ readonly enabled?: boolean } | void> = (config, options) =>
   options?.enabled === true
-    ? withExtensionCredentials(withNotificationServiceTarget(withPushEntitlements(config)))
+    ? withExtensionCredentials(withExtensionTargets(withPushEntitlements(config)))
     : config;
 
 export default withOctantPush;

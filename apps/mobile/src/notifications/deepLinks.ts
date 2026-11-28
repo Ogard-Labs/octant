@@ -13,6 +13,13 @@ export interface MobileComputersDeepLinkTarget {
   readonly hostId: string;
 }
 
+/**
+ * App-icon Quick Actions (iOS UIApplicationShortcutItems and Android
+ * shortcuts.xml). Strictly navigation — never auto-sends or mutates — and
+ * always lands behind the normal vault and session gate.
+ */
+export type MobileQuickActionTarget = "new-chat" | "inbox";
+
 function octantLinkSegments(url: string): ReadonlyArray<string> | undefined {
   let parsed: URL;
   try {
@@ -95,4 +102,25 @@ export function buildMobileThreadDeepLink(target: MobileDeepLinkTarget): string 
     return `octant://hosts/${target.hostId}/threads/${target.threadId}`;
   }
   return `octant://hosts/${target.hostId}/threads/${target.mode}/${target.threadId}`;
+}
+
+/**
+ * Parse `octant://new-chat` or `octant://inbox`, the Home Screen quick-action
+ * and widget fallback links. Rejects any extra path segments or query params
+ * so a quick action can never carry prompt text or trigger a mutation.
+ */
+export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTarget | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "octant:" || parsed.search.length > 0 || parsed.hash.length > 0) {
+    return undefined;
+  }
+  const segments = octantLinkSegments(url);
+  if (segments === undefined || segments.length !== 1) return undefined;
+  const target = segments[0];
+  return target === "new-chat" || target === "inbox" ? target : undefined;
 }

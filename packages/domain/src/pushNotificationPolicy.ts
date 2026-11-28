@@ -574,3 +574,153 @@ export function remotePushUrgency(kind: RemotePushAlertKind): RemotePushUrgency 
     ? "high"
     : "normal";
 }
+
+/**
+ * Live Activity (iOS) and Android Live Update cadence and lifecycle bounds:
+ * - Urgent updates (approval-needed, needs-input, failed): priority 10 at once,
+ *   capped at 12 per rolling hour per activity.
+ * - Normal updates (working, done): priority 5, at most once every 30 seconds.
+ * - Stale deadline: 10 minutes after last update; refreshed at 8 minutes while
+ *   working so active work does not go "Out of date".
+ * - Maximum activity duration: 7 hours 45 minutes (before Apple's 8-hour cap).
+ */
+export const LIVE_STATUS_LIMITS = {
+  highPriorityMaxPerHour: 12,
+  highPriorityWindowMs: 3_600_000,
+  normalMinIntervalMs: 30_000,
+  staleAfterMs: 10 * 60_000,
+  workingRefreshAfterMs: 8 * 60_000,
+  maxActivityDurationMs: (7 * 60 + 45) * 60_000,
+} as const;
+
+/**
+ * Deterministic fingerprint of the user-visible live-status state (ignoring
+ * transport sequence and timestamps) so identical states are never resent.
+ */
+export function liveStatusStateFingerprint(liveStatus: LiveStatusV1): string {
+  return JSON.stringify({
+    computerName: liveStatus.computerName,
+    counts: liveStatus.counts,
+    rows: liveStatus.rows.map((row) => ({
+      threadId: row.threadId,
+      mode: row.mode,
+      status: row.status,
+      title: row.title ?? null,
+      projectName: row.projectName ?? null,
+    })),
+  });
+}
+
+export type LiveStatusUpdateAdmission =
+  | {
+      readonly kind: "send";
+      readonly urgency: RemotePushUrgency;
+      readonly fingerprint: string;
+      readonly highPriorityRecent: ReadonlyArray<number>;
+    }
+  | {
+      readonly kind: "skip";
+      readonly reason: "unchanged";
+      readonly highPriorityRecent: ReadonlyArray<number>;
+    }
+  | {
+      readonly kind: "defer";
+      readonly retryAfterMs: number;
+      readonly highPriorityRecent: ReadonlyArray<number>;
+    }
+  | {
+      readonly kind: "end-expired";
+      readonly highPriorityRecent: ReadonlyArray<number>;
+    };
+
+/**
+ * Decides whether a checked `LiveStatusV1` update should be sent now, skipped
+ * as identical, deferred for rate spacing, or turned into an `end` because the
+ * activity reached its 7h 45m lifetime bound.
+ */
+export function admitLiveStatusUpdate(input: {
+  readonly liveStatus: LiveStatusV1;
+  readonly previousFingerprint: string | undefined;
+  readonly lastSentAtMs: number | undefined;
+  readonly activityStartedAtMs: number;
+  readonly highPrioritySentAtMs: ReadonlyArray<number>;
+  readonly nowMs: number;
+}): LiveStatusUpdateAdmission {
+  const highPriorityRecent = input.highPrioritySentAtMs.filter(
+    (sentAt) => sentAt > input.nowMs - LIVE_STATUS_LIMITS.highPriorityWindowMs,
+  );
+  const fingerprint = liveStatusStateFingerprint(input.liveStatus);
+
+  if (input.liveStatus.event === "end") {
+    return { kind: "send", urgency: "normal", fingerprint, highPriorityRecent };
+  }
+
+  if (input.nowMs - input.activityStartedAtMs >= LIVE_STATUS_LIMITS.maxActivityDurationMs) {
+    return { kind: "end-expired", highPriorityRecent };
+  }
+
+  const unchanged =
+    input.previousFingerprint !== undefined && fingerprint === input.previousFingerprint;
+  const isWorkingRefresh =
+    unchanged &&
+    input.liveStatus.counts.working > 0 &&
+    input.lastSentAtMs !== undefined &&
+    input.nowMs - input.lastSentAtMs >= LIVE_STATUS_LIMITS.workingRefreshAfterMs;
+
+  if (unchanged && !isWorkingRefresh && input.liveStatus.event !== "start") {
+    return { kind: "skip", reason: "unchanged", highPriorityRecent };
+  }
+
+  if (input.liveStatus.urgency === "high" && !isWorkingRefresh) {
+    if (highPriorityRecent.length < LIVE_STATUS_LIMITS.highPriorityMaxPerHour) {
+      return {
+        kind: "send",
+        urgency: "high",
+        fingerprint,
+        highPriorityRecent: [...highPriorityRecent, input.nowMs],
+      };
+    }
+    // Hourly priority-10 cap reached: downgrade to normal priority and honor 30s spacing.
+    if (
+      input.lastSentAtMs !== undefined &&
+      input.nowMs - input.lastSentAtMs < LIVE_STATUS_LIMITS.normalMinIntervalMs
+    ) {
+      return {
+        kind: "defer",
+        retryAfterMs: LIVE_STATUS_LIMITS.normalMinIntervalMs - (input.nowMs - input.lastSentAtMs),
+        highPriorityRecent,
+      };
+    }
+    return { kind: "send", urgency: "normal", fingerprint, highPriorityRecent };
+  }
+
+  if (
+    input.liveStatus.event !== "start" &&
+    !isWorkingRefresh &&
+    input.lastSentAtMs !== undefined &&
+    input.nowMs - input.lastSentAtMs < LIVE_STATUS_LIMITS.normalMinIntervalMs
+  ) {
+    return {
+      kind: "defer",
+      retryAfterMs: LIVE_STATUS_LIMITS.normalMinIntervalMs - (input.nowMs - input.lastSentAtMs),
+      highPriorityRecent,
+    };
+  }
+
+  return { kind: "send", urgency: "normal", fingerprint, highPriorityRecent };
+}
+
+/**
+ * Unfinished live-status or widget rows display "Out of date" once the
+ * snapshot passes its 10-minute stale deadline without a refresh.
+ */
+export function isLiveStatusRowOutOfDate(
+  status: LiveStatusRowState,
+  staleAt: string,
+  nowMs: number,
+): boolean {
+  if (status === "done" || status === "failed") return false;
+  const staleAtMs = Date.parse(staleAt);
+  if (!Number.isFinite(staleAtMs)) return true;
+  return nowMs >= staleAtMs;
+}

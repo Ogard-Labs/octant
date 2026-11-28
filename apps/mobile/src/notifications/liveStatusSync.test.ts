@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from "vitest";
+import type { MobileInboxRow } from "@octant/client-runtime";
+import {
+  LIVE_STATUS_LIMITS,
+  isLiveStatusRowOutOfDate,
+} from "@octant/domain/push-notification-policy";
+import { forgetPhoneNotificationsForHost } from "./enablePhoneNotifications";
+import { createLiveStatusPreferencesStore } from "./liveStatusPreferences";
+import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
+import { createUnavailableNotificationPermissionPort } from "./notificationPermissionPort";
+import { createPushRegistrationBook } from "./pushRegistrationBook";
+
+const hostA = "11111111-1111-4111-8111-111111111111";
+
+function memoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: async (key: string) => map.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      map.set(key, value);
+    },
+    deleteItem: async (key: string) => {
+      map.delete(key);
+    },
+  };
+}
+
+describe("liveStatusSync & preferences", () => {
+  it("omits thread titles and project names when Show thread names is off and orders at most five rows", () => {
+    const nowMs = Date.parse("2026-11-28T12:00:00.000Z");
+    const rows: ReadonlyArray<MobileInboxRow> = [
+      {
+        hostId: hostA,
+        threadId: "t-done",
+        mode: "chat",
+        title: "Done one",
+        status: "active",
+        unread: true,
+        freshness: "2026-11-28T11:59:00.000Z",
+      },
+      {
+        hostId: hostA,
+        threadId: "t-work-1",
+        mode: "code",
+        title: "Build feature",
+        projectId: "p1",
+        status: "running",
+        freshness: "2026-11-28T11:58:00.000Z",
+      },
+      {
+        hostId: hostA,
+        threadId: "t-fail",
+        mode: "work",
+        title: "Failed job",
+        projectId: "p1",
+        status: "failed",
+        freshness: "2026-11-28T11:57:00.000Z",
+      },
+      {
+        hostId: hostA,
+        threadId: "t-approve",
+        mode: "code",
+        title: "Needs approval",
+        projectId: "p1",
+        status: "waiting-approval",
+        freshness: "2026-11-28T11:56:00.000Z",
+      },
+      {
+        hostId: hostA,
+        threadId: "t-input",
+        mode: "work",
+        title: "Needs answer",
+        projectId: "p1",
+        status: "needs-input",
+        freshness: "2026-11-28T11:55:00.000Z",
+      },
+      {
+        hostId: hostA,
+        threadId: "t-work-2",
+        mode: "code",
+        title: "Extra working",
+        projectId: "p1",
+        status: "running",
+        freshness: "2026-11-28T11:54:00.000Z",
+      },
+    ];
+
+    const namesOff = buildMobileLiveStatusPayload({
+      hostId: hostA,
+      computerName: "Studio Mac",
+      rows,
+      projectName: () => "Octant",
+      threadTitles: false,
+      sequence: 1,
+      nowMs,
+    });
+
+    expect(namesOff.hasActiveTurn).toBe(true);
+    expect(namesOff.payload.counts).toEqual({ needsYou: 2, failed: 1, working: 2, done: 1 });
+    expect(namesOff.payload.rows.map((entry) => entry.threadId)).toEqual([
+      "t-approve",
+      "t-input",
+      "t-fail",
+      "t-work-1",
+      "t-work-2",
+    ]);
+    expect(
+      namesOff.payload.rows.every(
+        (entry) => entry.title === undefined && entry.projectName === undefined,
+      ),
+    ).toBe(true);
+
+    // Unfinished rows go out of date exactly 10 minutes after last refresh; done/failed stay settled.
+    expect(
+      isLiveStatusRowOutOfDate(
+        "working",
+        namesOff.payload.staleAt,
+        nowMs + LIVE_STATUS_LIMITS.staleAfterMs - 1,
+      ),
+    ).toBe(false);
+    expect(
+      isLiveStatusRowOutOfDate(
+        "working",
+        namesOff.payload.staleAt,
+        nowMs + LIVE_STATUS_LIMITS.staleAfterMs,
+      ),
+    ).toBe(true);
+    expect(
+      isLiveStatusRowOutOfDate(
+        "approval-needed",
+        namesOff.payload.staleAt,
+        nowMs + LIVE_STATUS_LIMITS.staleAfterMs,
+      ),
+    ).toBe(true);
+    expect(
+      isLiveStatusRowOutOfDate(
+        "done",
+        namesOff.payload.staleAt,
+        nowMs + LIVE_STATUS_LIMITS.staleAfterMs,
+      ),
+    ).toBe(false);
+    expect(
+      isLiveStatusRowOutOfDate(
+        "failed",
+        namesOff.payload.staleAt,
+        nowMs + LIVE_STATUS_LIMITS.staleAfterMs,
+      ),
+    ).toBe(false);
+
+    // Widget snapshot honors Show thread names per computer and scrubs secret-shaped labels.
+    const widgetSnapshot = buildMobileWidgetSnapshot({
+      hosts: [{ hostId: hostA, label: "Studio Mac" }],
+      rows: [
+        {
+          hostId: hostA,
+          threadId: "t-secret",
+          mode: "code",
+          title: "Use sk-ant-api03-123456789012345678901234567890",
+          status: "running",
+          freshness: "2026-11-28T11:58:00.000Z",
+        },
+        {
+          hostId: hostA,
+          threadId: "t-clean",
+          mode: "code",
+          title: "Refactor parser",
+          projectId: "p1",
+          status: "running",
+          freshness: "2026-11-28T11:59:00.000Z",
+        },
+      ],
+      projectName: () => "Octant",
+      threadTitlesForHost: () => true,
+      nowMs,
+    });
+    expect(widgetSnapshot.hosts[0]?.rows[0]?.title).toBe("Refactor parser");
+    expect(widgetSnapshot.hosts[0]?.rows[0]?.projectName).toBe("Octant");
+    expect(widgetSnapshot.hosts[0]?.rows[1]?.title).toBeUndefined();
+  });
+
+  it("clears notifications, Live Activities, widget rows, and live-status tokens when removing or revoking a computer", async () => {
+    const endLiveStatus = vi.fn(async () => undefined);
+    const removeWidgetHost = vi.fn(async () => undefined);
+    const forgetHost = vi.fn(async () => undefined);
+    const permission = {
+      ...createUnavailableNotificationPermissionPort("ios"),
+      endLiveStatus,
+      removeWidgetHost,
+      forgetHost,
+    };
+    const book = createPushRegistrationBook(memoryStorage());
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostA, { liveStatus: true, threadTitles: true });
+
+    const paths: Array<string> = [];
+    await forgetPhoneNotificationsForHost({
+      hostId: hostA,
+      permission,
+      book,
+      liveStatusPreferences: livePrefs,
+      transport: {
+        hostId: hostA,
+        authenticatedFetch: async ({ path }) => {
+          paths.push(path);
+          return Response.json({ result: "cleared", occurredAt: "2026-11-28T12:00:00.000Z" });
+        },
+      },
+    });
+
+    expect(paths).toContain("/api/remote/auth/push-token");
+    expect(paths).toContain("/api/remote/auth/live-status-token");
+    expect(endLiveStatus).toHaveBeenCalledWith(hostA);
+    expect(removeWidgetHost).toHaveBeenCalledWith(hostA);
+    expect(forgetHost).toHaveBeenCalledWith(hostA);
+    await expect(livePrefs.get(hostA)).resolves.toEqual({
+      hostId: hostA,
+      liveStatus: false,
+      threadTitles: false,
+    });
+  });
+});

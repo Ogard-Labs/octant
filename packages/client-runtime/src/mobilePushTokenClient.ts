@@ -1,4 +1,8 @@
 import {
+  type RemoteLiveStatusTokenReceiptV1,
+  RemoteLiveStatusTokenReceiptV1 as RemoteLiveStatusTokenReceiptSchema,
+  type RemotePushDeliveryItemV1,
+  RemotePushDeliveryListV1,
   type RemotePushPlatform,
   type RemotePushPreferencesV1,
   type RemotePushStatusV1,
@@ -100,5 +104,113 @@ export async function clearMobilePushToken(
     return decodeHostAnswer(RemotePushTokenReceiptV1)(await response.json());
   } catch {
     throw new MobileInboxFailure("unavailable", "Push token clear returned an invalid response.");
+  }
+}
+
+export type MobilePushDeliveriesResult =
+  | {
+      readonly status: "loaded";
+      readonly hostId: string;
+      readonly deliveries: ReadonlyArray<RemotePushDeliveryItemV1>;
+    }
+  | { readonly status: "update-host" }
+  | { readonly status: "rejected" }
+  | { readonly status: "unavailable" };
+
+/**
+ * Fetches this device's own recent push delivery receipts (newest first, up to
+ * 100 in the last 7 days) from a paired host. The host derives host and device
+ * identities strictly from the authenticated session; no query params are sent.
+ */
+export async function fetchMobilePushDeliveries(
+  transport: MobileRemoteTransport,
+): Promise<MobilePushDeliveriesResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/remote/auth/push-deliveries",
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (response.status === 404 || response.status === 405) {
+    return { status: "update-host" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { status: "rejected" };
+  }
+  if (!response.ok) {
+    return { status: "unavailable" };
+  }
+  try {
+    const decoded = decodeHostAnswer(RemotePushDeliveryListV1)(await response.json());
+    return {
+      status: "loaded",
+      hostId: String(decoded.hostId),
+      deliveries: decoded.deliveries,
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+export async function registerMobileLiveStatusToken(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly platform: RemotePushPlatform;
+  readonly activityToken?: string;
+  readonly pushToStartToken?: string;
+  readonly channelId?: string;
+  readonly threadTitles?: boolean;
+}): Promise<RemoteLiveStatusTokenReceiptV1> {
+  const response = await input.transport.authenticatedFetch({
+    method: "PUT",
+    path: "/api/remote/auth/live-status-token",
+    body: JSON.stringify({
+      version: 1,
+      platform: input.platform,
+      ...(input.activityToken === undefined ? {} : { activityToken: input.activityToken }),
+      ...(input.pushToStartToken === undefined ? {} : { pushToStartToken: input.pushToStartToken }),
+      ...(input.channelId === undefined ? {} : { channelId: input.channelId }),
+      ...(input.threadTitles === undefined ? {} : { threadTitles: input.threadTitles }),
+    }),
+  });
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Live status token registration failed on the host.",
+    );
+  }
+  try {
+    return decodeHostAnswer(RemoteLiveStatusTokenReceiptSchema)(await response.json());
+  } catch {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "Live status token registration returned an invalid response.",
+    );
+  }
+}
+
+export async function clearMobileLiveStatusToken(
+  transport: MobileRemoteTransport,
+): Promise<RemoteLiveStatusTokenReceiptV1> {
+  const response = await transport.authenticatedFetch({
+    method: "DELETE",
+    path: "/api/remote/auth/live-status-token",
+    body: "{}",
+  });
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Live status token clear failed on the host.",
+    );
+  }
+  try {
+    return decodeHostAnswer(RemoteLiveStatusTokenReceiptSchema)(await response.json());
+  } catch {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "Live status token clear returned an invalid response.",
+    );
   }
 }

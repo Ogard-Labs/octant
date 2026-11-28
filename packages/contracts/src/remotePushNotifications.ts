@@ -316,6 +316,67 @@ export const RemotePushDeliveryOutcome = Schema.Literal(
 );
 export type RemotePushDeliveryOutcome = typeof RemotePushDeliveryOutcome.Type;
 
+/** Outcomes returned by the Inbox recent-notifications read (excludes `destination-gone`). */
+export const RemotePushDeliveryRecentOutcome = Schema.Literal(
+  "delivered",
+  "failed",
+  "rate-limited",
+);
+export type RemotePushDeliveryRecentOutcome = typeof RemotePushDeliveryRecentOutcome.Type;
+
+/**
+ * One recent notification receipt for the asking device, read by the phone's
+ * Inbox (`GET /api/remote/auth/push-deliveries`). Never carries display text,
+ * tokens, or keys: the phone resolves the thread title from its own session.
+ */
+export const RemotePushDeliveryItemV1 = Schema.Struct({
+  threadId: boundedNonEmptyText(64),
+  kind: RemotePushNotificationKind,
+  outcome: RemotePushDeliveryRecentOutcome,
+  recordedAt: UtcTimestamp,
+}).annotations(strict);
+export type RemotePushDeliveryItemV1 = typeof RemotePushDeliveryItemV1.Type;
+
+export const RemotePushDeliveryListV1 = Schema.Struct({
+  hostId: StableHostId,
+  deliveries: Schema.Array(RemotePushDeliveryItemV1).pipe(Schema.maxItems(100)),
+}).annotations(strict);
+export type RemotePushDeliveryListV1 = typeof RemotePushDeliveryListV1.Type;
+
+/**
+ * Per-computer Live Activity (iOS) / ongoing notification (Android) token
+ * registration (`PUT /api/remote/auth/live-status-token`). Host and device IDs
+ * come strictly from the authenticated principal.
+ */
+export const RemoteLiveStatusTokenRegistrationV1 = Schema.Struct({
+  version: Schema.Literal(1),
+  platform: RemotePushPlatform,
+  activityToken: Schema.optional(RemotePushToken),
+  pushToStartToken: Schema.optional(RemotePushToken),
+  channelId: Schema.optional(boundedNonEmptyText(256)),
+  /** Per-computer "Show thread names" flag (off unless explicitly enabled). */
+  threadTitles: Schema.optional(Schema.Boolean),
+})
+  .pipe(
+    Schema.filter(
+      (value) =>
+        value.activityToken !== undefined ||
+        value.pushToStartToken !== undefined ||
+        value.channelId !== undefined,
+    ),
+  )
+  .annotations(strict);
+export type RemoteLiveStatusTokenRegistrationV1 = typeof RemoteLiveStatusTokenRegistrationV1.Type;
+
+export const RemoteLiveStatusTokenClearV1 = Schema.Struct({}).annotations(strict);
+export type RemoteLiveStatusTokenClearV1 = typeof RemoteLiveStatusTokenClearV1.Type;
+
+export const RemoteLiveStatusTokenReceiptV1 = Schema.Struct({
+  result: Schema.Literal("registered", "already-registered", "cleared", "already-cleared"),
+  occurredAt: UtcTimestamp,
+}).annotations(strict);
+export type RemoteLiveStatusTokenReceiptV1 = typeof RemoteLiveStatusTokenReceiptV1.Type;
+
 export const RemotePushDeliveryRecordedV1 = Schema.Struct({
   hostId: StableHostId,
   deviceId: DeviceId,
@@ -391,6 +452,16 @@ export const decodeRemotePushMoveWaitingDeliveryRecordedV1 = Schema.decodeUnknow
 );
 export const decodeRemotePushDeliveryRecordedV1 = Schema.decodeUnknownSync(
   RemotePushDeliveryRecordedV1,
+);
+export const decodeRemotePushDeliveryListV1 = Schema.decodeUnknownSync(RemotePushDeliveryListV1);
+export const decodeRemoteLiveStatusTokenRegistrationV1 = Schema.decodeUnknownSync(
+  RemoteLiveStatusTokenRegistrationV1,
+);
+export const decodeRemoteLiveStatusTokenClearV1 = Schema.decodeUnknownSync(
+  RemoteLiveStatusTokenClearV1,
+);
+export const decodeRemoteLiveStatusTokenReceiptV1 = Schema.decodeUnknownSync(
+  RemoteLiveStatusTokenReceiptV1,
 );
 
 // Re-export DeviceId usage for registration stores (host-scoped).

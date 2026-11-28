@@ -1,0 +1,380 @@
+// Parses and formats direct v1 live-status payloads for Android ongoing
+// notifications and Android 16+ Live Updates. Pure Kotlin with no Android or
+// third-party JSON dependencies so a desktop JVM test exercises the exact same
+// rules the messaging service and Expo module run.
+
+package sh.octant.push
+
+import java.time.Instant
+
+data class LiveStatusRow(
+  val threadId: String,
+  val mode: String,
+  val status: String,
+  val title: String?,
+  val projectName: String?,
+  val updatedAt: String,
+)
+
+data class LiveStatusCounts(
+  val needsYou: Int,
+  val failed: Int,
+  val working: Int,
+  val done: Int,
+)
+
+data class ParsedLiveStatus(
+  val hostId: String,
+  val computerName: String,
+  val event: String,
+  val counts: LiveStatusCounts,
+  val rows: List<LiveStatusRow>,
+  val occurredAt: String,
+  val staleAt: String,
+  val urgency: String,
+  val deepLink: String,
+)
+
+object LiveStatusNotificationParser {
+  private const val MAX_TITLE_BYTES = 80
+  private const val MAX_PROJECT_BYTES = 60
+  private const val MAX_ROWS = 5
+
+  private val validEvents = setOf("start", "update", "end")
+  private val validUrgencies = setOf("high", "normal")
+  private val validModes = setOf("chat", "work", "code")
+  private val statusPriority =
+    mapOf(
+      "approval-needed" to 0,
+      "needs-input" to 1,
+      "failed" to 2,
+      "working" to 3,
+      "done" to 4,
+    )
+
+  fun parseFcmData(
+    data: Map<String, String>,
+    forgottenHosts: Set<String> = emptySet(),
+  ): ParsedLiveStatus? {
+    if (data["v"] != "2" || data["type"] != "live-status") return null
+    val expectedHostId = data["hostId"] ?: return null
+    val payloadJson = data["payload"] ?: return null
+    val parsed = parseJson(payloadJson, forgottenHosts) ?: return null
+    if (parsed.hostId != expectedHostId) return null
+    return parsed
+  }
+
+  fun parseJson(
+    payloadJson: String,
+    forgottenHosts: Set<String> = emptySet(),
+  ): ParsedLiveStatus? {
+    val root = MinimalJson.parse(payloadJson) as? Map<*, *> ?: return null
+    val version = (root["version"] as? Number)?.toInt() ?: (root["v"] as? Number)?.toInt()
+    if (version != 1) return null
+    val hostId = root["hostId"] as? String ?: return null
+    if (!isLinkSegment(hostId) || forgottenHosts.contains(hostId)) return null
+
+    val event = (root["event"] as? String) ?: "update"
+    if (event !in validEvents) return null
+    val urgency = (root["urgency"] as? String) ?: "normal"
+    if (urgency !in validUrgencies) return null
+
+    val rawComputerName = root["computerName"] as? String ?: return null
+    val computerName = DirectNotificationParser.displayText(rawComputerName)
+    if (computerName.isEmpty() || computerName.toByteArray(Charsets.UTF_8).size > MAX_TITLE_BYTES) {
+      return null
+    }
+
+    val countsMap = root["counts"] as? Map<*, *> ?: return null
+    val counts =
+      LiveStatusCounts(
+        needsYou = nonNegativeInt(countsMap["needsYou"]) ?: return null,
+        failed = nonNegativeInt(countsMap["failed"]) ?: return null,
+        working = nonNegativeInt(countsMap["working"]) ?: return null,
+        done = nonNegativeInt(countsMap["done"]) ?: return null,
+      )
+
+    val rawRows = root["rows"] as? List<*> ?: return null
+    if (rawRows.size > MAX_ROWS) return null
+    val parsedRows = mutableListOf<LiveStatusRow>()
+    for (item in rawRows) {
+      val rowMap = item as? Map<*, *> ?: return null
+      val threadId = rowMap["threadId"] as? String ?: return null
+      val mode = rowMap["mode"] as? String ?: return null
+      val status = rowMap["status"] as? String ?: return null
+      val updatedAt = rowMap["updatedAt"] as? String ?: return null
+      if (!isLinkSegment(threadId) || mode !in validModes || status !in statusPriority) return null
+
+      val rawTitle = rowMap["title"]
+      val title =
+        when (rawTitle) {
+          null -> null
+          is String -> {
+            val cleaned = DirectNotificationParser.displayText(rawTitle)
+            if (cleaned.isEmpty() || cleaned.toByteArray(Charsets.UTF_8).size > MAX_TITLE_BYTES) {
+              return null
+            }
+            cleaned
+          }
+          else -> return null
+        }
+
+      val rawProject = rowMap["projectName"]
+      val projectName =
+        when (rawProject) {
+          null -> null
+          is String -> {
+            val cleaned = DirectNotificationParser.displayText(rawProject)
+            if (cleaned.isEmpty() || cleaned.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_BYTES) {
+              return null
+            }
+            cleaned
+          }
+          else -> return null
+        }
+
+      parsedRows.add(
+        LiveStatusRow(
+          threadId = threadId,
+          mode = mode,
+          status = status,
+          title = title,
+          projectName = projectName,
+          updatedAt = updatedAt,
+        )
+      )
+    }
+
+    val orderedRows =
+      parsedRows
+        .sortedWith(
+          compareBy<LiveStatusRow> { statusPriority[it.status] ?: 99 }
+            .thenByDescending { it.updatedAt }
+        )
+        .take(MAX_ROWS)
+
+    val occurredAt = root["occurredAt"] as? String ?: return null
+    val staleAt = root["staleAt"] as? String ?: return null
+    val topRow = orderedRows.firstOrNull()
+    val deepLink =
+      if (topRow != null) {
+        "octant://hosts/$hostId/threads/${topRow.mode}/${topRow.threadId}"
+      } else {
+        "octant://inbox"
+      }
+
+    return ParsedLiveStatus(
+      hostId = hostId,
+      computerName = computerName,
+      event = event,
+      counts = counts,
+      rows = orderedRows,
+      occurredAt = occurredAt,
+      staleAt = staleAt,
+      urgency = urgency,
+      deepLink = deepLink,
+    )
+  }
+
+  fun isRowOutOfDate(status: String, staleAt: String, nowEpochMs: Long): Boolean {
+    if (status == "done" || status == "failed") return false
+    val staleMs =
+      try {
+        Instant.parse(staleAt).toEpochMilli()
+      } catch (_: Exception) {
+        return true
+      }
+    return nowEpochMs >= staleMs
+  }
+
+  fun statusLabel(status: String, staleAt: String, nowEpochMs: Long): String {
+    if (isRowOutOfDate(status, staleAt, nowEpochMs)) return "Out of date"
+    return when (status) {
+      "approval-needed" -> "Approval needed"
+      "needs-input" -> "Needs input"
+      "failed" -> "Failed"
+      "working" -> "Working"
+      "done" -> "Done"
+      else -> "Update"
+    }
+  }
+
+  fun formatSummaryTitle(status: ParsedLiveStatus): String {
+    val parts = mutableListOf<String>()
+    if (status.counts.needsYou > 0) parts.add("${status.counts.needsYou} needs you")
+    if (status.counts.failed > 0) parts.add("${status.counts.failed} failed")
+    if (status.counts.working > 0) parts.add("${status.counts.working} working")
+    if (status.counts.done > 0) parts.add("${status.counts.done} done")
+    val summary = if (parts.isEmpty()) "All caught up" else parts.joinToString(" · ")
+    return "${status.computerName} · $summary"
+  }
+
+  fun formatLines(status: ParsedLiveStatus, nowEpochMs: Long): List<String> =
+    status.rows.map { row ->
+      val label = statusLabel(row.status, status.staleAt, nowEpochMs)
+      when {
+        row.title != null && row.projectName != null -> "$label · ${row.title} (${row.projectName})"
+        row.title != null -> "$label · ${row.title}"
+        else -> label
+      }
+    }
+
+  private fun nonNegativeInt(value: Any?): Int? {
+    val number = (value as? Number)?.toInt() ?: return null
+    return if (number >= 0) number else null
+  }
+
+  private fun isLinkSegment(value: String): Boolean {
+    if (value.isEmpty() || value.toByteArray(Charsets.UTF_8).size > 64) return false
+    return value.all { ch ->
+      ch in '0'..'9' || ch in 'A'..'Z' || ch in 'a'..'z' ||
+        ch == '-' || ch == '_' || ch == '.' || ch == '~'
+    }
+  }
+}
+
+/** Tiny strict recursive-descent JSON reader so pure JVM tests need zero external JARs. */
+private class MinimalJson(private val input: String) {
+  private var pos = 0
+
+  companion object {
+    fun parse(text: String): Any? {
+      if (text.length > 65_536) return null
+      val parser = MinimalJson(text)
+      return try {
+        val value = parser.readValue()
+        parser.skipWhitespace()
+        if (parser.pos == text.length) value else null
+      } catch (_: Exception) {
+        null
+      }
+    }
+  }
+
+  private fun skipWhitespace() {
+    while (pos < input.length && input[pos].isWhitespace()) pos++
+  }
+
+  private fun readValue(): Any? {
+    skipWhitespace()
+    if (pos >= input.length) throw IllegalArgumentException("eof")
+    return when (input[pos]) {
+      '{' -> readObject()
+      '[' -> readArray()
+      '"' -> readString()
+      't' -> readLiteral("true", true)
+      'f' -> readLiteral("false", false)
+      'n' -> readLiteral("null", null)
+      else -> readNumber()
+    }
+  }
+
+  private fun readObject(): Map<String, Any?> {
+    pos++ // '{'
+    val map = LinkedHashMap<String, Any?>()
+    skipWhitespace()
+    if (pos < input.length && input[pos] == '}') {
+      pos++
+      return map
+    }
+    while (true) {
+      skipWhitespace()
+      if (pos >= input.length || input[pos] != '"') throw IllegalArgumentException("key")
+      val key = readString()
+      skipWhitespace()
+      if (pos >= input.length || input[pos] != ':') throw IllegalArgumentException("colon")
+      pos++
+      map[key] = readValue()
+      skipWhitespace()
+      if (pos >= input.length) throw IllegalArgumentException("eof")
+      when (input[pos]) {
+        ',' -> pos++
+        '}' -> {
+          pos++
+          return map
+        }
+        else -> throw IllegalArgumentException("sep")
+      }
+    }
+  }
+
+  private fun readArray(): List<Any?> {
+    pos++ // '['
+    val list = ArrayList<Any?>()
+    skipWhitespace()
+    if (pos < input.length && input[pos] == ']') {
+      pos++
+      return list
+    }
+    while (true) {
+      list.add(readValue())
+      skipWhitespace()
+      if (pos >= input.length) throw IllegalArgumentException("eof")
+      when (input[pos]) {
+        ',' -> pos++
+        ']' -> {
+          pos++
+          return list
+        }
+        else -> throw IllegalArgumentException("sep")
+      }
+    }
+  }
+
+  private fun readString(): String {
+    pos++ // '"'
+    val out = StringBuilder()
+    while (pos < input.length) {
+      val ch = input[pos++]
+      when (ch) {
+        '"' -> return out.toString()
+        '\\' -> {
+          if (pos >= input.length) throw IllegalArgumentException("esc")
+          when (val esc = input[pos++]) {
+            '"', '\\', '/' -> out.append(esc)
+            'b' -> out.append('\b')
+            'f' -> out.append('\u000C')
+            'n' -> out.append('\n')
+            'r' -> out.append('\r')
+            't' -> out.append('\t')
+            'u' -> {
+              if (pos + 4 > input.length) throw IllegalArgumentException("unicode")
+              val code = input.substring(pos, pos + 4).toInt(16)
+              pos += 4
+              out.append(code.toChar())
+            }
+            else -> throw IllegalArgumentException("esc")
+          }
+        }
+        else -> out.append(ch)
+      }
+    }
+    throw IllegalArgumentException("unterminated")
+  }
+
+  private fun readLiteral(token: String, value: Any?): Any? {
+    if (!input.startsWith(token, pos)) throw IllegalArgumentException("literal")
+    pos += token.length
+    return value
+  }
+
+  private fun readNumber(): Number {
+    val start = pos
+    if (pos < input.length && input[pos] == '-') pos++
+    while (pos < input.length && input[pos].isDigit()) pos++
+    var isDouble = false
+    if (pos < input.length && input[pos] == '.') {
+      isDouble = true
+      pos++
+      while (pos < input.length && input[pos].isDigit()) pos++
+    }
+    if (pos < input.length && (input[pos] == 'e' || input[pos] == 'E')) {
+      isDouble = true
+      pos++
+      if (pos < input.length && (input[pos] == '+' || input[pos] == '-')) pos++
+      while (pos < input.length && input[pos].isDigit()) pos++
+    }
+    val raw = input.substring(start, pos)
+    return if (isDouble) raw.toDouble() else raw.toLong()
+  }
+}

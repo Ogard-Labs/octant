@@ -1840,6 +1840,148 @@ describe("secret non-leakage across URLs, stores, logs, SQLite, exports", () => 
       for (const spy of consoleSpies) spy.mockRestore();
     }
   });
+
+  it("scopes GET /api/remote/auth/push-deliveries and PUT/DELETE /api/remote/auth/live-status-token strictly to the authenticated device and clears live tokens on revoke", async () => {
+    const harness = await setup();
+    try {
+      const sessionA = await establishSession(harness, deviceKeypair("Phone A"));
+      const sessionB = await establishSession(harness, deviceKeypair("Phone B"));
+
+      // Seed recent push delivery rows directly into the rebuildable projection for both devices.
+      harness.connection
+        .prepare(
+          `INSERT INTO push_delivery_recent (
+            event_id, host_id, device_id, thread_id, kind, outcome, recorded_at, last_sequence
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          "11111111-1111-4111-8111-111111111001",
+          hostId,
+          sessionA.deviceId,
+          "thread-for-a",
+          "approval-needed",
+          "delivered",
+          nowIso,
+          101,
+        );
+      harness.connection
+        .prepare(
+          `INSERT INTO push_delivery_recent (
+            event_id, host_id, device_id, thread_id, kind, outcome, recorded_at, last_sequence
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          "11111111-1111-4111-8111-111111111003",
+          hostId,
+          sessionB.deviceId,
+          "thread-for-b",
+          "completion",
+          "delivered",
+          nowIso,
+          103,
+        );
+
+      const listA = await callAuthenticated(harness, sessionA, {
+        method: "GET",
+        path: "/api/remote/auth/push-deliveries",
+        nonce: nextNonce(),
+      });
+      expect(listA.status).toBe(200);
+      expect(listA.json()).toEqual({
+        hostId,
+        deliveries: [
+          {
+            threadId: "thread-for-a",
+            kind: "approval-needed",
+            outcome: "delivered",
+            recordedAt: nowIso,
+          },
+        ],
+      });
+
+      const listB = await callAuthenticated(harness, sessionB, {
+        method: "GET",
+        path: "/api/remote/auth/push-deliveries",
+        nonce: nextNonce(),
+      });
+      expect(listB.status).toBe(200);
+      expect(listB.json()).toEqual({
+        hostId,
+        deliveries: [
+          {
+            threadId: "thread-for-b",
+            kind: "completion",
+            outcome: "delivered",
+            recordedAt: nowIso,
+          },
+        ],
+      });
+
+      // Attempting to pass a query parameter to read another device's records is refused.
+      const withQuery = await callAuthenticated(harness, sessionA, {
+        method: "GET",
+        path: `/api/remote/auth/push-deliveries?deviceId=${sessionB.deviceId}`,
+        nonce: nextNonce(),
+      });
+      expect(withQuery.status).toBeGreaterThanOrEqual(400);
+
+      // Registering a live-status token stores it owner-only, never echoes it, and clears on revoke.
+      const liveToken = "aabbccdd11223344556677889900aabb";
+      const putLive = await callAuthenticated(harness, sessionA, {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: JSON.stringify({
+          version: 1,
+          platform: "ios",
+          activityToken: liveToken,
+          threadTitles: false,
+        }),
+        nonce: nextNonce(),
+      });
+      expect(putLive.status).toBe(200);
+      expect(putLive.json()).toMatchObject({ result: "registered" });
+      expect(putLive.bodyText).not.toContain(liveToken);
+      expect(
+        harness.pushRegistrations.getLiveStatus({ hostId, deviceId: sessionA.deviceId })
+          ?.activityToken,
+      ).toBe(liveToken);
+      expect(
+        harness.pushRegistrations.getLiveStatus({ hostId, deviceId: sessionB.deviceId }),
+      ).toBeUndefined();
+
+      // Revoking Phone A clears its live-status token.
+      harness.gateway.localDeviceAdministration()?.revokeDevice({ deviceId: sessionA.deviceId });
+      expect(
+        harness.pushRegistrations.getLiveStatus({ hostId, deviceId: sessionA.deviceId }),
+      ).toBeUndefined();
+
+      // Explicit DELETE on Phone B clears cleanly.
+      const putLiveB = await callAuthenticated(harness, sessionB, {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: JSON.stringify({
+          version: 1,
+          platform: "android",
+          channelId: "octant_live_status",
+        }),
+        nonce: nextNonce(),
+      });
+      expect(putLiveB.status).toBe(200);
+      const deleteLiveB = await callAuthenticated(harness, sessionB, {
+        method: "DELETE",
+        path: "/api/remote/auth/live-status-token",
+        body: "{}",
+        nonce: nextNonce(),
+      });
+      expect(deleteLiveB.status).toBe(200);
+      expect(deleteLiveB.json()).toMatchObject({ result: "cleared" });
+      expect(
+        harness.pushRegistrations.getLiveStatus({ hostId, deviceId: sessionB.deviceId }),
+      ).toBeUndefined();
+    } finally {
+      await harness.gateway.stop();
+    }
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════

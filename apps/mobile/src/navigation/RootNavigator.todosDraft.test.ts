@@ -60,6 +60,7 @@ vi.mock("../../design-system/ScreenCanvas", () => ({
 }));
 vi.mock("../inbox/MobileThreadsContext", () => ({
   MobileThreadsProvider: (props: { readonly children: unknown }) => props.children,
+  useMobileThreads: () => ({ projectName: () => undefined, rows: [] }),
 }));
 vi.mock("../inbox/NewThreadContext", () => ({
   NewThreadProvider: (props: { readonly children: unknown }) => props.children,

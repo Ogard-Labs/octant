@@ -1,5 +1,10 @@
 export type NotificationPermissionStatus = "granted" | "denied" | "undetermined";
 
+export interface LiveStatusPushTokenEvent {
+  readonly hostId: string;
+  readonly token: string;
+}
+
 export interface MobileNotificationPermissionPort {
   /**
    * Whether this build and device can receive push at all. False on the
@@ -8,6 +13,8 @@ export interface MobileNotificationPermissionPort {
    * enablement.
    */
   readonly available: boolean;
+  /** Whether the device can draw a local Live Activity (iOS) or ongoing status notification (Android). */
+  readonly liveStatusSupported?: boolean;
   readonly getStatus: () => Promise<NotificationPermissionStatus>;
   readonly request: () => Promise<NotificationPermissionStatus>;
   /** The platform token, or undefined when the system gave none. */
@@ -18,12 +25,24 @@ export interface MobileNotificationPermissionPort {
    */
   readonly allowHost?: (hostId: string) => Promise<void>;
   /**
-   * Removes the notifications this phone shows for one computer and marks it
-   * forgotten so late alerts from it are hidden or dropped. Runs when the
-   * computer is removed, revoked, signed out of, or notifications are turned
-   * off.
+   * Removes the notifications, Live Activity, and widget rows this phone shows
+   * for one computer and marks it forgotten so late alerts from it are hidden
+   * or dropped. Runs when the computer is removed, revoked, signed out of, or
+   * notifications are turned off.
    */
   readonly forgetHost: (hostId: string) => Promise<void>;
+  /** Starts or updates the per-computer Live Activity (iOS) or ongoing notification (Android). */
+  readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<boolean>;
+  /** Ends the per-computer Live Activity (iOS) or cancels the ongoing notification (Android). */
+  readonly endLiveStatus?: (hostId: string) => Promise<void>;
+  /** Writes the backup-excluded widget snapshot (iOS App Group Library/Caches). */
+  readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<boolean>;
+  /** Removes one computer's rows from the widget snapshot and reloads timelines. */
+  readonly removeWidgetHost?: (hostId: string) => Promise<void>;
+  /** Subscribes to ActivityKit push token updates on iOS. */
+  readonly subscribeLiveStatusPushToken?: (
+    listener: (event: LiveStatusPushTokenEvent) => void,
+  ) => () => void;
   readonly platform: "ios" | "android";
 }
 
@@ -33,6 +52,7 @@ export function createUnavailableNotificationPermissionPort(
 ): MobileNotificationPermissionPort {
   return {
     available: false,
+    liveStatusSupported: false,
     platform,
     async getStatus() {
       return "undetermined";
@@ -45,5 +65,16 @@ export function createUnavailableNotificationPermissionPort(
     },
     async allowHost() {},
     async forgetHost() {},
+    async updateLiveStatus() {
+      return false;
+    },
+    async endLiveStatus() {},
+    async writeWidgetSnapshot() {
+      return false;
+    },
+    async removeWidgetHost() {},
+    subscribeLiveStatusPushToken() {
+      return () => undefined;
+    },
   };
 }

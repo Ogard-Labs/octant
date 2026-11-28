@@ -26,6 +26,9 @@ class OctantPushModule : Module() {
 
     Function("isSupported") { FirebaseApp.getApps(context).isNotEmpty() }
 
+    // Ongoing notifications work on Android even when push credentials are absent.
+    Function("isLiveStatusSupported") { true }
+
     // Answers `granted` or `denied`. Android 13 and later also ask at run time,
     // which the app does through its own permission request before this.
     AsyncFunction("permissionStatus") {
@@ -47,18 +50,41 @@ class OctantPushModule : Module() {
       }
     }
 
+    AsyncFunction("updateLiveStatus") { hostId: String, payloadJson: String ->
+      val parsed = LiveStatusNotificationParser.parseJson(payloadJson, OctantForgottenHosts.read(context))
+        ?: return@AsyncFunction false
+      if (parsed.hostId != hostId) return@AsyncFunction false
+      if (parsed.event == "end") {
+        OctantMessagingService.cancelLiveStatus(context, hostId)
+      } else {
+        OctantMessagingService.postLiveStatus(context, parsed)
+      }
+      true
+    }
+
+    AsyncFunction("endLiveStatus") { hostId: String ->
+      OctantMessagingService.cancelLiveStatus(context, hostId)
+      true
+    }
+
+    // Android has no Home Screen widget in this scope.
+    AsyncFunction("writeWidgetSnapshot") { _: String -> true }
+    AsyncFunction("removeWidgetHost") { _: String -> true }
+
     AsyncFunction("allowHost") { hostId: String ->
       OctantForgottenHosts.allow(context, hostId)
       true
     }
 
-    // Removes the notifications posted for one computer and marks it forgotten
-    // so late messages from it are dropped.
+    // Removes delivered alerts and ongoing live-status notifications for one
+    // computer and marks it forgotten so late messages from it are dropped.
     AsyncFunction("forgetHost") { hostId: String ->
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val liveTag = OctantMessagingService.liveStatusTag(hostId)
       for (active in manager.activeNotifications) {
-        if (active.tag == hostId) manager.cancel(active.tag, active.id)
+        if (active.tag == hostId || active.tag == liveTag) manager.cancel(active.tag, active.id)
       }
+      OctantMessagingService.cancelLiveStatus(context, hostId)
       OctantForgottenHosts.forget(context, hostId)
     }
   }

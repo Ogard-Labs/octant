@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  clearMobileLiveStatusToken,
+  registerMobileLiveStatusToken,
+  type MobileInboxRow,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import type { MobileHostHealth } from "../session/MobileHostSessionHub";
+import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
+import type { HostLiveStatusPreference, LiveStatusPreferencesStore } from "./liveStatusPreferences";
+import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
+
+/**
+ * Keeps the iOS Agent Activity widget snapshot (in App Group `Library/Caches/`,
+ * excluded from backup), per-computer Live Activities (iOS), and ongoing
+ * notifications (Android) synchronized with the app's live session and
+ * per-computer "Live status" / "Show thread names" choices.
+ *
+ * Revoked, signed-out, or removed computers clear their Live Activity, ongoing
+ * notification, live-status token, and widget rows immediately.
+ */
+export function useLiveStatusSync(input: {
+  readonly enabled: boolean;
+  readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
+  readonly hostsLoaded: boolean;
+  readonly health: ReadonlyArray<MobileHostHealth>;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly projectName: (row: MobileInboxRow) => string | undefined;
+  readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
+  readonly permission: MobileNotificationPermissionPort;
+  readonly preferences: LiveStatusPreferencesStore;
+}): void {
+  const {
+    enabled,
+    health,
+    hosts,
+    hostsLoaded,
+    permission,
+    preferences,
+    projectName,
+    rows,
+    transportForHost,
+  } = input;
+
+  const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>([]);
+  const sequenceRef = useRef(0);
+  const activeLiveHosts = useRef(new Set<string>());
+  const lastWidgetJson = useRef<string | undefined>(undefined);
+  const transportForHostRef = useRef(transportForHost);
+  transportForHostRef.current = transportForHost;
+  const prefListRef = useRef(prefList);
+  prefListRef.current = prefList;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const reload = () => {
+      void preferences.list().then((entries) => {
+        if (live) setPrefList(entries);
+      });
+    };
+    reload();
+    const unsubscribe = preferences.subscribe(reload);
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [enabled, preferences]);
+
+  // Forward iOS ActivityKit push token updates to the computer over its
+  // authenticated session so the host can push live updates directly.
+  useEffect(() => {
+    if (!enabled || permission.subscribeLiveStatusPushToken === undefined) return;
+    return permission.subscribeLiveStatusPushToken(({ hostId, token }) => {
+      const transport = transportForHostRef.current(hostId);
+      if (transport === undefined) return;
+      const pref = prefListRef.current.find((entry) => entry.hostId === hostId);
+      if (pref?.liveStatus !== true) return;
+      void registerMobileLiveStatusToken({
+        transport,
+        platform: permission.platform,
+        activityToken: token,
+        threadTitles: pref.threadTitles,
+      }).catch(() => undefined);
+    });
+  }, [enabled, permission]);
+
+  useEffect(() => {
+    if (!enabled || !hostsLoaded) return;
+    const unauthorizedHosts = new Set(
+      health.filter((entry) => entry.kind === "unauthorized").map((entry) => entry.hostId),
+    );
+    const activeHosts = hosts.filter((host) => !unauthorizedHosts.has(host.hostId));
+    const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
+
+    // Clear any unauthorized or removed computer from Live Activities and widgets.
+    for (const hostId of [...activeLiveHosts.current]) {
+      if (!activeHostIds.has(hostId)) {
+        activeLiveHosts.current.delete(hostId);
+        void permission.endLiveStatus?.(hostId);
+        void permission.removeWidgetHost?.(hostId);
+      }
+    }
+    for (const hostId of unauthorizedHosts) {
+      void permission.endLiveStatus?.(hostId);
+      void permission.removeWidgetHost?.(hostId);
+      void preferences.remove(hostId);
+    }
+
+    const prefByHost = new Map(prefList.map((entry) => [entry.hostId, entry]));
+    const nowMs = Date.now();
+
+    // Update the backup-excluded iOS widget snapshot whenever session rows or
+    // preferences change.
+    const snapshot = buildMobileWidgetSnapshot({
+      hosts: activeHosts,
+      rows,
+      projectName,
+      threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
+      nowMs,
+    });
+    const comparable = JSON.stringify({
+      hosts: snapshot.hosts.map((host) => ({
+        hostId: host.hostId,
+        computerName: host.computerName,
+        counts: host.counts,
+        rows: host.rows,
+      })),
+    });
+    if (comparable !== lastWidgetJson.current) {
+      lastWidgetJson.current = comparable;
+      void permission.writeWidgetSnapshot?.(JSON.stringify(snapshot));
+    }
+
+    // Update or end per-computer Live Activities / Android ongoing notifications.
+    for (const host of activeHosts) {
+      const pref = prefByHost.get(host.hostId);
+      const optedIn = pref?.liveStatus === true;
+      if (!optedIn) {
+        if (activeLiveHosts.current.has(host.hostId)) {
+          activeLiveHosts.current.delete(host.hostId);
+          void permission.endLiveStatus?.(host.hostId);
+          const transport = transportForHost(host.hostId);
+          if (transport !== undefined) {
+            void clearMobileLiveStatusToken(transport).catch(() => undefined);
+          }
+        }
+        continue;
+      }
+
+      sequenceRef.current += 1;
+      const { payload, hasActiveTurn } = buildMobileLiveStatusPayload({
+        hostId: host.hostId,
+        computerName: host.label,
+        rows,
+        projectName,
+        threadTitles: pref.threadTitles === true,
+        sequence: sequenceRef.current,
+        nowMs,
+      });
+
+      if (!hasActiveTurn && !activeLiveHosts.current.has(host.hostId)) {
+        // Live Activities start when the person has an active turn.
+        continue;
+      }
+      if (!hasActiveTurn && payload.rows.length === 0 && activeLiveHosts.current.has(host.hostId)) {
+        activeLiveHosts.current.delete(host.hostId);
+        void permission.endLiveStatus?.(host.hostId);
+        continue;
+      }
+
+      activeLiveHosts.current.add(host.hostId);
+      void permission.updateLiveStatus?.(host.hostId, JSON.stringify(payload));
+    }
+  }, [
+    enabled,
+    health,
+    hosts,
+    hostsLoaded,
+    permission,
+    prefList,
+    preferences,
+    projectName,
+    rows,
+    transportForHost,
+  ]);
+}

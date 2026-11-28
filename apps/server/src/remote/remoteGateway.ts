@@ -41,6 +41,7 @@ import {
   readDeviceRegistrations,
   readRemoteAccessPaused,
 } from "../persistence/remoteAccessProjection";
+import { readRecentPushDeliveries } from "../persistence/pushDeliveryRecentProjection";
 import { RemoteRequestProofService } from "../remoteRequestProofService";
 import { RemoteCredentialLifecycleService } from "../remoteCredentialLifecycleService";
 import {
@@ -221,6 +222,21 @@ export interface RemoteGatewayServices {
   readonly pushTokenStore?: PushNotificationTokenStore;
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
   readonly pushStatus?: () => Promise<import("@octant/contracts").RemotePushStatusV1>;
+  /** Called before a device's push & live-status tokens are cleared on revoke or sign-out. */
+  readonly onBeforeClearLiveStatus?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => void;
+  /** Called when a device updates its push preferences (e.g. Show thread names) so live status redraws. */
+  readonly onPushTokenPreferencesChanged?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => void;
+  /** Called when a device registers or clears its live-status token. */
+  readonly onLiveStatusTokenChanged?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => void;
   /**
    * Opening dev servers from a paired device. Absent, the proxy session route
    * and every proxy route answer unavailable.
@@ -723,6 +739,11 @@ function assembleServices(
       if (pushTokenStore !== undefined && pushClearReason !== undefined) {
         for (const deviceId of input.deviceIds) {
           try {
+            options.onBeforeClearLiveStatus?.({ hostId: options.hostId, deviceId });
+          } catch {
+            // Best-effort live-status end never prevents token deletion.
+          }
+          try {
             pushTokenStore.clear({
               hostId: input.hostId,
               deviceId,
@@ -926,6 +947,18 @@ function assembleServices(
     credentialSelfService,
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
+    readRecentPushDeliveries: ({ hostId, deviceId }) =>
+      readRecentPushDeliveries(options.connection, {
+        hostId: String(hostId),
+        deviceId,
+        now: clock(),
+      }),
+    ...(options.onPushTokenPreferencesChanged === undefined
+      ? {}
+      : { onPushTokenPreferencesChanged: options.onPushTokenPreferencesChanged }),
+    ...(options.onLiveStatusTokenChanged === undefined
+      ? {}
+      : { onLiveStatusTokenChanged: options.onLiveStatusTokenChanged }),
     requestRegistry: registry as RemoteRequestRegistryPort,
     sessionRevalidation,
     sessionNow: now,

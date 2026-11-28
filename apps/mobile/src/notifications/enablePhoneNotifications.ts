@@ -1,9 +1,11 @@
 import {
+  clearMobileLiveStatusToken,
   clearMobilePushToken,
   readMobilePushStatus,
   registerMobilePushToken,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import type { LiveStatusPreferencesStore } from "./liveStatusPreferences";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import { digestPlatformToken, type PushRegistrationBook } from "./pushRegistrationBook";
 
@@ -285,6 +287,7 @@ export async function forgetPhoneNotificationsForHost(input: {
   readonly hostId: string;
   readonly permission: MobileNotificationPermissionPort;
   readonly book: PushRegistrationBook;
+  readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
   /** The live connection to the computer, when there is one. */
   readonly transport?: MobileRemoteTransport | undefined;
   readonly waitMs?: number;
@@ -297,10 +300,16 @@ export async function forgetPhoneNotificationsForHost(input: {
       if (input.transport !== undefined) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const receipt = await Promise.race([
-            clearMobilePushToken(input.transport),
-            new Promise<undefined>((resolve) => {
-              timer = setTimeout(() => resolve(undefined), input.waitMs ?? HOST_CLEAR_WAIT_MS);
+          const [receipt] = await Promise.race([
+            Promise.all([
+              clearMobilePushToken(input.transport),
+              clearMobileLiveStatusToken(input.transport).catch(() => undefined),
+            ]),
+            new Promise<readonly [undefined, undefined]>((resolve) => {
+              timer = setTimeout(
+                () => resolve([undefined, undefined]),
+                input.waitMs ?? HOST_CLEAR_WAIT_MS,
+              );
             }),
           ]);
           clearedOnComputer =
@@ -313,10 +322,13 @@ export async function forgetPhoneNotificationsForHost(input: {
       }
       let localCleared = true;
       try {
+        await input.permission.endLiveStatus?.(input.hostId);
+        await input.permission.removeWidgetHost?.(input.hostId);
         await input.permission.forgetHost(input.hostId);
       } catch {
         localCleared = false;
       }
+      await input.liveStatusPreferences?.remove(input.hostId).catch(() => undefined);
       if (localCleared) {
         await input.book.remove(input.hostId);
       } else {
