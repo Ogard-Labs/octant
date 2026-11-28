@@ -192,8 +192,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [compare, setCompare] = useState<
     | {
         readonly kind: "ready";
-        readonly earlier: { readonly sequence: number; readonly definition: CanvasDefinition };
-        readonly later: { readonly sequence: number; readonly definition: CanvasDefinition };
+        readonly earlier: {
+          readonly sequence: number;
+          readonly versionId?: string;
+          readonly definition: CanvasDefinition;
+        };
+        readonly later: {
+          readonly sequence: number;
+          readonly versionId?: string;
+          readonly definition: CanvasDefinition;
+        };
       }
     | { readonly kind: "unavailable" }
     | undefined
@@ -349,7 +357,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setMessage("Loading canvas…");
     setShares(undefined);
     setExportOffers(undefined);
-    void loadCanvas().then(() => {
+    void loadCanvas(props.tab.initialVersionId).then(() => {
       if (!alive) return;
       void loadHistory();
       void loadShares();
@@ -358,7 +366,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     return () => {
       alive = false;
     };
-  }, [props.client, props.tab.canvasId, loadCanvas, loadHistory, loadShares, loadExportOffers]);
+  }, [
+    props.client,
+    props.tab.canvasId,
+    props.tab.initialVersionId,
+    loadCanvas,
+    loadHistory,
+    loadShares,
+    loadExportOffers,
+  ]);
 
   const handleRevise = useCallback(
     async (request: CanvasReviseRequest) => {
@@ -956,13 +972,51 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               anchorLabel,
             }),
             attemptKey: canvasCommentAttemptKey(thread.comment),
-            canvasSelection: {
-              canvasId: props.tab.canvasId,
-              versionId: selectedVersionId,
-              sequence: expectedSequence,
-              displayName: definition.title,
-              scope: "whole-canvas",
-            },
+            canvasSelection: (() => {
+              const anchor = thread.comment.anchor;
+              if (anchor.kind === "frame") {
+                return {
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionId,
+                  sequence: expectedSequence,
+                  displayName: definition.title,
+                  scope: "element" as const,
+                  target: {
+                    kind: "frame" as const,
+                    blockId: anchor.blockId,
+                    frameId: anchor.frameId,
+                    label: anchorLabel,
+                  },
+                };
+              }
+              if (anchor.kind === "node") {
+                return {
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionId,
+                  sequence: expectedSequence,
+                  displayName: definition.title,
+                  scope: "element" as const,
+                  target: {
+                    kind: "node" as const,
+                    blockId: anchor.blockId,
+                    nodeId: String(anchor.nodeId),
+                    label: anchorLabel,
+                  },
+                };
+              }
+              return {
+                canvasId: props.tab.canvasId,
+                versionId: selectedVersionId,
+                sequence: expectedSequence,
+                displayName: definition.title,
+                scope: "element" as const,
+                target: {
+                  kind: "block" as const,
+                  blockId: anchor.blockId,
+                  label: anchorLabel,
+                },
+              };
+            })(),
           });
           return sent.status === "sent"
             ? ({ status: "sent", canvasSequence: expectedSequence } as const)
@@ -1252,12 +1306,55 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     commentsReturnFocus.current = null;
   };
 
+  const openComparePair = async (earlierVersionId: string, laterVersionId: string) => {
+    setVersionsOpen(false);
+    if (props.client === undefined) return;
+    const [earlierOutcome, laterOutcome] = await Promise.all([
+      props.client.get(props.tab.canvasId, earlierVersionId),
+      props.client.get(props.tab.canvasId, laterVersionId),
+    ]);
+    setCompare(
+      earlierOutcome.kind === "ready" && laterOutcome.kind === "ready"
+        ? {
+            kind: "ready",
+            earlier: {
+              sequence: earlierOutcome.version.sequence,
+              versionId: String(earlierOutcome.version.versionId),
+              definition: earlierOutcome.version.definition,
+            },
+            later: {
+              sequence: laterOutcome.version.sequence,
+              versionId: String(laterOutcome.version.versionId),
+              definition: laterOutcome.version.definition,
+            },
+          }
+        : { kind: "unavailable" },
+    );
+  };
+
+  const openShowChangeForVersion = async (targetVersionId: string) => {
+    const target = history.find((entry) => String(entry.versionId) === targetVersionId);
+    if (target === undefined) return;
+    const prev = history
+      .filter((entry) => entry.sequence < target.sequence)
+      .reduce<CanvasVersionHistoryEntry | undefined>(
+        (best, entry) => (best === undefined || entry.sequence > best.sequence ? entry : best),
+        undefined,
+      );
+    if (prev === undefined) return;
+    await openComparePair(String(prev.versionId), String(target.versionId));
+  };
+
   const openCompare = async () => {
     setVersionsOpen(false);
     if (props.client === undefined || previousEntry === undefined) return;
     // The pair is the one the button named: the version on screen and the one
     // before it, fixed at the click so a later load cannot swap one side.
-    const later = { sequence: expectedSequence, definition };
+    const later = {
+      sequence: expectedSequence,
+      ...(selectedVersionId === undefined ? {} : { versionId: String(selectedVersionId) }),
+      definition,
+    };
     const outcome = await props.client.get(props.tab.canvasId, String(previousEntry.versionId));
     setCompare(
       outcome.kind === "ready"
@@ -1265,6 +1362,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             kind: "ready",
             earlier: {
               sequence: outcome.version.sequence,
+              versionId: String(outcome.version.versionId),
               definition: outcome.version.definition,
             },
             later,
@@ -1305,6 +1403,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             setVersionsOpen(false);
             handleSelectVersion(versionId);
           }}
+          onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
           {...(props.client?.restoreVersion !== undefined && reviseBase !== null
             ? {
                 onRestore: (input) => void handleRestoreVersion(input),
@@ -1479,6 +1578,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }}
       >
         {commentsAvailable ? <CanvasToolRail onToolChange={setTool} tool={activeTool} /> : null}
+        {selectedVersionId !== undefined && tipVersionId !== "" && String(selectedVersionId) !== tipVersionId ? (
+          <div
+            className="canvas-workspace-tab__historical-banner"
+            data-testid="canvas-historical-banner"
+            role="status"
+          >
+            <span>Viewing v{String(expectedSequence)} (read-only historical version)</span>
+            <OctantButton
+              onClick={() => handleSelectVersion(tipVersionId)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Jump to current
+            </OctantButton>
+          </div>
+        ) : null}
         {/* The document scrolls on its own so the drawer beside it stays put,
             and it is its own stacking context so a sticky table header stays
             inside it rather than painting over the drawer's controls. */}
@@ -1550,6 +1666,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               onThreadsChange={setCommentThreads}
               send={commentsClient.send}
               history={history}
+              {...(selectedVersionId === undefined
+                ? {}
+                : { currentVersionId: selectedVersionId, currentSequence: expectedSequence })}
+              onOpenInContext={(ctx) => {
+                handleSelectVersion(String(ctx.versionId));
+              }}
+              onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
               {...(onSendToAgent === undefined ? {} : { onSendToAgent })}
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
@@ -1682,7 +1805,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {compare !== undefined ? (
           <OctantDialog label="Compare versions" onClose={() => setCompare(undefined)} open>
             {compare?.kind === "ready" ? (
-              <CanvasVersionCompare earlier={compare.earlier} later={compare.later} />
+              <CanvasVersionCompare
+                earlier={compare.earlier}
+                later={compare.later}
+                history={history}
+                onPickVersions={(earlierId, laterId) => void openComparePair(earlierId, laterId)}
+              />
             ) : compare?.kind === "unavailable" ? (
               <p className="canvas-compare__note">The earlier version is unavailable.</p>
             ) : null}

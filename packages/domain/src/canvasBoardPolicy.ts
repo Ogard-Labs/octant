@@ -146,6 +146,7 @@ export function admitCanvasCommentCommand(
           anchor: command.anchor,
           author: command.author,
           ...(origin === undefined ? {} : { origin }),
+          ...(command.context === undefined ? {} : { context: command.context }),
           body: command.body,
           createdAt: command.issuedAt,
         });

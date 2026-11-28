@@ -84,6 +84,13 @@ export interface CanvasCommentsPanelProps {
   >;
   /** The Canvas's versions, from which a sent comment reads whether a revision answered it. */
   readonly history?: ReadonlyArray<CanvasVersionHistoryEntry>;
+  /** Current version on screen, recorded on new comments for context replay. */
+  readonly currentVersionId?: CanvasId | string;
+  readonly currentSequence?: number;
+  /** Reopens the Canvas at the version/viewport recorded on a comment. */
+  readonly onOpenInContext?: (context: NonNullable<CanvasCommentThread["comment"]["context"]>) => void;
+  /** Opens a non-disruptive diff comparing the addressing version against its predecessor. */
+  readonly onShowChange?: (versionId: string) => void;
 }
 
 type CommentFilter = "open" | "resolved" | "all";
@@ -224,17 +231,33 @@ export function canvasCommentAnchorChoices(
       }
     }
     if (block.kind === "mockup") {
-      // A numbered callout is a place a reader replies: its comment anchors to
-      // the node the callout is pinned to.
-      const labels = new Map(block.nodes.map((node) => [String(node.nodeId), node.label]));
+      // Every mockup node can carry a comment; annotated callouts keep their
+      // callout number prefix so numbered review items stay easy to find.
+      const calloutIndex = new Map<string, number>();
       (block.annotations ?? []).forEach((annotation, index) => {
-        const nodeId = String(annotation.nodeId);
+        calloutIndex.set(String(annotation.nodeId), index + 1);
+      });
+      for (const node of block.nodes) {
+        const nodeId = String(node.nodeId);
+        const callout = calloutIndex.get(nodeId);
         choices.push({
           id: `node:${String(block.blockId)}:${nodeId}`,
-          label: `Callout ${String(index + 1)} · ${labels.get(nodeId) ?? nodeId}`,
+          label:
+            callout !== undefined
+              ? `Callout ${String(callout)} · ${node.label}`
+              : `Mockup · ${node.label}`,
           anchor: { kind: "node", blockId: block.blockId, nodeId: decodeCanvasNodeId(nodeId) },
         });
-      });
+      }
+    }
+    if (block.kind === "design") {
+      for (const frame of block.frames) {
+        choices.push({
+          id: `frame:${String(block.blockId)}:${String(frame.frameId)}`,
+          label: `Frame · ${frame.title}`,
+          anchor: { kind: "frame", blockId: block.blockId, frameId: frame.frameId },
+        });
+      }
     }
     if (block.kind === "mindmap") {
       for (const node of block.nodes) {
@@ -273,6 +296,9 @@ function sameAnchor(left: CanvasCommentAnchor, right: CanvasCommentAnchor): bool
   }
   if (left.kind === "row" && right.kind === "row") {
     return String(left.rowId) === String(right.rowId);
+  }
+  if (left.kind === "frame" && right.kind === "frame") {
+    return String(left.frameId) === String(right.frameId);
   }
   return left.kind === "block" || left.kind === "region";
 }
@@ -512,7 +538,37 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                   {resolved ? <span>Resolved</span> : null}
                   {agentState.kind === "sent" ? <span>Sent to agent</span> : null}
                   {agentState.kind === "addressed" ? (
-                    <span>Addressed in v{agentState.sequence}</span>
+                    <>
+                      <span>Addressed in v{agentState.sequence}</span>
+                      {(() => {
+                        const addressedEntry = (props.history ?? []).find(
+                          (entry) => entry.sequence === agentState.sequence,
+                        );
+                        return props.onShowChange !== undefined && addressedEntry !== undefined ? (
+                          <OctantButton
+                            onClick={() => props.onShowChange?.(String(addressedEntry.versionId))}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            Show change
+                          </OctantButton>
+                        ) : null;
+                      })()}
+                    </>
+                  ) : null}
+                  {thread.comment.context !== undefined && props.onOpenInContext !== undefined ? (
+                    <OctantButton
+                      onClick={() => {
+                        const ctx = thread.comment.context;
+                        if (ctx !== undefined) props.onOpenInContext?.(ctx);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Open in v{String(thread.comment.context.sequence)} context
+                    </OctantButton>
                   ) : null}
                 </p>
                 <p className="canvas-comments__body">{thread.comment.body}</p>
@@ -645,6 +701,14 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 anchor: selectedAnchor.anchor,
                 author: props.author,
                 body: trimmed,
+                ...(props.currentVersionId !== undefined && props.currentSequence !== undefined
+                  ? {
+                      context: {
+                        versionId: props.currentVersionId as never,
+                        sequence: props.currentSequence,
+                      },
+                    }
+                  : {}),
                 expectedSequence,
                 issuedAt: now(),
               }),

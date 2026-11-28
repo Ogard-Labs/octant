@@ -91,6 +91,7 @@ export * from "./canvasCardsPolicy";
 export * from "./canvasPresentationPolicy";
 export * from "./canvasInventoryPolicy";
 export * from "./canvasRevisionPolicy";
+export * from "./canvasDiffPolicy";
 export * from "./canvasRefreshPolicy";
 export * from "./canvasSkillPolicy";
 export * from "./canvasSharePolicy";

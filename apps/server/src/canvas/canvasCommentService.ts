@@ -48,7 +48,7 @@ import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
-import type { CanvasProjection } from "./canvasProjection";
+import type { CanvasProjection, CanvasProjectionEntry } from "./canvasProjection";
 import type { CanvasAuthorizationContext, CanvasProjectRecord } from "./canvasService";
 
 export const CANVAS_COMMENT_AGGREGATE_TYPE = "canvas-comments";
@@ -251,7 +251,7 @@ export class CanvasCommentService {
     }
     const state = this.#stateFor(canvasId);
     const admitted = admitCanvasCommentCommand(
-      withHostFacts(requestInput, this.#person, entry.currentVersion.sequence),
+      withHostFacts(requestInput, this.#person, entry),
       state,
       origin,
     );
@@ -514,12 +514,35 @@ function commentDenialCode(code: CanvasBoardRejectionCode): CanvasCommentDenialC
 function withHostFacts(
   requestInput: unknown,
   person: CanvasActor,
-  canvasSequence: number,
+  entry: Pick<CanvasProjectionEntry, "currentVersion" | "versions">,
 ): unknown {
   if (typeof requestInput !== "object" || requestInput === null) return requestInput;
   const kind: unknown = Reflect.get(requestInput, "kind");
   switch (kind) {
-    case "canvas-comment-add":
+    case "canvas-comment-add": {
+      const suppliedContext = Reflect.get(requestInput, "context");
+      const validSupplied =
+        typeof suppliedContext === "object" &&
+        suppliedContext !== null &&
+        typeof Reflect.get(suppliedContext, "versionId") === "string"
+          ? entry.versions.find(
+              (version) =>
+                String(version.versionId) === String(Reflect.get(suppliedContext, "versionId")),
+            )
+          : undefined;
+      const context =
+        validSupplied !== undefined
+          ? {
+              ...(suppliedContext as Record<string, unknown>),
+              versionId: validSupplied.versionId,
+              sequence: validSupplied.sequence,
+            }
+          : {
+              versionId: entry.currentVersion.versionId,
+              sequence: entry.currentVersion.sequence,
+            };
+      return { ...requestInput, author: person, context };
+    }
     case "canvas-comment-reply":
       return { ...requestInput, author: person };
     case "canvas-comment-resolve":
@@ -527,7 +550,7 @@ function withHostFacts(
     case "canvas-comment-delete":
       return { ...requestInput, deletedBy: person };
     case "canvas-comment-send-to-agent":
-      return { ...requestInput, sentBy: person, canvasSequence };
+      return { ...requestInput, sentBy: person, canvasSequence: entry.currentVersion.sequence };
     default:
       return requestInput;
   }
