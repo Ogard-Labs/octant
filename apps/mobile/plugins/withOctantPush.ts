@@ -107,6 +107,12 @@ const withPushEntitlements: ConfigPlugin = (config) => {
   });
 };
 
+function lastKnownFileTypeOf(fileName: string): string {
+  if (fileName.endsWith(".swift")) return "sourcecode.swift";
+  if (fileName.endsWith(".entitlements")) return "text.plist.entitlements";
+  return "text.plist.xml";
+}
+
 function addExtensionTarget(input: {
   readonly project: Awaited<ReturnType<Parameters<typeof withXcodeProject>[1]>>["modResults"];
   readonly projectRoot: string;
@@ -139,11 +145,22 @@ function addExtensionTarget(input: {
   const entitlementsName = `${input.targetName}.entitlements`;
   writeFileSync(join(folder, entitlementsName), extensionEntitlements(input.appBundleId));
 
-  const pbxGroup = project.addPbxGroup(
-    [...sources, "Info.plist", entitlementsName],
-    input.targetName,
-    input.targetName,
-  );
+  // Create an empty PBXGroup and attach each file with a fresh, target-scoped
+  // PBXFileReference (using `<targetName>/<file>` paths like the main app
+  // target) and a fresh PBXBuildFile for compiled sources. Calling
+  // `addPbxGroup(files, ...)` + `addBuildPhase(sources, ...)` in the `xcode`
+  // library reuses existing PBXFileReference/PBXBuildFile UUIDs globally by
+  // bare filename, which causes CocoaPods' Ruby `xcodeproj` to fail with
+  // `Consistency issue: no parent for object` when two extensions share
+  // `WidgetSnapshot.swift` or `Info.plist`.
+  const pbxGroup = project.addPbxGroup([], input.targetName, undefined);
+  const objects = project.hash.project.objects;
+  const groupObject = objects.PBXGroup?.[pbxGroup.uuid] as
+    | { path?: string; children: Array<{ value: string; comment: string }> }
+    | undefined;
+  if (groupObject !== undefined) {
+    delete groupObject.path;
+  }
   const mainGroup = project.getFirstProject().firstProject.mainGroup;
   project.addToPbxGroup(pbxGroup.uuid, mainGroup);
 
@@ -153,13 +170,46 @@ function addExtensionTarget(input: {
     input.targetName,
     input.targetBundleId,
   );
-  const objects = project.hash.project.objects;
   objects.PBXTargetDependency ??= {};
   objects.PBXContainerItemProxy ??= {};
   project.addTargetDependency(project.getFirstTarget().uuid, [target.uuid]);
-  project.addBuildPhase(sources, "PBXSourcesBuildPhase", "Sources", target.uuid);
+  const sourcesPhase = project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", target.uuid);
   project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
   project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+
+  const fileRefSection = project.pbxFileReferenceSection() as Record<string, unknown>;
+  const buildFileSection = project.pbxBuildFileSection() as Record<string, unknown>;
+  const sourcesPhaseObj = objects.PBXSourcesBuildPhase?.[sourcesPhase.uuid] as
+    | { files: Array<{ value: string; comment: string }> }
+    | undefined;
+  const sourceSet = new Set(sources);
+
+  for (const fileName of [...sources, "Info.plist", entitlementsName]) {
+    const fileRefUuid = project.generateUuid();
+    const relativePath = `${input.targetName}/${fileName}`;
+    fileRefSection[fileRefUuid] = {
+      isa: "PBXFileReference",
+      fileEncoding: 4,
+      lastKnownFileType: lastKnownFileTypeOf(fileName),
+      name: `"${fileName}"`,
+      path: `"${relativePath}"`,
+      sourceTree: '"<group>"',
+    };
+    fileRefSection[`${fileRefUuid}_comment`] = fileName;
+    groupObject?.children.push({ value: fileRefUuid, comment: fileName });
+
+    if (sourceSet.has(fileName)) {
+      const buildFileUuid = project.generateUuid();
+      const comment = `${fileName} in Sources`;
+      buildFileSection[buildFileUuid] = {
+        isa: "PBXBuildFile",
+        fileRef: fileRefUuid,
+        fileRef_comment: fileName,
+      };
+      buildFileSection[`${buildFileUuid}_comment`] = comment;
+      sourcesPhaseObj?.files.push({ value: buildFileUuid, comment });
+    }
+  }
 
   const allSettings = Object.values(
     project.pbxXCBuildConfigurationSection() as Record<string, unknown>,

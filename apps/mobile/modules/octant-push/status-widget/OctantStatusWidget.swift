@@ -97,6 +97,17 @@ private func statusSymbol(for status: String, outOfDate: Bool) -> String {
   }
 }
 
+private extension View {
+  @ViewBuilder
+  func octantWidgetContainerBackground() -> some View {
+    if #available(iOS 17.0, *) {
+      self.containerBackground(.fill.tertiary, for: .widget)
+    } else {
+      self.padding()
+    }
+  }
+}
+
 private struct AgentActivityWidgetView: View {
   @Environment(\.widgetFamily) private var family
   let entry: AgentActivityEntry
@@ -117,7 +128,7 @@ private struct AgentActivityWidgetView: View {
       }
     }
     .widgetURL(topURL)
-    .containerBackground(.fill.tertiary, for: .widget)
+    .octantWidgetContainerBackground()
   }
 
   @ViewBuilder
