@@ -739,13 +739,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
       startRuntimeTurn: (key) => startCodeRuntimeTurn(key),
-      currentTerms: (key) => {
+      currentTerms: async (key) => {
         if (!key.startsWith("code:")) return undefined;
         try {
           const thread = persistence.readCodeThread(decodeCodeThreadId(key.slice("code:".length)));
-          return thread === undefined
-            ? undefined
-            : codeSessionTerms(thread, persistence.readProject(thread.projectId));
+          if (thread === undefined) return undefined;
+          const extraFolders = await deps.resolveThreadExtraFolders(thread);
+          return codeSessionTerms(thread, persistence.readProject(thread.projectId), extraFolders);
         } catch {
           return undefined;
         }
@@ -777,6 +777,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         keeper: outlivingCodeSessions,
         readThread: (threadId) => persistence.readCodeThread(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
+        resolveExtraFolders: deps.resolveThreadExtraFolders,
       }).catch((error: unknown) =>
         console.error("[live tasks] A changed thread's session did not stop.", error),
       );

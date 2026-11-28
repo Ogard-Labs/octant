@@ -5,6 +5,10 @@ import { basename, dirname, join } from "node:path";
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
+  decodeCodeCheckoutIdentity,
+  decodeCodeFileId,
+  decodeCodeProjectFilePath,
+  decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeThread,
   decodeCodeThreadId,
@@ -13,6 +17,7 @@ import {
   decodeProviderInstanceId,
   decodeUtcTimestamp,
   decodeWindowId,
+  type CodeRelativePath,
   type CodeThread,
   type Project,
 } from "@octant/contracts";
@@ -21,7 +26,11 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite } from "../persistence/sqlitePort";
 import { purgeThreadArtifacts } from "../persistence/threadArtifactPurge";
 import { createArchivedWorktrees } from "./archivedWorktrees";
-import { resolveCodeThreadExtraFolders } from "./codeProjectFolderRoot";
+import {
+  createCodeThreadExtraFolderResolver,
+  resolveCodeThreadExtraFolders,
+  withProjectExtraFolders,
+} from "./codeProjectFolderRoot";
 import { findInitializedSubmodules } from "./hostGitReads";
 import { removeHostWorktree } from "./hostWorktreeRemoval";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
@@ -750,5 +759,136 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     git(created.receipt.canonicalWorktreePath, ["config", "core.hooksPath", hookDir]);
     await initializeWorktreeSubmodules(created.receipt.canonicalWorktreePath, signal);
     expect(existsSync(hookMarker)).toBe(false);
+  });
+
+  it("revokes linked worktree provider and file roots when the extra folder covering that repository is removed from the Project", async () => {
+    const f = await createMultiRepoFixture();
+    const signal = new AbortController().signal;
+
+    // Place a second repository OUTSIDE workspaceRoot so it is admitted ONLY
+    // through `project.extraFolders`.
+    const outsideRepo = join(f.root, "external-lib");
+    const outsideHead = initRepo(outsideRepo, "lib.ts", "export const x = 1;\n");
+    const obsOutside = await f.ports.repository.observe(outsideRepo, signal);
+    if (obsOutside.status !== "available") throw new Error("expected outside repo observable");
+    const outsideRepoId = decodeCodeRepositoryId(obsOutside.repositoryId);
+    const outsideCheckoutId = decodeCodeCheckoutId("90000000-0000-4000-8000-000000000099");
+
+    const setInput: ManagedWorktreeSetCreationInput = {
+      authenticatedWindowId: windowId,
+      projectId,
+      projectMainRoot: f.workspaceRoot,
+      bindingRevisionId,
+      threadId,
+      branchIntent: "octant/revoke-extra-folder",
+      members: [
+        {
+          repositoryId: f.repoIdA,
+          repositoryRoot: f.repoA,
+          checkoutId: checkoutA,
+          label: "app",
+          startPoint: f.headA,
+          sourceBranch: "main",
+          sourceMode: "local",
+        },
+        {
+          repositoryId: outsideRepoId,
+          repositoryRoot: outsideRepo,
+          checkoutId: outsideCheckoutId,
+          label: "external-lib",
+          startPoint: outsideHead,
+          sourceBranch: "main",
+          sourceMode: "local",
+        },
+      ],
+    };
+
+    const planned = await f.service.planCreation(setInput, signal);
+    if (planned.status !== "planned") throw new Error("expected planned");
+    const created = await f.service.create(
+      {
+        ...setInput,
+        grantIdsByRepositoryId: new Map(
+          planned.members.map((member) => [String(member.repositoryId), member.grant.grantId]),
+        ),
+      },
+      signal,
+    );
+    if (created.status !== "ready") throw new Error("expected ready");
+    const [primaryMember, linkedMember] = created.members;
+    if (primaryMember === undefined || linkedMember === undefined) {
+      throw new Error("expected two members");
+    }
+
+    let currentProject: Project = decodeProject({
+      ...f.project,
+      extraFolders: [
+        {
+          canonicalRoot: outsideRepo,
+          addedBy: { kind: "local-user", actorId: windowId },
+          addedAt: timestamp,
+        },
+        {
+          canonicalRoot: f.unlinkedExtra,
+          addedBy: { kind: "local-user", actorId: windowId },
+          addedAt: timestamp,
+        },
+      ],
+    });
+    const resolver = createCodeThreadExtraFolderResolver({
+      readProject: () => currentProject,
+      setReceipts: f.setReceipts,
+    });
+    const checkout = decodeCodeCheckoutIdentity({
+      id: checkoutA,
+      repositoryId: f.repoIdA,
+      kind: "managed-worktree",
+      ownershipReceiptId: primaryMember.receiptId,
+      availability: "available",
+      head: { kind: "branch", name: "octant/revoke-extra-folder", oid: f.headA },
+      observedAt: timestamp,
+    });
+    const fileRootResolver = withProjectExtraFolders({
+      resolve: () => ({
+        fileId: decodeCodeFileId("90000000-0000-4000-8000-000000000070"),
+        rootPath: primaryMember.canonicalWorktreePath,
+        rootIdentity: { device: "1", inode: "1" },
+        current: () => true,
+      }),
+      extraFolders: (t) => resolver.resolve(t),
+      isExtraFolderCurrent: (t, folder) => resolver.isCurrent(t, folder),
+      probePath: decodeCodeRelativePath("package.json"),
+      fileId: () => decodeCodeFileId("90000000-0000-4000-8000-000000000071"),
+      statIdentity: async () => ({ device: "1", inode: "2" }),
+    });
+
+    const linkedFile = decodeCodeProjectFilePath(
+      join(linkedMember.canonicalWorktreePath, "lib.ts"),
+    ) as unknown as CodeRelativePath;
+
+    // While the extra folder is granted, both provider turn extra roots and file access work.
+    expect(await resolver.resolve(f.thread)).toEqual([
+      linkedMember.canonicalWorktreePath,
+      f.unlinkedExtra,
+    ]);
+    const beforeRevoke = await fileRootResolver(windowId, f.thread, checkout, linkedFile);
+    expect(beforeRevoke?.rootPath).toBe(linkedMember.canonicalWorktreePath);
+    expect(beforeRevoke?.current?.()).toBe(true);
+
+    // Revoke the extra folder from the Project: provider turn roots, new file
+    // resolutions, and the previously resolved handle's `current()` all drop it.
+    currentProject = decodeProject({
+      ...currentProject,
+      extraFolders: [
+        {
+          canonicalRoot: f.unlinkedExtra,
+          addedBy: { kind: "local-user", actorId: windowId },
+          addedAt: timestamp,
+        },
+      ],
+    });
+    expect(await resolver.resolve(f.thread)).toEqual([f.unlinkedExtra]);
+    expect(await fileRootResolver(windowId, f.thread, checkout, linkedFile)).toBeUndefined();
+    expect(beforeRevoke?.current?.()).toBe(false);
   });
 });

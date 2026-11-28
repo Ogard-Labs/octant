@@ -199,4 +199,91 @@ describe("a kept Code session when its Project's folders change", () => {
     );
     expect(stopped).toEqual([String(sessionId)]);
   });
+
+  it("keeps a worktree-set session across turn completion and unrelated Project changes using resolved per-thread roots, and stops it when an extra folder is removed", async () => {
+    const linkedWorktree = "/private/tmp/.octant-worktrees/sets/p/t/lib";
+    let currentProject = codeProject({
+      extraFolders: [{ canonicalRoot: "/private/tmp/lib", addedBy: actor, addedAt: now }],
+    });
+    const resolveExtraFolders = async (_thread: CodeThread): Promise<ReadonlyArray<string>> =>
+      currentProject.type === "code" &&
+      (currentProject.extraFolders ?? []).some((f) => f.canonicalRoot === "/private/tmp/lib")
+        ? [linkedWorktree]
+        : [];
+    const stopped: string[] = [];
+    const work = {
+      tasks: [{ taskId: "dev-server", description: "dev server" }],
+      turnRunning: false,
+      runtimeTurnWaiting: false,
+      ended: false,
+    };
+    const connection: ProviderConnection = {
+      subscribe: Effect.succeed(Stream.empty),
+      start: (input) => Effect.succeed({ sessionId: input.sessionId }),
+      resume: (input) => Effect.succeed({ sessionId: input.sessionId }),
+      send: () => Effect.void,
+      interrupt: () => Effect.void,
+      stop: (id) => Effect.sync(() => void stopped.push(String(id))),
+      answerApproval: () => Effect.void,
+      answerUserInput: () => Effect.void,
+      answerTool: () => Effect.void,
+      backgroundWork: () => ({ current: () => work, watch: () => () => undefined }),
+    };
+
+    const initialTerms = codeSessionTerms(idle, currentProject, await resolveExtraFolders(idle));
+    expect(initialTerms).toBeDefined();
+    // Sanity check: resolved worktree-set terms differ from raw Project extra folders.
+    expect(initialTerms).not.toBe(codeSessionTerms(idle, currentProject));
+
+    const keeper = new OutlivingSessions({
+      idleLimitMs: () => null,
+      startRuntimeTurn: async () => ({ status: "busy" }),
+      currentTerms: async (sessionKey) =>
+        sessionKey === key
+          ? codeSessionTerms(idle, currentProject, await resolveExtraFolders(idle))
+          : undefined,
+    });
+    const scope = Effect.runSync(Scope.make());
+    const held = await Effect.runPromise(
+      Scope.extend(
+        keeper.acquire(key, "same-folder", Effect.succeed(connection), initialTerms),
+        scope,
+      ),
+    );
+    await Effect.runPromise(
+      held.start({
+        sessionId,
+        modelId: decodeProviderModelId("model-a"),
+        executionPolicy: "full-access",
+        tools: [],
+      }),
+    );
+
+    // Turn completion calls `held.stop`: async `currentTerms` matches `initialTerms`,
+    // so the background dev-server session stays alive instead of being disposed.
+    await Effect.runPromise(held.stop(sessionId));
+    expect(stopped).toEqual([]);
+    expect(keeper.liveTasks(key)?.tasks).toHaveLength(1);
+
+    // Unrelated Project rename leaves resolved extra folders unchanged -> session stays kept.
+    currentProject = codeProject({
+      name: "App, renamed",
+      extraFolders: [{ canonicalRoot: "/private/tmp/lib", addedBy: actor, addedAt: now }],
+      version: 2,
+    });
+    await stopKeptSessionsOfChangedCodeThreads(projectChanged("project.renamed@1"), {
+      ...reads(keeper, currentProject),
+      resolveExtraFolders,
+    });
+    expect(stopped).toEqual([]);
+
+    // Removing the extra folder drops the linked worktree from resolved roots -> session stops.
+    currentProject = codeProject({ extraFolders: [], version: 3 });
+    await stopKeptSessionsOfChangedCodeThreads(projectChanged("project.extra-folder-removed@1"), {
+      ...reads(keeper, currentProject),
+      resolveExtraFolders,
+    });
+    expect(stopped).toEqual([String(sessionId)]);
+    expect(keeper.liveTasks(key)).toBeUndefined();
+  });
 });

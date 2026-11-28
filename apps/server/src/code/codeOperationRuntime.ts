@@ -4601,7 +4601,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const sessionTerms = codeSessionTerms(
       input.thread,
       this.#options.readProject?.(input.thread.projectId),
-      extraFolders,
+      threadExtraFolders,
     );
     // Read before the final admission check, which must not yield before the
     // turn is owned. A server Project's folder is on another machine, so its

@@ -297,8 +297,9 @@ export class ManagedWorktreeSetService {
 
     const readyMembers: ManagedWorktreeSetMemberReceipt[] = [];
     for (let index = 0; index < fresh.context.members.length; index += 1) {
-      const entry = fresh.context.members[index]!;
-      const receiptId = memberIds[index]!;
+      const entry = fresh.context.members[index];
+      const receiptId = memberIds[index];
+      if (entry === undefined || receiptId === undefined) continue;
       let memberReceipt: ManagedWorktreeSetMemberReceipt;
       try {
         memberReceipt = await this.#setReceipts.createMember({
@@ -432,8 +433,8 @@ export class ManagedWorktreeSetService {
     // Roll back in reverse creation order.
     let allRemoved = true;
     for (let index = members.length - 1; index >= 0; index -= 1) {
-      const member = members[index]!;
-      if (member.state === "removed") continue;
+      const member = members[index];
+      if (member === undefined || member.state === "removed") continue;
       const memberOutcome = await this.#rollbackMember(member, signal);
       if (memberOutcome !== "removed") {
         allRemoved = false;
@@ -844,8 +845,8 @@ export class ManagedWorktreeSetService {
     const targets = observation.worktrees.filter(
       (worktree) => worktree.status === "present" && worktree.canonicalPath === targetPath,
     );
-    if (targets.length !== 1) return "waiting";
-    const target = targets[0]!;
+    const target = targets[0];
+    if (targets.length !== 1 || target === undefined) return "waiting";
     return !target.detached &&
       target.locked === undefined &&
       target.prunable === undefined &&
@@ -914,8 +915,11 @@ export class ManagedWorktreeSetService {
 
     // Observe every repository and check path collisions across all members.
     for (let index = 0; index < input.members.length; index += 1) {
-      const member = input.members[index]!;
-      const relativePath = relativePaths[index]!;
+      const member = input.members[index];
+      const relativePath = relativePaths[index];
+      if (member === undefined || relativePath === undefined) {
+        return { status: "refused", reason: "invalid-intent" };
+      }
       const targetPath = join(layoutRoot, relativePath);
 
       let observation: RepositoryIdentityObservation;

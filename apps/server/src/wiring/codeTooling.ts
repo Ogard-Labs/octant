@@ -117,7 +117,11 @@ import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { WorkspaceWiring } from "./workspace";
 import { stableCodeFileId, type CodeWiring } from "./code";
-import { pathInResolvedRoot, withProjectExtraFolders } from "../code/codeProjectFolderRoot";
+import {
+  createCodeThreadExtraFolderResolver,
+  pathInResolvedRoot,
+  withProjectExtraFolders,
+} from "../code/codeProjectFolderRoot";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverCodeCheckout, serverThreadOf } from "../serverProjects/serverProjectThreads";
@@ -241,7 +245,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     persistence,
     projectRootPort,
     projectService,
-    resolveThreadExtraFolders,
     roots,
     routeCodeService,
     terminalProcessPort,
@@ -252,10 +255,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   // A file in a Project's extra folder is named by absolute path and resolves
   // to that folder; language services and debug sessions treat it as a plain
   // folder with no checkout of its own.
+  const toolingExtraFolders = createCodeThreadExtraFolderResolver({
+    readProject: (projectId) => persistence.readProject(projectId),
+    setReceipts: managedWorktreeSetReceipts,
+  });
   const resolveRootWithExtraFolders = withProjectExtraFolders({
     resolve: (scopeId, thread, checkout, relativePath) =>
       roots.resolve(scopeId, thread, checkout, relativePath),
-    extraFolders: (thread) => resolveThreadExtraFolders(thread),
+    extraFolders: (thread) => toolingExtraFolders.resolve(thread),
+    isExtraFolderCurrent: (thread, folder) => toolingExtraFolders.isCurrent(thread, folder),
     probePath: codeWorkingDirectoryProbePath,
     fileId: stableCodeFileId,
     statIdentity: async (path) => {

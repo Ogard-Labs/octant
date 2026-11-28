@@ -60,7 +60,7 @@ import {
   threadReachesCheckout,
 } from "@octant/domain";
 import {
-  resolveCodeThreadExtraFolders,
+  createCodeThreadExtraFolderResolver,
   withProjectExtraFolders,
 } from "../code/codeProjectFolderRoot";
 import { Effect } from "effect";
@@ -1227,12 +1227,12 @@ export function wireCode(deps: CodeDependencies) {
         return { device: metadata.dev.toString(10), inode: metadata.ino.toString(10) };
       },
     });
+    const threadExtraFolders = createCodeThreadExtraFolderResolver({
+      readProject: (projectId) => persistence.readProject(projectId),
+      setReceipts: managedWorktreeSetReceipts,
+    });
     const resolveThreadExtraFolders = (thread: CodeThread): Promise<ReadonlyArray<string>> =>
-      resolveCodeThreadExtraFolders({
-        thread,
-        project: persistence.readProject(thread.projectId),
-        setReceipts: managedWorktreeSetReceipts,
-      });
+      threadExtraFolders.resolve(thread);
     const codeWorkingDirectoryProbePath = decodeCodeRelativePath("package.json");
     const environmentService = new CodeEnvironmentService({
       projects: projectService,
@@ -1435,6 +1435,8 @@ export function wireCode(deps: CodeDependencies) {
               resolve: (scopeId, thread, checkout, relativePath) =>
                 roots.resolve(scopeId, thread, checkout, relativePath),
               extraFolders: (thread) => resolveThreadExtraFolders(thread),
+              isExtraFolderCurrent: (thread, folder) =>
+                threadExtraFolders.isCurrent(thread, folder),
               probePath: codeWorkingDirectoryProbePath,
               fileId: stableCodeFileId,
               statIdentity: async (path) => {
