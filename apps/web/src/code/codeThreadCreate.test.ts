@@ -131,6 +131,102 @@ describe("planCodeThreadCreate", () => {
         deliveryTarget: { branchIntent: "octant/abcd1234", confirmedAt: now },
       },
     });
+    if (result.kind === "command" && result.command.kind === "create-managed-code-thread") {
+      expect(result.command.repositories).toBeUndefined();
+    }
+  });
+
+  it("populates repositories for a multi-repository managed worktree thread from prepared checkouts", () => {
+    const repoA = `repo_${"a".repeat(64)}`;
+    const repoB = `repo_${"b".repeat(64)}`;
+    const linkedCheckoutId = "40000000-0000-4000-8000-000000000002";
+
+    const multiRepo = planCodeThreadCreate({
+      composer: composer("managed-worktree"),
+      modelId: "qwen-3.6" as never,
+      prepared: {
+        ...(prepared() as Extract<CodeCommandResult, { readonly kind: "checkout-prepared" }>),
+        linkedCheckouts: [
+          {
+            label: "lib",
+            checkout: {
+              id: linkedCheckoutId as never,
+              repositoryId: repoB as never,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "c".repeat(40) } as never,
+              observedAt: now as never,
+            },
+          },
+        ],
+      },
+      projectId: ids.project as never,
+      providerInstanceId: ids.provider as never,
+      threadId: ids.thread,
+      timestamp: now,
+      title: "Fix search across repos",
+    });
+    expect(multiRepo).toMatchObject({
+      kind: "command",
+      command: {
+        kind: "create-managed-code-thread",
+        repositories: [{ repositoryId: repoA }, { repositoryId: repoB }],
+      },
+    });
+
+    // A plain-folder Project holding repositories omits the synthetic plain-folder ID.
+    const plainFolderMulti = planCodeThreadCreate({
+      composer: composer("managed-worktree"),
+      modelId: "qwen-3.6" as never,
+      prepared: {
+        kind: "checkout-prepared",
+        bindingRevisionId: ids.binding as never,
+        checkout: {
+          id: ids.checkout as never,
+          repositoryId: `repo_${"f".repeat(64)}` as never,
+          kind: "plain-folder",
+          availability: "available",
+          head: { kind: "none" },
+          observedAt: now as never,
+        },
+        linkedCheckouts: [
+          {
+            label: "app",
+            checkout: {
+              id: "40000000-0000-4000-8000-000000000003" as never,
+              repositoryId: repoA as never,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "b".repeat(40) } as never,
+              observedAt: now as never,
+            },
+          },
+          {
+            label: "lib",
+            checkout: {
+              id: linkedCheckoutId as never,
+              repositoryId: repoB as never,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "c".repeat(40) } as never,
+              observedAt: now as never,
+            },
+          },
+        ],
+      } as never,
+      projectId: ids.project as never,
+      providerInstanceId: ids.provider as never,
+      threadId: ids.thread,
+      timestamp: now,
+      title: "Fix search in plain folder",
+    });
+    expect(plainFolderMulti).toMatchObject({
+      kind: "command",
+      command: {
+        kind: "create-managed-code-thread",
+        repositories: [{ repositoryId: repoA }, { repositoryId: repoB }],
+      },
+    });
   });
 
   it("binds the prepared checkout for the current-checkout habit", () => {

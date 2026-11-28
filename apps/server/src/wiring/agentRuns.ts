@@ -60,6 +60,7 @@ import { readChatThreadView } from "../chat/chatService";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+import { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
 import {
   makeProviderCapacityScheduler,
   makeUnobservedProviderCapacityFacts,
@@ -937,6 +938,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // verified isolated sandbox. Constructed early so AgentRun routes
   // can resolve receipt ids before the broader Code service graph starts.
   const managedWorktreeReceipts = new ManagedWorktreeReceiptStore({
+    dataDirectory: persistence.dataDirectory,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+  });
+  const managedWorktreeSetReceipts = new ManagedWorktreeSetReceiptStore({
     dataDirectory: persistence.dataDirectory,
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
@@ -2069,6 +2075,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     externalContentIngestionStore,
     threadStandingAnswers,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
     remoteDelegationHolder,

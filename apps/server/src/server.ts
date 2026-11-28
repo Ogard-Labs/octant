@@ -395,6 +395,7 @@ export function startOctantServer(
       parentRunsAtFullAccess,
       threadStandingAnswers,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       nativeHarnessRouter,
       nativeHarnessRoutingStore,
       remoteDelegationHolder,
@@ -523,6 +524,7 @@ export function startOctantServer(
       desktopLeases,
       installDesktopPreviewRequest,
       installRememberComputerUseApp,
+      installThreadSecrets,
       desktopRecipeKeys,
       launchSessionRoutes,
       machineChangeRoutes,
@@ -674,6 +676,7 @@ export function startOctantServer(
       pinnedExtensionIds,
       reviewedModelManifest,
       managedWorktreeService,
+      managedWorktreeSetService,
       managedWorktreeReclaim,
       skillDiscoveryService,
       providerAvailabilityMarks,
@@ -698,6 +701,7 @@ export function startOctantServer(
       isRestrictedDeviceScope,
       latencyStats,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       nativeHarnessRouter,
       nativeHarnessSessions,
       options,
@@ -754,6 +758,7 @@ export function startOctantServer(
             token: options.credentialBrokerToken,
           });
     const {
+      rememberedThreadSecrets,
       threadSecrets,
       threadSecretRoutes,
       pairedThreadSecretRoutes,
@@ -776,6 +781,7 @@ export function startOctantServer(
       browse: commandBroker?.browse,
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => threadSecrets.close()));
+    installThreadSecrets(threadSecrets);
     const {
       threadKeepsSandbox,
       isHarnessProvider,
@@ -906,6 +912,7 @@ export function startOctantServer(
       projectPullRequestCadence,
       projectPullRequestService,
       projectRoutes,
+      resolveThreadExtraFolders,
       roots,
       workAttachments,
     } = yield* wireCode({
@@ -926,6 +933,7 @@ export function startOctantServer(
       managedWorktreeRefsList,
       managedWorktreeBranchNames,
       managedWorktreeService,
+      managedWorktreeSetService,
       managedWorktreeReclaim,
       managedWorktreeSourcePreview,
       probeProviderForThreads,
@@ -949,6 +957,7 @@ export function startOctantServer(
       liveTurns,
       machineChangeFeed,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       options,
       persistence,
       projectRootPort,
@@ -1143,6 +1152,7 @@ export function startOctantServer(
       turnMetrics,
       hostResourceBudget,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       providerAvailabilityMarks,
       providerUsageLimitsService,
       nativeHarnessRoutingStore,
@@ -1244,6 +1254,7 @@ export function startOctantServer(
       browserToolApprovalService,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      resolveThreadExtraFolders,
       roots,
       runtimeOutsideContentMarks,
       selectCodeConversation,
@@ -1325,11 +1336,13 @@ export function startOctantServer(
       repositoryActivitySource,
       listActivityRepositories,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       externalContentIngestionStore,
       options,
       persistence,
       projectRootPort,
       projectService,
+      resolveThreadExtraFolders,
       roots,
       routeCodeService,
       terminalProcessPort,
@@ -1730,15 +1743,19 @@ export function startOctantServer(
       automationCommandService,
       automationScheduler,
       completedThreadArchiveSweep,
+      directPushSender,
       hasPushStanding,
+      heldSecretValues,
       hubPushHandoffSlot,
       webhookEventSourceSlot,
       pushComputerLabel,
       pushDeliveryTransport,
-      pushGatewaySetting,
       pushNotificationTokenStore,
+      pushSenderRoutes,
+      pushSenderService,
     } = wireAutomation({
       options,
+      rememberedThreadSecrets,
       integrationEventSources: integrationEventSources([
         githubRoutineEventSources,
         linearRoutineEventSources,
@@ -1770,6 +1787,13 @@ export function startOctantServer(
       workThreadService,
       workThreadServiceWithWorkflows,
       workTurnService,
+      workRequestService,
+      codeTurnDecisions,
+      threadMessageQueue,
+      codeTurnAwaitsPerson: (threadId) =>
+        codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
+      threadAwaitsHarnessApproval,
+      coordinatorService,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
@@ -1812,6 +1836,7 @@ export function startOctantServer(
     const { threadNotifications } = yield* wireThreadNotifications({
       chatHiddenThreadIds,
       hasPushStanding,
+      heldSecretValues,
       persistence,
       pushComputerLabel,
       pushDeliveryTransport,
@@ -2045,6 +2070,13 @@ export function startOctantServer(
           folders,
           operationId,
           routineRun: routineRun !== undefined,
+          hasHandleConsumer: () =>
+            threadSecretFacts.service.hasConsumer() &&
+            threadDesktopDestination(thread) === undefined &&
+            isToolAllowedByAllowlist(
+              readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+              "octant_computer",
+            ),
         }),
         registered: registeredCredentialOperations({
           service: credentialRequests,
@@ -2338,6 +2370,8 @@ export function startOctantServer(
       composeHostDiagnostics,
       externalContentRoutes,
       hostControlRoutes,
+      hostUpdateService,
+      desktopHostUpdateRoutes,
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveAdministrationRoutes,
@@ -2376,6 +2410,7 @@ export function startOctantServer(
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
       liveTurns,
       managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
       managedWorktreeReclaim,
       movedThreadHistory,
       threadMoveHolds,
@@ -2414,7 +2449,9 @@ export function startOctantServer(
       webhookEventSourceSlot,
       pairedMergeUnlockSlot,
       hubActScopeSlot,
-      pushGatewaySetting,
+      directPushSender,
+      heldSecretValues,
+      pushSenderService,
       codeProjectAccess,
       credentialBroker,
       credentialResolver,
@@ -2589,6 +2626,7 @@ export function startOctantServer(
               return (
                 (await privateListenerAdministrationRoutes(request)) ??
                 (await hubAdministrationRoutes(request)) ??
+                (await pushSenderRoutes(request)) ??
                 (await newDeviceAlertRoutes(request)) ??
                 (await accessActivityRoutes(request)) ??
                 (await threadMoveAdministrationRoutes(request)) ??
@@ -2601,6 +2639,7 @@ export function startOctantServer(
                 (await agentAccessLoopbackRoutes(request)) ??
                 (await personQuitRoutes(request)) ??
                 (await desktopAgentWorkRoutes(request)) ??
+                (await desktopHostUpdateRoutes(request)) ??
                 (await hostControlRoutes(request)) ??
                 (await supportBundleRoutes(request)) ??
                 (await externalContentRoutes(request)) ??
@@ -2717,6 +2756,7 @@ export function startOctantServer(
       (server) =>
         Effect.promise(async () => {
           hostResourceBudget.dispose();
+          hostUpdateService.dispose();
           let shutdownFailure: unknown;
           try {
             windowAuthorityStore.revokeNativeLeases();

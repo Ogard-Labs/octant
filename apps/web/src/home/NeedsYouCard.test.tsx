@@ -193,10 +193,10 @@ describe("the Needs you card", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Open thread" }));
     expect(onOpenAsk).toHaveBeenCalledWith(ask);
     screenRender.rerender(dashboard(1));
-    expect(await screen.findByText("A waiting offer ended when the host restarted.")).toBeVisible();
+    expect(await screen.findByText("A waiting offer ended when Octant restarted.")).toBeVisible();
     expect(screen.queryByText("Generate an image?")).toBeNull();
     screenRender.rerender(dashboard(1, ["code"]));
-    expect(screen.queryByText("A waiting offer ended when the host restarted.")).toBeNull();
+    expect(screen.queryByText("A waiting offer ended when Octant restarted.")).toBeNull();
   });
 
   it("lists each waiting approval and question with its thread, Project, wait, and text", async () => {
@@ -271,13 +271,13 @@ describe("the Needs you card", () => {
     );
     const card = await findCard();
     const row = await within(card).findByRole("group", {
-      name: "Quarterly report has a subagent waiting for you",
+      name: "Quarterly report has an agent waiting for you",
     });
-    expect(within(row).getByText("Research subagent needs your approval")).toBeInTheDocument();
+    expect(within(row).getByText("Research agent needs your approval")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
-      within(card).getByRole("group", { name: "Fix the parser has a subagent waiting for you" }),
+      within(card).getByRole("group", { name: "Fix the parser has an agent waiting for you" }),
     ).toBeInTheDocument();
 
     await user.click(within(row).getByRole("button", { name: "Review request" }));

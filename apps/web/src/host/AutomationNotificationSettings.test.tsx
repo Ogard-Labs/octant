@@ -24,13 +24,6 @@ const status = (
     ...overrides,
   }) as AutomationNotificationDeliveryStatus;
 
-const gatewaySettings = {
-  kind: "remote-push-gateway-settings",
-  enabled: false,
-  gatewayUrl: "https://push.octant.sh",
-  version: 0,
-} as const;
-
 function makeClient(
   current: AutomationNotificationDeliveryStatus = status(),
 ): AutomationNotificationClient {
@@ -47,8 +40,6 @@ function makeClient(
           updatedAt: "2026-08-11T12:01:00.000Z" as never,
         }) as AutomationNotificationDeliveryStatus["preferences"],
     ),
-    pushGateway: vi.fn(async () => gatewaySettings),
-    setPushGateway: vi.fn(async () => gatewaySettings),
   };
 }
 
@@ -58,7 +49,7 @@ describe("AutomationNotificationSettings", () => {
     const client = makeClient();
     render(<AutomationNotificationSettings client={client} />);
     expect(await screen.findByRole("button", { name: /Enable notifications/i })).toBeTruthy();
-    expect(screen.getByText(/Push notifications are not set up on this host/i)).toBeTruthy();
+    expect(screen.getByText(/Push notifications are not set up on this computer/i)).toBeTruthy();
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(1);
     await user.click(screen.getByRole("button", { name: /Enable notifications/i }));
     expect(client.update).toHaveBeenCalledWith(

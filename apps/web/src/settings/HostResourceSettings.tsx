@@ -195,8 +195,8 @@ export function HostResourceSettings({
     },
     {
       key: "maxAgents",
-      label: "Helper agents",
-      description: "Maximum Octant-managed helpers across the host.",
+      label: "Agents",
+      description: "Maximum Octant-managed agents across this computer.",
       more: "Per-thread limits still apply.",
       min: 1,
       max: 16,
@@ -223,7 +223,7 @@ export function HostResourceSettings({
   return (
     <SettingsSection
       title="Computer resources"
-      description="Limit new work using this host's hardware and load. Running work finishes; use Stop to end it."
+      description="Limit new work using this computer's hardware and load. Running work finishes; use Stop to end it."
     >
       <fieldset
         aria-busy={loading || undefined}
@@ -272,7 +272,7 @@ export function HostResourceSettings({
         ))}
         <SettingRow
           label="Apply limits"
-          description="Saved on this host; applies to the next launch."
+          description="Saved on this computer; applies to the next launch."
           scope="host"
           settingId="resource-save"
           focused={focusedSetting === "resource-save"}
@@ -293,7 +293,7 @@ export function HostResourceSettings({
         </SettingRow>
         <SettingRow
           label="New work"
-          description="Pause blocks new commands and helpers; running ones keep going."
+          description="Pause blocks new commands and agents; running ones keep going."
           scope="host"
           settingId="resource-pause"
           focused={focusedSetting === "resource-pause"}
@@ -313,7 +313,7 @@ export function HostResourceSettings({
         </SettingRow>
         <SettingRow
           label="Keep the computer awake while agents work"
-          description="Prevents idle system sleep while turns, child runs, workers, or a routine due within 5 minutes are active."
+          description="Prevents idle system sleep while turns, child runs, workers, or an automation due within 5 minutes are active."
           more="Display sleep is not prevented."
           scope="host"
           settingId="resource-keepAwake"
@@ -349,7 +349,7 @@ export function HostResourceSettings({
               role="status"
             >
               {loading ? (
-                "Reading the host's load…"
+                "Reading this computer's load…"
               ) : snapshot === undefined ? (
                 "Current load readings are unavailable."
               ) : (
@@ -363,8 +363,8 @@ export function HostResourceSettings({
                   </span>
                   <span>
                     Last reading: up to {snapshot.commands} command groups, {snapshot.workers} total
-                    test workers and {snapshot.agents} helper agents. {snapshot.activeCommands}{" "}
-                    commands running; {snapshot.queuedCommands} waiting.
+                    test workers and {snapshot.agents} agents. {snapshot.activeCommands} commands
+                    running; {snapshot.queuedCommands} waiting.
                   </span>
                   <span>{REASONS[snapshot.reason]}</span>
                 </>

@@ -48,6 +48,9 @@ describe("authenticated product route dispatch", () => {
       ),
     ).toBe("settings.read-non-secret");
     expect(
+      classifyProductAction(new Request("https://octant.example/api/integrations/linear/accounts")),
+    ).toBe("settings.read-non-secret");
+    expect(
       classifyProductAction(
         new Request("https://octant.example/api/integrations/linear/authentication/commands", {
           method: "POST",
@@ -247,7 +250,6 @@ describe("authenticated product route dispatch", () => {
       ["/api/shield/servers", "POST"],
       ["/api/canvas/network-access", "POST"],
       ["/api/automation-notifications", "PUT"],
-      ["/api/push-notifications/gateway", "PUT"],
       ["/api/artifacts/tag", "POST"],
       ["/api/artifacts/mirror", "POST"],
       ["/api/threads/tool-call-records", "POST"],
@@ -306,7 +308,6 @@ describe("authenticated product route dispatch", () => {
       ["/api/shield/servers", "POST"],
       ["/api/canvas/network-access", "POST"],
       ["/api/automation-notifications", "PUT"],
-      ["/api/push-notifications/gateway", "PUT"],
       ["/api/artifacts/tag", "POST"],
       ["/api/artifacts/mirror", "POST"],
       ["/api/threads/tool-call-records", "POST"],

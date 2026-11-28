@@ -54,6 +54,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { HubSettingsSection } from "./HubSettingsSection";
+import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
 
@@ -145,13 +146,13 @@ const CERTIFICATE_OPTIONS = [
 ] as const;
 
 const SOURCE_CLASS_LABELS: Readonly<Record<RemotePairingTicketSourceClass, string>> = {
-  loopback: "This machine only",
+  loopback: "This computer only",
   "lan-private": "Private LAN",
   tailscale: "Tailscale",
 };
 
 const LISTENER_FAILURE_COPY: Readonly<Record<string, string>> = {
-  "local-confirmation-required": "Enabling needs confirmation on this host.",
+  "local-confirmation-required": "Enabling needs confirmation on this computer.",
   "invalid-bind": "Octant refuses to bind that address. Use a private LAN or Tailscale address.",
   "invalid-origin": "The origin must be HTTPS and match the address and port.",
   "invalid-tls": "The certificate or private key could not be read.",
@@ -247,6 +248,11 @@ export function RemoteAccessSettingsSection({
     new Map(),
   );
   const [paused, setPaused] = useState<boolean>();
+  const [pairingPromptName, setPairingPromptName] = useState<string>();
+  const [hubRevision, setHubRevision] = useState(0);
+  const bumpHubRevision = useCallback(() => {
+    setHubRevision((current) => current + 1);
+  }, []);
   const listenerOpener = useRef<HTMLButtonElement>(null);
   const revokeAllOpener = useRef<HTMLButtonElement>(null);
   const hostnameId = useId();
@@ -759,7 +765,7 @@ export function RemoteAccessSettingsSection({
               restoreFocus={listenerOpener}
               title={status?.enabled === true ? "Move remote listener?" : "Enable remote listener?"}
             >
-              Other devices on this network will be able to reach this host. Pairing still needs
+              Other devices on this network will be able to reach this computer. Pairing still needs
               your approval here for every device.
             </OctantConfirmDialog>
           )}
@@ -1019,7 +1025,7 @@ export function RemoteAccessSettingsSection({
             </SettingRow>
           )}
           {activeDevices.length === 0 ? (
-            <SettingsState kind="empty">No devices are paired with this host.</SettingsState>
+            <SettingsState kind="empty">No devices are paired with this computer.</SettingsState>
           ) : (
             <ul aria-label="Paired devices" className="settings-panel__stack">
               {activeDevices.map((device) => (
@@ -1120,8 +1126,8 @@ export function RemoteAccessSettingsSection({
                 restoreFocus={revokeAllOpener}
                 title="Revoke every paired device?"
               >
-                Every paired device will lose access to this host. You will need to pair each device
-                again.
+                Every paired device will lose access to this computer. You will need to pair each
+                device again.
               </OctantConfirmDialog>
             ) : null}
           </OctantDialogPresence>
@@ -1130,16 +1136,34 @@ export function RemoteAccessSettingsSection({
           )}
         </div>
       </SettingsPanel>
+      {hub === undefined && pairedComputers === undefined ? null : (
+        <MachineConnectionsMap
+          hub={hub}
+          hubRevision={hubRevision}
+          listenerStatus={status}
+          onStartDirectPairing={(node) => {
+            setPairingPromptName(node.displayName);
+            const target = document.querySelector<HTMLElement>(
+              '[data-setting-id="paired-computers-code"] textarea',
+            );
+            target?.focus();
+          }}
+        />
+      )}
       {hub === undefined ? null : (
         <HubSettingsSection
           hub={hub}
           pairing={bridge}
+          onHubStatusChanged={bumpHubRevision}
           {...(ownerUnlock === undefined ? {} : { ownerUnlock })}
           {...(projectNames === undefined ? {} : { projectNames })}
         />
       )}
       {pairedComputers === undefined ? null : (
-        <PairedComputersSettingsSection bridge={pairedComputers} />
+        <PairedComputersSettingsSection
+          bridge={pairedComputers}
+          {...(pairingPromptName === undefined ? {} : { pairingTargetName: pairingPromptName })}
+        />
       )}
     </section>
   );

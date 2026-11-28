@@ -149,7 +149,7 @@ describe("ProjectDesktopRecipeSection", () => {
       ),
     );
     const list = await screen.findByRole("list", { name: "Providers that need setup" });
-    expect(list).toHaveTextContent(/Cloud desktop needs this host to keep your API key/);
+    expect(list).toHaveTextContent(/Cloud desktop needs this computer to keep your API key/);
     expect(list).toHaveTextContent(/Spaces needs its app running and signed in/);
   });
 
@@ -165,6 +165,61 @@ describe("ProjectDesktopRecipeSection", () => {
     );
     expect(await screen.findByText(/needs its app running and signed in/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set recipe" })).toBeDisabled();
+  });
+
+  it("shows a plain Get Cua Spaces link when Cua has no daemon running, and omits it once ready", async () => {
+    const user = userEvent.setup();
+    const openBrowserExternal = vi.fn(async () => undefined);
+    const cuaDown = {
+      ...spaces,
+      providerId: "cua",
+      displayName: "Cua Spaces",
+      needsSetup: "daemon-not-connected",
+    } as const;
+    render(
+      <ProjectDesktopRecipeSection
+        client={client([hostLocal, cuaDown])}
+        externalUrlHost={{ openBrowserExternal }}
+        onChange={vi.fn(async () => true)}
+        project={project()}
+      />,
+    );
+
+    const unselectedLink = await screen.findByRole("link", { name: "Get Cua Spaces" });
+    expect(unselectedLink).toHaveAttribute("href", "https://cua.ai");
+    await user.click(unselectedLink);
+    expect(openBrowserExternal).toHaveBeenCalledWith("https://cua.ai");
+    cleanup();
+
+    render(
+      <ProjectDesktopRecipeSection
+        client={client([cuaDown])}
+        externalUrlHost={{ openBrowserExternal }}
+        onChange={vi.fn(async () => true)}
+        project={project()}
+      />,
+    );
+    expect(await screen.findByRole("link", { name: "Get Cua Spaces" })).toHaveAttribute(
+      "href",
+      "https://cua.ai",
+    );
+    cleanup();
+
+    const cuaReady = { ...spaces, providerId: "cua", displayName: "Cua Spaces" } as const;
+    render(
+      <ProjectDesktopRecipeSection
+        client={client([cuaReady])}
+        externalUrlHost={{ openBrowserExternal }}
+        onChange={vi.fn(async () => true)}
+        project={project()}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Desktop provider" })).toHaveTextContent(
+        "Cua Spaces",
+      ),
+    );
+    expect(screen.queryByRole("link", { name: "Get Cua Spaces" })).toBeNull();
   });
 
   it("sets a recipe on a provider the host offers, with the screen chosen and no network", async () => {
@@ -208,7 +263,7 @@ describe("ProjectDesktopRecipeSection", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Desktop provider" })).toHaveTextContent(
-        "cloud-desktop (not available on this host)",
+        "cloud-desktop (not available on this computer)",
       ),
     );
     expect(screen.getByRole("button", { name: "Save recipe" })).toBeDisabled();
@@ -286,7 +341,7 @@ describe("ProjectDesktopRecipeSection", () => {
     );
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Where the desktop runs" })).toHaveTextContent(
-        "own-cloud (not available on this host)",
+        "own-cloud (not available on this computer)",
       ),
     );
     await user.click(screen.getByRole("combobox", { name: "Desktop screen size" }));
@@ -348,7 +403,7 @@ describe("ProjectDesktopRecipeSection", () => {
         project={project()}
       />,
     );
-    expect(await screen.findByText(/No desktop provider is ready on this host/)).toBeTruthy();
+    expect(await screen.findByText(/No desktop provider is ready on this computer/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set recipe" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Desktop provider" })).toBeNull();
   });

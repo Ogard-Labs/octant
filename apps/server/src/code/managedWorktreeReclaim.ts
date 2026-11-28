@@ -54,6 +54,8 @@ export interface ManagedWorktreeReclaimOptions {
   readonly filesystem: ManagedWorktreeFileSystemPort;
   readonly git: ManagedWorktreeGitPort;
   readonly authority: ManagedWorktreeAuthorityPort;
+  /** Identifies receipts belonging to a multi-repository worktree set, which restorable cleanup refuses. */
+  readonly isWorktreeSetReceipt?: (receiptId: string) => Promise<boolean>;
   readonly removalTimeLimitMs?: number;
   readonly restoreWaitMs?: number;
 }
@@ -101,6 +103,7 @@ export class ManagedWorktreeReclaimService {
   readonly #filesystem: ManagedWorktreeFileSystemPort;
   readonly #git: ManagedWorktreeGitPort;
   readonly #authority: ManagedWorktreeAuthorityPort;
+  readonly #isWorktreeSetReceipt: ((receiptId: string) => Promise<boolean>) | undefined;
   readonly #locks = new Map<string, Promise<void>>();
   readonly #holders = new Map<string, "cleanup" | "restore">();
   readonly #removalTimeLimitMs: number;
@@ -114,6 +117,7 @@ export class ManagedWorktreeReclaimService {
     this.#filesystem = options.filesystem;
     this.#git = options.git;
     this.#authority = options.authority;
+    this.#isWorktreeSetReceipt = options.isWorktreeSetReceipt;
   }
 
   /**
@@ -258,6 +262,16 @@ export class ManagedWorktreeReclaimService {
     }>,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeReclaimResult> {
+    // Restorable / automatic cleanup refuses multi-repository worktree sets in v1.
+    if (this.#isWorktreeSetReceipt !== undefined) {
+      try {
+        if (await this.#isWorktreeSetReceipt(input.receiptId)) {
+          return { status: "refused", reason: "worktree-set-unsupported" };
+        }
+      } catch {
+        return { status: "interrupted" };
+      }
+    }
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
       receipt = await this.#receipts.load(input.receiptId);
@@ -551,6 +565,16 @@ export class ManagedWorktreeReclaimService {
     input: Readonly<{ receiptId: string }>,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeReclaimResult> {
+    // Restorable / automatic cleanup refuses multi-repository worktree sets in v1.
+    if (this.#isWorktreeSetReceipt !== undefined) {
+      try {
+        if (await this.#isWorktreeSetReceipt(input.receiptId)) {
+          return { status: "refused", reason: "worktree-set-unsupported" };
+        }
+      } catch {
+        return { status: "interrupted" };
+      }
+    }
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
       receipt = await this.#receipts.load(input.receiptId);
@@ -595,6 +619,16 @@ export class ManagedWorktreeReclaimService {
     signal: AbortSignal,
     retried = false,
   ): Promise<ManagedWorktreeReclaimResult> {
+    // Restorable / automatic cleanup refuses multi-repository worktree sets in v1.
+    if (this.#isWorktreeSetReceipt !== undefined) {
+      try {
+        if (await this.#isWorktreeSetReceipt(input.receiptId)) {
+          return { status: "refused", reason: "worktree-set-unsupported" };
+        }
+      } catch {
+        return { status: "interrupted" };
+      }
+    }
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
       receipt = await this.#receipts.load(input.receiptId);

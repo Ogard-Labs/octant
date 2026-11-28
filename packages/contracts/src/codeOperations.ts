@@ -757,6 +757,17 @@ export const CodeTurnChangedFile = Schema.Struct({
   deletions: Schema.Int.pipe(Schema.nonNegative()),
   /** Git counts no lines in a binary file; both counts are then zero. */
   binary: Schema.optional(Schema.Literal(true)),
+  /**
+   * Repository label when a turn spanned a multi-repository Code Project.
+   * Omitted on single-repository threads so their records stay unchanged.
+   */
+  repository: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(255))),
+  /**
+   * Checkout id of `repository` when the turn spanned linked repositories, so
+   * selecting the file opens Review on that repository's checkout. Omitted on
+   * single-repository threads.
+   */
+  checkoutId: Schema.optional(CodeCheckoutId),
 }).annotations(strict);
 export type CodeTurnChangedFile = typeof CodeTurnChangedFile.Type;
 /**
@@ -1816,7 +1827,7 @@ export type CodeRewindFilesUnavailableReason = typeof CodeRewindFilesUnavailable
  * not know, so that phone still decodes the preview, shows its own sentence
  * for `unreadable`, and rewinds the conversation only.
  */
-export const CodeRewindFilesUnavailableDetail = Schema.Literal("other-checkout");
+export const CodeRewindFilesUnavailableDetail = Schema.Literal("other-checkout", "worktree-set");
 export type CodeRewindFilesUnavailableDetail = typeof CodeRewindFilesUnavailableDetail.Type;
 /**
  * What a rewind would change. `rollback` says how the conversation continues
@@ -2105,6 +2116,12 @@ const QuestionEvent = Schema.Struct({
    * it was answered is recorded.
    */
   secret: Schema.optional(Schema.Literal(true)),
+  /**
+   * Octant's own harness asked this, not the provider. Its questionnaire is
+   * drawn from the harness session read, which also withdraws it when
+   * another window answers, so a thread does not draw it from this event.
+   */
+  harness: Schema.optional(Schema.Literal(true)),
 }).annotations({ ...strict, ...personDecides });
 /**
  * Journaled once, just before a turn's terminal state, on every settled

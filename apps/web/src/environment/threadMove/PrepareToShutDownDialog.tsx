@@ -79,6 +79,7 @@ const REASON_WORDS: Readonly<Record<string, string>> = {
   "destination-unreachable": "Offline",
   "transfer-failed": "Didn't arrive",
   "no-matching-provider": "No matching provider",
+  "worktree-set": "Multi-repository worktree",
 };
 
 /** A row's menu names another member through an option id of this shape. */

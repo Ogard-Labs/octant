@@ -228,6 +228,27 @@ export interface ManagedWorktreeGitPort {
     signal: AbortSignal,
   ): Promise<Readonly<{ status: "created" | "rejected" }>>;
   /**
+   * Lists initialized submodules inside a worktree so non-erase removals never
+   * force-remove them and always name the submodule in their refusal.
+   */
+  listInitializedSubmodules?(
+    targetPath: string,
+    signal: AbortSignal,
+  ): Promise<
+    | Readonly<{ status: "observed"; submodules: ReadonlyArray<string> }>
+    | Readonly<{ status: "failed" }>
+  >;
+  /**
+   * Initializes committed submodules inside a ready worktree (non-recursive,
+   * hooks disabled, file transport disabled).
+   */
+  initializeSubmodules?(
+    targetPath: string,
+    signal: AbortSignal,
+  ): Promise<
+    Readonly<{ status: "none" | "ready" }> | Readonly<{ status: "failed"; message: string }>
+  >;
+  /**
    * Drop the checkpoint anchors of a checkout that is gone. The anchors live in
    * the repository's shared ref store, not in the worktree, so removing the
    * worktree does not take them with it.
@@ -299,14 +320,18 @@ export type ManagedWorktreeRefusalReason =
   | "restore-mismatch"
   | "unowned"
   | "imported-from-octant"
+  | "initialized-submodule"
   | "unrecoverable-files"
   | "unsupported-checkout"
+  | "worktree-set-unsupported"
   | "unverified"
   | "working";
 
 type ManagedWorktreeRefusal = Readonly<{
   status: "refused";
   reason: ManagedWorktreeRefusalReason;
+  /** Named initialized submodules when `reason === "initialized-submodule"`. */
+  submodules?: ReadonlyArray<string>;
 }>;
 
 type ManagedWorktreeDeferred = Readonly<{
@@ -970,6 +995,31 @@ export class ManagedWorktreeService {
       ).length !== 1
     ) {
       return { status: "refused", reason: "inventory-ambiguous" };
+    }
+
+    // A worktree with an initialized submodule is never force-removed; every
+    // non-erase removal refuses and names the submodule so unpushed submodule
+    // commits survive.
+    if (this.#git.listInitializedSubmodules !== undefined) {
+      let submodulesReading: Awaited<
+        ReturnType<NonNullable<ManagedWorktreeGitPort["listInitializedSubmodules"]>>
+      >;
+      try {
+        submodulesReading = await this.#git.listInitializedSubmodules(
+          receipt.canonicalWorktreePath,
+          signal,
+        );
+      } catch {
+        return { status: "interrupted", receipt };
+      }
+      if (submodulesReading.status !== "observed") return { status: "waiting", receipt };
+      if (submodulesReading.submodules.length > 0) {
+        return {
+          status: "refused",
+          reason: "initialized-submodule",
+          submodules: submodulesReading.submodules,
+        };
+      }
     }
 
     if (discard === undefined) {

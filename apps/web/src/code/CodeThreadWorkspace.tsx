@@ -34,6 +34,7 @@ import { decodeMentionableThreadId } from "@octant/contracts";
 import {
   MAX_CODE_THREAD_TITLE_LENGTH,
   type CodeApprovalId,
+  type CodeCheckoutId,
   type CodeThread,
   type CodeThreadId,
 } from "@octant/contracts/code";
@@ -1036,8 +1037,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       let reason: string | undefined;
       if (props.attachmentClient === undefined) {
         reason = isImageAttachment(file)
-          ? "Image attachments are unavailable on this host."
-          : "Attachments are unavailable on this host.";
+          ? "Image attachments are unavailable on this computer."
+          : "Attachments are unavailable on this computer.";
         attachments.refuse(reason);
       } else if (seesImages.takesImages === false && isImageAttachment(file)) {
         reason = seesImages.refusal ?? "Choose a vision model to attach images.";
@@ -1888,7 +1889,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     reason:
                       preview.files.detail === "other-checkout"
                         ? REWIND_FILES_FROM_OTHER_CHECKOUT
-                        : REWIND_FILES_UNAVAILABLE[preview.files.reason],
+                        : preview.files.detail === "worktree-set"
+                          ? REWIND_FILES_WORKTREE_SET
+                          : REWIND_FILES_UNAVAILABLE[preview.files.reason],
                   },
         };
       });
@@ -2127,7 +2130,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   type="button"
                   variant="secondary"
                 >
-                  New task in this Project
+                  New thread in this Project
                 </OctantButton>
               ) : null}
             </div>
@@ -2509,7 +2512,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     <article
                       aria-label={
                         delivered
-                          ? "Subagent results"
+                          ? "Agent results"
                           : reportDelivery
                             ? "Report from side task"
                             : followUpPrompt !== undefined
@@ -2783,7 +2786,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 }
                               : {
                                   reviewUnavailable:
-                                    "This captured comparison belongs to another task or checkout binding. Open its original task to review it.",
+                                    "This captured comparison belongs to another thread or checkout binding. Open its original thread to review it.",
                                 })}
                           />
                         ) : message.role === "assistant" && message.changedFiles !== undefined ? (
@@ -2798,14 +2801,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             message.status !== "incomplete" &&
                             message.status !== "waiting"
                               ? {
-                                  onReviewFile: (path: string) => {
+                                  onReviewFile: (path: string, fileCheckoutId?: CodeCheckoutId) => {
+                                    const targetCheckoutId = fileCheckoutId ?? message.checkoutId;
                                     if (
-                                      message.checkoutId === undefined ||
+                                      targetCheckoutId === undefined ||
                                       message.operationId === undefined
                                     )
                                       return;
                                     props.onOpenReview?.({
-                                      checkoutId: message.checkoutId,
+                                      checkoutId: targetCheckoutId,
                                       path,
                                       receiptOperationId: message.operationId,
                                     });
@@ -2814,7 +2818,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               : {
                                   reviewUnavailable:
                                     message.checkoutId === undefined
-                                      ? "This older receipt did not record its checkout. Open the task’s current Review separately."
+                                      ? "This older receipt did not record its checkout. Open the thread’s current Review separately."
                                       : message.sourceThreadId !== undefined &&
                                           message.sourceThreadId !== props.threadId
                                         ? "This receipt belongs to the original source thread. Open that thread to review its files."
@@ -3058,8 +3062,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 <ProviderQuestionCard
                   key={request.requestId}
                   className="code-thread-workspace__provider-request"
+                  draftIdentity={{
+                    scope: `code:${String(thread.id)}`,
+                    requestId: request.requestId,
+                  }}
+                  questionnaire={request.questionnaire}
+                  // A refused answer keeps a questionnaire's draft on screen.
                   onAnswer={(response) =>
-                    void props.controller.answerProviderRequest({
+                    props.controller.answerProviderRequest({
                       kind: "input",
                       requestId: request.requestId,
                       response,
@@ -3513,7 +3523,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 busy={attachments.busy}
                 refusedReason={
                   props.attachmentClient === undefined
-                    ? "Attachments are unavailable on this host."
+                    ? "Attachments are unavailable on this computer."
                     : undefined
                 }
                 onRefused={attachments.refuse}
@@ -3973,6 +3983,8 @@ const REWIND_FILES_UNAVAILABLE: Readonly<
 };
 const REWIND_FILES_FROM_OTHER_CHECKOUT =
   "This point was recorded in another checkout, so only the conversation can be rewound.";
+const REWIND_FILES_WORKTREE_SET =
+  "This thread uses a multi-repository worktree set. Restoring only one repository would mix changes across repositories, so only the conversation can be rewound.";
 
 function previousAssistantMessage(
   messages: ReadonlyArray<CodeController["conversation"][number]>,

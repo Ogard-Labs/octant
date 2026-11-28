@@ -356,6 +356,7 @@ export type HubAdministrationOperation =
   | "visitor-comment"
   | "relay"
   | "relay-device"
+  | "push-sender-status"
   | "direct-push"
   | "direct-push-environment"
   | "direct-push-credential"
@@ -906,7 +907,7 @@ export function getInjectedHostBridge(
     typeof (bridge as Record<string, unknown>).listProviderApiKeys !== "function" ||
     typeof (bridge as Record<string, unknown>).addProviderApiKey !== "function"
   ) {
-    throw new TypeError("Invalid Octant host bridge.");
+    throw new TypeError("Invalid Octant desktop bridge.");
   }
   return bridge as OctantHostBridge;
 }

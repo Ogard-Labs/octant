@@ -5,10 +5,13 @@ import {
   type DesktopPaneRequest,
 } from "@octant/contracts/desktop-lease";
 import { useEffect, useState } from "react";
+import { CUA_SPACES_URL, isCuaDaemonMissing } from "../desktop/desktopPaneModel";
+import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
+import { SettingsSetupLink } from "./SettingsSetupLink";
 
 type Loaded =
   | { readonly status: "loading" }
@@ -35,10 +38,12 @@ const COUNT_OPTIONS = Array.from({ length: DESKTOP_LEASE_COUNT_MAXIMUM }, (_, in
  */
 export function DesktopLeaseSettings(props: {
   readonly client: Pick<DesktopPaneClient, "request">;
+  readonly externalUrlHost?: ExternalUrlHost | undefined;
   readonly focusedSetting?: string | undefined;
 }) {
   const { client } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
+  const [cuaNeedsDaemon, setCuaNeedsDaemon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -62,6 +67,17 @@ export function DesktopLeaseSettings(props: {
         if (!controller.signal.aborted) setLoaded({ status: "failed" });
       },
     );
+    client.request({ kind: "recipe-providers" }, controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        setCuaNeedsDaemon(
+          answer.status === "recipe-providers" && answer.providers.some(isCuaDaemonMissing),
+        );
+      },
+      () => {
+        if (!controller.signal.aborted) setCuaNeedsDaemon(false);
+      },
+    );
     return () => controller.abort();
   }, [client]);
 
@@ -71,7 +87,7 @@ export function DesktopLeaseSettings(props: {
     try {
       show(await client.request({ kind: "set-lease-settings", ...change }));
     } catch {
-      setProblem("The host didn't take the change. Try again.");
+      setProblem("This computer didn't take the change. Try again.");
     } finally {
       setBusy(false);
     }
@@ -81,11 +97,11 @@ export function DesktopLeaseSettings(props: {
   const disabled = busy || settings === undefined;
   const status =
     loaded.status === "loading"
-      ? "Checking this host's desktop settings…"
+      ? "Checking this computer's desktop settings…"
       : loaded.status === "local-only"
         ? "Set on the computer Octant runs on."
         : loaded.status === "failed"
-          ? "This window can't ask the host about its desktop settings."
+          ? "This window can't ask this computer about its desktop settings."
           : undefined;
 
   return (
@@ -128,14 +144,14 @@ export function DesktopLeaseSettings(props: {
         </SettingRow>
         <SettingRow
           settingId="desktop-leases-on-host"
-          label="Desktops on this host"
-          description="How many desktops may run on this host itself at once, across all threads."
+          label="Desktops on this computer"
+          description="How many desktops may run on this computer itself at once, across all threads."
           more="Cloud desktops don't count."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-on-host"}
         >
           <OctantSelectField
-            aria-label="Desktops on this host"
+            aria-label="Desktops on this computer"
             className="settings-view__select window-no-drag"
             disabled={disabled}
             onValueChange={(value) => void save({ hostLocalLeasesPerHost: Number(value) })}
@@ -143,6 +159,19 @@ export function DesktopLeaseSettings(props: {
             value={String(settings?.hostLocalLeasesPerHost ?? 2)}
           />
         </SettingRow>
+        {cuaNeedsDaemon ? (
+          <SettingRow
+            settingId="desktop-cua-spaces"
+            label="Cua Spaces"
+            description="Cua Spaces isn't running on this computer; start it and sign in to lease Spaces here."
+            scope="host"
+            focused={props.focusedSetting === "desktop-cua-spaces"}
+          >
+            <SettingsSetupLink host={props.externalUrlHost} href={CUA_SPACES_URL}>
+              Get Cua Spaces
+            </SettingsSetupLink>
+          </SettingRow>
+        ) : null}
       </div>
       {status === undefined ? null : (
         <p className="provider-settings__field-guidance" role="status">

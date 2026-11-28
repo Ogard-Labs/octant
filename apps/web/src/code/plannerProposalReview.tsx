@@ -277,23 +277,23 @@ export function PlannerProposalReviewDialog(
             </>
           }
           fixedPrompt={review.proposal.intent}
-          createLabel="Approve and start described task"
+          createLabel="Approve and start described thread"
           providerGroups={providerGroups}
           {...(!current || !reviewCurrent
             ? {
                 createDisabledReason:
-                  "Refresh the changed proposal and host state before approving.",
+                  "Refresh the changed proposal and current state before approving.",
               }
             : reviewAttempt.status !== "none"
               ? {
                   createDisabledReason:
-                    "The prior approval outcome is unresolved. Inspect its submitted task; no replacement approval can be sent.",
+                    "The prior approval outcome is unresolved. Inspect its submitted thread; no replacement approval can be sent.",
                 }
               : providerReady
                 ? {}
                 : {
                     createDisabledReason:
-                      "Choose an available provider and model before approving this task.",
+                      "Choose an available provider and model before approving this thread.",
                   })}
           {...(props.projectName === undefined ? {} : { projectName: props.projectName })}
           {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
@@ -347,13 +347,13 @@ export function PlannerProposalReviewDialog(
         />
       </NewTaskDraftScopeContext.Provider>
       <p className="oct-row-detail">
-        Approve and start creates this described task in {props.projectName ?? "this Project"} and
+        Approve and start creates this described thread in {props.projectName ?? "this Project"} and
         sends its exact proposal as the first message, using the provider, checkout and access you
         choose above.
       </p>
       {!current || !reviewCurrent ? (
         <OctantAlert tone="warning">
-          The proposal or host state changed. Close this review and refresh before deciding.
+          The proposal or current state changed. Close this review and refresh before deciding.
         </OctantAlert>
       ) : null}
     </OctantDialog>

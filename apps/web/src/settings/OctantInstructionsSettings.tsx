@@ -21,7 +21,7 @@ export const YOUR_INSTRUCTIONS_PURPOSE =
   "Rules for working inside Octant, sent with every new turn on every provider.";
 
 export const YOUR_INSTRUCTIONS_MORE =
-  "Which provider or model takes which job, and when to use Work, Canvas, routines, or the board. A provider's own instruction files still apply and come first on how it works.";
+  "Which provider or model takes which job, and when to use Work, Canvas, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
 
 export const ORCHESTRATION_PURPOSE =
   "Instructions for coordinator threads and a Project's planner only, sent after your instructions.";
@@ -231,7 +231,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
           {client === undefined
             ? "Shown where Octant runs."
             : loadFailed
-              ? "Your instructions could not be read from this host."
+              ? "Your instructions could not be read from this computer."
               : "Reading your instructions…"}
         </SettingsState>
       </SettingRow>
@@ -295,7 +295,7 @@ export function ProjectInstructionsSettings(props: ProjectInstructionsSettingsPr
         setProblem(result.message);
       }
     } catch {
-      setProblem("This Project's instructions could not be read from this host.");
+      setProblem("This Project's instructions could not be read from this computer.");
     }
   }, [client, projectId]);
 

@@ -1343,13 +1343,13 @@ function ProjectGroup(props: {
                 <OctantButton
                   aria-label={
                     props.newThreadVerb === "thread"
-                      ? `New task in ${project.name}`
+                      ? `New thread in ${project.name}`
                       : `New chat in ${project.name}`
                   }
                   className="project-row__action project-row__action--icon project-row__new-thread window-no-drag"
                   onClick={() => props.onNewThreadInProject!(project.id)}
                   size="icon-sm"
-                  title={props.newThreadVerb === "thread" ? "New task" : "New chat"}
+                  title={props.newThreadVerb === "thread" ? "New thread" : "New chat"}
                   type="button"
                   variant="ghost"
                 >
@@ -1721,6 +1721,7 @@ function ActivityThreadButton(props: {
         followUp: props.thread.followUp,
         startedAt: props.thread.turnStartedAt,
         waitingSince: props.thread.waitingSince,
+        awaitingKind: props.thread.awaitingKind,
         limited: props.thread.limited,
         shelf: props.thread.shelf,
         now,

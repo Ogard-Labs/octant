@@ -109,6 +109,7 @@ import {
   type CodeThreadWorktreeMoveRefusal,
   CODE_THREAD_MOVED_TO_WORKTREE,
   type CodeCommandResult,
+  type CodePreparedLinkedCheckout,
   type CodeWorktreeCreationProgress,
   type ForkCodeThreadCommand,
   type CodeForkMergeBackOutcome,
@@ -117,6 +118,7 @@ import {
   type CodeWorktreeSourcePreview,
   type CodeWorktreeRef,
   type CodeWorktreeRemoteFacts,
+  type ManagedCodeThreadRepositorySelection,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
   type CodeEventFrame,
@@ -568,6 +570,7 @@ export interface CodeCheckoutObservationPort {
   ) => Promise<{
     readonly bindingRevisionId: BindingRevisionId;
     readonly checkout: CodeCheckoutIdentity;
+    readonly linkedCheckouts?: ReadonlyArray<CodePreparedLinkedCheckout>;
     readonly worktreeRemoteFacts?: CodeWorktreeRemoteFacts;
   }>;
 }
@@ -633,6 +636,11 @@ export interface ManagedCodeThreadCreationInput {
    * no command carries it.
    */
   readonly sourceFiles?: CodeForkFiles;
+  /**
+   * Selected repositories when starting a multi-repository worktree set.
+   * Omitted for single-repository Projects.
+   */
+  readonly repositories?: ReadonlyArray<ManagedCodeThreadRepositorySelection>;
   /**
    * The new thread's level, so a creation that would change a server refuses
    * a Plan thread before anything runs there.
@@ -705,6 +713,26 @@ export interface ManagedCodeThreadPreparation {
    * checkout is then a `remote-root`, which every host-side path refuses.
    */
   readonly checkoutKind?: "remote-root";
+  /**
+   * Present when preparing a multi-repository worktree set (omitted for
+   * single-repository Projects).
+   */
+  readonly worktreeSet?: Readonly<{
+    readonly projectMainRoot: string;
+    readonly primaryRepositoryRoot: string;
+    readonly primaryLabel: string;
+    readonly linkedMembers: ReadonlyArray<{
+      readonly repositoryId: CodeRepositoryId;
+      readonly checkoutId: CodeCheckoutId;
+      readonly repositoryRoot: string;
+      readonly label: string;
+      readonly resolvedHead: string;
+      readonly mode: "origin" | "local";
+      readonly sourceBranch: string;
+      readonly remoteName?: string;
+      readonly fetchedAt?: string;
+    }>;
+  }>;
 }
 
 export type ManagedCodeThreadPrepareOutcome =
@@ -713,7 +741,19 @@ export type ManagedCodeThreadPrepareOutcome =
   | Readonly<{ status: "waiting" | "interrupted" }>;
 
 export type ManagedCodeThreadCommitOutcome =
-  | Readonly<{ status: "created"; receiptId: string; expectedHead: string }>
+  | Readonly<{
+      status: "created";
+      receiptId: string;
+      expectedHead: string;
+      readonly setId?: string;
+      readonly linkedMembers?: ReadonlyArray<{
+        readonly checkoutId: CodeCheckoutId;
+        readonly repositoryId: CodeRepositoryId;
+        readonly label: string;
+        readonly receiptId: string;
+        readonly expectedHead: string;
+      }>;
+    }>
   | Readonly<{ status: "refused"; reason: string }>
   | Readonly<{ status: "waiting" | "interrupted" }>;
 
@@ -732,7 +772,7 @@ export interface ManagedCodeThreadCreationPort {
     signal: AbortSignal,
   ) => Promise<ManagedCodeThreadCommitOutcome>;
   readonly cleanup: (
-    input: Readonly<{ receiptId: string }>,
+    input: Readonly<{ receiptId: string; setId?: string }>,
     signal: AbortSignal,
   ) => Promise<ManagedCodeThreadCleanupOutcome>;
 }
@@ -889,6 +929,10 @@ export interface CodeServiceOptions {
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
   readonly roots: CodeFileRootAuthorityPort;
+  /** Per-thread extra bound roots; falls back to the Project's extra folders when absent. */
+  readonly resolveThreadExtraFolders?: (
+    thread: CodeThread,
+  ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
   /**
    * `list` is optional so a host that never wired a listing capability keeps
    * compiling and answers `unavailable` rather than pretending the repository
@@ -1058,6 +1102,7 @@ export interface CodeLinkedIssuesPort {
   resolveLinear(
     identifier: string,
     signal: AbortSignal,
+    accountRef?: string,
   ): Promise<
     | { readonly status: "found"; readonly issueId: string }
     | { readonly status: "not-found" | "unavailable" }
@@ -1372,6 +1417,7 @@ export class CodeService {
   readonly #moveHold?: (threadId: string) => boolean;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
+  readonly #resolveThreadExtraFolders: CodeServiceOptions["resolveThreadExtraFolders"];
   /**
    * Content staged by `openFile` for the editor, keyed by the staged content
    * id in least-recently-opened order. The reference, not the file, is the
@@ -1403,6 +1449,7 @@ export class CodeService {
     this.#access = options.access;
     this.#checkouts = options.checkouts;
     this.#roots = options.roots;
+    this.#resolveThreadExtraFolders = options.resolveThreadExtraFolders;
     this.#gitHistory = options.gitHistory;
     this.#serverGitHistory = options.serverGitHistory;
     this.#files = options.files;
@@ -1530,6 +1577,7 @@ export class CodeService {
     ]);
     const recoveredCheckouts = new Map<string, CodeCheckoutIdentity>();
     const observedExistingCheckouts = new Map<string, CodeCheckoutIdentity | undefined>();
+    const observedExistingLinked = new Map<string, ReadonlyMap<string, CodeCheckoutIdentity>>();
     const attemptedManagedCheckoutIds = new Set<string>();
     const observationFailedProjects = new Set<string>();
     for (const thread of threads) {
@@ -1592,6 +1640,17 @@ export class CodeService {
                 thread.projectId,
               );
               observedExistingCheckouts.set(projectId, prepared.checkout);
+              if (prepared.linkedCheckouts !== undefined && prepared.linkedCheckouts.length > 0) {
+                observedExistingLinked.set(
+                  projectId,
+                  new Map(
+                    prepared.linkedCheckouts.map((entry) => [
+                      String(entry.checkout.id),
+                      entry.checkout,
+                    ]),
+                  ),
+                );
+              }
             } catch {
               // The Project's folder cannot be observed as a checkout now: the
               // binding is gone, the folder moved, or Git refuses it. Leaving
@@ -1636,8 +1695,43 @@ export class CodeService {
       } catch {
         // Restart recovery remains fail-closed at the persisted Waiting checkout.
       }
+      // Recover waiting linked checkouts for multi-repository threads in the
+      // same observation pass so Diff and Git work right after restart.
+      if (thread.linkedCheckouts !== undefined && thread.linkedCheckouts.length > 0) {
+        const projectId = String(thread.projectId);
+        const linkedMap = observedExistingLinked.get(projectId);
+        for (const linked of thread.linkedCheckouts) {
+          const persistedLinked = this.#persistence.readCodeCheckout(linked.checkoutId);
+          if (persistedLinked === undefined) continue;
+          if (persistedLinked.availability !== "waiting") {
+            recoveredCheckouts.set(String(persistedLinked.id), persistedLinked);
+            continue;
+          }
+          const observedLinked = linkedMap?.get(String(linked.checkoutId));
+          if (observedLinked === undefined) continue;
+          try {
+            if (!repeatsJournaledCheckout(persistedLinked, observedLinked)) {
+              this.#append(
+                "code-checkout",
+                observedLinked.id,
+                this.#persistence.readCodeCheckoutAggregateVersion(observedLinked.id),
+                "code.checkout-observed@1",
+                { kind: "checkout-observed", checkout: observedLinked },
+              );
+            }
+            recoveredCheckouts.set(String(observedLinked.id), observedLinked);
+          } catch {
+            // Stay fail-closed at waiting.
+          }
+        }
+      }
     }
-    const checkoutIds = new Set(threads.map(({ checkoutId }) => String(checkoutId)));
+    const checkoutIds = new Set(
+      threads.flatMap((thread) => [
+        String(thread.checkoutId),
+        ...(thread.linkedCheckouts ?? []).map((entry) => String(entry.checkoutId)),
+      ]),
+    );
     // D2: Orphan checkout recovery. If a managed thread creation failed after
     // journaling checkout-observed but the compensating checkout-removed append
     // also failed, the projection retains an available checkout with no
@@ -1652,7 +1746,12 @@ export class CodeService {
     // binding; existing-worktree checkouts are ordinary observations from
     // prepare-code-project-checkout and must survive recovery.
     const allThreadCheckoutIds = new Set(
-      this.#persistence.readCodeThreads().map(({ checkoutId }) => String(checkoutId)),
+      this.#persistence
+        .readCodeThreads()
+        .flatMap((thread) => [
+          String(thread.checkoutId),
+          ...(thread.linkedCheckouts ?? []).map((entry) => String(entry.checkoutId)),
+        ]),
     );
     const allCheckouts = this.#persistence.readCodeCheckouts();
     for (const checkout of allCheckouts) {
@@ -1964,7 +2063,12 @@ export class CodeService {
     if (parsed === undefined) return refused("invalid-reference");
     let issue: LinkedIssueRef;
     if (parsed.forge === "linear") {
-      const resolved = await links.resolveLinear(parsed.identifier, new AbortController().signal);
+      const project = this.#persistence.readProject?.(current.projectId);
+      const accountRef = project?.type === "code" ? project.linearTarget?.accountRef : undefined;
+      const resolved =
+        accountRef === undefined
+          ? await links.resolveLinear(parsed.identifier, new AbortController().signal)
+          : await links.resolveLinear(parsed.identifier, new AbortController().signal, accountRef);
       if (resolved.status !== "found") {
         return refused(resolved.status === "not-found" ? "not-found" : "linear-unavailable");
       }
@@ -2403,6 +2507,7 @@ export class CodeService {
           sourceBranch: command.sourceBranch,
           startFromOrigin: command.startFromOrigin,
           ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
+          ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
           ...(command.sourceRevision === undefined
             ? {}
             : { sourceRevision: command.sourceRevision }),
@@ -2434,6 +2539,14 @@ export class CodeService {
           oid: preparation.resolvedHead,
         });
         const timestamp = decodeTimestamp(this.#clock());
+        const linkedCheckouts =
+          preparation.worktreeSet !== undefined && preparation.worktreeSet.linkedMembers.length > 0
+            ? preparation.worktreeSet.linkedMembers.map((member) => ({
+                checkoutId: member.checkoutId,
+                repositoryId: member.repositoryId,
+                label: member.label,
+              }))
+            : undefined;
         const thread = this.#withGuardrailStamp(
           this.#withDefaultFullAccessSandbox(
             decodeCodeThread({
@@ -2442,6 +2555,7 @@ export class CodeService {
               bindingRevisionId: command.bindingRevisionId,
               repositoryId: preparation.repositoryId,
               checkoutId: preparation.checkoutId,
+              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
               ...(command.workingFolderId === undefined
                 ? {}
                 : { workingFolderId: command.workingFolderId }),
@@ -2490,11 +2604,12 @@ export class CodeService {
         }
         // The created HEAD must match the approved/resolved object ID; otherwise
         // the remote moved beneath us and we compensate rather than diverge.
+        const cleanupInput = {
+          receiptId: committed.receiptId,
+          ...(committed.setId === undefined ? {} : { setId: committed.setId }),
+        };
         if (committed.expectedHead !== preparation.resolvedHead) {
-          await this.#managedThreadCreation.cleanup(
-            { receiptId: committed.receiptId },
-            new AbortController().signal,
-          );
+          await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
           throw this.#failure(
             "conflict",
             "The remote moved during creation; retry to start from the updated tip.",
@@ -2502,12 +2617,10 @@ export class CodeService {
         }
         // Cancellation after creation compensates with a fresh context.
         if (creationSignal.aborted) {
-          await this.#managedThreadCreation.cleanup(
-            { receiptId: committed.receiptId },
-            new AbortController().signal,
-          );
+          await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
           throw this.#failure("interrupted", "Managed Code worktree creation was cancelled.");
         }
+        const observedAt = decodeTimestamp(this.#clock());
         const checkout = decodeCodeCheckoutIdentity(
           preparation.checkoutKind === "remote-root"
             ? {
@@ -2516,7 +2629,7 @@ export class CodeService {
                 kind: "remote-root",
                 availability: "available",
                 head: { kind: "none" },
-                observedAt: decodeTimestamp(this.#clock()),
+                observedAt,
               }
             : {
                 id: preparation.checkoutId,
@@ -2525,8 +2638,23 @@ export class CodeService {
                 availability: "available",
                 head: checkoutHead,
                 ownershipReceiptId: committed.receiptId,
-                observedAt: decodeTimestamp(this.#clock()),
+                observedAt,
               },
+        );
+        const linkedMemberCheckouts = (committed.linkedMembers ?? []).map((member) =>
+          decodeCodeCheckoutIdentity({
+            id: member.checkoutId,
+            repositoryId: member.repositoryId,
+            kind: "managed-worktree",
+            availability: "available",
+            head: {
+              kind: "branch",
+              name: preparation.branchIntent,
+              oid: member.expectedHead,
+            },
+            ownershipReceiptId: member.receiptId,
+            observedAt,
+          }),
         );
         const provenance = decodeCodeWorktreeSourceProvenance({
           receiptId: committed.receiptId,
@@ -2543,17 +2671,19 @@ export class CodeService {
         // checkout-observed event remains in the journal and must be recovered
         // on restart; we report "waiting" (not "interrupted") so the caller
         // knows recovery is pending. A ready worktree is never orphaned silently.
-        let checkoutJournaled = false;
+        const journaledCheckouts: CodeCheckoutIdentity[] = [];
         let compensationFailed = false;
         try {
-          this.#append(
-            "code-checkout",
-            checkout.id,
-            this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
-            "code.checkout-observed@1",
-            { kind: "checkout-observed", checkout },
-          );
-          checkoutJournaled = true;
+          for (const observedCheckout of [checkout, ...linkedMemberCheckouts]) {
+            this.#append(
+              "code-checkout",
+              observedCheckout.id,
+              this.#persistence.readCodeCheckoutAggregateVersion(observedCheckout.id),
+              "code.checkout-observed@1",
+              { kind: "checkout-observed", checkout: observedCheckout },
+            );
+            journaledCheckouts.push(observedCheckout);
+          }
           if (
             thread.workingFolderId !== undefined &&
             (await this.#workingDirectories.resolve(
@@ -2582,15 +2712,15 @@ export class CodeService {
             }
           });
         } catch (bindingError) {
-          if (checkoutJournaled) {
+          for (const orphan of journaledCheckouts) {
             // Compensate the orphan checkout so replay/projections stay clean.
             try {
               this.#append(
                 "code-checkout",
-                checkout.id,
-                this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
+                orphan.id,
+                this.#persistence.readCodeCheckoutAggregateVersion(orphan.id),
                 "code.checkout-removed@1",
-                { kind: "checkout-removed", checkoutId: checkout.id },
+                { kind: "checkout-removed", checkoutId: orphan.id },
               );
             } catch {
               // D2: compensation append failed; the orphan checkout-observed
@@ -2600,7 +2730,7 @@ export class CodeService {
             }
           }
           const rollback = await this.#managedThreadCreation.cleanup(
-            { receiptId: committed.receiptId },
+            cleanupInput,
             new AbortController().signal,
           );
           if (rollback.status !== "removed") {
@@ -2663,10 +2793,29 @@ export class CodeService {
             { kind: "checkout-observed", checkout: prepared.checkout },
           );
         }
+        for (const linked of prepared.linkedCheckouts ?? []) {
+          if (
+            !repeatsJournaledCheckout(
+              this.#persistence.readCodeCheckout(linked.checkout.id),
+              linked.checkout,
+            )
+          ) {
+            this.#append(
+              "code-checkout",
+              linked.checkout.id,
+              this.#persistence.readCodeCheckoutAggregateVersion(linked.checkout.id),
+              "code.checkout-observed@1",
+              { kind: "checkout-observed", checkout: linked.checkout },
+            );
+          }
+        }
         return {
           kind: "checkout-prepared",
           bindingRevisionId: prepared.bindingRevisionId,
           checkout: prepared.checkout,
+          ...(prepared.linkedCheckouts === undefined || prepared.linkedCheckouts.length === 0
+            ? {}
+            : { linkedCheckouts: prepared.linkedCheckouts }),
         };
       }
       if (command.kind === "get-worktree-remote-facts") {
@@ -2988,6 +3137,33 @@ export class CodeService {
           !sameAvailableCheckout(checkout, prepared.checkout)
         ) {
           throw this.#failure("stale", "Code thread checkout changed; prepare it again.");
+        }
+        if (command.thread.linkedCheckouts !== undefined) {
+          const preparedById = new Map(
+            (prepared.linkedCheckouts ?? []).map((entry) => [String(entry.checkout.id), entry]),
+          );
+          const seenLinked = new Set<string>();
+          for (const linked of command.thread.linkedCheckouts) {
+            const key = String(linked.checkoutId);
+            if (seenLinked.has(key) || key === String(command.thread.checkoutId)) {
+              throw this.#failure("invalid", "Code thread linked checkouts contain a duplicate.");
+            }
+            seenLinked.add(key);
+            const expected = preparedById.get(key);
+            const persistedLinked = this.#persistence.readCodeCheckout(linked.checkoutId);
+            if (
+              expected === undefined ||
+              expected.label !== linked.label ||
+              String(expected.checkout.repositoryId) !== String(linked.repositoryId) ||
+              persistedLinked === undefined ||
+              !sameAvailableCheckout(persistedLinked, expected.checkout)
+            ) {
+              throw this.#failure(
+                "stale",
+                "Code thread linked checkouts changed; prepare them again.",
+              );
+            }
+          }
         }
         // The profile narrows the posture before any gate reads it; every check
         // below, and the thread that is journaled, sees the narrowed value.
@@ -4590,11 +4766,15 @@ export class CodeService {
     });
   }
 
-  /** The Project's extra folders, for a read that spans them. */
-  #extraFolderRequest(projectId: CodeThread["projectId"]): {
+  /** The thread's extra folders, for a read that spans them. */
+  async #extraFolderRequest(thread: CodeThread): Promise<{
     readonly extraFolders?: ReadonlyArray<string>;
-  } {
-    const project = this.#persistence.readProject?.(projectId);
+  }> {
+    if (this.#resolveThreadExtraFolders !== undefined) {
+      const folders = await this.#resolveThreadExtraFolders(thread);
+      return folders.length === 0 ? {} : { extraFolders: folders };
+    }
+    const project = this.#persistence.readProject?.(thread.projectId);
     const folders =
       project === undefined || project.type === "chat" ? [] : projectExtraFolderRoots(project);
     return folders.length === 0 ? {} : { extraFolders: folders };
@@ -4640,7 +4820,7 @@ export class CodeService {
       threadId: authorized.thread.id,
       checkoutId: authorized.checkout.id,
       rootPath: root.rootPath,
-      ...this.#extraFolderRequest(authorized.thread.projectId),
+      ...(await this.#extraFolderRequest(authorized.thread)),
       scope: input.scope,
       query: input.query,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -6792,6 +6972,17 @@ export class CodeService {
     const source = this.#persistence.readCodeThread(command.sourceThreadId);
     if (source === undefined) throw this.#failure("invalid", "The thread to fork was not found.");
     await this.#authorizeThread(authenticatedWindowId, source);
+    const sourceCheckout = this.#persistence.readCodeCheckout(source.checkoutId);
+    if (
+      sourceCheckout?.kind === "managed-worktree" &&
+      source.linkedCheckouts !== undefined &&
+      source.linkedCheckouts.length > 0
+    ) {
+      throw this.#failure(
+        "conflict",
+        "Forking a multi-repository worktree thread is not supported yet. Start a new worktree thread with the repositories you want instead.",
+      );
+    }
     const point = await this.#forkPoints.resolve(
       authenticatedWindowId,
       source,

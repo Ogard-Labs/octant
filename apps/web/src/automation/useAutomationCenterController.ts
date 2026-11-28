@@ -51,6 +51,7 @@ export type AutomationDetailState =
       readonly automation: AutomationDefinition;
       readonly fileSource?: AutomationDetailResponse["fileSource"];
       readonly eventSource?: AutomationDetailResponse["eventSource"];
+      readonly finishWait?: AutomationDetailResponse["finishWait"];
       readonly runs: readonly AutomationRun[];
     }
   | { readonly status: "unavailable"; readonly automationId: string; readonly message: string };
@@ -170,7 +171,7 @@ export function useAutomationCenterController(
           setList({
             status: "unavailable",
             message:
-              "Automation history could not be loaded, so your automations are not shown and none are scheduled. Restart the host to try again.",
+              "Automation history could not be loaded, so your automations are not shown and none are scheduled. Restart Octant to try again.",
           });
           return;
         }
@@ -216,6 +217,7 @@ export function useAutomationCenterController(
           automation: response.automation,
           ...(response.fileSource === undefined ? {} : { fileSource: response.fileSource }),
           ...(response.eventSource === undefined ? {} : { eventSource: response.eventSource }),
+          ...(response.finishWait === undefined ? {} : { finishWait: response.finishWait }),
           runs: response.runs,
         });
       })
@@ -309,7 +311,10 @@ export function useAutomationCenterController(
         setDetailGeneration((generation) => generation + 1);
         return result;
       } catch (error) {
-        const message = failureMessage(error, "The automation command did not reach the host.");
+        const message = failureMessage(
+          error,
+          "The automation command did not reach this computer.",
+        );
         setNotice(message);
         return { kind: "automation-transport-failed", message };
       }

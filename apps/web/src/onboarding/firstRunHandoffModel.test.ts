@@ -79,7 +79,7 @@ describe("first-run handoff readiness", () => {
     ]);
     expect(handoff.facts[0]?.detail).toBe("No provider is configured");
     expect(handoff.facts[1]?.detail).toContain("No Code folder yet");
-    expect(handoff.facts[2]?.detail).toContain("No model this host can use in Code");
+    expect(handoff.facts[2]?.detail).toContain("No model this computer can use in Code");
     expect(handoff.ready).toBe(false);
     expect(handoff.primary).toEqual({
       kind: "setup",
@@ -124,7 +124,7 @@ describe("first-run handoff readiness", () => {
     ]);
     expect(handoff.primary).toEqual({
       kind: "start-thread",
-      label: "Start a task",
+      label: "Start a thread",
       projectId,
     });
   });
@@ -163,7 +163,7 @@ describe("first-run handoff readiness", () => {
     expect(resolve(ready).project?.name).toBe("Ada's notes");
     expect(resolve({ ...ready, preferredProjectId: pickedId }).primary).toEqual({
       kind: "start-thread",
-      label: "Start a task",
+      label: "Start a thread",
       projectId: pickedId,
     });
   });

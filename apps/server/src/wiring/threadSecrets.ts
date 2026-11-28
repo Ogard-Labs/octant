@@ -120,6 +120,7 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
   deps.onWindowRevoked((window) => threadSecrets.revokeWindow(String(window)));
   return {
     threadSecrets,
+    rememberedThreadSecrets: remembered,
     threadSecretRoutes: createThreadSecretRoutes(threadSecrets, deps.windowAuthorityStore),
     pairedThreadSecretRoutes: createPairedThreadSecretRoutes(threadSecrets, {
       sessionCurrent: deps.isPairedDeviceSessionCurrent,
@@ -212,6 +213,7 @@ export function codeThreadSecrets(
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
     readonly routineRun: boolean;
+    readonly hasHandleConsumer?: (() => boolean) | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId, folders } = input;
@@ -281,6 +283,9 @@ export function codeThreadSecrets(
       planning: () => input.readThread()?.executionPolicy === "plan",
       // A server Project's turn is never offered this host's tools.
       onServer: false,
+      ...(input.hasHandleConsumer === undefined
+        ? {}
+        : { hasHandleConsumer: input.hasHandleConsumer }),
     }),
   );
 }
@@ -298,6 +303,7 @@ export function workThreadSecrets(
     readonly routineRun: boolean;
     /** The running turn's level. */
     readonly posture: () => ProviderExecutionPolicy;
+    readonly hasHandleConsumer?: (() => boolean) | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId } = input;
@@ -361,6 +367,9 @@ export function workThreadSecrets(
           }),
       planning: () => input.posture() === "plan",
       onServer: false,
+      ...(input.hasHandleConsumer === undefined
+        ? {}
+        : { hasHandleConsumer: input.hasHandleConsumer }),
     }),
   );
 }

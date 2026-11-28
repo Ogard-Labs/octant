@@ -1900,7 +1900,7 @@ function createWorkspaceMutation(
       if (intent.tab.mode !== mode) {
         throw {
           category: "invalid",
-          message: "This subagent belongs to a different mode than the active workspace.",
+          message: "This agent belongs to a different mode than the active workspace.",
         };
       }
       const surface: WorkspaceTab = {
@@ -2541,7 +2541,8 @@ function refuseCrossAuthority(
   ) {
     throw {
       category: "cross-context",
-      message: "This surface belongs to a different host. Open it in a new window to switch hosts.",
+      message:
+        "This surface belongs to a different computer. Open it in a new window to switch computers.",
       ...offer,
     };
   }
