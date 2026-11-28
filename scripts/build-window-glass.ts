@@ -93,7 +93,8 @@ export async function buildWindowGlass(
   );
   await writeFile(resolve(moduleRoot, "binding.gyp"), JSON.stringify(WINDOW_GLASS_BINDING));
   // node-gyp runs Apple's tools as child processes, which read DEVELOPER_DIR
-  // from this process's environment.
+  // from this process's environment. Packaging awaits each native build in
+  // turn, so nothing else runs under the borrowed Xcode before it is restored.
   const previous = process.env.DEVELOPER_DIR;
   const environment = macosToolchainEnvironment(toolchain);
   if (environment.DEVELOPER_DIR !== undefined)
