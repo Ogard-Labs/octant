@@ -73,10 +73,7 @@ import {
   threadAccessOf,
   workThreadAccessOfMode,
 } from "@octant/domain/guardrail-policy";
-import {
-  makeProviderKeyReferenceReader,
-  makePushPlatformCredentialBrokerClient,
-} from "../providers/credentialBrokerClient";
+import { makeProviderKeyReferenceReader } from "../providers/credentialBrokerClient";
 import { ProviderServiceError } from "../providers/providerService";
 import { providerKeyJournal, reconcileProviderKeyChanges } from "../providers/providerKeyJournal";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
@@ -113,6 +110,9 @@ import {
   type LocalDeviceAdministrationPort,
 } from "../remote/localDeviceAdministrationRoutes";
 import { createHostControlRouteHandler } from "../hostControlRoutes";
+import { createDesktopHostUpdateRouteHandler } from "../desktopHostUpdateRoutes";
+import { resolveHostUpdateEnvironment } from "../hostUpdateRunner";
+import { HostUpdateService } from "../hostUpdateService";
 import { createPersonQuitRouteHandler } from "../personQuit";
 import {
   createLoopbackSupportBundleRouteHandler,
@@ -208,10 +208,6 @@ import { FailoverService } from "../hub/failoverService";
 import { HubService, type HubPairingPort } from "../hub/hubService";
 import { createHubStateStore, type HubLinkState } from "../hub/hubStateStore";
 import { createPinnedHubTransport } from "../hub/pinnedHubTransport";
-import { createDirectPushGateway } from "../hub/directPushGateway";
-import { createDirectPushRouteHandler } from "../hub/directPushRoutes";
-import { createDirectPushSender } from "../hub/directPushSenders";
-import { DirectPushService } from "../hub/directPushService";
 import { PushService } from "../hub/pushService";
 import { createRosterSigningKeyStore } from "../hub/rosterSigningKey";
 import { deviceLifecycleAt, SpokeLinkService } from "../hub/spokeLinkService";
@@ -409,10 +405,12 @@ export type RemoteDependencies = {
     AutomationWiring,
     | "automationCommandService"
     | "automationScheduler"
+    | "directPushSender"
+    | "heldSecretValues"
     | "hubPushHandoffSlot"
     | "webhookEventSourceSlot"
-    | "pushGatewaySetting"
     | "pushNotificationTokenStore"
+    | "pushSenderService"
   > &
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict"> &
@@ -501,6 +499,8 @@ export function wireRemote(deps: RemoteDependencies) {
     videoJobService,
     debugConfigurationApprovals,
     debugService,
+    directPushSender,
+    heldSecretValues,
     hostMemoryGuard,
     languageServerApprovals,
     onWorkTurnCancelled,
@@ -509,8 +509,8 @@ export function wireRemote(deps: RemoteDependencies) {
     providerDataDirectory,
     providerRuntimeRegistry,
     providerService,
-    pushGatewaySetting,
     pushNotificationTokenStore,
+    pushSenderService,
     remoteServerGrants,
     serve,
     shellService,
@@ -784,8 +784,10 @@ export function wireRemote(deps: RemoteDependencies) {
             (await peerCredentialRoutes(request)) ??
             (await threadMoveRoutes(request)) ??
             (await handoverRoutes(request)) ??
-            (await directPushRoutes(request, facts)) ??
             hubOwnerRoutes(request)),
+        pushStatus:
+          services.pushStatus ??
+          (() => pushSenderService.pushStatusForPhone(spokePushService.granted())),
         hubWebOrigin: services.hubWebOrigin ?? (() => spokeLinkService.hubWebOrigin()),
         spokeWebOrigins:
           services.spokeWebOrigins ??
@@ -844,7 +846,6 @@ export function wireRemote(deps: RemoteDependencies) {
     deps.threadNotifications.notifyDeviceJoined({
       alertId: String(alert.alertId),
       deviceName: alert.name,
-      ...(alert.privateAddress === undefined ? {} : { privateAddress: alert.privateAddress }),
       joined: "host",
       newDeviceId: alert.deviceId,
     });
@@ -876,7 +877,6 @@ export function wireRemote(deps: RemoteDependencies) {
         deps.threadNotifications.notifyDeviceJoined({
           alertId: String(alert.alertId),
           deviceName: alert.name,
-          ...(alert.privateAddress === undefined ? {} : { privateAddress: alert.privateAddress }),
           joined: "hub",
         });
       }
@@ -1169,42 +1169,18 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   setInterval(() => void spokeWakeService.tick().catch(() => undefined), WAKE_REPORT_MS).unref();
   // The push sender is off until the person turns it on in the hub's window. A
-  // spoke hands the hub its sealed envelopes only if its hub grant ticks Push; the
-  // hub forwards them to the gateway its own Notifications setting names.
-  // A hub that sends directly is its own push gateway for a phone app its person built,
-  // with the person's own Apple and Google credentials. Off until a window turns it on.
-  const directPushService = new DirectPushService({
-    state: hubStateStore,
-    credentials:
-      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-        ? undefined
-        : makePushPlatformCredentialBrokerClient({
-            url: options.credentialBrokerUrl,
-            token: options.credentialBrokerToken,
-          }),
-    record: recordHubMembership,
-  });
-  const directPushGateway = createDirectPushGateway({
-    enabled: () => directPushService.enabled(),
-    sealingKey: () => directPushService.sealingKey(),
-    holdsCredential: (platform) => directPushService.holdsCredential(platform),
-    sender: createDirectPushSender({
-      credentials: directPushService.credentialSource(),
-      environment: () => directPushService.environment(),
-      now: Date.now,
-    }),
-    now: Date.now,
-  });
-  const directPushRoutes = createDirectPushRouteHandler({ gateway: directPushGateway });
+  // spoke whose hub grant ticks Push hands checked v2 messages to the hub; the
+  // hub re-checks every free-text field and sends directly to Apple and Google
+  // using its own credentials.
   const pushService = new PushService({
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
-    gateway: pushGatewaySetting.current,
     direct: {
-      enabled: () => directPushService.enabled(),
-      deliver: (body, headers) => directPushGateway.deliver(body, headers),
+      enabled: () => pushSenderService.enabled(),
+      sender: directPushSender,
     },
+    readHeldSecrets: () => heldSecretValues.read(),
     record: recordHubMembership,
     now: Date.now,
   });
@@ -1691,7 +1667,6 @@ export function wireRemote(deps: RemoteDependencies) {
     spokeWake: spokeWakeService,
     push: pushService,
     spokePush: spokePushService,
-    directPush: directPushService,
     provision: provisionService,
     spokeProvision: spokeProvisionService,
     signIn: signInService,
@@ -3483,9 +3458,48 @@ export function wireRemote(deps: RemoteDependencies) {
     desktopBridgeSecret: options.desktopBridgeSecret,
     dataDirectory: persistence.dataDirectory,
   });
+  const hostUpdateStateDirectory =
+    options.hostControl?.stateDirectory ?? join(persistence.dataDirectory, "state");
+  const hostUpdateInstallRoot =
+    options.hostControl?.installRoot ??
+    process.env.OCTANT_INSTALL_ROOT ??
+    join(hostUpdateStateDirectory, "install");
+  const hostUpdateService = new HostUpdateService({
+    hostKind: options.serviceMode === "desktop" ? "desktop" : "headless",
+    currentVersion: () => version,
+    currentRing: () =>
+      headlessFeed?.ring() ?? persistence.readShellSettings()?.settings.releaseRing ?? "stable",
+    platform: process.platform,
+    arch: process.arch,
+    uid: process.getuid?.() ?? 0,
+    stateDirectory: hostUpdateStateDirectory,
+    installRoot: hostUpdateInstallRoot,
+    resultPath: join(hostUpdateStateDirectory, "host-update-result.json"),
+    pendingPath: join(hostUpdateStateDirectory, "host-update-pending.json"),
+    environment: resolveHostUpdateEnvironment({
+      platform: process.platform,
+      dataDirectory: persistence.dataDirectory,
+      stateDirectory: hostUpdateStateDirectory,
+      installRoot: hostUpdateInstallRoot,
+      env: process.env,
+    }),
+    builds: headlessBuilds,
+    drain: deps.hostDrain,
+    connection: persistence.connection,
+    journal: persistence.journal,
+    clock: () => new Date().toISOString(),
+    uuid: randomUUID,
+  });
+  void hostUpdateService.reconcileStartupResult().catch(() => undefined);
+  const desktopHostUpdateRoutes = createDesktopHostUpdateRouteHandler({
+    desktopBridgeSecret: options.desktopBridgeSecret,
+    readPending: () => hostUpdateService.readDesktopPending(),
+    reportUpdate: (report) => hostUpdateService.reportDesktopUpdate(report),
+  });
   const hostControlRoutes = createHostControlRouteHandler({
     windowAuthorityStore,
     drain: deps.hostDrain,
+    hostUpdate: hostUpdateService,
     diagnostics: composeHostDiagnostics,
     memory: () => hostMemoryGuard.report(),
     restartRecovery: deps.restartRecovery,
@@ -3617,6 +3631,8 @@ export function wireRemote(deps: RemoteDependencies) {
     threadMoveAdministrationRoutes,
     externalContentRoutes,
     hostControlRoutes,
+    hostUpdateService,
+    desktopHostUpdateRoutes,
     personQuitRoutes,
     supportBundleRoutes,
     hubAdministrationRoutes,
