@@ -7,6 +7,13 @@ const SEGMENT_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,255}$/;
 const INCOMING_DIRECTORY = ".octant-incoming";
 const QUARANTINE_DIRECTORY = ".octant-quarantine";
 const DIGEST_NAMESPACE = "octant.github-clone-destination.v1\0";
+const RESERVED_SEGMENT_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
+
+function isSafeDestinationSegment(segment: string): boolean {
+  if (!SEGMENT_PATTERN.test(segment)) return false;
+  const lower = segment.toLowerCase();
+  return !RESERVED_SEGMENT_NAMES.has(lower) && !lower.endsWith(".git") && !lower.endsWith(".");
+}
 
 interface InventoryEntryStat {
   isDirectory(): boolean;
@@ -114,7 +121,7 @@ export class ManagedRepositoryInventory {
   async deriveDestination(segments: readonly string[]): Promise<ManagedInventoryDerivation> {
     const base = await this.#canonicalInventory();
     if (typeof base !== "string") return base;
-    if (segments.length === 0 || segments.some((segment) => !SEGMENT_PATTERN.test(segment))) {
+    if (segments.length === 0 || segments.some((segment) => !isSafeDestinationSegment(segment))) {
       return { status: "refused", code: "path-confinement" };
     }
     const walked = await this.#walkExistingComponents(base, segments);
@@ -205,7 +212,7 @@ export class ManagedRepositoryInventory {
         return { status: "refused", code: "destination-collision" };
       }
       const relative = destinationPath.slice(base.length + 1).split(sep);
-      const walked = await this.#walkExistingComponents(base, relative.slice(0, -1), {
+      const walked = await this.#walkExistingComponents(base, relative, {
         requireReal: true,
       });
       if (walked !== undefined) return walked;

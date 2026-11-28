@@ -5,7 +5,10 @@ import {
   GithubRepositoryOwner,
   GithubRepositoryVisibility,
 } from "./githubCatalogue";
+import { GithubHostname, GithubProfileLogin, GithubProfileRef } from "./githubOnboarding";
 import { BindingReceiptId } from "./projects";
+
+export const MAX_GITHUB_CLONE_BATCH_ITEMS = 50;
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const SECRETISH =
@@ -111,6 +114,10 @@ export const GithubCloneRepositoryFacts = Schema.Struct({
   defaultBranch: Schema.optional(branchName),
   /** An explicitly verified empty repository; there is no object to check out. */
   empty: Schema.optional(Schema.Boolean),
+  /** Connected GitHub host for this clone; absent implies github.com. */
+  host: Schema.optional(GithubHostname),
+  /** Connected `gh` login used for this clone; absent implies the host's active account. */
+  accountLogin: Schema.optional(GithubProfileLogin),
 }).annotations(strict);
 export type GithubCloneRepositoryFacts = typeof GithubCloneRepositoryFacts.Type;
 
@@ -166,6 +173,17 @@ export const GithubCloneTransitioned = Schema.Struct({
 }).annotations(strict);
 export type GithubCloneTransitioned = typeof GithubCloneTransitioned.Type;
 
+const RESERVED_CLONE_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
+
+export const GithubCloneFolderName = GithubRepositoryName.pipe(
+  Schema.filter((value) => {
+    const lower = value.toLowerCase();
+    return (
+      !RESERVED_CLONE_FOLDER_NAMES.has(lower) && !lower.endsWith(".git") && !lower.endsWith(".")
+    );
+  }),
+);
+
 /**
  * A user-chosen clone destination. The parent folder is named by a one-time
  * host-issued binding receipt (native picker or host folder browser), so the
@@ -174,9 +192,19 @@ export type GithubCloneTransitioned = typeof GithubCloneTransitioned.Type;
  */
 export const GithubCloneDestinationSelection = Schema.Struct({
   parentReceiptId: BindingReceiptId,
-  folderName: GithubRepositoryName,
+  folderName: GithubCloneFolderName,
 }).annotations(strict);
 export type GithubCloneDestinationSelection = typeof GithubCloneDestinationSelection.Type;
+
+export const GithubCloneBatchItem = Schema.Struct({
+  requestId: GithubCloneRequestId,
+  nodeId: GithubRepositoryNodeId,
+  expectedOwner: GithubRepositoryOwner,
+  expectedName: GithubRepositoryName,
+  profile: Schema.optional(GithubProfileRef),
+  destination: Schema.optional(GithubCloneDestinationSelection),
+}).annotations(strict);
+export type GithubCloneBatchItem = typeof GithubCloneBatchItem.Type;
 
 export const GithubCloneCommand = Schema.Union(
   Schema.Struct({
@@ -185,11 +213,25 @@ export const GithubCloneCommand = Schema.Union(
     nodeId: GithubRepositoryNodeId,
     expectedOwner: GithubRepositoryOwner,
     expectedName: GithubRepositoryName,
+    profile: Schema.optional(GithubProfileRef),
     /**
      * Absent means the host's managed repository inventory derives the
      * destination; present means the person chose the parent folder and name.
      */
     destination: Schema.optional(GithubCloneDestinationSelection),
+  }).annotations(strict),
+  /**
+   * Prepare multiple repositories in one batch. Distinct parent-folder binding
+   * receipts are each consumed once for all items in this batch targeting that
+   * parent folder, while every repository is still individually observed,
+   * checked for collisions, and journaled for confirmation.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("request-clone-batch"),
+    items: Schema.Array(GithubCloneBatchItem).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(MAX_GITHUB_CLONE_BATCH_ITEMS),
+    ),
   }).annotations(strict),
   Schema.Struct({
     kind: Schema.Literal("confirm-clone"),
@@ -197,6 +239,8 @@ export const GithubCloneCommand = Schema.Union(
     nodeId: GithubRepositoryNodeId,
     confirmation: Schema.Literal("confirm-github-managed-clone"),
     destinationDigest,
+    /** Defaults to true; false completes the verified clone without issuing a Project binding receipt. */
+    issueBinding: Schema.optional(Schema.Boolean),
   }).annotations(strict),
   Schema.Struct({
     kind: Schema.Literal("cancel-clone"),
@@ -208,6 +252,7 @@ export const GithubCloneCommand = Schema.Union(
     nodeId: GithubRepositoryNodeId,
     confirmation: Schema.Literal("confirm-github-attach-existing"),
     destinationDigest,
+    issueBinding: Schema.optional(Schema.Boolean),
   }).annotations(strict),
 );
 export type GithubCloneCommand = typeof GithubCloneCommand.Type;
@@ -233,12 +278,38 @@ export const GithubCloneRefusalReason = Schema.Literal(
 );
 export type GithubCloneRefusalReason = typeof GithubCloneRefusalReason.Type;
 
+export const GithubCloneBatchItemOutcome = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("operation"),
+    operation: GithubCloneOperation,
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("refused"),
+    reason: GithubCloneRefusalReason,
+    remediation: Schema.optional(safeText(256)),
+  }).annotations(strict),
+);
+export type GithubCloneBatchItemOutcome = typeof GithubCloneBatchItemOutcome.Type;
+
+export const GithubCloneBatchItemResult = Schema.Struct({
+  requestId: GithubCloneRequestId,
+  outcome: GithubCloneBatchItemOutcome,
+}).annotations(strict);
+export type GithubCloneBatchItemResult = typeof GithubCloneBatchItemResult.Type;
+
 export const GithubCloneCommandResponse = Schema.Union(
   Schema.Struct({
     kind: Schema.Literal("operation"),
     operation: GithubCloneOperation,
     progress: Schema.optional(GithubCloneProgress),
     binding: Schema.optional(GithubCloneBindingReceipt),
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("batch"),
+    results: Schema.Array(GithubCloneBatchItemResult).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(MAX_GITHUB_CLONE_BATCH_ITEMS),
+    ),
   }).annotations(strict),
   Schema.Struct({
     kind: Schema.Literal("refused"),

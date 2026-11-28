@@ -3,6 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deriveManagedRepositorySegments } from "@octant/domain";
+import {
+  prepareGhProfileEnvironment,
+  type ResolvedGithubProfileTarget,
+} from "./ghProfileEnvironment";
 
 const DEFAULT_CLONE_TIMEOUT_MS = 15 * 60_000;
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
@@ -226,26 +230,151 @@ export class ManagedCloneProcessPort {
    * fixed, token-free arguments. Progress is redacted and bounded before it
    * leaves this port; raw child output never does.
    */
-  clone(
-    input: { readonly owner: string; readonly name: string; readonly stagingPath: string },
+  async clone(
+    input: {
+      readonly owner: string;
+      readonly name: string;
+      readonly stagingPath: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     onProgress: (message: string) => void,
     signal: AbortSignal,
   ): Promise<ManagedCloneResult> {
-    const segments = deriveManagedRepositorySegments({ owner: input.owner, name: input.name });
+    const profile = input.profile;
+    const segments = deriveManagedRepositorySegments({
+      ...(profile === undefined ? {} : { host: profile.host }),
+      owner: input.owner,
+      name: input.name,
+    });
     if (segments.kind !== "derived") {
-      return Promise.resolve({ kind: "failed", classification: "failed" });
+      return { kind: "failed", classification: "failed" };
     }
+    if (signal.aborted) return { kind: "cancelled" };
+    const prepared = prepareGhProfileEnvironment(
+      managedCloneEnvironment(this.#inheritedEnvironment, this.#context),
+      profile,
+    );
+    if (prepared === undefined) {
+      return { kind: "failed", classification: "failed" };
+    }
+    try {
+      if (prepared.requiresViewerCheck && profile !== undefined) {
+        const verified = await this.#verifyProfileViewer(
+          prepared.host,
+          profile.login,
+          prepared.environment,
+          signal,
+        );
+        if (verified !== "ok") return verified;
+      }
+      const args = [
+        "repo",
+        "clone",
+        `${input.owner}/${input.name}`,
+        input.stagingPath,
+        "--",
+        "--no-checkout",
+        "--origin=origin",
+      ];
+      return await this.#spawnClone(args, prepared.environment, onProgress, signal);
+    } finally {
+      prepared.cleanup();
+    }
+  }
+
+  #verifyProfileViewer(
+    host: string,
+    expectedLogin: string,
+    environment: NodeJS.ProcessEnv,
+    signal: AbortSignal,
+  ): Promise<"ok" | ManagedCloneResult> {
     if (signal.aborted) return Promise.resolve({ kind: "cancelled" });
-    const args = [
-      "repo",
-      "clone",
-      `${input.owner}/${input.name}`,
-      input.stagingPath,
-      "--",
-      "--no-checkout",
-      "--origin=origin",
-    ];
-    const environment = managedCloneEnvironment(this.#inheritedEnvironment, this.#context);
+    return new Promise((resolve) => {
+      let child: ManagedCloneChildProcess;
+      try {
+        child = this.#spawn.spawn(
+          this.#ghExecutable,
+          ["api", "--hostname", host, "user"],
+          environment,
+        );
+      } catch {
+        resolve({ kind: "failed", classification: "unauthorized" });
+        return;
+      }
+      this.#activeChildren.add(child);
+      let settled = false;
+      let cancelled = false;
+      let timedOut = false;
+      let stdout = "";
+      let graceTimer: NodeJS.Timeout | undefined;
+      const killWithGrace = () => {
+        child.killTree();
+        graceTimer ??= setTimeout(() => settle(), KILL_GRACE_MS);
+      };
+      const timeoutTimer = setTimeout(() => {
+        timedOut = true;
+        killWithGrace();
+      }, this.#gitTimeoutMs);
+      const onAbort = () => {
+        cancelled = true;
+        killWithGrace();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      const settle = (code?: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutTimer);
+        if (graceTimer !== undefined) clearTimeout(graceTimer);
+        signal.removeEventListener("abort", onAbort);
+        this.#activeChildren.delete(child);
+        if (cancelled) {
+          resolve({ kind: "cancelled" });
+          return;
+        }
+        if (timedOut) {
+          resolve({ kind: "timeout" });
+          return;
+        }
+        if (code !== 0) {
+          resolve({ kind: "failed", classification: "unauthorized" });
+          return;
+        }
+        try {
+          const parsed: unknown = JSON.parse(stdout);
+          if (
+            typeof parsed === "object" &&
+            parsed !== null &&
+            "login" in parsed &&
+            typeof parsed.login === "string" &&
+            parsed.login.toLowerCase() === expectedLogin.toLowerCase()
+          ) {
+            resolve("ok");
+            return;
+          }
+        } catch {
+          // Malformed JSON fails closed below.
+        }
+        resolve({ kind: "failed", classification: "unauthorized" });
+      };
+      child.onStdout((chunk) => {
+        if (Buffer.byteLength(stdout, "utf8") > OUTPUT_LIMIT_BYTES) {
+          killWithGrace();
+          return;
+        }
+        stdout += chunk.toString("utf8");
+      });
+      child.onStderr(() => {});
+      child.onError(() => settle(null));
+      child.onExit((code) => settle(code));
+    });
+  }
+
+  #spawnClone(
+    args: readonly string[],
+    environment: NodeJS.ProcessEnv,
+    onProgress: (message: string) => void,
+    signal: AbortSignal,
+  ): Promise<ManagedCloneResult> {
     return new Promise((resolve) => {
       let child: ManagedCloneChildProcess;
       try {

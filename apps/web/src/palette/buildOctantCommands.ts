@@ -70,6 +70,8 @@ export interface OctantCommandSources {
   readonly onOpenThread: (thread: CommandThread) => void;
   readonly projects: ReadonlyArray<CommandProject>;
   readonly onOpenProject: (project: CommandProject) => void;
+  /** Opens bulk GitHub repository cloning; absent when GitHub onboarding is unavailable. */
+  readonly onCloneRepositories?: () => void;
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
   /**
@@ -274,6 +276,17 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       detail: `${MODE_LABEL[thread.mode]} thread`,
       keywords: [thread.title],
       action: { kind: "run", run: () => sources.onOpenThread(thread) },
+    });
+  }
+
+  if (sources.onCloneRepositories !== undefined) {
+    commands.push({
+      id: "project:clone-repositories",
+      title: "Clone repositories",
+      group: "Projects",
+      detail: "GitHub",
+      keywords: ["clone", "github", "git", "bulk", "multiple", "repositories", "repos"],
+      action: { kind: "run", run: sources.onCloneRepositories },
     });
   }
 

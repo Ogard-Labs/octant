@@ -28,6 +28,7 @@ import type { Todo } from "@octant/contracts/todos";
 import { ScreenCanvas, space, typography, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { OutboxProvider } from "../outbox/OutboxContext";
+import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
 import { HomeScreen } from "../inbox/HomeScreen";
@@ -117,6 +118,7 @@ function HomeRoute({ navigation }: ScreenProps<"homeRoot">) {
   return (
     <HomeScreen
       onAddWorkspace={() => navigation.push("pair", { entryMode: "add" })}
+      onOpenCloneRepos={(hostId) => navigation.push("cloneRepos", { hostId })}
       onOpenCounted={(view) => navigation.push("counted", { view })}
       onOpenSettings={() => navigation.push("settings", {})}
       onOpenThread={(row) => navigation.push("thread", { row })}
@@ -210,8 +212,18 @@ function SettingsRoute({ navigation, route }: ScreenProps<"settings">) {
       entryMode="manage"
       newDevicesRefreshKey={route.params.linkOpened ?? 0}
       notice={route.params.notice}
+      onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
       onOpenUsage={() => navigation.push("usage")}
       onPaired={() => navigation.popToTop()}
+    />
+  );
+}
+
+function CloneRepositoriesRoute({ navigation, route }: ScreenProps<"cloneRepos">) {
+  return (
+    <CloneRepositoriesScreen
+      initialHostId={route.params.hostId}
+      onDone={() => navigation.goBack()}
     />
   );
 }
@@ -294,6 +306,7 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
       <Stack.Screen component={PairRoute} name="pair" />
       <Stack.Screen component={TodosRoute} name="todos" />
       <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
+      <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
     </Stack.Navigator>
   );
 }

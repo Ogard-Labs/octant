@@ -9,6 +9,60 @@ const safeText = (limit: number) =>
     Schema.filter((value) => !SECRETISH.test(value) && !value.includes("\0")),
   );
 
+const HOSTNAME_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/** Strict lowercase multi-label DNS hostname for github.com or GitHub Enterprise. */
+export const GithubHostname = Schema.String.pipe(
+  Schema.maxLength(253),
+  Schema.filter(
+    (value) =>
+      HOSTNAME_PATTERN.test(value) && !SECRETISH.test(value) && !/^\d+(?:\.\d+)+$/.test(value),
+  ),
+);
+export type GithubHostname = typeof GithubHostname.Type;
+
+/** Strict `gh` account login, including GitHub Enterprise Managed User underscores. */
+export const GithubProfileLogin = safeText(128).pipe(
+  Schema.filter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,126}[A-Za-z0-9])?$/.test(value)),
+);
+export type GithubProfileLogin = typeof GithubProfileLogin.Type;
+
+/** Identifies one signed-in `gh` profile on this host. */
+export const GithubProfileRef = Schema.Struct({
+  host: GithubHostname,
+  login: GithubProfileLogin,
+}).annotations(strict);
+export type GithubProfileRef = typeof GithubProfileRef.Type;
+
+export const GithubProfileState = Schema.Literal(
+  "ready",
+  "insecure-storage",
+  "non-https",
+  "error",
+  "unavailable",
+);
+export type GithubProfileState = typeof GithubProfileState.Type;
+
+/** One signed-in `gh` account observed on this host, across github.com and Enterprise hosts. */
+export const GithubConnectedProfile = Schema.Struct({
+  host: GithubHostname,
+  login: GithubProfileLogin,
+  active: Schema.Boolean,
+  gitProtocol: Schema.Literal("https", "ssh", "unknown"),
+  scopes: Schema.Array(safeText(128)).pipe(Schema.maxItems(64)),
+  state: GithubProfileState,
+  remediation: Schema.optional(safeText(256)),
+}).annotations(strict);
+export type GithubConnectedProfile = typeof GithubConnectedProfile.Type;
+
+export const GithubProfileList = Schema.Struct({
+  status: Schema.Literal("ready", "external-token", "unavailable"),
+  profiles: Schema.Array(GithubConnectedProfile).pipe(Schema.maxItems(32)),
+  remediation: Schema.optional(safeText(256)),
+}).annotations(strict);
+export type GithubProfileList = typeof GithubProfileList.Type;
+
 export const GithubAuthenticationState = Schema.Literal(
   "ready",
   "scope-limited",
@@ -91,3 +145,5 @@ export const decodeGithubAuthenticationSnapshot = Schema.decodeUnknownSync(
 export const decodeGithubAuthenticationCommand = Schema.decodeUnknownSync(
   GithubAuthenticationCommand,
 );
+export const decodeGithubProfileList = Schema.decodeUnknownSync(GithubProfileList);
+export const decodeGithubProfileRef = Schema.decodeUnknownSync(GithubProfileRef);

@@ -1,5 +1,11 @@
 import { Schema } from "effect";
-import { GithubCapability, GithubCapabilityKind } from "./githubOnboarding";
+import {
+  GithubCapability,
+  GithubCapabilityKind,
+  GithubHostname,
+  GithubProfileLogin,
+  GithubProfileRef,
+} from "./githubOnboarding";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
 const SECRETISH =
@@ -23,9 +29,9 @@ const boundedBody = (maxBytes: number) =>
     ),
   );
 
-/** GitHub login: 1–39 alphanumerics with single interior hyphens. */
+/** GitHub owner login: 1–39 alphanumerics with interior hyphens or underscores (includes EMU). */
 export const GithubRepositoryOwner = Schema.String.pipe(
-  Schema.filter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(value)),
+  Schema.filter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/.test(value)),
 );
 export type GithubRepositoryOwner = typeof GithubRepositoryOwner.Type;
 
@@ -102,6 +108,10 @@ export const GithubRepositoryRow = Schema.Struct({
   defaultBranch: Schema.optional(branchName),
   viewerPermission: GithubViewerPermission,
   capabilities: Schema.Array(GithubCapability).pipe(Schema.maxItems(4)),
+  /** Present when read for a specific connected `gh` profile; absent implies github.com. */
+  host: Schema.optional(GithubHostname),
+  /** Present when read for a specific connected `gh` profile. */
+  accountLogin: Schema.optional(GithubProfileLogin),
 }).annotations(strict);
 export type GithubRepositoryRow = typeof GithubRepositoryRow.Type;
 
@@ -280,9 +290,12 @@ export const GithubCatalogueReadRequest = Schema.Union(
     cursor: Schema.optional(GithubCatalogueCursor),
     search: Schema.optional(safeText(160)),
     refresh: Schema.optional(Schema.Boolean),
+    /** Targets one signed-in `gh` profile; absent reads the active github.com account. */
+    profile: Schema.optional(GithubProfileRef),
   }).annotations(strict),
   Schema.Struct({
     kind: Schema.Literal("recent-repositories"),
+    profile: Schema.optional(GithubProfileRef),
   }).annotations(strict),
   /**
    * Resolves one repository the person named or pasted. The server reads a
@@ -293,6 +306,7 @@ export const GithubCatalogueReadRequest = Schema.Union(
     kind: Schema.Literal("repository"),
     owner: GithubRepositoryOwner,
     name: GithubRepositoryName,
+    profile: Schema.optional(GithubProfileRef),
   }).annotations(strict),
   Schema.Struct({
     kind: Schema.Literal("issues"),
@@ -444,6 +458,7 @@ export type GithubCatalogueReadResponse = typeof GithubCatalogueReadResponse.Typ
 export const GithubRecentRepositoryCommand = Schema.Struct({
   kind: Schema.Literal("record-recent-repository"),
   nodeId: GithubRepositoryNodeId,
+  profile: Schema.optional(GithubProfileRef),
 }).annotations(strict);
 export type GithubRecentRepositoryCommand = typeof GithubRecentRepositoryCommand.Type;
 

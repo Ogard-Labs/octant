@@ -98,6 +98,15 @@ function makeCloneClient(overrides: CloneClientOverrides = {}): GithubCloneClien
             operation: operation({ requestId: command.requestId, state: "cancelled" }),
           };
         }
+        if (command.kind === "request-clone-batch") {
+          return {
+            kind: "batch",
+            results: command.items.map((item) => ({
+              requestId: item.requestId,
+              outcome: { kind: "operation", operation: operation({ requestId: item.requestId }) },
+            })),
+          };
+        }
         return {
           kind: "operation",
           operation: operation({
@@ -384,16 +393,24 @@ describe("GitHubRepositoryOnboardingFlow", () => {
   // option ring, and no GitHub surface declares animation so reduced motion
   // holds by construction.
   it("keeps the GitHub surfaces readable in narrow layouts, at 200% zoom, and under contrast and motion settings", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
-    const githubStart = styles.indexOf(".github-picker");
-    const codeStart = styles.indexOf(".code-", githubStart);
-    const githubStyles = styles.slice(githubStart, codeStart === -1 ? undefined : codeStart);
+    const pickerStyles = readFileSync(
+      resolve(process.cwd(), "src/code/github-repository-picker.css"),
+      "utf8",
+    );
+    const onboardingStyles = readFileSync(
+      resolve(process.cwd(), "src/code/github-onboarding.css"),
+      "utf8",
+    );
+    const githubStyles = `${pickerStyles}\n${onboardingStyles}`;
 
     expect(githubStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*?\.github-picker__facts\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*?\.github-onboarding__facts\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+    expect(githubStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*?\.github-bulk__columns\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).toContain("overflow-wrap: anywhere");
     expect(githubStyles).toMatch(
@@ -438,6 +455,7 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
     const commands: GithubCloneCommand[] = [];
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       commands.push(command);
+      if (command.kind === "request-clone-batch") throw new Error("unexpected");
       return {
         kind: "operation",
         operation: operation({ requestId: command.requestId }),
@@ -478,13 +496,13 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
       return destinationChoice();
     });
     renderOnboarding(
-      destinationOverrides(
-        async (command) => ({
+      destinationOverrides(async (command) => {
+        if (command.kind === "request-clone-batch") throw new Error("unexpected");
+        return {
           kind: "operation",
           operation: operation({ requestId: command.requestId }),
-        }),
-        chooseDestination,
-      ),
+        };
+      }, chooseDestination),
     );
 
     await selectFirstRepository();
@@ -501,13 +519,13 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
   it("clears a previous folder choice when another repository is picked", async () => {
     const chooseDestination = vi.fn(async () => destinationChoice());
     renderOnboarding(
-      destinationOverrides(
-        async (command) => ({
+      destinationOverrides(async (command) => {
+        if (command.kind === "request-clone-batch") throw new Error("unexpected");
+        return {
           kind: "operation",
           operation: operation({ requestId: command.requestId }),
-        }),
-        chooseDestination,
-      ),
+        };
+      }, chooseDestination),
     );
 
     await selectFirstRepository();
@@ -545,5 +563,196 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change destination" }));
     expect(await screen.findByText("Where should it be cloned?")).toBeInTheDocument();
     expect(screen.getByLabelText("Folder name")).toHaveValue("repo-1");
+  });
+});
+
+describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
+  it("clones multiple repositories across connected gh profiles into chosen folders and optionally skips Code Project creation", async () => {
+    const commands: GithubCloneCommand[] = [];
+    const multiClient: GithubClient = {
+      authenticationSnapshot: async () => {
+        throw new Error("not used");
+      },
+      listProfiles: async () => ({
+        status: "ready",
+        profiles: [
+          {
+            host: "github.com",
+            login: "personal",
+            active: true,
+            gitProtocol: "https",
+            scopes: ["repo"],
+            state: "ready",
+          },
+          {
+            host: "ghe.acme.internal",
+            login: "corp",
+            active: true,
+            gitProtocol: "https",
+            scopes: ["repo"],
+            state: "ready",
+          },
+        ],
+      }),
+      executeAuthenticationCommand: async () => {
+        throw new Error("not used");
+      },
+      readCatalogue: async (request) => {
+        if (request.kind === "recent-repositories") {
+          return { kind: "recent-repositories", rows: [] } as never;
+        }
+        if (request.kind === "repositories" && request.profile?.host === "ghe.acme.internal") {
+          return {
+            kind: "repositories",
+            page: {
+              rows: [
+                {
+                  nodeId: "R_ghe1",
+                  owner: "acme",
+                  name: "service",
+                  visibility: "private",
+                  defaultBranch: "main",
+                  viewerPermission: "admin",
+                  capabilities: [],
+                  host: "ghe.acme.internal",
+                  accountLogin: "corp",
+                },
+              ],
+              sort: "pushed-desc",
+              hasNextPage: false,
+              freshness: { status: "fresh" },
+            },
+          } as never;
+        }
+        return {
+          kind: "repositories",
+          page: {
+            rows: [
+              {
+                nodeId: "R_gh1",
+                owner: "personal",
+                name: "tools",
+                visibility: "private",
+                defaultBranch: "main",
+                viewerPermission: "admin",
+                capabilities: [],
+                host: "github.com",
+                accountLogin: "personal",
+              },
+            ],
+            sort: "pushed-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        } as never;
+      },
+      recordRecentRepository: async () => ({ kind: "recent-repositories", rows: [] }) as never,
+    };
+
+    const execute = vi.fn(
+      async (command: GithubCloneCommand): Promise<GithubCloneCommandResponse> => {
+        commands.push(command);
+        if (command.kind === "request-clone-batch") {
+          return {
+            kind: "batch",
+            results: command.items.map((item) => ({
+              requestId: item.requestId,
+              outcome: {
+                kind: "operation",
+                operation: operation({
+                  requestId: item.requestId,
+                  repository: {
+                    nodeId: item.nodeId,
+                    owner: item.expectedOwner,
+                    name: item.expectedName,
+                    visibility: "private",
+                    defaultBranch: "main",
+                    ...(item.profile === undefined
+                      ? {}
+                      : { host: item.profile.host, accountLogin: item.profile.login }),
+                  },
+                  destination: {
+                    inventoryPath: "/Users/test/Repos",
+                    destinationPath: `/Users/test/Repos/${item.destination?.folderName ?? item.expectedName}`,
+                    digest: DIGEST,
+                  },
+                }),
+              },
+            })),
+          } as GithubCloneCommandResponse;
+        }
+        return {
+          kind: "operation",
+          operation: operation({
+            requestId: (command as { requestId: string }).requestId,
+            state: "completed",
+            bindingIssued: false,
+          }),
+        } as GithubCloneCommandResponse;
+      },
+    );
+
+    const createProject = vi.fn(async () => "project-should-not-be-called");
+    const chooseDestination = vi.fn(async () => ({
+      receiptId: RECEIPT_ID,
+      displayName: "Repos",
+    }));
+
+    renderOnboarding({
+      client: multiClient,
+      cloneClient: makeCloneClient({ execute }),
+      chooseDestination,
+      createProject,
+      initialMode: "bulk",
+    });
+
+    // Both github.com and Enterprise repositories appear under All profiles.
+    expect(await screen.findByText("personal/tools")).toBeInTheDocument();
+    expect(await screen.findByText("acme/service")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("personal/tools"));
+    fireEvent.click(screen.getByText("acme/service"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose a destination folder" }));
+    expect(await screen.findByText("Repos")).toBeInTheDocument();
+
+    // Uncheck "Add cloned repositories as Code Projects" to clone to disk only.
+    fireEvent.click(screen.getByLabelText("Add cloned repositories as Code Projects"));
+    fireEvent.click(screen.getByRole("button", { name: "Review clone plan (2)" }));
+
+    expect(
+      await screen.findByText("Confirm cloning 2 repositories on This Mac"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("/Users/test/Repos/tools")).toBeInTheDocument();
+    expect(screen.getByText("/Users/test/Repos/service")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clone 2 repositories" }));
+
+    expect(await screen.findByText(/2 repositories cloned to disk/i)).toBeInTheDocument();
+    expect(createProject).not.toHaveBeenCalled();
+
+    const batchCmd = commands.find((command) => command.kind === "request-clone-batch");
+    expect(batchCmd).toMatchObject({
+      kind: "request-clone-batch",
+      items: [
+        expect.objectContaining({
+          expectedOwner: "personal",
+          expectedName: "tools",
+          profile: { host: "github.com", login: "personal" },
+          destination: { parentReceiptId: RECEIPT_ID, folderName: "tools" },
+        }),
+        expect.objectContaining({
+          expectedOwner: "acme",
+          expectedName: "service",
+          profile: { host: "ghe.acme.internal", login: "corp" },
+          destination: { parentReceiptId: RECEIPT_ID, folderName: "service" },
+        }),
+      ],
+    });
+    const confirms = commands.filter((command) => command.kind === "confirm-clone");
+    expect(confirms).toHaveLength(2);
+    for (const confirm of confirms) {
+      expect(confirm).toMatchObject({ issueBinding: false });
+    }
   });
 });

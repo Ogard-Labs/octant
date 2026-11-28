@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   decodeGithubAuthenticationSnapshot,
   decodeGithubAuthenticationCommand,
+  decodeGithubProfileList,
+  decodeGithubProfileRef,
 } from "./githubOnboarding";
 
 describe("GitHub onboarding contracts", () => {
@@ -51,5 +53,41 @@ describe("GitHub onboarding contracts", () => {
     expect(() =>
       decodeGithubAuthenticationCommand({ kind: "refresh", scopes: ["repo"], extra: true }),
     ).toThrow();
+  });
+
+  it("validates connected gh profile lists and rejects malformed hosts or logins", () => {
+    expect(
+      decodeGithubProfileList({
+        status: "ready",
+        profiles: [
+          {
+            host: "github.com",
+            login: "alice",
+            active: true,
+            gitProtocol: "https",
+            scopes: ["repo"],
+            state: "ready",
+          },
+          {
+            host: "ghe.acme.internal",
+            login: "alice_corp",
+            active: false,
+            gitProtocol: "ssh",
+            scopes: ["repo"],
+            state: "non-https",
+            remediation: "Configure gh on ghe.acme.internal for HTTPS to clone with Octant.",
+          },
+        ],
+      }),
+    ).toMatchObject({
+      status: "ready",
+      profiles: [{ host: "github.com" }, { login: "alice_corp" }],
+    });
+    for (const host of ["localhost", "127.0.0.1", "GITHUB.COM", "https://github.com", "a/b.com"]) {
+      expect(() => decodeGithubProfileRef({ host, login: "alice" })).toThrow();
+    }
+    for (const login of ["-alice", "alice/bob", "alice:bob", "alice bob", ""]) {
+      expect(() => decodeGithubProfileRef({ host: "github.com", login })).toThrow();
+    }
   });
 });

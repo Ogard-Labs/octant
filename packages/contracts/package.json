@@ -183,6 +183,7 @@
     "./nightly-browser": "./src/nightlyBrowser.ts",
     "./project-browser": "./src/projectBrowser.ts",
     "./github-catalogue": "./src/githubCatalogue.ts",
+    "./github-clone": "./src/githubClone.ts",
     "./github-issue-context": "./src/githubIssueContext.ts",
     "./tracker-reference": "./src/trackerReference.ts",
     "./tracker-mention": "./src/trackerMention.ts",

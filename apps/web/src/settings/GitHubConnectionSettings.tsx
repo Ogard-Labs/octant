@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
   GithubAuthenticationCommand,
   GithubAuthenticationSnapshot,
   GithubAuthenticationState,
   GithubCapabilityKind,
+  GithubConnectedProfile,
 } from "@octant/contracts";
 import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -55,41 +56,78 @@ export function GitHubConnectionSettings({
   focusedSetting,
 }: GitHubConnectionSettingsProps) {
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
+  const [connectedProfiles, setConnectedProfiles] = useState<ReadonlyArray<GithubConnectedProfile>>(
+    [],
+  );
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandError, setCommandError] = useState<string>();
   const [logoutArmed, setLogoutArmed] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const requestGenRef = useRef(0);
+
+  const loadProfiles = useCallback(
+    (generation: number) => {
+      if (typeof client.listProfiles !== "function") {
+        setConnectedProfiles([]);
+        return;
+      }
+      void client
+        .listProfiles()
+        .then((list) => {
+          if (generation !== requestGenRef.current) return;
+          setConnectedProfiles(list.status === "ready" ? list.profiles : []);
+        })
+        .catch(() => {
+          if (generation === requestGenRef.current) setConnectedProfiles([]);
+        });
+    },
+    [client],
+  );
 
   const refresh = useCallback(async () => {
+    const generation = ++requestGenRef.current;
     try {
       const snapshot = await client.authenticationSnapshot();
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({ kind: "ready", snapshot });
+      loadProfiles(generation);
     } catch (error) {
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({
         kind: "error",
         message: error instanceof Error ? error.message : "GitHub status is unavailable.",
       });
     }
-  }, [client]);
+  }, [client, loadProfiles]);
 
   useEffect(() => {
     setSnapshotState({ kind: "loading" });
+    setConnectedProfiles([]);
     void refresh();
+    return () => {
+      requestGenRef.current += 1;
+    };
   }, [refresh]);
 
   const runCommand = async (command: GithubAuthenticationCommand) => {
+    const generation = ++requestGenRef.current;
     setCommandBusy(true);
     setCommandError(undefined);
     try {
       const snapshot = await client.executeAuthenticationCommand(command);
+      if (generation !== requestGenRef.current) return;
       setSnapshotState({ kind: "ready", snapshot });
+      loadProfiles(generation);
     } catch (error) {
+      if (generation !== requestGenRef.current) return;
       setCommandError(
         error instanceof Error ? error.message : "The GitHub command could not be delivered.",
       );
     } finally {
-      setCommandBusy(false);
-      setLogoutArmed(false);
+      if (generation === requestGenRef.current) {
+        setCommandBusy(false);
+        setLogoutArmed(false);
+      }
     }
   };
 
@@ -159,6 +197,46 @@ export function GitHubConnectionSettings({
           </div>
         )}
       </SettingsSection>
+
+      {connectedProfiles.length > 1 ||
+      connectedProfiles.some((profile) => profile.host !== "github.com") ? (
+        <SettingsSection
+          description="Signed-in GitHub CLI profiles on this computer available for multi-repository cloning."
+          title="Signed-in Git profiles"
+        >
+          <ul className="setgroup github-settings__capabilities">
+            {connectedProfiles.map((profile) => (
+              <li key={`${profile.host}:${profile.login}`}>
+                <span className="oct-row-label oct-meta--mono">
+                  {profile.host === "github.com"
+                    ? profile.login
+                    : `${profile.login} · ${profile.host}`}
+                </span>
+                <span
+                  className={
+                    profile.state === "ready"
+                      ? "github-settings__capability-state github-settings__capability-state--available"
+                      : "github-settings__capability-state github-settings__capability-state--unavailable"
+                  }
+                >
+                  {profile.state === "ready"
+                    ? profile.active
+                      ? "Ready (active)"
+                      : "Ready"
+                    : profile.state === "non-https"
+                      ? "Needs HTTPS"
+                      : profile.state === "insecure-storage"
+                        ? "Insecure storage"
+                        : "Unavailable"}
+                </span>
+                {profile.remediation === undefined ? null : (
+                  <span className="github-settings__note">{profile.remediation}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
+      ) : null}
 
       {snapshot.capabilities.length === 0 ? null : (
         <SettingsSection description="GitHub data available to Octant." title="GitHub capabilities">

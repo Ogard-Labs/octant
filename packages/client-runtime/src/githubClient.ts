@@ -6,6 +6,7 @@ import {
   GithubAuthenticationSnapshot,
   type GithubCatalogueReadRequest,
   GithubCatalogueReadResponse,
+  GithubProfileList,
   type GithubRecentRepositoryCommand,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -19,6 +20,7 @@ export interface GithubClientOptions {
 
 export interface GithubClient {
   authenticationSnapshot(): Promise<GithubAuthenticationSnapshot>;
+  listProfiles?(): Promise<GithubProfileList>;
   executeAuthenticationCommand(
     command: GithubAuthenticationCommand,
   ): Promise<GithubAuthenticationSnapshot>;
@@ -83,6 +85,10 @@ export function createGithubClient(options: GithubClientOptions): GithubClient {
     async authenticationSnapshot() {
       const body = await send("/api/github/authentication", { method: "GET", headers });
       return decodeResponse(body, decodeHostAnswer(GithubAuthenticationSnapshot));
+    },
+    async listProfiles() {
+      const body = await send("/api/github/profiles", { method: "GET", headers });
+      return decodeResponse(body, decodeHostAnswer(GithubProfileList));
     },
     async executeAuthenticationCommand(command) {
       const validated = decodeRequest(command, decodeGithubAuthenticationCommand);

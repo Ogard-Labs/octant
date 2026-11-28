@@ -50,6 +50,31 @@ describe("createGithubClient", () => {
     expect(init.headers["x-octant-window-capability"]).toBe("capability-token");
   });
 
+  it("reads connected gh profiles from the authenticated profiles route", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        status: "ready",
+        profiles: [
+          {
+            host: "github.com",
+            login: "personal",
+            active: true,
+            state: "ready",
+            gitProtocol: "https",
+            scopes: ["repo"],
+          },
+        ],
+      }),
+    );
+    await expect(client(fetch).listProfiles?.()).resolves.toMatchObject({
+      status: "ready",
+      profiles: [{ host: "github.com", login: "personal" }],
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(String(url)).toBe("http://127.0.0.1:4317/api/github/profiles");
+    expect(init.method).toBe("GET");
+  });
+
   it("posts a validated catalogue read and decodes the bounded page", async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse(repositoriesPage));
     const response = await client(fetch).readCatalogue({

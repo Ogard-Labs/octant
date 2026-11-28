@@ -778,4 +778,143 @@ describe("GhAuthenticationPort", () => {
       expect.any(AbortSignal),
     );
   });
+
+  it("discovers all signed-in gh profiles across github.com and enterprise hosts", async () => {
+    const command = {
+      run: vi.fn(async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "github.com": [
+              {
+                login: "personal",
+                active: true,
+                scopes: "repo, read:org",
+                tokenSource: "keyring",
+                gitProtocol: "https",
+              },
+              {
+                login: "work-user",
+                active: false,
+                scopes: "repo",
+                tokenSource: "keyring",
+                gitProtocol: "https",
+              },
+            ],
+            "ghe.acme.internal": [
+              {
+                login: "corp_dev",
+                active: true,
+                scopes: "repo",
+                tokenSource: "keyring",
+                gitProtocol: "ssh",
+              },
+            ],
+          },
+        }),
+      })),
+    };
+    const port = new GhAuthenticationPort({ command, inheritedEnvironment: {} });
+    const observation = await port.observeProfiles(new AbortController().signal);
+    expect(command.run).toHaveBeenCalledWith(
+      ["auth", "status", "--json", "hosts"],
+      expect.anything(),
+      expect.any(AbortSignal),
+    );
+    expect(observation).toEqual({
+      kind: "observed",
+      profiles: [
+        {
+          host: "github.com",
+          login: "personal",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: ["repo", "read:org"],
+          gitProtocol: "https",
+        },
+        {
+          host: "github.com",
+          login: "work-user",
+          active: false,
+          kind: "healthy",
+          source: "keyring",
+          scopes: ["repo"],
+          gitProtocol: "https",
+        },
+        {
+          host: "ghe.acme.internal",
+          login: "corp_dev",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: ["repo"],
+          gitProtocol: "ssh",
+        },
+      ],
+    });
+  });
+
+  it("refuses multi-profile observation when ambient token variables are set", async () => {
+    const command = { run: vi.fn() };
+    const port = new GhAuthenticationPort({
+      command,
+      inheritedEnvironment: { GH_TOKEN: "ghp_secret" },
+    });
+    await expect(port.observeProfiles(new AbortController().signal)).resolves.toEqual({
+      kind: "external-token",
+    });
+    expect(command.run).not.toHaveBeenCalled();
+  });
+
+  it("keeps healthy profiles usable alongside an errored enterprise profile or scope-less token", async () => {
+    const command = {
+      run: vi.fn(async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "github.com": [
+              {
+                login: "fine-grained",
+                active: true,
+                tokenSource: "keyring",
+                gitProtocol: "https",
+              },
+            ],
+            "ghe.acme.internal": [
+              {
+                login: "corp_dev",
+                active: true,
+                state: "error",
+                tokenSource: "keyring",
+                error: "dial tcp: lookup ghe.acme.internal: no such host",
+              },
+            ],
+          },
+        }),
+      })),
+    };
+    const port = new GhAuthenticationPort({ command, inheritedEnvironment: {} });
+    await expect(port.observeProfiles(new AbortController().signal)).resolves.toEqual({
+      kind: "observed",
+      profiles: [
+        {
+          host: "github.com",
+          login: "fine-grained",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: [],
+          gitProtocol: "https",
+        },
+        {
+          host: "ghe.acme.internal",
+          login: "corp_dev",
+          active: true,
+          kind: "error",
+          gitProtocol: "",
+        },
+      ],
+    });
+  });
 });

@@ -20,4 +20,5 @@ export type MobileStackParams = {
   readonly pair: { readonly entryMode: "add" | "scan" };
   readonly todos: undefined;
   readonly usage: undefined;
+  readonly cloneRepos: { readonly hostId?: string | undefined };
 };
