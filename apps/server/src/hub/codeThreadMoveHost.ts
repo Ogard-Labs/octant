@@ -146,6 +146,11 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
     }
   };
 
+  const isWorktreeSet = (code: CodeThread): boolean =>
+    code.linkedCheckouts !== undefined &&
+    code.linkedCheckouts.length > 0 &&
+    options.ownsManagedWorktree(code.id);
+
   const source: ThreadMoveSourceHost = {
     read: async (thread) => {
       const code = codeThreadOf(thread);
@@ -156,6 +161,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         title: code.title,
         busy: options.isBusy(code.id),
         delegated: options.isDelegated(code.id),
+        ...(isWorktreeSet(code) ? { worktreeSet: true } : {}),
         repositoryRemotes: root === undefined ? [] : await repositoryRemotes(root),
       };
     },
@@ -195,6 +201,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
     pack: async (thread, folder, moveId) => {
       const code = codeThreadOf(thread);
       if (code === undefined) return { status: "refused", reason: "refused" };
+      if (isWorktreeSet(code)) return { status: "refused", reason: "worktree-set" };
       const root = await options.checkoutRoot(code.id);
       const driverKind = options.providerDriverKind(String(code.providerInstanceId));
       if (root === undefined || driverKind === undefined) {

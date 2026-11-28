@@ -263,6 +263,8 @@ const REWIND_FILES_UNAVAILABLE: Readonly<Record<CodeRewindFilesUnavailableReason
 };
 const REWIND_FILES_FROM_OTHER_CHECKOUT =
   "This point was recorded in another checkout, so its files cannot be put back here. Rewind the conversation only.";
+const REWIND_FILES_WORKTREE_SET =
+  "This thread uses a multi-repository worktree set. Restoring only one repository would mix changes across repositories, so only the conversation can be rewound.";
 /**
  * Pull request operations, which a server thread runs with this host's `gh`
  * by repository and branch name alone. Only the GitHub remote check reads
@@ -6439,6 +6441,13 @@ export class CodeOperationService {
         readonly detail?: CodeRewindFilesUnavailableDetail;
       } {
     if (checkout.kind === "remote-root") return { kind: "unavailable", reason: "server-project" };
+    if (
+      checkout.kind === "managed-worktree" &&
+      thread.linkedCheckouts !== undefined &&
+      thread.linkedCheckouts.length > 0
+    ) {
+      return { kind: "unavailable", reason: "unreadable", detail: "worktree-set" };
+    }
     if (thread.executionPolicy === "plan") return { kind: "unavailable", reason: "plan" };
     const point = chooseCodeRewindFilePoint(all, String(fromOperationId));
     if (point.kind === "refused") return { kind: "unavailable", reason: "unrecorded" };
@@ -6529,7 +6538,9 @@ export class CodeOperationService {
           "unavailable",
           point.detail === "other-checkout"
             ? REWIND_FILES_FROM_OTHER_CHECKOUT
-            : REWIND_FILES_UNAVAILABLE[point.reason],
+            : point.detail === "worktree-set"
+              ? REWIND_FILES_WORKTREE_SET
+              : REWIND_FILES_UNAVAILABLE[point.reason],
         );
       if (point.kind === "unchanged") files = "unchanged";
       else {

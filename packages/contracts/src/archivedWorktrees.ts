@@ -3,6 +3,7 @@ import { CodeThreadId } from "./code";
 import { ProjectId } from "./projects";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
+const text = (max: number) => Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(max));
 
 /**
  * A managed worktree whose Code thread is archived and that is still on disk:
@@ -10,14 +11,27 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
  * folder, so `sizeComplete` is false when the walk stopped early and the real
  * size is larger.
  */
+export const ArchivedWorktreeMember = Schema.Struct({
+  label: text(255),
+  path: text(4096),
+}).annotations(strict);
+export type ArchivedWorktreeMember = typeof ArchivedWorktreeMember.Type;
+
 export const ArchivedWorktree = Schema.Struct({
   threadId: CodeThreadId,
   projectId: ProjectId,
   title: Schema.String.pipe(Schema.maxLength(512)),
-  branch: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(255)),
-  path: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(4096)),
+  branch: text(255),
+  path: text(4096),
   sizeBytes: Schema.NonNegativeInt,
   sizeComplete: Schema.Boolean,
+  /**
+   * Member worktrees when this row represents a multi-repository worktree set.
+   * Omitted for single-repository worktrees.
+   */
+  repositories: Schema.optional(
+    Schema.Array(ArchivedWorktreeMember).pipe(Schema.minItems(1), Schema.maxItems(16)),
+  ),
 }).annotations(strict);
 export type ArchivedWorktree = typeof ArchivedWorktree.Type;
 
@@ -40,6 +54,7 @@ export const ArchivedWorktreeRefusalReason = Schema.Literal(
   "not-archived",
   "not-found",
   "dirty",
+  "initialized-submodule",
   "turn-running",
   "busy",
 );
@@ -53,7 +68,7 @@ export const RemoveArchivedWorktreeResult = Schema.Union(
   Schema.Struct({
     kind: Schema.Literal("archived-worktree-refused"),
     reason: ArchivedWorktreeRefusalReason,
-    message: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512)),
+    message: text(512),
   }).annotations(strict),
 );
 export type RemoveArchivedWorktreeResult = typeof RemoveArchivedWorktreeResult.Type;

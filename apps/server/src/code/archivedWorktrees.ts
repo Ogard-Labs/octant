@@ -11,6 +11,8 @@ import type {
 } from "@octant/contracts";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 import type { ManagedWorktreeService } from "./managedWorktreeService";
+import type { LoadedManagedWorktreeSet } from "./managedWorktreeSetReceiptStore";
+import type { ManagedWorktreeSetCleanupResult } from "./managedWorktreeSetService";
 
 /** The entries one folder's size walk reads before it reports a partial size. */
 const MAX_SIZE_ENTRIES = 200_000;
@@ -21,6 +23,8 @@ export interface ArchivedWorktreesDependencies {
   readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
+  /** Loads a multi-repository worktree set for a thread, when present. */
+  readonly loadSetForThread?: (threadId: string) => Promise<LoadedManagedWorktreeSet | undefined>;
   /**
    * The cleanup, run when the receipt is free. `stillIdle` is asked once more
    * after the wait for the receipt, inside it: a turn, a shell or a debug
@@ -32,6 +36,20 @@ export interface ArchivedWorktreesDependencies {
     signal: AbortSignal,
     stillIdle?: () => boolean,
   ) => ReturnType<ManagedWorktreeService["cleanup"]>;
+  /**
+   * All-or-nothing cleanup across a worktree set, locking member receipts in
+   * deterministic receipt order.
+   */
+  readonly cleanupSet?: (
+    input: Readonly<{
+      setId: string;
+      memberReceiptIds: ReadonlyArray<string>;
+      confirmedByLocalUser: boolean;
+      onArchive?: true;
+    }>,
+    signal: AbortSignal,
+    stillIdle?: () => boolean,
+  ) => Promise<ManagedWorktreeSetCleanupResult>;
   /**
    * Whether a turn on the thread is starting, running, or waiting on the
    * person. Archiving does not stop one, and its commands still use the
@@ -79,25 +97,64 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     return receipt?.state === "ready" || receipt?.state === "cleanup-pending" ? receipt : undefined;
   }
 
+  async function ownedSet(thread: CodeThread): Promise<LoadedManagedWorktreeSet | undefined> {
+    if (dependencies.loadSetForThread === undefined) return undefined;
+    const loaded = await dependencies.loadSetForThread(String(thread.id)).catch(() => undefined);
+    if (loaded === undefined) return undefined;
+    return loaded.set.state === "ready" || loaded.set.state === "cleanup-pending"
+      ? loaded
+      : undefined;
+  }
+
   return {
     async list(): Promise<ReadonlyArray<ArchivedWorktree>> {
       const listed: ArchivedWorktree[] = [];
       for (const thread of dependencies.readCodeThreads()) {
         if (thread.lifecycle !== "archived") continue;
         const receipt = await ownedReceipt(thread);
-        if (receipt === undefined) continue;
-        const size = await measure(receipt.canonicalWorktreePath);
-        // A receipt whose folder is gone has nothing left to reclaim.
-        if (size === undefined) continue;
-        listed.push({
-          threadId: thread.id,
-          projectId: thread.projectId,
-          title: thread.title.slice(0, 512),
-          branch: receipt.branchIntent,
-          path: receipt.canonicalWorktreePath,
-          sizeBytes: size.bytes,
-          sizeComplete: size.complete,
-        });
+        if (receipt !== undefined) {
+          const size = await measure(receipt.canonicalWorktreePath);
+          // A receipt whose folder is gone has nothing left to reclaim.
+          if (size === undefined) continue;
+          listed.push({
+            threadId: thread.id,
+            projectId: thread.projectId,
+            title: thread.title.slice(0, 512),
+            branch: receipt.branchIntent,
+            path: receipt.canonicalWorktreePath,
+            sizeBytes: size.bytes,
+            sizeComplete: size.complete,
+          });
+        } else {
+          const setLoaded = await ownedSet(thread);
+          if (setLoaded === undefined || setLoaded.members.length === 0) continue;
+          let totalBytes = 0;
+          let sizeComplete = true;
+          let anyPresent = false;
+          const repositories: Array<{ readonly label: string; readonly path: string }> = [];
+          for (const member of setLoaded.members) {
+            if (member.state === "removed") continue;
+            const memberSize = await measure(member.canonicalWorktreePath);
+            if (memberSize !== undefined) {
+              anyPresent = true;
+              totalBytes += memberSize.bytes;
+              sizeComplete &&= memberSize.complete;
+            }
+            repositories.push({ label: member.label, path: member.canonicalWorktreePath });
+          }
+          const primary = setLoaded.members[0];
+          if (!anyPresent || repositories.length === 0 || primary === undefined) continue;
+          listed.push({
+            threadId: thread.id,
+            projectId: thread.projectId,
+            title: thread.title.slice(0, 512),
+            branch: primary.branchIntent,
+            path: setLoaded.set.layoutRoot,
+            sizeBytes: totalBytes,
+            sizeComplete,
+            repositories,
+          });
+        }
         if (listed.length === MAX_LISTED) break;
       }
       return listed.sort((a, b) => b.sizeBytes - a.sizeBytes);
@@ -109,15 +166,41 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
       if (thread.lifecycle !== "archived") return refused("not-archived");
       if (dependencies.turnInProgress(threadId)) return refused("turn-running");
       const receipt = await ownedReceipt(thread);
-      if (receipt === undefined) return refused("not-found");
-      const result = await dependencies.cleanup(
-        { receiptId: receipt.receiptId, confirmedByLocalUser: true },
+      if (receipt !== undefined) {
+        const result = await dependencies.cleanup(
+          { receiptId: receipt.receiptId, confirmedByLocalUser: true },
+          new AbortController().signal,
+          () => !dependencies.turnInProgress(threadId),
+        );
+        if (result.status === "removed") return { kind: "archived-worktree-removed", threadId };
+        if (result.status !== "refused") return refused("busy");
+        if (result.reason === "dirty") return refused("dirty");
+        if (result.reason === "initialized-submodule") {
+          return refused("initialized-submodule", submoduleRefusalMessage(result.submodules));
+        }
+        if (result.reason === "active-thread") return refused("not-archived");
+        if (result.reason === "unowned") return refused("not-found");
+        return refused("busy");
+      }
+      const setLoaded = await ownedSet(thread);
+      if (setLoaded === undefined || dependencies.cleanupSet === undefined) {
+        return refused("not-found");
+      }
+      const result = await dependencies.cleanupSet(
+        {
+          setId: setLoaded.set.setId,
+          memberReceiptIds: setLoaded.set.memberReceiptIds,
+          confirmedByLocalUser: true,
+        },
         new AbortController().signal,
         () => !dependencies.turnInProgress(threadId),
       );
       if (result.status === "removed") return { kind: "archived-worktree-removed", threadId };
       if (result.status !== "refused") return refused("busy");
       if (result.reason === "dirty") return refused("dirty");
+      if (result.reason === "initialized-submodule") {
+        return refused("initialized-submodule", submoduleRefusalMessage(result.submodules));
+      }
       if (result.reason === "active-thread") return refused("not-archived");
       if (result.reason === "unowned") return refused("not-found");
       return refused("busy");
@@ -136,15 +219,33 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
       if (dependencies.turnInProgress(threadId) || dependencies.workGoing?.(threadId) === true)
         return;
       const receipt = await ownedReceipt(thread);
-      if (receipt?.state !== "ready") return;
-      await dependencies
-        .cleanup(
-          { receiptId: receipt.receiptId, confirmedByLocalUser: false, onArchive: true },
-          new AbortController().signal,
-          () =>
-            !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,
-        )
-        .catch(() => undefined);
+      if (receipt?.state === "ready") {
+        await dependencies
+          .cleanup(
+            { receiptId: receipt.receiptId, confirmedByLocalUser: false, onArchive: true },
+            new AbortController().signal,
+            () =>
+              !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,
+          )
+          .catch(() => undefined);
+        return;
+      }
+      const setLoaded = await ownedSet(thread);
+      if (setLoaded?.set.state === "ready" && dependencies.cleanupSet !== undefined) {
+        await dependencies
+          .cleanupSet(
+            {
+              setId: setLoaded.set.setId,
+              memberReceiptIds: setLoaded.set.memberReceiptIds,
+              confirmedByLocalUser: false,
+              onArchive: true,
+            },
+            new AbortController().signal,
+            () =>
+              !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,
+          )
+          .catch(() => undefined);
+      }
     },
   };
 }
@@ -158,12 +259,27 @@ const REFUSALS: Record<ArchivedWorktreeRefusalReason, string> = {
   "not-found": "That worktree is already gone.",
   dirty:
     "The worktree has uncommitted changes. Commit or discard them in the thread first, or keep it.",
+  "initialized-submodule":
+    "This worktree has an initialized submodule that may hold unpushed commits, so it was kept.",
   "turn-running": "A turn is still running in this thread. Stop it or let it finish first.",
   busy: "The worktree could not be removed right now. Try again in a moment.",
 };
 
-export function refused(reason: ArchivedWorktreeRefusalReason): RemoveArchivedWorktreeResult {
-  return { kind: "archived-worktree-refused", reason, message: REFUSALS[reason] };
+function submoduleRefusalMessage(submodules?: ReadonlyArray<string>): string {
+  if (submodules === undefined || submodules.length === 0) {
+    return REFUSALS["initialized-submodule"];
+  }
+  const names = submodules.slice(0, 4).join(", ");
+  const more = submodules.length > 4 ? ` and ${submodules.length - 4} more` : "";
+  return `This worktree has an initialized submodule (${names}${more}) that may hold unpushed commits, so it was kept. Erase the thread if you want to delete everything.`;
+}
+
+export function refused(
+  reason: ArchivedWorktreeRefusalReason,
+  message?: string,
+): RemoveArchivedWorktreeResult {
+  const specific = message !== undefined && message.length <= 512 ? message : undefined;
+  return { kind: "archived-worktree-refused", reason, message: specific ?? REFUSALS[reason] };
 }
 
 /**

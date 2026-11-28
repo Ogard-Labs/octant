@@ -2,9 +2,10 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeCheckoutId, CodeGitOperationId, CodeThreadId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeApprovalId } from "@octant/contracts/code";
+import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -13,6 +14,10 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
 import type { CodeRepositoryOption } from "./threadRepositories";
+
+const LazyCodeSubmodulesSection = lazy(() =>
+  import("./CodeSubmodulesSection").then((module) => ({ default: module.CodeSubmodulesSection })),
+);
 
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "push";
@@ -48,6 +53,10 @@ export interface CodeGitPaneProps {
   /** Reachable Git repositories when this thread spans multiple repositories. */
   readonly repositories?: ReadonlyArray<CodeRepositoryOption>;
   readonly onSelectRepository?: (checkoutId: CodeCheckoutId) => void;
+  /** Observed submodules and any initialization failure for the selected checkout. */
+  readonly submodules?: CheckoutSubmodulesView;
+  readonly onRetrySubmodules?: () => void;
+  readonly retryingSubmodules?: boolean;
 }
 
 export function CodeGitPane(props: CodeGitPaneProps) {
@@ -385,6 +394,20 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         </OctantAlert>
       )}
       {lastResult === undefined ? null : <p role="status">{lastResult}</p>}
+      {props.submodules !== undefined &&
+      (props.submodules.submodules.length > 0 || props.submodules.initFailure !== undefined) ? (
+        <Suspense fallback={null}>
+          <LazyCodeSubmodulesSection
+            view={props.submodules}
+            {...(props.onRetrySubmodules === undefined
+              ? {}
+              : { onRetryInit: props.onRetrySubmodules })}
+            {...(props.retryingSubmodules === undefined
+              ? {}
+              : { retrying: props.retryingSubmodules })}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

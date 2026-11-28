@@ -450,6 +450,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "coordinatorWorkersHolder"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "nativeHarnessRoutingStore"
     | "runtimeOutsideContentMarks"
     | "sideTasks"
@@ -505,6 +506,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "projectPullRequestActionService"
     | "projectPullRequestCadence"
     | "projectPullRequestService"
+    | "resolveThreadExtraFolders"
     | "roots"
   > &
   Pick<
@@ -737,13 +739,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
       startRuntimeTurn: (key) => startCodeRuntimeTurn(key),
-      currentTerms: (key) => {
+      currentTerms: async (key) => {
         if (!key.startsWith("code:")) return undefined;
         try {
           const thread = persistence.readCodeThread(decodeCodeThreadId(key.slice("code:".length)));
-          return thread === undefined
-            ? undefined
-            : codeSessionTerms(thread, persistence.readProject(thread.projectId));
+          if (thread === undefined) return undefined;
+          const extraFolders = await deps.resolveThreadExtraFolders(thread);
+          return codeSessionTerms(thread, persistence.readProject(thread.projectId), extraFolders);
         } catch {
           return undefined;
         }
@@ -775,6 +777,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         keeper: outlivingCodeSessions,
         readThread: (threadId) => persistence.readCodeThread(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
+        resolveExtraFolders: deps.resolveThreadExtraFolders,
       }).catch((error: unknown) =>
         console.error("[live tasks] A changed thread's session did not stop.", error),
       );
@@ -1270,11 +1273,23 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           if (head.kind === "branch") {
             const checkout = persistence.readCodeCheckout(checkoutId);
             if (checkout?.kind === "managed-worktree") {
-              await deps.managedWorktreeReceipts.recordVerifiedBranch(
-                String(checkout.ownershipReceiptId),
-                head.name,
-                head.oid,
-              );
+              const receiptId = String(checkout.ownershipReceiptId);
+              const singleReceipt = await deps.managedWorktreeReceipts
+                .load(receiptId)
+                .catch(() => undefined);
+              if (singleReceipt !== undefined) {
+                await deps.managedWorktreeReceipts.recordVerifiedBranch(
+                  receiptId,
+                  head.name,
+                  head.oid,
+                );
+              } else {
+                await deps.managedWorktreeSetReceipts.recordMemberVerifiedBranch(
+                  receiptId,
+                  head.name,
+                  head.oid,
+                );
+              }
             }
           }
         },
@@ -1639,6 +1654,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? []
             : projectExtraFolderRoots(project);
         },
+        readThreadExtraFolders: (thread) => deps.resolveThreadExtraFolders(thread),
         nativeHarness: nativeHarnessHooks,
         onProviderTurnRequested: (threadId) => {
           if (codeService instanceof CodeService) codeService.noteProviderTurnRequested(threadId);

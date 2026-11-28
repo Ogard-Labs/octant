@@ -272,6 +272,9 @@ export class ThreadMovesFromWindow {
     if (reading.delegated) {
       return { status: "listed", blocked: "delegated", busy: reading.busy, destinations: [] };
     }
+    if (reading.worktreeSet === true) {
+      return { status: "listed", blocked: "worktree-set", busy: reading.busy, destinations: [] };
+    }
     const destinations = await Promise.all(
       this.#candidates().map(async (member): Promise<ThreadMoveDestination> => {
         const answer = await this.#options.moves.askProjects(String(member.memberId), {
@@ -362,6 +365,7 @@ export class ThreadMovesFromWindow {
       const reading = await this.#options.source.read(thread);
       if (reading.status === "missing") return refused("refused");
       if (reading.delegated) return refused("delegated");
+      if (reading.worktreeSet === true) return refused("worktree-set");
       if (reading.busy && request.timing === "now") return refused("busy");
 
       // The unlock is redeemed before anything is stopped, so a declined or
@@ -418,6 +422,7 @@ export class ThreadMovesFromWindow {
     }
     if (reading.status === "missing") return refused("refused");
     if (reading.delegated) return refused("delegated");
+    if (reading.worktreeSet === true) return refused("worktree-set");
     if (reading.busy && request.timing === "now") return refused("busy");
     return this.#holdForPhone(request.destinationMemberId, [
       {

@@ -471,6 +471,15 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly readProjectExtraFolders?: (projectId: CodeThread["projectId"]) => ReadonlyArray<string>;
   /**
+   * Per-thread extra bound roots. For a multi-repository worktree-set thread,
+   * returns the linked member worktrees instead of their original repository
+   * folders, plus unlinked extra folders, and never the shared thread folder.
+   * When omitted, falls back to `readProjectExtraFolders`.
+   */
+  readonly readThreadExtraFolders?: (
+    thread: CodeThread,
+  ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
+  /**
    * The thread's Project, read when a kept session is taken so the session
    * is held to the folder authority the Project grants (see
    * {@link codeSessionTerms}).
@@ -1459,7 +1468,7 @@ export function createCodeOperationRuntime(
     },
     resolveCheckoutRoot: async (windowId, thread, checkout, signal) => {
       const resolved = await options.resolveCheckoutRoot(windowId, thread, checkout, signal);
-      const folders = extraFoldersOf(thread.projectId);
+      const folders = await extraFoldersForThread(thread);
       const root =
         resolved === undefined || folders.length === 0
           ? resolved
@@ -1516,6 +1525,10 @@ export function createCodeOperationRuntime(
     projectId === undefined
       ? []
       : (options.readProjectExtraFolders?.(projectId as CodeThread["projectId"]) ?? []);
+  const extraFoldersForThread = async (thread: CodeThread): Promise<ReadonlyArray<string>> =>
+    options.readThreadExtraFolders !== undefined
+      ? await options.readThreadExtraFolders(thread)
+      : extraFoldersOf(thread.projectId);
   const repositoryTests = {
     discover: (input: {
       readonly checkoutId: string;
@@ -1536,9 +1549,14 @@ export function createCodeOperationRuntime(
         done,
       });
       try {
+        const testThread = options.persistence.readCodeThread(input.threadId as CodeThread["id"]);
+        const testExtraFolders =
+          testThread === undefined
+            ? extraFoldersOf(input.projectId)
+            : await extraFoldersForThread(testThread);
         return await testRunner.run({
           ...input,
-          extraFolders: extraFoldersOf(input.projectId),
+          extraFolders: testExtraFolders,
           signal: controller.signal,
         });
       } finally {
@@ -4564,9 +4582,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       await input.extensionTools?.close?.().catch(() => undefined);
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
+    const threadExtraFolders =
+      this.#options.readThreadExtraFolders !== undefined
+        ? await this.#options.readThreadExtraFolders(input.thread)
+        : (this.#options.readProjectExtraFolders?.(input.thread.projectId) ?? []);
     const extraFolders = [
       ...new Set([
-        ...(this.#options.readProjectExtraFolders?.(input.thread.projectId) ?? []),
+        ...threadExtraFolders,
         ...(input.providerRoot !== undefined && input.providerRoot !== input.checkoutRoot
           ? [input.checkoutRoot]
           : []),
@@ -4579,6 +4601,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const sessionTerms = codeSessionTerms(
       input.thread,
       this.#options.readProject?.(input.thread.projectId),
+      threadExtraFolders,
     );
     // Read before the final admission check, which must not yield before the
     // turn is owned. A server Project's folder is on another machine, so its
@@ -8495,6 +8518,7 @@ export function codeSessionKey(threadId: CodeThreadId): string {
 export function codeSessionTerms(
   thread: CodeThread,
   project: Project | undefined,
+  resolvedExtraFolders?: ReadonlyArray<string>,
 ): string | undefined {
   // `waiting` and `interrupted` are a turn's state after a restart; the
   // thread still runs turns.
@@ -8511,7 +8535,7 @@ export function codeSessionTerms(
     String(project.bindingHistory.at(-1)?.revisionId ?? ""),
     project.binding.canonicalRoot,
     workingFolder,
-    [...projectExtraFolderRoots(project)].sort(),
+    [...(resolvedExtraFolders ?? projectExtraFolderRoots(project))].sort(),
     thread.executionPolicy,
     thread.autoApprove === true,
     thread.fullAccessSandbox === true,

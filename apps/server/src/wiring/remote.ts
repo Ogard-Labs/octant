@@ -52,6 +52,10 @@ import { canvasOutsideContentWriters } from "../canvas/canvasOutsideContentMark"
 import { conversationInputSource } from "./conversationInputs";
 import type { ThreadPartsDestination, ThreadPartsSource } from "../hub/movedThreadParts";
 import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
+import {
+  recognizedManagedWorktreeSetRoots,
+  type ManagedWorktreeSetReceiptStore,
+} from "../code/managedWorktreeSetReceiptStore";
 import { purgeThreadArtifacts, removeMirrorFiles } from "../persistence/threadArtifactPurge";
 import { readHostIdentity, readRemoteAccessPaused } from "../persistence/remoteAccessProjection";
 import { AgentProfileService } from "../agentProfileService";
@@ -425,6 +429,7 @@ export type RemoteDependencies = {
     >;
     readonly liveTurns: LiveTurnRegistry;
     readonly managedWorktreeReceipts: ManagedWorktreeReceiptStore;
+    readonly managedWorktreeSetReceipts?: ManagedWorktreeSetReceiptStore;
     readonly movedThreadHistory: MovedThreadHistory;
     /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
     readonly threadMoveHolds: ThreadMoveHolds;
@@ -3328,6 +3333,7 @@ export function wireRemote(deps: RemoteDependencies) {
         mode,
         threadId: String(threadId),
         managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
+        managedWorktreeSetRootPaths: recognizedManagedWorktreeSetRoots,
         // A cleanup or restore holds a receipt for as long as one Git call may
         // run; the purge waits a little, then fails the way its other steps do
         // and is retried, and its removal never runs once it has given up.

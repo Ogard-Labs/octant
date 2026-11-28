@@ -663,6 +663,7 @@ describe("HostSettingsSection", () => {
         </CodeDebugWindowStoreContext.Provider>,
       );
       await screen.findByText("Thread retention");
+      expect(screen.getByText(/initialized submodule commits inside them/i)).toBeVisible();
       await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
       await user.click(screen.getByRole("button", { name: "Purge" }));
       expect(await screen.findByText(/Purged 1 thread/)).toBeInTheDocument();

@@ -23,6 +23,8 @@ export interface WorktreeReclaimSweepOptions {
   readonly threads: () => ReadonlyArray<CodeThread>;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
+  /** Identifies threads owning a multi-repository worktree set, which automatic cleanup refuses. */
+  readonly isWorktreeSetThread?: (threadId: CodeThreadId) => Promise<boolean>;
   /** Epoch milliseconds of the thread's latest journaled activity, when it has any. */
   readonly lastActivityAt: (threadId: CodeThreadId) => number | undefined;
   /**
@@ -119,6 +121,15 @@ export class WorktreeReclaimSweep {
       try {
         const checkout = this.#options.readCheckout(thread.checkoutId);
         if (checkout?.kind !== "managed-worktree") continue;
+        // Restorable / automatic cleanup refuses multi-repository worktree sets.
+        if (
+          (thread.linkedCheckouts !== undefined && thread.linkedCheckouts.length > 0) ||
+          (this.#options.isWorktreeSetThread !== undefined &&
+            (await this.#options.isWorktreeSetThread(thread.id)))
+        ) {
+          skipped.push({ threadId: thread.id, reason: "refused" });
+          continue;
+        }
         const receipt = await this.#options.loadReceipt(String(checkout.ownershipReceiptId));
         readable = true;
         const resuming = receipt?.state === "cleanup-pending" && receipt.reclaim !== undefined;
