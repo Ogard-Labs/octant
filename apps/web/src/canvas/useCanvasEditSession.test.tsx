@@ -151,4 +151,57 @@ describe("useCanvasEditSession", () => {
     });
     expect(onCommit).toHaveBeenLastCalledWith("Restored v2 edited", 2);
   });
+
+  it("flushes edits made during a slow in-flight save once that save completes", async () => {
+    let resolveFirst: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+    const onCommit = vi.fn((draft: string, expectedSequence: number) => {
+      if (draft === "First edit") {
+        return new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return Promise.resolve({ kind: "accepted" as const, nextSequence: expectedSequence + 1 });
+    });
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Start",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("First edit");
+    });
+
+    // Kick off save #1 (stays in flight).
+    let firstFlushPromise: Promise<boolean> | undefined;
+    act(() => {
+      firstFlushPromise = result.current.flush();
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    // Edit again while save #1 is still in flight and advance past the settle window.
+    act(() => {
+      result.current.edit("Second edit");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    // Complete save #1 -> queued follow-up flush commits "Second edit" against sequence 2.
+    await act(async () => {
+      resolveFirst?.({ kind: "accepted", nextSequence: 2 });
+      await firstFlushPromise;
+      await Promise.resolve();
+    });
+
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenLastCalledWith("Second edit", 2);
+    expect(result.current.dirty).toBe(false);
+  });
 });

@@ -839,6 +839,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     };
   }, [editSession.edit, isHeadSelected, reviseBase, reviseDocument]);
 
+  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
+  const headSequence = history.reduce(
+    (head, entry) => Math.max(head, entry.sequence),
+    expectedSequence,
+  );
+
   const handleRestoreVersion = useCallback(
     async (input: {
       readonly targetVersionId: string;
@@ -855,7 +861,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
           targetVersionId: decodeCanvasVersionId(input.targetVersionId),
           scope: input.scope,
-          expectedSequence,
+          expectedSequence: headSequence,
           acknowledgeConflicts: input.acknowledgeConflicts === true,
           actor: reviseBase.actor,
           issuedAt: decodeUtcTimestamp(new Date().toISOString()),
@@ -878,12 +884,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
         setPendingRestore(undefined);
+        setHtmlFileMessage(result.message);
+        if (result.denialCode === "stale-version") {
+          await loadHistory();
+        }
       } finally {
         setRestoreBusy(false);
       }
     },
     [
-      expectedSequence,
+      headSequence,
       loadCanvas,
       loadExportOffers,
       loadHistory,
@@ -946,7 +956,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // The file reaches only this window, so it names no destination and needs
   // no card; like an HTML export it carries the theme designs are drawn in.
   const htmlFile = props.client?.htmlFile;
-  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
@@ -1142,7 +1151,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const commentsAvailable = commentsClient !== undefined && reviseBase !== null;
   // The agent works on the head, so a request made from an older version on
   // screen could name blocks the head no longer has.
-  const headSequence = history.reduce((head, entry) => Math.max(head, entry.sequence), 0);
   const queueClient = props.queueClient;
   const onSendToAgent =
     queueClient === undefined ||

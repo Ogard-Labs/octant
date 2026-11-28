@@ -92,6 +92,7 @@ export function useCanvasEditSession<T>(
     undefined,
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingFlushRef = useRef(false);
 
   // Sync external head updates only when the local buffer is clean so an
   // in-progress edit is never overwritten silently and its pinned base sequence
@@ -113,13 +114,21 @@ export function useCanvasEditSession<T>(
     }
   }, []);
 
+  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+
   const flush = useCallback(async (): Promise<boolean> => {
     clearTimer();
-    if (!dirtyRef.current || !options.editable || savingRef.current) return !dirtyRef.current;
+    if (!dirtyRef.current || !options.editable) return !dirtyRef.current;
+    if (savingRef.current) {
+      pendingFlushRef.current = true;
+      return false;
+    }
     setSaving(true);
     savingRef.current = true;
+    pendingFlushRef.current = false;
     setErrorMessage(undefined);
     const snapshotToCommit = draftRef.current;
+    let shouldFollowUp = false;
     try {
       const outcome = await options.onCommit(snapshotToCommit, sequenceRef.current);
       if (outcome.kind === "accepted") {
@@ -129,6 +138,8 @@ export function useCanvasEditSession<T>(
         if (Object.is(draftRef.current, snapshotToCommit)) {
           setDirty(false);
           dirtyRef.current = false;
+        } else {
+          shouldFollowUp = true;
         }
         return true;
       }
@@ -144,8 +155,19 @@ export function useCanvasEditSession<T>(
     } finally {
       setSaving(false);
       savingRef.current = false;
+      if (shouldFollowUp && dirtyRef.current && options.editable) {
+        if (pendingFlushRef.current) {
+          pendingFlushRef.current = false;
+          void flushRef.current();
+        } else if (timerRef.current === undefined && settleMs > 0) {
+          timerRef.current = setTimeout(() => {
+            void flushRef.current();
+          }, settleMs);
+        }
+      }
     }
-  }, [clearTimer, options]);
+  }, [clearTimer, options, settleMs]);
+  flushRef.current = flush;
 
   const scheduleSettle = useCallback(() => {
     clearTimer();
@@ -239,6 +261,7 @@ export function useCanvasEditSession<T>(
 
   const discard = useCallback(() => {
     clearTimer();
+    pendingFlushRef.current = false;
     lastCoalesceRef.current = undefined;
     sequenceRef.current = options.baseSequence;
     setDraft(options.baseValue);

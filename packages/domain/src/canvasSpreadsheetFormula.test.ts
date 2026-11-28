@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/canvas";
 import {
   applyCanvasSpreadsheetEdits,
+  deleteSpreadsheetRowInBlock,
   evaluateCanvasSpreadsheet,
   evaluateSpreadsheetConditionalFormat,
   renameSpreadsheetSheetInBlock,
@@ -247,5 +248,47 @@ describe("canvasSpreadsheetFormula", () => {
       formula: "=B1*FX!B1",
       cached: 40,
     });
+  });
+
+  it("rewrites cell and range references across sheets when deleting a row", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "delete-row-refs",
+      kind: "spreadsheet",
+      title: "Delete row refs",
+      sheets: [
+        {
+          sheetId: "data",
+          name: "Data",
+          columns: [
+            { id: "c1", label: "Val", type: "number" },
+            { id: "c2", label: "Ref", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: [10, null] },
+            { id: "r2", cells: [20, { formula: "=A1" }] },
+            { id: "r3", cells: [30, { formula: "=A2" }] },
+            { id: "r4", cells: [40, { formula: "=SUM(A1:A3)" }] },
+          ],
+        },
+        {
+          sheetId: "summary",
+          name: "Summary",
+          columns: [{ id: "sc1", label: "Cross", type: "number" }],
+          rows: [{ id: "sr1", cells: [{ formula: "=Data!A3" }] }],
+        },
+      ],
+    });
+    const afterDelete = deleteSpreadsheetRowInBlock(block, "data", 0);
+    const dataRows = afterDelete.sheets[0]?.rows ?? [];
+    expect(dataRows).toHaveLength(3);
+    // Old row 2 referenced deleted row 1 -> #REF!
+    expect(spreadsheetCellDisplayValue(dataRows[0]?.cells[1])).toBe("#REF!");
+    // Old row 3 referenced surviving row 2 (20) -> shifted to =A1 -> still 20
+    expect(dataRows[1]?.cells[1]).toEqual({ formula: "=A1", cached: 20 });
+    // Old row 4 summed A1:A3 -> shifted to SUM(A1:A2) -> 20 + 30 = 50
+    expect(dataRows[2]?.cells[1]).toEqual({ formula: "=SUM(A1:A2)", cached: 50 });
+    // Cross-sheet ref Data!A3 (30) shifted to Data!A2 -> still 30
+    expect(afterDelete.sheets[1]?.rows[0]?.cells[0]).toEqual({ formula: "=Data!A2", cached: 30 });
   });
 });

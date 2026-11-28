@@ -14,6 +14,7 @@ import {
   decodeCanvasTableRowId,
 } from "@octant/contracts/canvas";
 import {
+  deleteSpreadsheetRowInBlock,
   evaluateCanvasSpreadsheet,
   evaluateSpreadsheetConditionalFormat,
   indexToColumnLetters,
@@ -249,10 +250,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
 
   const handleDeleteRow = () => {
     if (!editable || activeSheet.rows.length === 0) return;
-    updateActiveSheet((sheet) => ({
-      ...sheet,
-      rows: sheet.rows.filter((_, idx) => idx !== clampedRow),
-    }));
+    commitBlock(deleteSpreadsheetRowInBlock(block, String(activeSheet.sheetId), clampedRow));
     setSelected({ row: Math.max(0, clampedRow - 1), col: clampedCol });
   };
 

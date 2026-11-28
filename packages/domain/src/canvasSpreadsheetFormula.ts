@@ -375,6 +375,206 @@ export function renameSpreadsheetSheetInBlock(
   });
 }
 
+/**
+ * Rewrite formula cell and range references after deleting 1-based row
+ * `deletedRow` on sheet `targetSheetName`. Unqualified refs are adjusted only
+ * when `isOwnSheet` is true; qualified refs (`Sheet!A2`, `'My Sheet'!A1:B3`)
+ * are adjusted when they name `targetSheetName`. References pointing exclusively
+ * at the deleted row become `#REF!`.
+ */
+export function adjustFormulaForDeletedRow(
+  formula: string,
+  deletedRow: number,
+  targetSheetName: string,
+  isOwnSheet: boolean,
+): string {
+  if (!formula.startsWith("=") || deletedRow < 1) return formula;
+  const targetLower = targetSheetName.toLowerCase();
+  const targetsDeletedSheet = (sheetName: string | undefined): boolean =>
+    sheetName === undefined ? isOwnSheet : sheetName.trim().toLowerCase() === targetLower;
+
+  let out = "=";
+  let i = 1;
+  while (i < formula.length) {
+    const ch = formula[i] ?? "";
+    if (ch === '"') {
+      out += ch;
+      i += 1;
+      while (i < formula.length) {
+        const c = formula[i] ?? "";
+        out += c;
+        i += 1;
+        if (c === '"') {
+          if (formula[i] === '"') {
+            out += '"';
+            i += 1;
+          } else {
+            break;
+          }
+        }
+      }
+      continue;
+    }
+
+    // Parse an optional sheet prefix (`'Sheet Name'!` or `SheetName!`) immediately
+    // followed by a cell ref or range (`A1` or `A1:B3`).
+    const prev = i > 1 ? (formula[i - 1] ?? "") : "";
+    let prefixText = "";
+    let sheetName: string | undefined = undefined;
+    let refStart = i;
+
+    if (ch === "'") {
+      let j = i + 1;
+      let rawName = "";
+      let closed = false;
+      while (j < formula.length) {
+        const c = formula[j] ?? "";
+        j += 1;
+        if (c === "'") {
+          if (formula[j] === "'") {
+            rawName += "'";
+            j += 1;
+          } else {
+            closed = true;
+            break;
+          }
+        } else {
+          rawName += c;
+        }
+      }
+      if (closed && formula[j] === "!") {
+        prefixText = formula.slice(i, j + 1);
+        sheetName = rawName;
+        refStart = j + 1;
+      } else {
+        out += formula.slice(i, j);
+        i = j;
+        continue;
+      }
+    } else if (!/[A-Za-z0-9_.]/.test(prev)) {
+      const sheetMatch = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(formula.slice(i));
+      if (sheetMatch !== null) {
+        prefixText = sheetMatch[0];
+        sheetName = sheetMatch[1];
+        refStart = i + sheetMatch[0].length;
+      }
+    }
+
+    const canMatchRef = prefixText.length > 0 || !/[A-Za-z0-9_.]/.test(prev);
+    if (canMatchRef) {
+      const rest = formula.slice(refStart);
+      const rangeMatch =
+        /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5}):(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})(?![A-Za-z0-9_(])/.exec(
+          rest,
+        );
+      if (rangeMatch !== null) {
+        if (!targetsDeletedSheet(sheetName)) {
+          out += prefixText + rangeMatch[0];
+        } else {
+          const c1Abs = rangeMatch[1] ?? "";
+          const c1 = rangeMatch[2] ?? "";
+          const r1Abs = rangeMatch[3] ?? "";
+          const r1 = Number.parseInt(rangeMatch[4] ?? "0", 10);
+          const c2Abs = rangeMatch[5] ?? "";
+          const c2 = rangeMatch[6] ?? "";
+          const r2Abs = rangeMatch[7] ?? "";
+          const r2 = Number.parseInt(rangeMatch[8] ?? "0", 10);
+          const minR = Math.min(r1, r2);
+          const maxR = Math.max(r1, r2);
+          if (minR === deletedRow && maxR === deletedRow) {
+            out += "#REF!";
+          } else {
+            const adj = (r: number, isMax: boolean): number => {
+              if (r > deletedRow) return r - 1;
+              if (r === deletedRow && isMax) return r - 1;
+              return r;
+            };
+            const nextR1 = r1 <= r2 ? adj(r1, false) : adj(r1, true);
+            const nextR2 = r1 <= r2 ? adj(r2, true) : adj(r2, false);
+            out += `${prefixText}${c1Abs}${c1}${r1Abs}${String(nextR1)}:${c2Abs}${c2}${r2Abs}${String(nextR2)}`;
+          }
+        }
+        i = refStart + rangeMatch[0].length;
+        continue;
+      }
+
+      const cellMatch = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})(?![A-Za-z0-9_(])/.exec(rest);
+      if (cellMatch !== null) {
+        if (!targetsDeletedSheet(sheetName)) {
+          out += prefixText + cellMatch[0];
+        } else {
+          const cAbs = cellMatch[1] ?? "";
+          const cLetters = cellMatch[2] ?? "";
+          const rAbs = cellMatch[3] ?? "";
+          const r = Number.parseInt(cellMatch[4] ?? "0", 10);
+          if (r === deletedRow) {
+            out += "#REF!";
+          } else {
+            const nextR = r > deletedRow ? r - 1 : r;
+            out += `${prefixText}${cAbs}${cLetters}${rAbs}${String(nextR)}`;
+          }
+        }
+        i = refStart + cellMatch[0].length;
+        continue;
+      }
+    }
+
+    if (prefixText.length > 0) {
+      out += prefixText;
+      i = refStart;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Delete one row by 0-based index from a sheet and update all workbook formula
+ * references targeting that sheet before re-evaluating.
+ */
+export function deleteSpreadsheetRowInBlock(
+  block: CanvasSpreadsheetBlock,
+  sheetId: string,
+  rowIndex: number,
+): CanvasSpreadsheetBlock {
+  const target = block.sheets.find((sheet) => String(sheet.sheetId) === sheetId);
+  if (target === undefined || rowIndex < 0 || rowIndex >= target.rows.length) return block;
+  const deletedRow1Based = rowIndex + 1;
+  const targetName = target.name;
+  const updatedSheets = block.sheets.map((sheet) => {
+    const isTarget = String(sheet.sheetId) === sheetId;
+    const keptRows = isTarget ? sheet.rows.filter((_, idx) => idx !== rowIndex) : sheet.rows;
+    return {
+      ...sheet,
+      rows: keptRows.map((row) => ({
+        ...row,
+        cells: row.cells.map((cell) =>
+          isFormulaCell(cell)
+            ? {
+                ...cell,
+                formula: adjustFormulaForDeletedRow(
+                  cell.formula,
+                  deletedRow1Based,
+                  targetName,
+                  isTarget,
+                ),
+              }
+            : cell,
+        ),
+      })),
+    };
+  });
+  const first = updatedSheets[0];
+  if (first === undefined) return block;
+  return evaluateCanvasSpreadsheet({
+    ...block,
+    sheets: [first, ...updatedSheets.slice(1)],
+  });
+}
+
 /** Extract all function names referenced in a formula (uppercased). */
 export function extractFormulaFunctionNames(formula: string): ReadonlyArray<string> {
   if (!formula.startsWith("=")) return [];
@@ -395,6 +595,7 @@ type Token =
   | { readonly kind: "number"; readonly value: number }
   | { readonly kind: "string"; readonly value: string }
   | { readonly kind: "bool"; readonly value: boolean }
+  | { readonly kind: "error"; readonly code: CanvasSpreadsheetErrorCode }
   | { readonly kind: "ident"; readonly value: string }
   | { readonly kind: "quoted-sheet"; readonly value: string }
   | { readonly kind: "op"; readonly value: string }
@@ -404,6 +605,16 @@ type Token =
   | { readonly kind: "colon" }
   | { readonly kind: "bang" }
   | { readonly kind: "eof" };
+
+const ERROR_LITERALS: ReadonlyArray<CanvasSpreadsheetErrorCode> = [
+  "#DIV/0!",
+  "#VALUE!",
+  "#CYCLE!",
+  "#NAME?",
+  "#REF!",
+  "#NUM!",
+  "#N/A",
+];
 
 function tokenizeFormula(
   source: string,
@@ -529,6 +740,16 @@ function tokenizeFormula(
       }
       continue;
     }
+    if (ch === "#") {
+      const upperRest = source.slice(i).toUpperCase();
+      const matched = ERROR_LITERALS.find((code) => upperRest.startsWith(code));
+      if (matched !== undefined) {
+        tokens.push({ kind: "error", code: matched });
+        i += matched.length;
+        continue;
+      }
+      return { ok: false, error: "#VALUE!" };
+    }
     return { ok: false, error: "#VALUE!" };
   }
   tokens.push({ kind: "eof" });
@@ -537,6 +758,7 @@ function tokenizeFormula(
 
 type Expr =
   | { readonly kind: "literal"; readonly value: CanvasScalar }
+  | { readonly kind: "error"; readonly code: CanvasSpreadsheetErrorCode }
   | {
       readonly kind: "cell";
       readonly sheetName?: string;
@@ -698,6 +920,10 @@ class FormulaParser {
     if (tok.kind === "number" || tok.kind === "string" || tok.kind === "bool") {
       this.#consume();
       return { ok: true, expr: { kind: "literal", value: tok.value } };
+    }
+    if (tok.kind === "error") {
+      this.#consume();
+      return { ok: true, expr: { kind: "error", code: tok.code } };
     }
     if (tok.kind === "lparen") {
       this.#consume();
@@ -1005,6 +1231,8 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     switch (expr.kind) {
       case "literal":
         return okVal(expr.value);
+      case "error":
+        return errVal(expr.code);
       case "cell": {
         const targetSheetIdx = resolveSheetIndex(sheetIdx, expr.sheetName);
         if (targetSheetIdx < 0) return errVal("#REF!");
@@ -1686,11 +1914,37 @@ export function applyCanvasSpreadsheetEdits(
       continue;
     }
     if (op.op === "delete-row") {
-      const nextRows = sheet.rows.filter((r) => String(r.id) !== op.rowId);
-      if (nextRows.length === sheet.rows.length) {
+      const rowIndex = sheet.rows.findIndex((r) => String(r.id) === op.rowId);
+      if (rowIndex === -1) {
         return { ok: false, message: `Row "${op.rowId}" does not exist on sheet "${sheet.name}".` };
       }
-      sheets[idx] = { ...sheet, rows: nextRows };
+      const deletedRow1Based = rowIndex + 1;
+      const targetName = sheet.name;
+      sheets = sheets.map((candidate, candidateIdx) => {
+        const isTarget = candidateIdx === idx;
+        const keptRows = isTarget
+          ? candidate.rows.filter((_, rIdx) => rIdx !== rowIndex)
+          : candidate.rows;
+        return {
+          ...candidate,
+          rows: keptRows.map((row) => ({
+            ...row,
+            cells: row.cells.map((cell) =>
+              isFormulaCell(cell)
+                ? {
+                    ...cell,
+                    formula: adjustFormulaForDeletedRow(
+                      cell.formula,
+                      deletedRow1Based,
+                      targetName,
+                      isTarget,
+                    ),
+                  }
+                : cell,
+            ),
+          })),
+        };
+      });
       continue;
     }
     if (op.op === "add-column") {

@@ -193,4 +193,35 @@ describe("canvasSpreadsheetIo", () => {
     expect(spreadsheetCellDisplayValue(calcSheet?.rows[0]?.cells[0])).toBe(35);
     expect(spreadsheetCellDisplayValue(dataSheet?.rows[2]?.cells[0])).toBe(10);
   });
+
+  it("resolves root-relative /xl/worksheets/ relationship targets cleanly on XLSX import", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="RootRel" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Metric</t></is></c></row><row r="2"><c r="A2"><v>77</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "root-rel",
+      title: "Root Relative",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells[0]).toBe(77);
+  });
 });

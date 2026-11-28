@@ -593,7 +593,12 @@ export function parseCanvasSpreadsheetXlsx(
     const id = parseXmlAttr(attrs, "Id");
     const target = parseXmlAttr(attrs, "Target");
     if (id !== undefined && target !== undefined) {
-      relTargets.set(id, target.startsWith("xl/") ? target : `xl/${target.replace(/^\/+/, "")}`);
+      const resolvedTarget = target.startsWith("/")
+        ? target.replace(/^\/+/, "")
+        : target.startsWith("xl/")
+          ? target
+          : `xl/${target}`;
+      relTargets.set(id, resolvedTarget);
     }
   }
 
