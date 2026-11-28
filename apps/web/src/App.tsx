@@ -1247,8 +1247,17 @@ function LaunchedShell(
   }, [controller.settings, controller.updateSettings]);
   const [createOpen, setCreateOpen] = useState(false);
   const [projectCreateMode, setProjectCreateMode] = useState<OctantMode | undefined>(undefined);
-  function openProjectCreate(mode?: OctantMode) {
+  const [projectCreateSource, setProjectCreateSource] = useState<"folder" | "github" | undefined>(
+    undefined,
+  );
+  const [projectCreateBulk, setProjectCreateBulk] = useState(false);
+  function openProjectCreate(
+    mode?: OctantMode,
+    options?: { readonly source?: "folder" | "github"; readonly bulk?: boolean },
+  ) {
     setProjectCreateMode(mode);
+    setProjectCreateSource(options?.source);
+    setProjectCreateBulk(options?.bulk === true);
     setCreateOpen(true);
   }
   const [draftCreating, setDraftCreating] = useState(false);
@@ -9519,6 +9528,11 @@ function LaunchedShell(
     onOpenReview: openReview,
     onOpenTodos: openTodos,
     onNewTodo: openTodoQuickAdd,
+    ...(projectCreateGithub === undefined
+      ? {}
+      : {
+          onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
+        }),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
     ...(zen.enabled
       ? {
@@ -10194,6 +10208,10 @@ function LaunchedShell(
         >
           <ShellDialogHost
             createOpen={createOpen}
+            {...(projectCreateSource === undefined
+              ? {}
+              : { createInitialSource: projectCreateSource })}
+            {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
             folderBrowseClient={folderBrowseClient}
             {...(projectCreateGithub === undefined ? {} : { github: projectCreateGithub })}
             hostId={createHostId}
@@ -10205,6 +10223,8 @@ function LaunchedShell(
             onCloseCreate={() => {
               setCreateOpen(false);
               setProjectCreateMode(undefined);
+              setProjectCreateSource(undefined);
+              setProjectCreateBulk(false);
             }}
             onCreateProject={(mode, name, receiptId, initializeGit) => {
               const destinationHostId = refuseUnlessCreatableDestination({

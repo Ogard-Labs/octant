@@ -214,7 +214,10 @@ export type ShellActions = {
   readonly openPreview: ShellController["openPreview"];
   readonly openProject: ShellController["openProject"];
   readonly openProjectContextHealth: (projectId: ProjectId) => Promise<void>;
-  readonly openProjectCreate: (mode?: OctantMode) => void;
+  readonly openProjectCreate: (
+    mode?: OctantMode,
+    options?: { readonly source?: "folder" | "github"; readonly bulk?: boolean },
+  ) => void;
   readonly openProjectPullRequestChat: (detail: CodeProjectPullRequestDetailObserved) => void;
   readonly openProjects: () => void;
   readonly openPullRequests: () => void;

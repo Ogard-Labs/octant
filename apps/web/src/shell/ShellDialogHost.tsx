@@ -44,6 +44,8 @@ export interface ShellDialogHostCodeThreadView {
 
 export interface ShellDialogHostProps {
   readonly createOpen: boolean;
+  readonly createInitialSource?: "folder" | "github";
+  readonly createInitialGithubMode?: "single" | "bulk";
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
@@ -118,6 +120,12 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.github === undefined ? {} : { github: props.github })}
               hostId={props.hostId}
               {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+              {...(props.createInitialSource === undefined
+                ? {}
+                : { initialSource: props.createInitialSource })}
+              {...(props.createInitialGithubMode === undefined
+                ? {}
+                : { initialGithubMode: props.createInitialGithubMode })}
               mode={props.mode}
               onClose={props.onCloseCreate}
               onCreate={props.onCreateProject}

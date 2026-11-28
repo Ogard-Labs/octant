@@ -1,6 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
+import { Folder, FolderGit2, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -15,6 +15,7 @@ export interface ProjectsDirectoryProps {
   /** Threads per Project, where the window knows them; a Project absent here shows no count. */
   readonly threadCountByProject?: ReadonlyMap<string, number>;
   readonly onAddProject?: () => void;
+  readonly onCloneRepositories?: () => void;
   /** Leaves the page for the workspace; the same ghost control every destination page offers. */
   readonly onBack?: () => void;
   readonly onDismiss?: () => void;
@@ -45,8 +46,21 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
     setQuery("");
   };
   const actions =
-    props.onAddProject === undefined && props.onDismiss === undefined ? undefined : (
+    props.onAddProject === undefined &&
+    props.onCloneRepositories === undefined &&
+    props.onDismiss === undefined ? undefined : (
       <>
+        {props.onCloneRepositories === undefined ? null : (
+          <OctantButton
+            onClick={props.onCloneRepositories}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <FolderGit2 aria-hidden="true" size={12} />
+            Clone repositories
+          </OctantButton>
+        )}
         {props.onAddProject === undefined ? null : (
           <OctantButton onClick={props.onAddProject} size="sm" type="button" variant="secondary">
             <Plus aria-hidden="true" size={12} />

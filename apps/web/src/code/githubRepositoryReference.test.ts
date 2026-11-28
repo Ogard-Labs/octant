@@ -60,4 +60,23 @@ describe("parseGithubRepositoryReference", () => {
       expect(parseGithubRepositoryReference(input)).toBeUndefined();
     }
   });
+
+  it("accepts pasted HTTPS URLs for explicitly allowed enterprise hosts while still refusing unknown hosts", () => {
+    expect(
+      parseGithubRepositoryReference("https://ghe.acme.internal/acme/platform.git", [
+        "github.com",
+        "ghe.acme.internal",
+      ]),
+    ).toEqual({
+      host: "ghe.acme.internal",
+      owner: "acme",
+      name: "platform",
+    });
+    expect(
+      parseGithubRepositoryReference("https://other.enterprise.test/acme/platform", [
+        "github.com",
+        "ghe.acme.internal",
+      ]),
+    ).toBeUndefined();
+  });
 });

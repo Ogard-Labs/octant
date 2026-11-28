@@ -766,6 +766,31 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
 }
 
+.github-picker__filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1);
+}
+
+.github-picker__owner-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.github-picker__chip,
+.github-picker__select-visible {
+  font-size: var(--oct-text-xs);
+}
+
+.github-picker__checkbox {
+  flex: none;
+  margin-inline-end: var(--oct-space-1);
+}
+
 /* Loading, the rows, "none" and an error all stand in this one box, so a
    popup that fixes its height gives the box a size and keeps it. */
 .github-picker__results {
@@ -931,6 +956,137 @@ html[data-octant-increased-contrast="true"] .github-picker__option[aria-selected
   line-height: var(--oct-leading-snug);
 }
 
+.github-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.github-profiles__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.github-profiles__pill {
+  font-size: var(--oct-text-xs);
+}
+
+.github-bulk__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--oct-space-4);
+  align-items: start;
+}
+
+.github-bulk__picker,
+.github-bulk__queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.github-bulk__queue {
+  padding-inline-start: var(--oct-space-3);
+  border-inline-start: 1px solid var(--oct-border);
+}
+
+.github-bulk__queue-head,
+.github-bulk__destination-head,
+.github-bulk__item-head,
+.github-bulk__plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.github-bulk__destination {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.github-bulk__collision-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.github-bulk__empty {
+  padding: var(--oct-space-3) 0;
+}
+
+.github-bulk__list,
+.github-bulk__plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.github-bulk__item,
+.github-bulk__plan-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface);
+  min-width: 0;
+}
+
+.github-bulk__item--error {
+  border-color: var(--oct-warn);
+}
+
+.github-bulk__item-repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+}
+
+.github-bulk__item-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.github-bulk__subfolder {
+  min-width: 0;
+}
+
+.github-bulk__item-folders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.github-bulk__plan-path {
+  margin: 0;
+  color: var(--oct-meta);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.github-bulk__status-text {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
 @media (max-width: 680px) {
   .github-onboarding__facts {
     grid-template-columns: minmax(0, 1fr);
@@ -939,6 +1095,17 @@ html[data-octant-increased-contrast="true"] .github-picker__option[aria-selected
 
   .github-onboarding__trigger {
     max-width: 140px;
+  }
+
+  .github-bulk__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .github-bulk__queue {
+    padding-inline-start: 0;
+    padding-top: var(--oct-space-3);
+    border-inline-start: none;
+    border-top: 1px solid var(--oct-border);
   }
 }
 

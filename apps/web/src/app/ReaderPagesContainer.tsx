@@ -568,6 +568,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             availabilityByProject={availabilityByProject}
             threadCountByProject={projectThreadCounts}
             onAddProject={() => openProjectCreate()}
+            onCloneRepositories={() => openProjectCreate("code", { source: "github", bulk: true })}
             onBack={() => actions.setProjectsListOpen(false)}
             onOpenProject={(project) => void openSelectedProject(project)}
             projects={allProjects}

@@ -40,6 +40,8 @@ export interface ProjectCreateDialogProps {
   readonly github?: ProjectCreateGithubSource;
   readonly hostBridge?: OctantHostBridge;
   readonly hostId?: string;
+  readonly initialSource?: "folder" | "github";
+  readonly initialGithubMode?: "single" | "bulk";
   readonly mode: OctantMode;
   readonly onClose: () => void;
   readonly onCreate: (
@@ -191,7 +193,17 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [name, setName] = useState("");
-  const [source, setSource] = useState<"folder" | "github">("folder");
+  const [source, setSource] = useState<"folder" | "github">(
+    props.initialSource === "github" && mode === "code" && props.github !== undefined
+      ? "github"
+      : "folder",
+  );
+  const [bulkActive, setBulkActive] = useState(
+    props.initialSource === "github" &&
+      props.initialGithubMode === "bulk" &&
+      mode === "code" &&
+      props.github !== undefined,
+  );
   /**
    * The host folder browser doubles as the clone's parent-folder chooser: a
    * pending resolver marks that the next selection answers the GitHub flow's
@@ -534,12 +546,21 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
+  const dialogTitle =
+    source === "github" && props.initialGithubMode === "bulk"
+      ? "Clone repositories"
+      : "Create Project";
+
   return (
     <>
       <OctantDialog
-        className="project-dialog"
+        className={
+          source === "github" && bulkActive
+            ? "project-dialog project-dialog--wide"
+            : "project-dialog"
+        }
         {...(source === "folder" ? { initialFocus: nameInputRef } : {})}
-        label="Create Project"
+        label={dialogTitle}
         labelledBy="create-project-title"
         onClose={requestClose}
         open
@@ -547,7 +568,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
       >
         <div className="project-dialog__header">
           <div>
-            <h1 id="create-project-title">Create Project</h1>
+            <h1 id="create-project-title">{dialogTitle}</h1>
           </div>
           <OctantButton
             aria-label="Close new Project"
@@ -597,6 +618,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
                 props.onCreate("code", projectName, receiptId)
               }
               hostName={github.hostName}
+              {...(props.initialGithubMode === undefined
+                ? {}
+                : { initialMode: props.initialGithubMode })}
+              onBulkActiveChange={setBulkActive}
               onDone={props.onClose}
               onProjectCreated={(projectId, projectName) => {
                 props.onCreated(decodeProjectId(projectId), "code", projectName);
