@@ -29,6 +29,13 @@ import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBl
 import { SpreadsheetBlock } from "./SpreadsheetBlock";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { ChoiceBlock, type CanvasChoiceRuntime } from "./ChoiceBlock";
+import type { CanvasPreviewStressState } from "../canvasPreviewState";
+
+export type CanvasAttachElementCallback = (
+  target:
+    | { readonly kind: "node"; readonly blockId: string; readonly nodeId: string; readonly label: string }
+    | { readonly kind: "frame"; readonly blockId: string; readonly frameId: string; readonly label: string },
+) => void;
 
 export function CanvasBlockRenderer({
   block,
@@ -40,6 +47,8 @@ export function CanvasBlockRenderer({
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  previewStress,
+  onAttachElement,
   choiceRuntime,
   rowComments,
   nodeComments,
@@ -64,6 +73,10 @@ export function CanvasBlockRenderer({
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** Non-destructive viewport/text-scale/stress preview state. */
+  readonly previewStress?: CanvasPreviewStressState;
+  /** Attach a specific mockup node or design frame element into the thread composer. */
+  readonly onAttachElement?: CanvasAttachElementCallback;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -113,7 +126,13 @@ export function CanvasBlockRenderer({
       return <MindmapDiagram block={block} />;
     case "mockup":
       return (
-        <MockupBlock block={block} {...(nodeComments === undefined ? {} : { nodeComments })} />
+        <MockupBlock
+          block={block}
+          {...(nodeComments === undefined ? {} : { nodeComments })}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachElement })}
+        />
       );
     case "treemap":
       return (
@@ -127,6 +146,8 @@ export function CanvasBlockRenderer({
           block={block}
           {...(designAssetRuntime === undefined ? {} : { assetRuntime: designAssetRuntime })}
           {...(designRunRuntime === undefined ? {} : { runRuntime: designRunRuntime })}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachDesignElement: onAttachElement })}
         />
       );
     case "bar-list":

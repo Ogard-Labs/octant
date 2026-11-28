@@ -64,7 +64,8 @@ describe("a Project's DESIGN.md", () => {
         },
         rounded: { card: 12 },
         spacing: { md: "16px" },
-        components: { button: { radius: "8px" } },
+        components: { button: { name: "Button", states: ["default", "disabled"] } },
+        motion: { fast: "120ms" },
       },
       hasFrontMatter: true,
       body: "",
@@ -84,7 +85,8 @@ describe("a Project's DESIGN.md", () => {
       value: "Geist, Inter, system-ui, sans-serif",
       carriedValue: "Inter, system-ui, sans-serif",
     });
-    expect(reading.ignoredKeys).toEqual(["components"]);
+    expect(reading.ignoredKeys).toEqual(["motion"]);
+    expect(reading.components?.[0]).toMatchObject({ id: "button", name: "Button" });
     // Every carried token is one the frame stylesheet writes.
     const declarations = designBrandDeclarations(reading.brand);
     for (const name of Object.keys(reading.brand)) {

@@ -24,7 +24,10 @@ import type {
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
 import type { CanvasCommentCommand, CanvasCommentThread } from "@octant/contracts/canvas-board";
-import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
+import {
+  decodeCanvasContextSelection,
+  type CanvasContextSelection,
+} from "@octant/contracts/canvasContext";
 import type {
   CanvasRefreshCancelRequest,
   CanvasRefreshRequest,
@@ -79,6 +82,12 @@ import {
 } from "./CanvasRefreshPanel";
 import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
 import { useCanvasEditSession } from "./useCanvasEditSession";
+import {
+  CANVAS_PREVIEW_VIEWPORT_PRESETS,
+  DEFAULT_CANVAS_PREVIEW_STRESS,
+  type CanvasPreviewStressState,
+} from "./canvasPreviewState";
+import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
@@ -172,6 +181,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
+    DEFAULT_CANVAS_PREVIEW_STRESS,
+  );
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<
     | {
@@ -1810,6 +1822,65 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             </OctantButton>
           </div>
         ) : null}
+        {(editSession.draft ?? definition).blocks.some(
+          (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
+        ) ? (
+          <div
+            aria-label="Preview and stress-test controls"
+            className="canvas-workspace-tab__preview-bar"
+            data-testid="canvas-preview-stress-bar"
+            role="toolbar"
+          >
+            <span>Viewport:</span>
+            {CANVAS_PREVIEW_VIEWPORT_PRESETS.map((preset) => (
+              <OctantButton
+                key={preset.label}
+                aria-pressed={previewStress.viewportWidth === preset.width}
+                onClick={() =>
+                  setPreviewStress((prev) => ({ ...prev, viewportWidth: preset.width }))
+                }
+                size="sm"
+                type="button"
+                variant={previewStress.viewportWidth === preset.width ? "secondary" : "ghost"}
+              >
+                {preset.label}
+              </OctantButton>
+            ))}
+            <span>Text:</span>
+            {([1, 1.25, 1.5] as const).map((scale) => (
+              <OctantButton
+                key={String(scale)}
+                aria-pressed={previewStress.textScale === scale}
+                onClick={() => setPreviewStress((prev) => ({ ...prev, textScale: scale }))}
+                size="sm"
+                type="button"
+                variant={previewStress.textScale === scale ? "secondary" : "ghost"}
+              >
+                {String(Math.round(scale * 100))}%
+              </OctantButton>
+            ))}
+            <OctantButton
+              aria-pressed={previewStress.longLabels}
+              onClick={() =>
+                setPreviewStress((prev) => ({ ...prev, longLabels: !prev.longLabels }))
+              }
+              size="sm"
+              type="button"
+              variant={previewStress.longLabels ? "secondary" : "ghost"}
+            >
+              Long labels
+            </OctantButton>
+            <OctantButton
+              aria-pressed={previewStress.emptyData}
+              onClick={() => setPreviewStress((prev) => ({ ...prev, emptyData: !prev.emptyData }))}
+              size="sm"
+              type="button"
+              variant={previewStress.emptyData ? "secondary" : "ghost"}
+            >
+              Empty data
+            </OctantButton>
+          </div>
+        ) : null}
         {/* The document scrolls on its own so the drawer beside it stays put,
             and it is its own stacking context so a sticky table header stays
             inside it rather than painting over the drawer's controls. */}
@@ -1861,6 +1932,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
             {...(videoRuntime === undefined ? {} : { videoRuntime })}
             {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+            previewStress={previewStress}
+            {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+              ? {
+                  onAttachElement: ((target) => {
+                    props.onAttachContext?.(
+                      decodeCanvasContextSelection({
+                        id: globalThis.crypto.randomUUID(),
+                        canvasId: props.tab.canvasId,
+                        versionId: selectedVersionId,
+                        sequence: expectedSequence,
+                        displayName: definition.title,
+                        scope: "element",
+                        target:
+                          target.kind === "node"
+                            ? {
+                                kind: "node",
+                                blockId: target.blockId,
+                                nodeId: target.nodeId,
+                                label: target.label,
+                              }
+                            : {
+                                kind: "frame",
+                                blockId: target.blockId,
+                                frameId: target.frameId,
+                                label: target.label,
+                              },
+                      }),
+                    );
+                  }) satisfies CanvasAttachElementCallback,
+                }
+              : {})}
             choiceRuntime={choiceRuntime}
             {...(commentsAvailable
               ? {

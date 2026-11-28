@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { MessageSquare } from "../../ui/icons";
 import {
   Bell,
@@ -37,13 +37,24 @@ import type {
 } from "@octant/contracts/canvas";
 import {
   CANVAS_MOCKUP_DEVICE_NAME,
+  alignMockupNodes,
   canvasMockupCallouts,
   canvasMockupFrames,
   canvasMockupNodeReading,
+  distributeMockupNodes,
+  measureMockupSelectionGaps,
+  mockupBreakpointForWidth,
+  replaceMockupTokenInSelection,
+  resolveMockupNodeAtWidth,
   type CanvasMockupBranch,
   type CanvasMockupFrame,
 } from "@octant/domain";
 import { MARK_TICK_STROKE_WIDTH } from "../../ui/IconDefaults";
+import {
+  applyPreviewStressToMockupNode,
+  type CanvasPreviewStressState,
+} from "../canvasPreviewState";
+import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 // The bundled icon set: each meaning in the contract maps to one glyph here.
 const ICON: Record<CanvasMockupIcon, IconComponent> = {
@@ -174,26 +185,127 @@ function frameStyle(block: CanvasMockupBlock): CSSProperties | undefined {
 export function MockupBlock({
   block,
   nodeComments,
+  editRuntime,
+  previewStress,
+  onAttachElement,
 }: {
   readonly block: CanvasMockupBlock;
   readonly nodeComments?: MockupNodeComments;
+  readonly editRuntime?: CanvasDocumentEditRuntime;
+  readonly previewStress?: CanvasPreviewStressState;
+  readonly onAttachElement?: (target: {
+    readonly kind: "node";
+    readonly blockId: string;
+    readonly nodeId: string;
+    readonly label: string;
+  }) => void;
 }) {
-  const fidelity = block.fidelity ?? "wireframe";
-  const callouts = canvasMockupCallouts(block);
-  const labels = new Map(block.nodes.map((node) => [String(node.nodeId), node.label]));
-  const frames = canvasMockupFrames(block);
+  const [selectedIds, setSelectedIds] = useState<ReadonlyArray<string>>([]);
+  const [inlineEditId, setInlineEditId] = useState<string | undefined>(undefined);
+  const [swapFrom, setSwapFrom] = useState("$color-surface");
+  const [swapTo, setSwapTo] = useState("$color-accent");
+
+  const displayBlock: CanvasMockupBlock =
+    previewStress === undefined
+      ? block
+      : {
+          ...block,
+          nodes: block.nodes.map((node) =>
+            applyPreviewStressToMockupNode(
+              resolveMockupNodeAtWidth(node, previewStress.viewportWidth),
+              previewStress,
+            ),
+          ),
+        };
+  const fidelity = displayBlock.fidelity ?? "wireframe";
+  const callouts = canvasMockupCallouts(displayBlock);
+  const labels = new Map(displayBlock.nodes.map((node) => [String(node.nodeId), node.label]));
+  const frames = canvasMockupFrames(displayBlock);
   const deviceDetail =
-    block.size === undefined
-      ? CANVAS_MOCKUP_DEVICE_NAME[block.device]
-      : `${String(block.size.width)} × ${String(block.size.height)}`;
+    previewStress?.viewportWidth !== undefined
+      ? `${String(previewStress.viewportWidth)}px (${mockupBreakpointForWidth(previewStress.viewportWidth)})`
+      : block.size === undefined
+        ? CANVAS_MOCKUP_DEVICE_NAME[block.device]
+        : `${String(block.size.width)} × ${String(block.size.height)}`;
+  const editable = editRuntime !== undefined;
+  const primaryId = selectedIds[0];
+  const primaryNode =
+    primaryId === undefined
+      ? undefined
+      : block.nodes.find((node) => String(node.nodeId) === primaryId);
+  const gapMeasurement =
+    selectedIds.length > 0 ? measureMockupSelectionGaps(block, selectedIds) : undefined;
+
+  const commitMockup = (next: CanvasMockupBlock, coalesceKey?: string) => {
+    editRuntime?.onUpdateBlock(next, coalesceKey);
+  };
+
+  const updatePrimaryNode = (
+    updater: (node: CanvasMockupNode) => CanvasMockupNode,
+    coalesceKey?: string,
+  ) => {
+    if (primaryId === undefined || editRuntime === undefined) return;
+    commitMockup(
+      {
+        ...block,
+        nodes: block.nodes.map((node) => (String(node.nodeId) === primaryId ? updater(node) : node)),
+      },
+      coalesceKey,
+    );
+  };
+
+  const handleSelectNode = (nodeId: string, additive: boolean) => {
+    setInlineEditId(undefined);
+    setSelectedIds((prev) => {
+      if (!additive) return [nodeId];
+      return prev.includes(nodeId) ? prev.filter((id) => id !== nodeId) : [...prev, nodeId];
+    });
+  };
+
+  const previewWrapperStyle: CSSProperties | undefined =
+    previewStress === undefined
+      ? undefined
+      : {
+          ...(previewStress.viewportWidth === undefined
+            ? {}
+            : { maxWidth: `${String(previewStress.viewportWidth)}px`, width: "100%" }),
+          ...(previewStress.textScale === 1
+            ? {}
+            : { fontSize: `${String(previewStress.textScale * 100)}%` }),
+        };
+
   return (
-    <div className="canvas-mockup-block">
+    <div
+      className="canvas-mockup-block"
+      data-preview-breakpoint={
+        previewStress?.viewportWidth === undefined
+          ? undefined
+          : mockupBreakpointForWidth(previewStress.viewportWidth)
+      }
+      style={previewWrapperStyle}
+    >
       <section
         className={`canvas-mockup canvas-mockup--${block.device} canvas-mockup--${fidelity}`}
         aria-label={`${block.title}, ${CANVAS_MOCKUP_DEVICE_NAME[block.device]} mockup`}
         aria-roledescription="mockup"
         data-device={block.device}
         data-fidelity={fidelity}
+        onClick={(event) => {
+          const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-node-id]");
+          const clickedId = el?.dataset.nodeId;
+          if (clickedId !== undefined && clickedId !== "") {
+            handleSelectNode(clickedId, event.shiftKey);
+          }
+        }}
+        onDoubleClick={(event) => {
+          if (!editable) return;
+          const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-node-id]");
+          const clickedId = el?.dataset.nodeId;
+          if (clickedId !== undefined && clickedId !== "") {
+            setSelectedIds([clickedId]);
+            setInlineEditId(clickedId);
+          }
+        }}
       >
         <div className="canvas-mockup__frames" data-count={frames.length}>
           {frames.map((frame) => (
@@ -202,7 +314,7 @@ export function MockupBlock({
                 <figcaption className="canvas-mockup__variant-label">{frame.label}</figcaption>
               )}
               <MockupFrame
-                block={block}
+                block={displayBlock}
                 frame={frame}
                 callouts={callouts}
                 deviceDetail={deviceDetail}
@@ -212,6 +324,232 @@ export function MockupBlock({
           ))}
         </div>
       </section>
+      {primaryNode !== undefined ? (
+        <div className="canvas-mockup__inspector" data-testid="canvas-mockup-inspector">
+          <div className="canvas-mockup__inspector-header">
+            <strong>
+              {primaryNode.component}: {primaryNode.label}
+              {selectedIds.length > 1 ? ` (+${String(selectedIds.length - 1)} selected)` : ""}
+            </strong>
+            {onAttachElement === undefined ? null : (
+              <OctantButton
+                onClick={() =>
+                  onAttachElement({
+                    kind: "node",
+                    blockId: String(block.blockId),
+                    nodeId: String(primaryNode.nodeId),
+                    label: primaryNode.label,
+                  })
+                }
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Attach to chat
+              </OctantButton>
+            )}
+            <OctantButton
+              onClick={() => {
+                setSelectedIds([]);
+                setInlineEditId(undefined);
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Done
+            </OctantButton>
+          </div>
+          {gapMeasurement === undefined ? null : (
+            <div className="canvas-mockup__gap-ruler" data-testid="canvas-mockup-gap-ruler">
+              Container {gapMeasurement.containerId}: {gapMeasurement.direction} · gap{" "}
+              {gapMeasurement.gapToken} · padding {gapMeasurement.paddingToken} (
+              {String(gapMeasurement.siblingCount)} items)
+            </div>
+          )}
+          {editable ? (
+            <div className="canvas-mockup__inspector-fields">
+              <label>
+                Label
+                <input
+                  aria-label="Mockup node label"
+                  autoFocus={inlineEditId === String(primaryNode.nodeId)}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (next.trim().length === 0) return;
+                    updatePrimaryNode(
+                      (node) => ({ ...node, label: next }),
+                      `mockup-label:${String(block.blockId)}:${String(primaryNode.nodeId)}`,
+                    );
+                  }}
+                  value={primaryNode.label}
+                />
+              </label>
+              <label>
+                Tone
+                <select
+                  aria-label="Mockup node tone"
+                  onChange={(event) => {
+                    const nextTone = event.target.value;
+                    updatePrimaryNode((node) => {
+                      if (nextTone === "") {
+                        const { tone: _removed, ...rest } = node;
+                        return rest;
+                      }
+                      return { ...node, tone: nextTone as NonNullable<CanvasMockupNode["tone"]> };
+                    });
+                  }}
+                  value={primaryNode.tone ?? ""}
+                >
+                  <option value="">Default</option>
+                  <option value="accent">Accent</option>
+                  <option value="neutral">Neutral</option>
+                  <option value="success">Success</option>
+                  <option value="warning">Warning</option>
+                  <option value="danger">Danger</option>
+                </select>
+              </label>
+              <label>
+                Gap
+                <select
+                  aria-label="Mockup node gap"
+                  onChange={(event) => {
+                    const nextGap = event.target.value;
+                    if (nextGap === "") return;
+                    const bp =
+                      previewStress?.viewportWidth === undefined
+                        ? undefined
+                        : mockupBreakpointForWidth(previewStress.viewportWidth);
+                    updatePrimaryNode((node) => {
+                      if (bp !== undefined) {
+                        const existingBp = node.breakpoints?.[bp];
+                        return {
+                          ...node,
+                          breakpoints: {
+                            ...(node.breakpoints ?? {}),
+                            [bp]: {
+                              ...(existingBp ?? {}),
+                              layout: {
+                                ...(existingBp?.layout ?? {}),
+                                gap: nextGap as "none" | "xs" | "sm" | "md" | "lg" | "xl",
+                              },
+                            },
+                          },
+                        };
+                      }
+                      return {
+                        ...node,
+                        layout: {
+                          ...(node.layout ?? {}),
+                          gap: nextGap as "none" | "xs" | "sm" | "md" | "lg" | "xl",
+                        },
+                      };
+                    });
+                  }}
+                  value={primaryNode.layout?.gap === undefined ? "" : String(primaryNode.layout.gap)}
+                >
+                  <option value="">Default</option>
+                  <option value="$space-none">None</option>
+                  <option value="$space-xs">XS</option>
+                  <option value="$space-sm">SM</option>
+                  <option value="$space-md">MD</option>
+                  <option value="$space-lg">LG</option>
+                  <option value="$space-xl">XL</option>
+                </select>
+              </label>
+              <div className="canvas-mockup__inspector-actions">
+                <OctantButton
+                  onClick={() =>
+                    commitMockup(alignMockupNodes(block, selectedIds, "center"))
+                  }
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Align center
+                </OctantButton>
+                {selectedIds.length >= 2 ? (
+                  <OctantButton
+                    onClick={() =>
+                      commitMockup(distributeMockupNodes(block, selectedIds, "row", "$space-md"))
+                    }
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Distribute row
+                  </OctantButton>
+                ) : null}
+                <OctantButton
+                  onClick={() => {
+                    const copyId = `${String(primaryNode.nodeId)}-copy-${String(Date.now()).slice(-4)}` as CanvasMockupNode["nodeId"];
+                    const copy: CanvasMockupNode = {
+                      ...primaryNode,
+                      nodeId: copyId,
+                      label: `${primaryNode.label} copy`,
+                    };
+                    commitMockup({ ...block, nodes: [...block.nodes, copy] });
+                    setSelectedIds([String(copyId)]);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Duplicate
+                </OctantButton>
+                {block.nodes.length > 1 ? (
+                  <OctantButton
+                    onClick={() => {
+                      const nextNodes = block.nodes.filter(
+                        (node) => String(node.nodeId) !== String(primaryNode.nodeId),
+                      );
+                      if (nextNodes.length > 0) {
+                        commitMockup({ ...block, nodes: nextNodes });
+                        setSelectedIds([]);
+                      }
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Delete
+                  </OctantButton>
+                ) : null}
+              </div>
+              <div className="canvas-mockup__token-swap">
+                <input
+                  aria-label="Replace token from"
+                  onChange={(event) => setSwapFrom(event.target.value)}
+                  placeholder="From token"
+                  value={swapFrom}
+                />
+                <input
+                  aria-label="Replace token to"
+                  onChange={(event) => setSwapTo(event.target.value)}
+                  placeholder="To token"
+                  value={swapTo}
+                />
+                <OctantButton
+                  onClick={() => {
+                    const swapped = replaceMockupTokenInSelection(
+                      block,
+                      selectedIds,
+                      swapFrom.trim(),
+                      swapTo.trim(),
+                    );
+                    if (swapped.replacedCount > 0) commitMockup(swapped.block);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Swap token
+                </OctantButton>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {block.annotations === undefined || block.annotations.length === 0 ? null : (
         <ol className="canvas-mockup__callouts" aria-label={`Callouts on ${block.title}`}>
           {block.annotations.map((annotation, index) => (

@@ -17,6 +17,8 @@ import type { DesignAssetRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
+import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
+import type { CanvasPreviewStressState } from "./canvasPreviewState";
 import { decodeCanvasForRender } from "./canvasRuntime";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -90,6 +92,10 @@ export interface CanvasViewProps {
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** Non-destructive viewport/text-scale/stress preview state. */
+  readonly previewStress?: CanvasPreviewStressState;
+  /** Attach an element inside a mockup or static design into the thread composer. */
+  readonly onAttachElement?: CanvasAttachElementCallback;
   /** Sends a choice to the Canvas's thread, or says why not; omitted, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   readonly comments?: CanvasDocumentComments;
@@ -105,6 +111,8 @@ export function CanvasView({
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  previewStress,
+  onAttachElement,
   choiceRuntime,
   comments,
   placement,
@@ -139,6 +147,8 @@ export function CanvasView({
           {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
           {...(videoRuntime === undefined ? {} : { videoRuntime })}
           {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachElement })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
           {...(comments === undefined ? {} : { comments })}
           {...(placement === undefined ? {} : { placement })}

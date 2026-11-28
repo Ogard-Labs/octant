@@ -76,6 +76,7 @@ export * from "./canvasMockupExamples";
 export * from "./canvasMockupOutline";
 export * from "./canvasMockupHtml";
 export * from "./canvasMockupTsx";
+export * from "./canvasMockupEditPolicy";
 export * from "./canvasDeckProposal";
 export * from "./canvasFlowSite";
 export * from "./canvasFlowLayout";

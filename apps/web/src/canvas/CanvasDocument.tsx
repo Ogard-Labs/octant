@@ -6,7 +6,8 @@ import type { CanvasActionBlock } from "@octant/contracts/canvas-actions";
 import { canvasReadingOrder, type CanvasReadingItem } from "@octant/domain/canvas-dashboard-layout";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import type { CanvasCommentMark } from "./canvasTools";
-import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
+import { CanvasBlockRenderer, type CanvasAttachElementCallback } from "./blocks/CanvasBlock";
+import type { CanvasPreviewStressState } from "./canvasPreviewState";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
 import { FlowBoard } from "./blocks/FlowBoard";
@@ -52,6 +53,10 @@ export interface CanvasDocumentProps {
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing runtime for editable text/document blocks on head. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** Non-destructive viewport/text-scale/stress preview state. */
+  readonly previewStress?: CanvasPreviewStressState;
+  /** Attach an element inside a mockup or static design into the thread composer. */
+  readonly onAttachElement?: CanvasAttachElementCallback;
   /**
    * Sends a person's answer to a choice block to the Canvas's own thread, or
    * says why this surface cannot. Without it a choice reads only.
@@ -105,6 +110,8 @@ export function CanvasDocument({
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  previewStress,
+  onAttachElement,
   choiceRuntime,
   comments,
   placement = "document",
@@ -149,6 +156,8 @@ export function CanvasDocument({
         {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
         {...(videoRuntime === undefined ? {} : { videoRuntime })}
         {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+        {...(previewStress === undefined ? {} : { previewStress })}
+        {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
         {...(comments === undefined || block.kind !== "table"
           ? {}

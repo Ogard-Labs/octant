@@ -57,6 +57,8 @@ import {
   type DesignRunRuntime,
 } from "./designRunningFrame";
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
+import { extractDesignOctantIds } from "@octant/domain";
+import type { CanvasPreviewStressState } from "../canvasPreviewState";
 
 const SIZE_NAME: Record<CanvasDesignSize, string> = {
   phone: "Phone",
@@ -92,13 +94,36 @@ export function DesignBlock({
   block,
   assetRuntime,
   runRuntime,
+  previewStress,
+  onAttachDesignElement,
 }: {
   readonly block: CanvasDesignBlock;
   /** Reaches the host for the design's images; without it they draw as placeholders. */
   readonly assetRuntime?: DesignAssetRuntime;
   /** Reaches the host to run a design that runs script; without it, it cannot run here. */
   readonly runRuntime?: DesignRunRuntime;
+  readonly previewStress?: CanvasPreviewStressState;
+  readonly onAttachDesignElement?: (target: {
+    readonly kind: "frame";
+    readonly blockId: string;
+    readonly frameId: string;
+    readonly label: string;
+  }) => void;
 }) {
+  const anchors = useMemo(
+    () =>
+      block.runsScript === true
+        ? []
+        : block.frames.flatMap((f) => {
+            const extracted = extractDesignOctantIds(f.html);
+            return extracted.ids.map((id) => ({
+              frameId: String(f.frameId),
+              frameTitle: f.title,
+              octantId: id,
+            }));
+          }),
+    [block.frames, block.runsScript],
+  );
   if (block.runsScript === true) {
     return (
       <RunningDesignBlock
@@ -107,8 +132,44 @@ export function DesignBlock({
       />
     );
   }
+  const stressStyle: CSSProperties | undefined =
+    previewStress === undefined
+      ? undefined
+      : {
+          ...(previewStress.viewportWidth === undefined
+            ? {}
+            : { maxWidth: `${String(previewStress.viewportWidth)}px`, width: "100%" }),
+          ...(previewStress.textScale === 1
+            ? {}
+            : { fontSize: `${String(previewStress.textScale * 100)}%` }),
+        };
   return (
-    <StaticDesignBlock block={block} {...(assetRuntime === undefined ? {} : { assetRuntime })} />
+    <div style={stressStyle}>
+      <StaticDesignBlock block={block} {...(assetRuntime === undefined ? {} : { assetRuntime })} />
+      {anchors.length > 0 && onAttachDesignElement !== undefined ? (
+        <div className="canvas-design__anchors" data-testid="canvas-design-octant-anchors">
+          <span>Elements:</span>
+          {anchors.slice(0, 12).map((anchor) => (
+            <OctantButton
+              key={`${anchor.frameId}:${anchor.octantId}`}
+              onClick={() =>
+                onAttachDesignElement({
+                  kind: "frame",
+                  blockId: String(block.blockId),
+                  frameId: anchor.frameId,
+                  label: `${anchor.frameTitle} #${anchor.octantId}`,
+                })
+              }
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              #{anchor.octantId}
+            </OctantButton>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

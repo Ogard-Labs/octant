@@ -69,9 +69,11 @@ import {
   dashboardExamples,
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
+  mergeMockupAgentEdits,
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
 
@@ -818,7 +820,7 @@ interface CanvasAuthoringInput {
   readonly canvasId?: string;
   readonly expectedSequence?: number;
   readonly prompt?: string;
-  /** Empty when `designEdits`, `blockEdits`, or `spreadsheetEdits` is set. */
+  /** Empty when `designEdits`, `blockEdits`, `spreadsheetEdits`, or `mockupEdits` is set. */
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly designEdits?: ReadonlyArray<CanvasDesignEdit>;
   readonly blockEdits?: ReadonlyArray<CanvasBlockEdit>;
@@ -826,7 +828,36 @@ interface CanvasAuthoringInput {
     readonly blockId: string;
     readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
   }>;
+  readonly mockupEdits?: ReadonlyArray<{
+    readonly blockId: string;
+    readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+  }>;
   readonly presentation?: CanvasPresentation;
+}
+
+function parseMockupEdits(
+  raw: unknown,
+):
+  | ReadonlyArray<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }>
+  | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
+    return { error: `mockupEdits carries one to ${String(MAX_BLOCK_EDITS)} mockup patches.` };
+  }
+  const patches: Array<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }> = [];
+  for (const [index, entry] of raw.entries()) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return { error: `Mockup edit ${String(index + 1)} is not an object.` };
+    }
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec["blockId"] !== "string" || !Array.isArray(rec["edits"]) || rec["edits"].length === 0) {
+      return { error: `Mockup edit ${String(index + 1)} requires blockId and non-empty edits.` };
+    }
+    patches.push({
+      blockId: rec["blockId"],
+      edits: rec["edits"] as ReadonlyArray<CanvasMockupNodeEdit>,
+    });
+  }
+  return patches;
 }
 
 function parseSpreadsheetEdits(
@@ -1141,15 +1172,31 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   if (record["spreadsheetEdits"] !== undefined) {
     if (operation !== "revise")
       return { error: "spreadsheetEdits change a Canvas, so they belong to revise." };
-    if (record["blocks"] !== undefined) {
-      return { error: "Send blocks or spreadsheetEdits to revise, not both." };
+    if (record["blocks"] !== undefined || record["mockupEdits"] !== undefined) {
+      return { error: "Send one of blocks, designEdits, blockEdits, spreadsheetEdits, or mockupEdits." };
     }
     const parsed = parseSpreadsheetEdits(record["spreadsheetEdits"]);
     if ("error" in parsed) return parsed;
     spreadsheetEdits = parsed;
   }
+  let mockupEdits:
+    | ReadonlyArray<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }>
+    | undefined;
+  if (record["mockupEdits"] !== undefined) {
+    if (operation !== "revise")
+      return { error: "mockupEdits change a Canvas, so they belong to revise." };
+    if (record["blocks"] !== undefined) {
+      return { error: "Send blocks or mockupEdits to revise, not both." };
+    }
+    const parsed = parseMockupEdits(record["mockupEdits"]);
+    if ("error" in parsed) return parsed;
+    mockupEdits = parsed;
+  }
   const hasPatchEdits =
-    designEdits !== undefined || blockEdits !== undefined || spreadsheetEdits !== undefined;
+    designEdits !== undefined ||
+    blockEdits !== undefined ||
+    spreadsheetEdits !== undefined ||
+    mockupEdits !== undefined;
   const blocks: unknown = hasPatchEdits ? [] : record["blocks"];
   if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits)) {
     return { error: "A Canvas needs at least one block." };
@@ -1209,6 +1256,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
+    ...(mockupEdits === undefined ? {} : { mockupEdits }),
     ...(mermaid.length === 0 ? {} : { mermaid }),
     ...(presentation === undefined ? {} : { presentation }),
     ...(typeof title === "string" ? { title: title.slice(0, MAX_TITLE_CHARS) } : {}),
@@ -1598,7 +1646,8 @@ function canvasToolSet(options: {
         input.operation === "revise" &&
         (input.designEdits !== undefined ||
           input.blockEdits !== undefined ||
-          input.spreadsheetEdits !== undefined)
+          input.spreadsheetEdits !== undefined ||
+          input.mockupEdits !== undefined)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -1650,6 +1699,34 @@ function canvasToolSet(options: {
             const applied = applyCanvasSpreadsheetEdits(targetBlock, patch.ops);
             if (!applied.ok) return { result: { error: applied.message }, isError: true };
             nextBlocks[idx] = applied.block;
+          }
+          input = { ...input, blocks: nextBlocks };
+        } else if (input.mockupEdits !== undefined) {
+          const nextBlocks = [...current.version.definition.blocks];
+          for (const patch of input.mockupEdits) {
+            const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
+            const targetBlock = nextBlocks[idx];
+            if (targetBlock === undefined || targetBlock.kind !== "mockup") {
+              return { result: { error: `${patch.blockId} is not a mockup in this Canvas.` }, isError: true };
+            }
+            const merged = mergeMockupAgentEdits({
+              base: targetBlock,
+              current: targetBlock,
+              edits: patch.edits,
+            });
+            if (merged.kind === "error") {
+              return { result: { error: merged.message }, isError: true };
+            }
+            if (merged.kind === "conflict") {
+              return {
+                result: {
+                  error: "Mockup edits conflict with manual edits on the same fields.",
+                  conflicts: merged.conflicts,
+                },
+                isError: true,
+              };
+            }
+            nextBlocks[idx] = merged.block;
           }
           input = { ...input, blocks: nextBlocks };
         }

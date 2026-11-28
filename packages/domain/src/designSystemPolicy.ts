@@ -4,7 +4,11 @@ import {
 } from "@octant/contracts/canvas";
 import {
   DESIGN_SYSTEM_FILE_NAME,
+  MAX_DESIGN_SYSTEM_COMPONENTS,
+  MAX_DESIGN_SYSTEM_COMPONENT_PROPS,
+  MAX_DESIGN_SYSTEM_COMPONENT_STATES,
   type DesignSystemChoice,
+  type DesignSystemComponentEntry,
   type DesignSystemFrontMatterState,
   type DesignSystemLocation,
   type DesignSystemReading,
@@ -50,7 +54,62 @@ const TOKEN_GROUPS: ReadonlyArray<{
   { group: "space", keys: ["spacing", "space"] },
 ];
 
-const DESCRIPTIVE_KEYS = new Set(["name", "title", "description", "version"]);
+const DESCRIPTIVE_KEYS = new Set(["name", "title", "description", "version", "components"]);
+
+function parseStringList(raw: unknown, maxItems: number, maxLen: number): ReadonlyArray<string> {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    const text = scalarText(item);
+    if (text === undefined || text === "") continue;
+    out.push(text.slice(0, maxLen));
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function readComponentsCatalog(raw: unknown): ReadonlyArray<DesignSystemComponentEntry> | undefined {
+  if (raw === undefined) return undefined;
+  const entries: DesignSystemComponentEntry[] = [];
+  const pushEntry = (idRaw: string, body: unknown) => {
+    if (entries.length >= MAX_DESIGN_SYSTEM_COMPONENTS) return;
+    const id = tokenSlug(idRaw).slice(0, 64);
+    if (id === "") return;
+    if (isRecord(body)) {
+      const name = (scalarText(body["name"]) ?? idRaw.trim()).slice(0, 120) || id;
+      const description = scalarText(body["description"])?.slice(0, 256);
+      const states = parseStringList(body["states"], MAX_DESIGN_SYSTEM_COMPONENT_STATES, 48);
+      const props = parseStringList(body["props"], MAX_DESIGN_SYSTEM_COMPONENT_PROPS, 64);
+      entries.push({
+        id,
+        name,
+        ...(description === undefined || description === "" ? {} : { description }),
+        states,
+        props,
+      });
+    } else if (typeof body === "string" && body.trim() !== "") {
+      entries.push({
+        id,
+        name: idRaw.trim().slice(0, 120),
+        description: body.trim().slice(0, 256),
+        states: [],
+        props: [],
+      });
+    }
+  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!isRecord(item)) continue;
+      const idRaw = scalarText(item["id"]) ?? scalarText(item["name"]);
+      if (idRaw !== undefined) pushEntry(idRaw, item);
+    }
+  } else if (isRecord(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      pushEntry(key, value);
+    }
+  }
+  return entries.length === 0 ? undefined : entries;
+}
 
 /** `primaryHover` and `Primary Hover` both become `primary-hover`. */
 function tokenSlug(key: string): string {
@@ -249,12 +308,14 @@ export function readDesignSystem(input: {
   }
   const named = scalarText(record["name"]) ?? scalarText(record["title"]);
   const description = scalarText(record["description"]);
+  const components = readComponentsCatalog(record["components"]);
   return {
     name: named !== undefined && named !== "" ? named : (titleOf(input.body) ?? input.fallbackName),
     ...(description === undefined || description === "" ? {} : { description }),
     frontMatter: state,
     tokens,
     brand,
+    ...(components === undefined ? {} : { components }),
     ignoredKeys,
     sections: sectionsOf(input.body),
     body: input.body,
