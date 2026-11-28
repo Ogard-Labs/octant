@@ -3189,7 +3189,7 @@ A thread or Project can start from a forge issue, a tracker issue or a cloned re
 - Creating from an issue attaches its identity and writes nothing to the tracker; the server reauthorizes, frames redacted text as external content and journals the ingestion.
 - A local window, or a device [Paired devices act as the person](#paired-devices-act-as-the-person) admits, may start a Work or Code thread with a labeled text handoff from a provider session in its Project (maintainer decision, 2026-11-12). The server resolves scopes and refuses foreign folders and symlink escapes; clients supply no paths.
 - This import never adopts natively and never clones the unverified native writer ([Key providers run as themselves](#key-providers-run-as-themselves)).
-- Cloning verifies identity and origin and never overwrites.
+- Cloning discovers all signed-in `gh` profiles (`github.com` and connected Enterprise hosts, with live viewer-login verification for non-active profiles so keyring fallback never substitutes another account), supports selecting and cloning up to 50 repositories in one confirmed batch with shared or per-repository host-issued destination folders and custom subfolder names, adds cloned repositories as Code Projects by default with an explicit disk-only option (`issueBinding: false`), verifies staged node identity and host-pinned origin without overwriting, and works from local windows and host-person-paired Full devices including the phone app while refusing hub-introduced devices, restricted pairings and agent grants (maintainer decision, 2026-11-28).
 
 Not built yet:
 

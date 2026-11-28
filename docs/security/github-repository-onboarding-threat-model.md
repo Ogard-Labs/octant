@@ -301,6 +301,51 @@ matching checkout is still attachable only through the explicit attach command. 
 spent receipt is an honest refusal that returns the person to the folder chooser; nothing is
 re-created behind them.
 
+## Multi-profile discovery, bulk cloning, disk-only cloning, and paired phone access
+
+This extension is approved by a maintainer (2026-11-28) and implemented without relaxing any token,
+origin-pinning, node-identity, or overwrite control above.
+
+### Multi-profile `gh` discovery and keyring isolation
+
+`GET /api/github/profiles` reads `gh auth status --json hosts` across all signed-in accounts on
+`github.com` and connected GitHub Enterprise hosts; external `GH_TOKEN`/`GITHUB_TOKEN` environment
+overrides remain refused. Active profiles run with `--hostname <host>` directly. Non-active profiles
+run inside an ephemeral `0700` `GH_CONFIG_DIR` holding a `0600` `hosts.yml` (always removed in a
+`finally` block) with `GH_HOST` set for Enterprise hosts. Because `gh` can silently fall back to a
+legacy keyless `(gh:<host>, "")` keyring entry when a per-login slot is absent, every non-active
+profile read, live observation, and clone verifies `gh api --hostname <host> user` matches the
+requested login before proceeding and fails closed as `unauthorized` on any mismatch. Origin URL
+normalization pins the staged repository's `origin` remote to the profile's canonical HTTPS host
+rather than hard-coding `github.com`, and active conflict lookup scopes by `(host, nodeId)` and
+destination digest.
+
+### Bulk clone batching and disk-only completion
+
+`request-clone-batch` accepts between 1 and 50 items (`MAX_GITHUB_CLONE_BATCH_ITEMS`, within a
+64 KiB JSON body limit on `/api/github/clone/commands`). The server consumes and re-canonicalizes
+each distinct `parentReceiptId` once per batch — sharing that resolved parent only within that
+single batch request, never across later requests — memoizes each referenced profile's live
+readiness check for the batch, observes live repository facts with bounded concurrency (4), and
+rejects intra-batch duplicate `(host, owner/name)` entries and case-insensitive canonical
+destination collisions per item before journaling any operation. Each ready item still journals its
+own operation and requires an explicit confirmation carrying its previewed `destinationDigest` and
+`nodeId`. When the person opts out of Code Project creation, `confirm-clone` and `attach-existing`
+accept `issueBinding: false`, keeping every staging, verification, and no-overwrite check intact
+and transitioning directly to `completed` with `bindingIssued: false` without minting a binding
+receipt.
+
+### Person-paired remote and phone access
+
+`/api/github/profiles`, `/api/github/catalogue/reads`, `/api/github/catalogue/recents`,
+`/api/github/clone/commands`, and `/api/github/clone/operations` are forwarded through
+`remoteRoutePolicy.ts` with no catalogued action in `classifyProductAction()` and enforce
+`principalActsAsHostPerson && !isAgentGrantSession` at the route handlers. Host-person-paired Full
+devices (including the paired mobile app, which obtains parent-folder receipts via the existing
+home-confined `/api/folders/browse` and `/api/folders/select` routes) can discover profiles, browse
+repositories, and clone onto the paired host; hub-introduced devices, restricted pairings, and
+agent grants fail closed with 403.
+
 ## Severity Calibration
 
 ### Critical
