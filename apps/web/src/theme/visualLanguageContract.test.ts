@@ -577,7 +577,10 @@ describe("the public-block visual language", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const block = (selector: string) =>
       system.match(
-        new RegExp(`^${selector.replace(/[.[\]()>:*-]/g, "\\$&")} \\{\\n(?:.*\\n)*?\\}`, "m"),
+        new RegExp(
+          `^${selector.replace(/[.*+?^${}()|[\]\\>:-]/g, "\\$&")} \\{\\n(?:.*\\n)*?\\}`,
+          "m",
+        ),
       )?.[0] ?? "";
     const card = block(".approval-card");
     expect(card).toMatch(/display:\s*grid/);
