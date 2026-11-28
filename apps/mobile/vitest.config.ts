@@ -16,7 +16,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "design-system/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "design-system/**/*.test.ts", "plugins/**/*.test.ts"],
     server: { deps: { inline: [/@react-navigation/, /react-native-safe-area-context/] } },
   },
 });

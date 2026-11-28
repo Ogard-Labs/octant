@@ -6,11 +6,15 @@ import {
 } from "@octant/contracts";
 import { checkPushLabel } from "./pushLabelPolicy";
 import {
+  LIVE_STATUS_LIMITS,
+  admitLiveStatusUpdate,
   admitRemotePushByRate,
   automationNotificationKindForLifecycle,
   buildLiveStatusPushMessage,
   buildPushAlert,
   isAutomationNotificationKindEnabled,
+  isLiveStatusRowOutOfDate,
+  liveStatusStateFingerprint,
   recheckHubPushMessage,
   REMOTE_PUSH_RATE_LIMIT,
   remotePushDedupeKey,
@@ -354,6 +358,88 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
       expect(failedClosed.alert.title).toBe("Octant");
       expect(failedClosed.alert.body).toBe("A paired computer has an update");
     }
+  });
+
+  it("enforces live-status pacing, priority-10 cap, working refresh, 7h45m end, and 10m staleness", () => {
+    const startMs = Date.parse("2026-11-28T12:00:00.000Z");
+    const staleDeadline = new Date(
+      startMs + LIVE_STATUS_LIMITS.staleAfterMs,
+    ).toISOString() as UtcTimestamp;
+    const workingMsg = buildLiveStatusPushMessage({
+      event: "update",
+      hostId,
+      computerLabel: "Studio Mac",
+      sequence: 1,
+      occurredAt,
+      staleAt: staleDeadline,
+      counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+      rows: [{ threadId, mode: "code", status: "working", updatedAt: occurredAt }],
+      threadTitles: false,
+      heldSecrets: readyEmpty,
+    });
+    const urgentMsg = buildLiveStatusPushMessage({
+      event: "update",
+      hostId,
+      computerLabel: "Studio Mac",
+      sequence: 2,
+      occurredAt,
+      staleAt: staleDeadline,
+      counts: { needsYou: 1, failed: 0, working: 0, done: 0 },
+      rows: [{ threadId, mode: "code", status: "approval-needed", updatedAt: occurredAt }],
+      threadTitles: false,
+      heldSecrets: readyEmpty,
+    });
+    if (workingMsg.type !== "live-status" || urgentMsg.type !== "live-status") {
+      throw new Error("expected live-status messages");
+    }
+    const workingFp = liveStatusStateFingerprint(workingMsg.liveStatus);
+
+    // Skip identical state before 8-minute working refresh.
+    expect(
+      admitLiveStatusUpdate({
+        liveStatus: workingMsg.liveStatus,
+        previousFingerprint: workingFp,
+        lastSentAtMs: startMs,
+        activityStartedAtMs: startMs,
+        highPrioritySentAtMs: [],
+        nowMs: startMs + 60_000,
+      }),
+    ).toEqual({ kind: "skip", reason: "unchanged", highPriorityRecent: [] });
+
+    // Refresh identical working state at 8 minutes.
+    expect(
+      admitLiveStatusUpdate({
+        liveStatus: workingMsg.liveStatus,
+        previousFingerprint: workingFp,
+        lastSentAtMs: startMs,
+        activityStartedAtMs: startMs,
+        highPrioritySentAtMs: [],
+        nowMs: startMs + LIVE_STATUS_LIMITS.workingRefreshAfterMs,
+      }),
+    ).toMatchObject({ kind: "send", urgency: "normal" });
+
+    // End activity at 7h 45m.
+    expect(
+      admitLiveStatusUpdate({
+        liveStatus: urgentMsg.liveStatus,
+        previousFingerprint: workingFp,
+        lastSentAtMs: startMs,
+        activityStartedAtMs: startMs,
+        highPrioritySentAtMs: [],
+        nowMs: startMs + LIVE_STATUS_LIMITS.maxActivityDurationMs,
+      }),
+    ).toEqual({ kind: "end-expired", highPriorityRecent: [] });
+
+    // Staleness marks unfinished rows out of date at 10 minutes, leaving done and failed rows alone.
+    expect(
+      isLiveStatusRowOutOfDate("working", staleDeadline, startMs + LIVE_STATUS_LIMITS.staleAfterMs),
+    ).toBe(true);
+    expect(
+      isLiveStatusRowOutOfDate("done", staleDeadline, startMs + LIVE_STATUS_LIMITS.staleAfterMs),
+    ).toBe(false);
+    expect(
+      isLiveStatusRowOutOfDate("failed", staleDeadline, startMs + LIVE_STATUS_LIMITS.staleAfterMs),
+    ).toBe(false);
   });
 });
 

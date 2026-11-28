@@ -55,6 +55,23 @@ export interface PushTokenRecord {
   readonly updatedAt: string;
 }
 
+/**
+ * Per-computer Live Activity (iOS) / ongoing live-status (Android) token
+ * registration, stored beside alert push tokens in owner-only
+ * `remote/push-registrations.json` (`0600`) and deleted on revoke or sign-out.
+ */
+export interface LiveStatusTokenRecord {
+  readonly version: 1;
+  readonly hostId: string;
+  readonly deviceId: string;
+  readonly platform: RemotePushPlatform;
+  readonly activityToken?: string;
+  readonly pushToStartToken?: string;
+  readonly channelId?: string;
+  readonly threadTitles?: boolean;
+  readonly updatedAt: string;
+}
+
 export interface PushNotificationTokenStore {
   /** Called only for an authenticated device, with its id from the principal. */
   readonly register: (input: {
@@ -88,6 +105,27 @@ export interface PushNotificationTokenStore {
    * payloads, receipts, or client responses.
    */
   readonly listDestinations: () => ReadonlyArray<PushTokenRecord>;
+  /** Registers or updates a device's Live Activity / live-status token. */
+  readonly registerLiveStatus: (input: {
+    readonly hostId: string;
+    readonly deviceId: string;
+    readonly platform: RemotePushPlatform;
+    readonly activityToken?: string;
+    readonly pushToStartToken?: string;
+    readonly channelId?: string;
+    readonly threadTitles?: boolean;
+    readonly now: string;
+  }) => Pick<RemotePushTokenReceiptV1, "result">;
+  /** Removes a device's Live Activity / live-status token without touching alert push. */
+  readonly clearLiveStatus: (input: {
+    readonly hostId: string;
+    readonly deviceId: string;
+  }) => Pick<RemotePushTokenReceiptV1, "result">;
+  readonly getLiveStatus: (input: {
+    readonly hostId: string;
+    readonly deviceId: string;
+  }) => LiveStatusTokenRecord | undefined;
+  readonly listLiveStatusDestinations: () => ReadonlyArray<LiveStatusTokenRecord>;
 }
 
 export interface PushNotificationTokenStoreOptions {
@@ -161,8 +199,21 @@ const StoredRegistrationV2 = Schema.Struct({
   updatedAt: Schema.NonEmptyTrimmedString,
 }).annotations({ parseOptions: { onExcessProperty: "error" } });
 
+const StoredLiveStatusRegistrationV1 = Schema.Struct({
+  version: Schema.Literal(1),
+  hostId: Schema.NonEmptyTrimmedString,
+  deviceId: Schema.NonEmptyTrimmedString,
+  platform: RemotePushPlatform,
+  activityToken: Schema.optional(Schema.NonEmptyString),
+  pushToStartToken: Schema.optional(Schema.NonEmptyString),
+  channelId: Schema.optional(Schema.NonEmptyTrimmedString),
+  threadTitles: Schema.optional(Schema.Boolean),
+  updatedAt: Schema.NonEmptyTrimmedString,
+}).annotations({ parseOptions: { onExcessProperty: "error" } });
+
 const StoredRegistrationsV2 = Schema.Struct({
   registrations: Schema.Array(StoredRegistrationV2),
+  liveStatusRegistrations: Schema.optional(Schema.Array(StoredLiveStatusRegistrationV1)),
 }).annotations({ parseOptions: { onExcessProperty: "error" } });
 const decodeStoredRegistrationsV2 = Schema.decodeUnknownSync(
   Schema.parseJson(StoredRegistrationsV2),
@@ -210,8 +261,11 @@ export function createPushNotificationTokenStore(
   const path = join(options.dataDirectory, PUSH_REGISTRATIONS_FILE);
   const clock = options.clock ?? (() => new Date().toISOString());
 
-  const write = (next: ReadonlyMap<string, PushTokenRecord>): void => {
-    if (next.size === 0) {
+  const write = (
+    next: ReadonlyMap<string, PushTokenRecord>,
+    nextLive: ReadonlyMap<string, LiveStatusTokenRecord> = liveStatusRecords,
+  ): void => {
+    if (next.size === 0 && nextLive.size === 0) {
       rmSync(path, { force: true });
       return;
     }
@@ -222,7 +276,14 @@ export function createPushNotificationTokenStore(
     // A plain write would reuse a staging file a crashed write left behind,
     // keeping its looser mode while the token lands in it, and would follow a
     // link there to another file. This one creates the staging file anew.
-    writeOwnerOnly(path, JSON.stringify({ registrations: [...next.values()] }));
+    const serialized =
+      nextLive.size === 0
+        ? { registrations: [...next.values()] }
+        : {
+            registrations: [...next.values()],
+            liveStatusRegistrations: [...nextLive.values()],
+          };
+    writeOwnerOnly(path, JSON.stringify(serialized));
   };
 
   const append = (input: {
@@ -261,10 +322,11 @@ export function createPushNotificationTokenStore(
 
   const loaded = load(path);
   const records = loaded.records;
+  const liveStatusRecords = loaded.liveStatusRecords;
   if (loaded.legacyV1.length > 0) {
     // Clear legacy v1 registrations as `destination-gone` on upgrade so old
     // gateway capabilities are never kept or attempted.
-    write(records);
+    write(records, liveStatusRecords);
     const now = clock();
     for (const legacy of loaded.legacyV1) {
       try {
@@ -303,10 +365,14 @@ export function createPushNotificationTokenStore(
       reason,
       clearedAt: now,
     });
+    const key = keyOf(record.hostId, record.deviceId);
     const next = new Map(records);
-    next.delete(keyOf(record.hostId, record.deviceId));
-    write(next);
-    records.delete(keyOf(record.hostId, record.deviceId));
+    next.delete(key);
+    const nextLive = new Map(liveStatusRecords);
+    nextLive.delete(key);
+    write(next, nextLive);
+    records.delete(key);
+    liveStatusRecords.delete(key);
     append({
       deviceId: record.deviceId,
       eventName: REMOTE_PUSH_REGISTRATION_EVENT_NAMES.cleared,
@@ -363,27 +429,48 @@ export function createPushNotificationTokenStore(
           payload,
           actor: { kind: "remote-device", actorId: input.deviceId, deviceId: input.deviceId },
           occurredAt: input.now,
-          beforeEvents: () => write(next),
+          beforeEvents: () => write(next, liveStatusRecords),
         });
       } catch (error) {
-        write(records);
+        write(records, liveStatusRecords);
         throw error;
       }
       records.set(key, record);
       return { result: "registered" as const };
     },
     clear(input) {
-      const existing = records.get(keyOf(input.hostId, input.deviceId));
-      if (existing === undefined) return { result: "already-cleared" as const };
-      remove(existing, input.reason, input.now);
-      return { result: "cleared" as const };
+      const key = keyOf(input.hostId, input.deviceId);
+      const existing = records.get(key);
+      if (existing !== undefined) {
+        remove(existing, input.reason, input.now);
+        return { result: "cleared" as const };
+      }
+      if (liveStatusRecords.has(key)) {
+        const nextLive = new Map(liveStatusRecords);
+        nextLive.delete(key);
+        write(records, nextLive);
+        liveStatusRecords.delete(key);
+        return { result: "cleared" as const };
+      }
+      return { result: "already-cleared" as const };
     },
     clearWithoutStanding(input) {
       const stale = [...records.values()].filter(
         (record) => !input.hasStanding(record.hostId, record.deviceId),
       );
       for (const record of stale) remove(record, "device-without-standing", input.now);
-      return stale.length;
+      const staleLive = [...liveStatusRecords.values()].filter(
+        (record) => !input.hasStanding(record.hostId, record.deviceId),
+      );
+      if (staleLive.length > 0) {
+        const nextLive = new Map(liveStatusRecords);
+        for (const record of staleLive) nextLive.delete(keyOf(record.hostId, record.deviceId));
+        write(records, nextLive);
+        for (const record of staleLive) {
+          liveStatusRecords.delete(keyOf(record.hostId, record.deviceId));
+        }
+      }
+      return stale.length + staleLive.length;
     },
     get(input) {
       return records.get(keyOf(input.hostId, input.deviceId));
@@ -396,6 +483,53 @@ export function createPushNotificationTokenStore(
     listDestinations() {
       return [...records.values()];
     },
+    registerLiveStatus(input) {
+      const key = keyOf(input.hostId, input.deviceId);
+      const existing = liveStatusRecords.get(key);
+      const record: LiveStatusTokenRecord = {
+        version: 1,
+        hostId: input.hostId,
+        deviceId: input.deviceId,
+        platform: input.platform,
+        ...(input.activityToken === undefined ? {} : { activityToken: input.activityToken }),
+        ...(input.pushToStartToken === undefined
+          ? {}
+          : { pushToStartToken: input.pushToStartToken }),
+        ...(input.channelId === undefined ? {} : { channelId: input.channelId }),
+        ...(input.threadTitles === undefined ? {} : { threadTitles: input.threadTitles }),
+        updatedAt: input.now,
+      };
+      if (
+        existing !== undefined &&
+        existing.platform === record.platform &&
+        existing.activityToken === record.activityToken &&
+        existing.pushToStartToken === record.pushToStartToken &&
+        existing.channelId === record.channelId &&
+        existing.threadTitles === record.threadTitles
+      ) {
+        return { result: "already-registered" as const };
+      }
+      const nextLive = new Map(liveStatusRecords);
+      nextLive.set(key, record);
+      write(records, nextLive);
+      liveStatusRecords.set(key, record);
+      return { result: "registered" as const };
+    },
+    clearLiveStatus(input) {
+      const key = keyOf(input.hostId, input.deviceId);
+      if (!liveStatusRecords.has(key)) return { result: "already-cleared" as const };
+      const nextLive = new Map(liveStatusRecords);
+      nextLive.delete(key);
+      write(records, nextLive);
+      liveStatusRecords.delete(key);
+      return { result: "cleared" as const };
+    },
+    getLiveStatus(input) {
+      return liveStatusRecords.get(keyOf(input.hostId, input.deviceId));
+    },
+    listLiveStatusDestinations() {
+      return [...liveStatusRecords.values()];
+    },
   };
 }
 
@@ -407,20 +541,39 @@ export function createPushNotificationTokenStore(
  */
 function load(path: string): {
   readonly records: Map<string, PushTokenRecord>;
+  readonly liveStatusRecords: Map<string, LiveStatusTokenRecord>;
   readonly legacyV1: ReadonlyArray<{ readonly hostId: string; readonly deviceId: string }>;
 } {
   const records = new Map<string, PushTokenRecord>();
+  const liveStatusRecords = new Map<string, LiveStatusTokenRecord>();
   let text: string;
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    return { records, legacyV1: [] };
+    return { records, liveStatusRecords, legacyV1: [] };
   }
   try {
-    for (const record of decodeStoredRegistrationsV2(text).registrations) {
+    const decoded = decodeStoredRegistrationsV2(text);
+    for (const record of decoded.registrations) {
       records.set(keyOf(record.hostId, record.deviceId), record);
     }
-    return { records, legacyV1: [] };
+    for (const record of decoded.liveStatusRegistrations ?? []) {
+      const normalized: LiveStatusTokenRecord = {
+        version: 1,
+        hostId: record.hostId,
+        deviceId: record.deviceId,
+        platform: record.platform,
+        ...(record.activityToken === undefined ? {} : { activityToken: record.activityToken }),
+        ...(record.pushToStartToken === undefined
+          ? {}
+          : { pushToStartToken: record.pushToStartToken }),
+        ...(record.channelId === undefined ? {} : { channelId: record.channelId }),
+        ...(record.threadTitles === undefined ? {} : { threadTitles: record.threadTitles }),
+        updatedAt: record.updatedAt,
+      };
+      liveStatusRecords.set(keyOf(normalized.hostId, normalized.deviceId), normalized);
+    }
+    return { records, liveStatusRecords, legacyV1: [] };
   } catch {
     // Fall through to detect legacy v1 registrations.
   }
@@ -429,9 +582,10 @@ function load(path: string): {
       hostId: entry.hostId,
       deviceId: entry.deviceId,
     }));
-    return { records, legacyV1: legacy };
+    return { records, liveStatusRecords, legacyV1: legacy };
   } catch {
     records.clear();
-    return { records, legacyV1: [] };
+    liveStatusRecords.clear();
+    return { records, liveStatusRecords, legacyV1: [] };
   }
 }

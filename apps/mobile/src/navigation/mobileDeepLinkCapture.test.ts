@@ -65,6 +65,16 @@ describe("mobile deep-link capture", () => {
     expect(captured).toEqual({ pendingComputersLink: { hostId } });
   });
 
+  it("captures New chat and Inbox quick actions behind the unlock gate without mutating", () => {
+    expect(captureMobileDeepLink({}, "octant://new-chat")).toEqual({
+      pendingQuickAction: "new-chat",
+    });
+    expect(captureMobileDeepLink({}, "octant://inbox")).toEqual({
+      pendingQuickAction: "inbox",
+    });
+    expect(consumeMobileDeepLink({ pendingQuickAction: "inbox" })).toEqual({});
+  });
+
   it("captures bare octant://share without dropping an unrelated link and ignores parameterized share links", () => {
     const captured = captureMobileDeepLink({}, "octant://share");
     expect(captured).toEqual({ pendingShareSignal: 1 });

@@ -59,6 +59,7 @@ describe("mobile push notification configuration", () => {
     expect(resolved.ios?.infoPlist).toMatchObject({
       OctantStatusAppGroup: group,
       OctantPushEnabled: true,
+      NSSupportsLiveActivities: true,
     });
     expect(resolved.ios?.infoPlist).not.toHaveProperty("OctantKeychainAccessGroup");
     const extra = resolved.extra as {
@@ -68,6 +69,11 @@ describe("mobile push notification configuration", () => {
       {
         targetName: "OctantNotificationService",
         bundleIdentifier: "app.octant.mobile.notification-service",
+        entitlements: { "com.apple.security.application-groups": [group] },
+      },
+      {
+        targetName: "OctantStatusWidgetExtension",
+        bundleIdentifier: "app.octant.mobile.status-widget",
         entitlements: { "com.apple.security.application-groups": [group] },
       },
     ]);

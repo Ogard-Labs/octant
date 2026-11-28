@@ -38,9 +38,14 @@ import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileThreadFilter } from "../inbox/threadFilters";
 import { ThreadScreen } from "../inbox/ThreadScreen";
 import { ThreadsScreen } from "../inbox/ThreadsScreen";
-import type { MobileComputersDeepLinkTarget } from "../notifications/deepLinks";
+import type {
+  MobileComputersDeepLinkTarget,
+  MobileQuickActionTarget,
+} from "../notifications/deepLinks";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
+import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
 import { usePhoneNotificationRotation } from "../notifications/usePhoneNotificationRotation";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
@@ -64,6 +69,8 @@ export interface RootNavigatorProps {
   readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
   /** A tapped notification that a move waits for this phone. */
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
+  /** A Home Screen quick action ("New chat" or "Inbox"), handled after unlock. */
+  readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   readonly onDeepLinkConsumed?: (() => void) | undefined;
   /** Bumped when Android opens bare `octant://share`. */
   readonly pendingShareSignal?: number | undefined;
@@ -308,6 +315,23 @@ const STACKS: Readonly<Partial<Record<MobilePlaceId, () => JSX.Element>>> = {
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
+function LiveStatusSyncBridge() {
+  const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
+  const { projectName, rows } = useMobileThreads();
+  useLiveStatusSync({
+    enabled: environment.kind === "live",
+    hosts,
+    hostsLoaded,
+    health,
+    rows,
+    projectName,
+    transportForHost,
+    permission: mobileNotificationPort,
+    preferences: mobileLiveStatusPreferences(),
+  });
+  return null;
+}
+
 function PlacesShell() {
   const { openNewThread, accessReason } = useNewThread();
   const { hosts } = useMobileSession();
@@ -377,6 +401,7 @@ export function RootNavigator(props: RootNavigatorProps) {
   const [mode, setMode] = useState<MobileThreadFilter["mode"]>("all");
   // A Start pressed on To-dos, waiting for the new-thread sheet to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
+  const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
     id: globalThis.crypto.randomUUID(),
     text: "",
@@ -453,7 +478,8 @@ export function RootNavigator(props: RootNavigatorProps) {
     transports,
   });
 
-  const { pendingDeepLinkRow, pendingComputersLink, onDeepLinkConsumed } = props;
+  const { pendingDeepLinkRow, pendingComputersLink, pendingQuickAction, onDeepLinkConsumed } =
+    props;
   useEffect(() => {
     // On a cold open the paired list is still being read; deciding now would
     // call every computer unpaired.
@@ -503,6 +529,16 @@ export function RootNavigator(props: RootNavigatorProps) {
     onDeepLinkConsumed?.();
   }, [hosts, hostsError, hostsLoaded, navigation, onDeepLinkConsumed, pendingComputersLink, ready]);
 
+  useEffect(() => {
+    if (pendingQuickAction === undefined || !ready) return;
+    if (pendingQuickAction === "inbox") {
+      navigation.navigate("inbox");
+    } else if (pendingQuickAction === "new-chat") {
+      setQuickActionNewChatKey((count) => count + 1);
+    }
+    onDeepLinkConsumed?.();
+  }, [navigation, onDeepLinkConsumed, pendingQuickAction, ready]);
+
   const shell = useMemo<Shell>(
     () => ({
       arrangement,
@@ -550,6 +586,7 @@ export function RootNavigator(props: RootNavigatorProps) {
       )}
       <ShellContext.Provider value={shell}>
         <MobileThreadsProvider>
+          <LiveStatusSyncBridge />
           <OutboxProvider>
             <ShareProvider
               onOpenThread={(row) => {
@@ -569,6 +606,7 @@ export function RootNavigator(props: RootNavigatorProps) {
                 onOpenThread={(row) => navigation.dispatch(StackActions.push("thread", { row }))}
                 onTodoLinked={recordTodoLink}
                 onTodoStartOpened={() => setTodoStart(undefined)}
+                quickActionNewChatKey={quickActionNewChatKey}
                 todoStart={todoStart}
               >
                 <NavigationContainer onReady={() => setReady(true)} ref={navigation} theme={theme}>

@@ -2,8 +2,10 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   parseMobileMovesDeepLink,
   parseMobileNewDevicesDeepLink,
+  parseMobileQuickActionDeepLink,
   parseMobileShareDeepLink,
   type MobileComputersDeepLinkTarget,
+  type MobileQuickActionTarget,
 } from "../notifications/deepLinks";
 import { resolveDeepLinkToInboxRow } from "./deepLinkNavigation";
 
@@ -11,6 +13,7 @@ import { resolveDeepLinkToInboxRow } from "./deepLinkNavigation";
 export interface MobileDeepLinkCaptureState {
   readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
+  readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   readonly pendingShareSignal?: number | undefined;
 }
 
@@ -22,6 +25,15 @@ export function captureMobileDeepLink(
     return {
       ...state,
       pendingShareSignal: (state.pendingShareSignal ?? 0) + 1,
+    };
+  }
+  const quickAction = parseMobileQuickActionDeepLink(url);
+  if (quickAction !== undefined) {
+    return {
+      ...(state.pendingShareSignal === undefined
+        ? {}
+        : { pendingShareSignal: state.pendingShareSignal }),
+      pendingQuickAction: quickAction,
     };
   }
   const computers = parseMobileMovesDeepLink(url) ?? parseMobileNewDevicesDeepLink(url);

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clearMobileLiveStatusToken,
   clearMobilePushToken,
+  fetchMobilePushDeliveries,
   readMobilePushStatus,
+  registerMobileLiveStatusToken,
   registerMobilePushToken,
 } from "./mobilePushTokenClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -89,5 +92,65 @@ describe("mobilePushTokenClient", () => {
     });
     await expect(clearMobilePushToken(transport)).resolves.toMatchObject({ result: "cleared" });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("fetches device-scoped push deliveries and registers or clears live-status tokens", async () => {
+    const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
+      [];
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: (async (init: { method: string; path: string; body?: string }) => {
+        calls.push(init);
+        if (init.path === "/api/remote/auth/push-deliveries") {
+          return Response.json({
+            hostId: "11111111-1111-4111-8111-111111111111",
+            deliveries: [
+              {
+                threadId: "thread-1",
+                kind: "approval-needed",
+                outcome: "delivered",
+                recordedAt: "2026-11-28T12:00:00.000Z",
+              },
+            ],
+          });
+        }
+        return Response.json({
+          result: init.method === "PUT" ? "registered" : "cleared",
+          occurredAt: "2026-11-28T12:00:00.000Z",
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const deliveries = await fetchMobilePushDeliveries(transport);
+    expect(deliveries).toEqual({
+      status: "loaded",
+      hostId: "11111111-1111-4111-8111-111111111111",
+      deliveries: [
+        {
+          threadId: "thread-1",
+          kind: "approval-needed",
+          outcome: "delivered",
+          recordedAt: "2026-11-28T12:00:00.000Z",
+        },
+      ],
+    });
+
+    await expect(
+      registerMobileLiveStatusToken({
+        transport,
+        platform: "ios",
+        activityToken: "aabbccdd",
+        threadTitles: false,
+      }),
+    ).resolves.toMatchObject({ result: "registered" });
+    await expect(clearMobileLiveStatusToken(transport)).resolves.toMatchObject({
+      result: "cleared",
+    });
+
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /api/remote/auth/push-deliveries",
+      "PUT /api/remote/auth/live-status-token",
+      "DELETE /api/remote/auth/live-status-token",
+    ]);
   });
 });

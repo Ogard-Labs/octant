@@ -9,10 +9,20 @@
 import ExpoModulesCore
 import UIKit
 import UserNotifications
+#if canImport(ActivityKit)
+  import ActivityKit
+#endif
+#if canImport(WidgetKit)
+  import WidgetKit
+#endif
 
 public class OctantPushModule: Module {
+  private var tokenWatchTasks: [String: Task<Void, Never>] = [:]
+
   public func definition() -> ModuleDefinition {
     Name("OctantPush")
+
+    Events("onLiveStatusPushToken")
 
     Function("isSupported") { () -> Bool in
       #if targetEnvironment(simulator)
@@ -23,6 +33,15 @@ public class OctantPushModule: Module {
         let built = Bundle.main.object(forInfoDictionaryKey: "OctantPushEnabled") as? Bool
         return built == true
       #endif
+    }
+
+    Function("isLiveStatusSupported") { () -> Bool in
+      #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+          return ActivityAuthorizationInfo().areActivitiesEnabled
+        }
+      #endif
+      return false
     }
 
     // Answers `granted`, `denied`, or `undetermined`; a provisional or
@@ -45,6 +64,76 @@ public class OctantPushModule: Module {
       return await PushTokenReceiver.shared.next(timeout: 10)
     }
 
+    // Starts or updates this computer's Live Activity from the app's own
+    // session and emits ActivityKit push token updates so the host can also
+    // push directly when credentials are configured.
+    AsyncFunction("updateLiveStatus") { (hostId: String, payloadJson: String) async -> Bool in
+      #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *),
+          let data = payloadJson.data(using: .utf8),
+          let props = try? JSONDecoder().decode(LiveStatusProps.self, from: data)
+        else { return false }
+
+        let state = AgentActivityAttributes.ContentState(name: "AgentActivity", props: props)
+        let staleDate = WidgetSnapshotStore.parseISO(props.staleAt)
+        let content = ActivityContent(state: state, staleDate: staleDate)
+
+        if let existing = Activity<AgentActivityAttributes>.activities.first(where: {
+          $0.attributes.hostId == hostId
+        }) {
+          await existing.update(content)
+          self.watchActivityToken(hostId: hostId, activity: existing)
+          return true
+        }
+
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        let attributes = AgentActivityAttributes(hostId: hostId)
+        do {
+          let activity = try Activity<AgentActivityAttributes>.request(
+            attributes: attributes,
+            content: content,
+            pushType: .token
+          )
+          self.watchActivityToken(hostId: hostId, activity: activity)
+          return true
+        } catch {
+          return false
+        }
+      #else
+        return false
+      #endif
+    }
+
+    AsyncFunction("endLiveStatus") { (hostId: String) async -> Bool in
+      await self.endLiveActivities(for: hostId)
+      return true
+    }
+
+    // Writes the backup-excluded widget snapshot under App Group Library/Caches
+    // and reloads WidgetKit timelines.
+    AsyncFunction("writeWidgetSnapshot") { (snapshotJson: String) async -> Bool in
+      guard let data = snapshotJson.data(using: .utf8),
+        let snapshot = try? JSONDecoder().decode(WidgetSnapshotV1.self, from: data)
+      else { return false }
+      let saved = WidgetSnapshotStore.save(snapshot)
+      if saved {
+        #if canImport(WidgetKit)
+          WidgetCenter.shared.reloadAllTimelines()
+        #endif
+      }
+      return saved
+    }
+
+    AsyncFunction("removeWidgetHost") { (hostId: String) async -> Bool in
+      let removed = WidgetSnapshotStore.removeHost(hostId)
+      if removed {
+        #if canImport(WidgetKit)
+          WidgetCenter.shared.reloadAllTimelines()
+        #endif
+      }
+      return removed
+    }
+
     // Clears a computer from the forgotten list when notifications are enabled
     // for it again.
     AsyncFunction("allowHost") { (hostId: String) -> Bool in
@@ -52,9 +141,9 @@ public class OctantPushModule: Module {
       return true
     }
 
-    // Removes delivered notifications for one computer and marks it forgotten
-    // in the shared App Group so late alerts from that computer are replaced
-    // with a generic placeholder.
+    // Removes delivered notifications, ends any Live Activity, drops widget
+    // rows for one computer, and marks it forgotten in the shared App Group so
+    // late alerts from that computer are replaced with a generic placeholder.
     AsyncFunction("forgetHost") { (hostId: String) async -> Bool in
       let center = UNUserNotificationCenter.current()
       let delivered = await center.deliveredNotifications()
@@ -62,8 +151,43 @@ public class OctantPushModule: Module {
         $0.request.content.threadIdentifier == hostId
       }.map { $0.request.identifier }
       center.removeDeliveredNotifications(withIdentifiers: identifiers)
+      await self.endLiveActivities(for: hostId)
+      _ = WidgetSnapshotStore.removeHost(hostId)
+      #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+      #endif
       return ForgottenHostStore.forget(hostId: hostId)
     }
+  }
+
+  #if canImport(ActivityKit)
+    @available(iOS 16.2, *)
+    private func watchActivityToken(hostId: String, activity: Activity<AgentActivityAttributes>) {
+      if let currentToken = activity.pushToken {
+        let hex = currentToken.map { String(format: "%02x", $0) }.joined()
+        self.sendEvent("onLiveStatusPushToken", ["hostId": hostId, "token": hex])
+      }
+      guard tokenWatchTasks[hostId] == nil else { return }
+      tokenWatchTasks[hostId] = Task { [weak self] in
+        for await tokenData in activity.pushTokenUpdates {
+          let hex = tokenData.map { String(format: "%02x", $0) }.joined()
+          self?.sendEvent("onLiveStatusPushToken", ["hostId": hostId, "token": hex])
+        }
+        self?.tokenWatchTasks.removeValue(forKey: hostId)
+      }
+    }
+  #endif
+
+  private func endLiveActivities(for hostId: String) async {
+    tokenWatchTasks.removeValue(forKey: hostId)?.cancel()
+    #if canImport(ActivityKit)
+      if #available(iOS 16.2, *) {
+        for activity in Activity<AgentActivityAttributes>.activities
+        where activity.attributes.hostId == hostId {
+          await activity.end(nil, dismissalPolicy: .immediate)
+        }
+      }
+    #endif
   }
 
   private static func authorizationStatus() async -> String {
@@ -117,6 +241,30 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   ) -> Bool {
     // Set before launch finishes, so a tap that launched the app is delivered.
     UNUserNotificationCenter.current().delegate = self
+    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+      Self.openQuickAction(shortcutItem)
+    }
+    return true
+  }
+
+  public func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    completionHandler(Self.openQuickAction(shortcutItem))
+  }
+
+  @discardableResult
+  private static func openQuickAction(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
+    let link: String?
+    switch shortcutItem.type {
+    case "octant.quick-action.new-chat": link = "octant://new-chat"
+    case "octant.quick-action.inbox": link = "octant://inbox"
+    default: link = nil
+    }
+    guard let link, let url = URL(string: link) else { return false }
+    DispatchQueue.main.async { UIApplication.shared.open(url) }
     return true
   }
 

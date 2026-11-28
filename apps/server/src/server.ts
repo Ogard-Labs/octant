@@ -1827,17 +1827,19 @@ export function startOctantServer(
         ? {}
         : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     });
-    const { threadNotifications } = yield* wireThreadNotifications({
-      chatHiddenThreadIds,
-      hasPushStanding,
-      heldSecretValues,
-      persistence,
-      pushComputerLabel,
-      pushDeliveryTransport,
-      pushNotificationTokenStore,
-      workThreadProjection,
-    });
-    waitingAskAnnouncement.notify = (ask) => threadNotifications.notifyWaitingAsk(ask);
+    const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
+      yield* wireThreadNotifications({
+        chatHiddenThreadIds,
+        hasPushStanding,
+        heldSecretValues,
+        liveTurns,
+        persistence,
+        pushComputerLabel,
+        pushDeliveryTransport,
+        pushNotificationTokenStore,
+        workThreadProjection,
+      });
+    waitingAskAnnouncement.notify = notifyWaitingAsk;
     const {
       designSystemRoutes,
       activeWorkRoutes,
@@ -2410,6 +2412,7 @@ export function startOctantServer(
       threadMoveHolds,
       threadMoveState,
       threadNotifications,
+      liveStatusNotifications,
       beginGoogleCliChange,
       webSearchSettings,
       workThreadService,

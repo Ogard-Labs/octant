@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Linking } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import type { MobileComputersDeepLinkTarget } from "../notifications/deepLinks";
+import type {
+  MobileComputersDeepLinkTarget,
+  MobileQuickActionTarget,
+} from "../notifications/deepLinks";
 import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
@@ -14,6 +17,7 @@ export function MobileDeepLinkCapture(props: {
     pendingDeepLinkRow: MobileInboxRow | undefined,
     onDeepLinkConsumed: () => void,
     pendingComputersLink: MobileComputersDeepLinkTarget | undefined,
+    pendingQuickAction: MobileQuickActionTarget | undefined,
     pendingShareSignal: number | undefined,
     onShareSignalConsumed: () => void,
   ) => ReactNode;
@@ -37,6 +41,7 @@ export function MobileDeepLinkCapture(props: {
     state.pendingDeepLinkRow,
     onDeepLinkConsumed,
     state.pendingComputersLink,
+    state.pendingQuickAction,
     state.pendingShareSignal,
     onShareSignalConsumed,
   );
