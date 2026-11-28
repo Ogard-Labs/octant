@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { constants, accessSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { GithubAuthenticationCommand } from "@octant/contracts";
+import type { GithubProfileObservation } from "@octant/domain";
+import { isValidGithubHost, isValidGithubLogin } from "./ghProfileEnvironment";
 
 const MAX_OUTPUT_BYTES = 64 * 1024;
 const INTERACTIVE_AUTH_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -96,6 +98,13 @@ export type GhAuthenticationObservation =
     }
   | { readonly kind: "external-token" | "unauthorized" | "rate-limited" | "unavailable" };
 
+export type GhProfilesObservation =
+  | {
+      readonly kind: "observed";
+      readonly profiles: readonly GithubProfileObservation[];
+    }
+  | { readonly kind: "external-token" | "unavailable" };
+
 export class GhAuthenticationPort {
   readonly #command: GhAuthenticationCommandPort;
   readonly #inheritedEnvironment: NodeJS.ProcessEnv;
@@ -140,6 +149,32 @@ export class GhAuthenticationPort {
     }
     if (result.exitCode !== 0) return classifyStatusFailure(result);
     return decodeStatus(result.stdout);
+  }
+
+  /**
+   * Observe every signed-in `gh` account across github.com and any GitHub
+   * Enterprise hosts on this computer, token-free and bounded.
+   */
+  async observeProfiles(signal: AbortSignal): Promise<GhProfilesObservation> {
+    if (hasExternalToken(this.#inheritedEnvironment)) return { kind: "external-token" };
+    const environment = sanitizedEnvironment(this.#inheritedEnvironment);
+    if (!(await this.#supportsResolvedExecutable(signal, environment)))
+      return { kind: "unavailable" };
+    let result: { readonly exitCode: number; readonly stdout: string; readonly stderr?: string };
+    try {
+      result = await withDeadline(
+        (deadlineSignal) =>
+          this.#command.run(["auth", "status", "--json", "hosts"], { environment }, deadlineSignal),
+        signal,
+        this.#statusObservationTimeoutMs,
+      );
+    } catch {
+      return { kind: "unavailable" };
+    }
+    if (result.exitCode !== 0) {
+      return result.exitCode === 4 ? { kind: "observed", profiles: [] } : { kind: "unavailable" };
+    }
+    return decodeAllProfiles(result.stdout);
   }
 
   async execute(
@@ -378,6 +413,91 @@ function decodeStatus(stdout: string): GhAuthenticationObservation {
   return {
     kind: "observed",
     accounts,
+  };
+}
+
+function decodeAllProfiles(stdout: string): GhProfilesObservation {
+  if (Buffer.byteLength(stdout, "utf8") > MAX_OUTPUT_BYTES) return { kind: "unavailable" };
+  let root: unknown;
+  try {
+    root = JSON.parse(stdout);
+  } catch {
+    return { kind: "unavailable" };
+  }
+  if (!isRecord(root) || !hasExactKeys(root, ["hosts"]) || !isRecord(root.hosts)) {
+    return { kind: "unavailable" };
+  }
+  const profiles: GithubProfileObservation[] = [];
+  for (const [rawHost, hostAccounts] of Object.entries(root.hosts)) {
+    const host = rawHost.toLowerCase();
+    if (!isValidGithubHost(host) || !Array.isArray(hostAccounts)) return { kind: "unavailable" };
+    for (const entry of hostAccounts) {
+      const decoded = decodeHostProfileAccount(entry, host);
+      if (decoded === undefined) return { kind: "unavailable" };
+      profiles.push(decoded);
+    }
+  }
+  return { kind: "observed", profiles };
+}
+
+function decodeHostProfileAccount(
+  value: unknown,
+  expectedHost: string,
+): GithubProfileObservation | undefined {
+  if (!isRecord(value) || typeof value.active !== "boolean") return undefined;
+  const entryHost = typeof value.host === "string" ? value.host.toLowerCase() : undefined;
+  if (entryHost !== undefined && entryHost !== expectedHost) return undefined;
+  if (value.state === "error") {
+    if (
+      !hasExactKeys(value, ["login", "active", "state", "gitProtocol"], ["error", "host"]) ||
+      typeof value.login !== "string" ||
+      !isValidGithubLogin(value.login) ||
+      typeof value.gitProtocol !== "string" ||
+      (value.error !== undefined && typeof value.error !== "string")
+    ) {
+      return undefined;
+    }
+    return {
+      host: expectedHost,
+      login: value.login,
+      active: value.active,
+      kind: "error",
+      gitProtocol: value.gitProtocol,
+    };
+  }
+  if (
+    !hasExactKeys(
+      value,
+      ["login", "active", "scopes", "tokenSource", "gitProtocol"],
+      ["host", "state"],
+    ) ||
+    typeof value.login !== "string" ||
+    !isValidGithubLogin(value.login) ||
+    typeof value.tokenSource !== "string" ||
+    typeof value.gitProtocol !== "string" ||
+    (value.state !== undefined && value.state !== "success")
+  ) {
+    return undefined;
+  }
+  const rawScopes = Array.isArray(value.scopes)
+    ? value.scopes
+    : typeof value.scopes === "string"
+      ? value.scopes.split(",")
+      : undefined;
+  if (rawScopes === undefined || rawScopes.some((scope) => typeof scope !== "string")) {
+    return undefined;
+  }
+  return {
+    host: expectedHost,
+    login: value.login,
+    active: value.active,
+    kind: "healthy",
+    source: normalizeCredentialSource(value.tokenSource),
+    scopes: rawScopes
+      .map(String)
+      .map((scope) => scope.trim())
+      .filter(Boolean),
+    gitProtocol: value.gitProtocol,
   };
 }
 

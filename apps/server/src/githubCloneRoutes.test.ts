@@ -155,4 +155,82 @@ describe("GitHub clone routes", () => {
     expect(response?.status).toBe(503);
     expect(JSON.stringify(await response?.json())).not.toContain("ghp_");
   });
+
+  it("allows a person-paired Full device to batch-clone while refusing hub-introduced and restricted devices", async () => {
+    const handler = createHandler();
+    const batchBody = {
+      kind: "request-clone-batch",
+      items: [
+        {
+          requestId: "11111111-2222-4333-8444-555555555555",
+          nodeId: "R_kgDOAbc123",
+          expectedOwner: "octant",
+          expectedName: "octant",
+        },
+      ],
+    };
+
+    const pairedFull = commandRequest(batchBody);
+    bindPrincipalRouteContext(pairedFull, {
+      principal: {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "phone",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session",
+        admittedBy: "host-person",
+      } as never,
+      scopeId: "phone-scope" as never,
+    });
+    expect((await handler(pairedFull))?.status).toBe(200);
+    expect(service.execute).toHaveBeenCalledOnce();
+
+    for (const deniedPrincipal of [
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "guest",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "guest-session",
+        admittedBy: "hub-roster",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "readonly-phone",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "c".repeat(64),
+        sessionId: "ro-session",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "agent",
+        credentialGeneration: 1,
+        origin: "octant-agent-access",
+        protocolVersion: 1,
+        capabilityDigest: "d".repeat(64),
+        sessionId: "agent-session",
+        admittedBy: "host-person",
+      },
+    ]) {
+      const req = commandRequest(batchBody);
+      bindPrincipalRouteContext(req, {
+        principal: deniedPrincipal as never,
+        scopeId: "denied-scope" as never,
+      });
+      expect((await handler(req))?.status).toBe(403);
+    }
+    expect(service.execute).toHaveBeenCalledOnce();
+  });
 });

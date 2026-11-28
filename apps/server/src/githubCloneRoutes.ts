@@ -5,11 +5,12 @@ import {
   type GithubCloneOperationList,
   type WindowId,
 } from "@octant/contracts";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import { resolvePrincipalRouteContext } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
-const BODY_LIMIT = 16 * 1024;
+const BODY_LIMIT = 64 * 1024;
 const COMMANDS_ROUTE = "/api/github/clone/commands";
 const OPERATIONS_ROUTE = "/api/github/clone/operations";
 
@@ -63,10 +64,11 @@ export function createGithubCloneRouteHandler(dependencies: {
     } catch {
       return failure("unauthorized", 401, origin);
     }
-    // Only the host user (locally or through an authenticated paired device)
-    // may request, confirm, cancel, or attach a managed clone. Providers,
-    // agents, automations, and extensions have no clone surface at all.
-    if (context.principal.kind !== "local-window" && context.principal.kind !== "remote-device")
+    // Only the host's own person (locally or through a device they paired at
+    // Full) may request, confirm, cancel, or attach a managed clone.
+    // Hub-introduced devices, narrower pairings, agent grants, providers,
+    // automations, and extensions have no clone surface at all.
+    if (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal))
       return failure("unauthorized", 403, origin);
     try {
       if (operationsRoute) return response(dependencies.service.list(), 200, origin);

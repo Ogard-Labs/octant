@@ -1,8 +1,26 @@
-import type { GithubAuthenticationCommand, GithubAuthenticationSnapshot } from "@octant/contracts";
-import { decodeGithubAuthenticationSnapshot } from "@octant/contracts";
-import { classifyGithubAuthentication } from "@octant/domain";
+import type {
+  GithubAuthenticationCommand,
+  GithubAuthenticationSnapshot,
+  GithubProfileList,
+  GithubProfileRef,
+} from "@octant/contracts";
+import { decodeGithubAuthenticationSnapshot, decodeGithubProfileList } from "@octant/contracts";
+import { classifyGithubAuthentication, classifyGithubProfiles } from "@octant/domain";
 import type { GhAuthenticationPort } from "./ghAuthenticationPort";
+import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GhOperationProbePort, GhOperationProbeResults } from "./ghRepositoryCataloguePort";
+
+export type GithubProfileResolution =
+  | { readonly status: "ready"; readonly target: ResolvedGithubProfileTarget }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "unauthorized"
+        | "non-https-git-protocol"
+        | "insecure-storage"
+        | "external-token"
+        | "unavailable";
+    };
 
 const DEFAULT_PROBE_TTL_MS = 30_000;
 
@@ -49,6 +67,82 @@ export class GithubCapabilityService {
     if (observation.kind === "rate-limited")
       return decodeOrUnavailable(classifyGithubAuthentication({ rateLimited: true }));
     return decodeOrUnavailable(classifyGithubAuthentication({ unavailable: true }));
+  }
+
+  /**
+   * Lists every signed-in `gh` profile across github.com and Enterprise hosts.
+   * Falls back cleanly to single-account observation when an injected test port
+   * does not implement `observeProfiles`.
+   */
+  async profiles(signal: AbortSignal): Promise<GithubProfileList> {
+    if (typeof this.#port.observeProfiles === "function") {
+      const observation = await this.#port.observeProfiles(signal);
+      if (observation.kind === "external-token") {
+        return decodeProfilesOrUnavailable(classifyGithubProfiles({ externalToken: true }));
+      }
+      if (observation.kind !== "observed") {
+        return decodeProfilesOrUnavailable(classifyGithubProfiles({ unavailable: true }));
+      }
+      return decodeProfilesOrUnavailable(
+        classifyGithubProfiles({ profiles: observation.profiles }),
+      );
+    }
+    const fallback = await this.#port.observe(signal);
+    if (fallback.kind === "external-token") {
+      return decodeProfilesOrUnavailable(classifyGithubProfiles({ externalToken: true }));
+    }
+    if (fallback.kind === "unauthorized") {
+      return decodeProfilesOrUnavailable(classifyGithubProfiles({ profiles: [] }));
+    }
+    if (fallback.kind !== "observed") {
+      return decodeProfilesOrUnavailable(classifyGithubProfiles({ unavailable: true }));
+    }
+    return decodeProfilesOrUnavailable(
+      classifyGithubProfiles({
+        profiles: fallback.accounts.map((account) => ({
+          host: "github.com",
+          login: account.login,
+          active: true,
+          kind: "healthy",
+          source: account.source,
+          scopes: account.scopes,
+          gitProtocol: account.gitProtocol,
+        })),
+      }),
+    );
+  }
+
+  /**
+   * Verifies that one requested `(host, login)` profile is currently signed in
+   * on this host with secure storage and HTTPS git protocol.
+   */
+  async resolveReadyProfile(
+    ref: GithubProfileRef,
+    signal: AbortSignal,
+  ): Promise<GithubProfileResolution> {
+    const listed = await this.profiles(signal);
+    if (listed.status === "external-token") return { status: "refused", reason: "external-token" };
+    if (listed.status !== "ready") return { status: "refused", reason: "unavailable" };
+    const matched = listed.profiles.find(
+      (profile) =>
+        profile.host === ref.host && profile.login.toLowerCase() === ref.login.toLowerCase(),
+    );
+    if (matched === undefined || matched.state === "error") {
+      return { status: "refused", reason: "unauthorized" };
+    }
+    if (matched.state === "insecure-storage") {
+      return { status: "refused", reason: "insecure-storage" };
+    }
+    if (matched.state === "non-https") {
+      return { status: "refused", reason: "non-https-git-protocol" };
+    }
+    if (matched.state !== "ready") {
+      return { status: "refused", reason: "unavailable" };
+    }
+    return {
+      status: "ready",
+      target: { host: matched.host, login: matched.login, active: matched.active },
+    };
   }
   async execute(
     command: GithubAuthenticationCommand,
@@ -105,5 +199,13 @@ function decodeOrUnavailable(snapshot: GithubAuthenticationSnapshot): GithubAuth
     return decodeGithubAuthenticationSnapshot(snapshot);
   } catch {
     return decodeGithubAuthenticationSnapshot(classifyGithubAuthentication({ unavailable: true }));
+  }
+}
+
+function decodeProfilesOrUnavailable(list: GithubProfileList): GithubProfileList {
+  try {
+    return decodeGithubProfileList(list);
+  } catch {
+    return decodeGithubProfileList(classifyGithubProfiles({ unavailable: true }));
   }
 }

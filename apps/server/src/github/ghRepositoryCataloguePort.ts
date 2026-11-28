@@ -3,6 +3,10 @@ import { spawn } from "node:child_process";
 import { constants, accessSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
+import {
+  prepareGhProfileEnvironment,
+  type ResolvedGithubProfileTarget,
+} from "./ghProfileEnvironment";
 
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const READ_TIMEOUT_MS = 20_000;
@@ -48,6 +52,8 @@ export interface GhRepositoryObservationRow {
   readonly visibility: "public" | "private" | "internal";
   readonly defaultBranch?: string;
   readonly viewerPermission: "admin" | "maintain" | "write" | "triage" | "read" | "none";
+  readonly host?: string;
+  readonly accountLogin?: string;
 }
 
 export interface GhIssueObservationRow {
@@ -194,22 +200,50 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly pageSize: number;
       readonly cursor?: string | undefined;
       readonly search?: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhRepositoryObservationRow>>> {
     const search = (request.search ?? "").trim().toLowerCase();
-    return this.#paginateRest({
-      kind: "repositories",
-      discriminator: search,
-      pageSize: request.pageSize,
-      cursor: request.cursor,
-      pathFor: (page) =>
-        "user/repos?affiliation=owner,collaborator,organization_member" +
-        `&sort=pushed&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-      decodeItem: decodeRepositoryItem,
-      matches: (row) => search === "" || `${row.owner}/${row.name}`.toLowerCase().includes(search),
-      signal,
-    });
+    const profile = request.profile;
+    const prepared = prepareGhProfileEnvironment(
+      sanitizedEnvironment(this.#inheritedEnvironment),
+      profile,
+    );
+    if (prepared === undefined) return { kind: "unavailable" };
+    try {
+      if (prepared.requiresViewerCheck && profile !== undefined) {
+        const verified = await this.#verifyProfileViewer(prepared, profile.login, signal);
+        if (verified !== "ok") return verified;
+      }
+      const discriminator =
+        profile === undefined ? search : `${profile.host}|${profile.login.toLowerCase()}|${search}`;
+      return await this.#paginateRest({
+        kind: "repositories",
+        discriminator,
+        pageSize: request.pageSize,
+        cursor: request.cursor,
+        pathFor: (page) =>
+          "user/repos?affiliation=owner,collaborator,organization_member" +
+          `&sort=pushed&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
+        ...(profile === undefined
+          ? {}
+          : {
+              argsFor: (path: string) => ["api", "--hostname", prepared.host, path],
+              environment: prepared.environment,
+            }),
+        decodeItem: (item) => {
+          const decoded = decodeRepositoryItem(item);
+          if (decoded === undefined || decoded === "skip" || profile === undefined) return decoded;
+          return { ...decoded, host: profile.host, accountLogin: profile.login };
+        },
+        matches: (row) =>
+          search === "" || `${row.owner}/${row.name}`.toLowerCase().includes(search),
+        signal,
+      });
+    } finally {
+      prepared.cleanup();
+    }
   }
 
   /**
@@ -218,16 +252,42 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
    * own catalogue — is resolved to normalized identity before any clone.
    */
   async readRepository(
-    request: { readonly owner: string; readonly name: string },
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhRepositoryObservationRow>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
-    const result = await this.#run(["api", `repos/${repository}`], signal);
-    if (result.kind !== "ok") return result;
-    const row = decodeRepositoryItem(tryParseJson(result.stdout));
-    if (row === undefined || row === "skip") return { kind: "unavailable" };
-    return { kind: "ok", value: row };
+    const profile = request.profile;
+    const prepared = prepareGhProfileEnvironment(
+      sanitizedEnvironment(this.#inheritedEnvironment),
+      profile,
+    );
+    if (prepared === undefined) return { kind: "unavailable" };
+    try {
+      if (prepared.requiresViewerCheck && profile !== undefined) {
+        const verified = await this.#verifyProfileViewer(prepared, profile.login, signal);
+        if (verified !== "ok") return verified;
+      }
+      const args =
+        profile === undefined
+          ? ["api", `repos/${repository}`]
+          : ["api", "--hostname", prepared.host, `repos/${repository}`];
+      const result = await this.#run(args, signal, prepared.environment);
+      if (result.kind !== "ok") return result;
+      const row = decodeRepositoryItem(tryParseJson(result.stdout));
+      if (row === undefined || row === "skip") return { kind: "unavailable" };
+      return {
+        kind: "ok",
+        value:
+          profile === undefined ? row : { ...row, host: profile.host, accountLogin: profile.login },
+      };
+    } finally {
+      prepared.cleanup();
+    }
   }
 
   async listIssues(
@@ -588,6 +648,8 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     readonly pageSize: number;
     readonly cursor?: string | undefined;
     readonly pathFor: (page: number) => string;
+    readonly argsFor?: (path: string) => readonly string[];
+    readonly environment?: NodeJS.ProcessEnv;
     readonly decodeItem: (item: unknown) => Row | "skip" | undefined;
     readonly matches: (row: Row) => boolean;
     readonly extractItems?: (stdout: string) => readonly unknown[] | undefined;
@@ -621,7 +683,9 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
         o: nextOffset,
       });
     for (let fetches = 0; fetches < MAX_UPSTREAM_FETCHES; fetches += 1) {
-      const result = await this.#run(["api", options.pathFor(page)], options.signal);
+      const path = options.pathFor(page);
+      const args = options.argsFor === undefined ? ["api", path] : options.argsFor(path);
+      const result = await this.#run(args, options.signal, options.environment);
       if (result.kind !== "ok") return result;
       const items =
         options.extractItems === undefined
@@ -657,9 +721,32 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     return ok(rows, true, cursorAt(page, offset));
   }
 
+  async #verifyProfileViewer(
+    prepared: { readonly host: string; readonly environment: NodeJS.ProcessEnv },
+    expectedLogin: string,
+    signal: AbortSignal,
+  ): Promise<"ok" | GhCatalogueFailure> {
+    const result = await this.#run(
+      ["api", "--hostname", prepared.host, "user"],
+      signal,
+      prepared.environment,
+    );
+    if (result.kind !== "ok") return result;
+    const parsed = tryParseJson(result.stdout);
+    if (
+      !isRecord(parsed) ||
+      typeof parsed.login !== "string" ||
+      parsed.login.toLowerCase() !== expectedLogin.toLowerCase()
+    ) {
+      return { kind: "unauthorized" };
+    }
+    return "ok";
+  }
+
   async #run(
     arguments_: readonly string[],
     signal: AbortSignal,
+    environmentOverride?: NodeJS.ProcessEnv,
   ): Promise<
     { readonly kind: "ok"; readonly stdout: string; readonly stderr?: string } | GhCatalogueFailure
   > {
@@ -667,7 +754,7 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     try {
       result = await this.#command.run(
         arguments_,
-        { environment: sanitizedEnvironment(this.#inheritedEnvironment) },
+        { environment: environmentOverride ?? sanitizedEnvironment(this.#inheritedEnvironment) },
         signal,
       );
     } catch {

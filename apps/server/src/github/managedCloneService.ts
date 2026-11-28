@@ -6,6 +6,8 @@ import {
   decodeGithubCloneOperationList,
   type CanonicalProjectBinding,
   type GithubAuthenticationSnapshot,
+  type GithubCloneBatchItem,
+  type GithubCloneBatchItemResult,
   type GithubCloneCommand,
   type GithubCloneCommandResponse,
   type GithubCloneDestinationSelection,
@@ -16,6 +18,7 @@ import {
   type GithubCloneRefusalReason,
   type GithubCloneRepositoryFacts,
   type GithubCloneState,
+  type GithubProfileRef,
   type WindowId,
 } from "@octant/contracts";
 import type { EventActor } from "@octant/contracts/events";
@@ -44,6 +47,8 @@ import {
 } from "../persistence/githubCloneProjection";
 import type { Journal } from "../persistence/journal";
 import type { ProjectRootPort } from "../projectRootPort";
+import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
+import type { GithubProfileResolution } from "./githubCapabilityService";
 import type { ManagedCloneResult, ManagedGitResult } from "./managedCloneProcessPort";
 import type {
   ManagedInventoryDerivation,
@@ -53,12 +58,16 @@ import type {
 
 const decodeProgress = Schema.decodeUnknownSync(GithubCloneProgress);
 
+const BATCH_OBSERVE_CONCURRENCY = 4;
+
 export interface ManagedCloneRepositoryFacts {
   readonly nodeId: string;
   readonly owner: string;
   readonly name: string;
   readonly visibility: "public" | "private" | "internal";
   readonly defaultBranch?: string;
+  readonly host?: string;
+  readonly accountLogin?: string;
 }
 
 /** One live normalized single-repository read; never served from a cache. */
@@ -70,14 +79,23 @@ export type ManagedCloneRepositoryObservation =
 
 export interface ManagedCloneObservationPort {
   observeRepository(
-    identity: { readonly owner: string; readonly name: string },
+    identity: {
+      readonly owner: string;
+      readonly name: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     signal: AbortSignal,
   ): Promise<ManagedCloneRepositoryObservation>;
 }
 
 export interface ManagedCloneProcessLike {
   clone(
-    input: { readonly owner: string; readonly name: string; readonly stagingPath: string },
+    input: {
+      readonly owner: string;
+      readonly name: string;
+      readonly stagingPath: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     onProgress: (message: string) => void,
     signal: AbortSignal,
   ): Promise<ManagedCloneResult>;
@@ -94,6 +112,10 @@ export interface ManagedCloneServiceOptions {
   readonly snapshot: (
     signal: AbortSignal,
   ) => Promise<Pick<GithubAuthenticationSnapshot, "state" | "account">>;
+  readonly resolveProfile?: (
+    ref: GithubProfileRef,
+    signal: AbortSignal,
+  ) => Promise<GithubProfileResolution>;
   readonly projectRootPort: Pick<ProjectRootPort, "validate">;
   readonly bindingReceiptStore: BindingReceiptStorePort;
   readonly actor: EventActor;
@@ -117,6 +139,23 @@ type DestinationDerivation =
       readonly remediation?: string;
     };
 
+type AuthorizeResult =
+  | {
+      readonly outcome: "allowed";
+      readonly repository: ManagedCloneRepositoryFacts;
+      readonly profileTarget?: ResolvedGithubProfileTarget;
+    }
+  | {
+      readonly outcome: "refused";
+      readonly reason: GithubCloneRefusalReason;
+      readonly failureCode: GithubCloneFailureCode;
+    };
+
+interface AuthorizeResolvers {
+  readonly snapshot: ManagedCloneServiceOptions["snapshot"];
+  readonly resolveProfile: ManagedCloneServiceOptions["resolveProfile"];
+}
+
 /**
  * Server-authoritative managed-clone workflow: one explicitly confirmed
  * GitHub repository becomes one verified host-owned checkout plus one
@@ -131,6 +170,7 @@ export class ManagedCloneService {
   readonly #process: ManagedCloneProcessLike;
   readonly #observation: ManagedCloneObservationPort;
   readonly #snapshot: ManagedCloneServiceOptions["snapshot"];
+  readonly #resolveProfile: ManagedCloneServiceOptions["resolveProfile"];
   readonly #projectRootPort: Pick<ProjectRootPort, "validate">;
   readonly #bindingReceiptStore: BindingReceiptStorePort;
   readonly #actor: EventActor;
@@ -147,6 +187,7 @@ export class ManagedCloneService {
     this.#process = options.process;
     this.#observation = options.observation;
     this.#snapshot = options.snapshot;
+    this.#resolveProfile = options.resolveProfile;
     this.#projectRootPort = options.projectRootPort;
     this.#bindingReceiptStore = options.bindingReceiptStore;
     this.#actor = options.actor;
@@ -164,6 +205,8 @@ export class ManagedCloneService {
       switch (command.kind) {
         case "request-clone":
           return await this.#requestClone(command, context.windowId, signal);
+        case "request-clone-batch":
+          return await this.#requestCloneBatch(command, context.windowId, signal);
         case "confirm-clone":
           return await this.#confirmClone(command, context.windowId);
         case "attach-existing":
@@ -243,6 +286,7 @@ export class ManagedCloneService {
         nodeId: command.nodeId,
         owner: command.expectedOwner,
         name: command.expectedName,
+        ...(command.profile === undefined ? {} : { profile: command.profile }),
       },
       signal,
     );
@@ -266,15 +310,286 @@ export class ManagedCloneService {
       return this.#refuse("collision", classification.code);
     }
     const conflict = this.#projection.findActiveConflict({
+      ...(repository.host === undefined ? {} : { host: repository.host }),
       nodeId: repository.nodeId,
       digest: destination.digest,
     });
     if (conflict !== undefined) return this.#refuse("conflict");
+    const current = this.#journalRequestedOperation(
+      command.requestId,
+      classification.kind === "attachable" ? "attach-existing" : "clone",
+      repository,
+      destination,
+    );
+    if (current === undefined) return this.#refuse("unavailable");
+    return this.#respondOperation(current);
+  }
+
+  /**
+   * Prepares a batch of repositories in one request so a single folder-picker
+   * binding receipt can serve every repository headed into that parent folder
+   * without widening receipt replayability across separate requests.
+   */
+  async #requestCloneBatch(
+    command: Extract<GithubCloneCommand, { kind: "request-clone-batch" }>,
+    windowId: WindowId,
+    signal: AbortSignal,
+  ): Promise<GithubCloneCommandResponse> {
+    type ResolvedParent =
+      | { readonly kind: "ready"; readonly canonicalRoot: string }
+      | {
+          readonly kind: "refused";
+          readonly reason: GithubCloneRefusalReason;
+          readonly remediation?: string;
+        };
+
+    // Consume and validate each distinct parent folder receipt at most once for
+    // new items in this batch; already-existing requestIds are idempotent.
+    const resolvedParents = new Map<string, ResolvedParent>();
+    const neededReceiptIds = new Set<string>();
+    for (const item of command.items) {
+      if (item.destination === undefined) continue;
+      if (this.#projection.getByRequestId(item.requestId) !== undefined) continue;
+      neededReceiptIds.add(item.destination.parentReceiptId);
+    }
+    for (const receiptId of neededReceiptIds) {
+      resolvedParents.set(receiptId, await this.#consumeAndValidateParent(receiptId, windowId));
+    }
+
+    // Memoize host auth/profile checks for the duration of this single batch
+    // request while still performing a live per-repository observation for
+    // every repository.
+    let batchSnapshot: Promise<Pick<GithubAuthenticationSnapshot, "state" | "account">> | undefined;
+    const batchProfiles = new Map<string, Promise<GithubProfileResolution>>();
+    const resolveProfilePort = this.#resolveProfile;
+    const batchResolvers: AuthorizeResolvers = {
+      snapshot: (requestSignal) => {
+        batchSnapshot ??= this.#snapshot(requestSignal);
+        return batchSnapshot;
+      },
+      resolveProfile:
+        resolveProfilePort === undefined
+          ? undefined
+          : (ref, requestSignal) => {
+              const key = `${ref.host.toLowerCase()}|${ref.login.toLowerCase()}`;
+              let pending = batchProfiles.get(key);
+              if (pending === undefined) {
+                pending = resolveProfilePort(ref, requestSignal);
+                batchProfiles.set(key, pending);
+              }
+              return pending;
+            },
+    };
+
+    const itemsToAuthorize: Array<{ readonly index: number; readonly item: GithubCloneBatchItem }> =
+      [];
+    const preSeenRequestIds = new Set<string>();
+    for (let index = 0; index < command.items.length; index += 1) {
+      const item = command.items[index];
+      if (item === undefined) continue;
+      if (preSeenRequestIds.has(item.requestId)) continue;
+      preSeenRequestIds.add(item.requestId);
+      if (this.#projection.getByRequestId(item.requestId) !== undefined) continue;
+      itemsToAuthorize.push({ index, item });
+    }
+
+    const authorizationByIndex = new Map<number, AuthorizeResult>();
+    await runWithConcurrency(
+      itemsToAuthorize,
+      BATCH_OBSERVE_CONCURRENCY,
+      async ({ index, item }) => {
+        const result = await this.#authorize(
+          {
+            nodeId: item.nodeId,
+            owner: item.expectedOwner,
+            name: item.expectedName,
+            ...(item.profile === undefined ? {} : { profile: item.profile }),
+          },
+          signal,
+          batchResolvers,
+        );
+        authorizationByIndex.set(index, result);
+      },
+    );
+
+    const results: Array<GithubCloneBatchItemResult> = [];
+    const seenRequestIds = new Set<string>();
+    const batchRepoKeys = new Set<string>();
+    const batchDestinationDigests = new Set<string>();
+    const batchParentFolders = new Set<string>();
+
+    for (let index = 0; index < command.items.length; index += 1) {
+      const item = command.items[index];
+      if (item === undefined) continue;
+      if (seenRequestIds.has(item.requestId)) {
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason: "conflict",
+            remediation: "duplicate-request-in-batch",
+          },
+        });
+        continue;
+      }
+      seenRequestIds.add(item.requestId);
+
+      const existing = this.#projection.getByRequestId(item.requestId);
+      if (existing !== undefined) {
+        if (existing.repository.nodeId !== item.nodeId) {
+          results.push({
+            requestId: item.requestId,
+            outcome: { kind: "refused", reason: "conflict" },
+          });
+        } else {
+          batchRepoKeys.add(repositoryKey(existing.repository.host, existing.repository.nodeId));
+          batchDestinationDigests.add(existing.destination.digest);
+          results.push({
+            requestId: item.requestId,
+            outcome: { kind: "operation", operation: existing },
+          });
+        }
+        continue;
+      }
+
+      const authorized = authorizationByIndex.get(index);
+      if (authorized === undefined || authorized.outcome === "refused") {
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason: authorized?.outcome === "refused" ? authorized.reason : "unavailable",
+          },
+        });
+        continue;
+      }
+      const repository = authorized.repository;
+      const repoKey = repositoryKey(repository.host, repository.nodeId);
+      if (batchRepoKeys.has(repoKey)) {
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason: "conflict",
+            remediation: "duplicate-repository-in-batch",
+          },
+        });
+        continue;
+      }
+
+      let derivation: DestinationDerivation;
+      if (item.destination === undefined) {
+        derivation = await this.#deriveInventoryDestination(repository);
+      } else {
+        const parent = resolvedParents.get(item.destination.parentReceiptId);
+        if (parent === undefined) {
+          derivation = { kind: "refused", reason: "invalid" };
+        } else if (parent.kind === "refused") {
+          derivation = parent;
+        } else {
+          const derived = await this.#inventory
+            .forRoot(parent.canonicalRoot)
+            .deriveDestination([item.destination.folderName]);
+          derivation = this.#derivationOutcome(derived, { chosen: true });
+        }
+      }
+      if (derivation.kind === "refused") {
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason: derivation.reason,
+            ...(derivation.remediation === undefined
+              ? {}
+              : { remediation: derivation.remediation }),
+          },
+        });
+        continue;
+      }
+
+      const destination = derivation.value;
+      const parentFolderKey =
+        item.destination === undefined
+          ? undefined
+          : `${destination.inventoryPath}\0${item.destination.folderName.toLowerCase()}`;
+      if (
+        batchDestinationDigests.has(destination.digest) ||
+        (parentFolderKey !== undefined && batchParentFolders.has(parentFolderKey))
+      ) {
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason: "collision",
+            remediation: "duplicate-destination-in-batch",
+          },
+        });
+        continue;
+      }
+
+      const destinationObservation = await this.#observeDestinationShape(
+        destination.destinationPath,
+        repository,
+        signal,
+      );
+      const classification = classifyManagedDestination(destinationObservation);
+      if (classification.kind === "collision") {
+        results.push({
+          requestId: item.requestId,
+          outcome: { kind: "refused", reason: "collision", remediation: classification.code },
+        });
+        continue;
+      }
+
+      const conflict = this.#projection.findActiveConflict({
+        ...(repository.host === undefined ? {} : { host: repository.host }),
+        nodeId: repository.nodeId,
+        digest: destination.digest,
+      });
+      if (conflict !== undefined) {
+        results.push({
+          requestId: item.requestId,
+          outcome: { kind: "refused", reason: "conflict" },
+        });
+        continue;
+      }
+
+      const current = this.#journalRequestedOperation(
+        item.requestId,
+        classification.kind === "attachable" ? "attach-existing" : "clone",
+        repository,
+        destination,
+      );
+      if (current === undefined) {
+        results.push({
+          requestId: item.requestId,
+          outcome: { kind: "refused", reason: "unavailable" },
+        });
+        continue;
+      }
+      batchRepoKeys.add(repoKey);
+      batchDestinationDigests.add(destination.digest);
+      if (parentFolderKey !== undefined) batchParentFolders.add(parentFolderKey);
+      results.push({
+        requestId: item.requestId,
+        outcome: { kind: "operation", operation: current },
+      });
+    }
+
+    return decodeGithubCloneCommandResponse({ kind: "batch", results });
+  }
+
+  #journalRequestedOperation(
+    requestId: string,
+    mode: "clone" | "attach-existing",
+    repository: ManagedCloneRepositoryFacts,
+    destination: DerivedDestination,
+  ): GithubCloneOperation | undefined {
     const requestedAt = this.#clock();
     const operation: GithubCloneOperation = {
-      requestId: command.requestId,
+      requestId,
       state: "awaiting-confirmation",
-      mode: classification.kind === "attachable" ? "attach-existing" : "clone",
+      mode,
       repository: toRepositoryFacts(repository),
       destination: {
         inventoryPath: destination.inventoryPath,
@@ -288,7 +603,7 @@ export class ManagedCloneService {
     this.#journal.append({
       aggregate: {
         aggregateType: GITHUB_CLONE_AGGREGATE_TYPE,
-        aggregateId: command.requestId,
+        aggregateId: requestId,
       },
       expectedVersion: 0,
       events: [
@@ -303,9 +618,7 @@ export class ManagedCloneService {
         },
       ],
     } as never);
-    const current = this.#projection.getByRequestId(command.requestId);
-    if (current === undefined) return this.#refuse("unavailable");
-    return this.#respondOperation(current);
+    return this.#projection.getByRequestId(requestId);
   }
 
   /** Derive the destination Octant chooses inside its own repository inventory. */
@@ -313,6 +626,7 @@ export class ManagedCloneService {
     repository: ManagedCloneRepositoryFacts,
   ): Promise<DestinationDerivation> {
     const segments = deriveManagedRepositorySegments({
+      ...(repository.host === undefined ? {} : { host: repository.host }),
       owner: repository.owner,
       name: repository.name,
     });
@@ -332,10 +646,29 @@ export class ManagedCloneService {
     selection: GithubCloneDestinationSelection,
     windowId: WindowId,
   ): Promise<DestinationDerivation> {
+    const parent = await this.#consumeAndValidateParent(selection.parentReceiptId, windowId);
+    if (parent.kind === "refused") return parent;
+    const derivation = await this.#inventory
+      .forRoot(parent.canonicalRoot)
+      .deriveDestination([selection.folderName]);
+    return this.#derivationOutcome(derivation, { chosen: true });
+  }
+
+  async #consumeAndValidateParent(
+    receiptId: string,
+    windowId: WindowId,
+  ): Promise<
+    | { readonly kind: "ready"; readonly canonicalRoot: string }
+    | {
+        readonly kind: "refused";
+        readonly reason: GithubCloneRefusalReason;
+        readonly remediation?: string;
+      }
+  > {
     let binding: CanonicalProjectBinding;
     try {
       binding = this.#bindingReceiptStore.consume({
-        receiptId: selection.parentReceiptId,
+        receiptId,
         authenticatedWindowId: windowId,
         projectType: "code",
         now: this.#now(),
@@ -350,9 +683,9 @@ export class ManagedCloneService {
             : "The destination folder selection is no longer valid. Choose the folder again.",
       };
     }
-    let parent: CanonicalProjectBinding;
     try {
-      parent = await this.#projectRootPort.validate("code", binding.canonicalRoot);
+      const parent = await this.#projectRootPort.validate("code", binding.canonicalRoot);
+      return { kind: "ready", canonicalRoot: parent.canonicalRoot };
     } catch {
       return {
         kind: "refused",
@@ -360,10 +693,6 @@ export class ManagedCloneService {
         remediation: "The destination folder is not available on the host.",
       };
     }
-    const derivation = await this.#inventory
-      .forRoot(parent.canonicalRoot)
-      .deriveDestination([selection.folderName]);
-    return this.#derivationOutcome(derivation, { chosen: true });
   }
 
   #derivationOutcome(
@@ -407,8 +736,9 @@ export class ManagedCloneService {
       return this.#refuse("conflict", "attach-existing-required");
     }
     if (this.#activeRuns.has(command.requestId)) return this.#refuse("conflict");
+    const issueBinding = command.issueBinding ?? true;
     return this.#ownRun(command.requestId, (runSignal) =>
-      this.#runClonePipeline(operation, windowId, runSignal),
+      this.#runClonePipeline(operation, windowId, issueBinding, runSignal),
     );
   }
 
@@ -433,8 +763,9 @@ export class ManagedCloneService {
       return this.#refuse("conflict", "managed-clone-required");
     }
     if (this.#activeRuns.has(command.requestId)) return this.#refuse("conflict");
+    const issueBinding = command.issueBinding ?? true;
     return this.#ownRun(command.requestId, (runSignal) =>
-      this.#runAttachPipeline(operation, windowId, runSignal),
+      this.#runAttachPipeline(operation, windowId, issueBinding, runSignal),
     );
   }
 
@@ -478,17 +809,26 @@ export class ManagedCloneService {
   async #runClonePipeline(
     initial: GithubCloneOperation,
     windowId: WindowId,
+    issueBinding: boolean,
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse> {
     const requestId = initial.requestId;
     const inventory = this.#inventory.forRoot(initial.destination.inventoryPath);
+    const profile: GithubProfileRef | undefined =
+      initial.repository.host !== undefined && initial.repository.accountLogin !== undefined
+        ? { host: initial.repository.host, login: initial.repository.accountLogin }
+        : undefined;
     const expected = {
       nodeId: initial.repository.nodeId,
       owner: initial.repository.owner,
       name: initial.repository.name,
+      ...(initial.repository.host === undefined ? {} : { host: initial.repository.host }),
     };
     // Stale or changed repository facts never authorize the clone effect.
-    const authorized = await this.#authorize(expected, signal);
+    const authorized = await this.#authorize(
+      { ...expected, ...(profile === undefined ? {} : { profile }) },
+      signal,
+    );
     if (authorized.outcome === "refused") {
       return this.#fail(requestId, authorized.failureCode);
     }
@@ -506,7 +846,12 @@ export class ManagedCloneService {
     this.#transition(requestId, "cloning", {});
     this.#recordProgress(requestId, "cloning");
     const cloneResult = await this.#process.clone(
-      { owner: expected.owner, name: expected.name, stagingPath: staging.stagingPath },
+      {
+        owner: expected.owner,
+        name: expected.name,
+        stagingPath: staging.stagingPath,
+        ...(authorized.profileTarget === undefined ? {} : { profile: authorized.profileTarget }),
+      },
       (message) => this.#recordProgress(requestId, "cloning", message),
       signal,
     );
@@ -529,6 +874,7 @@ export class ManagedCloneService {
       staging.stagingPath,
       expected,
       inventory,
+      authorized.profileTarget,
       signal,
     );
     if (verification.decision === "failed") {
@@ -569,22 +915,38 @@ export class ManagedCloneService {
         : { defaultBranch: verification.defaultBranch }),
       empty: verification.empty,
     };
+    if (!issueBinding) {
+      const completed = this.#transition(requestId, "completed", {
+        repository: facts,
+        bindingIssued: false,
+      });
+      return this.#respondOperation(completed);
+    }
     return this.#issueBinding(requestId, promotion.canonicalDestination, windowId, facts);
   }
 
   async #runAttachPipeline(
     initial: GithubCloneOperation,
     windowId: WindowId,
+    issueBinding: boolean,
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse> {
     const requestId = initial.requestId;
     const inventory = this.#inventory.forRoot(initial.destination.inventoryPath);
+    const profile: GithubProfileRef | undefined =
+      initial.repository.host !== undefined && initial.repository.accountLogin !== undefined
+        ? { host: initial.repository.host, login: initial.repository.accountLogin }
+        : undefined;
     const expected = {
       nodeId: initial.repository.nodeId,
       owner: initial.repository.owner,
       name: initial.repository.name,
+      ...(initial.repository.host === undefined ? {} : { host: initial.repository.host }),
     };
-    const authorized = await this.#authorize(expected, signal);
+    const authorized = await this.#authorize(
+      { ...expected, ...(profile === undefined ? {} : { profile }) },
+      signal,
+    );
     if (authorized.outcome === "refused") {
       return this.#fail(requestId, authorized.failureCode);
     }
@@ -611,6 +973,13 @@ export class ManagedCloneService {
         ? {}
         : { defaultBranch: authorized.repository.defaultBranch }),
     };
+    if (!issueBinding) {
+      const completed = this.#transition(requestId, "completed", {
+        repository: facts,
+        bindingIssued: false,
+      });
+      return this.#respondOperation(completed);
+    }
     return this.#issueBinding(requestId, destinationPath, windowId, facts);
   }
 
@@ -646,19 +1015,51 @@ export class ManagedCloneService {
   }
 
   async #authorize(
-    expected: { readonly nodeId: string; readonly owner: string; readonly name: string },
+    expected: {
+      readonly nodeId: string;
+      readonly owner: string;
+      readonly name: string;
+      readonly profile?: GithubProfileRef;
+    },
     signal: AbortSignal,
-  ): Promise<
-    | { readonly outcome: "allowed"; readonly repository: ManagedCloneRepositoryFacts }
-    | {
-        readonly outcome: "refused";
-        readonly reason: GithubCloneRefusalReason;
-        readonly failureCode: GithubCloneFailureCode;
+    resolvers?: AuthorizeResolvers,
+  ): Promise<AuthorizeResult> {
+    const readSnapshot = resolvers?.snapshot ?? this.#snapshot;
+    const resolveProfile = resolvers?.resolveProfile ?? this.#resolveProfile;
+    let snapshot: Pick<GithubAuthenticationSnapshot, "state" | "account">;
+    let profileTarget: ResolvedGithubProfileTarget | undefined;
+    if (expected.profile !== undefined) {
+      if (resolveProfile === undefined) {
+        return { outcome: "refused", reason: "unavailable", failureCode: "unavailable" };
       }
-  > {
-    const snapshot = await this.#snapshot(signal);
+      const resolution = await resolveProfile(expected.profile, signal);
+      if (resolution.status !== "ready") {
+        if (resolution.reason === "non-https-git-protocol") {
+          return {
+            outcome: "refused",
+            reason: "non-https-git-protocol",
+            failureCode: "non-https-git-protocol",
+          };
+        }
+        if (resolution.reason === "unavailable") {
+          return { outcome: "refused", reason: "unavailable", failureCode: "unavailable" };
+        }
+        return { outcome: "refused", reason: "unauthorized", failureCode: "unauthorized" };
+      }
+      profileTarget = resolution.target;
+      snapshot = {
+        state: "ready",
+        account: { login: profileTarget.login, scopes: [], gitProtocol: "https" },
+      };
+    } else {
+      snapshot = await readSnapshot(signal);
+    }
     const observation = await this.#observation.observeRepository(
-      { owner: expected.owner, name: expected.name },
+      {
+        owner: expected.owner,
+        name: expected.name,
+        ...(profileTarget === undefined ? {} : { profile: profileTarget }),
+      },
       signal,
     );
     const observed = observation.kind === "observed" ? observation.repository : undefined;
@@ -668,8 +1069,34 @@ export class ManagedCloneService {
       observed,
       expected,
     });
+    if (decision.decision === "allow" && observed !== undefined) {
+      if (
+        profileTarget !== undefined &&
+        observed.host !== undefined &&
+        observed.host !== profileTarget.host
+      ) {
+        return {
+          outcome: "refused",
+          reason: "conflict",
+          failureCode: "node-identity-mismatch",
+        };
+      }
+      const repository: ManagedCloneRepositoryFacts =
+        profileTarget === undefined
+          ? observed
+          : {
+              ...observed,
+              host: profileTarget.host,
+              accountLogin: profileTarget.login,
+            };
+      return {
+        outcome: "allowed",
+        repository,
+        ...(profileTarget === undefined ? {} : { profileTarget }),
+      };
+    }
     if (decision.decision === "allow") {
-      return { outcome: "allowed", repository: observed! };
+      return { outcome: "refused", reason: "stale-read", failureCode: "stale-read" };
     }
     switch (decision.code) {
       case "unauthorized":
@@ -710,7 +1137,7 @@ export class ManagedCloneService {
    */
   async #observeDestinationShape(
     destinationPath: string,
-    expected: { readonly owner: string; readonly name: string },
+    expected: { readonly host?: string; readonly owner: string; readonly name: string },
     signal: AbortSignal,
   ): Promise<ManagedDestinationObservation> {
     const shape = await this.#inventory.observeDestination(destinationPath);
@@ -723,7 +1150,7 @@ export class ManagedCloneService {
 
   async #classifyExistingCheckout(
     path: string,
-    expected: { readonly owner: string; readonly name: string },
+    expected: { readonly host?: string; readonly owner: string; readonly name: string },
     signal: AbortSignal,
   ): Promise<Exclude<ManagedDestinationObservation["checkout"], undefined>> {
     const bare = await this.#gitStdout(["-C", path, "rev-parse", "--is-bare-repository"], signal);
@@ -737,7 +1164,7 @@ export class ManagedCloneService {
     if (superproject.trim() !== "") return "submodule";
     const origin = await this.#gitStdout(["-C", path, "remote", "get-url", "origin"], signal);
     if (origin === undefined) return "unverifiable";
-    const normalized = normalizeGithubOriginUrl(origin.trim());
+    const normalized = normalizeGithubOriginUrl(origin.trim(), expected.host ?? "github.com");
     if (
       normalized === undefined ||
       normalized.owner !== expected.owner ||
@@ -750,8 +1177,14 @@ export class ManagedCloneService {
 
   async #verifyStaging(
     stagingPath: string,
-    expected: { readonly nodeId: string; readonly owner: string; readonly name: string },
+    expected: {
+      readonly host?: string;
+      readonly nodeId: string;
+      readonly owner: string;
+      readonly name: string;
+    },
     inventory: ManagedRepositoryInventory,
+    profile: ResolvedGithubProfileTarget | undefined,
     signal: AbortSignal,
   ): Promise<ReturnType<typeof verifyClonedRepository>> {
     const stagingConfined = await inventory.isConfined(stagingPath);
@@ -806,7 +1239,11 @@ export class ManagedCloneService {
             )
           )?.trim();
     const observation = await this.#observation.observeRepository(
-      { owner: expected.owner, name: expected.name },
+      {
+        owner: expected.owner,
+        name: expected.name,
+        ...(profile === undefined ? {} : { profile }),
+      },
       signal,
     );
     return verifyClonedRepository({
@@ -858,7 +1295,7 @@ export class ManagedCloneService {
 
   async #revalidatePromoted(
     canonicalDestination: string,
-    expected: { readonly owner: string; readonly name: string },
+    expected: { readonly host?: string; readonly owner: string; readonly name: string },
     inventory: ManagedRepositoryInventory,
     signal: AbortSignal,
   ): Promise<boolean> {
@@ -873,7 +1310,7 @@ export class ManagedCloneService {
       signal,
     );
     if (origin === undefined) return false;
-    const normalized = normalizeGithubOriginUrl(origin.trim());
+    const normalized = normalizeGithubOriginUrl(origin.trim(), expected.host ?? "github.com");
     return (
       normalized !== undefined &&
       normalized.owner === expected.owner &&
@@ -1025,5 +1462,32 @@ function toRepositoryFacts(repository: ManagedCloneRepositoryFacts): GithubClone
     name: repository.name,
     visibility: repository.visibility,
     ...(repository.defaultBranch === undefined ? {} : { defaultBranch: repository.defaultBranch }),
+    ...(repository.host === undefined ? {} : { host: repository.host }),
+    ...(repository.accountLogin === undefined ? {} : { accountLogin: repository.accountLogin }),
   } as GithubCloneRepositoryFacts;
+}
+
+function repositoryKey(host: string | undefined, nodeId: string): string {
+  return `${(host ?? "github.com").toLowerCase()}|${nodeId}`;
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const item = items[index];
+        if (item === undefined) return;
+        await work(item);
+      }
+    }),
+  );
 }

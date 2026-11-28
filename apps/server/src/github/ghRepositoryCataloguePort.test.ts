@@ -562,3 +562,61 @@ describe("the gh command port's stdin body", () => {
     command.close?.();
   }, 20_000);
 });
+
+describe("multi-profile repository catalogue reads", () => {
+  it("verifies viewer login and tags rows with host and accountLogin for non-active profiles", async () => {
+    const run = vi.fn(async (arguments_: readonly string[]) => {
+      if (arguments_.includes("user")) {
+        return { exitCode: 0, stdout: JSON.stringify({ login: "corp-dev" }) };
+      }
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify([repositoryItem({ owner: { login: "acme" }, name: "service" })]),
+      };
+    });
+    const port = new GhRepositoryCataloguePort({ command: { run } });
+
+    const result = await port.listRepositories(
+      {
+        pageSize: 20,
+        profile: { host: "ghe.acme.internal", login: "corp-dev", active: false },
+      },
+      new AbortController().signal,
+    );
+
+    expect(result).toMatchObject({
+      kind: "ok",
+      value: {
+        rows: [
+          {
+            owner: "acme",
+            name: "service",
+            host: "ghe.acme.internal",
+            accountLogin: "corp-dev",
+          },
+        ],
+      },
+    });
+    expect(run.mock.calls[0]?.[0]).toEqual(["api", "--hostname", "ghe.acme.internal", "user"]);
+    expect(run.mock.calls[1]?.[0]?.slice(0, 3)).toEqual(["api", "--hostname", "ghe.acme.internal"]);
+  });
+
+  it("fails closed as unauthorized when a non-active profile resolves to a different viewer login", async () => {
+    const run = vi.fn(async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ login: "fallback-other-user" }),
+    }));
+    const port = new GhRepositoryCataloguePort({ command: { run } });
+
+    const result = await port.listRepositories(
+      {
+        pageSize: 20,
+        profile: { host: "github.com", login: "work-user", active: false },
+      },
+      new AbortController().signal,
+    );
+
+    expect(result).toEqual({ kind: "unauthorized" });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});

@@ -5,8 +5,10 @@ import {
   type GithubAuthenticationCommand,
   type GithubCatalogueReadRequest,
   type GithubCatalogueReadResponse,
+  type GithubProfileList,
   type GithubRecentRepositoryCommand,
 } from "@octant/contracts";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import type { GithubCapabilityService } from "./github/githubCapabilityService";
 import { resolvePrincipalRouteContext } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
@@ -16,9 +18,14 @@ const BODY_LIMIT = 16 * 1024;
 const ROUTES = new Set([
   "/api/github/authentication",
   "/api/github/authentication/commands",
+  "/api/github/profiles",
   "/api/github/catalogue/reads",
   "/api/github/catalogue/recents",
 ]);
+
+interface GithubCapabilityRoutePort extends Pick<GithubCapabilityService, "snapshot" | "execute"> {
+  readonly profiles?: (signal: AbortSignal) => Promise<GithubProfileList>;
+}
 
 interface GithubCatalogueRoutePort {
   read(
@@ -32,7 +39,7 @@ interface GithubCatalogueRoutePort {
 }
 
 export function createGithubRouteHandler(dependencies: {
-  readonly service: GithubCapabilityService;
+  readonly service: GithubCapabilityRoutePort;
   readonly catalogue: GithubCatalogueRoutePort;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
@@ -48,15 +55,16 @@ export function createGithubRouteHandler(dependencies: {
       return failure("invalid", 400, origin);
     if (request.method === "OPTIONS")
       return new Response(null, { status: 204, headers: cors(origin) });
-    const snapshotRoute = url.pathname === "/api/github/authentication";
+    const getRoute =
+      url.pathname === "/api/github/authentication" || url.pathname === "/api/github/profiles";
     if (
-      (snapshotRoute && request.method !== "GET" && request.method !== "HEAD") ||
-      (!snapshotRoute && request.method !== "POST") ||
+      (getRoute && request.method !== "GET" && request.method !== "HEAD") ||
+      (!getRoute && request.method !== "POST") ||
       url.search !== ""
     )
       return failure("invalid", 400, origin);
     let body: unknown = undefined;
-    if (!snapshotRoute) {
+    if (!getRoute) {
       const parsed = await readJson(request);
       if (parsed.kind !== "ok")
         return failure("invalid", parsed.kind === "too-large" ? 413 : 400, origin);
@@ -79,10 +87,22 @@ export function createGithubRouteHandler(dependencies: {
     // app-managed read tools, never these user routes.
     if (context.principal.kind !== "local-window" && context.principal.kind !== "remote-device")
       return failure("unauthorized", 403, origin);
+    if (
+      url.pathname === "/api/github/profiles" &&
+      (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal))
+    ) {
+      return failure("unauthorized", 403, origin);
+    }
     try {
       switch (url.pathname) {
         case "/api/github/authentication":
           return response(await dependencies.service.snapshot(request.signal), 200, origin);
+        case "/api/github/profiles": {
+          if (dependencies.service.profiles === undefined) {
+            return failure("unavailable", 503, origin);
+          }
+          return response(await dependencies.service.profiles(request.signal), 200, origin);
+        }
         case "/api/github/authentication/commands": {
           let command: GithubAuthenticationCommand;
           try {

@@ -213,4 +213,64 @@ describe("GithubCapabilityService", () => {
       capabilities: [],
     });
   });
+
+  it("lists all signed-in gh profiles and resolves only ready HTTPS profiles", async () => {
+    const service = new GithubCapabilityService({
+      observe: async () => ({ kind: "unauthorized" }),
+      observeProfiles: async () => ({
+        kind: "observed",
+        profiles: [
+          {
+            host: "ghe.acme.internal",
+            login: "corp",
+            active: true,
+            kind: "healthy",
+            source: "keyring",
+            scopes: ["repo"],
+            gitProtocol: "https",
+          },
+          {
+            host: "github.com",
+            login: "ssh-only",
+            active: false,
+            kind: "healthy",
+            source: "keyring",
+            scopes: ["repo"],
+            gitProtocol: "ssh",
+          },
+          {
+            host: "github.com",
+            login: "personal",
+            active: true,
+            kind: "healthy",
+            source: "keyring",
+            scopes: ["repo"],
+            gitProtocol: "https",
+          },
+        ],
+      }),
+    } as any);
+    const signal = new AbortController().signal;
+
+    const listed = await service.profiles(signal);
+    expect(listed.status).toBe("ready");
+    expect(listed.profiles.map((p) => `${p.host}:${p.login}:${p.state}`)).toEqual([
+      "github.com:personal:ready",
+      "github.com:ssh-only:non-https",
+      "ghe.acme.internal:corp:ready",
+    ]);
+
+    await expect(
+      service.resolveReadyProfile({ host: "ghe.acme.internal", login: "corp" }, signal),
+    ).resolves.toEqual({
+      status: "ready",
+      target: { host: "ghe.acme.internal", login: "corp", active: true },
+    });
+    await expect(
+      service.resolveReadyProfile({ host: "github.com", login: "ssh-only" }, signal),
+    ).resolves.toEqual({ status: "refused", reason: "non-https-git-protocol" });
+    await expect(
+      service.resolveReadyProfile({ host: "github.com", login: "missing" }, signal),
+    ).resolves.toEqual({ status: "refused", reason: "unauthorized" });
+  });
 });

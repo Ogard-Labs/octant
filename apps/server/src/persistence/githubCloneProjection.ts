@@ -84,13 +84,16 @@ export class GithubCloneProjection implements Projection {
    * identity and its canonical destination digest.
    */
   findActiveConflict(input: {
+    readonly host?: string;
     readonly nodeId: string;
     readonly digest: string;
   }): GithubCloneOperation | undefined {
+    const host = input.host ?? "github.com";
     for (const operation of this.#byRequestId.values()) {
       if (!ACTIVE_STATES.has(operation.state)) continue;
       if (
-        operation.repository.nodeId === input.nodeId ||
+        ((operation.repository.host ?? "github.com") === host &&
+          operation.repository.nodeId === input.nodeId) ||
         operation.destination.digest === input.digest
       ) {
         return operation;

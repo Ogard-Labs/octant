@@ -1147,6 +1147,51 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: 16 * 1_024,
     maxResponseBytes: 4_096,
   },
+  // Connected gh profiles, repository catalogue reads, and managed clone
+  // operations for a device the host's own person paired at Full. None has a
+  // catalogued remote action, so hub-introduced devices, narrower pairings,
+  // and agent grants fail closed before reaching the route.
+  {
+    kind: "exact" as const,
+    path: "/api/github/profiles",
+    methods: ["GET", "HEAD"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 32 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/github/catalogue/reads",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+    maxResponseBytes: 512 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/github/catalogue/recents",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+    maxResponseBytes: 64 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/github/clone/commands",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 64 * 1_024,
+    maxResponseBytes: 512 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/github/clone/operations",
+    methods: ["GET", "HEAD"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 512 * 1_024,
+  },
   {
     kind: "exact" as const,
     path: "/api/integrations/linear/authentication",

@@ -6,12 +6,15 @@ import type {
   GithubCatalogueReadRequest,
   GithubCatalogueReadResponse,
   GithubCatalogueStaleReason,
+  GithubProfileRef,
   GithubRecentRepositoryCommand,
   GithubRepositoryRow,
 } from "@octant/contracts";
 import { decodeGithubCatalogueReadResponse } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
 import { CacheStatsProjection, type CacheStatsRecorder } from "../cacheStatsProjection";
+import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
+import type { GithubProfileResolution } from "./githubCapabilityService";
 import type {
   GhAssignedWorkObservationItem,
   GhCatalogueFailure,
@@ -33,11 +36,20 @@ const DEFAULT_ISSUE_STATE = "open" as const;
 
 interface CataloguePort {
   listRepositories(
-    request: { readonly pageSize: number; readonly cursor?: string; readonly search?: string },
+    request: {
+      readonly pageSize: number;
+      readonly cursor?: string;
+      readonly search?: string;
+      readonly profile?: ResolvedGithubProfileTarget;
+    },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhRepositoryObservationRow>>>;
   readRepository(
-    request: { readonly owner: string; readonly name: string },
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly profile?: ResolvedGithubProfileTarget;
+    },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhRepositoryObservationRow>>;
   listIssues(
@@ -116,24 +128,33 @@ interface CacheEntry {
 export class GithubCatalogueService {
   readonly #port: CataloguePort;
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+  readonly #resolveProfile:
+    | ((ref: GithubProfileRef, signal: AbortSignal) => Promise<GithubProfileResolution>)
+    | undefined;
   readonly #now: () => number;
   readonly #cacheTtlMs: number;
   readonly #cache = new Map<string, CacheEntry>();
   readonly #knownRows = new Map<string, GithubRepositoryRow>();
   readonly #cacheStats: CacheStatsRecorder;
   #recents: GithubRepositoryRow[] = [];
+  readonly #profileRecents = new Map<string, GithubRepositoryRow[]>();
   #cachedAccountKey: string | undefined;
   #heldFailure: "rate-limited" | "unavailable" | undefined;
 
   constructor(options: {
     readonly port: CataloguePort;
     readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+    readonly resolveProfile?: (
+      ref: GithubProfileRef,
+      signal: AbortSignal,
+    ) => Promise<GithubProfileResolution>;
     readonly now?: () => number;
     readonly cacheTtlMs?: number;
     readonly cacheStats?: CacheStatsRecorder;
   }) {
     this.#port = options.port;
     this.#snapshot = options.snapshot;
+    this.#resolveProfile = options.resolveProfile;
     this.#now = options.now ?? Date.now;
     this.#cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
     // Pacing is part of how this service treats a failing GitHub, so it holds a
@@ -145,22 +166,55 @@ export class GithubCatalogueService {
     request: GithubCatalogueReadRequest,
     signal: AbortSignal,
   ): Promise<GithubCatalogueReadResponse> {
-    const snapshot = await this.#observeSnapshot(signal);
     if (request.kind === "recent-repositories") {
+      if (request.profile !== undefined) {
+        const key = profileKey(request.profile);
+        return this.#decodeOrUnavailable(
+          { kind: "recent-repositories", rows: this.#profileRecents.get(key) ?? [] },
+          "repository-catalogue",
+        );
+      }
+      await this.#observeSnapshot(signal);
       return this.#decodeOrUnavailable(
         { kind: "recent-repositories", rows: this.#recents },
         "repository-catalogue",
       );
     }
     const capability = capabilityFor(request.kind);
-    const gate = decideGithubCatalogueRead({ capability, snapshot });
-    if (gate.decision === "deny") {
-      return {
-        kind: "unavailable",
-        capability,
-        reason: gate.reason,
-        ...(gate.remediation === undefined ? {} : { remediation: gate.remediation }),
-      };
+    let resolvedProfile: ResolvedGithubProfileTarget | undefined;
+    if (
+      (request.kind === "repositories" || request.kind === "repository") &&
+      request.profile !== undefined
+    ) {
+      if (this.#resolveProfile === undefined) {
+        return { kind: "unavailable", capability, reason: "unavailable" };
+      }
+      const resolution = await this.#resolveProfile(request.profile, signal);
+      if (resolution.status === "refused") {
+        return {
+          kind: "unavailable",
+          capability,
+          reason:
+            resolution.reason === "non-https-git-protocol" ? "unavailable" : resolution.reason,
+          ...(resolution.reason === "non-https-git-protocol"
+            ? {
+                remediation: `Configure gh on ${request.profile.host} for HTTPS to browse and clone repositories.`,
+              }
+            : {}),
+        };
+      }
+      resolvedProfile = resolution.target;
+    } else {
+      const snapshot = await this.#observeSnapshot(signal);
+      const gate = decideGithubCatalogueRead({ capability, snapshot });
+      if (gate.decision === "deny") {
+        return {
+          kind: "unavailable",
+          capability,
+          reason: gate.reason,
+          ...(gate.remediation === undefined ? {} : { remediation: gate.remediation }),
+        };
+      }
     }
     const cacheKey = JSON.stringify({ ...request, refresh: undefined });
     const refresh = request.kind === "repositories" && request.refresh === true;
@@ -192,7 +246,7 @@ export class GithubCatalogueService {
       }
     }
     this.#cacheStats.recordMiss("github-catalogue");
-    const result = await this.#fetch(request, signal);
+    const result = await this.#fetch(request, signal, resolvedProfile);
     if (result.kind === "ok") {
       this.#heldFailure = undefined;
       this.#cacheStats.recordRefreshSucceeded("github-catalogue");
@@ -235,6 +289,29 @@ export class GithubCatalogueService {
     command: GithubRecentRepositoryCommand,
     signal: AbortSignal,
   ): Promise<GithubCatalogueReadResponse> {
+    if (command.profile !== undefined) {
+      const key = profileKey(command.profile);
+      const row = this.#knownRows.get(`${key}|${command.nodeId}`);
+      if (row === undefined) {
+        return {
+          kind: "unavailable",
+          capability: "repository-catalogue",
+          reason: "unavailable",
+          remediation: "unknown-repository-selection",
+        };
+      }
+      const next = [
+        row,
+        ...(this.#profileRecents.get(key) ?? []).filter(
+          (candidate) => candidate.nodeId !== row.nodeId,
+        ),
+      ].slice(0, MAX_RECENTS);
+      this.#profileRecents.set(key, next);
+      return this.#decodeOrUnavailable(
+        { kind: "recent-repositories", rows: next },
+        "repository-catalogue",
+      );
+    }
     await this.#observeSnapshot(signal);
     const row = this.#knownRows.get(command.nodeId);
     if (row === undefined) {
@@ -278,22 +355,26 @@ export class GithubCatalogueService {
   async #fetch(
     request: Exclude<GithubCatalogueReadRequest, { kind: "recent-repositories" }>,
     signal: AbortSignal,
+    resolvedProfile?: ResolvedGithubProfileTarget,
   ): Promise<
     { readonly kind: "ok"; readonly value: GithubCatalogueReadResponse } | GhCatalogueFailure
   > {
     if (request.kind === "repositories") {
-      const snapshot = await this.#snapshot(signal);
+      const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
       const result = await this.#port.listRepositories(
         {
           pageSize: request.pageSize,
           ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
           ...(request.search === undefined ? {} : { search: request.search }),
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
         },
         signal,
       );
       if (result.kind !== "ok") return result;
-      const rows = result.value.rows.map((row) => this.#annotateRow(row, snapshot));
-      for (const row of rows) this.#rememberRow(row);
+      const rows = result.value.rows.map((row) =>
+        this.#annotateRow(row, snapshot, resolvedProfile),
+      );
+      for (const row of rows) this.#rememberRow(row, resolvedProfile);
       return {
         kind: "ok",
         value: {
@@ -329,14 +410,18 @@ export class GithubCatalogueService {
       };
     }
     if (request.kind === "repository") {
-      const snapshot = await this.#snapshot(signal);
+      const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
       const result = await this.#port.readRepository(
-        { owner: request.owner, name: request.name },
+        {
+          owner: request.owner,
+          name: request.name,
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
+        },
         signal,
       );
       if (result.kind !== "ok") return result;
-      const row = this.#annotateRow(result.value, snapshot);
-      this.#rememberRow(row);
+      const row = this.#annotateRow(result.value, snapshot, resolvedProfile);
+      this.#rememberRow(row, resolvedProfile);
       return {
         kind: "ok",
         value: {
@@ -478,13 +563,16 @@ export class GithubCatalogueService {
 
   #annotateRow(
     row: GhRepositoryObservationRow,
-    snapshot: GithubAuthenticationSnapshot,
+    snapshot: GithubAuthenticationSnapshot | undefined,
+    profile?: ResolvedGithubProfileTarget,
   ): GithubRepositoryRow {
     const readCapability = (kind: GithubCapabilityKind): GithubCapability => {
-      const capability = snapshot.capabilities.find((candidate) => candidate.kind === kind);
+      const capability = snapshot?.capabilities.find((candidate) => candidate.kind === kind);
       if (capability !== undefined) return capability;
       return { kind, available: false, remediation: "operation-probe-required" };
     };
+    const host = row.host ?? profile?.host;
+    const accountLogin = row.accountLogin ?? profile?.login;
     return {
       nodeId: row.nodeId,
       owner: row.owner,
@@ -492,17 +580,23 @@ export class GithubCatalogueService {
       visibility: row.visibility,
       ...(row.defaultBranch === undefined ? {} : { defaultBranch: row.defaultBranch }),
       viewerPermission: row.viewerPermission,
-      capabilities: [
-        readCapability("issues-read"),
-        readCapability("pull-requests-read"),
-        readCapability("projects-read"),
-      ],
+      capabilities:
+        snapshot === undefined
+          ? []
+          : [
+              readCapability("issues-read"),
+              readCapability("pull-requests-read"),
+              readCapability("projects-read"),
+            ],
+      ...(host === undefined ? {} : { host }),
+      ...(accountLogin === undefined ? {} : { accountLogin }),
     };
   }
 
-  #rememberRow(row: GithubRepositoryRow): void {
-    this.#knownRows.delete(row.nodeId);
-    this.#knownRows.set(row.nodeId, row);
+  #rememberRow(row: GithubRepositoryRow, profile?: ResolvedGithubProfileTarget): void {
+    const key = profile === undefined ? row.nodeId : `${profileKey(profile)}|${row.nodeId}`;
+    this.#knownRows.delete(key);
+    this.#knownRows.set(key, row);
     while (this.#knownRows.size > MAX_KNOWN_ROWS) {
       const oldest = this.#knownRows.keys().next().value;
       if (oldest === undefined) break;
@@ -530,6 +624,10 @@ export class GithubCatalogueService {
       return { kind: "unavailable", capability, reason: "unavailable" };
     }
   }
+}
+
+function profileKey(profile: { readonly host: string; readonly login: string }): string {
+  return `${profile.host}|${profile.login.toLowerCase()}`;
 }
 
 function capabilityFor(
