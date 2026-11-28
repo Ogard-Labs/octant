@@ -87,6 +87,12 @@ import {
   DEFAULT_CANVAS_PREVIEW_STRESS,
   type CanvasPreviewStressState,
 } from "./canvasPreviewState";
+import {
+  adoptCanvasDirectionChanges,
+  branchCanvasDirection,
+  setCanvasDirectionStatus,
+  type DirectionAdoptScope,
+} from "@octant/domain";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
@@ -184,6 +190,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
     DEFAULT_CANVAS_PREVIEW_STRESS,
   );
+  const [activeDirectionId, setActiveDirectionId] = useState<string | undefined>(undefined);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<
     | {
@@ -742,6 +749,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
         title: draft.title,
         blocks: draft.blocks,
+        ...(draft.directions === undefined ? {} : { directions: draft.directions }),
         actor: LOCAL_PERSON,
         expectedSequence: sequence,
         schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -1879,6 +1887,143 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             >
               Empty data
             </OctantButton>
+          </div>
+        ) : null}
+        {((editSession.draft ?? definition).directions ?? []).length > 0 ||
+        ((editSession.draft ?? definition).blocks.some(
+          (block) => block.kind === "mockup" || block.kind === "design",
+        ) &&
+          documentEditRuntime !== undefined) ? (
+          <div
+            aria-label="Design directions"
+            className="canvas-workspace-tab__directions-bar"
+            data-testid="canvas-directions-bar"
+            role="toolbar"
+          >
+            <span>Directions:</span>
+            {((editSession.draft ?? definition).directions ?? []).map((dir) => (
+              <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
+                <OctantButton
+                  aria-pressed={activeDirectionId === String(dir.directionId)}
+                  onClick={() =>
+                    setActiveDirectionId((prev) =>
+                      prev === String(dir.directionId) ? undefined : String(dir.directionId),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant={activeDirectionId === String(dir.directionId) ? "secondary" : "ghost"}
+                >
+                  {dir.name} ({dir.status})
+                </OctantButton>
+                {documentEditRuntime !== undefined && dir.status !== "chosen" ? (
+                  <OctantButton
+                    onClick={() =>
+                      editSession.edit((current) =>
+                        current === undefined
+                          ? current
+                          : setCanvasDirectionStatus(
+                              current,
+                              String(dir.directionId),
+                              "chosen",
+                              decodeUtcTimestamp(new Date().toISOString()),
+                            ),
+                      )
+                    }
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Choose
+                  </OctantButton>
+                ) : null}
+                {props.onStartPlanTask !== undefined &&
+                props.tab.projectId !== null &&
+                (props.tab.mode === "work" || props.tab.mode === "code") ? (
+                  <OctantButton
+                    onClick={() => {
+                      if (
+                        props.tab.projectId === null ||
+                        (props.tab.mode !== "work" && props.tab.mode !== "code")
+                      ) {
+                        return;
+                      }
+                      props.onStartPlanTask?.({
+                        mode: props.tab.mode,
+                        projectId: props.tab.projectId,
+                        prompt: `Continue from direction "${dir.name}" (${String(dir.directionId)}) in artifact "${definition.title}" at v${String(expectedSequence)}.`,
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Continue in new thread…
+                  </OctantButton>
+                ) : null}
+              </span>
+            ))}
+            {documentEditRuntime !== undefined && selectedVersionId !== undefined ? (
+              <OctantButton
+                onClick={() => {
+                  const currentDef = editSession.draft ?? definition;
+                  const nextIndex = (currentDef.directions ?? []).length + 1;
+                  const firstTarget = currentDef.blocks.find(
+                    (b) => b.kind === "mockup" || b.kind === "design",
+                  );
+                  if (firstTarget === undefined) return;
+                  const branched = branchCanvasDirection({
+                    definition: currentDef,
+                    sourceBlockIds: [String(firstTarget.blockId)],
+                    directionId: `dir-${String(nextIndex)}`,
+                    name: `Direction ${String.fromCharCode(64 + nextIndex)}`,
+                    originVersionId: selectedVersionId,
+                    originSequence: expectedSequence,
+                    createdAt: decodeUtcTimestamp(new Date().toISOString()),
+                  });
+                  if (branched.ok) {
+                    editSession.edit(branched.definition);
+                    setActiveDirectionId(String(branched.direction.directionId));
+                  }
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                + Branch direction
+              </OctantButton>
+            ) : null}
+            {documentEditRuntime !== undefined &&
+            ((editSession.draft ?? definition).directions ?? []).length >= 2 ? (
+              <>
+                {(["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>).map(
+                  (scope) => (
+                    <OctantButton
+                      key={scope}
+                      onClick={() => {
+                        const currentDef = editSession.draft ?? definition;
+                        const dirs = currentDef.directions ?? [];
+                        const fromDir = dirs.at(-1);
+                        const toDir = dirs[0];
+                        if (fromDir === undefined || toDir === undefined) return;
+                        const adopted = adoptCanvasDirectionChanges({
+                          definition: currentDef,
+                          fromDirectionId: String(fromDir.directionId),
+                          toDirectionId: String(toDir.directionId),
+                          scope,
+                        });
+                        if (adopted.ok) editSession.edit(adopted.definition);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Adopt {scope}
+                    </OctantButton>
+                  ),
+                )}
+              </>
+            ) : null}
           </div>
         ) : null}
         {/* The document scrolls on its own so the drawer beside it stays put,

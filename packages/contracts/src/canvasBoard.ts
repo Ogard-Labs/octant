@@ -11,7 +11,13 @@ import {
   CanvasTableRowId,
   CanvasVersionId,
 } from "./canvasIdentity";
-import { CanvasBlock, CanvasPlanTaskId, CanvasPlanTaskStatus } from "./canvas";
+import {
+  CANVAS_MAX_DIRECTIONS,
+  CanvasBlock,
+  CanvasDirection,
+  CanvasPlanTaskId,
+  CanvasPlanTaskStatus,
+} from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
 
@@ -567,6 +573,9 @@ export const CanvasDocumentReviseCommand = Schema.Struct({
   versionId: CanvasVersionId,
   title: Schema.optional(boundedNonEmptyText(256)),
   blocks: Schema.Array(CanvasBlock).pipe(Schema.minItems(1), Schema.maxItems(128)),
+  directions: Schema.optional(
+    Schema.Array(CanvasDirection).pipe(Schema.maxItems(CANVAS_MAX_DIRECTIONS)),
+  ),
   actor: CanvasActor,
   expectedSequence: Schema.Int.pipe(Schema.positive()),
   schemaVersion: CanvasSchemaVersion,

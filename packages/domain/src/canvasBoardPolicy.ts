@@ -740,6 +740,7 @@ export function admitCanvasDocumentRevision(
       schemaVersion: CANVAS_SCHEMA_VERSION,
       ...(command.title === undefined ? {} : { title: command.title }),
       blocks: [...command.blocks],
+      ...(command.directions === undefined ? {} : { directions: [...command.directions] }),
     });
   } catch (error) {
     if (error instanceof CanvasPolicyRejected && error.code === "payload-budget-exceeded") {

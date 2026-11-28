@@ -80,6 +80,8 @@ export * from "./canvasMockupEditPolicy";
 export * from "./canvasDeckProposal";
 export * from "./canvasFlowSite";
 export * from "./canvasFlowLayout";
+export * from "./canvasFlowRuntime";
+export * from "./canvasDirectionPolicy";
 export * from "./canvasDesignPolicy";
 export * from "./canvasDesignFrameKit";
 export * from "./canvasMathPolicy";
