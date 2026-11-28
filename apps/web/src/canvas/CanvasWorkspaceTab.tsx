@@ -1853,6 +1853,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable ? "true" : "false"}
+        onBlur={(event) => {
+          if (
+            editSession.dirty &&
+            isHeadSelected &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            void editSession.flush();
+          }
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && activeTool !== "select") setTool("select");
         }}

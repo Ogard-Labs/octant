@@ -87,6 +87,10 @@ export function useCanvasEditSession<T>(
   dirtyRef.current = dirty;
   const savingRef = useRef(saving);
   savingRef.current = saving;
+  const editableRef = useRef(options.editable);
+  editableRef.current = options.editable;
+  const onCommitRef = useRef(options.onCommit);
+  onCommitRef.current = options.onCommit;
   const sequenceRef = useRef(options.baseSequence);
   const lastCoalesceRef = useRef<{ readonly key: string; readonly at: number } | undefined>(
     undefined,
@@ -177,7 +181,18 @@ export function useCanvasEditSession<T>(
     }, settleMs);
   }, [clearTimer, flush, settleMs]);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  // On unmount, cancel any pending idle timer and flush unsaved dirty edits so
+  // navigating away (e.g. clicking "All artifacts") before the 2.5s settle
+  // window never silently drops local changes.
+  useEffect(
+    () => () => {
+      clearTimer();
+      if (dirtyRef.current && editableRef.current && !savingRef.current) {
+        void onCommitRef.current(draftRef.current, sequenceRef.current).catch(() => undefined);
+      }
+    },
+    [clearTimer],
+  );
 
   const edit = useCallback(
     (next: T | ((previous: T) => T), coalesceKey?: string) => {

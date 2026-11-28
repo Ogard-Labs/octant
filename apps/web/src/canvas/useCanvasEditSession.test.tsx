@@ -204,4 +204,30 @@ describe("useCanvasEditSession", () => {
     expect(onCommit).toHaveBeenLastCalledWith("Second edit", 2);
     expect(result.current.dirty).toBe(false);
   });
+
+  it("flushes dirty edits on unmount before the idle settle timer fires", () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const { result, unmount } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Initial",
+        baseSequence: 3,
+        editable: true,
+        onCommit,
+        settleMs: 2_500,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Edited before unmount");
+    });
+    expect(onCommit).not.toHaveBeenCalled();
+
+    unmount();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith("Edited before unmount", 3);
+  });
 });

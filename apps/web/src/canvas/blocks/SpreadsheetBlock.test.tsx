@@ -86,4 +86,33 @@ describe("SpreadsheetBlock", () => {
       ).toBe(50);
     }
   });
+
+  it("moves DOM focus with arrow-key navigation so Delete clears the highlighted cell", () => {
+    const updates: CanvasBlock[] = [];
+    const { container } = render(
+      <SpreadsheetBlock
+        block={makeBlock()}
+        editRuntime={{
+          onUpdateBlock: (next) => {
+            updates.push(next);
+          },
+        }}
+      />,
+    );
+    const cellA1 = container.querySelector<HTMLTableCellElement>('[data-cell="A1"]');
+    const cellA2 = container.querySelector<HTMLTableCellElement>('[data-cell="A2"]');
+    if (cellA1 === null || cellA2 === null) throw new Error("expected A1 and A2");
+    cellA1.focus();
+    fireEvent.keyDown(cellA1, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(cellA2);
+
+    fireEvent.keyDown(cellA2, { key: "Delete" });
+    expect(updates.length).toBe(1);
+    const updated = updates[0];
+    expect(updated?.kind).toBe("spreadsheet");
+    if (updated?.kind === "spreadsheet") {
+      expect(updated.sheets[0]?.rows[0]?.cells[0]).toBe("Alpha");
+      expect(updated.sheets[0]?.rows[1]?.cells[0]).toBeNull();
+    }
+  });
 });

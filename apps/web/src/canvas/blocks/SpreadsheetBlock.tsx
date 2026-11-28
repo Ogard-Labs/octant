@@ -22,7 +22,7 @@ import {
   renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
 } from "@octant/domain";
-import { useMemo, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
@@ -90,6 +90,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const [formulaDraft, setFormulaDraft] = useState<string | undefined>(undefined);
   const [renamingSheet, setRenamingSheet] = useState<boolean>(false);
   const [sheetNameDraft, setSheetNameDraft] = useState<string>("");
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+
+  const focusCell = (rowIdx: number, colIdx: number) => {
+    const address = `${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`;
+    const cellEl = tbodyRef.current?.querySelector<HTMLTableCellElement>(
+      `td[data-cell="${address}"]`,
+    );
+    cellEl?.focus();
+  };
+
+  const selectAndFocus = (rowIdx: number, colIdx: number) => {
+    setSelected({ row: rowIdx, col: colIdx });
+    setFormulaDraft(undefined);
+    focusCell(rowIdx, colIdx);
+  };
 
   const activeSheet =
     evaluated.sheets.find((sheet) => String(sheet.sheetId) === activeSheetId) ??
@@ -155,32 +170,26 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       } else if (event.key === "Enter") {
         event.preventDefault();
         commitCellValue(rowIdx, colIdx, formulaBarValue);
-        setSelected({
-          row: Math.min(rowIdx + 1, Math.max(0, activeSheet.rows.length - 1)),
-          col: colIdx,
-        });
+        const nextRow = Math.min(rowIdx + 1, Math.max(0, activeSheet.rows.length - 1));
+        selectAndFocus(nextRow, colIdx);
       }
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setSelected({ row: Math.min(rowIdx + 1, activeSheet.rows.length - 1), col: colIdx });
-      setFormulaDraft(undefined);
+      selectAndFocus(Math.min(rowIdx + 1, Math.max(0, activeSheet.rows.length - 1)), colIdx);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setSelected({ row: Math.max(rowIdx - 1, 0), col: colIdx });
-      setFormulaDraft(undefined);
+      selectAndFocus(Math.max(rowIdx - 1, 0), colIdx);
     } else if (event.key === "ArrowRight" || event.key === "Tab") {
       event.preventDefault();
       const nextCol = event.shiftKey
         ? Math.max(colIdx - 1, 0)
-        : Math.min(colIdx + 1, activeSheet.columns.length - 1);
-      setSelected({ row: rowIdx, col: nextCol });
-      setFormulaDraft(undefined);
+        : Math.min(colIdx + 1, Math.max(0, activeSheet.columns.length - 1));
+      selectAndFocus(rowIdx, nextCol);
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
-      setSelected({ row: rowIdx, col: Math.max(colIdx - 1, 0) });
-      setFormulaDraft(undefined);
+      selectAndFocus(rowIdx, Math.max(colIdx - 1, 0));
     } else if (event.key === "Enter" && editable) {
       event.preventDefault();
       setFormulaDraft(rawCellEditorValue(activeSheet.rows[rowIdx]?.cells[colIdx]));
@@ -366,7 +375,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
               ))}
             </tr>
           </thead>
-          <tbody onPaste={handlePaste}>
+          <tbody ref={tbodyRef} onPaste={handlePaste}>
             {activeSheet.rows.map((row, rowIdx) => (
               <tr key={row.id}>
                 <th scope="row">{rowIdx + 1}</th>
