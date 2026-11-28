@@ -251,7 +251,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
                 <Icon aria-hidden="true" className="dock-card__icon" size={14} />
                 <span className="dock-card__label">{output.label}</span>
                 <span className="dock-card__meta">
-                  {output.kind === "canvas" ? "Canvas" : (output.detail ?? "")}
+                  {output.kind === "canvas" ? "Artifact" : (output.detail ?? "")}
                 </span>
               </OctantButton>
             );

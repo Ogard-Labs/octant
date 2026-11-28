@@ -1880,7 +1880,7 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
   function renderInSheet(client: CanvasClient, onClose = vi.fn()) {
     render(
       <RightUtilityDock
-        canvas={<CanvasWorkspaceTab tab={canvasTab} client={client} />}
+        artifacts={<CanvasWorkspaceTab tab={canvasTab} client={client} />}
         isNarrow
         onClose={onClose}
         onCloseTab={vi.fn()}
@@ -2017,8 +2017,8 @@ function cssDeclarations(
 }
 
 function dockCanvasSurface(): (typeof RIGHT_UTILITY_DOCK_SURFACES)[number] {
-  const surface = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === "canvas");
-  if (surface === undefined) throw new Error("Missing canvas dock surface.");
+  const surface = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === "artifacts");
+  if (surface === undefined) throw new Error("Missing artifacts dock surface.");
   return surface;
 }
 

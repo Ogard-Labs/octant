@@ -27,7 +27,6 @@ export interface RightUtilityDockProps {
   readonly activeTabId?: string;
   readonly agents?: ReactNode;
   readonly browser?: ReactNode;
-  readonly canvas?: ReactNode;
   readonly review?: ReactNode;
   readonly delivery?: ReactNode;
   readonly document?: ReactNode;
@@ -174,7 +173,6 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.activeTabId === undefined ? {} : { activeTabId: props.activeTabId })}
       {...(props.agents === undefined ? {} : { agents: props.agents })}
       {...(props.browser === undefined ? {} : { browser: props.browser })}
-      {...(props.canvas === undefined ? {} : { canvas: props.canvas })}
       {...(props.review === undefined ? {} : { review: props.review })}
       {...(props.delivery === undefined ? {} : { delivery: props.delivery })}
       {...(props.document === undefined ? {} : { document: props.document })}

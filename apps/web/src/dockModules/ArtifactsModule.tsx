@@ -9,12 +9,18 @@ import type {
   ArtifactLibraryEntry,
   ArtifactLibraryListing,
 } from "@octant/contracts/artifact-library";
+import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
+import type { OctantMode } from "@octant/contracts/modes";
+import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ArtifactTableHead, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
+import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
+import { PaneBar } from "../shell/PaneBar";
 import { Compass } from "../ui/icons";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -29,13 +35,26 @@ const dockArtifactTabId = decodeWorkspaceTabId("90000000-0000-4000-8000-00000000
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  "canvasClient" | "canvasRevision" | "serverUrl" | "subject" | "windowCapability"
+  | "canvasClient"
+  | "canvasRevision"
+  | "serverUrl"
+  | "subject"
+  | "windowCapability"
+  | "writtenCanvasId"
 >;
 
 type Listing =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly listing: ArtifactLibraryListing }
   | { readonly status: "unavailable"; readonly message: string };
+
+interface OpenArtifactSelection {
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+  readonly mode: OctantMode;
+  readonly title: string;
+  readonly projectId?: ProjectId;
+}
 
 /**
  * The library's table in a column that is 280px when tiled and 480px at least
@@ -65,27 +84,68 @@ export function ArtifactDockList(props: {
 }
 
 /**
- * The thread's Project's artifacts, beside the thread.
+ * Unified Artifacts dock surface for the active thread.
  *
- * It reads the same host library the Artifacts page reads, asked for this one
- * Project; the host applies the filter and its scope, so the dock never sees
- * an artifact the page would not show this window. Opening an entry shows the
- * same document by `canvasId` in the dock, so the person keeps their thread.
+ * Opens directly on the thread's active authorized artifact when one exists
+ * (including Project-less Chat artifacts) and switches to the Project's full
+ * artifact list with one click. Reads remain host-scoped so the dock never sees
+ * an artifact the Artifacts library would not show this window.
  */
 export default function ArtifactsModule(props: Props) {
-  const { serverUrl, windowCapability } = props;
-  const projectId = props.subject.projectId;
+  const { canvasClient, canvasRevision, serverUrl, subject, windowCapability, writtenCanvasId } =
+    props;
+  const projectId = subject.projectId;
   const [state, setState] = useState<Listing>({ status: "loading" });
-  const [open, setOpen] = useState<ArtifactLibraryEntry>();
+  const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
+  const [threadCardsLoaded, setThreadCardsLoaded] = useState(canvasClient === undefined);
+  const [open, setOpen] = useState<OpenArtifactSelection>();
+  const [browsingList, setBrowsingList] = useState(false);
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString());
-  // The listing is read once per load. A Canvas this thread writes reloads it
-  // through `canvasRevision`; one written in another thread of the Project
-  // needs Refresh, because the window holds no signal for other threads.
   const [reloads, setReloads] = useState(0);
+
+  // Reset manual list browsing when a newer artifact is written or handed off.
+  useEffect(() => {
+    if (writtenCanvasId !== undefined) setBrowsingList(false);
+  }, [writtenCanvasId]);
+
+  useEffect(() => {
+    let alive = true;
+    if (canvasClient === undefined) {
+      setThreadCards([]);
+      setThreadCardsLoaded(true);
+      return () => {
+        alive = false;
+      };
+    }
+    setThreadCardsLoaded(false);
+    void canvasClient
+      .threadReferenceCards({
+        mode: subject.mode,
+        threadId: subject.threadId,
+        projectId: projectId ?? null,
+      })
+      .then((outcome) => {
+        if (!alive) return;
+        const authorized = outcome.cards.filter(isAuthorizedCanvasDocument);
+        setThreadCards(authorized);
+        setThreadCardsLoaded(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setThreadCards([]);
+        setThreadCardsLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [canvasClient, canvasRevision, projectId, reloads, subject.mode, subject.threadId]);
 
   useEffect(() => {
     if (serverUrl === undefined || windowCapability === undefined || projectId === undefined) {
-      setState({ status: "unavailable", message: "This thread has no Project artifacts to list." });
+      setState({
+        status: "unavailable",
+        message: "This thread has no Project artifacts to list.",
+      });
       return;
     }
     const controller = new AbortController();
@@ -112,39 +172,70 @@ export default function ArtifactsModule(props: Props) {
       },
     );
     return () => controller.abort();
-  }, [projectId, props.canvasRevision, reloads, serverUrl, windowCapability]);
+  }, [projectId, canvasRevision, reloads, serverUrl, windowCapability]);
 
-  if (state.status === "loading") return <OctantEmpty state="loading" title="Loading artifacts" />;
-  if (state.status === "unavailable") {
-    return (
-      <OctantEmpty
-        detail={state.message}
-        icon={<Compass size={16} />}
-        layout="line"
-        title="Artifacts are unavailable"
-      />
-    );
+  // Auto-open the thread's active artifact unless the person explicitly asked for the list.
+  const activeThreadCard = browsingList
+    ? undefined
+    : (threadCards.find((card) => String(card.canvasId) === writtenCanvasId) ??
+      (threadCards.length === 1 ? threadCards[0] : undefined));
+
+  const activeProjectId =
+    activeThreadCard === undefined ? undefined : cardProjectId(activeThreadCard, projectId);
+  const resolvedOpen: OpenArtifactSelection | undefined =
+    open ??
+    (activeThreadCard === undefined
+      ? undefined
+      : {
+          canvasId: activeThreadCard.canvasId,
+          versionId: activeThreadCard.versionId,
+          mode: activeThreadCard.scope.mode,
+          title: activeThreadCard.title,
+          ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
+        });
+
+  if (!threadCardsLoaded && state.status === "loading") {
+    return <OctantEmpty state="loading" title="Loading artifacts" />;
   }
 
-  if (open !== undefined && open.projectId !== undefined) {
-    const tab = decodeWorkspaceTab({
-      kind: "canvas",
-      id: dockArtifactTabId,
-      mode: open.mode,
-      title: open.title,
-      canvasId: open.canvasId,
-      projectId: open.projectId,
-    });
+  if (resolvedOpen !== undefined) {
+    let tab: ReturnType<typeof decodeWorkspaceTab> | undefined;
+    try {
+      tab = decodeWorkspaceTab({
+        kind: "canvas",
+        id: dockArtifactTabId,
+        mode: resolvedOpen.mode,
+        title: resolvedOpen.title,
+        canvasId: resolvedOpen.canvasId,
+        ...(resolvedOpen.projectId === undefined ? {} : { projectId: resolvedOpen.projectId }),
+      });
+    } catch {
+      tab = undefined;
+    }
+    const canSwitchToList =
+      projectId !== undefined || threadCards.length > 1 || open !== undefined;
     return (
       <div className="dock-canvas-tool">
-        <OctantButton onClick={() => setOpen(undefined)} type="button" variant="ghost">
-          All artifacts
-        </OctantButton>
-        {tab.kind === "canvas" && props.canvasClient !== undefined ? (
-          <Suspense fallback={<OctantEmpty state="loading" title="Loading canvas" />}>
+        <PaneBar title={resolvedOpen.title}>
+          {canSwitchToList ? (
+            <OctantButton
+              onClick={() => {
+                setOpen(undefined);
+                setBrowsingList(true);
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              All artifacts
+            </OctantButton>
+          ) : null}
+        </PaneBar>
+        {tab?.kind === "canvas" && canvasClient !== undefined ? (
+          <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
             <CanvasWorkspaceTab
-              key={String(open.currentVersionId)}
-              client={props.canvasClient}
+              key={String(resolvedOpen.versionId)}
+              client={canvasClient}
               tab={tab}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}
@@ -160,6 +251,52 @@ export default function ArtifactsModule(props: Props) {
           />
         )}
       </div>
+    );
+  }
+
+  // Project-less Chat threads with multiple thread-owned artifacts list them directly.
+  if (projectId === undefined && threadCards.length > 0) {
+    return (
+      <section aria-label="Thread artifacts" className="dock-canvas-tool">
+        <PaneBar title="Artifacts" />
+        <ul className="dock-canvas-tool__list">
+          {threadCards.map((card) => {
+            const cardProject = cardProjectId(card, undefined);
+            return (
+              <li key={String(card.canvasId)}>
+                <OctantButton
+                  onClick={() => {
+                    setBrowsingList(false);
+                    setOpen({
+                      canvasId: card.canvasId,
+                      versionId: card.versionId,
+                      mode: card.scope.mode,
+                      title: card.title,
+                      ...(cardProject === undefined ? {} : { projectId: cardProject }),
+                    });
+                  }}
+                  type="button"
+                  variant="secondary"
+                >
+                  {`Open ${card.title}`}
+                </OctantButton>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
+
+  if (state.status === "loading") return <OctantEmpty state="loading" title="Loading artifacts" />;
+  if (state.status === "unavailable") {
+    return (
+      <OctantEmpty
+        detail={state.message}
+        icon={<Compass size={16} />}
+        layout="line"
+        title="Artifacts are unavailable"
+      />
     );
   }
 
@@ -180,18 +317,31 @@ export default function ArtifactsModule(props: Props) {
       <div className="dock-artifacts__body">
         {entries.length === 0 && claudePages.length === 0 ? (
           <OctantEmpty
-            detail="Canvas documents and pages published to claude.ai from this Project show here."
+            detail="Artifacts and Claude hosted artifacts from this Project show here."
             icon={<Compass size={16} />}
             layout="line"
             title="No artifacts yet"
           />
         ) : (
-          <ArtifactDockList entries={entries} observedAt={observedAt} onOpen={setOpen} />
+          <ArtifactDockList
+            entries={entries}
+            observedAt={observedAt}
+            onOpen={(entry) => {
+              setBrowsingList(false);
+              setOpen({
+                canvasId: entry.canvasId,
+                versionId: entry.currentVersionId,
+                mode: entry.mode,
+                title: entry.title,
+                ...(entry.projectId === undefined ? {} : { projectId: entry.projectId }),
+              });
+            }}
+          />
         )}
         {claudePages.length === 0 ||
         serverUrl === undefined ||
         windowCapability === undefined ? null : (
-          <ul aria-label="Published to claude.ai" className="artifact-library__claude">
+          <ul aria-label="Claude hosted artifacts" className="artifact-library__claude">
             {claudePages.map((page) => (
               <ClaudePageCard
                 entry={page}
@@ -223,4 +373,13 @@ export default function ArtifactsModule(props: Props) {
       </div>
     </section>
   );
+}
+
+function cardProjectId(
+  card: CanvasThreadReferenceCard,
+  fallback: ProjectId | undefined,
+): ProjectId | undefined {
+  const scoped = "projectId" in card.scope.workspace ? card.scope.workspace.projectId : undefined;
+  if (scoped !== null && scoped !== undefined) return scoped;
+  return fallback;
 }

@@ -8,6 +8,7 @@
  */
 
 import { Schema } from "effect";
+import { ArtifactKind } from "./artifactLibrary";
 import { BrowserCaptureId } from "./browserAutomation";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
@@ -77,7 +78,7 @@ export const ThreadExportArtifact = Schema.Struct({
   versionId: Schema.NonEmptyTrimmedString,
   sequence: PositiveInt,
   title: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
-  kind: Schema.Literal("document", "diagram", "chart", "table", "code", "mixed"),
+  kind: ArtifactKind,
   updatedAt: UtcTimestamp,
   definition: Schema.Unknown,
 }).annotations(strict);

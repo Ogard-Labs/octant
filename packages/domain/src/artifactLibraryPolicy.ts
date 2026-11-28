@@ -26,17 +26,42 @@ import {
  */
 const DEFINING_KIND: Partial<Record<CanvasBlock["kind"], ArtifactKind>> = {
   diagram: "diagram",
+  sequence: "diagram",
+  state: "diagram",
+  er: "diagram",
+  swimlane: "diagram",
+  mindmap: "diagram",
   chart: "chart",
   timeline: "chart",
+  treemap: "chart",
+  heatmap: "chart",
+  "bar-list": "chart",
+  metric: "chart",
+  progress: "chart",
   table: "table",
   "key-value": "table",
+  "comparison-matrix": "table",
   "code-excerpt": "code",
   pseudocode: "code",
   diff: "code",
   "rich-text": "document",
   callout: "document",
   summary: "document",
+  math: "document",
+  choice: "document",
+  mockup: "design",
+  design: "design",
+  flow: "prototype",
+  deck: "deck",
+  dashboard: "dashboard",
+  plan: "plan",
+  image: "image",
 };
+
+export interface ArtifactKindBlockSample {
+  readonly kind: CanvasBlock["kind"] | "spreadsheet" | "video";
+  readonly runsScript?: boolean | undefined;
+}
 
 /**
  * What this artifact mostly is.
@@ -49,11 +74,20 @@ const DEFINING_KIND: Partial<Record<CanvasBlock["kind"], ArtifactKind>> = {
  * headings and links is.
  */
 export function artifactKindForBlocks(
-  blocks: ReadonlyArray<Pick<CanvasBlock, "kind">>,
+  blocks: ReadonlyArray<ArtifactKindBlockSample>,
 ): ArtifactKind {
   const counts = new Map<ArtifactKind, number>();
   for (const block of blocks) {
-    const kind = DEFINING_KIND[block.kind];
+    let kind: ArtifactKind | undefined;
+    if (block.kind === "design") {
+      kind = block.runsScript === true ? "prototype" : "design";
+    } else if (block.kind === "spreadsheet") {
+      kind = "spreadsheet";
+    } else if (block.kind === "video") {
+      kind = "video";
+    } else {
+      kind = DEFINING_KIND[block.kind];
+    }
     if (kind === undefined) continue;
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }

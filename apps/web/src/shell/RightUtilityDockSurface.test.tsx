@@ -192,7 +192,7 @@ describe("tool tiles in the right sidebar", () => {
 
   /** Files left, iOS Simulator right and focused; Canvas open but hidden. */
   function tiledState() {
-    return showUtilityTabBeside(opened("ios-simulator", "canvas", "files"), "ios-simulator");
+    return showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
   }
 
   /** Files left, Review right and focused; Environment open but hidden. */
@@ -599,9 +599,9 @@ describe("tool tiles in the right sidebar", () => {
   });
 
   it("has no strip tablist when every open tool is shown, and keeps one bar per tile", () => {
-    render(<TiledDock initial={showUtilityTabBeside(opened("files", "canvas"), "files")} />);
+    render(<TiledDock initial={showUtilityTabBeside(opened("files", "artifacts"), "files")} />);
     expect(screen.queryByRole("tablist", { name: "Open tools" })).not.toBeInTheDocument();
-    for (const name of ["Files", "Canvas"]) {
+    for (const name of ["Files", "Artifacts"]) {
       const region = screen.getByRole("region", { name });
       expect(region.querySelectorAll(".dock-tile__bar")).toHaveLength(1);
       expect(within(region).getAllByText(name)).toHaveLength(1);
@@ -746,12 +746,12 @@ describe("tool tiles in the right sidebar", () => {
 
   it("offers no place beside another pane where the window cannot hold two columns", () => {
     let state = openUtilityTabState({ tabs: [] }, "files");
-    state = openUtilityTabBesideState(state, "canvas", "canvas", "stacked");
+    state = openUtilityTabBesideState(state, "artifacts", "artifacts", "stacked");
     render(<TiledDock columnsFit={false} initial={state} />);
     const bounds = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 100 }));
-    const canvas = screen.getByRole("region", { name: "Canvas" });
+    const canvas = screen.getByRole("region", { name: "Artifacts" });
     // The pointer is at the far right edge: with columns it would be "right of".
     dragTo(canvas.querySelector(".dock-tile__bar") as Element, 98, 20);
     const zone = document.querySelector('[data-dock-place-zone="files"]') as HTMLElement;
@@ -764,9 +764,9 @@ describe("tool tiles in the right sidebar", () => {
   it("leaves the moves beside another pane out of the Arrange menu there too", async () => {
     const user = userEvent.setup();
     let state = openUtilityTabState({ tabs: [] }, "files");
-    state = openUtilityTabBesideState(state, "canvas", "canvas", "stacked");
+    state = openUtilityTabBesideState(state, "artifacts", "artifacts", "stacked");
     render(<TiledDock columnsFit={false} initial={state} />);
-    openArrange("Canvas");
+    openArrange("Artifacts");
     expect(await screen.findByRole("menuitem", { name: /above Files/ })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Move right" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /right of Files/ })).toBeNull();
@@ -942,13 +942,13 @@ describe("tool tiles in the right sidebar", () => {
   it("keeps the first tool mounted when a second one is shown and when it is hidden again", async () => {
     const user = userEvent.setup();
     mounts.clear();
-    render(<TiledDock initial={opened("files", "canvas")} />);
-    expect(mounts.get("canvas")).toBe(1);
+    render(<TiledDock initial={opened("files", "artifacts")} />);
+    expect(mounts.get("artifacts")).toBe(1);
     await user.click(toolButton("Files"));
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
     await arrange(user, "Files", "Hide from view");
     expect(screen.queryByRole("region", { name: "Files" })).not.toBeInTheDocument();
-    expect(mounts.get("canvas")).toBe(1);
+    expect(mounts.get("artifacts")).toBe(1);
     expect(mounts.get("files")).toBe(1);
   });
 
@@ -1221,7 +1221,7 @@ describe("tool tiles in the right sidebar", () => {
             [
               [
                 ["files", 0.11],
-                ["canvas", 0.557],
+                ["artifacts", 0.557],
                 ["plan", 0.333],
               ],
               [["ios-simulator", 1]],
@@ -1231,7 +1231,7 @@ describe("tool tiles in the right sidebar", () => {
           )}
         />,
       );
-      for (const name of ["Files", "Canvas", "Plan"]) {
+      for (const name of ["Files", "Artifacts", "Plan"]) {
         expect(pixelsOf(name, 848)).toBeGreaterThanOrEqual(139.5);
       }
     } finally {
@@ -1255,7 +1255,7 @@ describe("tool tiles in the right sidebar", () => {
             [
               [
                 ["files", 0.9],
-                ["canvas", 0.1],
+                ["artifacts", 0.1],
               ],
               [["ios-simulator", 1]],
             ],
@@ -1265,7 +1265,7 @@ describe("tool tiles in the right sidebar", () => {
         />,
       );
       expect(document.querySelector(".dock-tiles")).toHaveAttribute("data-stacked", "true");
-      for (const name of ["Files", "Canvas", "iOS Simulator"]) {
+      for (const name of ["Files", "Artifacts", "iOS Simulator"]) {
         expect(pixelsOf(name, 700)).toBeGreaterThanOrEqual(139.5);
       }
     } finally {
@@ -1327,7 +1327,7 @@ describe("tool tiles in the right sidebar", () => {
             [
               [
                 ["files", third],
-                ["canvas", third],
+                ["artifacts", third],
                 ["plan", third],
               ],
               [["ios-simulator", 1]],
@@ -1337,7 +1337,7 @@ describe("tool tiles in the right sidebar", () => {
           )}
         />,
       );
-      const name = "Resize Files and Canvas";
+      const name = "Resize Files and Artifacts";
       const divider = screen.getByRole("separator", { name });
       expect(divider).toHaveAttribute("aria-valuenow", "33");
       const at = (kind: "pointerDown" | "pointerMove" | "pointerUp", clientY: number) => {

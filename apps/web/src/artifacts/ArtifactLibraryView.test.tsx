@@ -556,10 +556,10 @@ describe("Claude pages in the artifact library", () => {
     });
 
     const page = screen.getByRole("listitem", { name: "Claude page: Hero" });
-    await user.click(within(page).getByRole("button", { name: "Copy into Canvas" }));
-    const form = within(page).getByRole("form", { name: "Copy into Canvas" });
-    expect(form).toHaveTextContent("A new Canvas in Storefront");
-    const title = within(form).getByLabelText("Canvas title");
+    await user.click(within(page).getByRole("button", { name: "Copy into Artifacts" }));
+    const form = within(page).getByRole("form", { name: "Copy into Artifacts" });
+    expect(form).toHaveTextContent("A new artifact in Storefront");
+    const title = within(form).getByLabelText("Artifact title");
     expect(title).toHaveValue("Hero");
     await user.clear(title);
     await user.type(title, "Hero landing");
@@ -570,12 +570,12 @@ describe("Claude pages in the artifact library", () => {
       "Hero landing",
     );
     expect(
-      await within(page).findByText("“Hero landing” is now a Canvas in Storefront"),
+      await within(page).findByText("“Hero landing” is now an artifact in Storefront"),
     ).toBeInTheDocument();
     expect(within(page).getByText("1 script file")).toBeInTheDocument();
   });
 
-  it("offers no Copy into Canvas for a Markdown snapshot or where the snapshot cannot be read", () => {
+  it("offers no Copy into Artifacts for a Markdown snapshot or where the snapshot cannot be read", () => {
     const markdown = {
       ...withClaude,
       claude: withClaude.claude?.map((entry) => ({ ...entry, snapshot: "markdown" as const })),
@@ -584,13 +584,13 @@ describe("Claude pages in the artifact library", () => {
       listing: markdown,
       claudePageActions: { onCopyToCanvas: vi.fn() },
     });
-    expect(screen.queryByRole("button", { name: "Copy into Canvas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy into Artifacts" })).toBeNull();
     cleanup();
     view({ listing: withClaude, claudePageActions: {} });
-    expect(screen.queryByRole("button", { name: "Copy into Canvas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy into Artifacts" })).toBeNull();
   });
 
-  it("filters by source, Claude type and account, a Claude type replacing a Canvas kind", async () => {
+  it("filters by source, Claude type and account, a Claude type replacing an artifact kind", async () => {
     const user = userEvent.setup();
     const { onFiltersChange } = view({
       listing: withClaude,
@@ -599,6 +599,9 @@ describe("Claude pages in the artifact library", () => {
 
     // One Filter menu holds every choice and stays open between picks.
     await user.click(screen.getByRole("button", { name: "Filter, 1 active" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Spreadsheet" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Design" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Prototype" })).toBeInTheDocument();
     await user.click(await screen.findByRole("menuitemradio", { name: "Design (Claude)" }));
     expect(onFiltersChange).toHaveBeenLastCalledWith({
       tab: "all",
@@ -606,7 +609,7 @@ describe("Claude pages in the artifact library", () => {
       claudeType: "Design",
     });
 
-    await user.click(screen.getByRole("menuitemradio", { name: "Claude" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Claude hosted artifacts" }));
     expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: "claude" }));
 
     await user.click(screen.getByRole("menuitemradio", { name: "Claude (work) (1)" }));

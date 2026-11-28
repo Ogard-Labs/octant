@@ -57,11 +57,11 @@ export interface ArtifactLibraryViewProps {
   readonly claudePageActions?: ClaudePageActions;
 }
 
-/** A Claude type in the kind filter, kept apart from the Canvas kinds. */
+/** A Claude type in the kind filter, kept apart from Octant artifact kinds. */
 const CLAUDE_KIND_PREFIX = "claude:";
 const SOURCES: ReadonlyArray<{ readonly id: ArtifactLibrarySource; readonly label: string }> = [
-  { id: "canvas", label: "Canvas" },
-  { id: "claude", label: "Claude" },
+  { id: "canvas", label: "Artifacts" },
+  { id: "claude", label: "Claude hosted artifacts" },
 ];
 
 const TABS: ReadonlyArray<{ readonly id: ArtifactLibraryTab; readonly label: string }> = [
@@ -73,10 +73,18 @@ const TABS: ReadonlyArray<{ readonly id: ArtifactLibraryTab; readonly label: str
 
 const KINDS: ReadonlyArray<ArtifactKind> = [
   "document",
+  "spreadsheet",
+  "design",
+  "prototype",
+  "deck",
+  "dashboard",
   "diagram",
   "chart",
   "table",
+  "plan",
   "code",
+  "image",
+  "video",
   "mixed",
 ];
 const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -395,7 +403,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       )}
 
       {claudePages.length === 0 ? null : (
-        <SurfaceSection label="Published to claude.ai">
+        <SurfaceSection label="Claude hosted artifacts">
           <ul className="artifact-library__claude">
             {claudePages.map((page) => (
               <ClaudePageCard entry={page} key={page.url} {...props.claudePageActions} />
@@ -405,7 +413,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           listing.claudeMatchCount > claudePages.length ? (
             <p className="oct-meta" role="status">
               Showing {String(claudePages.length)} of {String(listing.claudeMatchCount)} Claude
-              pages. Narrow the search to see the rest.
+              hosted artifacts. Narrow the search to see the rest.
             </p>
           ) : null}
         </SurfaceSection>

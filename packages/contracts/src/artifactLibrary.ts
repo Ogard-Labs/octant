@@ -30,10 +30,18 @@ export const MAX_ARTIFACT_PREVIEW_CHARACTERS = 4_096;
  */
 export const ArtifactKind = Schema.Literal(
   "document",
+  "spreadsheet",
+  "design",
+  "prototype",
+  "deck",
+  "dashboard",
   "diagram",
   "chart",
   "table",
+  "plan",
   "code",
+  "image",
+  "video",
   "mixed",
 );
 export type ArtifactKind = typeof ArtifactKind.Type;

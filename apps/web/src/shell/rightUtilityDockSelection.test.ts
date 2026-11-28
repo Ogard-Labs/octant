@@ -354,7 +354,7 @@ describe("thread utility presentation persistence", () => {
 });
 
 describe("dock tool tiles", () => {
-  const surfaces = ["ios-simulator", "browser", "canvas", "files", "plan"] as const;
+  const surfaces = ["ios-simulator", "browser", "artifacts", "files", "plan"] as const;
   function opened(...ids: ReadonlyArray<(typeof surfaces)[number] | "terminal">) {
     let state: ThreadUtilityDockState = { tabs: [] };
     for (const id of ids) state = openUtilityTabState(state, id);
@@ -364,26 +364,26 @@ describe("dock tool tiles", () => {
     return (state.layout?.columns ?? []).map((column) => column.tiles.map((tile) => tile.tabId));
   }
   it("stacks a pressed tool under the focused tile and makes a column only when that one is full", () => {
-    let state = showUtilityTabStacked(opened("files", "canvas"), "files");
-    expect(columnsOf(state)).toEqual([["canvas", "files"]]);
+    let state = showUtilityTabStacked(opened("files", "artifacts"), "files");
+    expect(columnsOf(state)).toEqual([["artifacts", "files"]]);
     state = openUtilityTabBesideState(state, "plan", "plan", "stacked");
-    expect(columnsOf(state)).toEqual([["canvas", "files", "plan"]]);
+    expect(columnsOf(state)).toEqual([["artifacts", "files", "plan"]]);
     // Three tiles are a column's cap: the next tool goes beside.
     state = openUtilityTabBesideState(state, "ios-simulator", "ios-simulator", "stacked");
-    expect(columnsOf(state)).toEqual([["canvas", "files", "plan"], ["ios-simulator"]]);
+    expect(columnsOf(state)).toEqual([["artifacts", "files", "plan"], ["ios-simulator"]]);
   });
 
   /** Plan on the left; Files above Canvas on the right; Canvas focused. */
   function twoColumns() {
-    let state = opened("ios-simulator", "canvas", "files", "plan");
+    let state = opened("ios-simulator", "artifacts", "files", "plan");
     state = showUtilityTabBeside(state, "files");
     state = selectUtilityTabState(state, "plan");
-    return showUtilityTabBeside(state, "canvas");
+    return showUtilityTabBeside(state, "artifacts");
   }
   /** Files and Plan stacked on the right, Canvas on the left; Plan focused. */
   function twoColumnsForMoves() {
-    let state = opened("canvas", "files", "plan");
-    state = showUtilityTabBeside(selectUtilityTabState(state, "canvas"), "files");
+    let state = opened("artifacts", "files", "plan");
+    state = showUtilityTabBeside(selectUtilityTabState(state, "artifacts"), "files");
     state = selectUtilityTabState(state, "files");
     return showUtilityTabBelow(state, "plan");
   }
@@ -396,45 +396,45 @@ describe("dock tool tiles", () => {
   }
 
   it("keeps the single-tool view when no tool is shown beside another", () => {
-    const state = opened("ios-simulator", "canvas");
+    const state = opened("ios-simulator", "artifacts");
     expect(state.layout).toBeUndefined();
-    expect(shownUtilityTabIds(state)).toEqual(["canvas"]);
+    expect(shownUtilityTabIds(state)).toEqual(["artifacts"]);
     expect(shownUtilityTabIds({ tabs: [] })).toEqual([]);
   });
 
   it("shows a tab beside the focused tile and focuses it", () => {
-    const state = showUtilityTabBeside(opened("ios-simulator", "canvas"), "ios-simulator");
-    expect(columnsOf(state)).toEqual([["canvas"], ["ios-simulator"]]);
+    const state = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
+    expect(columnsOf(state)).toEqual([["artifacts"], ["ios-simulator"]]);
     expect(state.active).toBe("ios-simulator");
-    expect(shownUtilityTabIds(state)).toEqual(["canvas", "ios-simulator"]);
+    expect(shownUtilityTabIds(state)).toEqual(["artifacts", "ios-simulator"]);
     sharesAddUp(state);
   });
 
   it("shows a tab below the focused tile in its column", () => {
-    const state = showUtilityTabBelow(opened("ios-simulator", "canvas"), "ios-simulator");
-    expect(columnsOf(state)).toEqual([["canvas", "ios-simulator"]]);
+    const state = showUtilityTabBelow(opened("ios-simulator", "artifacts"), "ios-simulator");
+    expect(columnsOf(state)).toEqual([["artifacts", "ios-simulator"]]);
     sharesAddUp(state);
   });
 
   it("puts a tab shown beside with two columns below in the last column", () => {
     const state = twoColumns();
-    expect(columnsOf(state)).toEqual([["plan"], ["files", "canvas"]]);
-    expect(state.active).toBe("canvas");
+    expect(columnsOf(state)).toEqual([["plan"], ["files", "artifacts"]]);
+    expect(state.active).toBe("artifacts");
     sharesAddUp(state);
   });
 
   it("refuses a tile past the caps and returns the same state", () => {
-    let state = opened("ios-simulator", "canvas", "files", "plan", "terminal");
+    let state = opened("ios-simulator", "artifacts", "files", "plan", "terminal");
     state = showUtilityTabBelow(state, "files");
     state = showUtilityTabBelow(state, "plan");
     expect(columnsOf(state)).toEqual([["terminal", "files", "plan"]]);
     const before = state;
-    expect(showUtilityTabBelow(state, "canvas")).toBe(before);
+    expect(showUtilityTabBelow(state, "artifacts")).toBe(before);
     expect(showUtilityTabBelow(state, "ios-simulator")).toBe(before);
   });
 
   it("moves a tab that is already shown rather than showing it twice", () => {
-    let state = showUtilityTabBeside(opened("ios-simulator", "canvas", "files"), "ios-simulator");
+    let state = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
     state = selectUtilityTabState(state, "files");
     state = showUtilityTabBelow(state, "ios-simulator");
     expect(columnsOf(state)).toEqual([["files", "ios-simulator"]]);
@@ -461,28 +461,28 @@ describe("dock tool tiles", () => {
 
   it("replaces only the focused tile when a hidden tab is chosen", () => {
     let state = showUtilityTabBeside(
-      opened("ios-simulator", "canvas", "files", "plan"),
+      opened("ios-simulator", "artifacts", "files", "plan"),
       "ios-simulator",
     );
     expect(columnsOf(state)).toEqual([["plan"], ["ios-simulator"]]);
-    state = selectUtilityTabState(state, "canvas");
-    expect(columnsOf(state)).toEqual([["plan"], ["canvas"]]);
-    expect(state.active).toBe("canvas");
+    state = selectUtilityTabState(state, "artifacts");
+    expect(columnsOf(state)).toEqual([["plan"], ["artifacts"]]);
+    expect(state.active).toBe("artifacts");
     state = selectUtilityTabState(state, "plan");
-    expect(columnsOf(state)).toEqual([["plan"], ["canvas"]]);
+    expect(columnsOf(state)).toEqual([["plan"], ["artifacts"]]);
     expect(state.active).toBe("plan");
   });
 
   it("hides a tile without closing its tool and drops a layout left with one tile", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "canvas"), "ios-simulator");
+    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
     const hidden = hideUtilityTile(tiled, "ios-simulator");
     expect(hidden.layout).toBeUndefined();
-    expect(hidden.tabs.map((tab) => tab.id)).toEqual(["ios-simulator", "canvas"]);
-    expect(hidden.active).toBe("canvas");
+    expect(hidden.tabs.map((tab) => tab.id)).toEqual(["ios-simulator", "artifacts"]);
+    expect(hidden.active).toBe("artifacts");
   });
 
   it("moves focus to a neighbouring tile when the focused tile is hidden", () => {
-    const hidden = hideUtilityTile(twoColumns(), "canvas");
+    const hidden = hideUtilityTile(twoColumns(), "artifacts");
     expect(columnsOf(hidden)).toEqual([["plan"], ["files"]]);
     expect(hidden.active).toBe("files");
     expect(hidden.tabs).toHaveLength(4);
@@ -490,26 +490,26 @@ describe("dock tool tiles", () => {
   });
 
   it("shows one tool alone and keeps every other tab open", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "canvas"), "ios-simulator");
-    const alone = showUtilityTabAlone(tiled, "canvas");
+    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
+    const alone = showUtilityTabAlone(tiled, "artifacts");
     expect(alone.layout).toBeUndefined();
-    expect(alone.active).toBe("canvas");
+    expect(alone.active).toBe("artifacts");
     expect(alone.tabs).toHaveLength(2);
   });
 
   it("removes a closed tool's tile and focuses its neighbour", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "canvas"), "ios-simulator");
+    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
     const closed = closeUtilityTabState(tiled, "ios-simulator");
-    expect(closed).toEqual({ tabs: [{ id: "canvas", surface: "canvas" }], active: "canvas" });
+    expect(closed).toEqual({ tabs: [{ id: "artifacts", surface: "artifacts" }], active: "artifacts" });
   });
 
   it("prunes tiles of tools another region took or that are no longer available", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "canvas", "files"), "ios-simulator");
-    expect(removeUtilityTabs(tiled, new Set(["canvas"])).layout).toEqual(tiled.layout);
+    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
+    expect(removeUtilityTabs(tiled, new Set(["artifacts"])).layout).toEqual(tiled.layout);
     const moved = removeUtilityTabs(tiled, new Set(["files"]));
     expect(moved.layout).toBeUndefined();
     expect(moved.active).toBe("ios-simulator");
-    const retained = retainAvailableUtilityTabs(tiled, new Set(["canvas", "files"]));
+    const retained = retainAvailableUtilityTabs(tiled, new Set(["artifacts", "files"]));
     expect(retained.layout).toBeUndefined();
     expect(retained.active).toBe("files");
   });
@@ -527,7 +527,7 @@ describe("dock tool tiles", () => {
   });
 
   it("never lets a layout reach the bottom panel", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "canvas"), "ios-simulator");
+    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
     expect(withoutTileLayout(tiled)).toEqual({ tabs: tiled.tabs, active: "ios-simulator" });
     const localStorage = memoryStorage();
     const key = threadUtilityDockKey("code", "thread-a");
@@ -543,7 +543,7 @@ describe("dock tool tiles", () => {
   it("keeps the tile layout through a stored round trip", () => {
     const localStorage = memoryStorage();
     const key = threadUtilityDockKey("code", "thread-a");
-    let state = showUtilityTabBeside(opened("ios-simulator", "canvas", "files"), "ios-simulator");
+    let state = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
     state = showUtilityTabBelow(state, "files");
     writeUtilityDockPresentation({ localStorage }, "window-a", {
       open: true,
@@ -560,7 +560,7 @@ describe("dock tool tiles", () => {
       "octant.shell.utility-dock.window-a.v1",
       JSON.stringify({
         open: true,
-        threads: { [key]: { tabs: ["canvas", "files"], active: "canvas" } },
+        threads: { [key]: { tabs: ["artifacts", "files"], active: "artifacts" } },
       }),
     );
     expect(
@@ -570,14 +570,14 @@ describe("dock tool tiles", () => {
       ),
     ).toEqual({
       tabs: [
-        { id: "canvas", surface: "canvas" },
+        { id: "artifacts", surface: "artifacts" },
         { id: "files", surface: "files" },
       ],
-      active: "canvas",
+      active: "artifacts",
     });
   });
 
-  function readStored(layout: unknown, active = "canvas") {
+  function readStored(layout: unknown, active = "artifacts") {
     const localStorage = memoryStorage();
     const key = threadUtilityDockKey("code", "thread-a");
     localStorage.setItem(
@@ -586,7 +586,7 @@ describe("dock tool tiles", () => {
         open: true,
         threads: {
           [key]: {
-            tabs: ["canvas", "files", "plan", "ios-simulator"].map((id) => ({ id, surface: id })),
+            tabs: ["artifacts", "files", "plan", "ios-simulator"].map((id) => ({ id, surface: id })),
             active,
             layout,
           },
@@ -605,8 +605,8 @@ describe("dock tool tiles", () => {
         {
           share: 1,
           tiles: [
-            { tabId: "canvas", share: 1 },
-            { tabId: "canvas", share: 1 },
+            { tabId: "artifacts", share: 1 },
+            { tabId: "artifacts", share: 1 },
             { tabId: "ghost", share: 1 },
             { tabId: "files", share: 1 },
             { tabId: "plan", share: 1 },
@@ -617,13 +617,13 @@ describe("dock tool tiles", () => {
         { share: 1, tiles: [{ tabId: "plan", share: 1 }] },
       ],
     });
-    expect(columnsOf(state)).toEqual([["canvas", "files", "plan"]]);
+    expect(columnsOf(state)).toEqual([["artifacts", "files", "plan"]]);
   });
 
   it("normalises stored shares that are not positive numbers", () => {
     const state = readStored({
       columns: [
-        { share: -1, tiles: [{ tabId: "canvas", share: "wide" }] },
+        { share: -1, tiles: [{ tabId: "artifacts", share: "wide" }] },
         { share: Number.NaN, tiles: [{ tabId: "files", share: 0 }] },
       ],
     });
@@ -632,9 +632,9 @@ describe("dock tool tiles", () => {
   });
 
   it("drops a stored layout that is left with fewer than two tiles", () => {
-    const state = readStored({ columns: [{ share: 1, tiles: [{ tabId: "canvas", share: 1 }] }] });
+    const state = readStored({ columns: [{ share: 1, tiles: [{ tabId: "artifacts", share: 1 }] }] });
     expect(state.layout).toBeUndefined();
-    expect(state.active).toBe("canvas");
+    expect(state.active).toBe("artifacts");
     expect(readStored("nonsense").layout).toBeUndefined();
   });
 
@@ -642,13 +642,13 @@ describe("dock tool tiles", () => {
     const state = readStored(
       {
         columns: [
-          { share: 1, tiles: [{ tabId: "canvas", share: 1 }] },
+          { share: 1, tiles: [{ tabId: "artifacts", share: 1 }] },
           { share: 1, tiles: [{ tabId: "files", share: 1 }] },
         ],
       },
       "plan",
     );
-    expect(state.active).toBe("canvas");
+    expect(state.active).toBe("artifacts");
   });
 
   it("keeps one Browser tile when a Browser page is shown beside another with no layout yet", () => {
@@ -664,10 +664,10 @@ describe("dock tool tiles", () => {
   });
 
   it("opens a tool and shows it beside the focused tile in one state", () => {
-    const state = openUtilityTabBesideState(opened("files"), "canvas", "unused");
-    expect(columnsOf(state)).toEqual([["files"], ["canvas"]]);
-    expect(state.active).toBe("canvas");
-    expect(state.tabs.map((tab) => tab.id)).toEqual(["files", "canvas"]);
+    const state = openUtilityTabBesideState(opened("files"), "artifacts", "unused");
+    expect(columnsOf(state)).toEqual([["files"], ["artifacts"]]);
+    expect(state.active).toBe("artifacts");
+    expect(state.tabs.map((tab) => tab.id)).toEqual(["files", "artifacts"]);
     const terminal = openUtilityTabBesideState(
       state,
       "terminal",
@@ -679,7 +679,7 @@ describe("dock tool tiles", () => {
     });
     expect(columnsOf(terminal)).toEqual([
       ["files"],
-      ["canvas", "10000000-0000-4000-8000-000000000003"],
+      ["artifacts", "10000000-0000-4000-8000-000000000003"],
     ]);
   });
 
@@ -760,22 +760,22 @@ describe("dock tool tiles", () => {
   });
 
   it("moves a tile up and down within its column, keeping each tile's share", () => {
-    let state = showUtilityTabBelow(opened("files", "canvas", "plan"), "files");
-    state = showUtilityTabBelow(selectUtilityTabState(state, "plan"), "canvas");
-    expect(columnsOf(state)).toEqual([["plan", "canvas", "files"]]);
-    expect(columnsOf(moveUtilityTile(state, "canvas", "up"))).toEqual([
-      ["canvas", "plan", "files"],
+    let state = showUtilityTabBelow(opened("files", "artifacts", "plan"), "files");
+    state = showUtilityTabBelow(selectUtilityTabState(state, "plan"), "artifacts");
+    expect(columnsOf(state)).toEqual([["plan", "artifacts", "files"]]);
+    expect(columnsOf(moveUtilityTile(state, "artifacts", "up"))).toEqual([
+      ["artifacts", "plan", "files"],
     ]);
-    expect(columnsOf(moveUtilityTile(state, "canvas", "down"))).toEqual([
-      ["plan", "files", "canvas"],
+    expect(columnsOf(moveUtilityTile(state, "artifacts", "down"))).toEqual([
+      ["plan", "files", "artifacts"],
     ]);
     expect(moveUtilityTile(state, "plan", "up")).toBe(state);
     expect(moveUtilityTile(state, "files", "down")).toBe(state);
   });
 
   it("moves a tile to the other column, or makes the second column from a one-column layout", () => {
-    const two = showUtilityTabBelow(opened("files", "canvas"), "files");
-    expect(columnsOf(moveUtilityTile(two, "files", "right"))).toEqual([["canvas"], ["files"]]);
+    const two = showUtilityTabBelow(opened("files", "artifacts"), "files");
+    expect(columnsOf(moveUtilityTile(two, "files", "right"))).toEqual([["artifacts"], ["files"]]);
     // The second column is an even split, as showing a tool beside makes it.
     expect(
       moveUtilityTile(two, "files", "right").layout?.columns.map((column) => column.share),
@@ -783,11 +783,11 @@ describe("dock tool tiles", () => {
     expect(
       moveUtilityTile(two, "files", "left").layout?.columns.map((column) => column.share),
     ).toEqual([0.5, 0.5]);
-    expect(columnsOf(moveUtilityTile(two, "files", "left"))).toEqual([["files"], ["canvas"]]);
+    expect(columnsOf(moveUtilityTile(two, "files", "left"))).toEqual([["files"], ["artifacts"]]);
     sharesAddUp(moveUtilityTile(two, "files", "right"));
     const sided = twoColumnsForMoves();
     expect(columnsOf(moveUtilityTile(sided, "files", "left"))).toEqual([
-      ["files", "canvas"],
+      ["files", "artifacts"],
       ["plan"],
     ]);
     expect(moveUtilityTile(sided, "plan", "right")).toBe(sided);
@@ -795,22 +795,22 @@ describe("dock tool tiles", () => {
   });
 
   it("gives a pane moved within its own column an equal share of it", () => {
-    let state = showUtilityTabStacked(opened("files", "canvas"), "files");
-    expect(columnsOf(state)).toEqual([["canvas", "files"]]);
-    state = placeUtilityTile(state, "files", "canvas", "top");
-    expect(columnsOf(state)).toEqual([["files", "canvas"]]);
+    let state = showUtilityTabStacked(opened("files", "artifacts"), "files");
+    expect(columnsOf(state)).toEqual([["artifacts", "files"]]);
+    state = placeUtilityTile(state, "files", "artifacts", "top");
+    expect(columnsOf(state)).toEqual([["files", "artifacts"]]);
     expect(state.layout?.columns[0]?.tiles.map((tile) => tile.share)).toEqual([0.5, 0.5]);
   });
 
   it("drops a tile on another tile's edge, changing only the columns that lose or gain a tile", () => {
     const sided = twoColumnsForMoves();
-    expect(columnsOf(sided)).toEqual([["canvas"], ["files", "plan"]]);
-    expect(columnsOf(placeUtilityTile(sided, "plan", "canvas", "bottom"))).toEqual([
-      ["canvas", "plan"],
+    expect(columnsOf(sided)).toEqual([["artifacts"], ["files", "plan"]]);
+    expect(columnsOf(placeUtilityTile(sided, "plan", "artifacts", "bottom"))).toEqual([
+      ["artifacts", "plan"],
       ["files"],
     ]);
     const moved = placeUtilityTile(sided, "plan", "files", "top");
-    expect(columnsOf(moved)).toEqual([["canvas"], ["plan", "files"]]);
+    expect(columnsOf(moved)).toEqual([["artifacts"], ["plan", "files"]]);
     // Neither column's width share changes.
     expect(moved.layout?.columns.map((column) => column.share)).toEqual(
       sided.layout?.columns.map((column) => column.share),
@@ -819,7 +819,7 @@ describe("dock tool tiles", () => {
     expect(moved.active).toBe("plan");
     // Left of the right column's tile is the left column.
     expect(columnsOf(placeUtilityTile(sided, "files", "plan", "left"))).toEqual([
-      ["files", "canvas"],
+      ["files", "artifacts"],
       ["plan"],
     ]);
     // A drop on itself changes nothing.
@@ -827,38 +827,38 @@ describe("dock tool tiles", () => {
   });
 
   it("makes a second column from a drop on a side edge and refuses what the caps refuse", () => {
-    const stacked = showUtilityTabBelow(opened("files", "canvas"), "files");
-    const beside = placeUtilityTile(stacked, "files", "canvas", "right");
-    expect(columnsOf(beside)).toEqual([["canvas"], ["files"]]);
+    const stacked = showUtilityTabBelow(opened("files", "artifacts"), "files");
+    const beside = placeUtilityTile(stacked, "files", "artifacts", "right");
+    expect(columnsOf(beside)).toEqual([["artifacts"], ["files"]]);
     expect(beside.layout?.columns.map((column) => column.share)).toEqual([0.5, 0.5]);
-    expect(columnsOf(placeUtilityTile(stacked, "files", "canvas", "left"))).toEqual([
+    expect(columnsOf(placeUtilityTile(stacked, "files", "artifacts", "left"))).toEqual([
       ["files"],
-      ["canvas"],
+      ["artifacts"],
     ]);
-    let full = selectUtilityTabState(opened("files", "canvas", "plan", "terminal"), "files");
-    full = showUtilityTabBelow(full, "canvas");
+    let full = selectUtilityTabState(opened("files", "artifacts", "plan", "terminal"), "files");
+    full = showUtilityTabBelow(full, "artifacts");
     full = showUtilityTabBelow(full, "plan");
     full = showUtilityTabBeside(full, "terminal");
-    expect(columnsOf(full)).toEqual([["files", "canvas", "plan"], ["terminal"]]);
+    expect(columnsOf(full)).toEqual([["files", "artifacts", "plan"], ["terminal"]]);
     expect(placeUtilityTile(full, "terminal", "files", "top")).toBe(full);
   });
 
   it("collapses to one column when the only tile of a column moves across", () => {
-    const sided = showUtilityTabBeside(opened("files", "canvas"), "files");
-    expect(columnsOf(sided)).toEqual([["canvas"], ["files"]]);
+    const sided = showUtilityTabBeside(opened("files", "artifacts"), "files");
+    expect(columnsOf(sided)).toEqual([["artifacts"], ["files"]]);
     const moved = moveUtilityTile(sided, "files", "left");
-    expect(columnsOf(moved)).toEqual([["files", "canvas"]]);
+    expect(columnsOf(moved)).toEqual([["files", "artifacts"]]);
     expect(moved.layout?.columns).toHaveLength(1);
     // A single tile in a one-column layout has nowhere to go sideways.
     expect(
-      moveUtilityTile(hideUtilityTile(sided, "files"), "canvas", "right").layout,
+      moveUtilityTile(hideUtilityTile(sided, "files"), "artifacts", "right").layout,
     ).toBeUndefined();
   });
 
   it("refuses a move into a full column, and moves the Browser tile like any other", () => {
-    let full = opened("ios-simulator", "canvas", "files", "plan");
+    let full = opened("ios-simulator", "artifacts", "files", "plan");
     full = showUtilityTabBelow(full, "files");
-    full = showUtilityTabBelow(full, "canvas");
+    full = showUtilityTabBelow(full, "artifacts");
     full = showUtilityTabBeside(full, "ios-simulator");
     expect(columnsOf(full)[0]).toHaveLength(3);
     expect(columnsOf(full)[1]).toEqual(["ios-simulator"]);
@@ -878,7 +878,7 @@ describe("dock tool tiles", () => {
 
   it("counts the columns a state shows", () => {
     expect(shownTileColumns(opened("files"))).toBe(1);
-    expect(shownTileColumns(showUtilityTabBeside(opened("files", "canvas"), "files"))).toBe(2);
+    expect(shownTileColumns(showUtilityTabBeside(opened("files", "artifacts"), "files"))).toBe(2);
   });
 
   it("applies tile changes to the tiles on screen when the bottom panel holds one of them", () => {
@@ -897,8 +897,8 @@ describe("dock tool tiles", () => {
 
     // The hidden tile no longer takes a slot: a third displayed tile fits.
     const added = changeDisplayedUtilityState(
-      opened("plan", "terminal", "files", "canvas"),
-      removeUtilityTabs(opened("plan", "terminal", "files", "canvas"), new Set(["terminal"])),
+      opened("plan", "terminal", "files", "artifacts"),
+      removeUtilityTabs(opened("plan", "terminal", "files", "artifacts"), new Set(["terminal"])),
       (state) => showUtilityTabBelow(state, "plan"),
     );
     expect(columnsOf(added).flat()).toContain("plan");
@@ -929,7 +929,7 @@ describe("minimised dock tools", () => {
   const pageOne = "10000000-0000-4000-8000-000000000001";
   const pageTwo = "10000000-0000-4000-8000-000000000002";
   const shellTab = "10000000-0000-4000-8000-000000000003";
-  function opened(...ids: ReadonlyArray<"browser" | "terminal" | "files" | "canvas" | "plan">) {
+  function opened(...ids: ReadonlyArray<"browser" | "terminal" | "files" | "artifacts" | "plan">) {
     let state: ThreadUtilityDockState = { tabs: [] };
     for (const id of ids) state = openUtilityTabState(state, id);
     return state;
@@ -972,7 +972,7 @@ describe("minimised dock tools", () => {
   });
 
   it("leaves the other tile when one of two shown tools is minimised, and focus follows", () => {
-    let state = showUtilityTabBeside(opened("canvas", "browser", "terminal"), "browser");
+    let state = showUtilityTabBeside(opened("artifacts", "browser", "terminal"), "browser");
     state = selectUtilityTabState(state, "browser");
     expect(columnsOf(state)).toHaveLength(2);
     const minimised = minimiseUtilityTool(state, "browser");
@@ -984,9 +984,9 @@ describe("minimised dock tools", () => {
   });
 
   it("keeps a layout of the remaining tiles when one of three is minimised", () => {
-    let state = opened("canvas", "browser", "terminal", "files");
+    let state = opened("artifacts", "browser", "terminal", "files");
     state = showUtilityTabBeside(state, "browser");
-    state = showUtilityTabBelow(state, "canvas");
+    state = showUtilityTabBelow(state, "artifacts");
     expect(shownUtilityTabIds(state)).toHaveLength(3);
     const minimised = minimiseUtilityTool(state, "browser");
     expect(shownUtilityTabIds(minimised)).toHaveLength(2);
@@ -1059,7 +1059,7 @@ describe("minimised dock tools", () => {
 
   it("restores a tool to the place it was minimised from without taking a shown tool's tile", () => {
     // Browser left, Files right and focused; Canvas open but hidden.
-    let state = showUtilityTabBeside(opened("canvas", "files", "browser"), "files");
+    let state = showUtilityTabBeside(opened("artifacts", "files", "browser"), "files");
     state = showUtilityTabBeside(selectUtilityTabState(state, "browser"), "files");
     expect(columnsOf(state)).toEqual([["browser"], ["files"]]);
     const parked = minimiseUtilityTool(state, "browser");
@@ -1076,7 +1076,7 @@ describe("minimised dock tools", () => {
 
   it("restores a tool to its row in a column it shared while that column has room", () => {
     const stacked = showUtilityTabBelow(
-      showUtilityTabBelow(opened("canvas", "browser", "files", "plan"), "files"),
+      showUtilityTabBelow(opened("artifacts", "browser", "files", "plan"), "files"),
       "browser",
     );
     const before = columnsOf(stacked);
@@ -1108,7 +1108,7 @@ describe("minimised dock tools", () => {
       tabs: [
         { id: "files", surface: "files" },
         { id: "plan", surface: "plan" },
-        { id: "canvas", surface: "canvas" },
+        { id: "artifacts", surface: "artifacts" },
         { id: "agents", surface: "agents" },
         { id: "browser", surface: "browser" },
       ],
@@ -1120,7 +1120,7 @@ describe("minimised dock tools", () => {
             share: 0.5,
             tiles: [
               { tabId: "plan", share: third },
-              { tabId: "canvas", share: third },
+              { tabId: "artifacts", share: third },
               { tabId: "agents", share: third },
             ],
           },
@@ -1131,7 +1131,7 @@ describe("minimised dock tools", () => {
     const back = restoreUtilityTool(state, "browser");
     expect(columnsOf(back)).toEqual([
       ["files", "browser"],
-      ["plan", "canvas", "agents"],
+      ["plan", "artifacts", "agents"],
     ]);
     expect(back.active).toBe("browser");
     expect(back.minimised).toBeUndefined();
@@ -1139,12 +1139,12 @@ describe("minimised dock tools", () => {
   });
 
   it("replaces the focused tile only when both columns are full", () => {
-    const tab = (id: "files" | "plan" | "canvas" | "agents" | "review" | "tests" | "browser") => ({
+    const tab = (id: "files" | "plan" | "artifacts" | "agents" | "review" | "tests" | "browser") => ({
       id,
       surface: id,
     });
     const column = (
-      ...ids: ReadonlyArray<"files" | "plan" | "canvas" | "agents" | "review" | "tests">
+      ...ids: ReadonlyArray<"files" | "plan" | "artifacts" | "agents" | "review" | "tests">
     ) => ({
       share: 0.5,
       tiles: ids.map((tabId) => ({ tabId, share: 1 / ids.length })),
@@ -1153,14 +1153,14 @@ describe("minimised dock tools", () => {
       tabs: [
         tab("files"),
         tab("plan"),
-        tab("canvas"),
+        tab("artifacts"),
         tab("agents"),
         tab("review"),
         tab("tests"),
         tab("browser"),
       ],
       active: "files",
-      layout: { columns: [column("files", "plan", "canvas"), column("agents", "review", "tests")] },
+      layout: { columns: [column("files", "plan", "artifacts"), column("agents", "review", "tests")] },
       minimised: ["browser"],
     };
     const back = restoreUtilityTool(full, "browser");
@@ -1257,7 +1257,7 @@ describe("minimised dock tools", () => {
   });
 
   it("restores a minimised tool when it is shown beside, below or alone", () => {
-    let state = minimiseUtilityTool(opened("files", "canvas", "browser"), "browser");
+    let state = minimiseUtilityTool(opened("files", "artifacts", "browser"), "browser");
     state = selectUtilityTabState(state, "files");
     for (const show of [showUtilityTabBeside, showUtilityTabBelow, showUtilityTabAlone]) {
       const shown = show(state, "browser");
@@ -1291,33 +1291,33 @@ describe("minimised dock tools", () => {
 
   it("closing the shown tool moves to a tab that is not a card", () => {
     // Browser (card), Files shown, Canvas: closing Files must not pick the card.
-    let state = opened("browser", "files", "canvas");
+    let state = opened("browser", "files", "artifacts");
     state = minimiseUtilityTool(selectUtilityTabState(state, "browser"), "browser");
     state = selectUtilityTabState(state, "files");
     const closed = closeUtilityTabState(state, "files");
-    expect(closed.active).toBe("canvas");
+    expect(closed.active).toBe("artifacts");
     holdsInvariants(closed);
-    const onlyCard = closeUtilityTabState(closeUtilityTabState(state, "files"), "canvas");
+    const onlyCard = closeUtilityTabState(closeUtilityTabState(state, "files"), "artifacts");
     expect(onlyCard.active).toBeUndefined();
     expect(minimisedUtilityTabIds(onlyCard)).toEqual(["browser"]);
   });
 
   it("keeps the invariants when tools are removed, retained or hidden", () => {
-    let state = showUtilityTabBeside(opened("canvas", "browser", "terminal", "files"), "terminal");
+    let state = showUtilityTabBeside(opened("artifacts", "browser", "terminal", "files"), "terminal");
     state = minimiseUtilityTool(state, "browser");
     holdsInvariants(removeUtilityTabs(state, new Set(["files"])));
     const withoutShell = removeUtilityTabs(state, new Set(["terminal"]));
     expect(withoutShell.tabs.map((tab) => tab.surface)).not.toContain("terminal");
     expect(minimisedUtilityTabIds(withoutShell)).toEqual(["browser"]);
-    holdsInvariants(retainAvailableUtilityTabs(state, new Set(["canvas", "files", "terminal"])));
+    holdsInvariants(retainAvailableUtilityTabs(state, new Set(["artifacts", "files", "terminal"])));
     expect(
-      retainAvailableUtilityTabs(state, new Set(["canvas", "files", "terminal"])).minimised,
+      retainAvailableUtilityTabs(state, new Set(["artifacts", "files", "terminal"])).minimised,
     ).toBeUndefined();
     holdsInvariants(hideUtilityTile(state, "terminal"));
   });
 
   it("keeps a card when the bottom panel holds its tool and a tile change is made on what is shown", () => {
-    const stored = minimiseUtilityTool(opened("files", "canvas", "terminal"), "terminal");
+    const stored = minimiseUtilityTool(opened("files", "artifacts", "terminal"), "terminal");
     const displayed = removeUtilityTabs(stored, new Set(["terminal"]));
     expect(minimisedUtilityTabIds(displayed)).toEqual([]);
     const changed = changeDisplayedUtilityState(stored, displayed, (state) =>
@@ -1378,7 +1378,7 @@ describe("minimised dock tools", () => {
         open: true,
         threads: {
           [key]: {
-            tabs: ["files", "browser", "terminal", "canvas"],
+            tabs: ["files", "browser", "terminal", "artifacts"],
             active: "browser",
             minimised: ["files", "ghost", "terminal", "terminal", 7, { id: "browser" }],
           },
@@ -1403,7 +1403,7 @@ describe("minimised dock tools", () => {
         open: true,
         threads: {
           [key]: {
-            tabs: ["files", "browser", "canvas"],
+            tabs: ["files", "browser", "artifacts"],
             active: "browser",
             minimised: ["browser"],
             layout: {
@@ -1413,7 +1413,7 @@ describe("minimised dock tools", () => {
                   share: 0.5,
                   tiles: [
                     { tabId: "browser", share: 0.5 },
-                    { tabId: "canvas", share: 0.5 },
+                    { tabId: "artifacts", share: 0.5 },
                   ],
                 },
               ],
@@ -1427,7 +1427,38 @@ describe("minimised dock tools", () => {
       key,
     );
     holdsInvariants(read);
-    expect(shownUtilityTabIds(read)).toEqual(["files", "canvas"]);
+    expect(shownUtilityTabIds(read)).toEqual(["files", "artifacts"]);
+  });
+
+  it("migrates a persisted Canvas dock tab and layout into Artifacts cleanly", () => {
+    const localStorage = memoryStorage();
+    const key = threadUtilityDockKey("code", "thread-legacy");
+    localStorage.setItem(
+      "octant.shell.utility-dock.window-legacy.v1",
+      JSON.stringify({
+        open: true,
+        threads: {
+          [key]: {
+            tabs: ["files", { id: "canvas", surface: "canvas" }],
+            active: "canvas",
+            layout: {
+              columns: [
+                { share: 0.5, tiles: [{ tabId: "files", share: 1 }] },
+                { share: 0.5, tiles: [{ tabId: "canvas", share: 1 }] },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    const read = threadUtilityDockState(
+      readUtilityDockPresentation({ localStorage }, "window-legacy").threads,
+      key,
+    );
+    holdsInvariants(read);
+    expect(read.active).toBe("artifacts");
+    expect(read.tabs.map((tab) => tab.surface)).toEqual(["files", "artifacts"]);
+    expect(shownUtilityTabIds(read)).toEqual(["files", "artifacts"]);
   });
 
   it("never stores or reads a card for the bottom panel", () => {
