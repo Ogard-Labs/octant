@@ -90,11 +90,35 @@ function scriptedGit(options: GitScriptOptions, record: string[][]) {
 interface HarnessOptions {
   git?: GitScriptOptions;
   clone?: (
-    input: { owner: string; name: string; stagingPath: string },
+    input: {
+      owner: string;
+      name: string;
+      stagingPath: string;
+      profile?: { host: string; login: string; active: boolean } | undefined;
+    },
     onProgress: (message: string) => void,
     signal: AbortSignal,
   ) => Promise<ManagedCloneResult>;
-  observe?: () => Promise<ManagedCloneRepositoryObservation>;
+  observe?: (identity: {
+    owner: string;
+    name: string;
+    profile?: { host: string; login: string; active: boolean } | undefined;
+  }) => Promise<ManagedCloneRepositoryObservation>;
+  resolveProfile?: (
+    ref: { host: string; login: string },
+    signal: AbortSignal,
+  ) => Promise<
+    | { status: "ready"; target: { host: string; login: string; active: boolean } }
+    | {
+        status: "refused";
+        reason:
+          | "unauthorized"
+          | "non-https-git-protocol"
+          | "insecure-storage"
+          | "external-token"
+          | "unavailable";
+      }
+  >;
   snapshotState?: "ready" | "unauthorized";
   gitProtocol?: string;
 }
@@ -164,6 +188,7 @@ function createHarness(options: HarnessOptions = {}) {
           gitProtocol: options.gitProtocol ?? "https",
         },
       }) as never,
+    ...(options.resolveProfile === undefined ? {} : { resolveProfile: options.resolveProfile }),
     projectRootPort: { validate: async (_type, candidate) => ({ canonicalRoot: candidate }) },
     bindingReceiptStore: receipts,
     actor,
@@ -990,5 +1015,182 @@ describe("managed clone list", () => {
     );
     await pendingConfirm;
     expect(harness.service.list().operations[0]?.progress).toBeUndefined();
+  });
+});
+
+describe("batch cloning, profiles, and disk-only completion", () => {
+  const reqA = "11111111-2222-4333-8444-555555555501";
+  const reqB = "11111111-2222-4333-8444-555555555502";
+  const reqC = "11111111-2222-4333-8444-555555555503";
+  const reqD = "11111111-2222-4333-8444-555555555504";
+
+  it("reuses one parent folder receipt across multiple repositories in a single batch and rejects intra-batch collisions", async () => {
+    const harness = createHarness({
+      observe: async ({ owner, name }) => ({
+        kind: "observed",
+        repository: {
+          nodeId: `R_${owner}_${name}`,
+          owner,
+          name,
+          visibility: "private",
+          defaultBranch: "main",
+        },
+      }),
+    });
+    const parentOne = join(harness.directory, "work-repos");
+    const parentTwo = join(harness.directory, "personal-repos");
+    mkdirSync(parentOne, { recursive: true });
+    mkdirSync(parentTwo, { recursive: true });
+    const receiptOne = harness.receipts.issue({
+      windowId,
+      projectType: "code",
+      canonicalBinding: { canonicalRoot: parentOne },
+      now: NOW_MS,
+    });
+    const receiptTwo = harness.receipts.issue({
+      windowId,
+      projectType: "code",
+      canonicalBinding: { canonicalRoot: parentTwo },
+      now: NOW_MS,
+    });
+
+    const response = await harness.service.execute(
+      {
+        kind: "request-clone-batch",
+        items: [
+          {
+            requestId: reqA,
+            nodeId: "R_acme_alpha",
+            expectedOwner: "acme",
+            expectedName: "alpha",
+            destination: { parentReceiptId: receiptOne.receiptId, folderName: "alpha" },
+          },
+          {
+            requestId: reqB,
+            nodeId: "R_acme_beta",
+            expectedOwner: "acme",
+            expectedName: "beta",
+            destination: { parentReceiptId: receiptOne.receiptId, folderName: "beta" },
+          },
+          {
+            requestId: reqC,
+            nodeId: "R_other_alpha",
+            expectedOwner: "other",
+            expectedName: "alpha",
+            destination: { parentReceiptId: receiptOne.receiptId, folderName: "ALPHA" },
+          },
+          {
+            requestId: reqD,
+            nodeId: "R_other_gamma",
+            expectedOwner: "other",
+            expectedName: "gamma",
+            destination: { parentReceiptId: receiptTwo.receiptId, folderName: "gamma" },
+          },
+        ],
+      } as GithubCloneCommand,
+      context,
+      signal,
+    );
+
+    expect(response.kind).toBe("batch");
+    if (response.kind !== "batch") return;
+    expect(response.results).toHaveLength(4);
+    expect(response.results[0]?.outcome).toMatchObject({
+      kind: "operation",
+      operation: { destination: { destinationPath: join(parentOne, "alpha") } },
+    });
+    expect(response.results[1]?.outcome).toMatchObject({
+      kind: "operation",
+      operation: { destination: { destinationPath: join(parentOne, "beta") } },
+    });
+    expect(response.results[2]?.outcome).toEqual({
+      kind: "refused",
+      reason: "collision",
+      remediation: "duplicate-destination-in-batch",
+    });
+    expect(response.results[3]?.outcome).toMatchObject({
+      kind: "operation",
+      operation: { destination: { destinationPath: join(parentTwo, "gamma") } },
+    });
+
+    // Neither receipt can be replayed in a later separate request.
+    const replay = await harness.service.execute(
+      {
+        kind: "request-clone",
+        requestId: "11111111-2222-4333-8444-555555555599",
+        nodeId: "R_acme_delta",
+        expectedOwner: "acme",
+        expectedName: "delta",
+        destination: { parentReceiptId: receiptOne.receiptId, folderName: "delta" },
+      } as GithubCloneCommand,
+      context,
+      signal,
+    );
+    expect(replay).toMatchObject({ kind: "refused", reason: "invalid" });
+  });
+
+  it("clones an enterprise profile repository and completes disk-only without issuing a Code Project receipt", async () => {
+    const harness = createHarness({
+      git: {
+        originUrl: "https://ghe.acme.internal/acme/platform.git",
+        headBranch: "main",
+      },
+      resolveProfile: async (ref) => ({
+        status: "ready",
+        target: { host: ref.host, login: ref.login, active: false },
+      }),
+      observe: async ({ owner, name, profile }) => ({
+        kind: "observed",
+        repository: {
+          nodeId: "R_ghe_platform",
+          owner,
+          name,
+          visibility: "private",
+          defaultBranch: "main",
+          ...(profile === undefined ? {} : { host: profile.host, accountLogin: profile.login }),
+        },
+      }),
+    });
+
+    const requested = await harness.service.execute(
+      {
+        kind: "request-clone",
+        requestId: reqA,
+        nodeId: "R_ghe_platform",
+        expectedOwner: "acme",
+        expectedName: "platform",
+        profile: { host: "ghe.acme.internal", login: "corp_dev" },
+      } as GithubCloneCommand,
+      context,
+      signal,
+    );
+    expect(requested.kind).toBe("operation");
+    if (requested.kind !== "operation") return;
+    expect(requested.operation.destination.destinationPath).toBe(
+      join(harness.inventoryPath, "ghe.acme.internal", "acme", "platform"),
+    );
+    expect(requested.operation.repository).toMatchObject({
+      host: "ghe.acme.internal",
+      accountLogin: "corp_dev",
+    });
+
+    const confirmed = await harness.service.execute(
+      {
+        kind: "confirm-clone",
+        requestId: reqA,
+        nodeId: "R_ghe_platform",
+        confirmation: "confirm-github-managed-clone",
+        destinationDigest: requested.operation.destination.digest,
+        issueBinding: false,
+      } as GithubCloneCommand,
+      context,
+      signal,
+    );
+    expect(confirmed.kind).toBe("operation");
+    if (confirmed.kind !== "operation") return;
+    expect(confirmed.operation.state).toBe("completed");
+    expect(confirmed.operation.bindingIssued).toBe(false);
+    expect(confirmed.binding).toBeUndefined();
+    expect(existsSync(requested.operation.destination.destinationPath)).toBe(true);
   });
 });

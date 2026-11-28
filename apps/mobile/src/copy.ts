@@ -13,6 +13,7 @@ export const MOBILE_SCREEN_TITLES = {
   settings: "Settings",
   todos: "To-dos",
   usage: "Usage",
+  cloneRepos: "Clone repositories",
 } as const;
 
 export const MOBILE_HOST_HEALTH_LABELS = {
@@ -198,6 +199,9 @@ export const MOBILE_COPY = {
   usageNoComputer: "Connect to a computer to see its plan usage.",
   usageRefused: "This computer does not share usage with this phone.",
   usageUnreachable: "This computer cannot be reached.",
+  cloneRepositories: "Clone repositories",
+  cloneReposTargetHost: "Clone onto computer",
+  cloneReposNoHost: "Pair a computer first to clone repositories onto it.",
   usageNoAccounts: "No provider accounts are set up on this computer.",
   usageLimitReached: "Limit reached",
   usageOld: "From the last successful read",

@@ -301,10 +301,12 @@ export function classifyProductAction(request: Request): string | undefined {
   }
   if (path.startsWith("/api/github/")) {
     // A paired user can explicitly confirm host-local GitHub authentication
-    // lifecycle commands. The final route still rejects providers/automation
-    // and validates the command confirmation; this only prevents the remote
-    // gateway from making that supported headless-host path unreachable.
-    if (method === "GET" || method === "HEAD") return "settings.read-non-secret";
+    // lifecycle commands. Profiles, repository catalogue reads, and managed
+    // clone routes carry no catalogued action so only a device the host's own
+    // person paired at Full reaches them.
+    if ((method === "GET" || method === "HEAD") && path === "/api/github/authentication") {
+      return "settings.read-non-secret";
+    }
     if (method === "POST" && path === "/api/github/authentication/commands") {
       return "integration.command";
     }

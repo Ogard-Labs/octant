@@ -2734,19 +2734,38 @@ Disabled GitHub, missing capability, and unauthorized or rate-limited states
 fail closed. See
 [security/github-repository-onboarding-threat-model.md](../security/github-repository-onboarding-threat-model.md).
 
-**GitHub repository onboarding.** The managed clone flow turns one confirmed GitHub repository
-into one ordinary Code Project: the composer's Project menu offers "New Project from GitHub
-repository" against the host's managed repository inventory, and the Create Project dialog offers
-a Folder | GitHub source switch whose GitHub side clones into a parent folder the person chooses
-through a host-issued binding receipt (native picker or host folder browser, so a headless host is
-served the same way) plus one folder-name segment. Repositories come from the searchable catalogue
-of what the signed-in `gh` account can reach, or from a pasted link or `owner/name` the renderer
-reduces to owner/name for a fresh server-side `gh api repos/<owner>/<name>` resolution — no clone
-URL is ever a client input. The clone stages on the same filesystem as its destination, verifies
-the staged object's GitHub node identity and origin before any working tree is materialized,
-promotes atomically without overwriting, and only then issues the one-time binding receipt the
-Project is created from; everything is journaled, cancels cleanly, quarantines instead of
-deleting, and reconciles after restart without re-running work.
+**GitHub repository onboarding.** The managed clone flow turns one or more confirmed GitHub
+repositories into ordinary Code Projects (or disk-only clones when the person opts out of Code
+Project creation). Entry points are the composer's Project menu ("New Project from GitHub
+repository", targeting the host's managed repository inventory), the Create Project dialog's
+Folder | GitHub source switch, the Projects directory's "Clone repositories" button, the Command
+Palette's "Clone repositories" command, and the paired phone app's "Clone repositories" screen (from
+Home or Computers, targeting any host-person-paired Full computer).
+
+Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
+covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable
+individually or merged under All profiles), or from a pasted `github.com` / connected Enterprise
+HTTPS link or `owner/name` that the client reduces to `owner/name` (plus optional connected host)
+for a fresh server-side `gh api repos/<owner>/<name>` resolution — no clone URL is ever a client
+input. Non-ready profiles stay visible with their reason and refuse reads and clones. In bulk
+mode, the person selects multiple repositories (with search, owner filters, and Select visible),
+assigns a shared default parent folder (or the host's managed inventory) through a host-issued
+binding receipt (native picker or home-confined host folder browser, including on paired browsers
+and the phone app), may override the parent folder per repository or per owner and customize each
+subfolder name, sees intra-batch destination collisions before confirming, and decides whether to
+add cloned repositories as Code Projects (enabled by default; turning it off sends
+`issueBinding: false` so repositories clone to disk without creating Projects).
+
+Bulk submission validates up to 50 repositories in one `request-clone-batch` command, consumes each
+distinct parent-folder receipt once for that batch, detects intra-batch duplicates and destination
+collisions before anything runs, and presents one server-derived confirmation plan. Each confirmed
+clone stages on the same filesystem as its destination, verifies the staged object's GitHub node
+identity and host-pinned origin before any working tree is materialized, promotes atomically without
+overwriting, and (unless disk-only) issues the one-time binding receipt the Code Project is created
+from; everything is journaled, cancels cleanly, quarantines instead of deleting, and reconciles
+after restart without re-running work. Paired-device access to profile discovery, catalogue reads,
+and managed clone commands is restricted to host-person-paired Full devices and fails closed with
+403 for hub-introduced devices, restricted pairings, and agent grants.
 
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, Code mode

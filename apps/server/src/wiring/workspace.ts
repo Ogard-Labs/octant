@@ -134,6 +134,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       process: managedCloneProcessPort,
       observation: githubRepositoryObservationPort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
+      resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
       projectRootPort,
       bindingReceiptStore,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },

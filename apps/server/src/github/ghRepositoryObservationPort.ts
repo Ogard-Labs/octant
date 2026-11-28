@@ -1,5 +1,9 @@
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
+  prepareGhProfileEnvironment,
+  type ResolvedGithubProfileTarget,
+} from "./ghProfileEnvironment";
+import {
   createGhCatalogueCommandPort,
   type GhCatalogueCommandPort,
 } from "./ghRepositoryCataloguePort";
@@ -9,7 +13,7 @@ import type {
 } from "./managedCloneService";
 
 const MAX_OUTPUT_BYTES = 256 * 1024;
-const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const NODE_ID_PATTERN = /^[A-Za-z0-9+/=_-]{1,128}$/;
 // oxlint-disable-next-line no-control-regex -- rejects control bytes in Git refs.
@@ -40,32 +44,87 @@ export class GhRepositoryObservationPort implements ManagedCloneObservationPort 
   }
 
   async observeRepository(
-    identity: { readonly owner: string; readonly name: string },
+    identity: {
+      readonly owner: string;
+      readonly name: string;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     signal: AbortSignal,
   ): Promise<ManagedCloneRepositoryObservation> {
     if (!OWNER_PATTERN.test(identity.owner) || !NAME_PATTERN.test(identity.name)) {
       return { kind: "unavailable" };
     }
-    let result: { readonly exitCode: number; readonly stdout: string; readonly stderr?: string };
+    const profile = identity.profile;
+    const prepared = prepareGhProfileEnvironment(
+      sanitizedEnvironment(this.#inheritedEnvironment),
+      profile,
+    );
+    if (prepared === undefined) return { kind: "unavailable" };
     try {
-      result = await this.#command.run(
-        ["api", `repos/${identity.owner}/${identity.name}`],
-        { environment: sanitizedEnvironment(this.#inheritedEnvironment) },
-        signal,
-      );
-    } catch {
-      return { kind: "unavailable" };
+      if (prepared.requiresViewerCheck && profile !== undefined) {
+        let viewer: {
+          readonly exitCode: number;
+          readonly stdout: string;
+          readonly stderr?: string;
+        };
+        try {
+          viewer = await this.#command.run(
+            ["api", "--hostname", prepared.host, "user"],
+            { environment: prepared.environment },
+            signal,
+          );
+        } catch {
+          return { kind: "unavailable" };
+        }
+        if (Buffer.byteLength(viewer.stdout, "utf8") > MAX_OUTPUT_BYTES || viewer.exitCode !== 0) {
+          return { kind: "unauthorized" };
+        }
+        let parsedViewer: unknown;
+        try {
+          parsedViewer = JSON.parse(viewer.stdout);
+        } catch {
+          return { kind: "unauthorized" };
+        }
+        if (
+          !isRecord(parsedViewer) ||
+          typeof parsedViewer.login !== "string" ||
+          parsedViewer.login.toLowerCase() !== profile.login.toLowerCase()
+        ) {
+          return { kind: "unauthorized" };
+        }
+      }
+      const args =
+        profile === undefined
+          ? ["api", `repos/${identity.owner}/${identity.name}`]
+          : ["api", "--hostname", prepared.host, `repos/${identity.owner}/${identity.name}`];
+      let result: { readonly exitCode: number; readonly stdout: string; readonly stderr?: string };
+      try {
+        result = await this.#command.run(args, { environment: prepared.environment }, signal);
+      } catch {
+        return { kind: "unavailable" };
+      }
+      if (
+        Buffer.byteLength(result.stdout, "utf8") > MAX_OUTPUT_BYTES ||
+        Buffer.byteLength(result.stderr ?? "", "utf8") > MAX_OUTPUT_BYTES
+      ) {
+        return { kind: "unavailable" };
+      }
+      if (result.exitCode !== 0) {
+        return { kind: classifyObservationFailure(`${result.stdout}\n${result.stderr ?? ""}`) };
+      }
+      const decoded = decodeRepository(result.stdout);
+      if (decoded.kind !== "observed" || profile === undefined) return decoded;
+      return {
+        kind: "observed",
+        repository: {
+          ...decoded.repository,
+          host: profile.host,
+          accountLogin: profile.login,
+        },
+      };
+    } finally {
+      prepared.cleanup();
     }
-    if (
-      Buffer.byteLength(result.stdout, "utf8") > MAX_OUTPUT_BYTES ||
-      Buffer.byteLength(result.stderr ?? "", "utf8") > MAX_OUTPUT_BYTES
-    ) {
-      return { kind: "unavailable" };
-    }
-    if (result.exitCode !== 0) {
-      return { kind: classifyObservationFailure(`${result.stdout}\n${result.stderr ?? ""}`) };
-    }
-    return decodeRepository(result.stdout);
   }
 }
 

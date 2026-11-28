@@ -24,6 +24,7 @@ export interface HomeScreenProps {
   readonly onOpenSettings: () => void;
   readonly onOpenWorkspace: (hostId: string) => void;
   readonly onAddWorkspace: () => void;
+  readonly onOpenCloneRepos?: ((hostId?: string) => void) | undefined;
   /** Opens the pairing screen with the QR scanner already open. */
   readonly onScanToPair: () => void;
   readonly onOpenThread: (row: MobileInboxRow) => void;
@@ -269,6 +270,19 @@ export function HomeScreen(props: HomeScreenProps) {
                 </Pressable>
               );
             })}
+            {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => props.onOpenCloneRepos?.()}
+                style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
+                testID="mobile-home-clone-repos"
+              >
+                <View style={styles.computerIcon}>
+                  <Icon color={colors.accent} name="git-branch-outline" size={18} />
+                </View>
+                <Text style={styles.add}>{MOBILE_COPY.cloneRepositories}</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               onPress={props.onAddWorkspace}

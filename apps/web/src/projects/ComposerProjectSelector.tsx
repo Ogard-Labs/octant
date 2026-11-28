@@ -348,6 +348,8 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
             }
           >
             <GitHubRepositoryOnboardingFlow
+              allowBulk={false}
+              allowDiskOnly={false}
               client={github.client}
               cloneClient={github.cloneClient}
               createProject={github.createProject}

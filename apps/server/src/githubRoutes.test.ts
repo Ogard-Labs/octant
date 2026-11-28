@@ -5,6 +5,7 @@ import { bindPrincipalRouteContext } from "./principalRouteContext";
 const store = { authenticateAuthority: vi.fn() } as any;
 const service = {
   snapshot: vi.fn(async () => ({ state: "unauthorized", capabilities: [] })),
+  profiles: vi.fn(async () => ({ status: "ready", profiles: [] })),
   execute: vi.fn(),
 } as any;
 const catalogue = {
@@ -141,7 +142,7 @@ describe("GitHub catalogue routes", () => {
     );
   });
 
-  it("allows an authenticated paired device to read the owning host's catalogue", async () => {
+  it("allows an authenticated host-person-paired device to read the owning host's catalogue", async () => {
     const handler = createHandler();
     const value = jsonRequest("/api/github/catalogue/reads", {
       kind: "issues",
@@ -154,6 +155,7 @@ describe("GitHub catalogue routes", () => {
         kind: "remote-device",
         hostId: "host",
         deviceId: "device",
+        admittedBy: "host-person",
         credentialGeneration: 1,
         origin: "https://remote.test",
         protocolVersion: 1,
@@ -165,6 +167,65 @@ describe("GitHub catalogue routes", () => {
 
     expect((await handler(value))?.status).toBe(200);
     expect(catalogue.read).toHaveBeenCalledOnce();
+  });
+
+  it("rejects hub-introduced, restricted, and agent-grant principals on catalogue reads and recents", async () => {
+    const handler = createHandler();
+    const principals = [
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "hub-guest",
+        admittedBy: "hub-roster",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-guest",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "restricted-phone",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-ro",
+      },
+      {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "agent-grant",
+        admittedBy: "host-person",
+        origin: "octant-agent-access",
+        credentialGeneration: 1,
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session-agent",
+      },
+    ];
+    for (const principal of principals) {
+      const readReq = jsonRequest("/api/github/catalogue/reads", {
+        kind: "repositories",
+        pageSize: 10,
+      });
+      bindPrincipalRouteContext(readReq, { principal: principal as any, scopeId: "scope" as any });
+      expect((await handler(readReq))?.status).toBe(403);
+
+      const recentsReq = jsonRequest("/api/github/catalogue/recents", {
+        nodeId: "R_1",
+      });
+      bindPrincipalRouteContext(recentsReq, {
+        principal: principal as any,
+        scopeId: "scope" as any,
+      });
+      expect((await handler(recentsReq))?.status).toBe(403);
+    }
+    expect(catalogue.read).not.toHaveBeenCalled();
+    expect(catalogue.recordRecentRepository).not.toHaveBeenCalled();
   });
 
   it("rejects non-user principals before any GitHub read", async () => {
@@ -243,5 +304,49 @@ describe("GitHub catalogue routes", () => {
     bindLocalWindow(value);
 
     expect((await handler(value))?.status).toBe(503);
+  });
+
+  it("lists signed-in gh profiles for local windows and person-paired devices while refusing hub-introduced guests", async () => {
+    const handler = createHandler();
+    const localReq = request("/api/github/profiles", "GET");
+    bindLocalWindow(localReq);
+    expect((await handler(localReq))?.status).toBe(200);
+    expect(service.profiles).toHaveBeenCalledTimes(1);
+
+    const pairedReq = request("/api/github/profiles", "GET");
+    bindPrincipalRouteContext(pairedReq, {
+      principal: {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "device",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "session",
+        admittedBy: "host-person",
+      } as any,
+      scopeId: "scope" as any,
+    });
+    expect((await handler(pairedReq))?.status).toBe(200);
+    expect(service.profiles).toHaveBeenCalledTimes(2);
+
+    const guestReq = request("/api/github/profiles", "GET");
+    bindPrincipalRouteContext(guestReq, {
+      principal: {
+        kind: "remote-device",
+        hostId: "host",
+        deviceId: "guest-device",
+        credentialGeneration: 1,
+        origin: "https://remote.test",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "guest-session",
+        admittedBy: "hub-roster",
+      } as any,
+      scopeId: "guest-scope" as any,
+    });
+    expect((await handler(guestReq))?.status).toBe(403);
+    expect(service.profiles).toHaveBeenCalledTimes(2);
   });
 });

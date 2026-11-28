@@ -44,6 +44,8 @@ export interface ShellDialogHostCodeThreadView {
 
 export interface ShellDialogHostProps {
   readonly createOpen: boolean;
+  readonly createInitialSource?: "folder" | "github";
+  readonly createInitialGithubMode?: "single" | "bulk";
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
@@ -56,7 +58,12 @@ export interface ShellDialogHostProps {
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
-  readonly onCreatedProject: (projectId: ProjectId, mode: OctantMode, name: string) => void;
+  readonly onCreatedProject: (
+    projectId: ProjectId,
+    mode: OctantMode,
+    name: string,
+    options?: { readonly bulk?: boolean },
+  ) => void;
   readonly searchOpen: boolean;
   readonly searchQuery: string;
   readonly searchThreads: ReadonlyArray<ThreadSearchThread>;
@@ -118,6 +125,12 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.github === undefined ? {} : { github: props.github })}
               hostId={props.hostId}
               {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+              {...(props.createInitialSource === undefined
+                ? {}
+                : { initialSource: props.createInitialSource })}
+              {...(props.createInitialGithubMode === undefined
+                ? {}
+                : { initialGithubMode: props.createInitialGithubMode })}
               mode={props.mode}
               onClose={props.onCloseCreate}
               onCreate={props.onCreateProject}

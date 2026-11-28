@@ -26,6 +26,7 @@ describe("mobile package identity", () => {
       settings: "Settings",
       todos: "To-dos",
       usage: "Usage",
+      cloneRepos: "Clone repositories",
     });
   });
 

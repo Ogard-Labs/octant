@@ -5,14 +5,22 @@ import type {
   GithubCloneState,
 } from "@octant/contracts";
 
-const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const HOSTNAME_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const OID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+function isValidGithubHostname(host: string): boolean {
+  return host.length <= 253 && HOSTNAME_PATTERN.test(host) && !/^\d+(?:\.\d+)+$/.test(host);
+}
 
 export interface ManagedRepositoryIdentity {
   readonly nodeId: string;
   readonly owner: string;
   readonly name: string;
+  /** Connected GitHub host; absent implies github.com. */
+  readonly host?: string;
 }
 
 export interface ManagedRepositoryObservation extends ManagedRepositoryIdentity {
@@ -53,17 +61,20 @@ export type ManagedRepositorySegmentsDecision =
  * `.git` suffixes are refused before any path exists.
  */
 export function deriveManagedRepositorySegments(input: {
+  readonly host?: string;
   readonly owner: string;
   readonly name: string;
 }): ManagedRepositorySegmentsDecision {
+  const host = input.host ?? "github.com";
   if (
+    !isValidGithubHostname(host) ||
     !OWNER_PATTERN.test(input.owner) ||
     !NAME_PATTERN.test(input.name) ||
     /\.git$/i.test(input.name)
   ) {
     return { kind: "refused", code: "invalid-repository-identity" };
   }
-  return { kind: "derived", segments: ["github.com", input.owner, input.name] };
+  return { kind: "derived", segments: [host, input.owner, input.name] };
 }
 
 export type GithubCloneAuthorizationDecision =
@@ -199,14 +210,19 @@ export function classifyManagedDestination(
 }
 
 /**
- * Normalize one Git remote URL to a GitHub owner/name pair. Anything except
- * exactly `https://github.com/<owner>/<name>[.git]` — including userinfo,
- * query strings, fragments, other hosts, and other protocols — is rejected.
+ * Normalize one Git remote URL to a GitHub owner/name pair for the expected
+ * host (defaulting to github.com). Anything except exactly
+ * `https://<expectedHost>/<owner>/<name>[.git]` — including userinfo, query
+ * strings, fragments, other hosts, and other protocols — is rejected.
  */
 export function normalizeGithubOriginUrl(
   url: string,
+  expectedHost = "github.com",
 ): { readonly owner: string; readonly name: string } | undefined {
-  const match = /^https:\/\/github\.com\/([^/@:?#]+)\/([^/@:?#]+?)(?:\.git)?$/.exec(url);
+  if (!isValidGithubHostname(expectedHost)) return undefined;
+  const escapedHost = expectedHost.replaceAll(".", "\\.");
+  const pattern = new RegExp(`^https://${escapedHost}/([^/@:?#]+)/([^/@:?#]+?)(?:\\.git)?$`);
+  const match = pattern.exec(url);
   if (match === null) return undefined;
   const owner = match[1] ?? "";
   const name = match[2] ?? "";
@@ -269,8 +285,11 @@ export function verifyClonedRepository(
   if (input.bare) return { decision: "failed", code: "bare-repository" };
   if (input.submodule) return { decision: "failed", code: "submodule-root" };
   if (input.worktreeCount !== 1) return { decision: "failed", code: "worktree-conflict" };
+  const expectedHost = input.expected.host ?? "github.com";
   const origin =
-    input.originUrl === undefined ? undefined : normalizeGithubOriginUrl(input.originUrl);
+    input.originUrl === undefined
+      ? undefined
+      : normalizeGithubOriginUrl(input.originUrl, expectedHost);
   if (
     origin === undefined ||
     origin.owner !== input.expected.owner ||
@@ -280,6 +299,9 @@ export function verifyClonedRepository(
   }
   const fresh = input.freshObservation;
   if (fresh === undefined) return { decision: "failed", code: "stale-read" };
+  if ((fresh.host ?? "github.com") !== expectedHost) {
+    return { decision: "failed", code: "wrong-origin" };
+  }
   if (fresh.nodeId !== input.expected.nodeId) {
     return { decision: "failed", code: "node-identity-mismatch" };
   }

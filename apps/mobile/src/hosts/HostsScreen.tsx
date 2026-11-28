@@ -39,6 +39,8 @@ export function HostsScreen(props: {
   readonly onPaired: () => void;
   /** Opens the Usage screen; Settings lists it when the phone has a computer. */
   readonly onOpenUsage?: (() => void) | undefined;
+  /** Opens the Clone repositories screen to clone GitHub repos onto a paired computer. */
+  readonly onOpenCloneRepos?: (() => void) | undefined;
   /** Why a link the person followed was not opened, if it was not. */
   readonly notice?: string | undefined;
   /** Counts the new-device links followed here, so the list reads again on each. */
@@ -280,16 +282,28 @@ export function HostsScreen(props: {
               <Text style={styles.sectionBody}>{MOBILE_COPY.hostsEmpty}</Text>
             ) : (
               <>
-                {props.onOpenUsage === undefined ? null : (
+                {props.onOpenUsage === undefined && props.onOpenCloneRepos === undefined ? null : (
                   <ListSection>
-                    <ListRow
-                      icon="speedometer-outline"
-                      iconTone={colors.paletteBlue}
-                      label={MOBILE_SCREEN_TITLES.usage}
-                      last
-                      onPress={props.onOpenUsage}
-                      testID="mobile-settings-usage"
-                    />
+                    {props.onOpenUsage === undefined ? null : (
+                      <ListRow
+                        icon="speedometer-outline"
+                        iconTone={colors.paletteBlue}
+                        label={MOBILE_SCREEN_TITLES.usage}
+                        last={props.onOpenCloneRepos === undefined}
+                        onPress={props.onOpenUsage}
+                        testID="mobile-settings-usage"
+                      />
+                    )}
+                    {props.onOpenCloneRepos === undefined ? null : (
+                      <ListRow
+                        icon="git-branch-outline"
+                        iconTone={colors.paletteTeal}
+                        label={MOBILE_SCREEN_TITLES.cloneRepos}
+                        last
+                        onPress={props.onOpenCloneRepos}
+                        testID="mobile-settings-clone-repos"
+                      />
+                    )}
                   </ListSection>
                 )}
                 <ListSection title={MOBILE_COPY.workspaces}>

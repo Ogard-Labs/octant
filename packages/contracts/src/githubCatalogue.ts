@@ -1,6 +1,12 @@
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { GithubCapability, GithubCapabilityKind } from "./githubOnboarding";
+import {
+  GithubCapability,
+  GithubCapabilityKind,
+  GithubHostname,
+  GithubProfileLogin,
+  GithubProfileRef,
+} from "./githubOnboarding";
 
 const SECRETISH =
   /(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|bearer\s+|token=|authorization)/i;
@@ -24,9 +30,9 @@ const boundedBody = (maxBytes: number) =>
     ),
   );
 
-/** GitHub login: 1–39 alphanumerics with single interior hyphens. */
+/** GitHub owner login: 1–39 alphanumerics with interior hyphens or underscores (includes EMU). */
 export const GithubRepositoryOwner = Schema.String.check(
-  Schema.makeFilter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(value)),
+  Schema.makeFilter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/.test(value)),
 );
 export type GithubRepositoryOwner = typeof GithubRepositoryOwner.Type;
 
@@ -105,6 +111,10 @@ export const GithubRepositoryRow = Schema.Struct({
   defaultBranch: Schema.optional(branchName),
   viewerPermission: GithubViewerPermission,
   capabilities: Schema.Array(GithubCapability).check(Schema.isMaxLength(4)),
+  /** Present when read for a specific connected `gh` profile; absent implies github.com. */
+  host: Schema.optional(GithubHostname),
+  /** Present when read for a specific connected `gh` profile. */
+  accountLogin: Schema.optional(GithubProfileLogin),
 });
 export type GithubRepositoryRow = typeof GithubRepositoryRow.Type;
 
@@ -117,7 +127,7 @@ export const GithubIssueClosedReason = Schema.Literals(["completed", "not-planne
 export type GithubIssueClosedReason = typeof GithubIssueClosedReason.Type;
 
 export const GithubIssueRow = Schema.Struct({
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   state: Schema.Literals(["open", "closed"]),
   stateReason: Schema.optional(GithubIssueClosedReason),
@@ -136,7 +146,7 @@ export const GithubIssueComment = Schema.Struct({
 export type GithubIssueComment = typeof GithubIssueComment.Type;
 
 export const GithubIssueDetail = Schema.Struct({
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   state: Schema.Literals(["open", "closed"]),
   stateReason: Schema.optional(GithubIssueClosedReason),
@@ -149,14 +159,14 @@ export const GithubIssueDetail = Schema.Struct({
   bodyTruncated: Schema.Boolean,
   comments: Schema.Array(GithubIssueComment).check(Schema.isMaxLength(10)),
   /** How many older comments `comments`, the newest ten, leaves out. */
-  commentsOmitted: Schema.optional(NonNegativeInt),
+  commentsOmitted: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Present when the number is a pull request, read only when the request allowed one. */
   pullRequest: Schema.optional(Schema.Literal(true)),
 });
 export type GithubIssueDetail = typeof GithubIssueDetail.Type;
 
 export const GithubPullRequestRow = Schema.Struct({
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   state: Schema.Literals(["open", "draft", "merged", "closed"]),
   author: safeText(128),
@@ -170,7 +180,7 @@ export type GithubPullRequestRow = typeof GithubPullRequestRow.Type;
 /** One issue or pull request a repository search found. */
 export const GithubSearchRow = Schema.Struct({
   kind: Schema.Literals(["issue", "pull-request"]),
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   state: Schema.Literals(["open", "draft", "merged", "closed"]),
   /** Only on a closed issue; a pull request has none. */
@@ -182,7 +192,7 @@ export const GithubSearchRow = Schema.Struct({
 export type GithubSearchRow = typeof GithubSearchRow.Type;
 
 export const GithubProjectRow = Schema.Struct({
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   closed: Schema.Boolean,
   updatedAt: isoTimestamp,
@@ -255,7 +265,7 @@ export const GithubAssignedWorkItem = Schema.Struct({
   category: GithubAssignedWorkCategory,
   owner: GithubRepositoryOwner,
   name: GithubRepositoryName,
-  number: PositiveInt,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
   title: safeText(256),
   author: safeText(128),
   updatedAt: isoTimestamp,
@@ -287,14 +297,22 @@ export const GithubCatalogueReadRequest = Schema.Union([
     cursor: Schema.optional(GithubCatalogueCursor),
     search: Schema.optional(safeText(160)),
     refresh: Schema.optional(Schema.Boolean),
+    /** Targets one signed-in `gh` profile; absent reads the active github.com account. */
+    profile: Schema.optional(GithubProfileRef),
   }),
   Schema.Struct({
     kind: Schema.Literal("recent-repositories"),
-  }),
+    profile: Schema.optional(GithubProfileRef),
+  }) /**
+   * Resolves one repository the person named or pasted. The server reads a
+   * fresh live observation; this is how a public repository that is not in
+   * the viewer's own catalogue can still become a Project.
+   */,
   Schema.Struct({
     kind: Schema.Literal("repository"),
     owner: GithubRepositoryOwner,
     name: GithubRepositoryName,
+    profile: Schema.optional(GithubProfileRef),
   }),
   Schema.Struct({
     kind: Schema.Literal("issues"),
@@ -308,22 +326,28 @@ export const GithubCatalogueReadRequest = Schema.Union([
     assignee: Schema.optional(Schema.Literal("none")),
     /** Narrows a read of closed issues to one reason; refused with any other state. */
     closedReason: Schema.optional(GithubIssueClosedReasonFilter),
-  }).check(
-    Schema.makeFilter(
-      (request) => request.closedReason === undefined || request.state === "closed",
+  })
+
+    .check(
+      Schema.makeFilter(
+        (request) => request.closedReason === undefined || request.state === "closed",
+      ),
     ),
-  ),
   Schema.Struct({
     kind: Schema.Literal("issue"),
     owner: GithubRepositoryOwner,
     name: GithubRepositoryName,
-    number: PositiveInt,
+    number: Schema.Int.check(Schema.isGreaterThan(0)),
     /**
      * Reads the number even when it is a pull request. Absent, a pull request
      * is unavailable, as an issue reference always was.
      */
     includePullRequest: Schema.optional(Schema.Boolean),
-  }),
+  }) /**
+   * Searches one repository's issues and pull requests together. The server
+   * composes the query: `repo:` is always its own, and qualifiers in `query`
+   * other than `author:` and `#number` are dropped.
+   */,
   Schema.Struct({
     kind: Schema.Literal("search"),
     owner: GithubRepositoryOwner,
@@ -334,12 +358,12 @@ export const GithubCatalogueReadRequest = Schema.Union([
     state: Schema.optional(GithubIssueStateFilter),
     /** Matches the terms against titles only; absent searches titles and bodies. */
     match: Schema.optional(Schema.Literal("title")),
-  }),
+  }) /** One issue or pull request by its number, as a search row: no body, no comments. */,
   Schema.Struct({
     kind: Schema.Literal("item"),
     owner: GithubRepositoryOwner,
     name: GithubRepositoryName,
-    number: PositiveInt,
+    number: Schema.Int.check(Schema.isGreaterThan(0)),
   }),
   Schema.Struct({
     kind: Schema.Literal("pull-requests"),
@@ -355,7 +379,8 @@ export const GithubCatalogueReadRequest = Schema.Union([
     name: GithubRepositoryName,
     pageSize: GithubCataloguePageSize,
     cursor: Schema.optional(GithubCatalogueCursor),
-  }),
+  }), // The viewer is implied by the server's own gh authentication; a client
+  // cannot ask for anyone else's assigned work.
   Schema.Struct({
     kind: Schema.Literal("assigned-work"),
   }),
@@ -440,6 +465,7 @@ export type GithubCatalogueReadResponse = typeof GithubCatalogueReadResponse.Typ
 export const GithubRecentRepositoryCommand = Schema.Struct({
   kind: Schema.Literal("record-recent-repository"),
   nodeId: GithubRepositoryNodeId,
+  profile: Schema.optional(GithubProfileRef),
 });
 export type GithubRecentRepositoryCommand = typeof GithubRecentRepositoryCommand.Type;
 

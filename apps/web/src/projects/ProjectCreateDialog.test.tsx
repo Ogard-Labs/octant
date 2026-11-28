@@ -336,6 +336,7 @@ function cloneOperation(requestId: string): GithubCloneOperation {
 function cloneClient(): GithubCloneClient {
   return {
     execute: async (command: GithubCloneCommand) => {
+      if (command.kind === "request-clone-batch") throw new Error("unexpected");
       if (command.kind === "request-clone") {
         return {
           kind: "operation",
@@ -387,6 +388,7 @@ describe("ProjectCreateDialog GitHub source", () => {
     const commands: GithubCloneCommand[] = [];
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       commands.push(command);
+      if (command.kind === "request-clone-batch") throw new Error("unexpected");
       if (command.kind === "request-clone") {
         return {
           kind: "operation",
@@ -455,6 +457,7 @@ describe("ProjectCreateDialog GitHub source", () => {
     const commands: GithubCloneCommand[] = [];
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       commands.push(command);
+      if (command.kind === "request-clone-batch") throw new Error("unexpected");
       if (command.kind === "request-clone") {
         return {
           kind: "operation",
@@ -539,6 +542,7 @@ describe("ProjectCreateDialog GitHub source on a headless host", () => {
     const commands: GithubCloneCommand[] = [];
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       commands.push(command);
+      if (command.kind === "request-clone-batch") throw new Error("unexpected");
       if (command.kind === "request-clone") {
         return {
           kind: "operation",

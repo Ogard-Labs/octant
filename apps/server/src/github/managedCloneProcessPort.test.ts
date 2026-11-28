@@ -315,4 +315,81 @@ describe("managed clone git port", () => {
 
     expect(existsSync(root)).toBe(false);
   });
+
+  it("verifies viewer login and sets GH_HOST when cloning with a non-active enterprise profile", async () => {
+    const spawned: Array<{ args: readonly string[]; env: NodeJS.ProcessEnv }> = [];
+    const port = createPort({
+      spawn: {
+        spawn: (_executable, args, environment) => {
+          spawned.push({ args, env: environment });
+          const controls = createFakeChild();
+          queueMicrotask(() => {
+            if (args.includes("user")) {
+              controls.emitStdout(JSON.stringify({ login: "corp_dev" }));
+            }
+            controls.exit(0);
+          });
+          return controls.child;
+        },
+      },
+    });
+
+    const result = await port.clone(
+      {
+        owner: "acme",
+        name: "service",
+        stagingPath: "/inventory/.incoming/r2",
+        profile: { host: "ghe.acme.internal", login: "corp_dev", active: false },
+      },
+      () => {},
+      new AbortController().signal,
+    );
+
+    expect(result).toEqual({ kind: "completed" });
+    expect(spawned).toHaveLength(2);
+    expect(spawned[0]?.args).toEqual(["api", "--hostname", "ghe.acme.internal", "user"]);
+    expect(spawned[1]?.args).toEqual([
+      "repo",
+      "clone",
+      "acme/service",
+      "/inventory/.incoming/r2",
+      "--",
+      "--no-checkout",
+      "--origin=origin",
+    ]);
+    expect(spawned[1]?.env.GH_HOST).toBe("ghe.acme.internal");
+    expect(spawned[1]?.env.GH_CONFIG_DIR).toContain("octant-gh-profile-");
+  });
+
+  it("refuses to clone when a non-active profile resolves to a mismatched viewer login", async () => {
+    const spawned: Array<readonly string[]> = [];
+    const port = createPort({
+      spawn: {
+        spawn: (_executable, args) => {
+          spawned.push(args);
+          const controls = createFakeChild();
+          queueMicrotask(() => {
+            controls.emitStdout(JSON.stringify({ login: "wrong-account" }));
+            controls.exit(0);
+          });
+          return controls.child;
+        },
+      },
+    });
+
+    const result = await port.clone(
+      {
+        owner: "acme",
+        name: "service",
+        stagingPath: "/inventory/.incoming/r3",
+        profile: { host: "github.com", login: "work-account", active: false },
+      },
+      () => {},
+      new AbortController().signal,
+    );
+
+    expect(result).toEqual({ kind: "failed", classification: "unauthorized" });
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]).toEqual(["api", "--hostname", "github.com", "user"]);
+  });
 });

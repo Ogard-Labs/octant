@@ -511,4 +511,141 @@ describe("GitHubRepositoryPicker", () => {
       await screen.findByText("The repository is not visible to this GitHub account."),
     ).toBeVisible();
   });
+
+  it("paginates every profile in All profiles mode instead of truncating at page one", async () => {
+    const personal = { host: "github.com", login: "personal" } as const;
+    const enterprise = { host: "ghe.acme.internal", login: "corp" } as const;
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind !== "repositories") {
+        return { kind: "recent-repositories", rows: [] } as GithubCatalogueReadResponse;
+      }
+      if (request.profile?.host === "github.com") {
+        if (request.cursor === "gh-cursor-2") {
+          return {
+            kind: "repositories",
+            page: {
+              rows: [repositoryRow(11, { name: "gh-page-2" })],
+              sort: "pushed-desc",
+              hasNextPage: false,
+              freshness: { status: "fresh" },
+            },
+          } as GithubCatalogueReadResponse;
+        }
+        return {
+          kind: "repositories",
+          page: {
+            rows: [repositoryRow(10, { name: "gh-page-1" })],
+            sort: "pushed-desc",
+            hasNextPage: true,
+            endCursor: "gh-cursor-2",
+            freshness: { status: "fresh" },
+          },
+        } as GithubCatalogueReadResponse;
+      }
+      return {
+        kind: "repositories",
+        page: {
+          rows: [repositoryRow(20, { owner: "acme", name: "ghe-repo" })],
+          sort: "pushed-desc",
+          hasNextPage: false,
+          freshness: { status: "fresh" },
+        },
+      } as GithubCatalogueReadResponse;
+    });
+
+    render(
+      <GitHubRepositoryPicker
+        allProfiles={[personal, enterprise]}
+        client={makeClient({ readCatalogue })}
+        onSelect={vi.fn()}
+        profiles={[personal, enterprise]}
+      />,
+    );
+
+    expect(await screen.findByText("octant/gh-page-1")).toBeInTheDocument();
+    expect(screen.getByText("acme/ghe-repo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more repositories" }));
+
+    expect(await screen.findByText("octant/gh-page-2")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Load more repositories" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("pins pasted github.com URLs to a connected github.com profile even when an enterprise profile is active", async () => {
+    const user = userEvent.setup();
+    const personal = { host: "github.com", login: "personal" } as const;
+    const enterprise = { host: "ghe.acme.internal", login: "corp" } as const;
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind === "recent-repositories") {
+        return { kind: "recent-repositories", rows: [] } as GithubCatalogueReadResponse;
+      }
+      if (request.kind === "repository") {
+        return {
+          kind: "repository",
+          row: repositoryRow(7, { owner: "atlas-org", name: "public-repo" }),
+          freshness: { status: "fresh" },
+        } as GithubCatalogueReadResponse;
+      }
+      return {
+        kind: "repositories",
+        page: {
+          rows: [repositoryRow(20, { owner: "acme", name: "ghe-repo" })],
+          sort: "pushed-desc",
+          hasNextPage: false,
+          freshness: { status: "fresh" },
+        },
+      } as GithubCatalogueReadResponse;
+    });
+    const onSelect = vi.fn();
+
+    const { rerender } = render(
+      <GitHubRepositoryPicker
+        allProfiles={[personal, enterprise]}
+        client={makeClient({ readCatalogue })}
+        onSelect={onSelect}
+        profiles={[enterprise]}
+      />,
+    );
+    await screen.findByText("acme/ghe-repo");
+
+    await user.type(
+      screen.getByLabelText("Search GitHub repositories"),
+      "https://github.com/atlas-org/public-repo",
+    );
+    await user.click(screen.getByRole("button", { name: /^Use / }));
+
+    expect(readCatalogue).toHaveBeenCalledWith({
+      kind: "repository",
+      owner: "atlas-org",
+      name: "public-repo",
+      profile: personal,
+    });
+    await waitFor(() =>
+      expect(onSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ host: "github.com", accountLogin: "personal" }),
+      ),
+    );
+
+    // Without a connected github.com profile, fail closed instead of querying the enterprise host.
+    readCatalogue.mockClear();
+    rerender(
+      <GitHubRepositoryPicker
+        allProfiles={[enterprise]}
+        client={makeClient({ readCatalogue })}
+        onSelect={onSelect}
+        profiles={[enterprise]}
+      />,
+    );
+    await user.type(
+      screen.getByLabelText("Search GitHub repositories"),
+      "https://github.com/atlas-org/public-repo",
+    );
+    await user.click(screen.getByRole("button", { name: /^Use / }));
+    expect(
+      await screen.findByText("No ready GitHub profile is signed in for github.com."),
+    ).toBeVisible();
+    expect(readCatalogue).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "repository" }));
+  });
 });

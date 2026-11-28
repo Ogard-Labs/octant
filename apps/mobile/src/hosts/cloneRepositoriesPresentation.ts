@@ -1,0 +1,202 @@
+import type {
+  GithubCloneOperation,
+  GithubConnectedProfile,
+  GithubProfileRef,
+  GithubRepositoryRow,
+} from "@octant/contracts";
+
+const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const RESERVED_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
+const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+
+export interface MobileDestinationFolder {
+  readonly id: string;
+  readonly receiptId: string;
+  readonly displayName: string;
+  readonly spent?: boolean;
+}
+
+export interface MobileCloneQueueItem {
+  readonly key: string;
+  readonly repository: GithubRepositoryRow;
+  readonly folderName: string;
+  readonly destinationId?: string;
+}
+
+export interface MobileRepositoryReference {
+  readonly host?: string;
+  readonly owner: string;
+  readonly name: string;
+}
+
+export type MobileCloneRunStatus =
+  | { readonly kind: "queued" }
+  | { readonly kind: "running"; readonly progressMessage?: string }
+  | { readonly kind: "creating-project"; readonly receiptId: string }
+  | { readonly kind: "completed" }
+  | { readonly kind: "project-failed"; readonly receiptId: string; readonly message: string }
+  | { readonly kind: "failed"; readonly message: string }
+  | { readonly kind: "cancelled" };
+
+export interface MobileCloneRunEntry {
+  readonly item: MobileCloneQueueItem;
+  readonly operation: GithubCloneOperation;
+  readonly status: MobileCloneRunStatus;
+}
+
+export function mobileRepoKey(row: Pick<GithubRepositoryRow, "host" | "nodeId">): string {
+  return `${(row.host ?? "github.com").toLowerCase()}|${row.nodeId}`;
+}
+
+export function mobileProfileKey(profile: Pick<GithubProfileRef, "host" | "login">): string {
+  return `${profile.host.toLowerCase()}|${profile.login.toLowerCase()}`;
+}
+
+export function mobileProfileLabel(
+  profile: Pick<GithubConnectedProfile, "host" | "login">,
+): string {
+  return profile.host === "github.com" ? profile.login : `${profile.login} · ${profile.host}`;
+}
+
+export function isValidMobileSubfolderName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!SUBFOLDER_NAME_PATTERN.test(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  if (RESERVED_FOLDER_NAMES.has(lower) || lower.endsWith(".git") || lower.endsWith(".")) {
+    return false;
+  }
+  return true;
+}
+
+export function detectMobileFolderCollisions(
+  items: ReadonlyArray<MobileCloneQueueItem>,
+  defaultDestinationId: string | undefined,
+): ReadonlySet<string> {
+  const buckets = new Map<string, Array<string>>();
+  for (const item of items) {
+    const target = item.destinationId ?? defaultDestinationId;
+    if (target === undefined) continue;
+    const normalized = item.folderName.trim().toLowerCase();
+    if (normalized === "") continue;
+    const bucketKey = `${target}\0${normalized}`;
+    const existing = buckets.get(bucketKey);
+    if (existing === undefined) buckets.set(bucketKey, [item.key]);
+    else existing.push(item.key);
+  }
+  const collisions = new Set<string>();
+  for (const keys of buckets.values()) {
+    if (keys.length > 1) {
+      for (const key of keys) collisions.add(key);
+    }
+  }
+  return collisions;
+}
+
+export function resolveMobileCollisions(
+  items: ReadonlyArray<MobileCloneQueueItem>,
+  defaultDestinationId: string | undefined,
+): ReadonlyArray<MobileCloneQueueItem> {
+  const collisions = detectMobileFolderCollisions(items, defaultDestinationId);
+  if (collisions.size === 0) return items;
+  const taken = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (collisions.has(item.key)) continue;
+    const target = item.destinationId ?? defaultDestinationId;
+    if (target === undefined) continue;
+    let used = taken.get(target);
+    if (used === undefined) {
+      used = new Set<string>();
+      taken.set(target, used);
+    }
+    used.add(item.folderName.trim().toLowerCase());
+  }
+  return items.map((item) => {
+    if (!collisions.has(item.key)) return item;
+    const target = item.destinationId ?? defaultDestinationId;
+    if (target === undefined) return item;
+    let used = taken.get(target);
+    if (used === undefined) {
+      used = new Set<string>();
+      taken.set(target, used);
+    }
+    const rawBase = `${item.repository.owner}-${item.repository.name}`
+      .slice(0, 92)
+      .replace(/\.+$/, "");
+    const base = rawBase === "" || rawBase.toLowerCase().endsWith(".git") ? "repo" : rawBase;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate.toLowerCase())) {
+      candidate = `${base}-${String(suffix)}`;
+      suffix += 1;
+    }
+    used.add(candidate.toLowerCase());
+    return { ...item, folderName: candidate };
+  });
+}
+
+export function parseMobileRepoReference(
+  input: string,
+  allowedHosts?: ReadonlyArray<string>,
+): MobileRepositoryReference | undefined {
+  const trimmed = input.trim().replace(/\/+$/, "");
+  if (trimmed === "") return undefined;
+
+  const githubMatch = /^(?:https:\/\/)?(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)$/i.exec(
+    trimmed,
+  );
+  if (githubMatch !== null) {
+    const ref = refFromParts(githubMatch[1] ?? "", githubMatch[2] ?? "");
+    return ref === undefined ? undefined : { ...ref, host: "github.com" };
+  }
+
+  if (allowedHosts !== undefined && allowedHosts.length > 0) {
+    const allowed = new Set(
+      allowedHosts.map((host) => host.trim().toLowerCase()).filter((host) => host !== ""),
+    );
+    const hostMatch = /^(?:https:\/\/)?([a-z0-9.-]+)\/([^/?#\s]+)\/([^/?#\s]+)$/i.exec(trimmed);
+    if (hostMatch !== null) {
+      const matchedHost = (hostMatch[1] ?? "").toLowerCase();
+      if (allowed.has(matchedHost)) {
+        const ref = refFromParts(hostMatch[2] ?? "", hostMatch[3] ?? "");
+        if (ref !== undefined) {
+          return { ...ref, host: matchedHost };
+        }
+      }
+    }
+  }
+
+  const parts = trimmed.split("/");
+  if (parts.length === 2) {
+    return refFromParts(parts[0] ?? "", parts[1] ?? "");
+  }
+  return undefined;
+}
+
+export function formatMobileCloneStatus(
+  status: MobileCloneRunStatus,
+  addAsCodeProjects: boolean,
+): string {
+  switch (status.kind) {
+    case "queued":
+      return "Queued";
+    case "running":
+      return status.progressMessage ?? "Cloning…";
+    case "creating-project":
+      return "Adding Code Project…";
+    case "completed":
+      return addAsCodeProjects ? "Added as Code Project" : "Cloned to disk";
+    case "project-failed":
+      return `Cloned · ${status.message}`;
+    case "failed":
+      return status.message;
+    case "cancelled":
+      return "Cancelled";
+  }
+}
+
+function refFromParts(owner: string, rawName: string): MobileRepositoryReference | undefined {
+  const name = rawName.replace(/\.git$/i, "");
+  if (!OWNER_PATTERN.test(owner) || !NAME_PATTERN.test(name)) return undefined;
+  return { owner, name };
+}
