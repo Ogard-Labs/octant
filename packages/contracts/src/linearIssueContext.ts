@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { IntegrationAccountRef } from "./integration";
 import { LinearNodeId } from "./linearIssues";
 
 /**
@@ -9,6 +10,7 @@ import { LinearNodeId } from "./linearIssues";
  */
 export const LinearIssueContextRequest = Schema.Struct({
   id: LinearNodeId,
+  accountRef: Schema.optional(IntegrationAccountRef),
 });
 export type LinearIssueContextRequest = typeof LinearIssueContextRequest.Type;
 

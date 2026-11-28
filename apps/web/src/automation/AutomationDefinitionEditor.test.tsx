@@ -410,7 +410,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Authority profile", "Work default");
     expect(
       screen.getByText(
-        "A file routine watches a folder on this computer, so a Project on a server offers no file trigger.",
+        "A file automation watches a folder on this computer, so a Project on a server offers no file trigger.",
       ),
     ).toBeVisible();
     await userEvent.click(screen.getByLabelText("Schedule"));
@@ -630,7 +630,7 @@ describe("AutomationDefinitionEditor creation", () => {
         })}
       />,
     );
-    expect(screen.getByText("No Work Projects are available on this host.")).toBeVisible();
+    expect(screen.getByText("No Work Projects are available on this computer.")).toBeVisible();
     expect(screen.getByText("No profiles fit this choice.")).toBeVisible();
     expect(screen.getByText("No access profiles fit this choice.")).toBeVisible();
   });

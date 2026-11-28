@@ -69,7 +69,7 @@ export function ComputerUseSettingsView(props: {
     idle: "Not checked yet",
     checking: "Checking for updates…",
     downloading: "Downloading update…",
-    staged: "Update ready when computer-use tasks finish",
+    staged: "Update ready when computer-use threads finish",
     current: "Up to date",
     failed: "Update unavailable",
   };
@@ -83,7 +83,7 @@ export function ComputerUseSettingsView(props: {
           <SettingRow
             settingId="computer-use-enabled"
             label="Computer use"
-            description={`Allow tasks to request access to applications on ${computer}.`}
+            description={`Allow threads to request access to applications on ${computer}.`}
             scope="host"
           >
             <OctantSwitch
@@ -122,7 +122,7 @@ export function ComputerUseSettingsView(props: {
           <SettingRow
             settingId="computer-use-automatic-updates"
             label="Automatic updates"
-            description="Check daily and upgrade after computer-use tasks finish."
+            description="Check daily and upgrade after computer-use threads finish."
             scope="host"
           >
             <OctantSwitch
@@ -144,7 +144,7 @@ export function ComputerUseSettingsView(props: {
           <SettingRow
             settingId="computer-use-update-check"
             label="Update check"
-            description="Checks again without waiting for the daily routine."
+            description="Checks again without waiting for the daily check."
             scope="host"
           >
             <div className="settings-view__actions">
@@ -165,7 +165,7 @@ export function ComputerUseSettingsView(props: {
         </div>
         {status?.activeSessions ? (
           <p className="provider-settings__field-guidance">
-            {status.activeSessions} computer-use task{status.activeSessions === 1 ? "" : "s"}{" "}
+            {status.activeSessions} computer-use thread{status.activeSessions === 1 ? "" : "s"}{" "}
             active.
           </p>
         ) : null}
@@ -223,7 +223,7 @@ export function ComputerUseSettingsView(props: {
                 ? "1 Project remembered"
                 : `${rememberedDesktopFiles.length} Projects remembered`,
         }}
-        description="Granted by “Remember for this Project” when an agent sends a file into a disposable desktop on this machine below Full access. Forget one and the next file asks again."
+        description="Granted by “Remember for this Project” when an agent sends a file into a disposable desktop on this computer below Full access. Forget one and the next file asks again."
         title="Remembered desktop files"
       >
         {rememberedDesktopFiles.length === 0 ? (
@@ -235,7 +235,7 @@ export function ComputerUseSettingsView(props: {
               const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
               return (
                 <SettingRow
-                  description={`Agents in ${projectName} below Full access send files into their desktops on this machine without asking.`}
+                  description={`Agents in ${projectName} below Full access send files into their desktops on this computer without asking.`}
                   key={key}
                   label={projectName}
                   scope="host"

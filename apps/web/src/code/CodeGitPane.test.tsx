@@ -469,4 +469,84 @@ describe("CodeGitPane", () => {
     expect(client.executeOperation).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /stage|commit|push/i })).not.toBeInTheDocument();
   });
+
+  it("hides the repository picker for a single repository and switches repositories when several are reachable", async () => {
+    const user = userEvent.setup();
+    const onSelectRepository = vi.fn();
+    const repoB = "10000000-0000-4000-8000-000000000099" as never;
+    const { rerender } = render(
+      <CodeGitPane
+        client={codeClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        onSelectRepository={onSelectRepository}
+        repositories={[{ checkoutId: scope.checkoutId, label: "repo-a" }]}
+        scope={scope}
+      />,
+    );
+    expect(screen.queryByLabelText("Repository")).not.toBeInTheDocument();
+
+    rerender(
+      <CodeGitPane
+        client={codeClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        onSelectRepository={onSelectRepository}
+        repositories={[
+          { checkoutId: scope.checkoutId, label: "repo-a" },
+          { checkoutId: repoB, label: "repo-b" },
+        ]}
+        scope={scope}
+      />,
+    );
+    const picker = screen.getByRole("combobox", { name: "Repository" });
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "repo-b" }));
+    expect(onSelectRepository).toHaveBeenCalledWith(repoB);
+  });
+
+  it("lists submodules with state and pointer diff and offers Try again when initialization failed", async () => {
+    const user = userEvent.setup();
+    const onRetrySubmodules = vi.fn();
+    render(
+      <CodeGitPane
+        client={codeClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        onRetrySubmodules={onRetrySubmodules}
+        scope={scope}
+        submodules={{
+          kind: "checkout-submodules",
+          checkoutId: scope.checkoutId,
+          initFailure: "Git blocked file transport while initializing libs/core.",
+          submodules: [
+            {
+              name: "core",
+              path: "libs/core",
+              state: "modified",
+              expectedOid: "1111111111111111111111111111111111111111",
+              headOid: "2222222222222222222222222222222222222222",
+              dirty: true,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText("libs/core")).toBeVisible();
+    expect(screen.getByText("1111111 → 2222222")).toBeVisible();
+    expect(screen.getByText("Uncommitted changes")).toBeVisible();
+    expect(
+      screen.getByText("Git blocked file transport while initializing libs/core."),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetrySubmodules).toHaveBeenCalledTimes(1);
+  });
 });

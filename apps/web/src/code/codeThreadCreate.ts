@@ -67,8 +67,19 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
   };
   // A remote root is a folder on a server; its managed worktree is made there.
   const remoteRoot = input.prepared.checkout.kind === "remote-root";
+  const linked = input.prepared.linkedCheckouts;
 
   if (workspace === "managed-worktree") {
+    const repositories = input.composer.repositories?.length
+      ? input.composer.repositories
+      : !remoteRoot && linked?.length
+        ? input.prepared.checkout.kind === "plain-folder"
+          ? linked.map((entry) => entry.checkout.repositoryId)
+          : [
+              input.prepared.checkout.repositoryId,
+              ...linked.map((entry) => entry.checkout.repositoryId),
+            ]
+        : undefined;
     return {
       kind: "command",
       command: decodeCodeCommand({
@@ -92,6 +103,9 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.worktreeSource.remoteName === ""
           ? {}
           : { remoteName: input.composer.worktreeSource.remoteName }),
+        ...(repositories?.length
+          ? { repositories: repositories.map((repositoryId) => ({ repositoryId })) }
+          : {}),
         ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
         ...(input.composer.issueContext === undefined
           ? {}
@@ -120,6 +134,14 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
     };
   }
 
+  const linkedCheckouts = linked?.length
+    ? linked.map((entry) => ({
+        checkoutId: entry.checkout.id,
+        repositoryId: entry.checkout.repositoryId,
+        label: entry.label,
+      }))
+    : undefined;
+
   return {
     kind: "command",
     command: {
@@ -130,6 +152,7 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         bindingRevisionId: input.prepared.bindingRevisionId,
         repositoryId: input.prepared.checkout.repositoryId,
         checkoutId: input.prepared.checkout.id,
+        ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
         ...(input.composer.workingFolder ?? {}),
         title: input.title,
         lifecycle: "active",

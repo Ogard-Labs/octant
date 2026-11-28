@@ -15,7 +15,12 @@
  * pointer at durable evidence.
  */
 
-import { Questionnaire, QuestionnaireAnswerText } from "./questionnaire";
+import {
+  MAX_QUESTION_HEADER_LENGTH,
+  MAX_QUESTION_OPTIONS,
+  Questionnaire,
+  QuestionnaireAnswerText,
+} from "./questionnaire";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { personDecides } from "./hostAnswer";
@@ -108,13 +113,15 @@ export const NativeHarnessToolResultBounds = Schema.Struct({
   returnedBytes: NonNegativeInt,
   omittedBytes: Schema.optional(PositiveInt),
   nextOffset: Schema.optional(PositiveInt),
-}).check(
-  Schema.makeFilter((bounds) =>
-    bounds.truncated
-      ? bounds.omittedBytes !== undefined && bounds.nextOffset !== undefined
-      : bounds.omittedBytes === undefined && bounds.nextOffset === undefined,
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter((bounds) =>
+      bounds.truncated
+        ? bounds.omittedBytes !== undefined && bounds.nextOffset !== undefined
+        : bounds.omittedBytes === undefined && bounds.nextOffset === undefined,
+    ),
+  );
 export type NativeHarnessToolResultBounds = typeof NativeHarnessToolResultBounds.Type;
 
 /**
@@ -129,13 +136,15 @@ export const NativeHarnessContextRemaining = Schema.Struct({
   confidence: ContextConfidence,
   source: Schema.Literal("capacity-planner"),
   measuredAt: UtcTimestamp,
-}).check(
-  Schema.makeFilter(
-    (remaining) =>
-      remaining.usedTokens <= remaining.safeInputBudgetTokens &&
-      remaining.remainingTokens === remaining.safeInputBudgetTokens - remaining.usedTokens,
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (remaining) =>
+        remaining.usedTokens <= remaining.safeInputBudgetTokens &&
+        remaining.remainingTokens === remaining.safeInputBudgetTokens - remaining.usedTokens,
+    ),
+  );
 export type NativeHarnessContextRemaining = typeof NativeHarnessContextRemaining.Type;
 
 // ── Tool arguments and definitions ───────────────────────────────────────────
@@ -315,7 +324,7 @@ export const NativeHarnessJournalLookupArguments = Schema.Struct({
 });
 export type NativeHarnessJournalLookupArguments = typeof NativeHarnessJournalLookupArguments.Type;
 
-export const MAX_NATIVE_HARNESS_QUESTION_OPTIONS = 8;
+export const MAX_NATIVE_HARNESS_QUESTION_OPTIONS = MAX_QUESTION_OPTIONS;
 
 /**
  * A question for the person. The turn blocks until it is answered, expires,
@@ -655,12 +664,17 @@ export const NATIVE_HARNESS_TOOL_DEFINITIONS: ReadonlyArray<ProviderToolDefiniti
                 required: ["id", "prompt", "selection", "options"],
                 properties: {
                   id: { type: "string", minLength: 1, maxLength: 64 },
+                  header: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: MAX_QUESTION_HEADER_LENGTH,
+                  },
                   prompt: { type: "string", minLength: 1, maxLength: 1024 },
                   selection: { type: "string", enum: ["single", "multiple"] },
                   options: {
                     type: "array",
                     minItems: 1,
-                    maxItems: 8,
+                    maxItems: MAX_QUESTION_OPTIONS,
                     items: {
                       type: "object",
                       additionalProperties: false,
@@ -673,8 +687,8 @@ export const NATIVE_HARNESS_TOOL_DEFINITIONS: ReadonlyArray<ProviderToolDefiniti
                       },
                     },
                   },
-                  minSelections: { type: "integer", minimum: 0, maximum: 8 },
-                  maxSelections: { type: "integer", minimum: 0, maximum: 8 },
+                  minSelections: { type: "integer", minimum: 0, maximum: MAX_QUESTION_OPTIONS },
+                  maxSelections: { type: "integer", minimum: 0, maximum: MAX_QUESTION_OPTIONS },
                   allowCustom: { type: "boolean" },
                 },
               },
@@ -895,7 +909,9 @@ export const NativeHarnessTurnRecord = Schema.Struct({
   metrics: Schema.optional(TurnMetrics),
   startedAt: UtcTimestamp,
   endedAt: UtcTimestamp,
-}).pipe(Schema.check(Schema.makeFilter((turn) => turn.endedAt >= turn.startedAt)));
+})
+
+  .pipe(Schema.check(Schema.makeFilter((turn) => turn.endedAt >= turn.startedAt)));
 export type NativeHarnessTurnRecord = typeof NativeHarnessTurnRecord.Type;
 
 // ── Advisor ──────────────────────────────────────────────────────────────────
@@ -1062,11 +1078,13 @@ export type NativeHarnessFollowUpCreation = typeof NativeHarnessFollowUpCreation
 export const NativeHarnessFollowUpPreview = Schema.Struct({
   suggestion: NativeHarnessFollowUpSuggestion,
   wouldCreate: NativeHarnessFollowUpCreation,
-}).pipe(
-  Schema.check(
-    Schema.makeFilter((preview) => preview.suggestion.target === preview.wouldCreate.kind),
-  ),
-);
+})
+
+  .pipe(
+    Schema.check(
+      Schema.makeFilter((preview) => preview.suggestion.target === preview.wouldCreate.kind),
+    ),
+  );
 export type NativeHarnessFollowUpPreview = typeof NativeHarnessFollowUpPreview.Type;
 
 /** A person confirms; there is no shape in which this command is implicit. */
@@ -1151,6 +1169,7 @@ export const NativeHarnessQuestion = Schema.Struct({
   askedAt: UtcTimestamp,
   settledAt: Schema.optional(UtcTimestamp),
 })
+
   // An answered question carries its answer, a secret one never does; a
   // pending one carries nothing yet.
   .pipe(
@@ -1264,6 +1283,7 @@ export const NativeHarnessApproval = Schema.Struct({
   askedAt: UtcTimestamp,
   settledAt: Schema.optional(UtcTimestamp),
 })
+
   .pipe(
     Schema.check(
       Schema.makeFilter(
@@ -1290,11 +1310,15 @@ export const DecideNativeHarnessApproval = Schema.Struct({
       Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_COMMAND_HOSTS)),
     ),
   ),
-}).pipe(
-  Schema.check(
-    Schema.makeFilter((input) => input.commandHosts === undefined || input.decision === "approve"),
-  ),
-);
+})
+
+  .pipe(
+    Schema.check(
+      Schema.makeFilter(
+        (input) => input.commandHosts === undefined || input.decision === "approve",
+      ),
+    ),
+  );
 export type DecideNativeHarnessApproval = typeof DecideNativeHarnessApproval.Type;
 
 export const NativeHarnessApprovalDecisionResult = Schema.Union([
@@ -1490,6 +1514,7 @@ export const NativeHarnessSession = Schema.Struct({
   updatedAt: UtcTimestamp,
   version: AggregateVersion,
 })
+
   // A session that is running or idle has nothing to explain; a paused,
   // waiting, limited, or failed one always does.
   .pipe(

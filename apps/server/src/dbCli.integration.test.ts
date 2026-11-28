@@ -276,6 +276,7 @@ describe("database CLI runtime composition", () => {
         { name: "project-terminal", lastSequence: 1, lag: 0 },
         { name: "browser-page", lastSequence: 1, lag: 0 },
         { name: "remote-server-grant", lastSequence: 1, lag: 0 },
+        { name: "push-delivery-recent", lastSequence: 1, lag: 0 },
         { name: "agent-access", lastSequence: 1, lag: 0 },
         { name: "thread-retention", lastSequence: 1, lag: 0 },
         { name: "host-memory-limits", lastSequence: 1, lag: 0 },

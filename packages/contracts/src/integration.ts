@@ -3,6 +3,19 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 const safeText = (limit: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(limit));
+const SECRETISH_ACCOUNT_REF = /(?:lin_api_|bearer\s|access_token|refresh_token|token=)/i;
+
+/**
+ * Opaque, credential-free reference to one connected account of an integration
+ * on a host. Survives reconnecting the same account without carrying tokens or
+ * reusable numeric slots.
+ */
+export const IntegrationAccountRef = Schema.String.check(
+  Schema.makeFilter(
+    (value) => /^[A-Za-z0-9_-]{1,128}$/.test(value) && !SECRETISH_ACCOUNT_REF.test(value),
+  ),
+);
+export type IntegrationAccountRef = typeof IntegrationAccountRef.Type;
 
 /**
  * Lifecycle states an integration can report for its connection to an external
@@ -81,12 +94,47 @@ export const IntegrationAuthenticationSnapshot = Schema.Struct({
 export type IntegrationAuthenticationSnapshot = typeof IntegrationAuthenticationSnapshot.Type;
 
 /**
+ * Per-account authentication state returned by `GET /api/integrations/:slug/accounts`.
+ */
+export const IntegrationAccountEntry = Schema.Struct({
+  accountRef: IntegrationAccountRef,
+  state: IntegrationAuthenticationState,
+  account: Schema.optional(IntegrationAccount),
+  capabilities: Schema.Array(IntegrationCapability).check(Schema.isMaxLength(32)),
+  remediation: Schema.optional(safeText(512)),
+  reconnectRequired: Schema.optional(Schema.Boolean),
+  isLegacy: Schema.optional(Schema.Boolean),
+});
+export type IntegrationAccountEntry = typeof IntegrationAccountEntry.Type;
+
+/**
+ * Snapshot of every account connected for an integration on this host.
+ */
+export const IntegrationAccountsSnapshot = Schema.Struct({
+  accounts: Schema.Array(IntegrationAccountEntry).check(Schema.isMaxLength(16)),
+  oauthConfigured: Schema.Boolean,
+  unusedPersonalCredentialStored: Schema.optional(Schema.Boolean),
+  indexDamaged: Schema.optional(Schema.Boolean),
+  remediation: Schema.optional(safeText(512)),
+});
+export type IntegrationAccountsSnapshot = typeof IntegrationAccountsSnapshot.Type;
+
+/**
  * Commands the host can issue to manage the integration's authentication.
  */
 export const IntegrationAuthenticationCommand = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("setup") }),
-  Schema.Struct({ kind: Schema.Literal("refresh") }),
-  Schema.Struct({ kind: Schema.Literal("logout") }),
+  Schema.Struct({
+    kind: Schema.Literal("setup"),
+    accountRef: Schema.optional(IntegrationAccountRef),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("refresh"),
+    accountRef: Schema.optional(IntegrationAccountRef),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("logout"),
+    accountRef: Schema.optional(IntegrationAccountRef),
+  }),
 ]);
 export type IntegrationAuthenticationCommand = typeof IntegrationAuthenticationCommand.Type;
 
@@ -104,6 +152,7 @@ export const IntegrationCommand = Schema.Union([
     kind: Schema.Literal("operation"),
     operationId: safeText(64),
     input: Schema.Unknown,
+    accountRef: Schema.optional(IntegrationAccountRef),
   }),
 ]);
 export type IntegrationCommand = typeof IntegrationCommand.Type;
@@ -175,6 +224,12 @@ export type IntegrationObservation = typeof IntegrationObservation.Type;
 /** Decodes an unknown value as an integration authentication snapshot. */
 export const decodeIntegrationAuthenticationSnapshot = Schema.decodeUnknownSync(
   IntegrationAuthenticationSnapshot,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Decodes an unknown value as a multi-account integration snapshot. */
+export const decodeIntegrationAccountsSnapshot = Schema.decodeUnknownSync(
+  IntegrationAccountsSnapshot,
   STRICT_DECODE_OPTIONS,
 );
 

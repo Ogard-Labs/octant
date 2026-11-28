@@ -275,7 +275,8 @@ const CodeOperationCheckoutHead = Schema.Union([
     name: GitBranchName,
     oid: GitObjectId,
   }),
-  Schema.Struct({ kind: Schema.Literal("detached"), oid: GitObjectId }),
+  Schema.Struct({ kind: Schema.Literal("detached"), oid: GitObjectId }), // A checkout with no commits yet points HEAD at a branch that does not exist,
+  // so it has a name but no object to identify.
   Schema.Struct({ kind: Schema.Literal("unborn"), name: GitBranchName }),
 ]);
 const GitStatusCode = Schema.String.check(Schema.isPattern(/^[ MADRCUT?!]$/));
@@ -340,13 +341,15 @@ export const CodeReviewLocation = Schema.Union([
     startColumn: PositiveInt,
     endLine: PositiveInt,
     endColumn: PositiveInt,
-  }).check(
-    Schema.makeFilter(
-      (value) =>
-        value.endLine > value.startLine ||
-        (value.endLine === value.startLine && value.endColumn >= value.startColumn),
+  })
+
+    .check(
+      Schema.makeFilter(
+        (value) =>
+          value.endLine > value.startLine ||
+          (value.endLine === value.startLine && value.endColumn >= value.startColumn),
+      ),
     ),
-  ),
 ]);
 export type CodeReviewLocation = typeof CodeReviewLocation.Type;
 
@@ -733,13 +736,15 @@ const PushGit = Schema.Struct({
     ]),
   ),
   authorization: GitAuthorization,
-}).check(
-  Schema.makeFilter(
-    (command) =>
-      command.confirmation.remote === command.remote &&
-      command.confirmation.refspec === `${command.localRef}:${command.remoteRef}`,
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (command) =>
+        command.confirmation.remote === command.remote &&
+        command.confirmation.refspec === `${command.localRef}:${command.remoteRef}`,
+    ),
+  );
 /**
  * The state of a checkout at one moment, recorded as ordinary Git objects so
  * nothing outside the repository has to hold the content.
@@ -768,6 +773,17 @@ export const CodeTurnChangedFile = Schema.Struct({
   deletions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** Git counts no lines in a binary file; both counts are then zero. */
   binary: Schema.optional(Schema.Literal(true)),
+  /**
+   * Repository label when a turn spanned a multi-repository Code Project.
+   * Omitted on single-repository threads so their records stay unchanged.
+   */
+  repository: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
+  /**
+   * Checkout id of `repository` when the turn spanned linked repositories, so
+   * selecting the file opens Review on that repository's checkout. Omitted on
+   * single-repository threads.
+   */
+  checkoutId: Schema.optional(CodeCheckoutId),
 });
 export type CodeTurnChangedFile = typeof CodeTurnChangedFile.Type;
 /**
@@ -813,9 +829,11 @@ export const CodeTurnReviewPreview = Schema.Struct({
   explanation: boundedNonEmptyText(1_024),
   /** Added by a scoped metadata read from the owning turn's recorded outcome. */
   settled: Schema.optional(Schema.Boolean),
-}).check(
-  Schema.makeFilter((preview) => preview.status !== "ready" || preview.capture !== undefined),
-);
+})
+
+  .check(
+    Schema.makeFilter((preview) => preview.status !== "ready" || preview.capture !== undefined),
+  );
 export type CodeTurnReviewPreview = typeof CodeTurnReviewPreview.Type;
 export const decodeCodeTurnReviewCapture = Schema.decodeUnknownSync(
   CodeTurnReviewCapture,
@@ -998,30 +1016,32 @@ const UpdatePullRequest = Schema.Struct({
   /** `closed` closes the open pull request; `open` reopens a closed one. The branch is kept. */
   state: Schema.optional(Schema.Literals(["closed", "open"])),
   authorization: GitAuthorization,
-}).pipe(
-  Schema.check(
-    Schema.makeFilter(
-      (command) =>
-        command.title !== undefined ||
-        command.body !== undefined ||
-        command.draft !== undefined ||
-        (command.addLabels?.length ?? 0) > 0 ||
-        (command.removeLabels?.length ?? 0) > 0 ||
-        command.state !== undefined,
+})
+
+  .pipe(
+    Schema.check(
+      Schema.makeFilter(
+        (command) =>
+          command.title !== undefined ||
+          command.body !== undefined ||
+          command.draft !== undefined ||
+          (command.addLabels?.length ?? 0) > 0 ||
+          (command.removeLabels?.length ?? 0) > 0 ||
+          command.state !== undefined,
+      ),
+    ), // Closing or reopening is a change of its own, not a side effect of an edit.
+    Schema.check(
+      Schema.makeFilter(
+        (command) =>
+          command.state === undefined ||
+          (command.title === undefined &&
+            command.body === undefined &&
+            command.draft === undefined &&
+            (command.addLabels?.length ?? 0) === 0 &&
+            (command.removeLabels?.length ?? 0) === 0),
+      ),
     ),
-  ), // Closing or reopening is a change of its own, not a side effect of an edit.
-  Schema.check(
-    Schema.makeFilter(
-      (command) =>
-        command.state === undefined ||
-        (command.title === undefined &&
-          command.body === undefined &&
-          command.draft === undefined &&
-          (command.addLabels?.length ?? 0) === 0 &&
-          (command.removeLabels?.length ?? 0) === 0),
-    ),
-  ),
-);
+  );
 /**
  * Post a comment on the thread's own pull request, or reply in one of its
  * review threads, under the person's name. Full access posts without asking;
@@ -1770,12 +1790,15 @@ const ProviderTurnResult = Schema.Struct({
   failure: Schema.optional(CodeOperationFailure),
   /** The host proved that preparation ended before this attempt could launch. */
   admission: Schema.optional(Schema.Literal("refused")),
-}).check(
-  Schema.makeFilter(
-    (result) =>
-      result.admission === undefined || (result.state === "failed" && result.failure !== undefined),
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (result) =>
+        result.admission === undefined ||
+        (result.state === "failed" && result.failure !== undefined),
+    ),
+  );
 const OperationAccepted = Schema.Struct({
   kind: Schema.Literal("operation-accepted"),
   operationId: CodeOperationId,
@@ -1835,7 +1858,7 @@ export type CodeRewindFilesUnavailableReason = typeof CodeRewindFilesUnavailable
  * not know, so that phone still decodes the preview, shows its own sentence
  * for `unreadable`, and rewinds the conversation only.
  */
-export const CodeRewindFilesUnavailableDetail = Schema.Literal("other-checkout");
+export const CodeRewindFilesUnavailableDetail = Schema.Literals(["other-checkout", "worktree-set"]);
 export type CodeRewindFilesUnavailableDetail = typeof CodeRewindFilesUnavailableDetail.Type;
 /**
  * What a rewind would change. `rollback` says how the conversation continues
@@ -2126,6 +2149,12 @@ const QuestionEvent = Schema.Struct({
    * it was answered is recorded.
    */
   secret: Schema.optional(Schema.Literal(true)),
+  /**
+   * Octant's own harness asked this, not the provider. Its questionnaire is
+   * drawn from the harness session read, which also withdraws it when
+   * another window answers, so a thread does not draw it from this event.
+   */
+  harness: Schema.optional(Schema.Literal(true)),
 }).annotate(personDecides);
 /**
  * Journaled once, just before a turn's terminal state, on every settled
@@ -2238,9 +2267,9 @@ const ChildActivityEvent = Schema.Struct({
   state: Schema.Literals(["starting", "running", "waiting", "completed", "failed"]),
   summary: boundedNonEmptyText(MAX_CODE_OPERATION_SUMMARY_BYTES),
 });
-const ProviderRetryEvent = Schema.Struct(HarnessRetryEventFields).check(
-  Schema.makeFilter((event) => event.attempt <= event.maxAttempts),
-);
+const ProviderRetryEvent = Schema.Struct(HarnessRetryEventFields)
+
+  .check(Schema.makeFilter((event) => event.attempt <= event.maxAttempts));
 /** A provider runtime's own id for a session it keeps; see {@link ProviderNativeSessionId}. */
 export const CodeNativeSessionId = ProviderNativeSessionId;
 export type CodeNativeSessionId = typeof CodeNativeSessionId.Type;
@@ -2680,7 +2709,7 @@ export const CodeConversationStep = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("reasoning"),
     content: CodeEvidenceReference,
-  }),
+  }) /** An approval Octant Shield answered, shown in the turn beside its tool rows. */,
   Schema.Struct({
     kind: Schema.Literal("review"),
     summary: CodeApprovalSummaryText,
@@ -2929,9 +2958,11 @@ export const CodeConversationWindowRequest = Schema.Struct({
   ),
   before: Schema.optional(CodeOperationId),
   through: Schema.optional(CodeOperationId),
-}).check(
-  Schema.makeFilter((request) => request.before === undefined || request.through === undefined),
-);
+})
+
+  .check(
+    Schema.makeFilter((request) => request.before === undefined || request.through === undefined),
+  );
 export type CodeConversationWindowRequest = typeof CodeConversationWindowRequest.Type;
 
 // At the per-item text ceiling, 64 items remain below the authenticated

@@ -2,7 +2,11 @@ import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasActor, CanvasBlockId, CanvasId } from "./canvasIdentity";
 import { UtcTimestamp } from "./events";
-import { MAX_CANVAS_CHOICE_NOTE_LENGTH, QuestionnaireAnswerText } from "./questionnaire";
+import {
+  MAX_CANVAS_CHOICE_NOTE_LENGTH,
+  MAX_QUESTION_OPTIONS,
+  QuestionnaireAnswerText,
+} from "./questionnaire";
 
 // ── Saved answers to a Canvas decision form ──────────────────────────────────
 //
@@ -27,7 +31,7 @@ const answerFields = {
   questionId: QuestionId,
   questionFingerprint: CanvasChoiceQuestionFingerprint,
   /** Empty when the answer is written. */
-  selectedOptionIds: Schema.Array(OptionId).check(Schema.isMaxLength(8)),
+  selectedOptionIds: Schema.Array(OptionId).check(Schema.isMaxLength(MAX_QUESTION_OPTIONS)),
   customAnswer: Schema.optional(QuestionnaireAnswerText.check(Schema.isMaxLength(2_000))),
   note: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_CANVAS_CHOICE_NOTE_LENGTH)),
@@ -46,7 +50,7 @@ export const CanvasChoiceAnswer = Schema.Struct({
    */
   selectedLabels: Schema.optional(
     Schema.Array(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))).check(
-      Schema.isMaxLength(8),
+      Schema.isMaxLength(MAX_QUESTION_OPTIONS),
     ),
   ),
   author: CanvasActor,
@@ -137,9 +141,9 @@ export const CanvasChoiceAnswerDenialCode = Schema.Literals([
   "malformed-request",
   "stale-version",
   "unauthorized",
-  "unavailable",
-  "unknown-question",
-  "question-changed",
+  "unavailable" /** The block or question is not in the Canvas's head version. */,
+  "unknown-question" /** The question was revised since the window drew it. */,
+  "question-changed" /** The answer breaks the question's own selection or note rule. */,
   "invalid-answer",
 ]);
 export type CanvasChoiceAnswerDenialCode = typeof CanvasChoiceAnswerDenialCode.Type;

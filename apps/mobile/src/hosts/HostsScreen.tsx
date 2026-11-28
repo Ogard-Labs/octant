@@ -6,6 +6,7 @@ import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../cop
 import { useTheme } from "../../design-system";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
@@ -15,6 +16,8 @@ import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthe
 import { PrivacySecurityPanel } from "../security/PrivacySecurityPanel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { createMobileHostRemover } from "../session/mobileSessionLifecycle";
+import { mobileShareStagingFs } from "../share/mobileShareStaging";
+import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
@@ -78,7 +81,14 @@ export function HostsScreen(props: {
   const [removeFailed, setRemoveFailed] = useState(false);
   const [notificationKeyKept, setNotificationKeyKept] = useState(false);
   const removeMobileHostInTurn = useMemo(
-    () => createMobileHostRemover({ registry, hub, deviceKeyStore, relayChoices }),
+    () =>
+      createMobileHostRemover({
+        registry,
+        hub,
+        deviceKeyStore,
+        relayChoices,
+        onLastHostRemoved: () => clearAllStagedShares(mobileShareStagingFs),
+      }),
     [deviceKeyStore, hub, registry, relayChoices],
   );
   const notificationPermission = mobileNotificationPort;
@@ -88,18 +98,19 @@ export function HostsScreen(props: {
       setRemoveFailed(false);
       setNotificationKeyKept(false);
       // The computer is asked to drop its registration while the connection
-      // still stands, then notifications already shown for it go, and so does
-      // the key that opens them, whether or not the rest of the removal lands.
+      // still stands, then notifications already shown for it are cleared and
+      // the computer is marked forgotten so late alerts are hidden or dropped.
       void forgetPhoneNotificationsForHost({
         hostId,
         permission: notificationPermission,
         book: pushRegistrations,
+        liveStatusPreferences: mobileLiveStatusPreferences(),
         transport: transportForHost(hostId),
       })
         .then((forgotten) => {
-          // The record of the key stays, so the next time the app opens it
-          // deletes the key again; the person is told it is not gone yet.
-          if (!forgotten.keyForgotten) setNotificationKeyKept(true);
+          // The record stays marked if local cleanup failed, so the next open
+          // retries clearing notifications; the person is told it is not done.
+          if (!forgotten.localCleared) setNotificationKeyKept(true);
         })
         .catch(() => undefined)
         .then(() => removeMobileHostInTurn(hostId))
@@ -333,7 +344,7 @@ export function HostsScreen(props: {
                               <ConnectorSignInPanel transport={transportForHost(host.hostId)} />
                               <AccessActivityPanel transport={transportForHost(host.hostId)} />
                               <PushNotificationsPanel
-                                hostKeyFingerprint={host.hostKeyFingerprint}
+                                hostLabel={host.label}
                                 permission={notificationPermission}
                                 transport={transportForHost(host.hostId)}
                                 book={pushRegistrations}

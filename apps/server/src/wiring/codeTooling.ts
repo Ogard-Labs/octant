@@ -48,6 +48,12 @@ import {
   resolveBundledLanguageServerActivation,
 } from "@octant/plugin-host/language-servers";
 import { createCodeRouteHandler, MAX_CODE_FILE_BODY_SIZE } from "../codeRoutes";
+import {
+  initializeWorktreeSubmodules,
+  observeCheckoutSubmodules,
+} from "../code/managedWorktreeSubmodules";
+import { readyWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
+import { threadReachesCheckout } from "@octant/domain";
 import { CodeHomeActivityService } from "../activityHistory/codeHomeActivityService";
 import {
   activityRepositoryScope,
@@ -111,7 +117,11 @@ import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { WorkspaceWiring } from "./workspace";
 import { stableCodeFileId, type CodeWiring } from "./code";
-import { pathInResolvedRoot, withProjectExtraFolders } from "../code/codeProjectFolderRoot";
+import {
+  createCodeThreadExtraFolderResolver,
+  pathInResolvedRoot,
+  withProjectExtraFolders,
+} from "../code/codeProjectFolderRoot";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverCodeCheckout, serverThreadOf } from "../serverProjects/serverProjectThreads";
@@ -155,7 +165,10 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     >;
   } & Pick<
     AgentRunsWiring,
-    "childCodeThreads" | "externalContentIngestionStore" | "managedWorktreeReceipts"
+    | "childCodeThreads"
+    | "externalContentIngestionStore"
+    | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
   > &
   Pick<WorkspaceWiring, "projectRootPort" | "projectService"> &
   Pick<
@@ -165,6 +178,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "codeFileWatch"
     | "codeWorkingDirectoryProbePath"
     | "listActivityRepositories"
+    | "resolveThreadExtraFolders"
     | "roots"
   > &
   Pick<
@@ -225,6 +239,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     extensionPackageStore,
     externalContentIngestionStore,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     onWindowRevoked,
     options,
     persistence,
@@ -240,13 +255,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   // A file in a Project's extra folder is named by absolute path and resolves
   // to that folder; language services and debug sessions treat it as a plain
   // folder with no checkout of its own.
+  const toolingExtraFolders = createCodeThreadExtraFolderResolver({
+    readProject: (projectId) => persistence.readProject(projectId),
+    setReceipts: managedWorktreeSetReceipts,
+  });
   const resolveRootWithExtraFolders = withProjectExtraFolders({
     resolve: (scopeId, thread, checkout, relativePath) =>
       roots.resolve(scopeId, thread, checkout, relativePath),
-    extraFolders: (thread) => {
-      const project = persistence.readProject(thread.projectId);
-      return project?.type === "code" ? projectExtraFolderRoots(project) : [];
-    },
+    extraFolders: (thread) => toolingExtraFolders.resolve(thread),
+    isExtraFolderCurrent: (thread, folder) => toolingExtraFolders.isCurrent(thread, folder),
     probePath: codeWorkingDirectoryProbePath,
     fileId: stableCodeFileId,
     statIdentity: async (path) => {
@@ -1108,10 +1125,92 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       now: Date.now,
       clock: () => new Date().toISOString() as UtcTimestamp,
     });
+    const resolveSubmoduleCheckout = async (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      checkoutId: CodeCheckoutId,
+      signal: AbortSignal,
+    ) => {
+      const thread = persistence.readCodeThread(threadId);
+      if (thread === undefined || !(await canAccessCodeProject(windowId, thread.projectId))) {
+        throw new Error("Code checkout is unauthorized.");
+      }
+      const reach = threadReachesCheckout(thread, checkoutId, "git-and-review");
+      if (!reach.reachable) {
+        throw new Error("Code checkout is not reachable from this thread.");
+      }
+      const checkout = persistence.readCodeCheckout(checkoutId);
+      if (checkout === undefined || String(checkout.repositoryId) !== String(reach.repositoryId)) {
+        throw new Error("Code checkout is unavailable.");
+      }
+      const root = await roots.resolve(
+        windowId,
+        thread,
+        checkout,
+        codeWorkingDirectoryProbePath,
+        signal,
+      );
+      if (root === undefined) {
+        throw new Error("Code checkout root is unavailable.");
+      }
+      const memberReceipt =
+        checkout.kind === "managed-worktree"
+          ? await managedWorktreeSetReceipts
+              .loadMember(String(checkout.ownershipReceiptId))
+              .catch(() => undefined)
+          : undefined;
+      return { thread, checkout, rootPath: root.rootPath, memberReceipt };
+    };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
       notePersonSentTurn: (operationId) => deps.personSentTurns.note("code", operationId),
       homeActivity: codeHomeActivity,
+      checkoutSubmodules: {
+        list: async (windowId, threadId, checkoutId, signal) => {
+          const resolved = await resolveSubmoduleCheckout(windowId, threadId, checkoutId, signal);
+          const initFailure =
+            resolved.memberReceipt?.submoduleStatus?.state === "failed"
+              ? resolved.memberReceipt.submoduleStatus.message
+              : undefined;
+          return observeCheckoutSubmodules({
+            checkoutId,
+            checkoutRoot: resolved.rootPath,
+            ...(initFailure === undefined ? {} : { initFailure }),
+            signal,
+          });
+        },
+        retryInit: async (windowId, threadId, checkoutId, signal) => {
+          const resolved = await resolveSubmoduleCheckout(windowId, threadId, checkoutId, signal);
+          const effective = codeSessionAuthority.effectiveThread(windowId, resolved.thread);
+          if (effective.executionPolicy === "plan") {
+            return {
+              kind: "checkout-submodules-failed",
+              message: "Plan mode is read-only. Switch out of Plan mode to initialize submodules.",
+            };
+          }
+          const outcome = await initializeWorktreeSubmodules(resolved.rootPath, signal);
+          if (resolved.memberReceipt !== undefined) {
+            await managedWorktreeSetReceipts
+              .recordMemberSubmoduleStatus(
+                resolved.memberReceipt.receiptId,
+                outcome.status === "failed"
+                  ? { state: "failed", message: outcome.message }
+                  : { state: outcome.status },
+              )
+              .catch(() => undefined);
+          }
+          const initFailure = outcome.status === "failed" ? outcome.message : undefined;
+          const view = await observeCheckoutSubmodules({
+            checkoutId,
+            checkoutRoot: resolved.rootPath,
+            ...(initFailure === undefined ? {} : { initFailure }),
+            signal,
+          });
+          return outcome.status === "failed"
+            ? { kind: "checkout-submodules-failed", message: outcome.message, view }
+            : { kind: "checkout-submodules-initialized", view };
+        },
+      },
       pairedMergeUnlock: pairedMergeUnlockSlot.current,
       hubActScope: hubActScopeSlot.current,
       ...(projectTerminals === undefined ? {} : { projectTerminals }),
@@ -1153,16 +1252,30 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           // only names where a listener came from and authorizes nothing.
           managedWorktreeRoot: async (thread, checkout, repositoryRoot) => {
             const receipt = await managedWorktreeReceipts.load(checkout.ownershipReceiptId);
-            return receipt !== undefined &&
-              receipt.state === "ready" &&
-              receipt.receiptId === checkout.ownershipReceiptId &&
-              receipt.threadId === thread.id &&
-              receipt.checkoutId === checkout.id &&
-              receipt.repositoryId === thread.repositoryId &&
-              receipt.repositoryId === checkout.repositoryId &&
-              receipt.canonicalRepositoryPath === repositoryRoot
-              ? receipt.canonicalWorktreePath
-              : undefined;
+            if (receipt !== undefined) {
+              return receipt.state === "ready" &&
+                receipt.receiptId === checkout.ownershipReceiptId &&
+                receipt.threadId === thread.id &&
+                receipt.checkoutId === checkout.id &&
+                receipt.repositoryId === thread.repositoryId &&
+                receipt.repositoryId === checkout.repositoryId &&
+                receipt.canonicalRepositoryPath === repositoryRoot
+                ? receipt.canonicalWorktreePath
+                : undefined;
+            }
+            const loadedSet = await managedWorktreeSetReceipts
+              .loadSetForThread(String(thread.id))
+              .catch(() => undefined);
+            const ready = readyWorktreeSet(loadedSet);
+            if (
+              ready !== undefined &&
+              ready.primary.receiptId === checkout.ownershipReceiptId &&
+              ready.primary.checkoutId === String(checkout.id) &&
+              ready.primary.repositoryId === String(checkout.repositoryId)
+            ) {
+              return ready.primary.canonicalWorktreePath;
+            }
+            return undefined;
           },
           ownedPids: () => new Set<number>(),
         },

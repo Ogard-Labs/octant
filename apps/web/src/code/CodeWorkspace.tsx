@@ -10,6 +10,11 @@ import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryPropo
 import { CodeLocalReview } from "./CodeLocalReview";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createProjectRepositoriesClient,
+  type ProjectRepositoriesClient,
+} from "@octant/client-runtime/project-repositories-client";
+import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
 import { decodeBrowserThreadId, decodeCodeTerminalId } from "@octant/contracts";
 import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
@@ -39,6 +44,8 @@ import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CodeGitPane } from "./CodeGitPane";
+import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
+import { defaultGitCheckoutId, reachableGitRepositoriesForThread } from "./threadRepositories";
 import type { CodeEditorFileProjection } from "./MonacoEditorPane";
 import { CodeOverview, type CodeOverviewSurfaceKind } from "./CodeOverview";
 import { CodePullRequestPane } from "./CodePullRequestPane";
@@ -140,6 +147,11 @@ export interface CodeWorkspaceProps {
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly approvals?: CodeWorkspaceApprovals;
   readonly client: CodeClient;
+  /** Optional lazy client for checkout submodule status and retry init. */
+  readonly projectRepositoriesClient?: Pick<
+    ProjectRepositoriesClient,
+    "listCheckoutSubmodules" | "retryCheckoutSubmodules"
+  >;
   readonly controller: CodeController;
   /** A search hit's provider turn the thread view brings into view once. */
   readonly revealOperationId?: CodeThreadWorkspaceProps["revealOperationId"];
@@ -383,7 +395,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     return (
       <OctantEmpty
         eyebrow="Remote folder"
-        message="This thread's checkout is a folder on a remote machine, which Octant no longer supports."
+        message="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
         state="neutral"
         title={`${props.tab.title} is not available here`}
       />
@@ -1151,9 +1163,60 @@ function GitWorkspaceSurface(
     readonly offersPullRequest: boolean;
   },
 ) {
+  const activeView = props.controller.activeView;
+  const repositories = useMemo(
+    () => (activeView === undefined ? [] : reachableGitRepositoriesForThread(activeView)),
+    [activeView],
+  );
+  const defaultCheckout =
+    activeView === undefined ? props.scope.checkoutId : defaultGitCheckoutId(activeView);
+  const [selectedCheckoutId, setSelectedCheckoutId] = useState(defaultCheckout);
+  useEffect(() => {
+    setSelectedCheckoutId(defaultCheckout);
+  }, [props.scope.threadId, defaultCheckout]);
+  const effectiveCheckoutId =
+    repositories.length === 0 ||
+    repositories.some((repo) => String(repo.checkoutId) === String(selectedCheckoutId))
+      ? selectedCheckoutId
+      : defaultCheckout;
+  const effectiveScope = useMemo(
+    () => ({ threadId: props.scope.threadId, checkoutId: effectiveCheckoutId }),
+    [props.scope.threadId, effectiveCheckoutId],
+  );
   const [observation, setObservation] = useState<GitObservation>();
   const [failure, setFailure] = useState<string>();
+  const [submodules, setSubmodules] = useState<CheckoutSubmodulesView>();
+  const [retryingSubmodules, setRetryingSubmodules] = useState(false);
+  const observationRequestRef = useRef(0);
+  const submodulesRequestRef = useRef(0);
+  const effectiveRepositoriesClient = useMemo(() => {
+    if (props.projectRepositoriesClient !== undefined) return props.projectRepositoriesClient;
+    if (props.serverUrl === undefined || props.windowCapability === undefined) return undefined;
+    try {
+      return createProjectRepositoriesClient({
+        baseUrl: props.serverUrl,
+        fetch: globalThis.fetch,
+        windowCapability: props.windowCapability,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [props.projectRepositoriesClient, props.serverUrl, props.windowCapability]);
+  const observeSubmodules = useCallback(async () => {
+    const listSubmodules = effectiveRepositoriesClient?.listCheckoutSubmodules;
+    if (listSubmodules === undefined) return;
+    const requestId = (submodulesRequestRef.current += 1);
+    try {
+      const view = await listSubmodules(effectiveScope.threadId, effectiveScope.checkoutId);
+      if (submodulesRequestRef.current !== requestId) return;
+      setSubmodules(view);
+    } catch {
+      if (submodulesRequestRef.current !== requestId) return;
+      setSubmodules(undefined);
+    }
+  }, [effectiveRepositoriesClient, effectiveScope]);
   const observe = useCallback(async () => {
+    const requestId = (observationRequestRef.current += 1);
     setFailure(undefined);
     try {
       const result = await props.client.executeOperation({
@@ -1161,17 +1224,45 @@ function GitWorkspaceSurface(
         operationId: props.nextUuid() as never,
         gitOperationId: props.nextUuid() as never,
         maxDiffBytes: 1024 * 1024,
-        ...props.scope,
+        ...effectiveScope,
       });
+      if (observationRequestRef.current !== requestId) return;
       if (result.kind === "git-observed") setObservation(result);
       else if (result.kind === "operation-failed") setFailure(result.failure.message);
       else setFailure("Git status could not be read.");
     } catch {
+      if (observationRequestRef.current !== requestId) return;
       setFailure("Git status is unavailable. Reconnect and retry.");
     }
-  }, [props.client, props.nextUuid, props.scope]);
+  }, [props.client, props.nextUuid, effectiveScope]);
 
-  useEffect(() => void observe(), [observe]);
+  useEffect(() => {
+    setObservation(undefined);
+    setSubmodules(undefined);
+    void observe();
+    void observeSubmodules();
+    return () => {
+      observationRequestRef.current += 1;
+      submodulesRequestRef.current += 1;
+    };
+  }, [observe, observeSubmodules]);
+
+  const handleRetrySubmodules = useCallback(() => {
+    const retry = effectiveRepositoriesClient?.retryCheckoutSubmodules;
+    if (retry === undefined) return;
+    setRetryingSubmodules(true);
+    const requestId = (submodulesRequestRef.current += 1);
+    void retry(effectiveScope.threadId, effectiveScope.checkoutId)
+      .then((outcome) => {
+        if (submodulesRequestRef.current !== requestId) return;
+        if (outcome.view !== undefined) setSubmodules(outcome.view);
+        if (outcome.kind === "checkout-submodules-initialized") void observe();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (submodulesRequestRef.current === requestId) setRetryingSubmodules(false);
+      });
+  }, [effectiveRepositoriesClient, effectiveScope, observe]);
 
   const refreshingClient = useMemo(
     (): CodeClient => ({
@@ -1187,13 +1278,23 @@ function GitWorkspaceSurface(
 
   if (failure !== undefined) {
     return (
-      <OctantEmpty
-        action={{ label: "Retry", onClick: () => void observe() }}
-        message={failure}
-        role="alert"
-        state="warning"
-        title="Git status unavailable"
-      />
+      <>
+        {repositories.length > 1 ? (
+          <CodeRepositoryPicker
+            label="Repository"
+            onSelect={setSelectedCheckoutId}
+            repositories={repositories}
+            selectedCheckoutId={effectiveCheckoutId}
+          />
+        ) : null}
+        <OctantEmpty
+          action={{ label: "Retry", onClick: () => void observe() }}
+          message={failure}
+          role="alert"
+          state="warning"
+          title="Git status unavailable"
+        />
+      </>
     );
   }
   if (observation === undefined) {
@@ -1213,17 +1314,28 @@ function GitWorkspaceSurface(
   }
   return (
     <CodeGitPane
+      key={String(effectiveScope.checkoutId)}
       client={refreshingClient}
       createGitOperationId={() => props.nextUuid() as never}
       createOperationId={() => props.nextUuid() as never}
       executionPolicy={policy}
       observation={observation}
+      {...(repositories.length > 1
+        ? { repositories, onSelectRepository: setSelectedCheckoutId }
+        : {})}
+      {...(submodules === undefined
+        ? {}
+        : {
+            submodules,
+            onRetrySubmodules: handleRetrySubmodules,
+            retryingSubmodules,
+          })}
       {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
       {...(props.onOpenSurface === undefined || !props.offersPullRequest
         ? {}
         : { onReviewPullRequest: () => props.onOpenSurface!("code-pr") })}
       {...(props.approvals?.git === undefined ? {} : { requestApproval: props.approvals.git })}
-      scope={props.scope}
+      scope={effectiveScope}
     />
   );
 }
@@ -1239,42 +1351,98 @@ function PullRequestWorkspaceSurface(
     readonly tab: Extract<CodeTab, { readonly kind: "code-pr" }>;
   },
 ) {
+  const activeView = props.controller.activeView;
+  const repositories = useMemo(
+    () => (activeView === undefined ? [] : reachableGitRepositoriesForThread(activeView)),
+    [activeView],
+  );
+  const defaultCheckout =
+    activeView === undefined ? props.scope.checkoutId : defaultGitCheckoutId(activeView);
+  const [selectedCheckoutId, setSelectedCheckoutId] = useState(defaultCheckout);
+  useEffect(() => {
+    setSelectedCheckoutId(defaultCheckout);
+  }, [props.scope.threadId, defaultCheckout]);
+  const effectiveCheckoutId =
+    repositories.length === 0 ||
+    repositories.some((repo) => String(repo.checkoutId) === String(selectedCheckoutId))
+      ? selectedCheckoutId
+      : defaultCheckout;
+  const effectiveScope = useMemo(
+    () => ({ threadId: props.scope.threadId, checkoutId: effectiveCheckoutId }),
+    [props.scope.threadId, effectiveCheckoutId],
+  );
   const [review, setReview] = useState<CodePullRequestReview>();
   const [failure, setFailure] = useState<string>();
+  const reviewRequestRef = useRef(0);
   const observe = useCallback(async () => {
+    const requestId = (reviewRequestRef.current += 1);
     setFailure(undefined);
     try {
       const result = await props.client.executeOperation({
         kind: "observe-pull-request",
         operationId: props.nextUuid() as never,
         maxDiffBytes: 1024 * 1024,
-        ...props.scope,
+        ...effectiveScope,
       });
+      if (reviewRequestRef.current !== requestId) return;
       if (result.kind === "pull-request-review") setReview(result);
       else if (result.kind === "operation-failed") setFailure(result.failure.message);
       else setFailure("The pull request could not be read.");
     } catch {
+      if (reviewRequestRef.current !== requestId) return;
       setFailure("The pull request is unavailable. Reconnect and retry.");
     }
-  }, [props.client, props.nextUuid, props.scope]);
+  }, [props.client, props.nextUuid, effectiveScope]);
 
-  useEffect(() => void observe(), [observe]);
+  useEffect(() => {
+    setReview(undefined);
+    void observe();
+    return () => {
+      reviewRequestRef.current += 1;
+    };
+  }, [observe]);
+
+  const picker =
+    repositories.length > 1 ? (
+      <CodeRepositoryPicker
+        label="Repository"
+        onSelect={setSelectedCheckoutId}
+        repositories={repositories}
+        selectedCheckoutId={effectiveCheckoutId}
+      />
+    ) : null;
 
   if (failure !== undefined) {
     return (
-      <OctantEmpty
-        action={{ label: "Retry", onClick: () => void observe() }}
-        message={failure}
-        role="alert"
-        state="warning"
-        title="Pull request unavailable"
-      />
+      <>
+        {picker}
+        <OctantEmpty
+          action={{ label: "Retry", onClick: () => void observe() }}
+          message={failure}
+          role="alert"
+          state="warning"
+          title="Pull request unavailable"
+        />
+      </>
     );
   }
   if (review === undefined) {
-    return <p role="status">Loading linked pull request…</p>;
+    return (
+      <>
+        {picker}
+        <p role="status">Loading linked pull request…</p>
+      </>
+    );
   }
-  const policy = props.controller.activeView!.thread.executionPolicy;
+  const policy = activeView?.thread.executionPolicy;
+  if (policy === undefined) {
+    return (
+      <UnavailableProjection
+        message="This thread's execution policy is not available yet."
+        title="Pull request is unavailable"
+      />
+    );
+  }
   if (
     review.state !== "observed" &&
     decidesCodeEffectsByApproval(policy) &&
@@ -1282,30 +1450,35 @@ function PullRequestWorkspaceSurface(
   ) {
     return <ApprovalUnavailable surface="Pull request" />;
   }
+  const openSurface = props.onOpenSurface;
   return (
-    <CodePullRequestPane
-      client={props.client}
-      createOperationId={() => props.nextUuid() as never}
-      executionPolicy={policy}
-      {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
-      onRefresh={() => void observe()}
-      {...(props.browserAutomationClient === undefined
-        ? {}
-        : {
-            browserProof: {
-              client: props.browserAutomationClient,
-              threadId: decodeBrowserThreadId(String(props.scope.threadId)),
-            },
-          })}
-      review={review}
-      {...(props.onOpenSurface === undefined
-        ? {}
-        : { onNavigateWorktree: () => props.onOpenSurface!("code-git") })}
-      {...(props.approvals?.pullRequest === undefined
-        ? {}
-        : { requestApproval: props.approvals.pullRequest })}
-      scope={props.scope}
-    />
+    <>
+      {picker}
+      <CodePullRequestPane
+        key={String(effectiveScope.checkoutId)}
+        client={props.client}
+        createOperationId={() => props.nextUuid() as never}
+        executionPolicy={policy}
+        {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
+        onRefresh={() => void observe()}
+        {...(props.browserAutomationClient === undefined
+          ? {}
+          : {
+              browserProof: {
+                client: props.browserAutomationClient,
+                threadId: decodeBrowserThreadId(String(effectiveScope.threadId)),
+              },
+            })}
+        review={review}
+        {...(openSurface === undefined
+          ? {}
+          : { onNavigateWorktree: () => openSurface("code-git") })}
+        {...(props.approvals?.pullRequest === undefined
+          ? {}
+          : { requestApproval: props.approvals.pullRequest })}
+        scope={effectiveScope}
+      />
+    </>
   );
 }
 
@@ -1547,7 +1720,7 @@ function TerminalWorkspaceSurface(
       else if (result.kind === "operation-failed") setFailure(result.failure.message);
       else
         setFailure(
-          "The host returned no terminal process. Octant will retry when it is available.",
+          "This computer returned no terminal process. Octant will retry when it is available.",
         );
     } catch {
       setFailure("Terminal start or approval failed. Reconnect, verify the checkout, and retry.");
@@ -1564,7 +1737,7 @@ function TerminalWorkspaceSurface(
     // A successful rebind reinstalls the thread view, so this surface is
     // replaced by the terminal rather than needing to clear anything itself.
     if (outcome === undefined) {
-      setRebindRefusal("Octant could not reach the host. Reconnect and try again.");
+      setRebindRefusal("Octant could not reach this computer. Reconnect and try again.");
       return;
     }
     if (outcome.status === "refused") setRebindRefusal(checkoutRebindRefusal(outcome.reason));
@@ -1713,7 +1886,7 @@ function terminalRecoveryFailureCategory(error: unknown): string | undefined {
 function ApprovalUnavailable(props: { readonly surface: string }) {
   return (
     <OctantEmpty
-      detail="Approvals are unavailable in this window. Reopen the task in the desktop app to continue."
+      detail="Approvals are unavailable in this window. Reopen the thread in the desktop app to continue."
       icon={<TriangleAlert size={16} />}
       layout="line"
       title={`${props.surface} approval unavailable`}

@@ -4,7 +4,7 @@ import {
   ConversationInputReference,
 } from "./conversationInputs";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { Questionnaire, QuestionnaireAnswerText } from "./questionnaire";
+import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireAnswerText } from "./questionnaire";
 import { SideChatSourceReceipt, SideChatDraftReturnReferences } from "./sideChatReturn";
 import { personDecides } from "./hostAnswer";
 import { HarnessRetryNotice } from "./harnessRetry";
@@ -164,7 +164,7 @@ export const ChatAttemptQuestion = Schema.Struct({
   questionnaire: Schema.optional(Questionnaire),
   requestId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   prompt: ChatQuestionText,
-  options: Schema.Array(ChatQuestionOption).check(Schema.isMaxLength(8)),
+  options: Schema.Array(ChatQuestionOption).check(Schema.isMaxLength(MAX_QUESTION_OPTIONS)),
   questionIndex: Schema.optional(PositiveInt),
   questionCount: Schema.optional(PositiveInt),
   /**
@@ -174,6 +174,7 @@ export const ChatAttemptQuestion = Schema.Struct({
    */
   secret: Schema.optional(Schema.Literal(true)),
 })
+
   .check(
     Schema.makeFilter(
       (question) =>
@@ -188,7 +189,7 @@ export const ChatAttemptAnsweredQuestion = Schema.Struct({
   questionnaire: Schema.optional(Questionnaire),
   requestId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   prompt: ChatQuestionText,
-  options: Schema.Array(ChatQuestionOption).check(Schema.isMaxLength(8)),
+  options: Schema.Array(ChatQuestionOption).check(Schema.isMaxLength(MAX_QUESTION_OPTIONS)),
   questionIndex: Schema.optional(PositiveInt),
   questionCount: Schema.optional(PositiveInt),
   /** What the person answered; absent only on a secret question, whose value is kept nowhere. */
@@ -196,13 +197,15 @@ export const ChatAttemptAnsweredQuestion = Schema.Struct({
   /** The question asked for a secret and the person gave one; its value went to the provider only. */
   secret: Schema.optional(Schema.Literal(true)),
   answeredAt: UtcTimestamp,
-}).check(
-  Schema.makeFilter(
-    (question) =>
-      (question.questionIndex === undefined) === (question.questionCount === undefined) &&
-      (question.secret === true) === (question.answer === undefined),
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (question) =>
+        (question.questionIndex === undefined) === (question.questionCount === undefined) &&
+        (question.secret === true) === (question.answer === undefined),
+    ),
+  );
 export type ChatAttemptAnsweredQuestion = typeof ChatAttemptAnsweredQuestion.Type;
 
 /** Octant structured message parts (optional on content). */
@@ -434,14 +437,16 @@ export const ChatAttempt = Schema.Struct({
   stallNotice: Schema.optional(TurnStallNotice),
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
-}).check(
-  Schema.makeFilter(
-    (attempt) =>
-      attempt.failure === undefined ||
-      attempt.outcome === "failed" ||
-      attempt.outcome === "interrupted",
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (attempt) =>
+        attempt.failure === undefined ||
+        attempt.outcome === "failed" ||
+        attempt.outcome === "interrupted",
+    ),
+  );
 export type ChatAttempt = typeof ChatAttempt.Type;
 
 export const ChatTurnRewound = Schema.Struct({
@@ -503,7 +508,9 @@ export const ChatTurn = Schema.Struct({
    */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
   createdAt: UtcTimestamp,
-}).check(Schema.makeFilter((turn) => turn.supersedes === undefined || turn.supersedes !== turn.id));
+})
+
+  .check(Schema.makeFilter((turn) => turn.supersedes === undefined || turn.supersedes !== turn.id));
 export type ChatTurn = typeof ChatTurn.Type;
 
 /**
@@ -585,7 +592,9 @@ export const ChatThread = Schema.Struct({
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
-}).check(Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id));
+})
+
+  .check(Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id));
 export type ChatThread = typeof ChatThread.Type;
 
 /**
@@ -616,13 +625,15 @@ export const ChatSettings = Schema.Struct({
   restartContinuation: Schema.optional(Schema.Boolean),
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
-}).check(
-  Schema.makeFilter(
-    (settings) =>
-      (settings.defaultProviderInstanceId === undefined) ===
-      (settings.defaultModelId === undefined),
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (settings) =>
+        (settings.defaultProviderInstanceId === undefined) ===
+        (settings.defaultModelId === undefined),
+    ),
+  );
 export type ChatSettings = typeof ChatSettings.Type;
 
 const ChatThreadCommandFields = {
@@ -941,21 +952,23 @@ export const DeliverChatAgentResultCommand = Schema.Struct({
   runId: AgentRunId,
   runIds: Schema.optional(AgentRunResultDeliveryRunIds),
   runGenerations: Schema.optional(AgentRunResultDeliveryGenerations),
-}).check(
-  Schema.makeFilter((command) => {
-    const ids = command.runIds ?? [command.runId];
-    return (
-      ids.some((id) => String(id) === String(command.runId)) &&
-      (command.runGenerations === undefined ||
-        (command.runGenerations.length === ids.length &&
-          new Set(command.runGenerations.map((member) => String(member.runId))).size ===
-            ids.length &&
-          command.runGenerations.every((member) =>
-            ids.some((id) => String(id) === String(member.runId)),
-          )))
-    );
-  }),
-);
+})
+
+  .check(
+    Schema.makeFilter((command) => {
+      const ids = command.runIds ?? [command.runId];
+      return (
+        ids.some((id) => String(id) === String(command.runId)) &&
+        (command.runGenerations === undefined ||
+          (command.runGenerations.length === ids.length &&
+            new Set(command.runGenerations.map((member) => String(member.runId))).size ===
+              ids.length &&
+            command.runGenerations.every((member) =>
+              ids.some((id) => String(id) === String(member.runId)),
+            )))
+      );
+    }),
+  );
 
 /**
  * Host-owned: wakes the thread with a turn that carries owed side-task
@@ -985,13 +998,15 @@ export const UpdateChatSettingsCommand = Schema.Struct({
   providerFallback: Schema.optional(ChatProviderFallback),
   /** Absent keeps the stored choice. */
   restartContinuation: Schema.optional(Schema.Boolean),
-}).check(
-  Schema.makeFilter(
-    (settings) =>
-      (settings.defaultProviderInstanceId === undefined) ===
-      (settings.defaultModelId === undefined),
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (settings) =>
+        (settings.defaultProviderInstanceId === undefined) ===
+        (settings.defaultModelId === undefined),
+    ),
+  );
 
 export const AddChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("add-chat-work-item"),
@@ -1216,7 +1231,9 @@ export const ChatThreadWindow = Schema.Struct({
   view: ChatThreadView,
   ...ThreadWindowBoundsFields,
   supersededTurnCount: NonNegativeInt,
-}).check(Schema.makeFilter((window) => window.view.turns.length <= MAX_CHAT_THREAD_WINDOW_TURNS));
+})
+
+  .check(Schema.makeFilter((window) => window.view.turns.length <= MAX_CHAT_THREAD_WINDOW_TURNS));
 export type ChatThreadWindow = typeof ChatThreadWindow.Type;
 
 /**
@@ -1230,13 +1247,15 @@ export const ChatThreadWindowRequest = Schema.Struct({
   before: Schema.optional(ChatTurnId),
   after: Schema.optional(ChatTurnId),
   through: Schema.optional(ChatTurnId),
-}).check(
-  Schema.makeFilter(
-    (request) =>
-      [request.before, request.after, request.through].filter((anchor) => anchor !== undefined)
-        .length <= 1,
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (request) =>
+        [request.before, request.after, request.through].filter((anchor) => anchor !== undefined)
+          .length <= 1,
+    ),
+  );
 export type ChatThreadWindowRequest = typeof ChatThreadWindowRequest.Type;
 
 export const ChatBootstrap = Schema.Struct({
@@ -1270,7 +1289,9 @@ export const MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH = 160;
 export const ChatTranscriptSearchMatchRange = Schema.Struct({
   start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   end: Schema.Int.check(Schema.isGreaterThan(0)),
-}).check(Schema.makeFilter((range) => range.end > range.start));
+})
+
+  .check(Schema.makeFilter((range) => range.end > range.start));
 export type ChatTranscriptSearchMatchRange = typeof ChatTranscriptSearchMatchRange.Type;
 
 /**

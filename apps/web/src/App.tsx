@@ -284,7 +284,10 @@ import {
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
 import { buildInboxAttentionItems, inboxWaitingThreadIds } from "./inbox/inboxModel";
-import { loadAssignedLinearIssues as fetchAssignedLinearIssues } from "./inbox/loadAssignedLinearIssues";
+import {
+  loadAssignedLinearIssues as fetchAssignedLinearIssues,
+  loadAssignedLinearIssuesAcrossAccounts,
+} from "./inbox/loadAssignedLinearIssues";
 import { collectThreadAttentionSignals } from "./notifications/collectThreadAttention";
 import { nextWaitingThread } from "./notifications/nextWaitingThread";
 import { evaluateThreadAttention } from "./notifications/threadAttention";
@@ -312,8 +315,13 @@ import {
   githubIssuesReadAvailable as snapshotAllowsGithubIssuesRead,
   withGithubIssuesReadSync,
 } from "./github/githubIssuesReadAvailable";
+import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import {
+  linearAccountDisplayLabel,
+  linearAccountsReadAvailable,
   linearIssuesReadAvailable,
+  readyLinearAccounts,
+  resolveLinearChipAccount,
   shouldProbeLinearAuthentication,
   withLinearIssuesReadSync,
 } from "./linear/linearIssuesReadAvailable";
@@ -676,6 +684,7 @@ import type {
   DecisionPendingRequest,
 } from "./palette/needsYouCommands";
 import { answerPendingRequest, type ChildPendingRequest } from "./pendingRequests/pendingRequests";
+import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequests";
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import { useCommandExtensions } from "./palette/useCommandSkills";
@@ -978,6 +987,9 @@ export function App(props: AppProps) {
     <LaunchedShell {...props} launch={desktopLaunch} projectWindowCapability={injectedCapability} />
   );
 }
+
+/** The sidebar shows no thread on screen while a page covers the workspace. */
+const NO_SHOWN_THREADS: ReadonlyArray<string> = [];
 
 function LaunchedShell(
   props: AppProps & {
@@ -1339,6 +1351,7 @@ function LaunchedShell(
     useState<PullRequestCardCapability>({ readable: false });
   const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
+  const [linearAccounts, setLinearAccounts] = useState<ReadonlyArray<IntegrationAccountEntry>>([]);
   const linearAvailabilityGenerationRef = useRef(0);
   const [selectedProjectPullRequest, setSelectedProjectPullRequest] = useState<
     CodeProjectPullRequestDetailQuery | undefined
@@ -2320,21 +2333,40 @@ function LaunchedShell(
   }, [githubTransport]);
   const linearClient = useMemo(
     () =>
-      withLinearIssuesReadSync(linearTransport, (available) => {
-        linearAvailabilityGenerationRef.current += 1;
-        setLinearIssuesRead(available);
-        if (!available) setLinearIssuesOpen(false);
-      }),
+      withLinearIssuesReadSync(
+        linearTransport,
+        (available) => {
+          linearAvailabilityGenerationRef.current += 1;
+          setLinearIssuesRead(available);
+          if (!available) setLinearIssuesOpen(false);
+        },
+        (snapshot) => {
+          setLinearAccounts(snapshot.accounts);
+        },
+      ),
     [linearTransport],
   );
   const loadAssignedGithubWork = useCallback(
     () => githubClient.readCatalogue({ kind: "assigned-work" }),
     [githubClient],
   );
-  const loadAssignedLinearIssues = useCallback(
-    () => fetchAssignedLinearIssues((input) => linearClient.listIssues(input)),
-    [linearClient],
+  const readyLinearAccountList = useMemo(
+    () => readyLinearAccounts(linearAccounts),
+    [linearAccounts],
   );
+  const loadAssignedLinearIssues = useCallback(() => {
+    if (readyLinearAccountList.length > 0) {
+      return loadAssignedLinearIssuesAcrossAccounts(
+        readyLinearAccountList.map((entry) => ({
+          accountRef: entry.accountRef,
+          workspaceLabel: linearAccountDisplayLabel(entry),
+          ...(entry.isLegacy === true ? { isLegacy: true } : {}),
+        })),
+        (input, accountRef) => linearClient.listIssues(input, accountRef),
+      );
+    }
+    return fetchAssignedLinearIssues((input) => linearClient.listIssues(input));
+  }, [linearClient, readyLinearAccountList]);
   // The Code home reads the board when this identity changes. An inline
   // callback changes on every App render, and a streaming turn renders often,
   // so the board would be re-queried for reasons that have nothing to do with
@@ -2354,10 +2386,47 @@ function LaunchedShell(
   // a read held down there began again — and emptied the section — on every
   // New task. The board is re-read on the same signal the thread list follows.
   const continueCards = useContinueCards(loadCodeBoard, machineChanges.codeNavigation);
-  const loadOpenLinearIssues = useCallback(
-    () => linearClient.listIssues({ filter: { assigneeId: "unassigned" }, pageSize: 20 }),
-    [linearClient],
-  );
+  const loadOpenLinearIssues = useCallback(async () => {
+    if (readyLinearAccountList.length > 1) {
+      const settled = await Promise.allSettled(
+        readyLinearAccountList.map(async (entry) => {
+          const page = await linearClient.listIssues(
+            { filter: { assigneeId: "unassigned" }, pageSize: 20 },
+            entry.accountRef,
+          );
+          const workspaceLabel = linearAccountDisplayLabel(entry);
+          return page.rows.map((row) => ({
+            ...row,
+            accountRef: entry.accountRef,
+            workspaceLabel,
+            ...(entry.isLegacy === true ? { isLegacyAccount: true } : {}),
+          }));
+        }),
+      );
+      return {
+        rows: settled.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+      };
+    }
+    const singleAccount = readyLinearAccountList[0];
+    const singleAccountRef = singleAccount?.accountRef;
+    const page =
+      singleAccountRef === undefined
+        ? await linearClient.listIssues({ filter: { assigneeId: "unassigned" }, pageSize: 20 })
+        : await linearClient.listIssues(
+            { filter: { assigneeId: "unassigned" }, pageSize: 20 },
+            singleAccountRef,
+          );
+    return {
+      rows:
+        singleAccountRef === undefined
+          ? page.rows
+          : page.rows.map((row) => ({
+              ...row,
+              accountRef: singleAccountRef,
+              ...(singleAccount?.isLegacy === true ? { isLegacyAccount: true } : {}),
+            })),
+    };
+  }, [linearClient, readyLinearAccountList]);
   const githubPluginEffective = firstPartyPluginsEffective.get("github-integration") === true;
   useEffect(() => {
     if (!githubPluginEffective) {
@@ -2392,53 +2461,53 @@ function LaunchedShell(
   useEffect(() => {
     if (!probeLinearAuthentication) {
       setLinearIssuesRead(false);
+      setLinearAccounts([]);
       setLinearIssuesOpen(false);
       return;
     }
     const generation = linearAvailabilityGenerationRef.current + 1;
     linearAvailabilityGenerationRef.current = generation;
     let cancelled = false;
-    void linearTransport.authenticationSnapshot().then(
-      (snapshot) => {
-        if (cancelled || generation !== linearAvailabilityGenerationRef.current) return;
-        const available = linearIssuesReadAvailable(snapshot);
-        setLinearIssuesRead(available);
-        if (!available) setLinearIssuesOpen(false);
-      },
-      () => {
-        if (cancelled || generation !== linearAvailabilityGenerationRef.current) return;
-        setLinearIssuesRead(false);
-        setLinearIssuesOpen(false);
-      },
-    );
+    const readAccounts = linearTransport.accountsSnapshot;
+    const probeFallback = () => {
+      void linearTransport.authenticationSnapshot().then(
+        (snapshot) => {
+          if (cancelled || generation !== linearAvailabilityGenerationRef.current) return;
+          const available = linearIssuesReadAvailable(snapshot);
+          setLinearAccounts([]);
+          setLinearIssuesRead(available);
+          if (!available) setLinearIssuesOpen(false);
+        },
+        () => {
+          if (cancelled || generation !== linearAvailabilityGenerationRef.current) return;
+          setLinearAccounts([]);
+          setLinearIssuesRead(false);
+          setLinearIssuesOpen(false);
+        },
+      );
+    };
+    if (typeof readAccounts === "function") {
+      void readAccounts.call(linearTransport).then(
+        (snapshot) => {
+          if (cancelled || generation !== linearAvailabilityGenerationRef.current) return;
+          setLinearAccounts(snapshot.accounts);
+          const available = linearAccountsReadAvailable(snapshot.accounts);
+          setLinearIssuesRead(available);
+          if (!available) setLinearIssuesOpen(false);
+        },
+        () => {
+          if (!cancelled && generation === linearAvailabilityGenerationRef.current) {
+            probeFallback();
+          }
+        },
+      );
+    } else {
+      probeFallback();
+    }
     return () => {
       cancelled = true;
     };
   }, [probeLinearAuthentication, linearTransport]);
-  const trackerReferencePorts = useMemo(
-    () =>
-      createTrackerReferenceClientPorts({
-        ...(githubPluginEffective
-          ? { github: { available: githubIssuesReadAvailable, client: githubClient } }
-          : {}),
-        ...(probeLinearAuthentication
-          ? {
-              linear: {
-                available: linearIssuesRead,
-                client: linearClient,
-              },
-            }
-          : {}),
-      }),
-    [
-      githubPluginEffective,
-      githubIssuesReadAvailable,
-      githubClient,
-      probeLinearAuthentication,
-      linearIssuesRead,
-      linearClient,
-    ],
-  );
   const observedHosts = useHostObservation(hostClient);
   const federation = useHostFederationLifecycle(props.hostBridge);
   const hostFederationLifecycle = federation?.lifecycle;
@@ -3096,6 +3165,16 @@ function LaunchedShell(
     // stayed in the tab order and the page had two h1s.
     artifactLibraryOpen ||
     imageLibraryOpen;
+  // The threads whose panes are on screen, for the sidebar's inline answers.
+  // A page that covers the workspace keeps the panes behind it, so their
+  // threads stay open in the sidebar while none of their cards can be seen.
+  const shownSidebarThreadIds = useMemo(
+    () =>
+      workspaceHidden || controller.settingsOpen || usageOpen
+        ? NO_SHOWN_THREADS
+        : (openSidebarThreadIds ?? NO_SHOWN_THREADS),
+    [controller.settingsOpen, openSidebarThreadIds, usageOpen, workspaceHidden],
+  );
   // Only a thread on screen: Settings, Usage, Zen, and the pages that cover
   // the workspace leave its active thread ids behind them.
   const replyDetailThread = replyDetailThreadInFront({
@@ -3137,13 +3216,15 @@ function LaunchedShell(
   // approval, a proposal, a Browser ask). A subagent's ask or settle and the
   // agent's own approval move the Work and Code topics; an ask moves the
   // tool-approvals topic. Chat navigation moves on every streaming delta, so
-  // following it would re-read pending requests for every token.
-  const subagentWaitRead = usePendingRequestRead(pendingRequestClient, {
+  // following it would re-read pending requests for every token. The sidebar's
+  // Needs-you rows list from this same read instead of reading on their own.
+  const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
     feedRevision:
       machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
     settings: controller.settings,
     workspace: controller.workspace,
-  }).read;
+  });
+  const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
   // when the re-read still does not list it.
@@ -3278,6 +3359,51 @@ function LaunchedShell(
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
+  const activeProjectLinearTarget = useMemo(() => {
+    if (activeProjectId === undefined) return undefined;
+    const project = projectController.projects.find(
+      (candidate) => candidate.id === activeProjectId,
+    );
+    return project !== undefined && project.type !== "chat" ? project.linearTarget : undefined;
+  }, [projectController.projects, activeProjectId]);
+  const trackerReferencePorts = useMemo(() => {
+    const chipLinear =
+      linearAccounts.length > 0
+        ? resolveLinearChipAccount({
+            accounts: linearAccounts,
+            projectAccountRef: activeProjectLinearTarget?.accountRef,
+            hasProjectLinearTarget: activeProjectLinearTarget !== undefined,
+          })
+        : {
+            available: linearIssuesRead,
+            ...(activeProjectLinearTarget?.accountRef === undefined
+              ? {}
+              : { accountRef: activeProjectLinearTarget.accountRef }),
+          };
+    return createTrackerReferenceClientPorts({
+      ...(githubPluginEffective
+        ? { github: { available: githubIssuesReadAvailable, client: githubClient } }
+        : {}),
+      ...(probeLinearAuthentication
+        ? {
+            linear: {
+              available: chipLinear.available,
+              ...(chipLinear.accountRef === undefined ? {} : { accountRef: chipLinear.accountRef }),
+              client: linearClient,
+            },
+          }
+        : {}),
+    });
+  }, [
+    githubPluginEffective,
+    githubIssuesReadAvailable,
+    githubClient,
+    probeLinearAuthentication,
+    linearIssuesRead,
+    linearAccounts,
+    activeProjectLinearTarget,
+    linearClient,
+  ]);
   // Where the list lives: this host by default, or another computer the
   // person chose in Settings › Data & storage, reached through this window's own
   // pairing with it. No to-do is sent anywhere else, and nothing is queued
@@ -6602,6 +6728,31 @@ function LaunchedShell(
     }),
     [extensionClient, needsYouProjectClient],
   );
+  // The sidebar answers a waiting thread's approval through the same clients
+  // the thread view and the Needs you card answer through; it adds no route,
+  // and it lists from the window's read rather than a read of its own.
+  const sidebarChatRevision = machineChanges.chatNavigation;
+  const sidebarPendingRequests = useMemo(
+    () =>
+      pendingRequestClient === undefined
+        ? undefined
+        : {
+            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+            chatRevision: sidebarChatRevision,
+            now: snoozeClockNow.getTime(),
+            shared: windowPendingRequestRead,
+          },
+    [
+      chatClient,
+      codeClient,
+      pendingRequestClient,
+      sidebarChatRevision,
+      snoozeClockNow,
+      windowPendingRequestRead,
+      workRequestClient,
+      workTurnClient,
+    ],
+  );
   const homeStartHub = hubAdministrationOf(props.hostBridge);
   const homeStart = useHomeStart({
     ...(homeStartHub === undefined || props.hostBridge === undefined
@@ -7057,7 +7208,7 @@ function LaunchedShell(
           layout="page"
           action={{ label: "Retry connection", onClick: controller.retry }}
           eyebrow="Connection"
-          message={controller.errorMessage ?? "The local Octant server is unavailable."}
+          message={controller.errorMessage ?? "Octant on this computer is unavailable."}
           role="alert"
           state="disconnected"
           title="Octant is disconnected"
@@ -7221,7 +7372,7 @@ function LaunchedShell(
         message:
           error instanceof Error && error.message.trim() !== ""
             ? error.message
-            : "The host could not change this thread.",
+            : "This computer could not change this thread.",
       };
     }
   }
@@ -8482,7 +8633,7 @@ function LaunchedShell(
             made?.kind === "thread-updated"
               ? "The coordinator was created with the default bounds"
               : "The thread was created, but it could not become a coordinator"
-          }: ${codeController.lastExecuteError.current?.message ?? "the host refused the change."}`;
+          }: ${codeController.lastExecuteError.current?.message ?? "this computer refused the change."}`;
           // A start the composer stays on leaves the thread closed; its row
           // under the composer offers Open.
           if (stay === undefined) {
@@ -8980,7 +9131,7 @@ function LaunchedShell(
         const providerInstanceId = workProviderChoice?.instanceId;
         const modelId = workProviderChoice?.modelId;
         if (providerInstanceId === undefined || modelId === undefined) {
-          setDraftError("No provider is available. Configure a provider before starting a task.");
+          setDraftError("No provider is available. Configure a provider before starting a thread.");
           return false;
         }
         const onServer = serverWorkProject !== undefined;
@@ -9001,7 +9152,7 @@ function LaunchedShell(
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
-          setDraftError("The task could not be created.");
+          setDraftError("The thread could not be created.");
           return false;
         }
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
@@ -9503,6 +9654,7 @@ function LaunchedShell(
           githubClient={githubClient}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
+          {...(hostFederationTransports === undefined ? {} : { hostFederationTransports })}
           hostReservesTitlebarInset={
             (presentation === "page" || isNarrow) && hostReservesTitlebarInset
           }
@@ -9631,78 +9783,83 @@ function LaunchedShell(
           transcriptWidth={controller.settings.transcriptWidth}
           sidebar={
             <FollowUpLineageProvider client={launchedClients.followUpSuggestionClient}>
-              <SidebarContainer
-                zenEnabled={zen.enabled}
-                windowHistory={windowHistory}
-                actions={actions}
-                {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
-                {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
-                activeMode={activeMode}
-                {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                homeActive={homeActive}
-                {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
-                allProjects={projectController.allProjects}
-                archivedProjects={projectController.archivedProjects}
-                availabilityByProject={projectController.availabilityByProject}
-                {...(chatController.errorMessage === undefined
-                  ? {}
-                  : { chatErrorMessage: chatController.errorMessage })}
-                {...(chatProjectThreadListRequest === undefined
-                  ? {}
-                  : { chatProjectThreadListRequest })}
-                chatReadCursorStore={chatReadCursorStore}
-                chatStatus={chatController.status}
-                codeReadCursorStore={codeReadCursorStore}
-                codeStatus={codeController.status}
-                contextHealthByProject={contextHealthByProject}
-                environmentSelection={environmentSelection}
-                {...(hostFederationTransports === undefined
-                  ? {}
-                  : {
-                      pairedComputerThreads,
-                      onOpenPairedComputerThread: openPairedComputerThreadLatest,
-                    })}
-                federatedHostStates={federatedHostStates}
-                githubIssuesReadAvailable={githubIssuesReadAvailable}
-                {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                hostReservesTitlebarInset={hostReservesTitlebarInset}
-                hosts={hosts}
-                imageLibraryAvailable={imageGenerationClient !== undefined}
-                inboxCount={inboxCount}
-                todosCount={todosCount}
-                linearIssuesRead={linearIssuesRead}
-                navigation={navigationModel}
-                navigatorAvailable={navigatorAssistant.state.kind === "ready"}
-                {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
-                {...(projectController.errorMessage === undefined
-                  ? {}
-                  : { projectErrorMessage: projectController.errorMessage })}
-                projectStatus={projectController.status}
-                projects={projectController.projects}
-                resolvedSidebarBackground={resolvedSidebarBackground}
-                setEnvironmentSelection={setEnvironmentSelection}
-                setSidebarCollapsed={setSidebarCollapsedPersistent}
-                setSidebarFilterQuery={setSidebarFilterQuery}
-                settings={presentedShellSettings ?? controller.settings}
-                shellBackdropCoversSidebar={shellBackdropCoversSidebar}
-                sidebarBackgroundFetcher={sidebarBackgroundFetcher}
-                sidebarFilterQuery={sidebarFilterQuery}
-                {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
-                sidebarRail={sidebarRail}
-                sidebarRailBeside={sidebarRailBeside}
-                whatsNew={whatsNew}
-                sidebarTileCounts={sidebarTileCounts}
-                {...(projectThreadsAccess.errorMessage === undefined
-                  ? {}
-                  : { threadErrorMessage: projectThreadsAccess.errorMessage })}
-                threadExportClient={threadExportClient}
-                threadHandOffClient={threadHandOffClient}
-                personMemoryClient={launchedClients.personMemoryClient}
-                threadStatus={projectThreadsAccess.status}
-                workStatus={workNavigation.status}
-                workspace={controller.workspace}
-              />
+              <SidebarPendingRequestsProvider
+                shownThreadIds={shownSidebarThreadIds}
+                source={sidebarPendingRequests}
+              >
+                <SidebarContainer
+                  zenEnabled={zen.enabled}
+                  windowHistory={windowHistory}
+                  actions={actions}
+                  {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
+                  {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
+                  activeMode={activeMode}
+                  {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                  {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
+                  homeActive={homeActive}
+                  {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
+                  allProjects={projectController.allProjects}
+                  archivedProjects={projectController.archivedProjects}
+                  availabilityByProject={projectController.availabilityByProject}
+                  {...(chatController.errorMessage === undefined
+                    ? {}
+                    : { chatErrorMessage: chatController.errorMessage })}
+                  {...(chatProjectThreadListRequest === undefined
+                    ? {}
+                    : { chatProjectThreadListRequest })}
+                  chatReadCursorStore={chatReadCursorStore}
+                  chatStatus={chatController.status}
+                  codeReadCursorStore={codeReadCursorStore}
+                  codeStatus={codeController.status}
+                  contextHealthByProject={contextHealthByProject}
+                  environmentSelection={environmentSelection}
+                  {...(hostFederationTransports === undefined
+                    ? {}
+                    : {
+                        pairedComputerThreads,
+                        onOpenPairedComputerThread: openPairedComputerThreadLatest,
+                      })}
+                  federatedHostStates={federatedHostStates}
+                  githubIssuesReadAvailable={githubIssuesReadAvailable}
+                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                  hostReservesTitlebarInset={hostReservesTitlebarInset}
+                  hosts={hosts}
+                  imageLibraryAvailable={imageGenerationClient !== undefined}
+                  inboxCount={inboxCount}
+                  todosCount={todosCount}
+                  linearIssuesRead={linearIssuesRead}
+                  navigation={navigationModel}
+                  navigatorAvailable={navigatorAssistant.state.kind === "ready"}
+                  {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
+                  {...(projectController.errorMessage === undefined
+                    ? {}
+                    : { projectErrorMessage: projectController.errorMessage })}
+                  projectStatus={projectController.status}
+                  projects={projectController.projects}
+                  resolvedSidebarBackground={resolvedSidebarBackground}
+                  setEnvironmentSelection={setEnvironmentSelection}
+                  setSidebarCollapsed={setSidebarCollapsedPersistent}
+                  setSidebarFilterQuery={setSidebarFilterQuery}
+                  settings={presentedShellSettings ?? controller.settings}
+                  shellBackdropCoversSidebar={shellBackdropCoversSidebar}
+                  sidebarBackgroundFetcher={sidebarBackgroundFetcher}
+                  sidebarFilterQuery={sidebarFilterQuery}
+                  {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
+                  sidebarRail={sidebarRail}
+                  sidebarRailBeside={sidebarRailBeside}
+                  whatsNew={whatsNew}
+                  sidebarTileCounts={sidebarTileCounts}
+                  {...(projectThreadsAccess.errorMessage === undefined
+                    ? {}
+                    : { threadErrorMessage: projectThreadsAccess.errorMessage })}
+                  threadExportClient={threadExportClient}
+                  threadHandOffClient={threadHandOffClient}
+                  personMemoryClient={launchedClients.personMemoryClient}
+                  threadStatus={projectThreadsAccess.status}
+                  workStatus={workNavigation.status}
+                  workspace={controller.workspace}
+                />
+              </SidebarPendingRequestsProvider>
             </FollowUpLineageProvider>
           }
           sidebarResizable={!isNarrow}
@@ -9777,6 +9934,7 @@ function LaunchedShell(
                           pairedRefreshTicks={pairedRefreshTicks}
                           environmentSelection={environmentSelection}
                           linearClient={linearClient}
+                          linearAccounts={linearAccounts}
                           linearIssuesOpen={linearIssuesOpen}
                           linearIssuesRead={linearIssuesRead}
                           loadAssignedGithubWork={loadAssignedGithubWork}
@@ -10659,7 +10817,7 @@ function LaunchedShell(
                                   ? {}
                                   : { mainFolder: serverActionsProject.folder })}
                                 defaultFolderLabel={
-                                  activeMode === "work" ? "Task folder" : "Active server checkout"
+                                  activeMode === "work" ? "Thread folder" : "Active server checkout"
                                 }
                                 onRun={(action, folder) =>
                                   void runProjectAction(

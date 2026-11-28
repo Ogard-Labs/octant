@@ -42,10 +42,10 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
 | [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
-| [Modes, Projects and authority](#modes-projects-and-authority)                        | 17        | 14      | 3            | 0                   |
+| [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 5       | 3            | 0                   |
-| [Routines and timed turns](#routines-and-timed-turns)                                 | 5         | 4       | 1            | 0                   |
+| [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 4       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
@@ -57,7 +57,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 10        | 7       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
-| [Updates and development](#updates-and-development)                                   | 5         | 5       | 0            | 0                   |
+| [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
 | [Workspace](#workspace)                                                               | 21        | 17      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
@@ -67,13 +67,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 2       | 2            | 0                   |
-| [Device workbench and mobile](#device-workbench-and-mobile)                           | 8         | 4       | 4            | 0                   |
+| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 0       | 2            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **323**   | **216** | **103**      | **4**               |
+| **All areas**                                                                         | **327**   | **219** | **104**      | **4**               |
 
 ## Principles and hard lines
 
@@ -399,15 +399,20 @@ Not built yet:
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Plan mode as level changes](provider-runtimes.md#plan-mode-as-level-changes) and [Native plan capture](provider-runtimes.md#native-plan-capture).
 
-### Codex and OpenCode question forms
+### Provider question sets
 
-Codex's and OpenCode's question forms reach the person through Octant's questionnaire (maintainer decision, 2026-11-14).
+An agent's several questions reach the person as one questionnaire answered once, whichever provider asked (Claude, Codex, OpenCode, an ACP session form, Octant's harness) and in Chat, Work and Code (maintainer decision, 2026-11-28; it replaces the per-question cards the 2026-11-14 entry for Codex and OpenCode described).
 
+- Each question keeps its header, its choices with descriptions, a recommendation (a provider's "(Recommended)" label mark), single or multiple choice, and a written answer where the provider takes one. The provider gets one reply in its own answer shape and its own labels.
+- No question path cuts choices: every one shares a ceiling of twenty, a provider offering more is refused, and a Work, Chat or Code prompt says how many choices it could not show.
+- A set a questionnaire cannot hold (more than four questions, a Codex question with no choices, or a secret question outside Strict) keeps one request per question.
 - Under Strict, a question asking for a secret is refused with a message to the model and never shown.
 - Outside Strict, a Codex secret question is shown, answered in a masked field, and the answer goes to the Codex process in memory only; the journal records only that one was given (maintainer decisions, 2026-11-21).
-- Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value.
+- Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value, and its set is asked on the parent's thread as the same one questionnaire.
+- Rows in Needs you, Inbox and Home say how many questions wait and open the thread; a sidebar or phone row waiting on a question says Input.
+- One real-provider smoke per provider (Claude, Codex, OpenCode, an ACP agent with form questions) and a phone simulator check are maintainer live checks still owed.
 
-Status: Built. Since: 2026-11-14. Detail: [Provider runtimes: Codex](provider-runtimes.md#codex) and [Provider runtimes: OpenCode](provider-runtimes.md#opencode).
+Status: Built. Since: 2026-11-28. Detail: [Provider runtimes: Provider question sets](provider-runtimes.md#provider-question-sets) and [Workspace: Inline questionnaires](workspace.md#inline-questionnaires).
 
 ### Codex runs as itself
 
@@ -815,13 +820,15 @@ Status: Built. Detail: [Architecture: Reading GitHub](../architecture.md#modes-c
 
 ### Linear Project mapping and reads for Code agents
 
-A Work or Code Project may bind a Linear team, and optionally a Linear project, on the host. The binding scopes the issue browser, the `Create from…` picker, Start issue and the Code agent's `octant_linear`, read-only except on the thread's linked issues (maintainer decision, 2026-11-24).
+A host may connect more than one Linear account, and a Work or Code Project may bind a Linear account, team, and optionally a Linear project on the host. The binding scopes the issue browser, the `Create from…` picker, Start issue, linked-issue writes, and the Code agent's `octant_linear`, read-only except on the thread's linked issues (maintainer decision, 2026-11-24; multi-account support, 2026-11-28).
 
-- Only a local window sets or clears the binding, journaled.
-- `octant_linear` writes only to the thread's linked issues, stays inside the bound scope, and journals outside content before returning data.
+- Each connected Linear account keeps its own vault secret id, isolated plugin runtime, origin-pinned `authorizedFetch` (`https://api.linear.app` only), and per-account routine `connectionRevision` indexed in `integrations/linear-accounts.json` (`0600`); failed identity or index writes delete newly stored secrets and a damaged index fails closed (maintainer decision, 2026-11-28).
+- Existing single-account hosts migrate lazily with `legacyRef` without moving tokens or making startup calls; omitting `accountRef` resolves only to `legacyRef` and never falls back to another account.
+- Only a local window sets or clears a Project binding, journaled on `project.linear-target-changed@1` with optional `accountRef`.
+- `octant_linear` uses the Project's bound account (never a model-supplied account), writes only to the thread's linked issues, stays inside the bound scope, and journals outside content before returning data.
 - A Code thread is linked to the issue it was created from and to the issues the person links; links change only from a local window or a host-person-paired device (maintainer decision, 2026-11-26).
 - Under the Project's Keep linked issues up to date switch, off by default, the host moves linked issues forward to In Progress, In Review and Done, never backwards, and host-started turns move nothing. Every write attempt is journaled, and a token without write access fails closed.
-- A live check against a Linear workspace with write access and a real GitHub issue is a maintainer check still owed.
+- A live check against a Linear workspace with write access, a real GitHub issue, and two real Linear workspaces (revoking one while the other keeps reading) is a maintainer check still owed.
 
 Status: Built. Since: 2026-11-24. Detail: [Host reads and commands: Linear issues](host-reads-and-commands.md#linear-issues) and [Workspace: Boards and integrations](workspace.md#boards-and-integrations).
 
@@ -1105,7 +1112,7 @@ Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architectu
 
 ### Projects with several folders
 
-A Work or Code Project has one main folder plus extra folders the person adds, each with the same access at the task's level. Code Git and checkouts keep the main folder.
+A Work or Code Project has one main folder plus extra folders the person adds, each with the same access at the task's level. Code checkouts and Git in a single-repository Project keep the main folder; extra folders holding Git repositories join multi-repository Code threads ([Multi-repository Code Projects](#multi-repository-code-projects)).
 
 - Only a person adds or removes an extra folder, through a folder-picker receipt, journaled; at most 16.
 - An extra folder may be home only after the person confirms its warning; never a folder above home, a system or credential folder, or one nested in or around another root ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)).
@@ -1114,6 +1121,24 @@ A Work or Code Project has one main folder plus extra folders the person adds, e
 - A task's folder identity cannot change in place; revocation cancels running work and refuses new effects without redirecting output.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Projects with several folders](../architecture.md#projects-with-several-folders).
+
+### Multi-repository Code Projects
+
+A Code Project can span several Git repositories across a plain parent folder or granted extra folders without widening folder grants or changing single-repository Projects (maintainer decision, 2026-11-28).
+
+- Discovery inherits the Project's main and extra folder grants and grants nothing itself: it walks up to two levels without following symbolic links, skips hidden folders, dependency directories, and nested linked worktrees, caps at 16 repositories, lists committed submodules under their parent repository (recognizing both `.git/modules` and linked-worktree `.git/worktrees/<id>/modules`), and offers outside `.code-workspace` folders only through the existing extra-folder picker receipt.
+- A plain folder containing at least one discovered Git repository binds as a Code Project even when requiring a Git repository; an empty plain folder is still refused under that rule.
+- Current-checkout and managed worktree-set multi-repository threads carry optional `linkedCheckouts` (up to 15) and reach each repository for Diff, Git, and pull-request operations one repository at a time through a repository picker, with turn changed files grouped by repository. Single-repository Projects omit `linkedCheckouts`, omit repository metadata on changed files, keep the unchanged single-repo worktree layout and receipt store, and show no picker.
+- Starting a managed worktree thread across several repositories checks branch collisions across every chosen repository first, issues one managed-root grant per repository, places each member's linked worktree under one shared thread folder (never binding the shared folder itself as a write root), stores set and member receipts in a dedicated `managed-worktree-set-receipts` directory, rolls back created members in reverse order on failure, and resolves per-thread roots only while every member is `ready`. Confined turns bind the primary worktree as root and the other members' linked worktrees in place of their original repository folders (plus unlinked extra folders) so original checkouts stay unwritable; child runs, workers, automations, and Canvas images stay primary-only.
+- Once every member is `ready`, non-recursive `git submodule update --init` runs with hooks and `file` transport disabled; an init failure leaves the thread usable with a **Try again** action, and the Git pane lists submodules with state and commit pointer diff.
+- Archiving and Settings › Code › Worktrees removal are all-or-nothing across the set (locking receipts in receipt order). Non-erase removals never force-remove a worktree with an initialized submodule and name the submodule in the refusal; confirmed erase deletes everything (submodule commits included) after warning explicitly. Restorable/automatic cleanup, file rewind (conversation-only rewind works), fork, and moving a thread to another computer explicitly refuse worktree sets in v1.
+- Revoking an extra folder revokes root resolution for linked repositories inside it.
+
+Not built yet:
+
+- Restorable/automatic cleanup of worktree sets, file rewind across a worktree set, forking or moving a worktree-set thread to another computer, and committing or pushing inside submodules: explicitly deferred past v1.
+
+Status: Partly built. Since: 2026-11-28. Detail: [Architecture: Projects with several folders](../architecture.md#projects-with-several-folders).
 
 ### Plan and Chat tool parity
 
@@ -1375,6 +1400,22 @@ A follow-up is a one-shot routine that sends one scheduled turn into the thread 
 - A Chat thread may have one, created only on the person's confirmation, with Chat's authority. (maintainer decision, 2026-11-21)
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
+
+### Follow-ups when another thread finishes
+
+A person may arm a one-shot `thread-finished` follow-up or routine wait that resumes a thread, starts a new Work or Code thread, or runs an existing Work or Code routine once more when another thread finishes (maintainer decision, 2026-11-28).
+
+- Closed finish conditions are `turn-finished` (default: a post-arming turn completed and the thread is idle with no open approval/question, pending decision, or queued message) and `done` (settled or completed unambiguously or by a person); failed, stopped, and interrupted turns never count.
+- Only a person at a local window or a device they paired at Full access on the follow-up's host can arm a wait; agents may only propose one, and an agent proposal always waits on the person's confirmation card at every access level.
+- Self-waits and waits on a thread's own child runs or coordinator workers are refused; armed waits are bounded to 8 per thread and 32 per host, expire after 7 days by default, and hold finishes noticed past the lateness limit as missed for Run now or Cancel.
+- Every triggered run stays at the routine ceiling (ask first, no unattended Full access), revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (no title or reply text).
+- Older clients that do not pass `?reads=thread-finished` do not receive `thread-finished` rows or proposals, and the store migration version advances so older builds refuse downgrade.
+
+Not built yet:
+
+- Waiting on a thread on another connected host: depends on the hub peer thread-state route and signed peer receipts.
+
+Status: Partly built. Since: 2026-11-28. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
 ### Usage limits and stalled turns
 
@@ -2746,6 +2787,19 @@ The desktop updater verifies a feed's Ed25519 signature against the compiled-in 
 
 Status: Built. Detail: [Architecture: Security and authority, Update feed signing keys are per ring](../architecture.md#security-and-authority).
 
+### Fleet updates across connected computers
+
+From one confirmation in Settings › Updates, the person can update outdated provider CLIs and Octant across connected computers — desktop apps and headless servers alike — with this local app restarting last (maintainer decision, 2026-11-28).
+
+- Only a local window or a device the host's own person paired at Full (or the hub that installed a server over SSH) can start updates (`host.service.update`); lower access levels, hub-introduced devices, agent grants, routines, peers and hubs acting on unowned hosts are refused.
+- A connected headless server is never skipped merely because it has no desktop app. Valid skip reasons are concrete connectivity, permission, ring (a ring that publishes no headless build), or older-host manual-update-required facts.
+- Order is strictly: outdated provider CLIs first via existing `update-provider-cli` (no second updater; the desktop paired-computer channel allows `POST /api/providers/commands` with a 150-second timeout, and a channel timeout re-reads the observed version rather than posting again), then remote Octant updates (over-SSH servers via `/api/shield/servers/member-install`, standalone headless hosts and remote desktop apps via intent-only `POST /api/host-control/update`) with one shared drain choice (**Wait up to N minutes for running work** or **Stop now**), then this local app last (**Later** defers only this local app). One host's failure never stops another.
+- Standalone headless hosts download and verify their own signed release via `HeadlessBuilds` (never unsigned, never downgrade, never `--self-built`), drain via `HostDrain`, run `octant server upgrade` outside their own service (`systemd-run --user` / one-shot LaunchAgent) with offline verified SQLite backup restore on migrated rollback, and write an atomic state-directory result file journaled at next startup as `host-update.step@1` beside `host-update.requested@1`. The host data map discloses this on-demand check.
+- Remote desktop hosts hand `/api/host-control/update` requests to desktop main over loopback `/api/desktop/host-update` (bridge-secret authenticated), reusing the signed `appUpdateService` and preserving `resolveUpdateInstallReadiness` so running work holds restart until safe.
+- Live maintainer verification on a real Linux user service, a Mac launch agent, and a second desktop waits on a candidate or stable release publishing signed headless builds.
+
+Status: Built. Since: 2026-11-28. Detail: [Architecture: Security and authority, Fleet updates across connected computers](../architecture.md#security-and-authority).
+
 ### A guided tour on the first start
 
 A five-step tour points at the real controls once, on the first start of a fresh installation after first-run setup, and can be retaken from the account menu.
@@ -2982,6 +3036,11 @@ The sidebar speaks about what a thread is doing now with one fixed vocabulary, a
 - A Code thread between turns that still waits on a pull request says Waiting with how long it has waited ("Waiting 6m"; maintainer request, 2026-11-25); it ranks last so it never hides new activity.
 - The jump adds no host read.
 - A row's age slot and provider mark never move on hover, focus or an open menu (maintainer request, 2026-11-15); the uncommitted-changes count lives in Environment (maintainer request, 2026-11-16).
+- A row puts the title first and draws its status as a mark and a short age at the title line's end (a spinner and "9m", a pause mark and "5m" for Needs you), with the words kept in the tooltip and the accessible name; the Project, branch, counted marks and provider mark share a quiet second line (maintainer decision, 2026-11-28).
+- A Needs-you row of a thread the window does not show offers Allow once, Deny and Open when the host lists exactly one approval for it that the host says approves one tool call, and Open alone otherwise; the answers go through the same command the thread's approval card sends, and the host re-checks them (maintainer decision, 2026-11-28). A thread whose pane sits behind a page that covers the workspace, such as Board, is not shown.
+- Code and Work list each approval with what it approves, one tool call or a move into or out of Plan; no list (sidebar, Needs you card, Board, Inbox, Review, palette, the `octant agent` terminal) answers anything but a tool call, and an approval from a host that does not say is answered only in its thread. The terminal shows a Work level change's plan and level from the Work request itself; a Code one, whose plan the list does not carry, it sends to the app.
+- A Needs-you row offers its answers whether or not the row shows its Status mark, and lists from the window's one pending-request read rather than a read of its own.
+- Every Working row says what its turn is doing in plain words made from the live step ("Running bun bench.ts", "Editing composerThreadDraft.ts"), and a server Project's working row names its server; a local Project names none (maintainer decision, 2026-11-28).
 
 Status: Built. Detail: [Workspace: Sidebar thread status](workspace.md#sidebar-thread-status) and [Jump to the next waiting thread](workspace.md#jump-to-the-next-waiting-thread).
 
@@ -3181,7 +3240,7 @@ Every start screen shows one question, its composer, and one calm list under the
 
 - The composer paints first. Cards read only what the window's own authority returns, and never show fake rows.
 - Answers, Open, Stop and Start a fix use the commands the open thread uses; Start a fix only opens a draft.
-- Chat, Work and Code share one top-anchored start screen, so New task, choosing a Project or switching mode moves nothing (maintainer request, 2026-11-16).
+- Chat, Work and Code share one top-anchored start screen, so New thread, choosing a Project or switching mode moves nothing (maintainer request, 2026-11-16).
 - The list is laid out from its first frame and nothing above a section moves while it loads (maintainer request, 2026-11-15).
 - A start screen has no dock ([Right dock and thread tools](#right-dock-and-thread-tools)).
 
@@ -3832,17 +3891,15 @@ Status: Partly built. Since: 2026-10-26. Detail: [Mobile maturity: the phone sta
 
 ### Phone push notifications
 
-Push is off on the host and for every device until the person turns it on, and every notification is sealed so the delivery path learns nothing. Delivery goes through an Octant push gateway that stores nothing per device.
+Push is off on the host and for every device until the person turns it on. Any host sends checked v2 status notifications and per-computer live status directly to Apple (APNs) and Google (FCM) with the person's own push credentials — no Octant-hosted push gateway or HPKE sealing layer exists (maintainer decision, 2026-11-28).
 
-- The envelope carries only a fixed placeholder; the lock screen shows kind and computer label unless the person opts in to thread titles for that phone.
-- The gateway issues delivery capabilities, accepts only requests signed by the host a capability names, and issues them without app attestation (accepted).
-- A person who builds the phone app from source can make their own hub the gateway. A held thread move is its own notification kind (maintainer request, 2026-11-09).
+- Notifications, Live Activities (iOS), ongoing notifications / Android 16+ Live Updates (Android), and the iOS Agent Activity widget carry closed status words, counts, IDs, timestamps, and — only when the phone opts in to "Show thread names" (off by default) — thread, project, or automation names. Every free-text field passes a host-side secret check (secret patterns plus exact values of secrets Octant holds, never reading linked 1Password items), dropping matching fields whole to fallback and failing closed to a generic placeholder when the check cannot run.
+- Spokes that grant Push to a hub hand checked v2 messages to the hub, which re-checks every free-text field and sends directly with its own credentials; standbys send only with their own credentials.
+- A keyless iOS notification service extension (using a non-secret status App Group), the iOS `OctantStatusWidgetExtension` target (storing widget snapshots in App Group `Library/Caches/` with `isExcludedFromBackup = true` on every write and showing `"Out of date"` on unfinished rows after 10 minutes), and the Android FCM receiver validate v2 payloads, build deep links, and clear or hide late alerts, Live Activities, and widget rows on revoke, sign-out, or computer removal.
+- The phone's Inbox reads each paired computer's own device-scoped recent delivery receipts (`GET /api/remote/auth/push-deliveries`, newest first, 7 days, max 100, excluding `destination-gone`, cleared on thread purge), resolving titles strictly from the phone's own session (`"No longer available"` for removed threads). Home Screen quick actions (**New chat** and **Inbox**) open behind the normal vault gate with zero mutating actions.
+- Owed checks: physical-device passes and live APNs/FCM delivery.
 
-Not built yet:
-
-- Gateway deployment, platform credentials, the native phone pieces and live delivery: maintainer gates. The host side is verified against a local gateway.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Mobile maturity: delivery path](mobile-maturity.md#delivery-path), [what leaves the host](mobile-maturity.md#what-leaves-the-host) and [building the phone app yourself](mobile-maturity.md#building-the-phone-app-yourself).
+Status: Built. Since: 2026-10-26 (revised 2026-11-28). Detail: [Mobile maturity: Phase C](mobile-maturity.md#phase-c-host-originated-push) and [what leaves the host](mobile-maturity.md#what-leaves-the-host).
 
 ### Phone capture and voice
 
@@ -3853,6 +3910,17 @@ The phone can attach a camera photo, library image or file, and dictate a prompt
 - Owed checks: physical-device passes.
 
 Status: Built. Since: 2026-10-26. Detail: [Mobile maturity: capture](mobile-maturity.md#capture) and [voice](mobile-maturity.md#voice).
+
+### Sharing into Octant from other apps
+
+From the system share sheet on iOS and Android, a person can send text, links, images, or files into Octant, then pick a paired computer and New chat, a thread, or a bot inside the unlocked app (maintainer decisions, 2026-11-24, 2026-11-25, and 2026-11-28).
+
+- The iOS share extension (`OctantShare`) carries only a dedicated App Group (`group.app.octant.mobile.share`) — no Keychain group, device key, session, host list, or network code — and saves with `"Saved. Open Octant to send."`. Android receives `SEND` and `SEND_MULTIPLE` with no extra permission and opens bare `octant://share` with no parameters.
+- Staged items are strictly validated (UUID folder, `ShareManifestV1`, regular files with no symlinks, matching sizes, byte-level MIME recheck, 10 MiB per item, 40 MiB total, 16 items, 5 shares) and deleted after sending, on Discard, after one day, and when the last paired computer is removed.
+- "Send to…" opens behind the app's vault gate over the live session, disables stale, unreachable, and restricted computers with the reason, never auto-sends or auto-outboxes, never marks shared text typed, and creates a New chat thread only on Send through the existing attachment and Chat routes.
+- Owed checks: physical-device passes sharing from Photos, Safari, and Files on iPhone and from Gallery and Chrome on Android.
+
+Status: Built. Since: 2026-11-28. Detail: [Mobile maturity: share into Octant from other apps](mobile-maturity.md#share-into-octant-from-other-apps).
 
 ### Android builds and public stores
 
@@ -3940,7 +4008,7 @@ A person's hub may open one narrow public entrance, through a front the person c
 - The outside person is a visitor, with a visitor link (decision H31). The spoke that owns the thread signs each link with its host identity key and checks revocation on every fetch (decision H32). A visitor reads a redacted live projection from one browser and, where the link allows, comments as a Request the person sends or dismisses; a visitor never acts on the thread or answers an approval.
 - The spoke mints and keeps each webhook secret (or keeps the one Stripe mints, which the person pastes), sealed to the hub and standbys; the acting hub drops forged requests before queueing and the spoke verifies the original bytes again (decision H33). A webhook run never reaches Full access (decision H34). Built for the hub and a standing-in standby, through a Webhook source on the integration-event trigger and a sealing key each signs with its identity key, with endpoints made, rotated and removed from the CLI or Settings › Public entrance.
 - Limits: a webhook endpoint takes 60 requests a minute and a 256 KiB body and holds at most 500 deliveries or 32 MiB for 24 hours, and the spoke holds at most 16 unread deliveries per endpoint and frees a slot only when the scheduler acknowledges a delivery that every enabled routine on that endpoint without a permanent authority mismatch has finished with (recoverable pauses such as a temporarily disabled provider keep the barrier; reconciled idempotently from durable checkpoints); a visitor link expires after 24 hours by default and 7 days at most, is bound to the first browser that opens it with its secret, which the spoke checks before it binds, and each browser key on it takes 120 requests and 10 comments a minute and at most 4 of the entrance's 64 streams (decision H35).
-- The person's own paired phone or computer reaches its hosts through the entrance on a channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing stays on the private network or QR, and the relay is off by default (decision H36). Phone push for the store build still goes through the minimal Octant push gateway. Built on the server: the hub admits only a key the host listed and signed for its challenge, the host serves the tunnel as its own listener, lets a relayed request reach only the routes a paired device uses with its session and refuses the rest, including any target that resolves elsewhere (`relayed-admin-refused`), at most 32 tunnels on the hub and on each host, open relays end when the switch, the hub role, a pause, or that device's permission goes, and a revoked device leaves the hub's list at once; the host's person allows each device from the CLI or Settings › Public entrance, where the hub's window also holds the switch. Built in the apps: each device's own per-host choice, off by default, and the desktop and phone relaying only when it is on, the device holds the relay address, and the direct connection failed before sending anything; the device learns the address only at home, from the authenticated `GET /api/remote/relay-address` that each host answers from what the hub named over the signed hub link and that the relay refuses; the desktop window signs only the exact relay admission text, and the phone's own pinned TLS runs inside the relay. Not built yet: WebSocket routes inside a relay, and a relay through a standby.
+- The person's own paired phone or computer reaches its hosts through the entrance on a channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing stays on the private network or QR, and the relay is off by default (decision H36). Phone push goes directly from any host (or a hub for spokes that grant Push) to Apple and Google with the person's own credentials ([Phone push notifications](#phone-push-notifications)). Built on the server: the hub admits only a key the host listed and signed for its challenge, the host serves the tunnel as its own listener, lets a relayed request reach only the routes a paired device uses with its session and refuses the rest, including any target that resolves elsewhere (`relayed-admin-refused`), at most 32 tunnels on the hub and on each host, open relays end when the switch, the hub role, a pause, or that device's permission goes, and a revoked device leaves the hub's list at once; the host's person allows each device from the CLI or Settings › Public entrance, where the hub's window also holds the switch. Built in the apps: each device's own per-host choice, off by default, and the desktop and phone relaying only when it is on, the device holds the relay address, and the direct connection failed before sending anything; the device learns the address only at home, from the authenticated `GET /api/remote/relay-address` that each host answers from what the hub named over the signed hub link and that the relay refuses; the desktop window signs only the exact relay admission text, and the phone's own pinned TLS runs inside the relay. Not built yet: WebSocket routes inside a relay, and a relay through a standby.
 - Visitor text and webhook payloads are outside content and never instructions or grants.
 - Built: visitor links for Code, Chat and Work threads from `octant hub visitor`: the spoke signs each grant and decides every fetch, the hub keeps only grants the roster's key signed and checks the browser's proof, the link binds to the first browser, and the viewer page renders the redacted messages as text. The window offers Share with visitor on the Computer card of a thread's Environment tool, with the thread's Requests and Send and Dismiss in that dialog and in Settings. The window and the command give the whole link once the hub a spoke joined has named its public origin over the signed hub link, and the path until then. Not built yet: a Request card inside the transcript, step titles in the projection, and Send posting into the thread (it taints the thread and hands the person the framed comment).
 - Built: the separate loopback listener and its closed route table, the switch and the Funnel front in Settings and `octant hub public`, Pause and the end of the hub role closing it, a member forwarding to the hub, and a front on another machine: the entrance binds the hub's Tailscale address with its Tailscale certificate and serves only the Tailscale front addresses listed with `octant hub public fronts`. A real Funnel URL reached from mobile data is a maintainer check.

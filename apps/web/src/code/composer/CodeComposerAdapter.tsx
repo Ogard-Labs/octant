@@ -321,6 +321,11 @@ export interface CodeComposerSubmitInput {
   readonly baseBranchAssumed?: true;
   /** The workspace this one thread starts in, after any per-thread override. */
   readonly workspace: CodeNewThreadWorkspace;
+  /**
+   * Selected repository IDs when starting a multi-repository managed worktree
+   * set. Omitted for single-repository Projects so wire shape stays identical.
+   */
+  readonly repositories?: ReadonlyArray<CodeRepositoryId>;
   readonly worktreeSource: {
     readonly startFromOrigin: boolean;
     readonly remoteName: string;
@@ -1095,7 +1100,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       // one is chosen. Send stays live and says so: a Send greyed out for this
       // alone left people guessing why nothing happened.
       if (props.projectId === undefined) {
-        setSendNotice("Choose a Project first. A Code task works in a folder.");
+        setSendNotice("Choose a Project first. A Code thread works in a folder.");
         return;
       }
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>

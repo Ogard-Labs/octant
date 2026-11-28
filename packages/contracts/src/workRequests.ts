@@ -5,7 +5,7 @@ import { ProjectId } from "./projects";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { MAX_PROVIDER_PLAN_CHARACTERS, ProviderInstanceId, ProviderSessionId } from "./providers";
 import { WorkAccess, WorkThreadId } from "./workThreads";
-import { Questionnaire, QuestionnaireResponse } from "./questionnaire";
+import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireResponse } from "./questionnaire";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -67,7 +67,7 @@ const WorkRequestProviderOptionValue = Schema.String.check(
   Schema.isMaxLength(16_384),
 );
 const WorkRequestProviderOptionValues = Schema.Array(WorkRequestProviderOptionValue).check(
-  Schema.isMaxLength(8),
+  Schema.isMaxLength(MAX_QUESTION_OPTIONS),
 );
 export type WorkRequestProviderOptionValues = typeof WorkRequestProviderOptionValues.Type;
 
@@ -93,7 +93,7 @@ export const WorkRequestStatus = Schema.Literals([
 ]);
 export type WorkRequestStatus = typeof WorkRequestStatus.Type;
 
-export const MAX_WORK_REQUEST_OPTIONS = 8;
+export const MAX_WORK_REQUEST_OPTIONS = MAX_QUESTION_OPTIONS;
 
 const safeQuestionId = (id: string) => /^[A-Za-z0-9_-]{1,64}$/.test(id);
 const safeRequestText = Schema.is(WorkRequestSanitizedText);
@@ -103,6 +103,7 @@ export const WorkQuestionnaire = Questionnaire.check(
       (question) =>
         safeQuestionId(question.id) &&
         safeRequestText(question.prompt) &&
+        (question.header === undefined || safeRequestText(question.header)) &&
         question.options.every(
           (option) =>
             safeQuestionId(option.id) &&
@@ -151,12 +152,17 @@ export type WorkLevelChangePlan = typeof WorkLevelChangePlan.Type;
 export const WorkLevelChangeRequest = Schema.Struct({
   to: WorkAccess,
   plan: Schema.optional(WorkLevelChangePlan),
-}).check(
-  Schema.makeFilter(
-    (change) => change.to !== "full-access" && (change.to !== "plan" || change.plan === undefined),
-    { jsonSchema: {} },
-  ),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (change) =>
+        change.to !== "full-access" && (change.to !== "plan" || change.plan === undefined),
+      {
+        jsonSchema: {},
+      },
+    ),
+  );
 export type WorkLevelChangeRequest = typeof WorkLevelChangeRequest.Type;
 
 /**
@@ -201,7 +207,11 @@ export const WorkRequestResolution = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("user-input"),
     answer: Schema.Union([WorkRequestSanitizedText, WorkQuestionnaireResponse]),
-  }),
+  }) /**
+   * A secret question's answer, given and handed to the provider in memory.
+   * The value travels beside the resolution as the command's `secretAnswer`,
+   * so neither the delivery intent nor the settled request ever holds it.
+   */,
   Schema.Struct({
     kind: Schema.Literal("user-input"),
     secret: Schema.Literal(true),
@@ -264,6 +274,7 @@ export const WorkRequest = Schema.Struct({
   settledAt: Schema.optional(UtcTimestamp),
   version: AggregateVersion,
 })
+
   .check(
     Schema.makeFilter(
       (request) => {
@@ -332,13 +343,17 @@ export const WorkRequestCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-request-resolved"),
     request: WorkRequest,
-  }).check(Schema.makeFilter((result) => result.request.status === "resolved", { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter((result) => result.request.status === "resolved", { jsonSchema: {} })),
   Schema.Struct({
     kind: Schema.Literal("work-request-cancelled"),
     request: WorkRequest,
-  }).check(
-    Schema.makeFilter((result) => result.request.status === "cancelled", { jsonSchema: {} }),
-  ),
+  })
+
+    .check(
+      Schema.makeFilter((result) => result.request.status === "cancelled", { jsonSchema: {} }),
+    ),
 ]);
 export type WorkRequestCommandResult = typeof WorkRequestCommandResult.Type;
 
@@ -384,51 +399,61 @@ export const WorkRequestFrame = Schema.Union([
     /** Private provider callback id; absent only in legacy request frames. */
     providerCallbackId: Schema.optional(WorkRequestProviderCallbackId),
     providerOptionValues: Schema.optional(WorkRequestProviderOptionValues),
-  }).check(
-    Schema.makeFilter(
-      (frame) =>
-        frame.request.status === "pending" &&
-        frame.request.delivery === undefined &&
-        (frame.providerOptionValues === undefined
-          ? true
-          : frame.request.detail.kind === "user-input" &&
-            frame.providerOptionValues.length === frame.request.detail.options.length),
-      { jsonSchema: {} },
+  })
+
+    .check(
+      Schema.makeFilter(
+        (frame) =>
+          frame.request.status === "pending" &&
+          frame.request.delivery === undefined &&
+          (frame.providerOptionValues === undefined
+            ? true
+            : frame.request.detail.kind === "user-input" &&
+              frame.providerOptionValues.length === frame.request.detail.options.length),
+        { jsonSchema: {} },
+      ),
     ),
-  ),
-  Schema.Struct({ kind: Schema.Literal("delivery-requested"), request: WorkRequest }).check(
-    Schema.makeFilter(
-      (frame) =>
-        frame.request.status === "pending" &&
-        frame.request.delivery !== undefined &&
-        frame.request.delivery.confirmed === undefined,
-      { jsonSchema: {} },
+  Schema.Struct({ kind: Schema.Literal("delivery-requested"), request: WorkRequest })
+
+    .check(
+      Schema.makeFilter(
+        (frame) =>
+          frame.request.status === "pending" &&
+          frame.request.delivery !== undefined &&
+          frame.request.delivery.confirmed === undefined,
+        { jsonSchema: {} },
+      ),
     ),
-  ),
-  Schema.Struct({ kind: Schema.Literal("delivery-confirmed"), request: WorkRequest }).check(
-    Schema.makeFilter(
-      (frame) => frame.request.status === "pending" && frame.request.delivery?.confirmed === true,
-      { jsonSchema: {} },
+  Schema.Struct({ kind: Schema.Literal("delivery-confirmed"), request: WorkRequest })
+
+    .check(
+      Schema.makeFilter(
+        (frame) => frame.request.status === "pending" && frame.request.delivery?.confirmed === true,
+        { jsonSchema: {} },
+      ),
     ),
-  ),
-  Schema.Struct({ kind: Schema.Literal("delivery-released"), request: WorkRequest }).check(
-    Schema.makeFilter(
-      (frame) => frame.request.status === "pending" && frame.request.delivery === undefined,
-      { jsonSchema: {} },
+  Schema.Struct({ kind: Schema.Literal("delivery-released"), request: WorkRequest })
+
+    .check(
+      Schema.makeFilter(
+        (frame) => frame.request.status === "pending" && frame.request.delivery === undefined,
+        { jsonSchema: {} },
+      ),
     ),
-  ),
-  Schema.Struct({ kind: Schema.Literal("resolved"), request: WorkRequest }).check(
-    Schema.makeFilter((frame) => frame.request.status === "resolved", { jsonSchema: {} }),
-  ),
-  Schema.Struct({ kind: Schema.Literal("cancelled"), request: WorkRequest }).check(
-    Schema.makeFilter((frame) => frame.request.status === "cancelled", { jsonSchema: {} }),
-  ),
-  Schema.Struct({ kind: Schema.Literal("interrupted"), request: WorkRequest }).check(
-    Schema.makeFilter((frame) => frame.request.status === "interrupted", { jsonSchema: {} }),
-  ),
-  Schema.Struct({ kind: Schema.Literal("expired"), request: WorkRequest }).check(
-    Schema.makeFilter((frame) => frame.request.status === "expired", { jsonSchema: {} }),
-  ),
+  Schema.Struct({ kind: Schema.Literal("resolved"), request: WorkRequest })
+
+    .check(Schema.makeFilter((frame) => frame.request.status === "resolved", { jsonSchema: {} })),
+  Schema.Struct({ kind: Schema.Literal("cancelled"), request: WorkRequest })
+
+    .check(Schema.makeFilter((frame) => frame.request.status === "cancelled", { jsonSchema: {} })),
+  Schema.Struct({ kind: Schema.Literal("interrupted"), request: WorkRequest })
+
+    .check(
+      Schema.makeFilter((frame) => frame.request.status === "interrupted", { jsonSchema: {} }),
+    ),
+  Schema.Struct({ kind: Schema.Literal("expired"), request: WorkRequest })
+
+    .check(Schema.makeFilter((frame) => frame.request.status === "expired", { jsonSchema: {} })),
 ]);
 export type WorkRequestFrame = typeof WorkRequestFrame.Type;
 

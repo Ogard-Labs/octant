@@ -2,7 +2,18 @@ import { Schema } from "effect";
 import { personDecides } from "./hostAnswer";
 
 const Id = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64));
-const ChoiceCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 }));
+/**
+ * The most choices one question offers, on every question path: a provider's
+ * own form, the `ask-user` tool and a Canvas form. A provider that offers
+ * more is refused whole rather than cut, so a person never answers a list
+ * with choices silently missing.
+ */
+export const MAX_QUESTION_OPTIONS = 20;
+/** A question's short header, such as "Layout", shown above its prompt. */
+export const MAX_QUESTION_HEADER_LENGTH = 64;
+const ChoiceCount = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_QUESTION_OPTIONS }),
+);
 export const MAX_QUESTIONNAIRE_ANSWER_LENGTH = 16_384;
 export const QuestionnaireAnswerText = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -23,9 +34,16 @@ const Option = Schema.Struct({
 });
 const questionFields = {
   id: Id,
+  /** A short label for what the question decides, shown above its prompt. */
+  header: Schema.optional(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_QUESTION_HEADER_LENGTH)),
+  ),
   prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
   selection: Schema.Literals(["single", "multiple"]),
-  options: Schema.Array(Option).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
+  options: Schema.Array(Option).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_QUESTION_OPTIONS),
+  ),
   minSelections: Schema.optional(ChoiceCount),
   maxSelections: Schema.optional(ChoiceCount),
   allowCustom: Schema.optional(Schema.Boolean),
@@ -50,9 +68,9 @@ const questionHoldsItsLimits = (question: {
 };
 
 /** One question of the inline `ask-user` questionnaire. */
-export const QuestionnaireQuestion = Schema.Struct(questionFields).check(
-  Schema.makeFilter(questionHoldsItsLimits),
-);
+export const QuestionnaireQuestion = Schema.Struct(questionFields)
+
+  .check(Schema.makeFilter(questionHoldsItsLimits));
 
 /** At most this long a note may be, on a Canvas question that takes one. */
 export const MAX_CANVAS_CHOICE_NOTE_LENGTH = 2_000;
@@ -64,7 +82,9 @@ export const MAX_CANVAS_CHOICE_NOTE_LENGTH = 2_000;
 export const CanvasChoiceQuestion = Schema.Struct({
   ...questionFields,
   allowNote: Schema.optional(Schema.Boolean),
-}).check(Schema.makeFilter(questionHoldsItsLimits));
+})
+
+  .check(Schema.makeFilter(questionHoldsItsLimits));
 export type CanvasChoiceQuestion = typeof CanvasChoiceQuestion.Type;
 
 export type QuestionnaireQuestion = typeof QuestionnaireQuestion.Type;
@@ -92,6 +112,7 @@ export const Questionnaire = Schema.Struct({
     Schema.isMaxLength(MAX_QUESTIONNAIRE_QUESTIONS),
   ),
 })
+
   .check(
     Schema.makeFilter(
       ({ questions }) =>
@@ -103,7 +124,7 @@ export type Questionnaire = typeof Questionnaire.Type;
 
 const QuestionnaireAnswer = Schema.Struct({
   questionId: Id,
-  selectedOptionIds: Schema.Array(Id).check(Schema.isMaxLength(8)),
+  selectedOptionIds: Schema.Array(Id).check(Schema.isMaxLength(MAX_QUESTION_OPTIONS)),
   customAnswer: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2_000)),
   ),

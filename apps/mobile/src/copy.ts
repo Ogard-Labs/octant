@@ -339,13 +339,22 @@ export const MOBILE_COPY = {
   approvalShowAll: "Show all",
   approvalShowLess: "Show less",
   workApprovalApprove: "Approve",
-  workQuestionOwnAnswer: "Type your own answer",
-  workQuestionYourAnswer: "Your answer",
-  workQuestionYourAnswerPlaceholder: "Type your answer…",
-  workQuestionSubmit: "Submit",
   workQuestionChooseOne: "Choose one",
-  workQuestionChooseSeveral: (min: number, max: number) => `Select ${min}–${max} options`,
-  workQuestionWriteAnother: "Write another answer",
+  workQuestionChooseSeveral: (min: number, max: number) =>
+    min === max ? `Choose ${max}` : min === 0 ? `Choose up to ${max}` : `Choose ${min}–${max}`,
+  /** Above a question card: what the agent is held on. */
+  questionCardEyebrow: (questions: number) =>
+    questions === 1 ? "Waiting for your answer" : `Waiting for ${questions} answers`,
+  questionWrittenLabel: (question: string | undefined) =>
+    question === undefined ? "Your own answer" : `Your own answer for ${question}`,
+  questionWrittenPlaceholder: "Write your own answer…",
+  questionWrittenHint: "Writing an answer clears the options chosen for this question.",
+  questionRecommended: "Recommended",
+  questionRecommendedOption: (label: string) => `${label}, recommended`,
+  questionSendAnswer: "Send answer",
+  /** A thread row whose agent waits on a question. */
+  rowWaitingInput: "Input",
+  rowWaitingInputSpoken: "Waiting for your input",
   workQuestionComment: "Anything to add?",
   workQuestionSendAnswers: "Send answers",
   workQuestionSending: "Sending answers…",
@@ -494,6 +503,29 @@ export const MOBILE_COPY = {
   pullRequestMergeWhenReadyConfirm: "Confirm Merge when ready",
   pullRequestMergeCancel: "Cancel",
   pullRequestMergeHelp: "Merging asks you first. Conflicts are resolved at the computer.",
+  shareTitle: "Send to…",
+  shareDiscard: "Discard",
+  shareSearchPlaceholder: "Search threads…",
+  shareNewChat: "New chat",
+  shareNoComputers: "Pair a computer in Octant to send shared items.",
+  shareNoDestinations: "No threads match.",
+  shareComputerUnreachable: "This computer cannot be reached right now.",
+  shareComputerStale: "This computer is stale. Refresh it before sending.",
+  shareComputerUnauthorized: "This computer no longer accepts this phone. Pair it again.",
+  shareComputerRestricted: "Watching only. You cannot send from this phone.",
+  shareComputerAccessUnconfirmed: "This computer has not confirmed this phone’s access.",
+  shareModelNoAttachments: "This thread’s model does not take attachments.",
+  shareModelNoImages: "This thread’s model does not take images.",
+  shareThreadGone: "That thread is no longer on this computer.",
+  shareHostOlderRejected:
+    "This computer refused that file type. Update Octant on it to share any file.",
+  shareNewChatPlaceholder: "Add a message…",
+  shareNewChatSendTo: (hostLabel: string): string => `Send to ${hostLabel}`,
+  shareNewChatTarget: (hostLabel: string): string => `New chat on ${hostLabel}`,
+  shareSending: "Sending…",
+  shareUploading: "Uploading…",
+  shareBack: "Back",
+  shareReviewHint: "Review before sending. Nothing is sent until you tap Send.",
 } as const;
 
 /**

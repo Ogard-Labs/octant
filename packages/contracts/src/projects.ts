@@ -20,6 +20,7 @@ import {
   ProviderModelId,
 } from "./providers";
 import { AutoReviewer } from "./shield";
+import { IntegrationAccountRef } from "./integration";
 import { LinearNodeId } from "./linearIssues";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -94,6 +95,8 @@ export type ConnectedGitHubRepository = typeof ConnectedGitHubRepository.Type;
  * local window on this host; never carries credentials or arbitrary URLs.
  */
 export const ProjectLinearTarget = Schema.Struct({
+  /** Absent on single-account hosts and targets bound before multi-account support. */
+  accountRef: Schema.optional(IntegrationAccountRef),
   teamId: LinearNodeId,
   teamKey: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isPattern(/^[A-Z][A-Z0-9]{0,9}$/)),
   teamName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),

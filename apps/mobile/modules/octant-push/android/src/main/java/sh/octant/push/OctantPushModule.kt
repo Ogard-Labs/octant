@@ -1,12 +1,10 @@
 // The phone's side of push notifications on Android, as the Expo module the
 // push port calls: whether this build can receive push at all, the
-// notification setting, the Firebase token, and one X25519 notification key
-// per paired computer. Opening a notification belongs to the messaging
-// service, which reads the same key store.
+// notification setting, the Firebase token, and tracking forgotten computers.
 //
 // Push is reported unsupported when the build carries no Firebase project
-// (`google-services.json`), which is how a build made without the maintainer's
-// push account behaves: it offers no notifications rather than failing later.
+// (`google-services.json`), which is how a build made without push credentials
+// behaves: it offers no notifications rather than failing later.
 
 package sh.octant.push
 
@@ -27,6 +25,9 @@ class OctantPushModule : Module() {
     Name("OctantPush")
 
     Function("isSupported") { FirebaseApp.getApps(context).isNotEmpty() }
+
+    // Ongoing notifications work on Android even when push credentials are absent.
+    Function("isLiveStatusSupported") { true }
 
     // Answers `granted` or `denied`. Android 13 and later also ask at run time,
     // which the app does through its own permission request before this.
@@ -49,17 +50,42 @@ class OctantPushModule : Module() {
       }
     }
 
-    AsyncFunction("notificationPublicKey") { hostId: String, deviceId: String ->
-      NotificationKeyVault(context).publicKey(hostId, deviceId)
+    AsyncFunction("updateLiveStatus") { hostId: String, payloadJson: String ->
+      val parsed = LiveStatusNotificationParser.parseJson(payloadJson, OctantForgottenHosts.read(context))
+        ?: return@AsyncFunction false
+      if (parsed.hostId != hostId) return@AsyncFunction false
+      if (parsed.event == "end") {
+        OctantMessagingService.cancelLiveStatus(context, hostId)
+      } else {
+        OctantMessagingService.postLiveStatus(context, parsed, rawPayloadJson = payloadJson)
+      }
+      true
     }
 
-    // Removes the notifications posted for one computer and its key.
+    AsyncFunction("endLiveStatus") { hostId: String ->
+      OctantMessagingService.cancelLiveStatus(context, hostId)
+      true
+    }
+
+    // Android has no Home Screen widget in this scope.
+    AsyncFunction("writeWidgetSnapshot") { _: String -> true }
+    AsyncFunction("removeWidgetHost") { _: String -> true }
+
+    AsyncFunction("allowHost") { hostId: String ->
+      OctantForgottenHosts.allow(context, hostId)
+      true
+    }
+
+    // Removes delivered alerts and ongoing live-status notifications for one
+    // computer and marks it forgotten so late messages from it are dropped.
     AsyncFunction("forgetHost") { hostId: String ->
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val liveTag = OctantMessagingService.liveStatusTag(hostId)
       for (active in manager.activeNotifications) {
-        if (active.tag == hostId) manager.cancel(active.tag, active.id)
+        if (active.tag == hostId || active.tag == liveTag) manager.cancel(active.tag, active.id)
       }
-      NotificationKeyVault(context).forget(hostId)
+      OctantMessagingService.cancelLiveStatus(context, hostId)
+      OctantForgottenHosts.forget(context, hostId)
     }
   }
 }

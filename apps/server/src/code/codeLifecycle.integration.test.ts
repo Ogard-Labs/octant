@@ -451,6 +451,98 @@ describe("Rewinding a Code thread on a real checkout", () => {
       journal.connection.close();
     }
   });
+
+  it("allows conversation-only rewind and refuses file rewind on a multi-repository worktree-set thread", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-set-"));
+    directories.push(directory);
+    const requestedCheckoutRoot = join(directory, "checkout");
+    execFileSync("git", ["init", "--initial-branch=feature/lifecycle", requestedCheckoutRoot]);
+    const checkoutRoot = realpathSync(requestedCheckoutRoot);
+    execFileSync("git", ["-C", checkoutRoot, "config", "user.name", "Octant Test"]);
+    execFileSync("git", ["-C", checkoutRoot, "config", "user.email", "test@octant.local"]);
+    writeFileSync(join(checkoutRoot, "README.md"), "initial\n");
+    execFileSync("git", ["-C", checkoutRoot, "add", "README.md"]);
+    execFileSync("git", ["-C", checkoutRoot, "commit", "-m", "initial"]);
+    const headOid = execFileSync("git", ["-C", checkoutRoot, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const journal = openJournal(join(directory, "events.sqlite3"));
+    const fixture = makeRuntime(journal, checkoutRoot, headOid, { worktreeSet: true });
+    const send = (id: number, text: string) =>
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        sessionId: `91000000-0000-4000-8000-${(id + 500).toString().padStart(12, "0")}`,
+        prompt: fixture.prompt(text),
+      });
+    const turnIds = async () =>
+      (await fixture.runtime.conversation(windowId, threadId, 0, 50)).turns.map((turn) =>
+        String(turn.operationId),
+      );
+    try {
+      await send(40, "First multi-repo turn.");
+      writeFileSync(join(checkoutRoot, "README.md"), "edited in worktree set\n");
+
+      const preview = await fixture.runtime.execute(windowId, {
+        kind: "preview-code-rewind",
+        operationId: operationId(41),
+        threadId,
+        checkoutId,
+        fromOperationId: operationId(40),
+      });
+      expect(preview).toMatchObject({
+        kind: "rewind-preview",
+        removedTurns: 1,
+        files: { kind: "unavailable", reason: "unreadable", detail: "worktree-set" },
+      });
+
+      const refused = await fixture.runtime.execute(windowId, {
+        kind: "rewind-code-thread",
+        operationId: operationId(42),
+        threadId,
+        checkoutId,
+        fromOperationId: operationId(40),
+        scope: "both",
+        filesOperationId: operationId(43),
+        gitOperationId: operationId(143),
+      });
+      expect(refused).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          message: expect.stringMatching(/several repositories|worktree set/i),
+        },
+      });
+      expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe(
+        "edited in worktree set\n",
+      );
+
+      // Conversation-only rewind still succeeds and leaves files intact.
+      const rewound = await fixture.runtime.execute(windowId, {
+        kind: "rewind-code-thread",
+        operationId: operationId(44),
+        threadId,
+        checkoutId,
+        fromOperationId: operationId(40),
+        scope: "conversation",
+        filesOperationId: operationId(45),
+        gitOperationId: operationId(145),
+      });
+      expect(rewound).toMatchObject({
+        kind: "thread-rewound",
+        removedTurns: 1,
+        files: "not-requested",
+      });
+      expect(await turnIds()).toEqual([]);
+      expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe(
+        "edited in worktree set\n",
+      );
+    } finally {
+      await fixture.runtime.close();
+      journal.connection.close();
+    }
+  });
 });
 
 function openJournal(path: string) {
@@ -473,6 +565,7 @@ function makeRuntime(
   { journal, connection }: ReturnType<typeof openJournal>,
   checkoutRoot: string,
   headOid: string,
+  options: { readonly worktreeSet?: boolean } = {},
 ) {
   const thread = decodeCodeThread({
     id: threadId,
@@ -480,6 +573,17 @@ function makeRuntime(
     bindingRevisionId: "91000000-0000-4000-8000-000000000021",
     repositoryId: `repo_${"a".repeat(64)}`,
     checkoutId,
+    ...(options.worktreeSet === true
+      ? {
+          linkedCheckouts: [
+            {
+              checkoutId: "91000000-0000-4000-8000-000000000099",
+              repositoryId: `repo_${"b".repeat(64)}`,
+              label: "lib",
+            },
+          ],
+        }
+      : {}),
     title: "Lifecycle",
     lifecycle: "active",
     providerInstanceId: "91000000-0000-4000-8000-000000000022",
@@ -498,14 +602,26 @@ function makeRuntime(
     createdAt: now,
     updatedAt: now,
   });
-  const checkout = decodeCodeCheckoutIdentity({
-    id: checkoutId,
-    repositoryId: thread.repositoryId,
-    kind: "existing-worktree",
-    availability: "available",
-    head: { kind: "branch", name: "feature/lifecycle", oid: headOid },
-    observedAt: now,
-  });
+  const checkout = decodeCodeCheckoutIdentity(
+    options.worktreeSet === true
+      ? {
+          id: checkoutId,
+          repositoryId: thread.repositoryId,
+          kind: "managed-worktree",
+          ownershipReceiptId: "91000000-0000-4000-8000-000000000088",
+          availability: "available",
+          head: { kind: "branch", name: "feature/lifecycle", oid: headOid },
+          observedAt: now,
+        }
+      : {
+          id: checkoutId,
+          repositoryId: thread.repositoryId,
+          kind: "existing-worktree",
+          availability: "available",
+          head: { kind: "branch", name: "feature/lifecycle", oid: headOid },
+          observedAt: now,
+        },
+  );
   let evidenceId = 30;
   const evidence = new Map<string, string>();
   const ensurePullRequest = vi.fn(async () => ({

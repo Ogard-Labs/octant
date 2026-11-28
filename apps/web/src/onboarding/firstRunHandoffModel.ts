@@ -156,7 +156,7 @@ function providerFact(input: FirstRunHandoffInput): FirstRunHandoffFact {
       id: "provider",
       label: "Provider",
       ready: false,
-      detail: "Octant is still checking this host, so it cannot say a provider is ready.",
+      detail: "Octant is still checking this computer, so it cannot say a provider is ready.",
     };
   }
   if (input.providerOverall === "authority-unavailable") {
@@ -200,7 +200,7 @@ function projectFact(
     id: "project",
     label: "Project",
     ready: false,
-    detail: `No ${MODE_LABEL[mode]} folder yet. A task starts in a Project.`,
+    detail: `No ${MODE_LABEL[mode]} folder yet. A thread starts in a Project.`,
   };
 }
 
@@ -220,7 +220,7 @@ function modelFact(
     id: "model",
     label: "Model",
     ready: false,
-    detail: `No model this host can use in ${MODE_LABEL[mode]} yet.`,
+    detail: `No model this computer can use in ${MODE_LABEL[mode]} yet.`,
   };
 }
 
@@ -242,7 +242,7 @@ function primaryAction(
     // being there is a provider-setup problem the model step cannot answer.
     return { kind: "setup", target: "providers", label: "Set up a provider" };
   }
-  return { kind: "start-thread", label: "Start a task", projectId: project.id };
+  return { kind: "start-thread", label: "Start a thread", projectId: project.id };
 }
 
 export function resolveFirstRunHandoff(input: FirstRunHandoffInput): FirstRunHandoff {

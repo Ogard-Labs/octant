@@ -19,7 +19,7 @@ export const CODE_DELIVERY_OUTCOME_OPTIONS: ReadonlyArray<{
   {
     id: "local-implementation",
     label: "Local change",
-    detail: "Committed work that stays on this machine.",
+    detail: "Committed work that stays on this computer.",
     icon: Save,
   },
   {
@@ -74,7 +74,7 @@ export function CodeDeliveryOutcomeSelector(props: CodeDeliveryOutcomeSelectorPr
       triggerLabel="Delivers"
       {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
     >
-      <p className="code-composer-choice__caption">This task delivers</p>
+      <p className="code-composer-choice__caption">This thread delivers</p>
       <OctantListbox
         aria-label="Delivers"
         className="code-composer-choice__list"

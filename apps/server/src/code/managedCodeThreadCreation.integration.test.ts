@@ -13,6 +13,7 @@ import {
   decodeThreadRetentionThreadId,
   decodeWindowId,
   CODE_THREAD_MOVED_TO_WORKTREE,
+  decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   type CodeCheckoutIdentity,
   type CodeRuntimeWork,
@@ -502,6 +503,54 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     expect(forkConversation).toHaveBeenCalledWith({
       source: expect.objectContaining({ id: sourceThreadId }),
       throughOperationId: "60000000-0000-4000-8000-000000000071",
+    });
+    expect(git.addWorktree).not.toHaveBeenCalled();
+    expect(journal.append.mock.calls.length).toBe(before);
+  });
+
+  it("refuses to fork a thread that owns a multi-repository worktree set", async () => {
+    const setSource = {
+      ...sourceThread(),
+      linkedCheckouts: [
+        {
+          checkoutId: decodeCodeCheckoutId("60000000-0000-4000-8000-000000000099"),
+          repositoryId: decodeCodeRepositoryId(`repo_${"b".repeat(64)}`),
+          label: "lib",
+        },
+      ],
+    };
+    const setCheckout = decodeCodeCheckoutIdentity({
+      id: setSource.checkoutId,
+      repositoryId: setSource.repositoryId,
+      kind: "managed-worktree",
+      ownershipReceiptId: "60000000-0000-4000-8000-000000000088",
+      availability: "available",
+      head: { kind: "branch", name: "feature/source", oid: "e".repeat(40) },
+      observedAt: now,
+    });
+    const { codeService, git, journal } = harness({
+      threads: [setSource],
+      checkouts: [setCheckout],
+      forkPoint: {
+        status: "resolved",
+        head: "e".repeat(40),
+        files: { worktree: "f".repeat(40), index: "d".repeat(40) },
+      },
+    });
+    const before = journal.append.mock.calls.length;
+
+    await expect(
+      codeService.execute(windowId, {
+        kind: "fork-code-thread",
+        threadId,
+        sourceThreadId,
+        throughOperationId: "60000000-0000-4000-8000-000000000071",
+        title: "Multi-repo (fork)",
+      }),
+    ).rejects.toMatchObject({
+      failure: {
+        message: expect.stringMatching(/multi-repository worktree thread/i),
+      },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
     expect(journal.append.mock.calls.length).toBe(before);

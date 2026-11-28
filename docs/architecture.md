@@ -145,15 +145,17 @@ The design rests on a small set of invariants that every package obeys:
   separate call.
   Opening Updates reads the desktop's current local update state so the installed
   version and saved preferences appear without requesting the signed feed.
-  One more call exists only on a hub whose person turned on Send notifications
-  directly (off by default, window only): the hub calls Apple's push service
-  (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the person marked
-  the build as development), `oauth2.googleapis.com`, and `fcm.googleapis.com`
-  with the person's own Apple and Firebase credentials, kept in the credential
-  store, to deliver sealed notifications to a phone app that person built
-  themselves. No other host, no redirect, ten seconds at most, and the content
-  stays sealed to the phone ([Building the phone app
-  yourself](design/mobile-maturity.md#building-the-phone-app-yourself)).
+  One more call exists on any host whose person turned on Phone notifications
+  (off by default, local desktop window only): the host calls Apple's push
+  service (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the
+  person marked the build as development), `oauth2.googleapis.com`, and
+  `fcm.googleapis.com` directly with the person's own Apple and Firebase
+  credentials, kept in the credential store, to deliver checked v2 status
+  notifications (and, for a hub with Push sender on, spokes' checked status
+  notifications) to paired phones. No Octant push gateway exists, no other
+  host is contacted, no redirect is followed, ten seconds at most, and every
+  free-text field passes the host-side secret check before leaving
+  ([Phase C: host-originated push](design/mobile-maturity.md#phase-c-host-originated-push)).
 - **The server is the authority.** Every authority check (mode, Project,
   thread, provider, approval, remote principal, optional spend ceiling) runs in
   `apps/server` before a side effect. The renderer and mobile app render what
@@ -491,7 +493,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 The window build marks every `Schema` call pure and treats every workspace
@@ -1142,8 +1144,10 @@ input is set; pull requests get no release credential. GitHub holds only the
 revocable Expo token; Apple certificates, profiles, and the App Store Connect
 key stay in EAS's credential service. The App ID enables no optional Apple
 capability (push, associated domains, Sign in with Apple, iCloud) until the
-maintainer builds with phone push on (`OCTANT_MOBILE_PUSH=1`, which adds push
-and Keychain sharing for the notification service extension), testers are
+maintainer builds with phone push on (`OCTANT_MOBILE_PUSH=1`, which adds push,
+Live Activities, the non-secret status App Group `group.app.octant.mobile.status`,
+the keyless notification service extension, and the Agent Activity widget and
+Live Activity extension — with no Keychain sharing), testers are
 maintainer-controlled App Store Connect users, and external groups, public
 links, and store listing stay closed until
 [public store distribution](design/mobile-maturity.md#phase-e-public-store-distribution),
@@ -2913,6 +2917,14 @@ commands still use the folder, so while the runtime reports one
 Removal keeps the
 branch, so committed work is never lost; a squash or rebase merge leaves the
 original commit uncontained, and that worktree stays for a person to remove.
+A worktree holding an initialized submodule is never force-removed by archive,
+cleanup, or Settings Remove: non-erase removal refuses and names the submodule
+so unpushed submodule commits survive, whereas confirmed erase deletes it after
+warning explicitly that initialized submodule commits will also be deleted.
+Multi-repository worktree sets are listed in Settings › Code › Worktrees
+alongside single-repository worktrees and follow all-or-nothing archive and
+Remove checks across every member (locking receipts in receipt order);
+restorable/automatic cleanup refuses worktree sets.
 Settings › Code › Worktrees lists the managed worktrees archived threads still
 keep, largest first, with the Project, branch, folder, and a bounded size
 (200,000 entries, then "more than"). Remove asks once and runs the same
@@ -5765,6 +5777,51 @@ Chat still take no app-managed tools.
   thread.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
+- **Follow-ups when another thread finishes.** A routine may carry a one-shot
+  `thread-finished` trigger (or a scheduled routine may carry one attached
+  finish wait) that starts a follow-up turn in the waiting thread
+  (`same-thread`), starts a new Work or Code thread in its Project
+  (`new-thread`), or runs an existing Work or Code routine once more when a
+  specific watched thread on the same host satisfies a closed finish condition
+  (maintainer decision, 2026-11-28). Two closed conditions are supported:
+  `turn-finished` (default: a turn that started or was running after arming
+  completed, and the thread is idle with no open approval or question, pending
+  decision, or queued message) and `done` (the thread is settled or completed
+  from unambiguous evidence or by a person). Failed, stopped, and interrupted
+  turns never satisfy either condition, and a thread that already met the
+  condition before arming does not fire retroactively. Only a person at a local
+  window or a device they paired at Full access on the follow-up's host may arm
+  a wait (`POST /api/automations/follow-ups` with `arm-thread-finish-follow-up`
+  or `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
+  hub-introduced devices, narrower paired devices, agent grants, and
+  automation-origin turns are refused. An agent may only propose a finish wait
+  via `octant_propose_routine` (`trigger: "thread-finished"`), which always
+  waits on the person's confirmation card at every access level (never auto-arms
+  at Full access). Self-waits and waits on a thread's own child runs or
+  coordinator workers are refused, and waits are bounded to 8 armed per thread
+  and 32 armed per host. Every wait runs at the routine ceiling (`ask-first`,
+  no `projectLevel` opt-in, no unattended Full access) and revalidates host,
+  Project, binding, profile, provider, model, thread, and arming-device
+  authority before dispatch; revoking or narrowing the arming paired device
+  blocks the run. A coordinator thread resumed via `same-thread` counts against
+  its hourly wake bound and starts no worker. The watcher observes committed
+  journal facts and reconciles on startup and timers, claiming each occurrence
+  under a deterministic occurrence key
+  (`thread-finished:<automationId>:<revision>:<targetThreadId>:<attestedTurnId>`)
+  and journaled `automation-finish-wait-changed@1` events so replay, duplicate
+  facts, restarts, and mid-claim crashes never start a second run. The started
+  turn opens with a host sentence naming the watched thread only by reference
+  (never copying the target thread's title or reply text). A finish wait
+  expires after 7 days by default (at most 30 days), transitions to `unavailable`
+  if the watched thread is deleted, archived, or moved out of scope, and holds
+  finishes noticed past the lateness limit (`followUpLatenessLimitHours`, 24
+  hours default) as `missed` for the person to choose **Run now**
+  (`run-missed-finish-wait`) or **Cancel** (`cancel-finish-wait`). Clients that
+  understand `thread-finished` pass `?reads=thread-finished` on automation list,
+  detail, and proposal reads so older clients never see unknown trigger or
+  proposal shapes, and the journal store version advances on migration so older
+  builds refuse downgrade. Cross-host waiting (watching a thread on another
+  connected host through the hub peer thread-state route) is not built yet.
 - **Asleep or offline.** The scheduler is an in-process timer in the running
   host over journaled definitions. Nothing wakes the computer or runs in a
   cloud today. A self-hosted wake service on a person's hub, which only wakes
@@ -6486,9 +6543,66 @@ thread's [guardrail level](#security-and-authority). New tasks may choose an app
   so each Work and Code turn carries an instruction naming the extra folders
   by absolute path and saying that commands, Git and checkouts start in the
   main folder.
-- **Code.** Worktrees, checkouts, Git and pull requests stay keyed to the
-  main folder; an extra folder is a plain folder with no checkout
-  management. Language services, debug sessions and repository tests do
+- **Code.** A Code Project's main folder may be a Git repository or a plain
+  folder containing Git repositories (even when requiring a Git repository on
+  creation, a plain folder holding at least one discovered repository binds; an
+  empty plain folder without repositories is still refused when that check is
+  on). Repository discovery inspects the main folder, each granted extra folder,
+  and up to two levels beneath them without following symbolic links, skipping
+  hidden folders, dependency directories, and nested linked worktrees, capped at
+  16 repositories (`truncated: true` when more exist); committed submodules
+  (`HEAD:.gitmodules`) are listed under their parent repository without becoming
+  standalone repositories, and `.code-workspace` files offer outside folders
+  through the same single-use extra-folder picker receipt (never granting them
+  automatically; outside folders failing `extraFolderRefusal` are refused).
+  Multi-repository Code threads work both on current checkouts and in linked
+  worktree sets, carrying optional `linkedCheckouts` (up to 15) alongside their
+  primary checkout; single-repository Projects emit no `linkedCheckouts` field,
+  use the unchanged single-repo worktree path and receipt directory, and show no
+  repository picker. Each thread reaches its primary checkout and current
+  `linkedCheckouts` for Git observation, diff, stage, unstage, discard, commit,
+  push, branch switching, and pull-request operations (one repository at a time
+  via a repository picker in Diff and Git/PR, and grouped by repository in a
+  turn's changed-files card), while child runs, workers, automations, and Canvas
+  images remain primary-only and revoking an extra folder revokes root
+  resolution for repositories inside it.
+  Starting a managed worktree thread with `repositories` creates a linked
+  worktree set under one shared thread folder inside the confirmed managed
+  worktree root (one linked worktree per chosen repository on the same branch
+  name so relative sibling paths such as `../lib` keep working), without ever
+  binding the shared thread folder itself as a write root. Before creating any
+  worktree, the host checks branch-name collisions across every chosen
+  repository and issues one managed-root grant per repository. Worktree-set and
+  member receipts live in their own `managed-worktree-set-receipts` directory so
+  single-repository receipts and purge checks stay strictly isolated; any
+  creation failure rolls back already-created members in reverse order, and
+  per-thread roots resolve only while every member receipt is `ready`. For a
+  worktree-set thread, the turn's bound root is the primary repository's linked
+  worktree and its extra bound roots are the other members' linked worktrees
+  in place of their original repository folders (plus any unlinked extra
+  folders), so the original checkouts of chosen repositories are never writable
+  by the confined turn and only host Git launches receive each member's common
+  `.git` after verifying the reciprocal linked-worktree proof. Once every member
+  is `ready`, the host runs non-recursive `git submodule update --init` with
+  hooks (`core.hooksPath=/dev/null`) and `file` transport
+  (`protocol.file.allow=never`) disabled; an initialization failure leaves the
+  thread usable and surfaces a **Try again** action alongside the checkout's
+  submodule listing (state and commit pointer diff; committing and pushing
+  inside submodules stay deferred).
+  Archiving or removing a worktree set is all-or-nothing across every member
+  (locking member receipts in receipt order; every member must be clean,
+  delivered on archive, and idle, or nothing is removed). Any worktree holding
+  an initialized submodule is never force-removed: archive, cleanup, and Remove
+  refuse and name the submodule so unpushed submodule commits survive.
+  Confirmed thread erase still deletes the set's member worktrees, shared folder,
+  and verified linked-worktree Git admin directories (submodule commits
+  included) after warning explicitly that initialized submodule commits will be
+  deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
+  submodules), file rewind on a worktree set covers the conversation only, and
+  forking or moving a worktree-set thread to another computer is refused with a
+  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  alongside single-repository worktrees.
+  Language services, debug sessions and repository tests also
   cover an extra folder: a file there is named by its absolute path, and the
   root authority places it in one of the Project's current extra folders (and
   refuses any other absolute path) after resolving the checkout, so a window,
@@ -17682,7 +17796,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   public key, journaled as that device), Settings › Code › Worktrees and Xcode
   cleanup, local leftover server confirmation and stop, billed desktop spend
   cap, recipe machine listing, and disposable desktop preview grants, routine
-  notification and push-gateway settings, Canvas Allow network, answers,
+  notification settings, Canvas Allow network, answers,
   boards, comments, design-system switches, refresh/action/share/export/public-link
   controls, and unconfirmed export notice dismissal, Artifact library/tags/Claude
   page copy/mirror/synced routes, thread export with captures and tool-call
@@ -18110,7 +18224,10 @@ approval-gated` command that undoes it. The terminal shows no one-time
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,
-  at most 128 with a `truncated` flag. It adds no authority: each mode lists
+  at most 128 with a `truncated` flag. `?threadId=` alone narrows the list to
+  one thread before that cap, so an open thread reads its own requests however
+  many wait elsewhere. The remote listener forwards the query and the route
+  refuses any other, before the caller is authenticated. It adds no authority: each mode lists
   only what its existing answer command would admit for that window. Work uses
   the Work request service's Project check (an active Work Project) and lists a
   request only on a thread the window's Work thread list holds; Code passes each
@@ -18217,7 +18334,15 @@ approval-gated` command that undoes it. The terminal shows no one-time
   Chat's [Agents dock](design/workspace.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
   never offers a remembered grant. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
-  open, which a provider's own approval never carries. Text keeps
+  open, which a provider's own approval never carries. Every Code and Work
+  approval also says what it approves, `approves: "tool-call"` or
+  `"level-change"` (an ask to enter or leave Plan, whose plan and target level
+  the list does not carry). A client answers only a `tool-call` from a list
+  and opens the thread for anything else, including an approval without the
+  field; the host still checks every answer. The host sends the field only to
+  a client that reads with `application/vnd.octant.approval-subjects+json`,
+  because an ask is decoded strictly and a client built before the field would
+  refuse the whole list; any other reader gets each approval without it. Text keeps
   each mode's own bounds and sanitization. A device the host's own person paired reads it as a local window does (maintainer decision, 2026-11-12); the remote action classifier names no action for it, so the route refuses every other device session. The route lists under the device's own scope, so every source answers what that
   device's own answer commands and ask routes would admit (an MCP prompt its
   own turn raised, never a local window's or the host's). A waiting
@@ -20170,7 +20295,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
     grants; a coordinator's proposed worker; Canvas HTML import; Settings ›
     Permissions › Servers, worktree and Xcode cleanup, leftover servers,
     desktop spend cap, recipe machines, disposable desktop previews, routine
-    notifications and push gateway; Canvas controls (Allow network, answers,
+    notifications; Canvas controls (Allow network, answers,
     boards, comments, design systems, refresh, actions, share, export, public
     links, export notices); Artifact library, tags, Claude page copy, mirror
     and synced routes; thread export with captures; Preview text editing; the
@@ -22388,6 +22513,68 @@ approval-gated` command that undoes it. The terminal shows no one-time
   build must then hash to its digest and pass its own release signature
   check before it is kept. The listing's signature, not the host, is the
   trust root, so this adds no host and no key beyond the updater's.
+- **Fleet updates across connected computers** (maintainer decision,
+  2026-11-28). From one confirmation in Settings › Updates (**Update all
+  computers…**), a person sees every connected computer's Octant and provider
+  CLI versions — desktop apps and headless servers alike — or a concrete skip
+  reason. Headless is never a skip reason; valid reasons are offline,
+  connecting, incompatible, already updating, no permission, hub-introduced
+  (**Pair this computer to update it.**), a release ring that publishes no
+  headless build, or an older host that refuses the unknown update route
+  (**Update this computer once by hand, then it can update from here.**). One
+  drain choice (**Wait up to N minutes for running work** or **Stop now**)
+  governs remote Octant updates in the run. Execution runs in strict order:
+  outdated provider CLIs first via each host's existing `update-provider-cli`
+  command (never arbitrary shell commands; the desktop paired-computer channel
+  allows `POST /api/providers/commands` with a 150-second timeout for
+  person-paired hosts, and a channel timeout re-reads observed provider state
+  rather than re-posting), then remote Octant updates (over-SSH headless
+  servers through `/api/shield/servers/member-install`, plus standalone
+  headless hosts and remote desktop apps through `/api/host-control/update`),
+  then this local desktop app last (with **Later** deferring only this local
+  app). One host's failure never stops another, and a failed or waiting remote
+  update holds automatic local relaunch so the person can review and retry.
+  - **Host-owned update route and authority.** `POST /api/host-control/update`
+    (`prepare`, `start`, `status`) is gated by `host.service.update` beside
+    `host.service.restart`: only a local window or a device the host's own
+    person paired at Full may call it; lower access levels, hub-introduced
+    devices, agent grants, routines, peers, and hubs acting on unowned hosts
+    are refused. Forwarding on the private listener and the desktop
+    paired-computer channel admits `POST /api/host-control/update` for
+    person-paired devices only. The request body carries intent only (request
+    id, expected current version, and drain choice — never a URL, file path,
+    version choice, or command arguments); one update runs per host, idempotent
+    by request id. Every requested update and terminal or waiting step is
+    journaled as `host-update.requested@1` and `host-update.step@1` with actor,
+    versions, ring, drain choice, step, and a closed failure reason (never URLs
+    or raw command output).
+  - **Standalone headless execution, offline restore, and result file.** A
+    standalone headless host downloads and verifies its own signed release
+    through `HeadlessBuilds` (Ed25519 signature over the signed listing and
+    artifact manifest plus SHA-256 digest; unsigned builds, downgrades, and
+    `--self-built` are never accepted), drains via `HostDrain`, and spawns its
+    installed `octant server upgrade` **outside its own service** (`systemd-run
+--user` on Linux; a private one-shot LaunchAgent loaded with `launchctl
+bootstrap` on macOS) so stopping the service never kills the upgrader. A
+    crash or failure before the swap lifts the drain and keeps the old version
+    running. After the swap, failed health polls stop the unhealthy candidate;
+    when the store was migrated, the CLI verifies and atomically restores the
+    pre-upgrade SQLite backup offline under exclusive maintenance ownership
+    before switching `current` back and restarting the previous build. If
+    restore fails, Octant stays stopped and reports recovery-required clearly.
+    The runner writes an atomic result file (`host-update-result.json`) in the
+    host's state directory; whichever version starts next journals the terminal
+    `host-update.step@1` outcome and serves it on `status`. The host data map
+    discloses that a headless host contacts the signed release feed only when
+    explicitly asked to update, with no automatic checks.
+  - **Remote desktop app updates.** On a desktop host, `/api/host-control/update`
+    records the intent-only request and hands it to desktop main over the
+    loopback-only `/api/desktop/host-update` bridge (authenticated with the
+    desktop bridge secret, never forwarded remotely). Desktop main runs the
+    existing signed `appUpdateService` and preserves
+    `resolveUpdateInstallReadiness` so running turns or agents hold relaunch
+    until work completes. If a post-update host's protocol range no longer
+    covers the requesting app, the row reports the incompatibility clearly.
 
 **Proposed, not accepted: Claude sign-in inside Anthropic's terms.** Octant
 would not mint, store, or inject a Claude setup or OAuth token. Claude

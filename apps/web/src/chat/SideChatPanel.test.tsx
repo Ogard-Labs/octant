@@ -79,7 +79,7 @@ describe("SideChatPanel", () => {
     // that source offers.
     expect(renderSidecar).toHaveBeenCalled();
     expect(panel).toHaveTextContent(
-      "Ask about this thread: its conversation, folder, files, and subagent results. It can read them but can’t change, steer, or approve anything.",
+      "Ask about this thread: its conversation, folder, files, and agent results. It can read them but can’t change, steer, or approve anything.",
     );
   });
 
@@ -140,6 +140,6 @@ describe("SideChatPanel", () => {
   it("says Side Chat is unavailable on a host with no mention client", () => {
     render(<SideChatPanel renderSidecar={vi.fn()} sourceThreadId={sourceThreadId} />);
 
-    expect(screen.getByText("Side Chat is not available on this host.")).toBeVisible();
+    expect(screen.getByText("Side Chat is not available on this computer.")).toBeVisible();
   });
 });

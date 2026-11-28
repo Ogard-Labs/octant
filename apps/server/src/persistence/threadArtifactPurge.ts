@@ -3,6 +3,11 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import type { OctantMode } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
 import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
+import {
+  recognizedManagedWorktreeSetRoots,
+  WORKTREE_SET_RECEIPTS_DIRECTORY,
+} from "../code/managedWorktreeSetReceiptStore";
+import { gitLinkedWorktreeMetadataPaths } from "../process/gitSeatbeltLaunch";
 import type { SqliteConnection } from "./sqlitePort";
 import { listThreadFileAnchors } from "./threadPurge";
 
@@ -26,6 +31,14 @@ export interface ThreadArtifactPurgeInput {
   readonly managedWorktreeRootPaths: (
     repositoryRoot: string,
     repositoryId: string,
+  ) => ReadonlyArray<string>;
+  /**
+   * Directories holding multi-repository worktree-set folders for one Code
+   * Project. Defaults to `recognizedManagedWorktreeSetRoots`.
+   */
+  readonly managedWorktreeSetRootPaths?: (
+    projectMainRoot: string,
+    projectId: string,
   ) => ReadonlyArray<string>;
   /**
    * Runs the purge while it holds each of the thread's worktree receipts, with
@@ -54,17 +67,25 @@ export interface ThreadArtifactPurgeInput {
 
 export async function purgeThreadArtifacts(input: ThreadArtifactPurgeInput): Promise<void> {
   const receipts = await readWorktreeReceipts(input);
+  const setEntries = await readWorktreeSetReceipts(input);
   const idle = input.whileReceiptIdle ?? ((_receiptId, run) => run());
-  // Always in the same order, so two purges of one thread cannot each hold a
-  // receipt the other waits for.
-  const ours = receipts
-    .filter((receipt) => receipt.threadId === input.threadId && receipt.deletable)
-    .sort((left, right) => (left.receiptId < right.receiptId ? -1 : 1));
+  // Always lock every receipt (single-repo and set members) in the same sorted
+  // order, so two purges or an archive cleanup and a purge cannot deadlock.
+  const holdIds = [
+    ...new Set([
+      ...receipts
+        .filter((receipt) => receipt.threadId === input.threadId && receipt.deletable)
+        .map((receipt) => receipt.receiptId),
+      ...setEntries.members
+        .filter((member) => member.threadId === input.threadId && member.deletable)
+        .map((member) => member.receiptId),
+    ]),
+  ].sort();
   const hold = (index: number): Promise<void> => {
-    const receipt = ours[index];
-    return receipt === undefined
-      ? purgeHeld(input, receipts)
-      : idle(receipt.receiptId, () => hold(index + 1));
+    const receiptId = holdIds[index];
+    return receiptId === undefined
+      ? purgeHeld(input, receipts, setEntries)
+      : idle(receiptId, () => hold(index + 1));
   };
   await hold(0);
 }
@@ -72,6 +93,7 @@ export async function purgeThreadArtifacts(input: ThreadArtifactPurgeInput): Pro
 async function purgeHeld(
   input: ThreadArtifactPurgeInput,
   receipts: ReadonlyArray<StoredWorktreeReceipt>,
+  setEntries: StoredWorktreeSetReceipts,
 ): Promise<void> {
   await input.beforeRemoval?.();
   const anchors = listThreadFileAnchors(input.connection, input.mode, input.threadId);
@@ -95,6 +117,7 @@ async function purgeHeld(
     );
   }
   await removeOwnedWorktrees(input, receipts);
+  await removeOwnedWorktreeSets(input, setEntries);
 }
 
 /**
@@ -241,9 +264,201 @@ async function removeOwnedWorktrees(
       receipt.path !== undefined &&
       !kept.has(receipt.path)
     ) {
+      // Confirmed erase deletes everything, including initialized submodule
+      // commits stored inside `.git/worktrees/<id>/modules/<name>`.
+      await removeVerifiedWorktreeAdminDir(receipt.path, input.dataDirectory);
       await removeDirectory(receipt.path, input.dataDirectory);
     }
   }
+}
+
+interface StoredWorktreeSetEntry {
+  readonly file: string;
+  readonly setId: string;
+  readonly threadId?: string;
+  readonly layoutRoot?: string;
+  readonly deletable: boolean;
+}
+
+interface StoredWorktreeSetMemberEntry {
+  readonly file: string;
+  readonly receiptId: string;
+  readonly setId?: string;
+  readonly threadId?: string;
+  readonly path?: string;
+  readonly deletable: boolean;
+}
+
+interface StoredWorktreeSetReceipts {
+  readonly sets: ReadonlyArray<StoredWorktreeSetEntry>;
+  readonly members: ReadonlyArray<StoredWorktreeSetMemberEntry>;
+  readonly blocked: boolean;
+}
+
+async function readWorktreeSetReceipts(
+  input: ThreadArtifactPurgeInput,
+): Promise<StoredWorktreeSetReceipts> {
+  const directory = join(input.dataDirectory, WORKTREE_SET_RECEIPTS_DIRECTORY);
+  const setRootsOf = input.managedWorktreeSetRootPaths ?? recognizedManagedWorktreeSetRoots;
+  const sets: StoredWorktreeSetEntry[] = [];
+  const members: StoredWorktreeSetMemberEntry[] = [];
+  let blocked = false;
+  const parsedFiles: Array<{
+    readonly name: string;
+    readonly file: string;
+    readonly parsed: Record<string, unknown> | undefined;
+  }> = [];
+
+  for (const name of await readNames(directory)) {
+    if (!name.endsWith(".json")) continue;
+    const file = join(directory, name);
+    const parsed = parseRecord(await readFile(file, "utf8").catch(() => ""));
+    parsedFiles.push({ name, file, parsed });
+  }
+
+  const validLayoutBySetId = new Map<string, string>();
+  for (const entry of parsedFiles) {
+    if (entry.parsed === undefined) {
+      blocked = true;
+      continue;
+    }
+    if (entry.parsed.kind === "worktree-set") {
+      const setId = typeof entry.parsed.setId === "string" ? entry.parsed.setId : "";
+      const threadId =
+        typeof entry.parsed.threadId === "string" && entry.parsed.threadId.length > 0
+          ? entry.parsed.threadId
+          : undefined;
+      const projectId =
+        typeof entry.parsed.projectId === "string" && entry.parsed.projectId.length > 0
+          ? entry.parsed.projectId
+          : undefined;
+      const projectMainRoot =
+        typeof entry.parsed.projectMainRoot === "string" && isAbsolute(entry.parsed.projectMainRoot)
+          ? entry.parsed.projectMainRoot
+          : undefined;
+      const layoutRoot =
+        typeof entry.parsed.layoutRoot === "string" && isAbsolute(entry.parsed.layoutRoot)
+          ? entry.parsed.layoutRoot
+          : undefined;
+      const target = layoutRoot === undefined ? undefined : resolve(layoutRoot);
+      const inside =
+        target !== undefined &&
+        projectMainRoot !== undefined &&
+        projectId !== undefined &&
+        target !== resolve(input.dataDirectory) &&
+        setRootsOf(projectMainRoot, projectId).some((root) => {
+          const within = relative(resolve(root), target);
+          return within.length > 0 && !within.startsWith("..") && !isAbsolute(within);
+        });
+      const deletable = Boolean(setId && threadId && inside);
+      if (deletable && layoutRoot !== undefined) {
+        validLayoutBySetId.set(setId, layoutRoot);
+      } else {
+        blocked = true;
+      }
+      sets.push({
+        file: entry.file,
+        setId,
+        ...(threadId === undefined ? {} : { threadId }),
+        ...(deletable && layoutRoot !== undefined ? { layoutRoot } : {}),
+        deletable,
+      });
+    }
+  }
+
+  for (const entry of parsedFiles) {
+    if (entry.parsed === undefined || entry.parsed.kind === "worktree-set") continue;
+    if (entry.parsed.kind !== "worktree-set-member") {
+      blocked = true;
+      continue;
+    }
+    const receiptId =
+      typeof entry.parsed.receiptId === "string" && entry.parsed.receiptId.length > 0
+        ? entry.parsed.receiptId
+        : entry.name.slice(0, -".json".length);
+    const setId = typeof entry.parsed.setId === "string" ? entry.parsed.setId : undefined;
+    const threadId =
+      typeof entry.parsed.threadId === "string" && entry.parsed.threadId.length > 0
+        ? entry.parsed.threadId
+        : undefined;
+    const path =
+      typeof entry.parsed.canonicalWorktreePath === "string" &&
+      isAbsolute(entry.parsed.canonicalWorktreePath)
+        ? entry.parsed.canonicalWorktreePath
+        : undefined;
+    const layoutRoot = setId === undefined ? undefined : validLayoutBySetId.get(setId);
+    const insideLayout =
+      path !== undefined &&
+      layoutRoot !== undefined &&
+      (() => {
+        const within = relative(resolve(layoutRoot), resolve(path));
+        return within.length > 0 && !within.startsWith("..") && !isAbsolute(within);
+      })();
+    const deletable = Boolean(threadId && setId && insideLayout);
+    if (!deletable) blocked = true;
+    members.push({
+      file: entry.file,
+      receiptId,
+      ...(setId === undefined ? {} : { setId }),
+      ...(threadId === undefined ? {} : { threadId }),
+      ...(deletable && path !== undefined ? { path } : {}),
+      deletable,
+    });
+  }
+
+  return { sets, members, blocked };
+}
+
+async function removeOwnedWorktreeSets(
+  input: ThreadArtifactPurgeInput,
+  entries: StoredWorktreeSetReceipts,
+): Promise<void> {
+  const keptMemberPaths = new Set<string>();
+  const keptLayoutRoots = new Set<string>();
+  for (const member of entries.members) {
+    if (member.path !== undefined && member.threadId !== input.threadId) {
+      keptMemberPaths.add(member.path);
+    }
+  }
+  for (const set of entries.sets) {
+    if (set.layoutRoot !== undefined && set.threadId !== input.threadId) {
+      keptLayoutRoots.add(set.layoutRoot);
+    }
+  }
+  for (const member of entries.members) {
+    if (member.threadId !== input.threadId || !member.deletable) continue;
+    await rm(member.file, { force: true });
+    if (!entries.blocked && member.path !== undefined && !keptMemberPaths.has(member.path)) {
+      await removeVerifiedWorktreeAdminDir(member.path, input.dataDirectory);
+      await removeDirectory(member.path, input.dataDirectory);
+    }
+  }
+  for (const set of entries.sets) {
+    if (set.threadId !== input.threadId || !set.deletable) continue;
+    await rm(set.file, { force: true });
+    if (!entries.blocked && set.layoutRoot !== undefined && !keptLayoutRoots.has(set.layoutRoot)) {
+      await removeDirectory(set.layoutRoot, input.dataDirectory);
+    }
+  }
+}
+
+/**
+ * Removes the reciprocally-verified linked-worktree admin directory
+ * (`.git/worktrees/<id>`, which also holds `.git/worktrees/<id>/modules/<name>`
+ * for initialized submodules) on confirmed thread erase. Never removes the
+ * parent repository's common `.git` directory.
+ */
+async function removeVerifiedWorktreeAdminDir(
+  worktreePath: string,
+  dataDirectory: string,
+): Promise<void> {
+  const metadata = gitLinkedWorktreeMetadataPaths(worktreePath);
+  const gitdir = metadata.readPaths[0];
+  const commonDir = metadata.readPaths[1];
+  if (gitdir === undefined || commonDir === undefined) return;
+  const rel = relative(resolve(commonDir, "worktrees"), resolve(gitdir));
+  if (rel.length === 0 || rel.startsWith("..") || isAbsolute(rel)) return;
+  await removeDirectory(gitdir, dataDirectory);
 }
 
 /**

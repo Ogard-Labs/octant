@@ -101,6 +101,16 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
       }
       // StrictMode runs this effect twice; only the live run may click.
       if (cancelled) return;
+      if (scene?.waitFor !== undefined) {
+        const waitFor = scene.waitFor;
+        const deadline = performance.now() + 10_000;
+        while (document.querySelector(waitFor) === null) {
+          if (performance.now() > deadline)
+            throw new Error(`Scene ${props.id} never drew ${waitFor}.`);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        if (cancelled) return;
+      }
       if (scene?.scrollTo !== undefined) {
         const target = document.querySelector<HTMLElement>(scene.scrollTo);
         if (target === null) throw new Error(`Scene ${props.id} has no ${scene.scrollTo}.`);

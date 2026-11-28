@@ -464,6 +464,7 @@ describe("Project restart recovery", () => {
       { projection_name: "project-terminal", reason: "unknown-event-name" },
       { projection_name: "projects", reason: "unknown-event-name" },
       { projection_name: "providers", reason: "unknown-event-name" },
+      { projection_name: "push-delivery-recent", reason: "unknown-event-name" },
       { projection_name: "remote-access", reason: "unknown-event-name" },
       { projection_name: "remote-server-grant", reason: "unknown-event-name" },
       { projection_name: "replica-artifacts", reason: "unknown-event-name" },

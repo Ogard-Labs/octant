@@ -812,7 +812,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             }
           >
             Restarting stops this shell and any command running in it. Its current process state
-            does not transfer. The task's working folder does not change.
+            does not transfer. The thread's working folder does not change.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -857,7 +857,8 @@ function browserGrantRefusal(grant: TerminalBrowserGrantOutcome | undefined): st
 }
 
 const REFUSALS: Readonly<Record<TerminalBrowserGrantRefusalReason, string>> = {
-  "not-local-window": "Only the person at a window on the host can let a terminal use the Browser.",
+  "not-local-window":
+    "Only the person at a window on this computer can let a terminal use the Browser.",
   "not-a-code-thread": "Only a Code thread's terminal can use the Browser.",
   "thread-not-active":
     "This thread is archived or settled, so its terminal cannot use the Browser.",

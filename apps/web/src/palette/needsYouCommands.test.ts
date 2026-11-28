@@ -150,10 +150,10 @@ describe("the Needs you commands", () => {
     );
 
     expect(commands.map((command) => [command.title, command.detail])).toEqual([
-      ["Quarterly report", "Work · waiting on a subagent · <1m"],
+      ["Quarterly report", "Work · waiting on an agent · <1m"],
       [
         "Review request: Quarterly report",
-        "Work · Research subagent needs your approval · shell: bun run collect",
+        "Work · Research agent needs your approval · shell: bun run collect",
       ],
     ]);
     expect(commands.some((command) => /Approve|Deny/.test(command.title))).toBe(false);
@@ -182,6 +182,21 @@ describe("the Needs you commands", () => {
       mode: "work",
       projectId: pendingIds.project,
     });
+    expect(onAnswerApproval).not.toHaveBeenCalled();
+  });
+
+  it("lists an approval to enter or leave Plan as one row that opens the thread, with no Approve or Deny", () => {
+    const onAnswerApproval = vi.fn();
+    const requests = [
+      { ...codeApproval(), approves: "level-change" as const },
+      { ...workApproval(), approves: "level-change" as const },
+    ];
+    const commands = buildNeedsYouCommands(sources({ requests, onAnswerApproval }));
+
+    expect(commands.map((command) => command.title)).toEqual([
+      "Fix the parser",
+      "Quarterly report",
+    ]);
     expect(onAnswerApproval).not.toHaveBeenCalled();
   });
 
@@ -215,7 +230,7 @@ describe("the Needs you commands", () => {
     );
 
     const row = commands.find((command) => command.id.startsWith("needs-you:thread:"));
-    expect(row?.detail).toBe("Code · waiting on approval and a subagent · 3m");
+    expect(row?.detail).toBe("Code · waiting on approval and an agent · 3m");
     run(row);
     expect(onOpenThread).toHaveBeenCalledOnce();
     expect(onOpenSubagentRequest).not.toHaveBeenCalled();

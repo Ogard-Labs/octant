@@ -1,0 +1,240 @@
+import type { MobileInboxRow } from "@octant/client-runtime";
+import type { LiveStatusCountsV1, LiveStatusRowState } from "@octant/contracts";
+import { checkPushLabel } from "@octant/domain/push-label-policy";
+import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+
+const MAX_ROWS = 5;
+const MAX_TITLE_BYTES = 80;
+const MAX_PROJECT_BYTES = 60;
+const FALLBACK_COMPUTER_NAME = "Your computer";
+const encoder = new TextEncoder();
+
+const ROW_PRIORITY: Readonly<Record<LiveStatusRowState, number>> = {
+  "approval-needed": 0,
+  "needs-input": 1,
+  failed: 2,
+  working: 3,
+  done: 4,
+};
+
+function clampBytes(value: string, maxBytes: number): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (encoder.encode(normalized).byteLength <= maxBytes) return normalized;
+  const budget = maxBytes - encoder.encode("…").byteLength;
+  let kept = "";
+  let used = 0;
+  for (const ch of normalized) {
+    const size = encoder.encode(ch).byteLength;
+    if (used + size > budget) break;
+    kept += ch;
+    used += size;
+  }
+  return `${kept.trimEnd()}…`;
+}
+
+function checkedShortLabel(value: string | undefined, maxBytes: number): string | undefined {
+  const checked = checkPushLabel(value, []);
+  return checked === undefined ? undefined : clampBytes(checked, maxBytes);
+}
+
+/** Maps a mobile inbox row's live state onto the closed live-status row vocabulary. */
+export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowState | undefined {
+  if (row.status === "waiting-approval") return "approval-needed";
+  if (row.status === "needs-input" || row.status === "follow-up-required") return "needs-input";
+  if (row.status === "failed") return "failed";
+  if (row.status === "running" || row.live === "working") return "working";
+  if (row.live === "needs-input") return "needs-input";
+  if (row.unread === true) return "done";
+  return undefined;
+}
+
+export interface MobileLiveStatusRowPayload {
+  readonly threadId: string;
+  readonly mode: "chat" | "work" | "code";
+  readonly status: LiveStatusRowState;
+  readonly title?: string;
+  readonly projectName?: string;
+  readonly updatedAt: string;
+}
+
+export interface MobileLiveStatusPayload {
+  readonly v: 1;
+  readonly version: 1;
+  readonly hostId: string;
+  readonly computerName: string;
+  readonly event: "update" | "end";
+  readonly counts: LiveStatusCountsV1;
+  readonly rows: ReadonlyArray<MobileLiveStatusRowPayload>;
+  readonly sequence: number;
+  readonly occurredAt: string;
+  readonly staleAt: string;
+  readonly urgency: "high" | "normal";
+}
+
+export interface MobileWidgetRowPayload {
+  readonly hostId: string;
+  readonly threadId: string;
+  readonly mode: "chat" | "work" | "code";
+  readonly status: LiveStatusRowState;
+  readonly title?: string;
+  readonly projectName?: string;
+  readonly computerName: string;
+  readonly updatedAt: string;
+}
+
+export interface MobileWidgetHostSnapshotPayload {
+  readonly hostId: string;
+  readonly computerName: string;
+  readonly counts: LiveStatusCountsV1;
+  readonly rows: ReadonlyArray<MobileWidgetRowPayload>;
+  readonly updatedAt: string;
+  readonly staleAt: string;
+}
+
+export interface MobileWidgetSnapshotPayload {
+  readonly version: 1;
+  readonly hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload>;
+  readonly updatedAt: string;
+  readonly staleAt: string;
+}
+
+/**
+ * Builds the checked per-computer live-status payload from the phone's own
+ * session rows. Respects `"Show thread names"` (off by default -> omits title
+ * and projectName) and scrubs every label with `checkPushLabel` so secret-shaped
+ * text never enters Live Activity or Android ongoing notification state.
+ */
+export function buildMobileLiveStatusPayload(input: {
+  readonly hostId: string;
+  readonly computerName: string;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly projectName: (row: MobileInboxRow) => string | undefined;
+  readonly threadTitles: boolean;
+  readonly sequence: number;
+  readonly nowMs: number;
+}): { readonly payload: MobileLiveStatusPayload; readonly hasActiveTurn: boolean } {
+  const computerName =
+    checkedShortLabel(input.computerName, MAX_TITLE_BYTES) ?? FALLBACK_COMPUTER_NAME;
+  const hostRows = input.rows.filter((row) => row.hostId === input.hostId);
+
+  let needsYou = 0;
+  let failed = 0;
+  let working = 0;
+  let done = 0;
+  const candidates: Array<{
+    readonly row: MobileInboxRow;
+    readonly status: LiveStatusRowState;
+  }> = [];
+
+  for (const row of hostRows) {
+    const status = liveStatusStateForInboxRow(row);
+    if (status === undefined) continue;
+    if (status === "approval-needed" || status === "needs-input") needsYou += 1;
+    else if (status === "failed") failed += 1;
+    else if (status === "working") working += 1;
+    else done += 1;
+    candidates.push({ row, status });
+  }
+
+  candidates.sort((left, right) => {
+    const priority = ROW_PRIORITY[left.status] - ROW_PRIORITY[right.status];
+    if (priority !== 0) return priority;
+    return right.row.freshness.localeCompare(left.row.freshness);
+  });
+
+  const rows: ReadonlyArray<MobileLiveStatusRowPayload> = candidates
+    .slice(0, MAX_ROWS)
+    .map(({ row, status }) => {
+      const checkedTitle = input.threadTitles
+        ? checkedShortLabel(row.title, MAX_TITLE_BYTES)
+        : undefined;
+      const checkedProject = input.threadTitles
+        ? checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES)
+        : undefined;
+      return {
+        threadId: row.threadId,
+        mode: row.mode,
+        status,
+        ...(checkedTitle === undefined ? {} : { title: checkedTitle }),
+        ...(checkedProject === undefined ? {} : { projectName: checkedProject }),
+        updatedAt: row.freshness,
+      };
+    });
+
+  const occurredAt = new Date(input.nowMs).toISOString();
+  const staleAt = new Date(input.nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString();
+  const urgent = rows.some(
+    (row) =>
+      row.status === "approval-needed" || row.status === "needs-input" || row.status === "failed",
+  );
+  const hasActiveTurn = working > 0 || needsYou > 0 || failed > 0;
+
+  return {
+    hasActiveTurn,
+    payload: {
+      v: 1,
+      version: 1,
+      hostId: input.hostId,
+      computerName,
+      event: "update",
+      counts: { needsYou, failed, working, done },
+      rows,
+      sequence: input.sequence,
+      occurredAt,
+      staleAt,
+      urgency: urgent ? "high" : "normal",
+    },
+  };
+}
+
+/**
+ * Builds the `WidgetSnapshotV1` JSON payload for the iOS Home Screen & Lock
+ * Screen widget across all paired computers, honoring each computer's own
+ * `"Show thread names"` setting (off by default).
+ */
+export function buildMobileWidgetSnapshot(input: {
+  readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly projectName: (row: MobileInboxRow) => string | undefined;
+  readonly threadTitlesForHost: (hostId: string) => boolean;
+  readonly nowMs: number;
+}): MobileWidgetSnapshotPayload {
+  const updatedAt = new Date(input.nowMs).toISOString();
+  const staleAt = new Date(input.nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString();
+
+  const hosts: ReadonlyArray<MobileWidgetHostSnapshotPayload> = input.hosts.map((host) => {
+    const { payload } = buildMobileLiveStatusPayload({
+      hostId: host.hostId,
+      computerName: host.label,
+      rows: input.rows,
+      projectName: input.projectName,
+      threadTitles: input.threadTitlesForHost(host.hostId),
+      sequence: 1,
+      nowMs: input.nowMs,
+    });
+    return {
+      hostId: host.hostId,
+      computerName: payload.computerName,
+      counts: payload.counts,
+      rows: payload.rows.map((row) => ({
+        hostId: host.hostId,
+        threadId: row.threadId,
+        mode: row.mode,
+        status: row.status,
+        ...(row.title === undefined ? {} : { title: row.title }),
+        ...(row.projectName === undefined ? {} : { projectName: row.projectName }),
+        computerName: payload.computerName,
+        updatedAt: row.updatedAt,
+      })),
+      updatedAt,
+      staleAt,
+    };
+  });
+
+  return {
+    version: 1,
+    hosts,
+    updatedAt,
+    staleAt,
+  };
+}

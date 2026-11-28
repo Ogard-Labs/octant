@@ -85,7 +85,7 @@ export function automationMissedRunPolicyLabel(policy: AutomationMissedRunPolicy
 const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "missed-run-cap-exceeded":
     "Paused automatically: too many missed runs. Resume after reviewing the schedule.",
-  "host-mismatch": "The owning host no longer matches. Edit and resume to revalidate.",
+  "host-mismatch": "The owning computer no longer matches. Edit and resume to revalidate.",
   "project-mismatch": "The bound Project no longer matches. Edit and resume to revalidate.",
   "binding-mismatch": "The Project binding no longer matches. Edit and resume to revalidate.",
   "execution-profile-mismatch":
@@ -194,6 +194,10 @@ export function automationTriggerSummary(
         .join(", ");
       return `Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
     }
+    case "thread-finished":
+      return trigger.condition === "done"
+        ? "When thread is marked done"
+        : "When thread finishes its turn";
   }
 }
 
@@ -316,8 +320,9 @@ export function automationRunLevelOptionsFor(trigger: {
   readonly kind: string;
   readonly integrationId?: string;
 }): typeof AUTOMATION_RUN_LEVEL_OPTIONS {
-  return trigger.kind === "integration-event" &&
-    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+  return trigger.kind === "thread-finished" ||
+    (trigger.kind === "integration-event" &&
+      trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
     ? AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id === "ask-first")
     : AUTOMATION_RUN_LEVEL_OPTIONS;
 }
@@ -359,7 +364,7 @@ export const MAX_AUTOMATION_TARGET_LENGTH = 2_048;
 
 const FULL_ACCESS_ISSUE = "Automations cannot use Full access. Pick a profile that asks first.";
 const CONTRACT_ISSUE =
-  "The selection does not satisfy the automation contract. Match host, mode, and Project across every choice.";
+  "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
 
 function isStrictUtcInstant(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
@@ -472,7 +477,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   issues.push(...crossConsistencyIssues(input));
   issues.push(...automationTriggerIssues(input.trigger));
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")
-    issues.push("File arrivals start Work or Code routines, not Chat routines.");
+    issues.push("File arrivals start Work or Code automations, not Chat automations.");
   if (targetSummary.length === 0) issues.push("Describe what each run delivers.");
   if (targetSummary.length > MAX_AUTOMATION_TARGET_LENGTH) {
     issues.push(`Keep the delivery under ${MAX_AUTOMATION_TARGET_LENGTH} characters.`);

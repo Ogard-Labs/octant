@@ -19,7 +19,10 @@ import { colorsForScheme, resolveThemeScheme, useTheme } from "../design-system"
 import { AppearanceProvider } from "./appearance/AppearanceContext";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
-import type { MobileComputersDeepLinkTarget } from "./notifications/deepLinks";
+import type {
+  MobileComputersDeepLinkTarget,
+  MobileQuickActionTarget,
+} from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
 import { AppVaultGate } from "./security/AppVaultGate";
 import { mobileScreenshotPrivacy } from "./security/deviceProtection";
@@ -33,6 +36,9 @@ function AppShell(props: {
   readonly onDeepLinkConsumed: () => void;
   readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
+  readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
+  readonly pendingShareSignal?: number | undefined;
+  readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
   const { colors, scheme } = useTheme();
 
@@ -105,6 +111,15 @@ function AppShell(props: {
           {...(props.pendingComputersLink === undefined
             ? {}
             : { pendingComputersLink: props.pendingComputersLink })}
+          {...(props.pendingQuickAction === undefined
+            ? {}
+            : { pendingQuickAction: props.pendingQuickAction })}
+          {...(props.pendingShareSignal === undefined
+            ? {}
+            : { pendingShareSignal: props.pendingShareSignal })}
+          {...(props.onShareSignalConsumed === undefined
+            ? {}
+            : { onShareSignalConsumed: props.onShareSignalConsumed })}
         />
       </View>
     </GestureRoot>
@@ -151,13 +166,23 @@ export default function App() {
   const live = (
     <AppearanceProvider>
       <MobileDeepLinkCapture>
-        {(pendingDeepLinkRow, onDeepLinkConsumed, pendingComputersLink) => (
+        {(
+          pendingDeepLinkRow,
+          onDeepLinkConsumed,
+          pendingComputersLink,
+          pendingQuickAction,
+          pendingShareSignal,
+          onShareSignalConsumed,
+        ) => (
           <AppVaultGate authenticator={authenticator}>
             <MobileSessionProvider>
               <AppShell
                 onDeepLinkConsumed={onDeepLinkConsumed}
+                onShareSignalConsumed={onShareSignalConsumed}
                 {...(pendingDeepLinkRow === undefined ? {} : { pendingDeepLinkRow })}
                 {...(pendingComputersLink === undefined ? {} : { pendingComputersLink })}
+                {...(pendingQuickAction === undefined ? {} : { pendingQuickAction })}
+                {...(pendingShareSignal === undefined ? {} : { pendingShareSignal })}
               />
             </MobileSessionProvider>
           </AppVaultGate>

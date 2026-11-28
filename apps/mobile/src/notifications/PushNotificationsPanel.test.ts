@@ -1,15 +1,44 @@
-import { createElement } from "react";
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { PushNotificationsPanel } from "./PushNotificationsPanel";
+import { createLiveStatusPreferencesStore } from "./liveStatusPreferences";
 import { createUnavailableNotificationPermissionPort } from "./notificationPermissionPort";
 import { createPushRegistrationBook } from "./pushRegistrationBook";
+import { useLiveStatusSync } from "./useLiveStatusSync";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const emptyStorage = () => ({
   getItem: async () => null,
   setItem: async () => undefined,
   deleteItem: async () => undefined,
+});
+
+function memoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: async (key: string) => map.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      map.set(key, value);
+    },
+    deleteItem: async (key: string) => {
+      map.delete(key);
+    },
+  };
+}
+
+const roots: Root[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    await act(async () => {
+      root.unmount();
+    });
+  }
 });
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -26,7 +55,7 @@ describe("mobile notification settings", () => {
         children: createElement(PushNotificationsPanel, {
           transport: undefined,
           permission: createUnavailableNotificationPermissionPort(),
-          hostKeyFingerprint: "f".repeat(64),
+          hostLabel: "Studio Mac",
           book: createPushRegistrationBook(emptyStorage()),
           resolveDeviceId: async () => undefined,
         }),
@@ -48,13 +77,193 @@ describe("mobile notification settings", () => {
           children: createElement(PushNotificationsPanel, {
             transport: undefined,
             permission: { ...createUnavailableNotificationPermissionPort(), available },
-            hostKeyFingerprint: "f".repeat(64),
+            hostLabel: "Studio Mac",
             book: createPushRegistrationBook(emptyStorage()),
             resolveDeviceId: async () => undefined,
           }),
         }),
       );
     expect(render(true)).toContain("Turn on for this computer");
+    expect(render(true)).not.toContain("sealed");
     expect(render(false)).not.toContain("Turn on for this computer");
+  });
+
+  it("updates the host live-status registration immediately when Show thread names turns off on a live-only Android device", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: true, threadTitles: true });
+
+    const requests: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path, body }) => {
+        requests.push({
+          method,
+          path,
+          ...(body === undefined ? {} : { body: JSON.parse(String(body)) }),
+        });
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json({ status: "available", platforms: { ios: true, android: true } });
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+
+    const permission = {
+      ...createUnavailableNotificationPermissionPort("android"),
+      available: true,
+      getDevicePushToken: async () => "fcm-live-only-token",
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission,
+            hostLabel: "Studio Mac",
+            book: createPushRegistrationBook(emptyStorage()),
+            liveStatusPreferences: livePrefs,
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+
+    const toggle = container.querySelector('input[aria-label="Show thread names"]');
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => {
+      (toggle as HTMLInputElement).click();
+    });
+
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([
+      {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: {
+          version: 1,
+          platform: "android",
+          activityToken: "fcm-live-only-token",
+          threadTitles: false,
+        },
+      },
+    ]);
+    await expect(livePrefs.get(hostId)).resolves.toMatchObject({
+      liveStatus: true,
+      threadTitles: false,
+    });
+    container.remove();
+  });
+
+  it("re-registers an iOS live-only ActivityKit token when Show thread names turns off", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
+    await livePrefs.set(hostId, { liveStatus: true, threadTitles: true });
+
+    let emitToken:
+      | ((event: { readonly hostId: string; readonly token: string }) => void)
+      | undefined;
+    const requests: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path, body }) => {
+        requests.push({
+          method,
+          path,
+          ...(body === undefined ? {} : { body: JSON.parse(String(body)) }),
+        });
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const permission = {
+      ...createUnavailableNotificationPermissionPort("ios"),
+      available: true,
+      subscribeLiveStatusPushToken: (
+        listener: (event: { readonly hostId: string; readonly token: string }) => void,
+      ) => {
+        emitToken = listener;
+        return () => {
+          emitToken = undefined;
+        };
+      },
+    };
+
+    function Harness() {
+      useLiveStatusSync({
+        enabled: true,
+        hosts: [{ hostId, label: "Studio Mac" }],
+        hostsLoaded: true,
+        health: [],
+        rows: [],
+        projectName: () => undefined,
+        transportForHost: (id) => (id === hostId ? transport : undefined),
+        permission,
+        preferences: livePrefs,
+      });
+      return null;
+    }
+
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.push(root);
+
+    await act(async () => {
+      root.render(createElement(Harness));
+    });
+
+    await act(async () => {
+      emitToken?.({ hostId, token: "ios-live-activity-token-1" });
+    });
+
+    await act(async () => {
+      await livePrefs.set(hostId, { threadTitles: false });
+    });
+
+    expect(
+      requests.filter(
+        (req) => req.path === "/api/remote/auth/live-status-token" && req.method === "PUT",
+      ),
+    ).toEqual([
+      {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: {
+          version: 1,
+          platform: "ios",
+          activityToken: "ios-live-activity-token-1",
+          threadTitles: true,
+        },
+      },
+      {
+        method: "PUT",
+        path: "/api/remote/auth/live-status-token",
+        body: {
+          version: 1,
+          platform: "ios",
+          activityToken: "ios-live-activity-token-1",
+          threadTitles: false,
+        },
+      },
+    ]);
   });
 });

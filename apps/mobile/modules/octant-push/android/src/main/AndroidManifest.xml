@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
   <application>
     <service
       android:name="sh.octant.push.OctantMessagingService"
@@ -8,5 +9,8 @@
         <action android:name="com.google.firebase.MESSAGING_EVENT" />
       </intent-filter>
     </service>
+    <receiver
+      android:name="sh.octant.push.OctantLiveStatusRedrawReceiver"
+      android:exported="false" />
   </application>
 </manifest>

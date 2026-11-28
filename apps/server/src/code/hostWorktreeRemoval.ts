@@ -1,11 +1,17 @@
 import { lstat, realpath, rm } from "node:fs/promises";
 import { join, relative, resolve, isAbsolute } from "node:path";
-import { readWorktreeStatus, parseWorktreeList, runHostGit } from "./hostGitReads";
+import {
+  findInitializedSubmodules,
+  parseWorktreeList,
+  readWorktreeStatus,
+  runHostGit,
+} from "./hostGitReads";
 import { sameHostPath } from "./hostPaths";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import { importedWorktreeKey } from "./importedWorktreeRecords";
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
+import type { ManagedWorktreeSetReceiptStore } from "./managedWorktreeSetReceiptStore";
 
 /** A worktree changed this recently may have a program working in it now. */
 export const RECENT_ACTIVITY_MS = 15 * 60 * 1000;
@@ -75,8 +81,14 @@ export async function octantOwnedWorktreePaths(input: {
   readonly readCodeThreads: () => ReadonlyArray<Pick<CodeThread, "checkoutId">>;
   readonly readCodeCheckout: (id: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly receipts: Pick<ManagedWorktreeReceiptStore, "load" | "importedWorktreePaths">;
+  readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "activeMemberWorktreePaths">;
 }): Promise<ReadonlySet<string>> {
   const owned = new Set(await input.receipts.importedWorktreePaths());
+  if (input.setReceipts !== undefined) {
+    for (const memberPath of await input.setReceipts.activeMemberWorktreePaths()) {
+      owned.add(memberPath);
+    }
+  }
   for (const thread of input.readCodeThreads()) {
     const checkout = input.readCodeCheckout(thread.checkoutId);
     if (checkout?.kind !== "managed-worktree") continue;
@@ -154,6 +166,16 @@ export async function removeHostWorktree(
   if (admin === undefined) return refused("broken-link");
   const own = await commonDirectory(entry.path, signal);
   if (own === undefined || own !== common) return refused("linked-elsewhere");
+
+  const submodules = await findInitializedSubmodules(entry.path, signal);
+  if (submodules.status === "failed") return refused("unreadable");
+  if (submodules.submodules.length > 0) {
+    const names = submodules.submodules.slice(0, 4).join(", ");
+    return refused(
+      "git-refused",
+      `Initialized submodule (${names}) may hold unpushed commits, so the worktree was kept.`,
+    );
+  }
 
   const status = await readWorktreeStatus(entry.path, signal);
   if (status.status === "runs-filters") return refused("runs-filters", status.filters.join(", "));

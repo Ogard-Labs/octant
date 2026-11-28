@@ -235,7 +235,11 @@ export const CodeCheckoutIdentity = Schema.Union([
     availability: Schema.Literals(["available", "unavailable", "waiting"]),
     head: CodeCheckoutHead,
     observedAt: UtcTimestamp,
-  }),
+  }) /**
+   * The bound folder itself, with no repository behind it. Its identity is a
+   * digest of the canonical root rather than of a Git common directory, since
+   * there is none; a relink to another folder is a different checkout.
+   */,
   Schema.Struct({
     id: CodeCheckoutId,
     repositoryId: CodeRepositoryId,
@@ -252,7 +256,12 @@ export const CodeCheckoutIdentity = Schema.Union([
     head: CodeCheckoutHead,
     ownershipReceiptId: WorktreeReceiptId,
     observedAt: UtcTimestamp,
-  }),
+  }) /**
+   * A folder on another machine, from the build that could bind a Project to
+   * an SSH target. Those bindings are gone, but their journaled checkouts
+   * still replay, so the kind stays decodable. It is never a folder of this
+   * host and carries no head.
+   */,
   Schema.Struct({
     id: CodeCheckoutId,
     repositoryId: CodeRepositoryId,
@@ -376,12 +385,38 @@ const RetiredSandboxOffSwitch = Schema.optional(Schema.Boolean).pipe(
   }),
 );
 
+export const MAX_CODE_THREAD_LINKED_CHECKOUTS = 15;
+
+/**
+ * A secondary Git checkout reachable from a multi-repository Code thread for
+ * per-repository Diff, Git, and pull-request actions. Absent on single-repo
+ * threads so their records and wire payloads stay unchanged.
+ */
+export const CodeLinkedCheckout = Schema.Struct({
+  checkoutId: CodeCheckoutId,
+  repositoryId: CodeRepositoryId,
+  label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
+});
+export type CodeLinkedCheckout = typeof CodeLinkedCheckout.Type;
+
 export const CodeThread = Schema.Struct({
   id: CodeThreadId,
   projectId: ProjectId,
   bindingRevisionId: BindingRevisionId,
   repositoryId: CodeRepositoryId,
   checkoutId: CodeCheckoutId,
+  /**
+   * Additional Git checkouts reachable from this thread in a multi-repository
+   * Code Project (at most 15 beside the primary checkout). Omitted on
+   * single-repository threads so their journal records and wire shape stay
+   * unchanged.
+   */
+  linkedCheckouts: Schema.optional(
+    Schema.Array(CodeLinkedCheckout).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+    ),
+  ),
   title: NonEmptyTrimmedString,
   /**
    * Whether the user has pinned this thread to the top of the sidebar. Optional
@@ -894,6 +929,18 @@ export type CodeWorktreeRef = typeof CodeWorktreeRef.Type;
  * sends: a confirmed proposal creates its thread through this same contract,
  * never through a parallel creation path.
  */
+/**
+ * One repository chosen when starting a multi-repository managed worktree set.
+ * Single-repository Projects omit `repositories` on the command entirely.
+ */
+export const ManagedCodeThreadRepositorySelection = Schema.Struct({
+  repositoryId: CodeRepositoryId,
+  sourceBranch: Schema.optional(WorktreeSourceBranch),
+  remoteName: Schema.optional(WorktreeSourceRemote),
+  startFromOrigin: Schema.optional(Schema.Boolean),
+});
+export type ManagedCodeThreadRepositorySelection = typeof ManagedCodeThreadRepositorySelection.Type;
+
 export const CreateManagedCodeThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-managed-code-thread"),
   threadId: CodeThreadId,
@@ -913,6 +960,20 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
   sourceBranch: WorktreeSourceBranch,
   startFromOrigin: Schema.Boolean,
   remoteName: Schema.optional(WorktreeSourceRemote),
+  /**
+   * Chosen repositories when creating a multi-repository worktree set under one
+   * shared thread folder on the same branch name. Omitted for single-repository
+   * Projects so paths and receipts stay identical.
+   */
+  repositories: Schema.optional(
+    Schema.Array(ManagedCodeThreadRepositorySelection).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(16),
+      Schema.makeFilter(
+        (entries) => new Set(entries.map((e) => e.repositoryId)).size === entries.length,
+      ),
+    ),
+  ),
   /**
    * Start the worktree from this exact revision instead of the tip of
    * `sourceBranch`. Present when the thread is taking up a recorded point in
@@ -939,9 +1000,13 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
   linearIssueContext: Schema.optional(LinearIssueContextRequest),
   /** A terminal session in the Project's folder the thread starts from. */
   terminalSession: Schema.optional(TerminalSessionImportRequest),
-}).check(
-  Schema.makeFilter((command) => command.sourceRevision === undefined || !command.startFromOrigin),
-);
+})
+
+  .check(
+    Schema.makeFilter(
+      (command) => command.sourceRevision === undefined || !command.startFromOrigin,
+    ),
+  );
 export type CreateManagedCodeThreadCommand = typeof CreateManagedCodeThreadCommand.Type;
 
 /**
@@ -1030,11 +1095,19 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("list-code-worktree-refs"),
     projectId: ProjectId,
-  }),
+  }) /**
+   * The names a new worktree's branch must not collide with: local branches,
+   * remote branches without the remote's name, and tags. A bounded read of
+   * names only, apart from the display list the Where picker shows.
+   */,
   Schema.Struct({
     kind: Schema.Literal("list-code-worktree-branch-names"),
     projectId: ProjectId,
-  }),
+  }) /**
+   * The person asked a model for words to name a new worktree's branch. It
+   * carries the draft text and the model the composer has selected, and nothing
+   * else about the Project or the checkout.
+   */,
   Schema.Struct({
     kind: Schema.Literal("suggest-code-worktree-branch"),
     projectId: ProjectId,
@@ -1111,58 +1184,81 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("pin-code-thread"),
     ...CodeThreadCommandFields,
     pinned: Schema.Boolean,
-  }),
+  }) /** Make Coordinator and Stop coordinating; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator"),
     ...CodeThreadCommandFields,
     coordinator: Schema.Boolean,
     /** Fixes every worker's level; accepted only while making the coordinator. */
     workerLevel: Schema.optional(CoordinatorWorkerLevel),
-  }),
+  }) /**
+   * A coordinator's wake, round and start bounds; only a person at a local
+   * window. The bounds replace the stored ones, so a field left out returns
+   * to its default.
+   */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-bounds"),
     ...CodeThreadCommandFields,
     bounds: CoordinatorBounds,
-  }),
+  }) /**
+   * A coordinator's host-checked "done when" condition; only a person at a
+   * local window or person-paired device may set or clear it. Leaving
+   * `doneWhen` out clears the condition.
+   */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-done-when"),
     ...CodeThreadCommandFields,
     doneWhen: Schema.optional(CoordinatorDoneWhen),
-  }),
+  }) /** The Wake when a message arrives switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-message-wake"),
     ...CodeThreadCommandFields,
     wake: Schema.Boolean,
-  }),
+  }) /** A worker's Wake for coordinator switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-wake"),
     ...CodeThreadCommandFields,
     wake: Schema.Boolean,
-  }),
+  }) /** The thread's Continue after restart switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-restart-continuation"),
     ...CodeThreadCommandFields,
     continueAfterRestart: Schema.Boolean,
-  }),
+  }) /**
+   * Put a finished thread away without archiving it. The host refuses while a
+   * turn is running or the thread waits on the person, so a thread never
+   * disappears with work in flight.
+   */,
   Schema.Struct({
     kind: Schema.Literal("complete-code-thread"),
     ...CodeThreadCommandFields,
-  }),
+  }) /** Brings a put-away thread back, and clears a person's Done mark. */,
   Schema.Struct({
     kind: Schema.Literal("reopen-code-thread"),
     ...CodeThreadCommandFields,
-  }),
+  }) /**
+   * A person marks the Code thread Done whatever its delivery target says.
+   * Only a person may send it: the host refuses it from a routine or anything
+   * else acting as the host, and no provider tool can send it.
+   */,
   Schema.Struct({
     kind: Schema.Literal("mark-code-thread-done"),
     ...CodeThreadCommandFields,
-  }),
+  }) /**
+   * A person unlinks one pull request from the thread: the thread stops
+   * listing it and stops being one of its linked threads until the thread
+   * touches it again. Only a person may send it, as with Mark Done.
+   */,
   Schema.Struct({
     kind: Schema.Literal("unlink-code-thread-pull-request"),
     ...CodeThreadCommandFields,
     owner: GithubRepositoryOwner,
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
-  }),
+  }) /**
+   * Hide the thread until `until`. The wake time is the first kind of wake
+   * condition; the host refuses one that is not in the future.
+   */,
   Schema.Struct({
     kind: Schema.Literal("snooze-code-thread"),
     ...CodeThreadCommandFields,
@@ -1171,11 +1267,32 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("wake-code-thread"),
     ...CodeThreadCommandFields,
-  }),
+  }) /**
+   * Hide the thread until the current usage-limited stop's declared reset.
+   * The host derives the wake time from the journaled limit fact rather than
+   * the caller's clock and refuses when there is no current stop or its reset
+   * is unknown or already past. Carries no `until`: the client never
+   * supplies it.
+   */,
   Schema.Struct({
     kind: Schema.Literal("snooze-code-thread-at-usage-reset"),
     ...CodeThreadCommandFields,
-  }),
+  }) /**
+   * Move a thread onto the checkout its Project binds now.
+   *
+   * A thread's checkout id is derived from the binding revision it was created
+   * against, so rebinding the Project supersedes it and no later observation
+   * can produce the thread's own id again. Without this the thread is
+   * fail-closed for good, which is never an acceptable resting state. The act is
+   * the user's, never inferred from a matching filesystem root: what authority
+   * a thread holds only changes because someone asked.
+   */,
+  /**
+   * Link an issue to the thread, from a reference the person typed:
+   * `#12` (the thread's delivery repository), `owner/repo#12`, or a Linear
+   * identifier such as `ENG-12`. Links live on their own aggregate, so no
+   * thread version is expected.
+   */
   Schema.Struct({
     kind: Schema.Literal("link-code-thread-issue"),
     threadId: CodeThreadId,
@@ -1189,7 +1306,13 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("rebind-code-thread-checkout"),
     ...CodeThreadCommandFields,
-  }),
+  }) /**
+   * Move a thread off a checkout it shares onto a managed worktree of its own,
+   * copying its uncommitted changes there. The move writes none of the source
+   * checkout's files, so the source keeps those changes; discarding them there
+   * is the person's own later step. Without `branchName` the host names the
+   * branch as it does for a fork.
+   */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread-to-worktree"),
     ...CodeThreadCommandFields,
@@ -1218,12 +1341,20 @@ export const CodeCommand = Schema.Union([
      * current choice; null returns it to its Project's and Settings' default.
      */
     strict: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  }),
+  }) /**
+   * The person moves the thread to another account (provider instance) of the
+   * same provider, keeping its model. The host accepts it only from the
+   * person and only while no turn runs; the next turn starts on the new
+   * account with the disclosed conversation handoff.
+   */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread-account"),
     ...CodeThreadCommandFields,
     providerInstanceId: ProviderInstanceId,
-  }),
+  }) /**
+   * The person's "when this account hits its usage limit, hand off to"
+   * choice for the thread. Absent `providerInstanceId` turns it off.
+   */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-usage-limit-handoff"),
     ...CodeThreadCommandFields,
@@ -1235,7 +1366,12 @@ export const CodeCommand = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     modelOptionValues: Schema.optional(ProviderModelOptionValues),
-  }),
+  }) /**
+   * Chooses how this thread delivers documents. Turning on `native-artifacts`
+   * enables the provider runtime's usage telemetry for the thread's turns, so
+   * only a person at a window on this host may choose it; a paired device may
+   * choose Canvas.
+   */,
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-browser-profile"),
     ...CodeThreadCommandFields,
@@ -1245,7 +1381,12 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("change-code-thread-document-delivery"),
     ...CodeThreadCommandFields,
     documentDelivery: ThreadDocumentDelivery,
-  }),
+  }) /**
+   * Files a Code thread into another Code Project bound to the same folder
+   * (or one that contains it, when the thread's checkout stays valid there).
+   * The thread keeps its history, guardrail level and checkout; the host
+   * refuses any Project under which the checkout would not stay valid.
+   */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread"),
     ...CodeThreadCommandFields,
@@ -1269,12 +1410,22 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("confirm-code-delivery-outcome"),
     ...CodeThreadCommandFields,
     outcomeKind: CodeDeliveryOutcomeKind,
-  }),
+  }) /**
+   * Opts this thread into resuming a usage-limited provider turn when the
+   * provider's declared reset arrives. The server reads the limit and reset
+   * from the journaled turn rather than trusting the command, and journals
+   * the opt-in on the thread's stream so every client and the host scheduler
+   * see it. The operation id is a plain UUID for the same import-boundary
+   * reason as `throughOperationId`: operations import threads, not the other
+   * way round.
+   */,
   Schema.Struct({
     kind: Schema.Literal("schedule-code-usage-resume"),
     ...CodeThreadCommandFields,
     operationId: GuidString,
-  }),
+  }) /**
+   * Withdraws the thread's pending usage-resume opt-in before it fires.
+   */,
   Schema.Struct({
     kind: Schema.Literal("cancel-code-usage-resume"),
     ...CodeThreadCommandFields,
@@ -1574,10 +1725,27 @@ export const CodePublicEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("settings-updated"), settings: CodeSettings }),
 ]);
 export type CodePublicEvent = typeof CodePublicEvent.Type;
+export const CodePreparedLinkedCheckout = Schema.Struct({
+  checkout: CodeCheckoutIdentity,
+  label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
+});
+export type CodePreparedLinkedCheckout = typeof CodePreparedLinkedCheckout.Type;
+
 export const CodeCheckoutPrepared = Schema.Struct({
   kind: Schema.Literal("checkout-prepared"),
   bindingRevisionId: BindingRevisionId,
   checkout: CodeCheckoutIdentity,
+  /**
+   * Additional repositories discovered inside this Code Project's granted
+   * folders. Omitted for single-repository Projects so their wire shape stays
+   * unchanged.
+   */
+  linkedCheckouts: Schema.optional(
+    Schema.Array(CodePreparedLinkedCheckout).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+    ),
+  ),
 });
 export type CodeCheckoutPrepared = typeof CodeCheckoutPrepared.Type;
 export const CodeWorktreeSourcePreviewed = Schema.Struct({
@@ -1884,6 +2052,17 @@ export const CodeThreadViewCleanup = Schema.Literals(["cleaned-up", "cleaning-up
 export const CodeThreadView = Schema.Struct({
   thread: CodeThread,
   checkout: CodeCheckoutIdentity,
+  /**
+   * Checkout identities for `thread.linkedCheckouts` on multi-repository
+   * threads. Omitted on single-repository threads so their wire shape stays
+   * unchanged.
+   */
+  linkedCheckouts: Schema.optional(
+    Schema.Array(CodeCheckoutIdentity).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+    ),
+  ),
   lastSequence: GlobalSequence,
   /**
    * Present while the host has removed the thread's managed worktree folder

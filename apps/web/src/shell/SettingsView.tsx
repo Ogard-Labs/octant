@@ -125,6 +125,7 @@ import type { DiskCleanupClient } from "@octant/client-runtime/disk-cleanup-clie
 import type { SafeNetworksClient } from "@octant/client-runtime/safe-networks-client";
 import { SafeNetworksSettings } from "../settings/SafeNetworksSettings";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import {
@@ -372,6 +373,7 @@ export interface SettingsViewProps {
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
   readonly workThreads?: ReadonlyArray<{ readonly id: string; readonly title: string }>;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
+  readonly hostFederationTransports?: HostFederationTransports;
   readonly githubClient?: GithubClient;
   readonly integrationClient?: IntegrationClient;
   readonly linearProjects?: ReadonlyArray<import("@octant/contracts").ProjectSummary>;
@@ -425,12 +427,12 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   skills: "Review skills, then trust and enable only what you want.",
   background: "What Octant draws behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
-  integrations: "The services Octant connects to on the selected host.",
+  integrations: "The services Octant connects to on this computer.",
   host: "Octant's background service, and how much of this computer it may use.",
   permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
   memory: "What Octant remembers about you, and how to keep things out.",
-  data: "What this host stores and how to back it up.",
+  data: "What this computer stores and how to back it up.",
   "secret-stores": "Use a password manager for API keys.",
   sync: "Where artifact versions go when sync is on.",
 };
@@ -861,7 +863,7 @@ export function SettingsView(props: SettingsViewProps) {
             )}
             {!hasQuery && availableSections.length === 0 ? (
               <p className="settings-view__empty" role="status">
-                No settings are available on this host.
+                No settings are available on this computer.
               </p>
             ) : null}
           </div>
@@ -1074,7 +1076,7 @@ function ActiveSectionContent({
           )}
           {props.workSettings === undefined ? (
             <p className="settings-view__empty" role="status">
-              Work settings are unavailable on this host.
+              Work settings are unavailable on this computer.
             </p>
           ) : (
             <WorkSettingsView
@@ -1590,8 +1592,8 @@ function ActiveSectionContent({
           {setupGuide}
           <section aria-label="Remote access" id="settings-remote-access">
             <p>
-              Turn on the remote listener and pair devices on the host computer, in the Octant
-              desktop app or with the <code>octant pair</code> and <code>octant auth</code>{" "}
+              Turn on the remote listener and pair devices on the computer running Octant, in the
+              Octant desktop app or with the <code>octant pair</code> and <code>octant auth</code>{" "}
               commands.
             </p>
             <BrowserHubSection hubAdministration={hubAdministrationOf(props.hostBridge)} />
@@ -1655,9 +1657,9 @@ function ActiveSectionContent({
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
         />
       ) : (
-        <section aria-label="Host" className="settings-section-stack" id="settings-host">
+        <section aria-label="This computer" className="settings-section-stack" id="settings-host">
           {resources}
-          <p>Host lifecycle controls are available on the host machine only.</p>
+          <p>Background service controls are available on the computer running Octant only.</p>
           {props.hostFederationLifecycle === undefined ? null : (
             <FederatedHostsLifecyclePanel lifecycle={props.hostFederationLifecycle} />
           )}
@@ -2018,7 +2020,8 @@ function ActiveSectionContent({
           ) : (
             <section aria-label="Data & storage">
               <p>
-                Backup, recovery, and retention controls are available on the host machine only.
+                Backup, recovery, and retention controls are available on the computer running
+                Octant only.
               </p>
             </section>
           )}
@@ -2039,7 +2042,7 @@ function ActiveSectionContent({
           )}
           <SettingsSection
             title="Background Browser ownership"
-            description="Keep the host's native Browser running for newly reviewed task permissions after its windows close."
+            description="Keep this computer's native Browser running for newly reviewed thread permissions after its windows close."
           >
             <div className="setgroup">
               <SettingRow
@@ -2048,7 +2051,7 @@ function ActiveSectionContent({
                 settingId="persistent-browser-owner"
                 focused={focusedSetting === settingId("persistent-browser-owner")}
                 description="Keeps the agent's Browser running after the last window closes."
-                more="It starts no task, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
+                more="It starts no thread, copies no sign-ins, and adds no permission. Turning it off or quitting Octant ends it."
               >
                 <OctantSwitch
                   checked={props.settings.persistentBrowserOwner}
@@ -2754,6 +2757,27 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
         <div className="setgroup">
           <AppUpdateSettings
             automaticChecks={props.settings.automaticUpdateChecks}
+            fleetUpdate={{
+              localDisplayName: thisComputerName(hostPlatform),
+              ...(props.providerController?.client === undefined
+                ? {}
+                : { localProviderClient: props.providerController.client }),
+              ...(props.providerController?.snapshot === undefined
+                ? {}
+                : { localProviderSnapshot: props.providerController.snapshot }),
+              ...(props.providerController?.latestVersions === undefined
+                ? {}
+                : { localLatestVersions: props.providerController.latestVersions }),
+              ...(props.hostFederationLifecycle === undefined
+                ? {}
+                : { hostFederationLifecycle: props.hostFederationLifecycle }),
+              ...(props.hostFederationTransports === undefined
+                ? {}
+                : { hostFederationTransports: props.hostFederationTransports }),
+              ...(props.shieldServersClient === undefined
+                ? {}
+                : { shieldServersClient: props.shieldServersClient }),
+            }}
             focused={focusedSetting === settingId("app-updates")}
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             onAutomaticChecksChange={(enabled) =>
@@ -2911,21 +2935,21 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+      <PhoneNotificationSettings
+        focusedSetting={focusedSetting}
+        hub={hubAdministrationOf(props.hostBridge)}
+      />
       {props.automationNotificationClient === undefined ? (
-        <SettingsSection title="Notifications">
-          <p className="settings-section-line">Notifications are set up on the host machine.</p>
+        <SettingsSection title="Automation notifications">
+          <p className="settings-section-line">
+            Notifications are set up on the computer running Octant.
+          </p>
         </SettingsSection>
       ) : (
-        <>
-          <PhoneNotificationSettings
-            client={props.automationNotificationClient}
-            focusedSetting={focusedSetting}
-          />
-          <AutomationNotificationSettings
-            client={props.automationNotificationClient}
-            focused={focusedSetting === "host-automation-notifications"}
-          />
-        </>
+        <AutomationNotificationSettings
+          client={props.automationNotificationClient}
+          focused={focusedSetting === "host-automation-notifications"}
+        />
       )}
     </section>
   );
@@ -3671,7 +3695,7 @@ function UsageSettingsSection(props: {
           description="When a provider's usage limit stops a turn you sent and says when it resets, schedule the resume at that reset."
           focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
           label="Resume at reset by default"
-          more="Never for a billing problem, a turn a routine or an agent started, or a provider that refuses Octant's own continuations."
+          more="Never for a billing problem, a turn an automation or an agent started, or a provider that refuses Octant's own continuations."
           scope="host"
           settingId="usage-limit-resume-by-default"
         >
@@ -3796,7 +3820,7 @@ function MaintenanceSection({
         ) : null}
         {diagnosticsExportClient !== undefined ? (
           <SettingRow
-            description="Saves a file about this host for you to read and send yourself."
+            description="Saves a file about this computer for you to read and send yourself."
             more="It lists versions, provider status, recent log lines, and activity names, never messages or keys. Nothing is uploaded."
             focused={focusedSetting === settingId("save-diagnostics")}
             label="Save diagnostics"

@@ -15,7 +15,13 @@ import {
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
-import { MAX_WORK_REQUEST_OPTIONS, WorkRequestId, WorkRequestSanitizedText } from "./workRequests";
+import { Questionnaire } from "./questionnaire";
+import {
+  MAX_WORK_REQUEST_OPTIONS,
+  WorkQuestionnaire,
+  WorkRequestId,
+  WorkRequestSanitizedText,
+} from "./workRequests";
 import { WorkThreadId } from "./workThreads";
 import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
 
@@ -136,6 +142,18 @@ const PendingRequestFields = {
   requestedAt: UtcTimestamp,
 } as const;
 
+/**
+ * What a Code or Work approval approves. `tool-call` is one call the agent
+ * wants to make, and allowing it once allows only that call. `level-change`
+ * asks to enter or leave Plan: allowing it changes the level the thread's
+ * later turns run at and, when it leaves Plan, accepts the plan it hands over.
+ * Only the thread's own approval card shows that plan and the level it moves
+ * to, so a list answers a `tool-call` alone and opens the thread for anything
+ * else, including an approval from a host that names neither.
+ */
+export const PendingApprovalSubject = Schema.Literals(["tool-call", "level-change"]);
+export type PendingApprovalSubject = typeof PendingApprovalSubject.Type;
+
 /** `resolve-work-request` / `cancel-work-request` take these two fields. */
 export const WorkPendingRequestAnswer = Schema.Struct({
   requestId: WorkRequestId,
@@ -252,6 +270,7 @@ const ChildPendingRequestFields = {
 } as const;
 
 const isWorkRequestText = Schema.is(WorkRequestSanitizedText);
+const isWorkQuestionnaire = Schema.is(WorkQuestionnaire);
 const isCodeApprovalText = Schema.is(CodeApprovalSummaryText);
 const isCodeQuestionText = Schema.is(CodeQuestionPromptText);
 
@@ -334,16 +353,28 @@ const LeadQuestionFields = {
   projectId: ProjectId,
   threadId: WorkThreadId,
   text: WorkRequestSanitizedText,
+  /** The whole set when the lead asked several things at once, so the row can count them. */
+  questionnaire: Schema.optional(WorkQuestionnaire),
 } as const;
 
 export const PendingRequest = Schema.Union([
-  Schema.Struct({ ...WorkPendingRequestFields, kind: Schema.Literal("approval") }),
+  Schema.Struct({
+    ...WorkPendingRequestFields,
+    kind: Schema.Literal("approval"),
+    approves: Schema.optional(PendingApprovalSubject),
+  }),
   Schema.Struct({
     ...WorkPendingRequestFields,
     kind: Schema.Literal("question"),
     options: Schema.Array(Schema.Struct({ label: WorkRequestSanitizedText })).check(
       Schema.isMaxLength(MAX_WORK_REQUEST_OPTIONS),
     ),
+    /**
+     * The whole set when the agent asked several things at once, so a row can
+     * say how many questions wait and the thread's card answers them in one
+     * reply.
+     */
+    questionnaire: Schema.optional(WorkQuestionnaire),
     /** The question asks for a secret; only the thread's masked field answers it. */
     secret: Schema.optional(Schema.Literal(true)),
   }),
@@ -351,6 +382,7 @@ export const PendingRequest = Schema.Union([
     ...CodePendingRequestFields,
     kind: Schema.Literal("approval"),
     text: CodeApprovalSummaryText,
+    approves: Schema.optional(PendingApprovalSubject),
     /**
      * The site a Browser call is waiting to open. Present only on a Browser
      * site ask, so a client can tell it from a provider's own tool approval
@@ -360,7 +392,9 @@ export const PendingRequest = Schema.Union([
       Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2048)),
     ),
     answer: CodePendingApprovalAnswer,
-  }).check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...CodePendingRequestFields,
     kind: Schema.Literal("question"),
@@ -368,13 +402,17 @@ export const PendingRequest = Schema.Union([
     options: Schema.Array(Schema.Struct({ label: CodeQuestionOptionText })).check(
       Schema.isMaxLength(MAX_CODE_QUESTION_OPTIONS),
     ),
+    /** The whole set, when the agent asked several things at once. */
+    questionnaire: Schema.optional(Questionnaire),
     /**
      * The question asks for a secret. The row finds it and leaves the answer
      * to the thread's masked field, so no list answers it as evidence.
      */
     secret: Schema.optional(Schema.Literal(true)),
     answer: CodePendingQuestionAnswer,
-  }).check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...PendingRequestFields,
     mode: Schema.Literal("work"),
@@ -388,7 +426,9 @@ export const PendingRequest = Schema.Union([
     askedBy: Schema.optional(TurnDecisionAskedBy),
     review: Schema.optional(TurnDecisionReview),
     answer: WorkPendingDecisionAnswer,
-  }).check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...CodePendingRequestFields,
     kind: Schema.Literal("decision"),
@@ -399,18 +439,38 @@ export const PendingRequest = Schema.Union([
     askedBy: Schema.optional(TurnDecisionAskedBy),
     review: Schema.optional(TurnDecisionReview),
     answer: CodePendingDecisionAnswer,
-  }).check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
   Schema.Struct({
     ...ChildPendingRequestFields,
     kind: Schema.Literal("child-approval"),
-  }).check(Schema.makeFilter(childTextKeepsModeBounds, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(childTextKeepsModeBounds, { jsonSchema: {} })),
   Schema.Struct({
     ...ChildPendingRequestFields,
     kind: Schema.Literal("child-question"),
-  }).check(Schema.makeFilter(childTextKeepsModeBounds, { jsonSchema: {} })),
-  Schema.Struct(LeadApprovalFields).check(
-    Schema.makeFilter(leadTextKeepsModeBounds, { jsonSchema: {} }),
-  ),
+    /**
+     * The whole set when the subagent asked several things at once, so the
+     * row can count them; a Work subagent's is Work's redacted questionnaire.
+     */
+    questionnaire: Schema.optional(Questionnaire),
+  })
+
+    .check(
+      Schema.makeFilter(
+        (request) =>
+          childTextKeepsModeBounds(request) &&
+          (request.mode !== "work" ||
+            request.questionnaire === undefined ||
+            isWorkQuestionnaire(request.questionnaire)),
+        { jsonSchema: {} },
+      ),
+    ),
+  Schema.Struct(LeadApprovalFields)
+
+    .check(Schema.makeFilter(leadTextKeepsModeBounds, { jsonSchema: {} })),
   Schema.Struct(LeadQuestionFields),
   Schema.Struct({
     ...PendingRequestFields,
@@ -421,10 +481,14 @@ export const PendingRequest = Schema.Union([
     threadId: ChatThreadId,
     text: ChatAttemptQuestion.fields.prompt,
     options: ChatAttemptQuestion.fields.options,
+    /** The whole set, when the agent asked several things at once. */
+    questionnaire: Schema.optional(Questionnaire),
     /** The question asks for a secret; only the thread's masked field answers it. */
     secret: Schema.optional(Schema.Literal(true)),
     answer: ChatPendingQuestionAnswer,
-  }).check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
+  })
+
+    .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
 ]).annotate(personDecides);
 export type PendingRequest = typeof PendingRequest.Type;
 
@@ -457,6 +521,15 @@ export const PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE =
   "application/vnd.octant.service-offers+json";
 
 /**
+ * Opt in to shared offer rows and to what each Code and Work approval
+ * approves (`approves`). An ask is decoded strictly even inside a lenient host
+ * answer, so a client built before the field refuses the whole list when it
+ * meets one; a host sends it only to a client that asks with this type.
+ */
+export const PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE =
+  "application/vnd.octant.approval-subjects+json";
+
+/**
  * An ask a thread's agent raised outside its provider's own approvals and
  * questions, waiting on the person with no expiry. The row finds it and names
  * its thread; `askId` is the id the ask's own decide route takes, and that
@@ -483,7 +556,9 @@ export const WaitingAsk = Schema.Struct({
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_WAITING_ASK_DETAIL_LENGTH)),
   ),
   inPlace: Schema.optional(Schema.Literal(true)),
-}).annotate(personDecides);
+})
+
+  .annotate(personDecides);
 export type WaitingAsk = typeof WaitingAsk.Type;
 
 /**

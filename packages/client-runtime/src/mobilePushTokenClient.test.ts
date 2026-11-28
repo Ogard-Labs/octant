@@ -1,23 +1,63 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clearMobileLiveStatusToken,
   clearMobilePushToken,
+  fetchMobilePushDeliveries,
+  readMobilePushStatus,
+  registerMobileLiveStatusToken,
   registerMobilePushToken,
-  requestMobilePushCapability,
 } from "./mobilePushTokenClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 describe("mobilePushTokenClient", () => {
-  it("registers and clears push tokens over authenticated transport", async () => {
+  it("reads host push availability and recognizes older hosts returning 404 or 405 as update-host", async () => {
+    const transportOf = (response: () => Promise<Response>): MobileRemoteTransport => ({
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: response as unknown as MobileRemoteTransport["authenticatedFetch"],
+    });
+
+    await expect(
+      readMobilePushStatus(
+        transportOf(async () =>
+          Response.json({ status: "available", platforms: { ios: true, android: false } }),
+        ),
+      ),
+    ).resolves.toEqual({
+      status: "ready",
+      push: { status: "available", platforms: { ios: true, android: false } },
+    });
+
+    await expect(
+      readMobilePushStatus(
+        transportOf(async () => Response.json({ status: "unavailable", reason: "off" })),
+      ),
+    ).resolves.toEqual({
+      status: "ready",
+      push: { status: "unavailable", reason: "off" },
+    });
+
+    await expect(
+      readMobilePushStatus(
+        transportOf(async () => new Response("Method Not Allowed", { status: 405 })),
+      ),
+    ).resolves.toEqual({ status: "update-host" });
+
+    await expect(
+      readMobilePushStatus(transportOf(async () => new Response("Not Found", { status: 404 }))),
+    ).resolves.toEqual({ status: "update-host" });
+  });
+
+  it("registers v2 push tokens directly and clears them over authenticated transport", async () => {
     const fetch = vi.fn(async ({ method }: { method: string; body?: string }) => {
       if (method === "PUT") {
         return Response.json({
           result: "registered",
-          occurredAt: "2026-08-05T12:00:00.000Z",
+          occurredAt: "2026-11-28T12:00:00.000Z",
         });
       }
       return Response.json({
         result: "cleared",
-        occurredAt: "2026-08-05T12:01:00.000Z",
+        occurredAt: "2026-11-28T12:01:00.000Z",
       });
     });
     const transport = {
@@ -29,7 +69,6 @@ describe("mobilePushTokenClient", () => {
         transport,
         platform: "ios",
         token: "opaque-token",
-        notificationPublicKey: "MJaD3ARvNKlDGKOdP1uw2ORQnq9V7CJeVRT9Xg09h3E",
         preferences: {
           approvalNeeded: true,
           waiting: true,
@@ -39,51 +78,79 @@ describe("mobilePushTokenClient", () => {
         },
       }),
     ).resolves.toMatchObject({ result: "registered" });
-    expect(JSON.parse(String(fetch.mock.calls[0]?.[0]?.body))).toMatchObject({
-      notificationPublicKey: "MJaD3ARvNKlDGKOdP1uw2ORQnq9V7CJeVRT9Xg09h3E",
-      preferences: { threadTitles: false },
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[0]?.body))).toEqual({
+      version: 2,
+      platform: "ios",
+      token: "opaque-token",
+      preferences: {
+        approvalNeeded: true,
+        waiting: true,
+        failure: true,
+        completion: true,
+        threadTitles: false,
+      },
     });
     await expect(clearMobilePushToken(transport)).resolves.toMatchObject({ result: "cleared" });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
-});
 
-describe("asking the push gateway for a capability", () => {
-  const input = {
-    gatewayUrl: "https://push.example.test",
-    platform: "ios" as const,
-    token: "a".repeat(64),
-    hostKeyFingerprint: "f".repeat(64),
-  };
-
-  it("posts the platform, token, and host fingerprint and returns the capability", async () => {
-    const capability = `v1.k1.${"C".repeat(64)}`;
-    const calls: Array<{ readonly url: string; readonly body: string }> = [];
-    const answering = async (url: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(url), body: String(init?.body) });
-      return Response.json({ capability });
+  it("fetches device-scoped push deliveries and registers or clears live-status tokens", async () => {
+    const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
+      [];
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: (async (init: { method: string; path: string; body?: string }) => {
+        calls.push(init);
+        if (init.path === "/api/remote/auth/push-deliveries") {
+          return Response.json({
+            hostId: "11111111-1111-4111-8111-111111111111",
+            deliveries: [
+              {
+                threadId: "thread-1",
+                kind: "approval-needed",
+                outcome: "delivered",
+                recordedAt: "2026-11-28T12:00:00.000Z",
+              },
+            ],
+          });
+        }
+        return Response.json({
+          result: init.method === "PUT" ? "registered" : "cleared",
+          occurredAt: "2026-11-28T12:00:00.000Z",
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
     };
-    await expect(
-      requestMobilePushCapability({ ...input, fetch: answering as typeof globalThis.fetch }),
-    ).resolves.toEqual({ status: "issued", capability });
-    expect(calls[0]?.url).toBe("https://push.example.test/v1/capabilities");
-    expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({
-      platform: "ios",
-      token: input.token,
-      hostKeyFingerprint: input.hostKeyFingerprint,
+
+    const deliveries = await fetchMobilePushDeliveries(transport);
+    expect(deliveries).toEqual({
+      status: "loaded",
+      hostId: "11111111-1111-4111-8111-111111111111",
+      deliveries: [
+        {
+          threadId: "thread-1",
+          kind: "approval-needed",
+          outcome: "delivered",
+          recordedAt: "2026-11-28T12:00:00.000Z",
+        },
+      ],
     });
-  });
 
-  it("returns the gateway's refusal code, and an unreachable gateway as unreachable", async () => {
-    const refusing = async () => Response.json({ code: "unavailable" }, { status: 503 });
     await expect(
-      requestMobilePushCapability({ ...input, fetch: refusing as typeof globalThis.fetch }),
-    ).resolves.toEqual({ status: "refused", code: "unavailable" });
-    const failing = async () => {
-      throw new TypeError("network");
-    };
-    await expect(
-      requestMobilePushCapability({ ...input, fetch: failing as typeof globalThis.fetch }),
-    ).resolves.toEqual({ status: "unreachable" });
+      registerMobileLiveStatusToken({
+        transport,
+        platform: "ios",
+        activityToken: "aabbccdd",
+        threadTitles: false,
+      }),
+    ).resolves.toMatchObject({ result: "registered" });
+    await expect(clearMobileLiveStatusToken(transport)).resolves.toMatchObject({
+      result: "cleared",
+    });
+
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /api/remote/auth/push-deliveries",
+      "PUT /api/remote/auth/live-status-token",
+      "DELETE /api/remote/auth/live-status-token",
+    ]);
   });
 });

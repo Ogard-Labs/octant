@@ -84,7 +84,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Updates",
           scope: "app",
           keywords:
-            "update updates upgrade version release automatic check download install relaunch privacy signed notarized what's new notes",
+            "update updates upgrade version release automatic check download install relaunch privacy signed notarized what's new notes fleet all computers headless servers provider cli",
         },
         {
           id: settingId("quit-shortcut-second-press"),
@@ -203,13 +203,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Phone notifications",
           scope: "host",
           keywords:
-            "phone notifications push paired phone mobile lock screen sealed gateway apns fcm",
-        },
-        {
-          id: settingId("host-push-gateway"),
-          label: "Push gateway",
-          scope: "host",
-          keywords: "push gateway address url self-host phone notifications delivery",
+            "phone notifications push paired phone mobile lock screen direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
         },
         {
           id: settingId("host-automation-notifications"),
@@ -1094,38 +1088,38 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("subagent-creation-posture"),
-          label: "Helper agents",
+          label: "Agents",
           scope: "app",
           keywords: "helper agents subagents child runs creation posture off on automatic delegate",
         },
         {
           id: settingId("subagent-concurrency-on-host"),
-          label: "Helper agents at once across Octant",
+          label: "Agents at once across Octant",
           scope: "app",
           keywords: "helper agents subagents concurrency at once limit parallel",
         },
         {
           id: settingId("subagent-concurrency-per-thread"),
-          label: "Helper agents at once in one thread",
+          label: "Agents at once in one thread",
           scope: "app",
           keywords: "helper agents subagents concurrency at once limit parallel thread",
         },
         {
           id: settingId("subagent-working-minutes"),
-          label: "Working minutes per helper attempt",
+          label: "Working minutes per agent attempt",
           scope: "app",
           keywords:
             "helper agents subagents working time minutes limit budget retry resume approval question waits",
         },
         {
           id: settingId("subagent-no-limit-full-access"),
-          label: "No helper time limit at Full access",
+          label: "No agent time limit at Full access",
           scope: "app",
           keywords: "helper agents subagents working time limit none unlimited full access",
         },
         {
           id: settingId("subagent-provider-wait-minutes"),
-          label: "Minutes a helper waits for a full provider",
+          label: "Minutes an agent waits for a full provider",
           scope: "app",
           keywords:
             "helper agents subagents provider full capacity wait minutes request slot limit",
@@ -1385,7 +1379,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("desktop-leases-on-host"),
-          label: "Desktops on this host",
+          label: "Desktops on this computer",
           scope: "host",
           keywords: "disposable desktop lease limit count host local how many",
         },
@@ -1483,7 +1477,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           ["sandbox-policy-add-folder", "Add an allowed folder"],
           ["sandbox-policy-blocked-actions", "Blocked actions"],
           ["sandbox-policy-network", "Sandbox network"],
-          ["sandbox-policy-services", "Sandbox host services"],
+          ["sandbox-policy-services", "Sandbox local services"],
           ["sandbox-policy-local-services", "Local service exceptions"],
           ["sandbox-policy-credentials", "Sandbox credentials"],
         ].map(([id, label]) => ({
@@ -1730,7 +1724,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("child-run-wait-limit"),
-          label: "Longest wait for a helper",
+          label: "Longest wait for an agent",
           scope: "host",
           keywords: "helper agent child subagent wait seconds limit timeout",
         },
@@ -1760,7 +1754,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("agent-routines-start-active"),
-          label: "Start agent-created routines active at Full access",
+          label: "Start agent-created automations active at Full access",
           scope: "host",
           keywords: "routines automation agent created paused enabled active full access",
         },
@@ -1906,7 +1900,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("host-backup"),
-          label: "Host snapshot",
+          label: "Snapshot",
           scope: "host",
           keywords: "snapshot backup restore before risky changes",
         },
@@ -2179,35 +2173,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Push sender",
           scope: "host",
           keywords:
-            "hub push sender phone notifications spokes sealed gateway forward standby off by default",
-        },
-        {
-          id: settingId("hub-direct-push"),
-          label: "Send notifications directly",
-          scope: "host",
-          keywords:
-            "hub send notifications directly push apple google firebase apns fcm phone app build yourself gateway own credentials off by default",
-        },
-        {
-          id: settingId("hub-direct-push-environment"),
-          label: "Development build",
-          scope: "host",
-          keywords:
-            "hub direct push apns development sandbox production testflight app store build apple environment",
-        },
-        {
-          id: settingId("hub-direct-push-apple"),
-          label: "Apple push key",
-          scope: "host",
-          keywords:
-            "hub direct push apple p8 key id team id bundle id apns credential stored not stored remove keychain",
-        },
-        {
-          id: settingId("hub-direct-push-google"),
-          label: "Google service account",
-          scope: "host",
-          keywords:
-            "hub direct push google firebase fcm service account json credential stored not stored remove keychain",
+            "hub push sender phone notifications spokes direct apple google forward standby off by default",
         },
         {
           id: settingId("hub-offers"),
@@ -2315,7 +2281,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("resource-maxAgents"),
-          label: "Helper agent limit",
+          label: "Agent limit",
           scope: "host",
           keywords: "subagent helper concurrency",
         },
@@ -2352,7 +2318,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("resource-refresh"),
-          label: "Refresh host load",
+          label: "Refresh computer load",
           scope: "host",
           keywords: "refresh resources hardware cpu memory load",
         },

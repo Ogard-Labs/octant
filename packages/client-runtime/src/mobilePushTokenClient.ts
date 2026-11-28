@@ -1,30 +1,72 @@
 import {
-  type RemotePushCapability,
-  type RemotePushGatewayRefusalCode,
+  type RemoteLiveStatusTokenReceiptV1,
+  RemoteLiveStatusTokenReceiptV1 as RemoteLiveStatusTokenReceiptSchema,
+  type RemotePushDeliveryItemV1,
+  RemotePushDeliveryListV1,
   type RemotePushPlatform,
   type RemotePushPreferencesV1,
+  type RemotePushStatusV1,
+  RemotePushStatusV1 as RemotePushStatusSchema,
   RemotePushTokenReceiptV1,
   decodeHostAnswer,
-  decodeRemotePushCapabilityResponseV1,
-  decodeRemotePushGatewayRefusalV1,
 } from "@octant/contracts";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+
+export type MobilePushStatusResult =
+  | { readonly status: "ready"; readonly push: RemotePushStatusV1 }
+  | { readonly status: "update-host" }
+  | { readonly status: "rejected" }
+  | { readonly status: "unavailable" };
+
+/**
+ * Asks a paired host whether it can send v2 phone notifications directly (or
+ * through its hub). A 404 or 405 means an older host that predates direct
+ * push and must be updated before this phone can register.
+ */
+export async function readMobilePushStatus(
+  transport: MobileRemoteTransport,
+): Promise<MobilePushStatusResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/remote/auth/push-token",
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (response.status === 404 || response.status === 405) {
+    return { status: "update-host" };
+  }
+  if (response.status === 403 || response.status === 401) {
+    return { status: "rejected" };
+  }
+  if (!response.ok) {
+    return { status: "unavailable" };
+  }
+  try {
+    return {
+      status: "ready",
+      push: decodeHostAnswer(RemotePushStatusSchema)(await response.json()),
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
 
 export async function registerMobilePushToken(input: {
   readonly transport: MobileRemoteTransport;
   readonly platform: RemotePushPlatform;
   readonly token: string;
-  /** The public half of the notification key this phone made for this host. */
-  readonly notificationPublicKey: string;
   readonly preferences: RemotePushPreferencesV1;
 }): Promise<RemotePushTokenReceiptV1> {
   const response = await input.transport.authenticatedFetch({
     method: "PUT",
     path: "/api/remote/auth/push-token",
     body: JSON.stringify({
+      version: 2,
       platform: input.platform,
       token: input.token,
-      notificationPublicKey: input.notificationPublicKey,
       preferences: input.preferences,
     }),
   });
@@ -65,59 +107,110 @@ export async function clearMobilePushToken(
   }
 }
 
-export type MobilePushCapabilityResult =
-  | { readonly status: "issued"; readonly capability: RemotePushCapability }
-  | { readonly status: "refused"; readonly code: RemotePushGatewayRefusalCode | "unknown" }
-  | { readonly status: "unreachable" };
+export type MobilePushDeliveriesResult =
+  | {
+      readonly status: "loaded";
+      readonly hostId: string;
+      readonly deliveries: ReadonlyArray<RemotePushDeliveryItemV1>;
+    }
+  | { readonly status: "update-host" }
+  | { readonly status: "rejected" }
+  | { readonly status: "unavailable" };
 
 /**
- * Trades this phone's platform token for a delivery capability at the push
- * gateway compiled into its build, bound to one paired computer's key. The
- * host is then given the capability, never the platform token itself.
+ * Fetches this device's own recent push delivery receipts (newest first, up to
+ * 100 in the last 7 days) from a paired host. The host derives host and device
+ * identities strictly from the authenticated session; no query params are sent.
  */
-export async function requestMobilePushCapability(input: {
-  readonly gatewayUrl: string;
-  readonly platform: RemotePushPlatform;
-  readonly token: string;
-  readonly hostKeyFingerprint: string;
-  readonly fetch?: typeof fetch;
-}): Promise<MobilePushCapabilityResult> {
-  const fetchImpl = input.fetch ?? fetch;
-  const base = input.gatewayUrl.endsWith("/") ? input.gatewayUrl : `${input.gatewayUrl}/`;
+export async function fetchMobilePushDeliveries(
+  transport: MobileRemoteTransport,
+): Promise<MobilePushDeliveriesResult> {
   let response: Response;
   try {
-    response = await fetchImpl(new URL("v1/capabilities", base).toString(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        platform: input.platform,
-        token: input.token,
-        hostKeyFingerprint: input.hostKeyFingerprint,
-      }),
-      redirect: "error",
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/remote/auth/push-deliveries",
     });
   } catch {
-    return { status: "unreachable" };
+    return { status: "unavailable" };
   }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { status: "refused", code: "unknown" };
+  if (response.status === 404 || response.status === 405) {
+    return { status: "update-host" };
   }
-  if (response.ok) {
-    try {
-      return {
-        status: "issued",
-        capability: decodeRemotePushCapabilityResponseV1(body).capability,
-      };
-    } catch {
-      return { status: "refused", code: "unknown" };
-    }
+  if (response.status === 401 || response.status === 403) {
+    return { status: "rejected" };
+  }
+  if (!response.ok) {
+    return { status: "unavailable" };
   }
   try {
-    return { status: "refused", code: decodeRemotePushGatewayRefusalV1(body).code };
+    const decoded = decodeHostAnswer(RemotePushDeliveryListV1)(await response.json());
+    return {
+      status: "loaded",
+      hostId: String(decoded.hostId),
+      deliveries: decoded.deliveries,
+    };
   } catch {
-    return { status: "refused", code: "unknown" };
+    return { status: "unavailable" };
+  }
+}
+
+export async function registerMobileLiveStatusToken(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly platform: RemotePushPlatform;
+  readonly activityToken?: string;
+  readonly pushToStartToken?: string;
+  readonly channelId?: string;
+  readonly threadTitles?: boolean;
+}): Promise<RemoteLiveStatusTokenReceiptV1> {
+  const response = await input.transport.authenticatedFetch({
+    method: "PUT",
+    path: "/api/remote/auth/live-status-token",
+    body: JSON.stringify({
+      version: 1,
+      platform: input.platform,
+      ...(input.activityToken === undefined ? {} : { activityToken: input.activityToken }),
+      ...(input.pushToStartToken === undefined ? {} : { pushToStartToken: input.pushToStartToken }),
+      ...(input.channelId === undefined ? {} : { channelId: input.channelId }),
+      ...(input.threadTitles === undefined ? {} : { threadTitles: input.threadTitles }),
+    }),
+  });
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Live status token registration failed on the host.",
+    );
+  }
+  try {
+    return decodeHostAnswer(RemoteLiveStatusTokenReceiptSchema)(await response.json());
+  } catch {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "Live status token registration returned an invalid response.",
+    );
+  }
+}
+
+export async function clearMobileLiveStatusToken(
+  transport: MobileRemoteTransport,
+): Promise<RemoteLiveStatusTokenReceiptV1> {
+  const response = await transport.authenticatedFetch({
+    method: "DELETE",
+    path: "/api/remote/auth/live-status-token",
+    body: "{}",
+  });
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Live status token clear failed on the host.",
+    );
+  }
+  try {
+    return decodeHostAnswer(RemoteLiveStatusTokenReceiptSchema)(await response.json());
+  } catch {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "Live status token clear returned an invalid response.",
+    );
   }
 }

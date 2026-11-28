@@ -25,9 +25,16 @@ import {
   type RemoteSessionRequestV1,
 } from "@octant/contracts/remote-request-proof";
 import {
+  decodeRemoteLiveStatusTokenClearV1,
+  decodeRemoteLiveStatusTokenReceiptV1,
+  decodeRemoteLiveStatusTokenRegistrationV1,
+  decodeRemotePushDeliveryListV1,
+  decodeRemotePushStatusV1,
   decodeRemotePushTokenClearV1,
   decodeRemotePushTokenReceiptV1,
-  decodeRemotePushTokenRegistrationV1,
+  decodeRemotePushTokenRegistrationV2,
+  type RemotePushDeliveryItemV1,
+  type RemotePushStatusV1,
   decodeRemoteServerGrantRequest,
   encodeRemoteServerGrantResult,
   encodeRemoteServerProxyRefusal,
@@ -76,6 +83,8 @@ export const REMOTE_AUTH_ROUTE_IDS = {
   rotateKey: "remote-auth-rotate-key",
   revokeSelf: "remote-auth-revoke-self",
   pushToken: "remote-auth-push-token",
+  pushDeliveries: "remote-auth-push-deliveries",
+  liveStatusToken: "remote-auth-live-status-token",
   relayAddress: "remote-relay-address",
   serverProxySession: "remote-auth-server-proxy-session",
 } as const;
@@ -326,6 +335,19 @@ export interface RemoteHttpAuthenticationOptions {
   readonly admission?: RemoteAdmissionPort;
   readonly credentialSelfService?: RemoteCredentialSelfServicePort;
   readonly pushTokenStore?: PushNotificationTokenStore;
+  readonly pushStatus?: () => Promise<RemotePushStatusV1>;
+  readonly readRecentPushDeliveries?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => ReadonlyArray<RemotePushDeliveryItemV1>;
+  readonly onPushTokenPreferencesChanged?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => void;
+  readonly onLiveStatusTokenChanged?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => void;
   readonly requestRegistry?: RemoteRequestRegistryPort;
   readonly sessionRevalidation?: RemoteSessionRevalidationPort;
   readonly sessionNow?: () => number;
@@ -725,6 +747,20 @@ export function createRemoteHttpAuthentication(
         return response;
       }
 
+      if (route?.id === REMOTE_AUTH_ROUTE_IDS.pushDeliveries) {
+        const response = handlePushDeliveriesRoute(handoff, options);
+        registryRelease?.();
+        registryRelease = undefined;
+        return response;
+      }
+
+      if (route?.id === REMOTE_AUTH_ROUTE_IDS.liveStatusToken) {
+        const response = await handleLiveStatusTokenRoute(handoff, sessionId, options);
+        registryRelease?.();
+        registryRelease = undefined;
+        return response;
+      }
+
       if (isSelfServiceRoute) {
         const response = await handleSelfServiceRoute(
           handoff,
@@ -1087,7 +1123,7 @@ async function handlePushTokenRoute(
 ): Promise<Response> {
   const store = options.pushTokenStore;
   if (store === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
-  if (handoff.principal.kind !== "remote-device") {
+  if (handoff.principal.kind !== "remote-device" || isAgentGrantSession(handoff.principal)) {
     throw new RemoteHttpAuthFailure(403, "invalid");
   }
   const { hostId, deviceId } = handoff.principal;
@@ -1104,9 +1140,16 @@ async function handlePushTokenRoute(
       throw new RemoteHttpAuthFailure(401, "unauthorized", true);
     }
   };
+  if (handoff.request.method === "GET") {
+    const status =
+      options.pushStatus === undefined
+        ? ({ status: "unavailable", reason: "off" } as const)
+        : await options.pushStatus();
+    return jsonResponse(200, decodeRemotePushStatusV1(status));
+  }
   if (handoff.request.method === "PUT") {
     const body = decodeBounded(
-      decodeRemotePushTokenRegistrationV1,
+      decodeRemotePushTokenRegistrationV2,
       await readJsonObject(handoff.request),
     );
     requireActiveSession();
@@ -1115,10 +1158,12 @@ async function handlePushTokenRoute(
       deviceId,
       platform: body.platform,
       token: body.token,
-      notificationPublicKey: body.notificationPublicKey,
       preferences: body.preferences,
       now: occurredAt,
     });
+    if (outcome.result === "registered") {
+      options.onPushTokenPreferencesChanged?.({ hostId, deviceId });
+    }
     return jsonResponse(
       200,
       decodeRemotePushTokenReceiptV1({ result: outcome.result, occurredAt }),
@@ -1131,6 +1176,83 @@ async function handlePushTokenRoute(
     return jsonResponse(
       200,
       decodeRemotePushTokenReceiptV1({ result: outcome.result, occurredAt }),
+    );
+  }
+  throw new RemoteHttpAuthFailure(400, "invalid");
+}
+
+function handlePushDeliveriesRoute(
+  handoff: RemoteClientPrincipalHandoff,
+  options: RemoteHttpAuthenticationOptions,
+): Response {
+  if (handoff.principal.kind !== "remote-device" || isAgentGrantSession(handoff.principal)) {
+    throw new RemoteHttpAuthFailure(403, "invalid");
+  }
+  if (handoff.request.method !== "GET") {
+    throw new RemoteHttpAuthFailure(400, "invalid");
+  }
+  if (options.readRecentPushDeliveries === undefined) {
+    throw new RemoteHttpAuthFailure(503, "unavailable");
+  }
+  // Host and device ids come strictly from the authenticated principal, never
+  // from request parameters, so a device never reads another device's receipts.
+  const { hostId, deviceId } = handoff.principal;
+  const deliveries = options.readRecentPushDeliveries({ hostId, deviceId });
+  return jsonResponse(200, decodeRemotePushDeliveryListV1({ hostId, deliveries }));
+}
+
+async function handleLiveStatusTokenRoute(
+  handoff: RemoteClientPrincipalHandoff,
+  sessionId: string,
+  options: RemoteHttpAuthenticationOptions,
+): Promise<Response> {
+  const store = options.pushTokenStore;
+  if (store === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+  if (handoff.principal.kind !== "remote-device" || isAgentGrantSession(handoff.principal)) {
+    throw new RemoteHttpAuthFailure(403, "invalid");
+  }
+  const { hostId, deviceId } = handoff.principal;
+  const occurredAt = new Date().toISOString();
+  const requireActiveSession = (): void => {
+    if (
+      options.sessionRevalidation !== undefined &&
+      !options.sessionRevalidation.isSessionActive(sessionId)
+    ) {
+      throw new RemoteHttpAuthFailure(401, "unauthorized", true);
+    }
+  };
+  if (handoff.request.method === "PUT") {
+    const body = decodeBounded(
+      decodeRemoteLiveStatusTokenRegistrationV1,
+      await readJsonObject(handoff.request),
+    );
+    requireActiveSession();
+    const outcome = store.registerLiveStatus({
+      hostId,
+      deviceId,
+      platform: body.platform,
+      ...(body.activityToken === undefined ? {} : { activityToken: body.activityToken }),
+      ...(body.pushToStartToken === undefined ? {} : { pushToStartToken: body.pushToStartToken }),
+      ...(body.channelId === undefined ? {} : { channelId: body.channelId }),
+      ...(body.threadTitles === undefined ? {} : { threadTitles: body.threadTitles }),
+      now: occurredAt,
+    });
+    if (outcome.result === "registered") {
+      options.onLiveStatusTokenChanged?.({ hostId, deviceId });
+    }
+    return jsonResponse(
+      200,
+      decodeRemoteLiveStatusTokenReceiptV1({ result: outcome.result, occurredAt }),
+    );
+  }
+  if (handoff.request.method === "DELETE") {
+    decodeBounded(decodeRemoteLiveStatusTokenClearV1, await readJsonObject(handoff.request));
+    requireActiveSession();
+    const outcome = store.clearLiveStatus({ hostId, deviceId });
+    options.onLiveStatusTokenChanged?.({ hostId, deviceId });
+    return jsonResponse(
+      200,
+      decodeRemoteLiveStatusTokenReceiptV1({ result: outcome.result, occurredAt }),
     );
   }
   throw new RemoteHttpAuthFailure(400, "invalid");

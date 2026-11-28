@@ -180,12 +180,20 @@ function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingR
     answer: { requestId: request.requestId, expectedVersion: request.version },
   } as const;
   return request.detail.kind === "approval"
-    ? { ...shared, kind: "approval", text: request.detail.description }
+    ? {
+        ...shared,
+        kind: "approval",
+        text: request.detail.description,
+        approves: request.detail.levelChange === undefined ? "tool-call" : "level-change",
+      }
     : {
         ...shared,
         kind: "question",
         text: request.detail.prompt,
         options: request.detail.options.map((label) => ({ label })),
+        ...(request.detail.questionnaire === undefined
+          ? {}
+          : { questionnaire: request.detail.questionnaire }),
         ...(request.detail.secret === true ? { secret: true } : {}),
       };
 }

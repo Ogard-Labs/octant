@@ -5003,7 +5003,11 @@ describe("CodeOperationRuntime", () => {
     await offer("long", [{ label: "y".repeat(1_024 * 2) }]);
     await offer("free-text", []);
 
-    let questions: ReadonlyArray<{ readonly requestId: string; readonly options: unknown }> = [];
+    let questions: ReadonlyArray<{
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly options: unknown;
+    }> = [];
     await vi.waitFor(async () => {
       const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 20);
       questions = frames.flatMap((frame) =>
@@ -5017,7 +5021,14 @@ describe("CodeOperationRuntime", () => {
         | undefined;
 
     expect(optionsOf("choices")).toEqual(["src/a.ts", "src/b.ts"]);
-    expect(optionsOf("crowded")).toHaveLength(32);
+    // Every question path shares one ceiling of twenty, and says what it hides.
+    expect(optionsOf("crowded")).toHaveLength(20);
+    expect(questions.find((question) => question.requestId === "crowded")?.prompt).toBe(
+      "Which one? (20 more choices are not shown; write your answer instead.)",
+    );
+    expect(questions.find((question) => question.requestId === "choices")?.prompt).toBe(
+      "Which one?",
+    );
     expect(optionsOf("long")?.[0]?.length).toBeLessThanOrEqual(1_024);
     expect(optionsOf("free-text")).toEqual([]);
     await fixture.runtime.close();
@@ -5424,7 +5435,9 @@ describe("CodeOperationRuntime", () => {
       failure: { category: "failed", message: APPROVAL_POSTURE_CHANGED_MESSAGE },
     });
     expect(connection.answerApproval).not.toHaveBeenCalled();
-    expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([{ kind: "approval" }]);
+    expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
+      { kind: "approval", approves: "tool-call" },
+    ]);
     // Asked again under the posture the thread holds now, the allow goes through.
     await expect(answer(first, "approved", 18)).resolves.toMatchObject({
       kind: "provider-turn-state",
@@ -5899,8 +5912,10 @@ describe("CodeOperationRuntime", () => {
       }),
     ).toBe(true);
     const frames = await fixture.runtime.subscribe(windowId, threadId, operation, 0, 20);
+    // Marked as the harness's own, so a thread draws it from the session read.
     expect(frames.find((frame) => frame.event.kind === "input-requested")?.event).toMatchObject({
       questionnaire,
+      harness: true,
     });
     const result = await fixture.runtime.execute(windowId, {
       kind: "answer-provider-input",
@@ -8109,6 +8124,11 @@ describe("CodeOperationRuntime", () => {
         );
         expect(asked).toMatchObject({ action: "level-change", levelChange: { to: "plan" } });
       });
+      // Listed as a level change, so a list opens the thread instead of
+      // allowing it as one tool call.
+      expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
+        { kind: "approval", approves: "level-change" },
+      ]);
       const answered = await fixture.runtime.execute(windowId, {
         kind: "answer-provider-approval",
         operationId: operationId(1387),
@@ -8461,6 +8481,9 @@ describe("CodeOperationRuntime", () => {
         expect(asked?.kind).toBe("approval-requested");
         if (asked?.kind === "approval-requested") approvalId = asked.approvalId;
       });
+      expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
+        { kind: "approval", approves: "level-change" },
+      ]);
       await fixture.runtime.execute(windowId, {
         kind: "answer-provider-approval",
         operationId: operationId(1408),

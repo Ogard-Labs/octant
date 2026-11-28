@@ -84,7 +84,7 @@ export function GoogleCliAccountSettings({
                 problem:
                   result.kind === "secret-stores-refused"
                     ? result.message
-                    : "This host has not reported its Google Cloud account.",
+                    : "This computer has not reported its Google Cloud account.",
               },
         );
       })
@@ -192,7 +192,7 @@ export function GoogleCliAccountSettings({
     >
       <p>
         A token can access every Project allowed by this account&apos;s IAM roles and the OAuth
-        scopes you select. It is not confined to the task&apos;s Project.
+        scopes you select. It is not confined to the thread&apos;s Project.
       </p>
       <form aria-label="Google Cloud command line" noValidate onSubmit={ask}>
         <div className="setgroup">
@@ -322,7 +322,7 @@ export function GoogleCliAccountSettings({
       </p>
       <p>
         Removing this reference stops Octant supplying tokens to future commands and cancels
-        commands still being prepared. It does not sign out the host or revoke tokens already
+        commands still being prepared. It does not sign out this computer or revoke tokens already
         received by a running command; those may remain valid until expiry.
       </p>
       <div aria-live="polite">

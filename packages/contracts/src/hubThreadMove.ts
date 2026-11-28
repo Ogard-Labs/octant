@@ -58,6 +58,8 @@ export const THREAD_MOVE_FAILURE_REASONS = [
   "transfer-failed",
   /** The destination has no provider of the kind the thread ran on, so it cannot continue it. */
   "no-matching-provider",
+  /** Multi-repository worktree sets are not movable to another computer yet. */
+  "worktree-set",
 ] as const;
 export const ThreadMoveFailureReason = Schema.Literals(THREAD_MOVE_FAILURE_REASONS);
 export type ThreadMoveFailureReason = typeof ThreadMoveFailureReason.Type;
@@ -429,7 +431,7 @@ export type ThreadMoveDestination = typeof ThreadMoveDestination.Type;
 export const ThreadMoveDestinations = Schema.Struct({
   status: Schema.Literal("listed"),
   /** Why the thread cannot move from here at all, before any destination is asked. */
-  blocked: Schema.optional(Schema.Literals(["busy", "delegated", "refused"])),
+  blocked: Schema.optional(Schema.Literals(["busy", "delegated", "refused", "worktree-set"])),
   /** A turn runs or the thread waits on the person: Move after this turn is offered. */
   busy: Schema.Boolean,
   destinations: Schema.Array(ThreadMoveDestination).check(Schema.isMaxLength(64)),
