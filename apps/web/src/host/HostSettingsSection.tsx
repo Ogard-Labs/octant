@@ -883,7 +883,8 @@ function ThreadRetentionPanel({
           I understand this permanently erases the selected thread history.
         </label>
         <p className="host-settings__note">
-          This will delete {THREAD_PURGE_DELETED_SCOPES.join(", ")}. It will retain{" "}
+          This will delete {THREAD_PURGE_DELETED_SCOPES.join(", ")}, including any managed worktrees
+          and initialized submodule commits inside them. It will retain{" "}
           {THREAD_PURGE_RETAINED_SCOPES.join(", ")}. It will keep the aggregates but remove the
           thread identity from {THREAD_PURGE_DELINKED_SCOPES.join(", ")}.
         </p>

@@ -2967,6 +2967,14 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 116,
+    name: "add_automation_thread_finished_trigger",
+    sql: `CREATE INDEX event_journal_automation_finish_wait ON event_journal (
+      aggregate_id, global_sequence
+    ) WHERE aggregate_type = 'automation-definition'
+      AND event_name = 'automation-finish-wait-changed@1';`,
+  },
+  {
+    version: 117,
     name: "create_push_delivery_recent_projection",
     sql: `
       CREATE TABLE push_delivery_recent (

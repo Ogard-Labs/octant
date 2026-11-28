@@ -508,4 +508,45 @@ describe("CodeGitPane", () => {
     await user.click(await screen.findByRole("option", { name: "repo-b" }));
     expect(onSelectRepository).toHaveBeenCalledWith(repoB);
   });
+
+  it("lists submodules with state and pointer diff and offers Try again when initialization failed", async () => {
+    const user = userEvent.setup();
+    const onRetrySubmodules = vi.fn();
+    render(
+      <CodeGitPane
+        client={codeClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        onRetrySubmodules={onRetrySubmodules}
+        scope={scope}
+        submodules={{
+          kind: "checkout-submodules",
+          checkoutId: scope.checkoutId,
+          initFailure: "Git blocked file transport while initializing libs/core.",
+          submodules: [
+            {
+              name: "core",
+              path: "libs/core",
+              state: "modified",
+              expectedOid: "1111111111111111111111111111111111111111",
+              headOid: "2222222222222222222222222222222222222222",
+              dirty: true,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText("libs/core")).toBeVisible();
+    expect(screen.getByText("1111111 → 2222222")).toBeVisible();
+    expect(screen.getByText("Uncommitted changes")).toBeVisible();
+    expect(
+      screen.getByText("Git blocked file transport while initializing libs/core."),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetrySubmodules).toHaveBeenCalledTimes(1);
+  });
 });

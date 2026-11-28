@@ -2917,6 +2917,14 @@ commands still use the folder, so while the runtime reports one
 Removal keeps the
 branch, so committed work is never lost; a squash or rebase merge leaves the
 original commit uncontained, and that worktree stays for a person to remove.
+A worktree holding an initialized submodule is never force-removed by archive,
+cleanup, or Settings Remove: non-erase removal refuses and names the submodule
+so unpushed submodule commits survive, whereas confirmed erase deletes it after
+warning explicitly that initialized submodule commits will also be deleted.
+Multi-repository worktree sets are listed in Settings › Code › Worktrees
+alongside single-repository worktrees and follow all-or-nothing archive and
+Remove checks across every member (locking receipts in receipt order);
+restorable/automatic cleanup refuses worktree sets.
 Settings › Code › Worktrees lists the managed worktrees archived threads still
 keep, largest first, with the Project, branch, folder, and a bounded size
 (200,000 entries, then "more than"). Remove asks once and runs the same
@@ -5769,6 +5777,51 @@ Chat still take no app-managed tools.
   thread.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
+- **Follow-ups when another thread finishes.** A routine may carry a one-shot
+  `thread-finished` trigger (or a scheduled routine may carry one attached
+  finish wait) that starts a follow-up turn in the waiting thread
+  (`same-thread`), starts a new Work or Code thread in its Project
+  (`new-thread`), or runs an existing Work or Code routine once more when a
+  specific watched thread on the same host satisfies a closed finish condition
+  (maintainer decision, 2026-11-28). Two closed conditions are supported:
+  `turn-finished` (default: a turn that started or was running after arming
+  completed, and the thread is idle with no open approval or question, pending
+  decision, or queued message) and `done` (the thread is settled or completed
+  from unambiguous evidence or by a person). Failed, stopped, and interrupted
+  turns never satisfy either condition, and a thread that already met the
+  condition before arming does not fire retroactively. Only a person at a local
+  window or a device they paired at Full access on the follow-up's host may arm
+  a wait (`POST /api/automations/follow-ups` with `arm-thread-finish-follow-up`
+  or `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
+  hub-introduced devices, narrower paired devices, agent grants, and
+  automation-origin turns are refused. An agent may only propose a finish wait
+  via `octant_propose_routine` (`trigger: "thread-finished"`), which always
+  waits on the person's confirmation card at every access level (never auto-arms
+  at Full access). Self-waits and waits on a thread's own child runs or
+  coordinator workers are refused, and waits are bounded to 8 armed per thread
+  and 32 armed per host. Every wait runs at the routine ceiling (`ask-first`,
+  no `projectLevel` opt-in, no unattended Full access) and revalidates host,
+  Project, binding, profile, provider, model, thread, and arming-device
+  authority before dispatch; revoking or narrowing the arming paired device
+  blocks the run. A coordinator thread resumed via `same-thread` counts against
+  its hourly wake bound and starts no worker. The watcher observes committed
+  journal facts and reconciles on startup and timers, claiming each occurrence
+  under a deterministic occurrence key
+  (`thread-finished:<automationId>:<revision>:<targetThreadId>:<attestedTurnId>`)
+  and journaled `automation-finish-wait-changed@1` events so replay, duplicate
+  facts, restarts, and mid-claim crashes never start a second run. The started
+  turn opens with a host sentence naming the watched thread only by reference
+  (never copying the target thread's title or reply text). A finish wait
+  expires after 7 days by default (at most 30 days), transitions to `unavailable`
+  if the watched thread is deleted, archived, or moved out of scope, and holds
+  finishes noticed past the lateness limit (`followUpLatenessLimitHours`, 24
+  hours default) as `missed` for the person to choose **Run now**
+  (`run-missed-finish-wait`) or **Cancel** (`cancel-finish-wait`). Clients that
+  understand `thread-finished` pass `?reads=thread-finished` on automation list,
+  detail, and proposal reads so older clients never see unknown trigger or
+  proposal shapes, and the journal store version advances on migration so older
+  builds refuse downgrade. Cross-host waiting (watching a thread on another
+  connected host through the hub peer thread-state route) is not built yet.
 - **Asleep or offline.** The scheduler is an in-process timer in the running
   host over journaled definitions. Nothing wakes the computer or runs in a
   cloud today. A self-hosted wake service on a person's hub, which only wakes
@@ -6502,17 +6555,53 @@ thread's [guardrail level](#security-and-authority). New tasks may choose an app
   standalone repositories, and `.code-workspace` files offer outside folders
   through the same single-use extra-folder picker receipt (never granting them
   automatically; outside folders failing `extraFolderRefusal` are refused).
-  Multi-repository Code threads stay on current checkouts and carry optional
-  `linkedCheckouts` (up to 15) alongside their primary checkout; single-repository
-  Projects emit no `linkedCheckouts` field and see zero change. Each thread
-  reaches its primary checkout and current `linkedCheckouts` for Git observation,
-  diff, stage, unstage, discard, commit, push, branch switching, and pull-request
-  operations (one repository at a time via a repository picker in Diff and Git/PR,
-  and grouped by repository in a turn's changed-files card), while provider turns,
-  terminals, and checkpoints remain anchored to the primary checkout and
-  revoking an extra folder revokes root resolution for repositories inside it.
-  Not built yet: linked worktree sets branching several repositories together,
-  submodule initialization in new worktree sets, and worktree-set archive/erase.
+  Multi-repository Code threads work both on current checkouts and in linked
+  worktree sets, carrying optional `linkedCheckouts` (up to 15) alongside their
+  primary checkout; single-repository Projects emit no `linkedCheckouts` field,
+  use the unchanged single-repo worktree path and receipt directory, and show no
+  repository picker. Each thread reaches its primary checkout and current
+  `linkedCheckouts` for Git observation, diff, stage, unstage, discard, commit,
+  push, branch switching, and pull-request operations (one repository at a time
+  via a repository picker in Diff and Git/PR, and grouped by repository in a
+  turn's changed-files card), while child runs, workers, automations, and Canvas
+  images remain primary-only and revoking an extra folder revokes root
+  resolution for repositories inside it.
+  Starting a managed worktree thread with `repositories` creates a linked
+  worktree set under one shared thread folder inside the confirmed managed
+  worktree root (one linked worktree per chosen repository on the same branch
+  name so relative sibling paths such as `../lib` keep working), without ever
+  binding the shared thread folder itself as a write root. Before creating any
+  worktree, the host checks branch-name collisions across every chosen
+  repository and issues one managed-root grant per repository. Worktree-set and
+  member receipts live in their own `managed-worktree-set-receipts` directory so
+  single-repository receipts and purge checks stay strictly isolated; any
+  creation failure rolls back already-created members in reverse order, and
+  per-thread roots resolve only while every member receipt is `ready`. For a
+  worktree-set thread, the turn's bound root is the primary repository's linked
+  worktree and its extra bound roots are the other members' linked worktrees
+  in place of their original repository folders (plus any unlinked extra
+  folders), so the original checkouts of chosen repositories are never writable
+  by the confined turn and only host Git launches receive each member's common
+  `.git` after verifying the reciprocal linked-worktree proof. Once every member
+  is `ready`, the host runs non-recursive `git submodule update --init` with
+  hooks (`core.hooksPath=/dev/null`) and `file` transport
+  (`protocol.file.allow=never`) disabled; an initialization failure leaves the
+  thread usable and surfaces a **Try again** action alongside the checkout's
+  submodule listing (state and commit pointer diff; committing and pushing
+  inside submodules stay deferred).
+  Archiving or removing a worktree set is all-or-nothing across every member
+  (locking member receipts in receipt order; every member must be clean,
+  delivered on archive, and idle, or nothing is removed). Any worktree holding
+  an initialized submodule is never force-removed: archive, cleanup, and Remove
+  refuse and name the submodule so unpushed submodule commits survive.
+  Confirmed thread erase still deletes the set's member worktrees, shared folder,
+  and verified linked-worktree Git admin directories (submodule commits
+  included) after warning explicitly that initialized submodule commits will be
+  deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
+  submodules), file rewind on a worktree set covers the conversation only, and
+  forking or moving a worktree-set thread to another computer is refused with a
+  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  alongside single-repository worktrees.
   Language services, debug sessions and repository tests also
   cover an extra folder: a file there is named by its absolute path, and the
   root authority places it in one of the Project's current extra folders (and

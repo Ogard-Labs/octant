@@ -45,7 +45,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 5       | 3            | 0                   |
-| [Routines and timed turns](#routines-and-timed-turns)                                 | 5         | 4       | 1            | 0                   |
+| [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 4       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **326**   | **219** | **103**      | **4**               |
+| **All areas**                                                                         | **327**   | **219** | **104**      | **4**               |
 
 ## Principles and hard lines
 
@@ -1128,12 +1128,15 @@ A Code Project can span several Git repositories across a plain parent folder or
 
 - Discovery inherits the Project's main and extra folder grants and grants nothing itself: it walks up to two levels without following symbolic links, skips hidden folders, dependency directories, and nested linked worktrees, caps at 16 repositories, lists committed submodules under their parent repository (recognizing both `.git/modules` and linked-worktree `.git/worktrees/<id>/modules`), and offers outside `.code-workspace` folders only through the existing extra-folder picker receipt.
 - A plain folder containing at least one discovered Git repository binds as a Code Project even when requiring a Git repository; an empty plain folder is still refused under that rule.
-- Current-checkout multi-repository threads carry optional `linkedCheckouts` (up to 15) and reach each repository for Diff, Git, and pull-request operations one repository at a time through a repository picker, with turn changed files grouped by repository. Single-repository Projects omit `linkedCheckouts`, omit repository metadata on changed files, and show no picker.
-- Revoking an extra folder revokes root resolution for linked repositories inside it; provider turns, terminals, and checkpoints remain anchored to the primary checkout.
+- Current-checkout and managed worktree-set multi-repository threads carry optional `linkedCheckouts` (up to 15) and reach each repository for Diff, Git, and pull-request operations one repository at a time through a repository picker, with turn changed files grouped by repository. Single-repository Projects omit `linkedCheckouts`, omit repository metadata on changed files, keep the unchanged single-repo worktree layout and receipt store, and show no picker.
+- Starting a managed worktree thread across several repositories checks branch collisions across every chosen repository first, issues one managed-root grant per repository, places each member's linked worktree under one shared thread folder (never binding the shared folder itself as a write root), stores set and member receipts in a dedicated `managed-worktree-set-receipts` directory, rolls back created members in reverse order on failure, and resolves per-thread roots only while every member is `ready`. Confined turns bind the primary worktree as root and the other members' linked worktrees in place of their original repository folders (plus unlinked extra folders) so original checkouts stay unwritable; child runs, workers, automations, and Canvas images stay primary-only.
+- Once every member is `ready`, non-recursive `git submodule update --init` runs with hooks and `file` transport disabled; an init failure leaves the thread usable with a **Try again** action, and the Git pane lists submodules with state and commit pointer diff.
+- Archiving and Settings › Code › Worktrees removal are all-or-nothing across the set (locking receipts in receipt order). Non-erase removals never force-remove a worktree with an initialized submodule and name the submodule in the refusal; confirmed erase deletes everything (submodule commits included) after warning explicitly. Restorable/automatic cleanup, file rewind (conversation-only rewind works), fork, and moving a thread to another computer explicitly refuse worktree sets in v1.
+- Revoking an extra folder revokes root resolution for linked repositories inside it.
 
 Not built yet:
 
-- Linked worktree sets branching several repositories together, submodule initialization in new worktree sets, and worktree-set archive and erase: planned as the follow-up change once current-checkout discovery, reach, and pickers ship.
+- Restorable/automatic cleanup of worktree sets, file rewind across a worktree set, forking or moving a worktree-set thread to another computer, and committing or pushing inside submodules: explicitly deferred past v1.
 
 Status: Partly built. Since: 2026-11-28. Detail: [Architecture: Projects with several folders](../architecture.md#projects-with-several-folders).
 
@@ -1397,6 +1400,22 @@ A follow-up is a one-shot routine that sends one scheduled turn into the thread 
 - A Chat thread may have one, created only on the person's confirmation, with Chat's authority. (maintainer decision, 2026-11-21)
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
+
+### Follow-ups when another thread finishes
+
+A person may arm a one-shot `thread-finished` follow-up or routine wait that resumes a thread, starts a new Work or Code thread, or runs an existing Work or Code routine once more when another thread finishes (maintainer decision, 2026-11-28).
+
+- Closed finish conditions are `turn-finished` (default: a post-arming turn completed and the thread is idle with no open approval/question, pending decision, or queued message) and `done` (settled or completed unambiguously or by a person); failed, stopped, and interrupted turns never count.
+- Only a person at a local window or a device they paired at Full access on the follow-up's host can arm a wait; agents may only propose one, and an agent proposal always waits on the person's confirmation card at every access level.
+- Self-waits and waits on a thread's own child runs or coordinator workers are refused; armed waits are bounded to 8 per thread and 32 per host, expire after 7 days by default, and hold finishes noticed past the lateness limit as missed for Run now or Cancel.
+- Every triggered run stays at the routine ceiling (ask first, no unattended Full access), revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (no title or reply text).
+- Older clients that do not pass `?reads=thread-finished` do not receive `thread-finished` rows or proposals, and the store migration version advances so older builds refuse downgrade.
+
+Not built yet:
+
+- Waiting on a thread on another connected host: depends on the hub peer thread-state route and signed peer receipts.
+
+Status: Partly built. Since: 2026-11-28. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
 ### Usage limits and stalled turns
 

@@ -21,6 +21,10 @@ import {
   NATIVE_ARTIFACTS_LOCAL_ONLY,
   refusesThreadDocumentDelivery,
 } from "./threadDocumentDeliveryAuthority";
+import type {
+  CheckoutSubmodulesView,
+  RetryCheckoutSubmodulesResult,
+} from "@octant/contracts/project-repositories";
 import {
   decodeGitHistoryQuery,
   decodeGitHistoryResult,
@@ -42,6 +46,7 @@ import {
   decodeCodeAttachmentId,
   decodeCodeAttachmentMediaType,
   decodeCodeAttachmentReference,
+  decodeCodeCheckoutId,
   decodeCodeBoardQuery,
   decodeCodeBoardView,
   decodeCodeProjectPullRequestQuery,
@@ -670,6 +675,21 @@ export interface CodeRouteDependencies {
       admission: () => boolean,
       signal?: AbortSignal,
     ) => Promise<ActivityView>;
+  };
+  /** Submodule status listing and on-demand retry init for a thread checkout. */
+  readonly checkoutSubmodules?: {
+    readonly list: (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      checkoutId: CodeCheckoutId,
+      signal: AbortSignal,
+    ) => Promise<CheckoutSubmodulesView>;
+    readonly retryInit: (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      checkoutId: CodeCheckoutId,
+      signal: AbortSignal,
+    ) => Promise<RetryCheckoutSubmodulesResult>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxJsonBodySize?: number;
@@ -2822,6 +2842,50 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             },
           });
         }
+        case "checkout-submodules": {
+          if (request.method !== "GET") {
+            throw new CodeRouteRejected("Code request is invalid.", 400);
+          }
+          if (dependencies.checkoutSubmodules === undefined) {
+            throw new CodeRouteRejected("Checkout submodule inspection is unavailable.", 503);
+          }
+          const threadId = decodeCodeThreadId(route.threadId);
+          const checkoutId = decodeCodeCheckoutId(route.checkoutId);
+          const view = await dependencies.checkoutSubmodules.list(
+            authenticatedWindowId,
+            threadId,
+            checkoutId,
+            request.signal,
+          );
+          return jsonResponse(view, 200, origin);
+        }
+        case "checkout-submodules-init": {
+          if (request.method !== "POST") {
+            throw new CodeRouteRejected("Code request is invalid.", 400);
+          }
+          if (callerAuthority !== "local-window") {
+            throw new CodeRouteRejected(
+              "Submodules can be initialized only from a window on this computer or a device you paired.",
+              403,
+            );
+          }
+          if (dependencies.checkoutSubmodules === undefined) {
+            throw new CodeRouteRejected("Checkout submodule initialization is unavailable.", 503);
+          }
+          const threadId = decodeCodeThreadId(route.threadId);
+          const checkoutId = decodeCodeCheckoutId(route.checkoutId);
+          const outcome = await dependencies.checkoutSubmodules.retryInit(
+            authenticatedWindowId,
+            threadId,
+            checkoutId,
+            request.signal,
+          );
+          return jsonResponse(
+            outcome,
+            outcome.kind === "checkout-submodules-initialized" ? 200 : 409,
+            origin,
+          );
+        }
       }
     } catch (error) {
       if (error instanceof CodeRouteRejected) {
@@ -2904,6 +2968,11 @@ type MatchedRoute =
       threadId: string;
     }>
   | Readonly<{ kind: "operation-events"; threadId: string; operationId: string }>
+  | Readonly<{
+      kind: "checkout-submodules" | "checkout-submodules-init";
+      threadId: string;
+      checkoutId: string;
+    }>
   | Readonly<{
       kind: "operation-content";
       threadId: string;
@@ -3082,6 +3151,21 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   const followUp = /^\/api\/code\/threads\/([^/]+)\/follow-up$/.exec(pathname);
   if (followUp !== null) return { kind: "follow-up", threadId: followUp[1]! };
+  const submodules = /^\/api\/code\/threads\/([^/]+)\/checkouts\/([^/]+)\/submodules$/.exec(
+    pathname,
+  );
+  if (submodules?.[1] !== undefined && submodules[2] !== undefined) {
+    return { kind: "checkout-submodules", threadId: submodules[1], checkoutId: submodules[2] };
+  }
+  const submodulesInit =
+    /^\/api\/code\/threads\/([^/]+)\/checkouts\/([^/]+)\/submodules\/init$/.exec(pathname);
+  if (submodulesInit?.[1] !== undefined && submodulesInit[2] !== undefined) {
+    return {
+      kind: "checkout-submodules-init",
+      threadId: submodulesInit[1],
+      checkoutId: submodulesInit[2],
+    };
+  }
   const operationEvents = /^\/api\/code\/threads\/([^/]+)\/operations\/([^/]+)\/events$/.exec(
     pathname,
   );

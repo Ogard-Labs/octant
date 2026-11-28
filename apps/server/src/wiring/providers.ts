@@ -86,8 +86,10 @@ import {
 } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
+import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
 import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
 import { createManagedCodeThreadCreationPort } from "../code/managedCodeThreadCreation";
+import { threadReachesCheckout } from "@octant/domain";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { createAgentRunChildWorktreePort } from "../agentRun/agentRunChildWorktreePort";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -795,6 +797,7 @@ export type ProvidersDependencies = Pick<
     | "agentRunSessionStore"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "nativeHarnessRouter"
   > &
   Pick<HarnessStateWiring, "nativeHarnessSessions" | "serverProjectStore" | "serverRegistry"> &
@@ -823,6 +826,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     githubExtensionSnapshot,
     isRestrictedDeviceScope,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     nativeHarnessRouter,
     nativeHarnessSessions,
     options,
@@ -1735,12 +1739,18 @@ export function wireProviders(deps: ProvidersDependencies) {
         readonly checkoutId: string;
       }) => {
         const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        const checkout = persistence.readCodeCheckout(decodeCodeCheckoutId(checkoutId));
+        const decodedCheckoutId = decodeCodeCheckoutId(checkoutId);
+        const checkout = persistence.readCodeCheckout(decodedCheckoutId);
+        const reach =
+          thread === undefined
+            ? { reachable: false as const }
+            : threadReachesCheckout(thread, decodedCheckoutId, "git-and-review");
         if (
           thread === undefined ||
           checkout === undefined ||
-          thread.repositoryId !== repositoryId ||
-          thread.checkoutId !== checkoutId
+          !reach.reachable ||
+          String(reach.repositoryId) !== repositoryId ||
+          String(checkout.repositoryId) !== repositoryId
         ) {
           return { status: "unavailable" as const };
         }
@@ -1748,26 +1758,37 @@ export function wireProviders(deps: ProvidersDependencies) {
           status: "eligible" as const,
           active: thread.lifecycle === "active",
           delivered: true,
-          checkoutId: decodeCodeCheckoutId(checkoutId),
+          checkoutId: decodedCheckoutId,
           repositoryId: decodeCodeRepositoryId(repositoryId),
         };
       },
+    };
+    const managedRootGrants = new ManagedRootGrantStore(randomUUID, processAuthorityNow);
+    const setupRecipeForProject = (projectId: Parameters<typeof persistence.readProject>[0]) => {
+      const project = persistence.readProject(projectId);
+      return project?.type === "code"
+        ? project.actions?.find((action) => action.preparesWorktrees === true)
+        : undefined;
     };
     const managedWorktreeReclaim = new ManagedWorktreeReclaimService({
       receipts: managedWorktreeReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      isWorktreeSetReceipt: async (receiptId) =>
+        (await managedWorktreeSetReceipts.findSetByMemberReceiptId(receiptId)) !== undefined,
     });
     const managedWorktreeService = new ManagedWorktreeService({
-      setupRecipe: (projectId) => {
-        const project = persistence.readProject(projectId);
-        return project?.type === "code"
-          ? project.actions?.find((action) => action.preparesWorktrees === true)
-          : undefined;
-      },
-
-      grants: new ManagedRootGrantStore(randomUUID, processAuthorityNow),
+      setupRecipe: setupRecipeForProject,
+      grants: managedRootGrants,
       receipts: managedWorktreeReceipts,
+      ...managedWorktreePorts,
+      authority: managedWorktreeAuthority,
+      now: Date.now,
+    });
+    const managedWorktreeSetService = new ManagedWorktreeSetService({
+      setupRecipe: setupRecipeForProject,
+      grants: managedRootGrants,
+      setReceipts: managedWorktreeSetReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
       now: Date.now,
@@ -1890,6 +1911,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const managedCodeThreadCreation = createManagedCodeThreadCreationPort({
       readProject: (projectId) => persistence.readProject(projectId),
       service: managedWorktreeService,
+      setService: managedWorktreeSetService,
       repository: managedWorktreePorts.repository,
       clock: () => new Date().toISOString(),
       applySourceFiles: async ({ worktreeRoot, files }, signal) => {
@@ -2931,6 +2953,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       managedWorktreeRefsList,
       managedWorktreeBranchNames,
       managedWorktreeService,
+      managedWorktreeSetService,
       managedWorktreeReclaim,
       worktreePreparation,
       childWorktreeSources,

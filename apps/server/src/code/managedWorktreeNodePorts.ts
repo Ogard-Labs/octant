@@ -18,12 +18,14 @@ import type {
 } from "./managedWorktreeService";
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import {
+  findInitializedSubmodules,
   readCleanupHazard,
   readRemovalDamage,
   readUntrackedAndIgnored,
   restoreMissingTrackedFiles,
   readWorktreeStatus,
 } from "./hostGitReads";
+import { initializeWorktreeSubmodules } from "./managedWorktreeSubmodules";
 
 // Git runs hooks and configured programs from the repository it is pointed at,
 // so it gets the host's environment without the desktop's broker coordinates.
@@ -471,6 +473,9 @@ export function createManagedWorktreeNodePorts(): {
       );
       return { status: result.exitCode === 0 ? "deleted" : "rejected" };
     },
+    listInitializedSubmodules: (targetPath, signal) =>
+      findInitializedSubmodules(targetPath, signal),
+    initializeSubmodules: (targetPath, signal) => initializeWorktreeSubmodules(targetPath, signal),
     removeCheckpointRefs: async (input, signal) => {
       const namespace = checkpointRefNamespace(input.checkoutId);
       if (namespace === undefined) return;

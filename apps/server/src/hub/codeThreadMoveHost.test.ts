@@ -247,6 +247,51 @@ describe("moving a Code thread", () => {
     });
     expect(purged).toEqual([THREAD]);
   });
+
+  it("refuses to move a multi-repository worktree-set thread to another computer", async () => {
+    const { laptop, desktop, parts } = world();
+    const holds = createThreadMoveHolds();
+    const setThread = {
+      id: THREAD,
+      title: "Multi-repo set thread",
+      lifecycle: "active",
+      providerInstanceId: "11111111-1111-4111-8111-111111111111",
+      modelId: "model-a",
+      linkedCheckouts: [
+        {
+          checkoutId: "44444444-4444-4444-8444-444444444444",
+          repositoryId: `repo_${"b".repeat(64)}`,
+          label: "lib",
+        },
+      ],
+    } as unknown as CodeThread;
+    const moveHost = createCodeThreadMoveHost({
+      readThread: (id) => (String(id) === THREAD ? setThread : undefined),
+      isBusy: () => false,
+      isDelegated: () => false,
+      checkoutRoot: async () => laptop,
+      ownsManagedWorktree: () => true,
+      providerDriverKind: () => "claude",
+      transcript: async () => [],
+      externalContentIngested: () => false,
+      purge: async () => undefined,
+      codeProject: () => undefined,
+      resolveProvider: () => undefined,
+      createThread: async () => undefined,
+      journalHistory: () => undefined,
+      holds,
+      parts: noThreadParts(),
+    });
+    const ref: MovedThreadReference = { mode: "code", threadId: THREAD };
+    expect(await moveHost.source.read(ref)).toMatchObject({
+      status: "found",
+      worktreeSet: true,
+    });
+    expect(await moveHost.source.pack(ref, parts, MOVE)).toEqual({
+      status: "refused",
+      reason: "worktree-set",
+    });
+  });
 });
 
 function placementOf(offer: ThreadMoveOffer) {

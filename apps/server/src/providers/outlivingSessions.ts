@@ -58,7 +58,7 @@ export interface OutlivingSessionsOptions {
    * kept session started on other terms is stopped: the person changed the
    * thread, and the session would otherwise go on acting as it was before.
    */
-  readonly currentTerms?: (key: string) => string | undefined;
+  readonly currentTerms?: (key: string) => string | undefined | Promise<string | undefined>;
   /**
    * The host variables a launch for this thread's provider, on this
    * posture, would add to its fixed list now (Settings › Providers & Models ›
@@ -261,9 +261,10 @@ export class OutlivingSessions {
     if (kept === undefined || kept.leased) return false;
     const current =
       committed === undefined
-        ? this.#termsCurrent(kept)
+        ? await this.#termsCurrent(kept)
         : committed.terms !== undefined && committed.terms === kept.terms;
     if (current) return false;
+    if (this.#kept.get(key) !== kept || kept.leased) return false;
     await this.#dispose(kept);
     return true;
   }
@@ -307,11 +308,11 @@ export class OutlivingSessions {
     return current === undefined || current(kept.key, kept.posture) === kept.credentials;
   }
 
-  #termsCurrent(kept: Kept): boolean {
+  async #termsCurrent(kept: Kept): Promise<boolean> {
     if (!this.#credentialsCurrent(kept)) return false;
     const current = this.#options.currentTerms;
     if (current === undefined) return true;
-    const terms = current(kept.key);
+    const terms = await current(kept.key);
     return terms !== undefined && terms === kept.terms;
   }
 
@@ -356,30 +357,34 @@ export class OutlivingSessions {
       resume: (input) => begin(input, (next) => connection.resume(next as ProviderSessionResume)),
       stop: (sessionId) =>
         Effect.promise(async () => {
-          if (this.#keepsPastTurn(kept, sessionId)) {
-            kept.leased = false;
-            this.#armIdleLimit(kept);
-            // A task may have ended, or the runtime started its own turn,
-            // while the turn was settling.
-            if (kept.work !== undefined) this.#observe(kept, kept.work);
-            return;
+          if (await this.#keepsPastTurn(kept, sessionId)) {
+            if (!this.#closed && this.#kept.get(kept.key) === kept) {
+              kept.leased = false;
+              this.#armIdleLimit(kept);
+              // A task may have ended, or the runtime started its own turn,
+              // while the turn was settling.
+              if (kept.work !== undefined) this.#observe(kept, kept.work);
+              return;
+            }
           }
           await this.#dispose(kept);
         }),
     };
   }
 
-  #keepsPastTurn(kept: Kept, sessionId: ProviderSessionId): boolean {
+  async #keepsPastTurn(kept: Kept, sessionId: ProviderSessionId): Promise<boolean> {
     const work = kept.work;
-    return (
-      !this.#closed &&
-      this.#termsCurrent(kept) &&
-      kept.session !== undefined &&
-      String(kept.session.sessionId) === String(sessionId) &&
-      work !== undefined &&
-      !work.ended &&
-      (work.tasks.length > 0 || work.runtimeTurnWaiting)
-    );
+    if (
+      this.#closed ||
+      kept.session === undefined ||
+      String(kept.session.sessionId) !== String(sessionId) ||
+      work === undefined ||
+      work.ended ||
+      (work.tasks.length === 0 && !work.runtimeTurnWaiting)
+    ) {
+      return false;
+    }
+    return await this.#termsCurrent(kept);
   }
 
   #observe(kept: Kept, work: ProviderBackgroundWork): void {

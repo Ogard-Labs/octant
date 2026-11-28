@@ -22,6 +22,10 @@ export interface CodeKeptSessionReads {
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   /** The Project as committed: the Project projection is applied inside the append. */
   readonly readProject: (projectId: ProjectId) => Project | undefined;
+  /** Resolves effective per-thread extra bound roots (linked worktrees for worktree sets). */
+  readonly resolveExtraFolders?: (
+    thread: CodeThread,
+  ) => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
 }
 
 /**
@@ -77,11 +81,15 @@ export async function stopKeptSessionsOfChangedCodeThreads(
       )
     )
       continue;
+    const resolvedExtraFolders =
+      thread === undefined || reads.resolveExtraFolders === undefined
+        ? undefined
+        : await reads.resolveExtraFolders(thread);
     await reads.keeper.stopThreadIfChanged(codeSessionKey(id), {
       terms:
         thread === undefined
           ? undefined
-          : codeSessionTerms(thread, reads.readProject(thread.projectId)),
+          : codeSessionTerms(thread, reads.readProject(thread.projectId), resolvedExtraFolders),
     });
   }
 }

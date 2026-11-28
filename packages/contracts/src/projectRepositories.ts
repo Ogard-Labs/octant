@@ -69,3 +69,49 @@ export const ProjectRepositoriesList = Schema.Struct({
 }).annotations(strict);
 export type ProjectRepositoriesList = typeof ProjectRepositoriesList.Type;
 export const decodeProjectRepositoriesList = Schema.decodeUnknownSync(ProjectRepositoriesList);
+
+/**
+ * Live state and pointer diff of one submodule inside a parent checkout.
+ * Commit and push inside submodules stay deferred; this lists status and
+ * pointer changes and supports retrying initialization when it failed.
+ */
+export const CheckoutSubmoduleEntry = Schema.Struct({
+  name: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(255)),
+  path: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512)),
+  state: Schema.Literal("uninitialized", "clean", "modified", "conflict"),
+  /** Commit recorded in the parent repository's index/HEAD. */
+  expectedOid: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64))),
+  /** Commit currently checked out in the submodule working tree, when initialized. */
+  headOid: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(64))),
+  /** True when the initialized submodule has uncommitted changes of its own. */
+  dirty: Schema.optional(Schema.Boolean),
+}).annotations(strict);
+export type CheckoutSubmoduleEntry = typeof CheckoutSubmoduleEntry.Type;
+
+export const CheckoutSubmodulesView = Schema.Struct({
+  kind: Schema.Literal("checkout-submodules"),
+  checkoutId: CodeCheckoutId,
+  submodules: Schema.Array(CheckoutSubmoduleEntry).pipe(
+    Schema.maxItems(MAX_DISCOVERED_REPOSITORY_SUBMODULES),
+  ),
+  /** Non-empty when automatic submodule initialization failed and can be retried. */
+  initFailure: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512))),
+}).annotations(strict);
+export type CheckoutSubmodulesView = typeof CheckoutSubmodulesView.Type;
+export const decodeCheckoutSubmodulesView = Schema.decodeUnknownSync(CheckoutSubmodulesView);
+
+export const RetryCheckoutSubmodulesResult = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("checkout-submodules-initialized"),
+    view: CheckoutSubmodulesView,
+  }).annotations(strict),
+  Schema.Struct({
+    kind: Schema.Literal("checkout-submodules-failed"),
+    message: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(512)),
+    view: Schema.optional(CheckoutSubmodulesView),
+  }).annotations(strict),
+);
+export type RetryCheckoutSubmodulesResult = typeof RetryCheckoutSubmodulesResult.Type;
+export const decodeRetryCheckoutSubmodulesResult = Schema.decodeUnknownSync(
+  RetryCheckoutSubmodulesResult,
+);

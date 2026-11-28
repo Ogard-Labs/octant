@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { decodeCodeCheckoutId, decodeCodeRepositoryId, type Project } from "@octant/contracts";
+import { projectExtraFolderRoots } from "@octant/domain";
 import type {
   CodeForkFiles,
   ManagedCodeThreadCleanupOutcome,
@@ -14,15 +16,19 @@ import type {
   ManagedWorktreeRepositoryPort,
   ManagedWorktreeService,
 } from "./managedWorktreeService";
+import type { ManagedWorktreeSetService } from "./managedWorktreeSetService";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
+import { discoverProjectRepositories } from "./projectRepositoryDiscovery";
 
 export interface ManagedCodeThreadCreationDeps {
   readonly readProject: (
     projectId: ManagedCodeThreadCreationInput["projectId"],
   ) => Project | undefined;
   readonly service: ManagedWorktreeService;
+  readonly setService?: ManagedWorktreeSetService;
   readonly repository: ManagedWorktreeRepositoryPort;
   readonly clock: () => string;
+  readonly homeDirectory?: () => string;
   /**
    * Lays a fork's files over the fresh worktree. Absent where the host cannot
    * write Git trees, in which case a fork refuses rather than starting from
@@ -91,15 +97,22 @@ function checkoutIdUnder(
   );
 }
 
-function resolveBindingRoot(
+function resolveCodeProject(
   deps: ManagedCodeThreadCreationDeps,
   input: ManagedCodeThreadCreationInput,
-): string | undefined {
+): Extract<Project, { readonly type: "code" }> | undefined {
   const project = deps.readProject(input.projectId);
   if (project?.type !== "code") return undefined;
   const revision = project.bindingHistory.at(-1);
   if (revision === undefined || revision.revisionId !== input.bindingRevisionId) return undefined;
-  return project.binding.canonicalRoot;
+  return project;
+}
+
+function resolveBindingRoot(
+  deps: ManagedCodeThreadCreationDeps,
+  input: ManagedCodeThreadCreationInput,
+): string | undefined {
+  return resolveCodeProject(deps, input)?.binding.canonicalRoot;
 }
 
 /**
@@ -121,13 +134,163 @@ function resolveBindingRoot(
 export function createManagedCodeThreadCreationPort(
   deps: ManagedCodeThreadCreationDeps,
 ): ManagedCodeThreadCreationPort {
+  const previewOne = async (
+    input: {
+      readonly repositoryId: ReturnType<typeof decodeCodeRepositoryId>;
+      readonly repositoryRoot: string;
+      readonly sourceBranch: string;
+      readonly fallbackBranch?: string;
+      readonly sourceRevision?: string;
+      readonly startFromOrigin: boolean;
+      readonly remoteName?: string;
+    },
+    signal: AbortSignal,
+  ) => {
+    const refIntent = input.sourceRevision ?? `refs/heads/${input.sourceBranch}`;
+    const startFromOrigin = input.sourceRevision === undefined && input.startFromOrigin;
+    let preview = await deps.service.previewSource(
+      {
+        repositoryId: input.repositoryId,
+        repositoryRoot: input.repositoryRoot,
+        refIntent,
+        startFromOrigin,
+        ...(input.remoteName === undefined ? {} : { remoteName: input.remoteName }),
+      },
+      signal,
+    );
+    let resolvedSourceBranch = input.sourceRevision ?? input.sourceBranch;
+    if (
+      preview.status === "failed" &&
+      preview.reason === "ref-unavailable" &&
+      input.fallbackBranch !== undefined &&
+      input.fallbackBranch !== input.sourceBranch &&
+      input.sourceRevision === undefined &&
+      !startFromOrigin
+    ) {
+      preview = await deps.service.previewSource(
+        {
+          repositoryId: input.repositoryId,
+          repositoryRoot: input.repositoryRoot,
+          refIntent: `refs/heads/${input.fallbackBranch}`,
+          startFromOrigin: false,
+        },
+        signal,
+      );
+      resolvedSourceBranch = input.fallbackBranch;
+    }
+    return { preview, resolvedSourceBranch };
+  };
+
   return {
     prepare: async (
       input: ManagedCodeThreadCreationInput,
       signal: AbortSignal,
     ): Promise<ManagedCodeThreadPrepareOutcome> => {
-      const repositoryRoot = resolveBindingRoot(deps, input);
-      if (repositoryRoot === undefined) return { status: "refused", reason: "repository-mismatch" };
+      const project = resolveCodeProject(deps, input);
+      if (project === undefined) return { status: "refused", reason: "repository-mismatch" };
+      const repositoryRoot = project.binding.canonicalRoot;
+
+      if (input.repositories !== undefined && input.repositories.length > 0) {
+        if (input.sourceFiles !== undefined || input.sourceRevision !== undefined) {
+          return { status: "refused", reason: "invalid-intent" };
+        }
+        const discovered = await discoverProjectRepositories(
+          {
+            projectId: input.projectId,
+            bindingRevisionId: input.bindingRevisionId,
+            mainRoot: repositoryRoot,
+            extraFolders: projectExtraFolderRoots(project),
+            homeDirectory: deps.homeDirectory?.() ?? homedir(),
+            strict: false,
+          },
+          { repository: deps.repository },
+          signal,
+        );
+        const byId = new Map(
+          discovered.repositories.map((repo) => [String(repo.repositoryId), repo] as const),
+        );
+        const selectedRepos = [];
+        for (const selection of input.repositories) {
+          const matched = byId.get(String(selection.repositoryId));
+          if (matched === undefined) {
+            return { status: "refused", reason: "repository-mismatch" };
+          }
+          selectedRepos.push({ selection, repo: matched });
+        }
+        // Single-repository Project selecting only its own main folder keeps
+        // the exact single-repository path and receipt.
+        const isSingleMainRepo =
+          selectedRepos.length === 1 && selectedRepos[0]?.repo.canonicalRoot === repositoryRoot;
+        if (!isSingleMainRepo) {
+          if (deps.setService === undefined) {
+            return { status: "refused", reason: "unavailable" };
+          }
+          const resolvedMembers = [];
+          for (const { selection, repo } of selectedRepos) {
+            const fallbackBranch = repo.head.kind === "branch" ? String(repo.head.name) : undefined;
+            const explicitBranch = selection.sourceBranch;
+            const { preview, resolvedSourceBranch } = await previewOne(
+              {
+                repositoryId: repo.repositoryId,
+                repositoryRoot: repo.canonicalRoot,
+                sourceBranch: explicitBranch ?? input.sourceBranch,
+                ...(explicitBranch === undefined && fallbackBranch !== undefined
+                  ? { fallbackBranch }
+                  : {}),
+                startFromOrigin: selection.startFromOrigin ?? input.startFromOrigin,
+                ...((selection.remoteName ?? input.remoteName) === undefined
+                  ? {}
+                  : { remoteName: selection.remoteName ?? input.remoteName }),
+              },
+              signal,
+            );
+            if (preview.status === "failed") {
+              if (preview.reason === "cancelled") return { status: "interrupted" };
+              if (preview.reason === "unavailable" || preview.reason === "fetch-rejected") {
+                return { status: "refused", reason: "fetch-rejected" };
+              }
+              return {
+                status: "refused",
+                reason: preview.reason === "ambiguous-ref" ? "ref-ambiguous" : preview.reason,
+              };
+            }
+            resolvedMembers.push({
+              repositoryId: repo.repositoryId,
+              checkoutId: deriveManagedWorktreeCheckoutId({
+                repositoryId: String(repo.repositoryId),
+                threadId: String(input.threadId),
+              }),
+              repositoryRoot: repo.canonicalRoot,
+              label: repo.name,
+              resolvedHead: preview.resolvedHead,
+              mode: preview.status,
+              sourceBranch: resolvedSourceBranch,
+              ...(preview.remoteName === undefined ? {} : { remoteName: preview.remoteName }),
+              ...(preview.status === "origin" ? { fetchedAt: preview.fetchedAt } : {}),
+            });
+          }
+          const [primary, ...linked] = resolvedMembers;
+          if (primary === undefined) return { status: "refused", reason: "repository-mismatch" };
+          const preparation: ManagedCodeThreadPreparation = {
+            repositoryId: primary.repositoryId,
+            checkoutId: primary.checkoutId,
+            branchIntent: input.branchIntent,
+            resolvedHead: primary.resolvedHead,
+            mode: primary.mode,
+            sourceBranch: primary.sourceBranch,
+            ...(primary.remoteName === undefined ? {} : { remoteName: primary.remoteName }),
+            ...(primary.fetchedAt === undefined ? {} : { fetchedAt: primary.fetchedAt }),
+            worktreeSet: {
+              projectMainRoot: repositoryRoot,
+              primaryRepositoryRoot: primary.repositoryRoot,
+              primaryLabel: primary.label,
+              linkedMembers: linked,
+            },
+          };
+          return { status: "prepared", preparation };
+        }
+      }
+
       let observation;
       try {
         observation = await deps.repository.observe(repositoryRoot, signal);
@@ -186,6 +349,89 @@ export function createManagedCodeThreadCreationPort(
     ): Promise<ManagedCodeThreadCommitOutcome> => {
       const repositoryRoot = resolveBindingRoot(deps, input);
       if (repositoryRoot === undefined) return { status: "refused", reason: "repository-mismatch" };
+
+      if (preparation.worktreeSet !== undefined) {
+        if (deps.setService === undefined) return { status: "refused", reason: "unavailable" };
+        const setMembers = [
+          {
+            repositoryId: preparation.repositoryId,
+            repositoryRoot: preparation.worktreeSet.primaryRepositoryRoot,
+            checkoutId: preparation.checkoutId,
+            label: preparation.worktreeSet.primaryLabel,
+            startPoint: preparation.resolvedHead,
+            sourceBranch: preparation.sourceBranch,
+            sourceMode: preparation.mode,
+            ...(preparation.remoteName === undefined ? {} : { remoteName: preparation.remoteName }),
+            ...(preparation.fetchedAt === undefined ? {} : { fetchedAt: preparation.fetchedAt }),
+          },
+          ...preparation.worktreeSet.linkedMembers.map((member) => ({
+            repositoryId: member.repositoryId,
+            repositoryRoot: member.repositoryRoot,
+            checkoutId: member.checkoutId,
+            label: member.label,
+            startPoint: member.resolvedHead,
+            sourceBranch: member.sourceBranch,
+            sourceMode: member.mode,
+            ...(member.remoteName === undefined ? {} : { remoteName: member.remoteName }),
+            ...(member.fetchedAt === undefined ? {} : { fetchedAt: member.fetchedAt }),
+          })),
+        ];
+        const setInput = {
+          authenticatedWindowId: input.authenticatedWindowId,
+          projectId: input.projectId,
+          projectMainRoot: preparation.worktreeSet.projectMainRoot,
+          bindingRevisionId: input.bindingRevisionId,
+          threadId: input.threadId,
+          branchIntent: preparation.branchIntent,
+          members: setMembers,
+        };
+        const plan = await deps.setService.planCreation(setInput, signal);
+        if (plan.status !== "planned") {
+          return plan.status === "refused"
+            ? { status: "refused", reason: plan.reason }
+            : { status: plan.status === "unavailable" ? "waiting" : plan.status };
+        }
+        const grantIdsByRepositoryId = new Map(
+          plan.members.map(
+            (member) => [String(member.repositoryId), member.grant.grantId] as const,
+          ),
+        );
+        const created = await deps.setService.create(
+          { ...setInput, grantIdsByRepositoryId },
+          signal,
+        );
+        if (created.status !== "ready") {
+          if ("setId" in created && created.setId !== undefined) {
+            await deps.setService
+              .rollbackCreation(created.setId, new AbortController().signal)
+              .catch(() => undefined);
+          }
+          return created.status === "refused"
+            ? { status: "refused", reason: created.reason }
+            : { status: created.status };
+        }
+        const [primaryMember, ...linkedMemberReceipts] = created.members;
+        if (primaryMember === undefined) {
+          await deps.setService
+            .rollbackCreation(created.set.setId, new AbortController().signal)
+            .catch(() => undefined);
+          return { status: "interrupted" };
+        }
+        return {
+          status: "created",
+          receiptId: primaryMember.receiptId,
+          expectedHead: primaryMember.expectedHead,
+          setId: created.set.setId,
+          linkedMembers: linkedMemberReceipts.map((member) => ({
+            checkoutId: decodeCodeCheckoutId(member.checkoutId),
+            repositoryId: decodeCodeRepositoryId(member.repositoryId),
+            label: member.label,
+            receiptId: member.receiptId,
+            expectedHead: member.expectedHead,
+          })),
+        };
+      }
+
       const creationInput = {
         authenticatedWindowId: input.authenticatedWindowId,
         projectId: input.projectId,
@@ -248,9 +494,12 @@ export function createManagedCodeThreadCreationPort(
     },
 
     cleanup: async (
-      cleanupInput: Readonly<{ receiptId: string }>,
+      cleanupInput: Readonly<{ receiptId: string; setId?: string }>,
       signal: AbortSignal,
     ): Promise<ManagedCodeThreadCleanupOutcome> => {
+      if (cleanupInput.setId !== undefined && deps.setService !== undefined) {
+        return deps.setService.rollbackCreation(cleanupInput.setId, signal);
+      }
       return deps.service.rollbackCreation(cleanupInput.receiptId, signal);
     },
   };
