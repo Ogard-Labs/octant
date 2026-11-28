@@ -768,7 +768,12 @@ or doubles it; `--octant-focus-ring` is never the indicator.
 ### Accessibility
 
 - Text 4.5:1, large text 3:1, marks and edges 3:1, on every material
-  ([Translucency](#translucency) for glass).
+  ([Translucency](#translucency) for glass), on a lit row as at rest: a lit
+  row's meta steps up to the secondary ink ([Menus](#menus)), and on a float
+  accent is a mark, not text
+  ([Tabs and segmented choices](#tabs-and-segmented-choices)).
+  `apps/web/src/theme/floatContrastContract.test.ts` scores these pairs from
+  the shipped tokens.
 - Pointer targets at least 24px on desktop and 44px on touch.
 - Every overlay opens, navigates and dismisses by keyboard, and returns focus.
   A menu opened by keyboard starts on its current choice. Radio groups
@@ -1620,7 +1625,19 @@ navigation group role. Words stand 36px from the popup's edge with an icon, 12px
 without; a menu where any row has an icon reserves the column for all. The
 separator is one hairline as wide as the rows. A choice is a check at the row's
 end, never a fill; a fill means only that the pointer or keyboard is on the
-row. The command palette, the `#` and `/` typeaheads and the composer's pickers
+row. Meta on a lit row (pointed at, keyboard-highlighted or open) reads in the
+secondary ink: the row restates `--octant-text-muted`, `--oct-meta` and
+`--muted-foreground` to `--octant-text-secondary`, so every detail, path, count
+and shortcut inside it steps up together. The shared menu row does this on
+`data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
+when its picker marks it active, and a feature row or field
+that paints the control hover fill itself restates the same three in that rule;
+a focused text field's placeholder takes the secondary ink the same way. A
+row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
+renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
+light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
+7.35:1 there (2026-11-28). A new row that paints a hover fill over meta ink adds
+the restatement and a case in `floatContrastContract.test.ts`. The command palette, the `#` and `/` typeaheads and the composer's pickers
 take the same tokens: a palette row is the 13/500 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
@@ -2073,7 +2090,11 @@ button's hover, expanded and pressed states are washes of the theme's own ink
 over whatever they sit on (`--oct-fill-4` 4% for a tray and a hover,
 `--oct-fill-2` 8% for a chosen segment and a press), never the control colour: a
 tinted preset's control colour carries a hue its black or graphite surfaces do
-not, and read as a different background beside them.
+not, and read as a different background beside them. A chosen segment's words
+are the primary ink on that wash, never the accent: accent marks a choice (a
+check, a dot) and is not its text. _Why:_ the model picker's chosen reasoning
+level was the accent ink and measured 3.21:1 on its wash on a dark float
+(2026-11-28); the primary ink reads 8.36:1.
 
 ### Home with the drawn ground
 

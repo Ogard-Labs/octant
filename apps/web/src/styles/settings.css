@@ -988,11 +988,12 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   border-bottom: 0;
 }
 
-.settings-search-results__option[aria-selected="true"] {
-  background: var(--octant-control-hover);
-}
-
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+.settings-search-results__option[aria-selected="true"],
 .settings-search-results__option:hover {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 .settings-search-results__option:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -4459,7 +4460,11 @@ html[data-octant-increased-contrast="true"]
   border-radius: var(--radius-md);
 }
 
+/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 

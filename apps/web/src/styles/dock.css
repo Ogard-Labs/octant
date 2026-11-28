@@ -469,8 +469,12 @@
   background: var(--oct-muted);
 }
 
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .dock-card__action:hover,
 .dock-card__action:focus-visible {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 .dock-card__action:active:not(:has(:is(button, a, [role="button"]):active)) {

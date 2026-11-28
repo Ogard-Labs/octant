@@ -3032,8 +3032,12 @@ html[data-octant-increased-contrast="true"] .shell-frame > .sidebar {
 }
 
 /* Keyboard highlight is the float's hover fill, the same as a row under the
-   pointer; a chosen Project is only the check at its end. */
+   pointer, and lifts its meta the same way (see `.oct-menu-option`); a chosen
+   Project is only the check at its end. */
 .composer-folder-selector__option[data-active="true"] {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 

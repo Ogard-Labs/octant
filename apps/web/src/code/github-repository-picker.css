@@ -79,7 +79,11 @@
   align-items: baseline;
 }
 
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .github-picker__option--active {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 

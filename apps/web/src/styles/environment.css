@@ -175,7 +175,11 @@
   text-transform: none;
 }
 
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 button.environment-card__toggle:hover {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
 }
 
@@ -300,9 +304,13 @@ button.environment-card__toggle:hover .environment-card__chevron {
 }
 
 /* The only fill a row has is the pointer's, across its full width. Nothing
-   moves on hover and a click leaves no ring. */
+   moves on hover and a click leaves no ring. Meta on the lit row steps up to
+   the secondary ink (see `.oct-menu-option`). */
 button.environment-group__header:hover,
 button.environment-link:hover {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-control-hover);
   text-decoration: none;
 }
