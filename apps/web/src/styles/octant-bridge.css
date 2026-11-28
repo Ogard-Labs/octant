@@ -123,8 +123,9 @@
   --oct-ease-motion: cubic-bezier(0.22, 1, 0.36, 1);
   /* The spring a large surface settles on: Settings' sheet, a dialog, the
      sidebar's slide, and nothing else. A damped spring (damping ratio 0.9)
-     sampled into linear(): 90% of the way by 38% of the time, 99% by 57%, and
-     at most 0.2% past the mark, which no text or edge shows. CSS carries it,
+     sampled into linear(): the spring is 90% of the way by 38% of the time
+     and 99% by 57% (the stops, within a point or so of it), and never more
+     than 0.2% past the mark, which no text or edge shows. CSS carries it,
      so no motion library ships with the renderer. */
   --oct-ease-spring-surface: linear(
     0,

@@ -716,10 +716,9 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   drag; controls keep the arrow cursor; the hand is for a real link. Disabled
   is `--oct-disabled-opacity` (0.75), no hover fill, no pointer events.
 - **Reduced motion** (system or setting) removes every transition, the spring
-  included (its rules apply only under `prefers-reduced-motion:
-no-preference` and without `data-octant-reduced-motion="true"` on the root),
-  and holds
-  every drawn ground on a still frame. Running state always has a word or shape
+  included, and holds every drawn ground on a still frame. The spring's rules
+  apply only under `prefers-reduced-motion: no-preference` and without
+  `data-octant-reduced-motion="true"` on the root. Running state always has a word or shape
   as well as motion. A spinner is the one thing that keeps moving, one slow
   turn per `--oct-motion-crawl`, because a frozen spinner reads as a hung
   app; a live dot holds still.

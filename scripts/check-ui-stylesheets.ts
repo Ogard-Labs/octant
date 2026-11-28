@@ -74,9 +74,14 @@ const MOTION_TOKEN = /var\(--oct-motion-[a-z-]+\)/;
 const SPRING_TOKEN = /var\(\s*--oct-(?:ease|motion)-spring-surface\s*\)/;
 const SPRING_DEFINITION = /^--oct-(?:ease|motion)-spring-surface$/;
 const SPRING_SUBJECT =
-  /^(?:\.octant-dialog__popup|\.octant-sheet__popup|(?=.*\.shell-frame\b).*\[data-octant-sidebar-sliding\])$/;
-const MOTION_WANTED_MEDIA = /prefers-reduced-motion:\s*no-preference/;
+  /^(?:\.octant-dialog__popup|\.octant-sheet__popup|(?:\.[\w-]+)*\.shell-frame(?![\w-])(?:\.[\w-]+)*\[data-octant-sidebar-sliding\])$/;
+// One media query that wants motion, joined only by `and`: a `not`, or a
+// comma that adds another query, would let the rule apply under Reduce motion.
+const MOTION_WANTED_MEDIA =
+  /^@media\s+(?:\([^()]*\)\s+and\s+)*\(\s*prefers-reduced-motion:\s*no-preference\s*\)(?:\s+and\s+\([^()]*\))*$/;
 const MOTION_WANTED_SETTING = ':not([data-octant-reduced-motion="true"])';
+// The setting lives on the root, so only a guard on the root stops the spring.
+const MOTION_WANTED_ROOT = /(?:^|[\s(])(?:html|:root):not\(\[data-octant-reduced-motion="true"\]\)/;
 
 const SPACING_PROPERTY =
   /^(?:gap|row-gap|column-gap|padding(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?|margin(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?)$/;
@@ -487,10 +492,10 @@ function springScopeProblem(
         .pop() ?? selector;
     return `${property} moves ${subject} on the spring, which only Settings' sheet, a dialog and the sidebar's slide may use`;
   }
-  if (!headers.some((header) => header.startsWith("@") && MOTION_WANTED_MEDIA.test(header))) {
+  if (!headers.some((header) => MOTION_WANTED_MEDIA.test(header.trim()))) {
     return `${property} reads the spring outside @media (prefers-reduced-motion: no-preference), so the system's Reduce motion would not stop it`;
   }
-  if (!selector.split(",").every((part) => part.includes(MOTION_WANTED_SETTING))) {
+  if (!selector.split(",").every((part) => MOTION_WANTED_ROOT.test(part.trim()))) {
     return `${property} reads the spring without html${MOTION_WANTED_SETTING}, so Octant's Reduce motion setting would not stop it`;
   }
   return undefined;
