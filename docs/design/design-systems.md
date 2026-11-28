@@ -171,7 +171,9 @@ existing folder, and refuses to replace a file that exists.
 ## Verification
 
 - `packages/domain/src/designSystemPolicy.test.ts`: front matter, token
-  mapping, refusals, the 32-token limit, the primary file, and the turn rule.
+  mapping, refusals, the 32-token limit, optional bounded `components` catalog
+  parsing (up to 32 components, 8 states, 12 props), the primary file, and the
+  turn rule.
 - `apps/server/src/designSystemRoutes.test.ts`: listing (with a skipped
   dependency tree), create, stale saves, linked directories, unlent folders,
   bad paths, Chat Projects, and missing capability, on a real folder.

@@ -289,7 +289,10 @@ describe("the dock tool strip", () => {
         tabs={[files, canvas]}
       />,
     );
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Artifacts" }), { key: "F10", shiftKey: true });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Artifacts" }), {
+      key: "F10",
+      shiftKey: true,
+    });
     expect(await screen.findByRole("menuitem", { name: "Show beside" })).toBeVisible();
   });
 

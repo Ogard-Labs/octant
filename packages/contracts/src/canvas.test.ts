@@ -2398,7 +2398,12 @@ describe("tabs and columns layout groups", () => {
           name: "Summary",
           columns: [
             { id: "item", label: "Item", type: "text" as const },
-            { id: "amount", label: "Amount", type: "currency" as const, currencyCode: "USD" as const },
+            {
+              id: "amount",
+              label: "Amount",
+              type: "currency" as const,
+              currencyCode: "USD" as const,
+            },
           ],
           rows: [
             { id: "r1", cells: ["Revenue", 1200] },

@@ -68,7 +68,9 @@ function parseStringList(raw: unknown, maxItems: number, maxLen: number): Readon
   return out;
 }
 
-function readComponentsCatalog(raw: unknown): ReadonlyArray<DesignSystemComponentEntry> | undefined {
+function readComponentsCatalog(
+  raw: unknown,
+): ReadonlyArray<DesignSystemComponentEntry> | undefined {
   if (raw === undefined) return undefined;
   const entries: DesignSystemComponentEntry[] = [];
   const pushEntry = (idRaw: string, body: unknown) => {

@@ -73,9 +73,7 @@ export function CanvasVersionCompare(props: {
           <div className="canvas-compare__pickers">
             <OctantSelectField
               aria-label="Earlier version"
-              onValueChange={(value) =>
-                props.onPickVersions?.(value, props.later.versionId ?? "")
-              }
+              onValueChange={(value) => props.onPickVersions?.(value, props.later.versionId ?? "")}
               options={props.history.map((entry) => ({
                 id: String(entry.versionId),
                 label: `v${String(entry.sequence)} · ${entry.title}`,

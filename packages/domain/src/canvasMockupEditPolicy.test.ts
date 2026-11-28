@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock, type CanvasMockupBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  type CanvasMockupBlock,
+} from "@octant/contracts/canvas";
 import {
   alignMockupNodes,
   distributeMockupNodes,
@@ -94,9 +98,13 @@ describe("canvasMockupEditPolicy", () => {
     });
     expect(merged.kind).toBe("merged");
     if (merged.kind !== "merged") return;
-    expect(merged.block.nodes.find((n) => String(n.nodeId) === "pay-btn")?.label).toBe("Complete order");
+    expect(merged.block.nodes.find((n) => String(n.nodeId) === "pay-btn")?.label).toBe(
+      "Complete order",
+    );
     expect(merged.block.nodes.find((n) => String(n.nodeId) === "pay-btn")?.tone).toBe("success");
-    expect(merged.block.nodes.find((n) => String(n.nodeId) === "title")?.label).toBe("Order summary");
+    expect(merged.block.nodes.find((n) => String(n.nodeId) === "title")?.label).toBe(
+      "Order summary",
+    );
 
     // Overlapping edit on pay-btn.label fails closed with a conflict
     const conflicted = mergeMockupAgentEdits({

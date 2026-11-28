@@ -3237,8 +3237,9 @@ An agent delivers anything the person will keep, share or return to as a Canvas,
 - A document that declares an older schema version but carries a newer block is refused as a future version.
 - Diagrams are bounded and re-checked by domain policy before they persist or render; boards embed no third-party canvas engine and run no markup or script.
 - A bounded Mermaid subset becomes typed blocks with no new dependency and no Mermaid renderer; styling is dropped, and a diagram outside the subset is refused with a typed reason and keeps its source as a code block (maintainer decisions, 2026-11-12 and 2026-11-13).
+- At schema version 31, the catalogue adds `video` and `spreadsheet` blocks (deterministic zero-eval formulas, linked charts, bounded CSV/TSV/XLSX IO with outside-content marking), safe Markdown in `rich-text`/`callout` with inline editing, heading outline, DOCX/PDF export, targeted `blockEdits`/`spreadsheetEdits`/`mockupEdits` (three-way merge), stateful `FlowPlayer` scenarios, and persistent named `CanvasDirection` branching with selective adoption (maintainer request, 2026-11-28).
 
-Status: Built. Detail: [Canvas: Agent tool and recipes](canvas.md#agent-tool-and-recipes), [Presentation and schema versions](canvas.md#presentation-and-schema-versions) and [Diagram boards and comments](canvas.md#diagram-boards-and-comments).
+Status: Built. Detail: [Canvas: Agent tool and recipes](canvas.md#agent-tool-and-recipes), [Presentation and schema versions](canvas.md#presentation-and-schema-versions), [Diagram boards and comments](canvas.md#diagram-boards-and-comments) and [Unified Artifacts, rich documents, spreadsheets, and interactive design](canvas.md#unified-artifacts-rich-documents-spreadsheets-and-interactive-design).
 
 ### Canvas preview
 
@@ -3318,7 +3319,7 @@ The Artifacts library is host-wide across Projects: the deliberate exception to 
 - The server decides the library's scope; a paired device is clamped to the Projects its catalog allows.
 - Tags are the person's own host-local labels. They never enter a Canvas version, a share, an export or sync.
 - A device the host's own person paired changes tags, reads a Claude page snapshot and copies one into a Canvas as a window does (maintainer decision, 2026-11-12; [Paired devices act as the person](#paired-devices-act-as-the-person)).
-- The library lists the pages threads published through Claude's `Artifact` tool, built from the journal alone, so only pages published from Octant appear (maintainer decision, 2026-11-16).
+- The library lists the pages threads published through Claude's `Artifact` tool, built from the journal alone, so only pages published from Octant appear (maintainer decision, 2026-11-16), and unifies Canvases, generated images, and generated videos under one **Artifacts** dock and library with host-local tags and authority-checked playback (maintainer request, 2026-11-28).
 - Snapshot reads and Copy into Canvas run under the publishing thread's own read check, in its Project and mode, through [HTML import](#html-import).
 
 Not built yet:
@@ -3367,7 +3368,7 @@ A public Canvas link is off by default and exists only through the person's expl
 - A paired device reads a Canvas under thread read authority, never by switching the host's Project, and a refusal does not reveal whether the Canvas exists.
 - The payload is a frozen copy with no host, Project, thread or source ids and no file contents, carrying only the images the document displays, each shown on the card (maintainer decision, 2026-11-22).
 - The per-share owner secret lives in the credential broker, never in the journal. The service has no accounts and logs no IP address.
-- The reference service is `apps/share`, self-hosted by each user; no service address is set by default and Ogard Labs operates no instance. Share schema version 18 and the service must be deployed before a release publishes it.
+- The reference service is `apps/share`, self-hosted by each user; no service address is set by default and Ogard Labs operates no instance. Share schema version 19 and the service must be deployed before a release publishes it.
 
 Not built yet:
 

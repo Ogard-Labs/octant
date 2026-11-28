@@ -777,7 +777,10 @@ export function applyCanvasBlockEdits(
   blocks: ReadonlyArray<CanvasVersion["definition"]["blocks"][number]>,
   edits: ReadonlyArray<CanvasBlockEdit>,
 ):
-  | { readonly ok: true; readonly blocks: ReadonlyArray<CanvasVersion["definition"]["blocks"][number]> }
+  | {
+      readonly ok: true;
+      readonly blocks: ReadonlyArray<CanvasVersion["definition"]["blocks"][number]>;
+    }
   | { readonly ok: false; readonly message: string } {
   const next = [...blocks];
   for (const edit of edits) {

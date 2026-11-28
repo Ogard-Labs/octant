@@ -212,8 +212,7 @@ export default function ArtifactsModule(props: Props) {
     } catch {
       tab = undefined;
     }
-    const canSwitchToList =
-      projectId !== undefined || threadCards.length > 1 || open !== undefined;
+    const canSwitchToList = projectId !== undefined || threadCards.length > 1 || open !== undefined;
     return (
       <div className="dock-canvas-tool">
         <PaneBar title={resolvedOpen.title}>

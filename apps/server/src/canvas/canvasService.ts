@@ -999,8 +999,7 @@ export class CanvasService {
         canvasId,
         versionId: already.versionId,
         sequence: already.sequence,
-        restoredFromVersionId:
-          already.checkpoint.restoredFromVersionId ?? command.targetVersionId,
+        restoredFromVersionId: already.checkpoint.restoredFromVersionId ?? command.targetVersionId,
         restoredFromSequence: already.checkpoint.restoredFromSequence ?? 1,
       });
     }

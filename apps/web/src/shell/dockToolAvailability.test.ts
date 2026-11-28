@@ -168,7 +168,14 @@ describe("which live tools the dock may offer", () => {
       hasExistingThread: true,
       serverWork: true,
     } as const;
-    for (const surface of ["plan", "artifacts", "document", "side-chat", "agents", "files"] as const) {
+    for (const surface of [
+      "plan",
+      "artifacts",
+      "document",
+      "side-chat",
+      "agents",
+      "files",
+    ] as const) {
       expect(isDockToolLaunchable(surface as never, capabilities)).toBe(true);
     }
     for (const surface of ["terminal", "tests", "review", "browser"] as const) {

@@ -776,18 +776,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
     return {
       onUpdateBlock: (updatedBlock, coalesceKey) => {
-        editSession.edit(
-          (current) => {
-            if (current === undefined) return current;
-            return {
-              ...current,
-              blocks: current.blocks.map((block) =>
-                String(block.blockId) === String(updatedBlock.blockId) ? updatedBlock : block,
-              ),
-            };
-          },
-          coalesceKey,
-        );
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          return {
+            ...current,
+            blocks: current.blocks.map((block) =>
+              String(block.blockId) === String(updatedBlock.blockId) ? updatedBlock : block,
+            ),
+          };
+        }, coalesceKey);
       },
       onDeleteBlock: (blockId) => {
         editSession.edit((current) => {
@@ -860,7 +857,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setRestoreBusy(false);
       }
     },
-    [expectedSequence, loadCanvas, loadExportOffers, loadHistory, props.client, props.tab.canvasId, reviseBase],
+    [
+      expectedSequence,
+      loadCanvas,
+      loadExportOffers,
+      loadHistory,
+      props.client,
+      props.tab.canvasId,
+      reviseBase,
+    ],
   );
 
   const handleShare = useCallback(
@@ -920,7 +925,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
-    async (action: "save-html" | "copy-html" | "save-tsx" | "save-docx" | "save-csv" | "save-xlsx") => {
+    async (
+      action: "save-html" | "copy-html" | "save-tsx" | "save-docx" | "save-csv" | "save-xlsx",
+    ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
@@ -1628,7 +1635,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Network on
         </OctantButton>
       ) : null}
-      {(editSession.draft ?? definition).blocks.filter((block) => block.kind === "heading").length >= 2 ? (
+      {(editSession.draft ?? definition).blocks.filter((block) => block.kind === "heading")
+        .length >= 2 ? (
         <OctantButton
           aria-expanded={outlineOpen}
           onClick={() => setOutlineOpen((open) => !open)}
@@ -1813,7 +1821,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }}
       >
         {commentsAvailable ? <CanvasToolRail onToolChange={setTool} tool={activeTool} /> : null}
-        {selectedVersionId !== undefined && tipVersionId !== "" && String(selectedVersionId) !== tipVersionId ? (
+        {selectedVersionId !== undefined &&
+        tipVersionId !== "" &&
+        String(selectedVersionId) !== tipVersionId ? (
           <div
             className="canvas-workspace-tab__historical-banner"
             data-testid="canvas-historical-banner"
@@ -1996,32 +2006,32 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {documentEditRuntime !== undefined &&
             ((editSession.draft ?? definition).directions ?? []).length >= 2 ? (
               <>
-                {(["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>).map(
-                  (scope) => (
-                    <OctantButton
-                      key={scope}
-                      onClick={() => {
-                        const currentDef = editSession.draft ?? definition;
-                        const dirs = currentDef.directions ?? [];
-                        const fromDir = dirs.at(-1);
-                        const toDir = dirs[0];
-                        if (fromDir === undefined || toDir === undefined) return;
-                        const adopted = adoptCanvasDirectionChanges({
-                          definition: currentDef,
-                          fromDirectionId: String(fromDir.directionId),
-                          toDirectionId: String(toDir.directionId),
-                          scope,
-                        });
-                        if (adopted.ok) editSession.edit(adopted.definition);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Adopt {scope}
-                    </OctantButton>
-                  ),
-                )}
+                {(
+                  ["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>
+                ).map((scope) => (
+                  <OctantButton
+                    key={scope}
+                    onClick={() => {
+                      const currentDef = editSession.draft ?? definition;
+                      const dirs = currentDef.directions ?? [];
+                      const fromDir = dirs.at(-1);
+                      const toDir = dirs[0];
+                      if (fromDir === undefined || toDir === undefined) return;
+                      const adopted = adoptCanvasDirectionChanges({
+                        definition: currentDef,
+                        fromDirectionId: String(fromDir.directionId),
+                        toDirectionId: String(toDir.directionId),
+                        scope,
+                      });
+                      if (adopted.ok) editSession.edit(adopted.definition);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Adopt {scope}
+                  </OctantButton>
+                ))}
               </>
             ) : null}
           </div>
@@ -2039,12 +2049,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             <ul>
               {(editSession.draft ?? definition).blocks
                 .filter(
-                  (block): block is Extract<CanvasDefinition["blocks"][number], { readonly kind: "heading" }> =>
-                    block.kind === "heading",
+                  (
+                    block,
+                  ): block is Extract<
+                    CanvasDefinition["blocks"][number],
+                    { readonly kind: "heading" }
+                  > => block.kind === "heading",
                 )
                 .map((heading) => (
                   <li key={heading.blockId} data-level={heading.level}>
-                    <button
+                    <OctantButton
                       onClick={() => {
                         const target = document.querySelector(
                           `[data-block-id="${CSS.escape(String(heading.blockId))}"]`,
@@ -2053,10 +2067,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                           target.scrollIntoView({ behavior: "smooth", block: "start" });
                         }
                       }}
+                      size="sm"
                       type="button"
+                      variant="bare"
                     >
                       {heading.text}
-                    </button>
+                    </OctantButton>
                   </li>
                 ))}
             </ul>

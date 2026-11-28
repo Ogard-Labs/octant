@@ -33,8 +33,18 @@ import type { CanvasPreviewStressState } from "../canvasPreviewState";
 
 export type CanvasAttachElementCallback = (
   target:
-    | { readonly kind: "node"; readonly blockId: string; readonly nodeId: string; readonly label: string }
-    | { readonly kind: "frame"; readonly blockId: string; readonly frameId: string; readonly label: string },
+    | {
+        readonly kind: "node";
+        readonly blockId: string;
+        readonly nodeId: string;
+        readonly label: string;
+      }
+    | {
+        readonly kind: "frame";
+        readonly blockId: string;
+        readonly frameId: string;
+        readonly label: string;
+      },
 ) => void;
 
 export function CanvasBlockRenderer({

@@ -172,7 +172,9 @@ export const MEDIA_ARTIFACT_TAG_ADDED = "artifact.media-tag-added@1";
 export const MEDIA_ARTIFACT_TAG_REMOVED = "artifact.media-tag-removed@1";
 
 export const MediaArtifactTagEvent = Schema.Union(
-  Schema.Struct({ kind: Schema.Literal("added"), event: MediaArtifactTagAdded }).annotations(strict),
+  Schema.Struct({ kind: Schema.Literal("added"), event: MediaArtifactTagAdded }).annotations(
+    strict,
+  ),
   Schema.Struct({ kind: Schema.Literal("removed"), event: MediaArtifactTagRemoved }).annotations(
     strict,
   ),

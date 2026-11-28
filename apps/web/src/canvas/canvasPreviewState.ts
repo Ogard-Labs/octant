@@ -46,7 +46,10 @@ export function applyPreviewStressToMockupNode(
     if (next.rows !== undefined) {
       next = { ...next, rows: [] };
     }
-    if (next.value !== undefined && (next.component === "form-field" || next.component === "select")) {
+    if (
+      next.value !== undefined &&
+      (next.component === "form-field" || next.component === "select")
+    ) {
       next = { ...next, value: "" };
     }
   }

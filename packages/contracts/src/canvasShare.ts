@@ -1442,9 +1442,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
         (document.schemaVersion >= CANVAS_SHARE_DECISION_FORM_SCHEMA_VERSION ||
           !document.blocks.some((block) => canvasChoiceUsesDecisionForm(block))) &&
         (document.schemaVersion >= CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION ||
-          !document.blocks.some(
-            (block) => block.kind === "video" || block.kind === "spreadsheet",
-          )),
+          !document.blocks.some((block) => block.kind === "video" || block.kind === "spreadsheet")),
       {
         message: () =>
           "Flow blocks require Canvas share version 12, the mockup library requires Canvas share version 13, a deck block requires Canvas share version 14, flow callouts require Canvas share version 15, a choice block requires Canvas share version 16, a decision form's sections and notes require Canvas share version 17, and video or spreadsheet blocks require Canvas share version 19.",

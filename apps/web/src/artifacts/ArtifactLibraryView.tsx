@@ -453,8 +453,8 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           </ul>
           {listing?.imageMatchCount !== undefined && listing.imageMatchCount > images.length ? (
             <p className="oct-meta" role="status">
-              Showing {String(images.length)} of {String(listing.imageMatchCount)} generated
-              images. Narrow the search to see the rest.
+              Showing {String(images.length)} of {String(listing.imageMatchCount)} generated images.
+              Narrow the search to see the rest.
             </p>
           ) : null}
         </SurfaceSection>
@@ -485,8 +485,8 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
           </ul>
           {listing?.videoMatchCount !== undefined && listing.videoMatchCount > videos.length ? (
             <p className="oct-meta" role="status">
-              Showing {String(videos.length)} of {String(listing.videoMatchCount)} generated
-              videos. Narrow the search to see the rest.
+              Showing {String(videos.length)} of {String(listing.videoMatchCount)} generated videos.
+              Narrow the search to see the rest.
             </p>
           ) : null}
         </SurfaceSection>
@@ -716,9 +716,7 @@ function MediaArtifactCard(props: {
     <li className="artifact-card artifact-card--media" data-media-kind={props.kind}>
       <div className="artifact-card__body">
         <div className="artifact-card__header">
-          <span className="artifact-card__kind">
-            {props.kind === "image" ? "Image" : "Video"}
-          </span>
+          <span className="artifact-card__kind">{props.kind === "image" ? "Image" : "Video"}</span>
           <strong className="artifact-card__title">{props.title}</strong>
         </div>
         <p className="oct-meta">{props.meta}</p>
@@ -728,14 +726,16 @@ function MediaArtifactCard(props: {
               <span className="artifact-card__tag" key={tag}>
                 {tag}
                 {props.onTagRemove === undefined ? null : (
-                  <button
+                  <OctantButton
                     aria-label={`Remove tag ${tag}`}
                     className="artifact-card__tag-remove"
                     onClick={() => props.onTagRemove?.(props.target, tag)}
+                    size="sm"
                     type="button"
+                    variant="bare"
                   >
                     ×
-                  </button>
+                  </OctantButton>
                 )}
               </span>
             ))}

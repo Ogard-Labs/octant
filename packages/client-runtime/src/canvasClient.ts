@@ -155,9 +155,7 @@ export interface CanvasClient {
   reviseDiagramLayout?(
     command: CanvasDiagramLayoutReviseCommand,
   ): Promise<CanvasDiagramLayoutReviseResult>;
-  reviseDocument?(
-    command: CanvasDocumentReviseCommand,
-  ): Promise<CanvasDiagramLayoutReviseResult>;
+  reviseDocument?(command: CanvasDocumentReviseCommand): Promise<CanvasDiagramLayoutReviseResult>;
   importSpreadsheet?(
     request: CanvasSpreadsheetImportRequest,
   ): Promise<CanvasSpreadsheetImportResult>;

@@ -434,7 +434,10 @@ describe("dock tool tiles", () => {
   });
 
   it("moves a tab that is already shown rather than showing it twice", () => {
-    let state = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
+    let state = showUtilityTabBeside(
+      opened("ios-simulator", "artifacts", "files"),
+      "ios-simulator",
+    );
     state = selectUtilityTabState(state, "files");
     state = showUtilityTabBelow(state, "ios-simulator");
     expect(columnsOf(state)).toEqual([["files", "ios-simulator"]]);
@@ -500,11 +503,17 @@ describe("dock tool tiles", () => {
   it("removes a closed tool's tile and focuses its neighbour", () => {
     const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts"), "ios-simulator");
     const closed = closeUtilityTabState(tiled, "ios-simulator");
-    expect(closed).toEqual({ tabs: [{ id: "artifacts", surface: "artifacts" }], active: "artifacts" });
+    expect(closed).toEqual({
+      tabs: [{ id: "artifacts", surface: "artifacts" }],
+      active: "artifacts",
+    });
   });
 
   it("prunes tiles of tools another region took or that are no longer available", () => {
-    const tiled = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
+    const tiled = showUtilityTabBeside(
+      opened("ios-simulator", "artifacts", "files"),
+      "ios-simulator",
+    );
     expect(removeUtilityTabs(tiled, new Set(["artifacts"])).layout).toEqual(tiled.layout);
     const moved = removeUtilityTabs(tiled, new Set(["files"]));
     expect(moved.layout).toBeUndefined();
@@ -543,7 +552,10 @@ describe("dock tool tiles", () => {
   it("keeps the tile layout through a stored round trip", () => {
     const localStorage = memoryStorage();
     const key = threadUtilityDockKey("code", "thread-a");
-    let state = showUtilityTabBeside(opened("ios-simulator", "artifacts", "files"), "ios-simulator");
+    let state = showUtilityTabBeside(
+      opened("ios-simulator", "artifacts", "files"),
+      "ios-simulator",
+    );
     state = showUtilityTabBelow(state, "files");
     writeUtilityDockPresentation({ localStorage }, "window-a", {
       open: true,
@@ -586,7 +598,10 @@ describe("dock tool tiles", () => {
         open: true,
         threads: {
           [key]: {
-            tabs: ["artifacts", "files", "plan", "ios-simulator"].map((id) => ({ id, surface: id })),
+            tabs: ["artifacts", "files", "plan", "ios-simulator"].map((id) => ({
+              id,
+              surface: id,
+            })),
             active,
             layout,
           },
@@ -632,7 +647,9 @@ describe("dock tool tiles", () => {
   });
 
   it("drops a stored layout that is left with fewer than two tiles", () => {
-    const state = readStored({ columns: [{ share: 1, tiles: [{ tabId: "artifacts", share: 1 }] }] });
+    const state = readStored({
+      columns: [{ share: 1, tiles: [{ tabId: "artifacts", share: 1 }] }],
+    });
     expect(state.layout).toBeUndefined();
     expect(state.active).toBe("artifacts");
     expect(readStored("nonsense").layout).toBeUndefined();
@@ -1139,7 +1156,9 @@ describe("minimised dock tools", () => {
   });
 
   it("replaces the focused tile only when both columns are full", () => {
-    const tab = (id: "files" | "plan" | "artifacts" | "agents" | "review" | "tests" | "browser") => ({
+    const tab = (
+      id: "files" | "plan" | "artifacts" | "agents" | "review" | "tests" | "browser",
+    ) => ({
       id,
       surface: id,
     });
@@ -1160,7 +1179,9 @@ describe("minimised dock tools", () => {
         tab("browser"),
       ],
       active: "files",
-      layout: { columns: [column("files", "plan", "artifacts"), column("agents", "review", "tests")] },
+      layout: {
+        columns: [column("files", "plan", "artifacts"), column("agents", "review", "tests")],
+      },
       minimised: ["browser"],
     };
     const back = restoreUtilityTool(full, "browser");
@@ -1303,7 +1324,10 @@ describe("minimised dock tools", () => {
   });
 
   it("keeps the invariants when tools are removed, retained or hidden", () => {
-    let state = showUtilityTabBeside(opened("artifacts", "browser", "terminal", "files"), "terminal");
+    let state = showUtilityTabBeside(
+      opened("artifacts", "browser", "terminal", "files"),
+      "terminal",
+    );
     state = minimiseUtilityTool(state, "browser");
     holdsInvariants(removeUtilityTabs(state, new Set(["files"])));
     const withoutShell = removeUtilityTabs(state, new Set(["terminal"]));

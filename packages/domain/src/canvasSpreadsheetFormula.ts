@@ -65,7 +65,9 @@ function errVal(code: CanvasSpreadsheetErrorCode): SpreadsheetEvalValue {
   return { kind: "error", code };
 }
 
-export function isFormulaCell(cell: CanvasSpreadsheetCellValue): cell is CanvasSpreadsheetFormulaCell {
+export function isFormulaCell(
+  cell: CanvasSpreadsheetCellValue,
+): cell is CanvasSpreadsheetFormulaCell {
   return typeof cell === "object" && cell !== null && "formula" in cell;
 }
 
@@ -209,7 +211,7 @@ export function shiftFormulaRowRefs(formula: string, delta: number): string {
       }
       continue;
     }
-    const prev = i > 1 ? formula[i - 1] ?? "" : "";
+    const prev = i > 1 ? (formula[i - 1] ?? "") : "";
     if (!/[A-Za-z0-9_.]/.test(prev)) {
       const rest = formula.slice(i);
       const match = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})(?![A-Za-z0-9_(])/.exec(rest);
@@ -262,7 +264,9 @@ type Token =
 
 function tokenizeFormula(
   source: string,
-): { readonly ok: true; readonly tokens: ReadonlyArray<Token> } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+):
+  | { readonly ok: true; readonly tokens: ReadonlyArray<Token> }
+  | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
   const tokens: Token[] = [];
   let i = 0;
   while (i < source.length) {
@@ -390,7 +394,12 @@ function tokenizeFormula(
 
 type Expr =
   | { readonly kind: "literal"; readonly value: CanvasScalar }
-  | { readonly kind: "cell"; readonly sheetName?: string; readonly col: number; readonly row: number }
+  | {
+      readonly kind: "cell";
+      readonly sheetName?: string;
+      readonly col: number;
+      readonly row: number;
+    }
   | {
       readonly kind: "range";
       readonly sheetName?: string;
@@ -421,14 +430,18 @@ class FormulaParser {
     return token;
   }
 
-  parse(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  parse():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     const expr = this.#parseComparison();
     if (!expr.ok) return expr;
     if (this.#peek().kind !== "eof") return { ok: false, error: "#VALUE!" };
     return expr;
   }
 
-  #parseComparison(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parseComparison():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     let left = this.#parseConcat();
     if (!left.ok) return left;
     while (true) {
@@ -437,14 +450,19 @@ class FormulaParser {
         this.#consume();
         const right = this.#parseConcat();
         if (!right.ok) return right;
-        left = { ok: true, expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr } };
+        left = {
+          ok: true,
+          expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr },
+        };
       } else {
         return left;
       }
     }
   }
 
-  #parseConcat(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parseConcat():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     let left = this.#parseAdditive();
     if (!left.ok) return left;
     while (true) {
@@ -460,7 +478,9 @@ class FormulaParser {
     }
   }
 
-  #parseAdditive(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parseAdditive():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     let left = this.#parseMultiplicative();
     if (!left.ok) return left;
     while (true) {
@@ -469,14 +489,19 @@ class FormulaParser {
         this.#consume();
         const right = this.#parseMultiplicative();
         if (!right.ok) return right;
-        left = { ok: true, expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr } };
+        left = {
+          ok: true,
+          expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr },
+        };
       } else {
         return left;
       }
     }
   }
 
-  #parseMultiplicative(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parseMultiplicative():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     let left = this.#parsePower();
     if (!left.ok) return left;
     while (true) {
@@ -485,14 +510,19 @@ class FormulaParser {
         this.#consume();
         const right = this.#parsePower();
         if (!right.ok) return right;
-        left = { ok: true, expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr } };
+        left = {
+          ok: true,
+          expr: { kind: "binary", op: tok.value, left: left.expr, right: right.expr },
+        };
       } else {
         return left;
       }
     }
   }
 
-  #parsePower(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parsePower():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     const base = this.#parseUnary();
     if (!base.ok) return base;
     const tok = this.#peek();
@@ -505,7 +535,9 @@ class FormulaParser {
     return base;
   }
 
-  #parseUnary(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parseUnary():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     const tok = this.#peek();
     if (tok.kind === "op" && (tok.value === "+" || tok.value === "-")) {
       this.#consume();
@@ -516,7 +548,9 @@ class FormulaParser {
     return this.#parsePrimary();
   }
 
-  #parsePrimary(): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  #parsePrimary():
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     const tok = this.#peek();
     if (tok.kind === "number" || tok.kind === "string" || tok.kind === "bool") {
       this.#consume();
@@ -572,7 +606,9 @@ class FormulaParser {
 
   #parseRefAfterOptionalSheet(
     sheetName: string | undefined,
-  ): { readonly ok: true; readonly expr: Expr } | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
+  ):
+    | { readonly ok: true; readonly expr: Expr }
+    | { readonly ok: false; readonly error: CanvasSpreadsheetErrorCode } {
     const startTok = this.#peek();
     if (startTok.kind !== "ident") return { ok: false, error: "#REF!" };
     const startRef = parseCellRef(startTok.value);
@@ -697,13 +733,24 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     return -1;
   };
 
-  const evaluateCell = (sheetIdx: number, row: number, col: number, depth: number): SpreadsheetEvalValue => {
+  const evaluateCell = (
+    sheetIdx: number,
+    row: number,
+    col: number,
+    depth: number,
+  ): SpreadsheetEvalValue => {
     steps += 1;
     if (steps > SPREADSHEET_MAX_EVAL_STEPS || depth > SPREADSHEET_MAX_CALL_DEPTH) {
       return errVal("#VALUE!");
     }
     const sheet = block.sheets[sheetIdx];
-    if (sheet === undefined || row < 0 || col < 0 || col >= sheet.columns.length || row >= sheet.rows.length) {
+    if (
+      sheet === undefined ||
+      row < 0 ||
+      col < 0 ||
+      col >= sheet.columns.length ||
+      row >= sheet.rows.length
+    ) {
       return errVal("#REF!");
     }
     const key = cellKey(sheetIdx, row, col);
@@ -879,10 +926,18 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       return result.kind === "error" ? evaluateExpr(fallback, sheetIdx, depth + 1) : result;
     }
 
-    if (name === "SUM" || name === "AVERAGE" || name === "MIN" || name === "MAX" || name === "COUNT") {
+    if (
+      name === "SUM" ||
+      name === "AVERAGE" ||
+      name === "MIN" ||
+      name === "MAX" ||
+      name === "COUNT"
+    ) {
       const flat = collectFlatValues(args, sheetIdx, depth + 1);
       if (!flat.ok) return errVal(flat.error);
-      const nums = flat.values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      const nums = flat.values.filter(
+        (v): v is number => typeof v === "number" && Number.isFinite(v),
+      );
       if (name === "COUNT") return okVal(nums.length);
       if (name === "SUM") return okVal(nums.reduce((acc, n) => acc + n, 0));
       if (name === "AVERAGE") {
@@ -928,13 +983,22 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       return n === undefined ? errVal("#VALUE!") : okVal(Math.abs(n));
     }
 
-    if (name === "ROUND" || name === "FLOOR" || name === "CEILING" || name === "POWER" || name === "MOD") {
+    if (
+      name === "ROUND" ||
+      name === "FLOOR" ||
+      name === "CEILING" ||
+      name === "POWER" ||
+      name === "MOD"
+    ) {
       if (args.length < 1 || args.length > 2 || args[0] === undefined) return errVal("#VALUE!");
       const first = evaluateExpr(args[0], sheetIdx, depth + 1);
       if (first.kind === "error") return first;
       const a = toNumber(first.value);
       if (a === undefined) return errVal("#VALUE!");
-      const second = args[1] === undefined ? okVal(name === "ROUND" ? 0 : 1) : evaluateExpr(args[1], sheetIdx, depth + 1);
+      const second =
+        args[1] === undefined
+          ? okVal(name === "ROUND" ? 0 : 1)
+          : evaluateExpr(args[1], sheetIdx, depth + 1);
       if (second.kind === "error") return second;
       const b = toNumber(second.value);
       if (b === undefined) return errVal("#VALUE!");
@@ -1016,7 +1080,8 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
         const colRes = evaluateExpr(args[2], sheetIdx, depth + 1);
         if (colRes.kind === "error") return colRes;
         const parsedC = toNumber(colRes.value);
-        if (parsedC === undefined || !Number.isInteger(parsedC) || parsedC < 1) return errVal("#VALUE!");
+        if (parsedC === undefined || !Number.isInteger(parsedC) || parsedC < 1)
+          return errVal("#VALUE!");
         cNum = parsedC;
       }
       const picked = rangeRes.matrix[rNum - 1]?.[cNum - 1];
@@ -1042,7 +1107,13 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     }
 
     if (name === "VLOOKUP") {
-      if (args.length < 3 || args.length > 4 || args[0] === undefined || args[1] === undefined || args[2] === undefined) {
+      if (
+        args.length < 3 ||
+        args.length > 4 ||
+        args[0] === undefined ||
+        args[1] === undefined ||
+        args[2] === undefined
+      ) {
         return errVal("#VALUE!");
       }
       const needle = evaluateExpr(args[0], sheetIdx, depth + 1);
@@ -1065,7 +1136,13 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     }
 
     if (name === "XLOOKUP") {
-      if (args.length < 3 || args.length > 4 || args[0] === undefined || args[1] === undefined || args[2] === undefined) {
+      if (
+        args.length < 3 ||
+        args.length > 4 ||
+        args[0] === undefined ||
+        args[1] === undefined ||
+        args[2] === undefined
+      ) {
         return errVal("#VALUE!");
       }
       const needle = evaluateExpr(args[0], sheetIdx, depth + 1);
@@ -1144,7 +1221,9 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
   };
 }
 
-export function spreadsheetCellDisplayValue(cell: CanvasSpreadsheetCellValue | undefined): CanvasScalar {
+export function spreadsheetCellDisplayValue(
+  cell: CanvasSpreadsheetCellValue | undefined,
+): CanvasScalar {
   if (cell === undefined) return null;
   if (!isFormulaCell(cell)) return cell;
   if (cell.error !== undefined) return cell.error;
@@ -1160,7 +1239,9 @@ export function evaluateSpreadsheetConditionalFormat(
   colIndex: number,
   rowIndex: number,
   rules: ReadonlyArray<CanvasSpreadsheetConditionalFormat> | undefined,
-): { readonly tone: CanvasSpreadsheetConditionalFormat["tone"]; readonly badge?: string } | undefined {
+):
+  | { readonly tone: CanvasSpreadsheetConditionalFormat["tone"]; readonly badge?: string }
+  | undefined {
   if (rules === undefined || rules.length === 0) return undefined;
   for (const rule of rules) {
     const range = parseRangeRef(rule.range);
@@ -1193,7 +1274,11 @@ function matchesConditionalRule(
     return toText(value).toLowerCase().includes(rule.value.toLowerCase());
   }
   if (rule.predicate === "between") {
-    if (typeof value !== "number" || typeof rule.value !== "number" || typeof rule.upperValue !== "number") {
+    if (
+      typeof value !== "number" ||
+      typeof rule.value !== "number" ||
+      typeof rule.upperValue !== "number"
+    ) {
       return false;
     }
     return value >= rule.value && value <= rule.upperValue;
@@ -1202,10 +1287,14 @@ function matchesConditionalRule(
   const cmp = compareScalars(value, rule.value);
   if (rule.predicate === "eq") return cmp === 0;
   if (rule.predicate === "neq") return cmp !== 0;
-  if (rule.predicate === "gt") return typeof value === "number" && typeof rule.value === "number" && value > rule.value;
-  if (rule.predicate === "gte") return typeof value === "number" && typeof rule.value === "number" && value >= rule.value;
-  if (rule.predicate === "lt") return typeof value === "number" && typeof rule.value === "number" && value < rule.value;
-  if (rule.predicate === "lte") return typeof value === "number" && typeof rule.value === "number" && value <= rule.value;
+  if (rule.predicate === "gt")
+    return typeof value === "number" && typeof rule.value === "number" && value > rule.value;
+  if (rule.predicate === "gte")
+    return typeof value === "number" && typeof rule.value === "number" && value >= rule.value;
+  if (rule.predicate === "lt")
+    return typeof value === "number" && typeof rule.value === "number" && value < rule.value;
+  if (rule.predicate === "lte")
+    return typeof value === "number" && typeof rule.value === "number" && value <= rule.value;
   return false;
 }
 
@@ -1257,7 +1346,8 @@ export function resolveCanvasChartFromSpreadsheet(
     }));
     const firstPoint = points[0];
     if (firstPoint === undefined) return [];
-    const seriesId = `series-${String(seriesIdx + 1)}` as CanvasChartBlock["series"][number]["seriesId"];
+    const seriesId =
+      `series-${String(seriesIdx + 1)}` as CanvasChartBlock["series"][number]["seriesId"];
     return [
       {
         seriesId,
@@ -1315,7 +1405,9 @@ export type CanvasSpreadsheetEditOp =
 export function applyCanvasSpreadsheetEdits(
   block: CanvasSpreadsheetBlock,
   ops: ReadonlyArray<CanvasSpreadsheetEditOp>,
-): { readonly ok: true; readonly block: CanvasSpreadsheetBlock } | { readonly ok: false; readonly message: string } {
+):
+  | { readonly ok: true; readonly block: CanvasSpreadsheetBlock }
+  | { readonly ok: false; readonly message: string } {
   let sheets: CanvasSpreadsheetSheet[] = block.sheets.map((s) => ({
     ...s,
     columns: [...s.columns] as [CanvasSpreadsheetColumn, ...CanvasSpreadsheetColumn[]],
@@ -1325,7 +1417,10 @@ export function applyCanvasSpreadsheetEdits(
   for (const op of ops) {
     if (op.op === "add-sheet") {
       if (sheets.length >= CANVAS_MAX_SPREADSHEET_SHEETS) {
-        return { ok: false, message: `At most ${String(CANVAS_MAX_SPREADSHEET_SHEETS)} sheets are allowed.` };
+        return {
+          ok: false,
+          message: `At most ${String(CANVAS_MAX_SPREADSHEET_SHEETS)} sheets are allowed.`,
+        };
       }
       if (sheets.some((s) => String(s.sheetId) === String(op.sheet.sheetId))) {
         return { ok: false, message: `Sheet "${String(op.sheet.sheetId)}" already exists.` };
@@ -1349,8 +1444,17 @@ export function applyCanvasSpreadsheetEdits(
     }
     if (op.op === "set-cell") {
       const ref = parseCellRef(op.cell);
-      if (ref === undefined || ref.col < 0 || ref.col >= sheet.columns.length || ref.row < 0 || ref.row >= sheet.rows.length) {
-        return { ok: false, message: `Cell "${op.cell}" is out of range on sheet "${sheet.name}".` };
+      if (
+        ref === undefined ||
+        ref.col < 0 ||
+        ref.col >= sheet.columns.length ||
+        ref.row < 0 ||
+        ref.row >= sheet.rows.length
+      ) {
+        return {
+          ok: false,
+          message: `Cell "${op.cell}" is out of range on sheet "${sheet.name}".`,
+        };
       }
       const nextRows = sheet.rows.map((row, rIdx) => {
         if (rIdx !== ref.row) return row;
@@ -1363,7 +1467,10 @@ export function applyCanvasSpreadsheetEdits(
     }
     if (op.op === "add-row") {
       if (sheet.rows.length >= CANVAS_MAX_SPREADSHEET_ROWS) {
-        return { ok: false, message: `At most ${String(CANVAS_MAX_SPREADSHEET_ROWS)} rows are allowed.` };
+        return {
+          ok: false,
+          message: `At most ${String(CANVAS_MAX_SPREADSHEET_ROWS)} rows are allowed.`,
+        };
       }
       const padded: CanvasSpreadsheetCellValue[] = Array.from(
         { length: sheet.columns.length },
@@ -1386,7 +1493,10 @@ export function applyCanvasSpreadsheetEdits(
     }
     if (op.op === "add-column") {
       if (sheet.columns.length >= CANVAS_MAX_SPREADSHEET_COLUMNS) {
-        return { ok: false, message: `At most ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)} columns are allowed.` };
+        return {
+          ok: false,
+          message: `At most ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)} columns are allowed.`,
+        };
       }
       const fill = op.defaultValue ?? null;
       sheets[idx] = {
@@ -1398,7 +1508,8 @@ export function applyCanvasSpreadsheetEdits(
   }
 
   const first = sheets[0];
-  if (first === undefined) return { ok: false, message: "Spreadsheet must have at least one sheet." };
+  if (first === undefined)
+    return { ok: false, message: "Spreadsheet must have at least one sheet." };
   return {
     ok: true,
     block: evaluateCanvasSpreadsheet({

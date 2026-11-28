@@ -26,7 +26,14 @@ function makeBlock() {
           { id: "r2", cells: ["Total", { formula: "=B1*2" }] },
         ],
         conditionalFormats: [
-          { ruleId: "cf1", range: "B2:B2", predicate: "gte", value: 20, tone: "success", badge: "OK" },
+          {
+            ruleId: "cf1",
+            range: "B2:B2",
+            predicate: "gte",
+            value: 20,
+            tone: "success",
+            badge: "OK",
+          },
         ],
       },
       {
@@ -74,7 +81,9 @@ describe("SpreadsheetBlock", () => {
     expect(updated?.kind).toBe("spreadsheet");
     if (updated?.kind === "spreadsheet") {
       const total = updated.sheets[0]?.rows[1]?.cells[1];
-      expect(typeof total === "object" && total !== null && "cached" in total ? total.cached : null).toBe(50);
+      expect(
+        typeof total === "object" && total !== null && "cached" in total ? total.cached : null,
+      ).toBe(50);
     }
   });
 });

@@ -29,7 +29,11 @@ export function branchCanvasDirection(input: {
   readonly createdAt: UtcTimestamp;
   readonly rationale?: string;
 }):
-  | { readonly ok: true; readonly definition: CanvasDefinition; readonly direction: CanvasDirection }
+  | {
+      readonly ok: true;
+      readonly definition: CanvasDefinition;
+      readonly direction: CanvasDirection;
+    }
   | { readonly ok: false; readonly message: string } {
   const existing = input.definition.directions ?? [];
   if (existing.length >= CANVAS_MAX_DIRECTIONS) {
@@ -202,7 +206,10 @@ export function adoptCanvasDirectionChanges(input: {
         adoptedCount += 1;
         return mergeMockupNodeForScope(targetNode, sourceNode, input.scope);
       });
-      replacements.set(String(toBlock.blockId), { ...toBlock, nodes: nextNodes } as CanvasMockupBlock);
+      replacements.set(String(toBlock.blockId), {
+        ...toBlock,
+        nodes: nextNodes,
+      } as CanvasMockupBlock);
     } else if (
       (input.scope === "copy" || input.scope === "all") &&
       fromBlock.kind === "rich-text" &&
@@ -222,7 +229,9 @@ export function adoptCanvasDirectionChanges(input: {
     adoptedCount,
     definition: {
       ...input.definition,
-      blocks: input.definition.blocks.map((block) => replacements.get(String(block.blockId)) ?? block),
+      blocks: input.definition.blocks.map(
+        (block) => replacements.get(String(block.blockId)) ?? block,
+      ),
     },
   };
 }

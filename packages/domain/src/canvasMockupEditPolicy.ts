@@ -27,13 +27,9 @@ export function resolveMockupNodeAtWidth(
   const patch: CanvasMockupNodeResponsivePatch | undefined = node.breakpoints[bp];
   if (patch === undefined) return node;
   const mergedLayout: CanvasMockupNodeLayout | undefined =
-    patch.layout === undefined
-      ? node.layout
-      : { ...(node.layout ?? {}), ...patch.layout };
+    patch.layout === undefined ? node.layout : { ...(node.layout ?? {}), ...patch.layout };
   const mergedStyle: CanvasMockupNodeStyle | undefined =
-    patch.style === undefined
-      ? node.style
-      : { ...(node.style ?? {}), ...patch.style };
+    patch.style === undefined ? node.style : { ...(node.style ?? {}), ...patch.style };
   const gridColumns = patch.gridColumns ?? node.gridColumns;
   return {
     ...node,
@@ -51,7 +47,11 @@ export function resolveMockupInstanceNodes(
   instanceNode: CanvasMockupNode,
   definitions: CanvasMockupBlock["definitions"],
 ): ReadonlyArray<CanvasMockupNode> {
-  if (instanceNode.component !== "instance" || instanceNode.defId === undefined || definitions === undefined) {
+  if (
+    instanceNode.component !== "instance" ||
+    instanceNode.defId === undefined ||
+    definitions === undefined
+  ) {
     return [];
   }
   const def = definitions.find((d) => String(d.defId) === String(instanceNode.defId));
@@ -186,7 +186,11 @@ export function mergeMockupAgentEdits(input: {
       if (idx < 0) return { kind: "error", message: `Node "${edit.nodeId}" does not exist.` };
       const currentNode = nextNodes[idx];
       const baseNode = baseById.get(edit.nodeId);
-      if (currentNode !== undefined && baseNode !== undefined && !stableEqual(currentNode, baseNode)) {
+      if (
+        currentNode !== undefined &&
+        baseNode !== undefined &&
+        !stableEqual(currentNode, baseNode)
+      ) {
         conflicts.push({
           nodeId: edit.nodeId,
           field: "*",
@@ -394,7 +398,7 @@ export function measureMockupSelectionGaps(
   const container =
     selected.parentId === undefined
       ? selected
-      : block.nodes.find((n) => String(n.nodeId) === String(selected.parentId)) ?? selected;
+      : (block.nodes.find((n) => String(n.nodeId) === String(selected.parentId)) ?? selected);
   const siblingCount = block.nodes.filter(
     (n) => n.parentId !== undefined && String(n.parentId) === String(container.nodeId),
   ).length;

@@ -55,8 +55,7 @@ function unescapeXml(text: string): string {
 function csvCell(raw: string): string {
   const safe = redactCellText(raw);
   // Neutralize CSV formula injection for non-numeric text starting with =, +, -, @
-  const neutralized =
-    /^[=+\-@]/.test(safe) && !/^-?\d+(?:\.\d+)?$/.test(safe) ? `'${safe}` : safe;
+  const neutralized = /^[=+\-@]/.test(safe) && !/^-?\d+(?:\.\d+)?$/.test(safe) ? `'${safe}` : safe;
   if (/[",\r\n]/.test(neutralized)) {
     return `"${neutralized.replaceAll('"', '""')}"`;
   }
@@ -92,7 +91,10 @@ export function serializeCanvasSpreadsheetCsv(
   return `${lines.join("\r\n")}\r\n`;
 }
 
-function parseDelimitedRows(text: string, delimiter: "," | "\t"): ReadonlyArray<ReadonlyArray<string>> {
+function parseDelimitedRows(
+  text: string,
+  delimiter: "," | "\t",
+): ReadonlyArray<ReadonlyArray<string>> {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -157,7 +159,9 @@ function parseScalarString(raw: string): CanvasScalar {
   return trimmed.slice(0, 512);
 }
 
-function inferColumnType(cells: ReadonlyArray<CanvasSpreadsheetCellValue>): CanvasSpreadsheetColumn["type"] {
+function inferColumnType(
+  cells: ReadonlyArray<CanvasSpreadsheetCellValue>,
+): CanvasSpreadsheetColumn["type"] {
   let hasNum = false;
   let hasBool = false;
   let hasText = false;
@@ -411,7 +415,9 @@ function readU32(bytes: Uint8Array, offset: number): number {
 
 function readZipEntries(
   bytes: Uint8Array,
-): { readonly ok: true; readonly entries: ReadonlyArray<ZipEntry> } | { readonly ok: false; readonly message: string } {
+):
+  | { readonly ok: true; readonly entries: ReadonlyArray<ZipEntry> }
+  | { readonly ok: false; readonly message: string } {
   // Locate End of Central Directory (EOCD) signature 0x06054b50 from end
   let eocdOffset = -1;
   const searchStart = Math.max(0, bytes.length - 65_557);
@@ -533,24 +539,39 @@ export function parseCanvasSpreadsheetXlsx(
       try {
         raw = options.inflateRaw(entry.compressedBytes, remaining);
       } catch {
-        return { ok: false, message: "XLSX archive exceeded the inflated size limit or was corrupted." };
+        return {
+          ok: false,
+          message: "XLSX archive exceeded the inflated size limit or was corrupted.",
+        };
       }
     } else {
-      return { ok: false, message: `Unsupported ZIP compression method (${String(entry.compressionMethod)}).` };
+      return {
+        ok: false,
+        message: `Unsupported ZIP compression method (${String(entry.compressionMethod)}).`,
+      };
     }
 
     totalInflated += raw.byteLength;
     if (totalInflated > SPREADSHEET_IMPORT_MAX_INFLATED_BYTES) {
       return { ok: false, message: "XLSX archive exceeds the 16 MiB inflated safety limit." };
     }
-    const ratio = entry.compressedBytes.byteLength === 0 ? 1 : raw.byteLength / entry.compressedBytes.byteLength;
+    const ratio =
+      entry.compressedBytes.byteLength === 0
+        ? 1
+        : raw.byteLength / entry.compressedBytes.byteLength;
     if (ratio > SPREADSHEET_IMPORT_MAX_ZIP_RATIO && raw.byteLength > 64 * 1024) {
-      return { ok: false, message: "XLSX archive rejected: compression ratio exceeds safety limit." };
+      return {
+        ok: false,
+        message: "XLSX archive rejected: compression ratio exceeds safety limit.",
+      };
     }
     if (entry.name.endsWith(".xml") || entry.name.endsWith(".rels")) {
       const text = decoder.decode(raw);
       if (rejectUnsafeXml(text)) {
-        return { ok: false, message: "XLSX archive rejected: unsafe XML DOCTYPE or ENTITY declaration." };
+        return {
+          ok: false,
+          message: "XLSX archive rejected: unsafe XML DOCTYPE or ENTITY declaration.",
+        };
       }
       xmlFiles.set(entry.name.replace(/^\/+/, ""), text);
     }
@@ -602,7 +623,10 @@ export function parseCanvasSpreadsheetXlsx(
   for (const [sIdx, spec] of sheetSpecs.slice(0, CANVAS_MAX_SPREADSHEET_SHEETS).entries()) {
     const sheetXml = xmlFiles.get(spec.path);
     if (sheetXml === undefined) continue;
-    const grid = new Map<number, Map<number, { readonly cell: CanvasSpreadsheetCellValue; readonly hasFormula: boolean }>>();
+    const grid = new Map<
+      number,
+      Map<number, { readonly cell: CanvasSpreadsheetCellValue; readonly hasFormula: boolean }>
+    >();
     let maxRow = -1;
     let maxCol = -1;
 
@@ -673,11 +697,17 @@ export function parseCanvasSpreadsheetXlsx(
     const hasHeaderRow =
       maxRow >= 1 &&
       row0 !== undefined &&
-      Array.from(row0.values()).every((entry) => !entry.hasFormula && typeof entry.cell === "string");
+      Array.from(row0.values()).every(
+        (entry) => !entry.hasFormula && typeof entry.cell === "string",
+      );
     const dataStartRow = hasHeaderRow ? 1 : 0;
 
     const rows: CanvasSpreadsheetRow[] = [];
-    for (let r = dataStartRow; r <= Math.min(maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1); r += 1) {
+    for (
+      let r = dataStartRow;
+      r <= Math.min(maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
+      r += 1
+    ) {
       const rowMap = grid.get(r);
       const cells: CanvasSpreadsheetCellValue[] = Array.from({ length: colCount }, (_, c) => {
         const entry = rowMap?.get(c);

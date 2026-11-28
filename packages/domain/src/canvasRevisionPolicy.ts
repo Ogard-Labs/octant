@@ -543,8 +543,7 @@ export function previewCanvasRestoreConflicts(input: {
 
   const conflicts: CanvasRestoreConflict[] = [];
   const reported = new Set<string>();
-  const laterThreshold =
-    skipSequences.size > 0 ? Math.max(...skipSequences) : baseline.sequence;
+  const laterThreshold = skipSequences.size > 0 ? Math.max(...skipSequences) : baseline.sequence;
 
   for (let index = 0; index < sorted.length; index += 1) {
     const version = sorted[index];
@@ -553,7 +552,13 @@ export function previewCanvasRestoreConflicts(input: {
     if (version.sequence <= laterThreshold || skipSequences.has(version.sequence)) continue;
 
     const diff = computeCanvasCheckpointDiff(previous.definition, version.definition);
-    const modifiedBy = version.checkpoint?.kind ?? (version.createdBy.kind === "agent" ? "agent-turn" : version.createdBy.kind === "local-user" ? "manual-edit" : "unknown");
+    const modifiedBy =
+      version.checkpoint?.kind ??
+      (version.createdBy.kind === "agent"
+        ? "agent-turn"
+        : version.createdBy.kind === "local-user"
+          ? "manual-edit"
+          : "unknown");
     for (const blockId of diff.touchedBlockIds) {
       const key = String(blockId);
       if (scopeBlockIds !== "all" && !scopeBlockIds.has(key)) continue;

@@ -29,6 +29,8 @@ import {
   type IconComponent,
 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
 import type {
   CanvasMockupBlock,
   CanvasMockupComponent,
@@ -248,7 +250,9 @@ export function MockupBlock({
     commitMockup(
       {
         ...block,
-        nodes: block.nodes.map((node) => (String(node.nodeId) === primaryId ? updater(node) : node)),
+        nodes: block.nodes.map((node) =>
+          String(node.nodeId) === primaryId ? updater(node) : node,
+        ),
       },
       coalesceKey,
     );
@@ -371,7 +375,7 @@ export function MockupBlock({
             <div className="canvas-mockup__inspector-fields">
               <label>
                 Label
-                <input
+                <OctantInput
                   aria-label="Mockup node label"
                   autoFocus={inlineEditId === String(primaryNode.nodeId)}
                   onChange={(event) => {
@@ -387,10 +391,9 @@ export function MockupBlock({
               </label>
               <label>
                 Tone
-                <select
+                <OctantSelectField
                   aria-label="Mockup node tone"
-                  onChange={(event) => {
-                    const nextTone = event.target.value;
+                  onValueChange={(nextTone) => {
                     updatePrimaryNode((node) => {
                       if (nextTone === "") {
                         const { tone: _removed, ...rest } = node;
@@ -399,22 +402,22 @@ export function MockupBlock({
                       return { ...node, tone: nextTone as NonNullable<CanvasMockupNode["tone"]> };
                     });
                   }}
+                  options={[
+                    { id: "", label: "Default" },
+                    { id: "accent", label: "Accent" },
+                    { id: "neutral", label: "Neutral" },
+                    { id: "success", label: "Success" },
+                    { id: "warning", label: "Warning" },
+                    { id: "danger", label: "Danger" },
+                  ]}
                   value={primaryNode.tone ?? ""}
-                >
-                  <option value="">Default</option>
-                  <option value="accent">Accent</option>
-                  <option value="neutral">Neutral</option>
-                  <option value="success">Success</option>
-                  <option value="warning">Warning</option>
-                  <option value="danger">Danger</option>
-                </select>
+                />
               </label>
               <label>
                 Gap
-                <select
+                <OctantSelectField
                   aria-label="Mockup node gap"
-                  onChange={(event) => {
-                    const nextGap = event.target.value;
+                  onValueChange={(nextGap) => {
                     if (nextGap === "") return;
                     const bp =
                       previewStress?.viewportWidth === undefined
@@ -431,7 +434,7 @@ export function MockupBlock({
                               ...(existingBp ?? {}),
                               layout: {
                                 ...(existingBp?.layout ?? {}),
-                                gap: nextGap as "none" | "xs" | "sm" | "md" | "lg" | "xl",
+                                gap: nextGap as NonNullable<CanvasMockupNode["layout"]>["gap"],
                               },
                             },
                           },
@@ -441,27 +444,28 @@ export function MockupBlock({
                         ...node,
                         layout: {
                           ...(node.layout ?? {}),
-                          gap: nextGap as "none" | "xs" | "sm" | "md" | "lg" | "xl",
+                          gap: nextGap as NonNullable<CanvasMockupNode["layout"]>["gap"],
                         },
                       };
                     });
                   }}
-                  value={primaryNode.layout?.gap === undefined ? "" : String(primaryNode.layout.gap)}
-                >
-                  <option value="">Default</option>
-                  <option value="$space-none">None</option>
-                  <option value="$space-xs">XS</option>
-                  <option value="$space-sm">SM</option>
-                  <option value="$space-md">MD</option>
-                  <option value="$space-lg">LG</option>
-                  <option value="$space-xl">XL</option>
-                </select>
+                  options={[
+                    { id: "", label: "Default" },
+                    { id: "$space-none", label: "None" },
+                    { id: "$space-xs", label: "XS" },
+                    { id: "$space-sm", label: "SM" },
+                    { id: "$space-md", label: "MD" },
+                    { id: "$space-lg", label: "LG" },
+                    { id: "$space-xl", label: "XL" },
+                  ]}
+                  value={
+                    primaryNode.layout?.gap === undefined ? "" : String(primaryNode.layout.gap)
+                  }
+                />
               </label>
               <div className="canvas-mockup__inspector-actions">
                 <OctantButton
-                  onClick={() =>
-                    commitMockup(alignMockupNodes(block, selectedIds, "center"))
-                  }
+                  onClick={() => commitMockup(alignMockupNodes(block, selectedIds, "center"))}
                   size="sm"
                   type="button"
                   variant="ghost"
@@ -482,7 +486,8 @@ export function MockupBlock({
                 ) : null}
                 <OctantButton
                   onClick={() => {
-                    const copyId = `${String(primaryNode.nodeId)}-copy-${String(Date.now()).slice(-4)}` as CanvasMockupNode["nodeId"];
+                    const copyId =
+                      `${String(primaryNode.nodeId)}-copy-${String(Date.now()).slice(-4)}` as CanvasMockupNode["nodeId"];
                     const copy: CanvasMockupNode = {
                       ...primaryNode,
                       nodeId: copyId,
@@ -517,13 +522,13 @@ export function MockupBlock({
                 ) : null}
               </div>
               <div className="canvas-mockup__token-swap">
-                <input
+                <OctantInput
                   aria-label="Replace token from"
                   onChange={(event) => setSwapFrom(event.target.value)}
                   placeholder="From token"
                   value={swapFrom}
                 />
-                <input
+                <OctantInput
                   aria-label="Replace token to"
                   onChange={(event) => setSwapTo(event.target.value)}
                   placeholder="To token"

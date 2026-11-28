@@ -307,13 +307,14 @@ export class MediaArtifactTagService {
     actor?: EventActor,
   ): MediaArtifactTagCommandResult {
     if (caller !== "local-window") {
-      return mediaDenied("unauthorized", "Tags can be changed from a window on this computer only.");
+      return mediaDenied(
+        "unauthorized",
+        "Tags can be changed from a window on this computer only.",
+      );
     }
     let target: MediaArtifactTagTarget;
     try {
-      target = decodeMediaArtifactTagTarget(
-        (requestInput as { target?: unknown } | null)?.target,
-      );
+      target = decodeMediaArtifactTagTarget((requestInput as { target?: unknown } | null)?.target);
     } catch {
       return mediaDenied("malformed-request", "Media artifact tag command is malformed.");
     }
@@ -321,7 +322,10 @@ export class MediaArtifactTagService {
       return mediaDenied("unavailable", "That media artifact is unavailable.");
     }
     const state = this.#stateFor(target);
-    const admitted = admitMediaArtifactTagCommand(withHostStamp(requestInput, this.#clock()), state);
+    const admitted = admitMediaArtifactTagCommand(
+      withHostStamp(requestInput, this.#clock()),
+      state,
+    );
     if (admitted.kind === "rejected") {
       return mediaDenied(admitted.code, admitted.message);
     }
@@ -350,8 +354,7 @@ export class MediaArtifactTagService {
             eventVersion: 1,
             correlationId: decodeCorrelationId(this.#uuid()),
             actor: actor ?? this.#actor,
-            occurredAt:
-              event.kind === "added" ? event.event.addedAt : event.event.removedAt,
+            occurredAt: event.kind === "added" ? event.event.addedAt : event.event.removedAt,
             payload: event.event,
           },
         ],
@@ -412,9 +415,6 @@ function mediaEventFromEnvelope(envelope: EventEnvelope): MediaArtifactTagEvent 
   }
 }
 
-function mediaDenied(
-  code: CanvasTagDenialCode,
-  message: string,
-): MediaArtifactTagCommandResult {
+function mediaDenied(code: CanvasTagDenialCode, message: string): MediaArtifactTagCommandResult {
   return decodeMediaArtifactTagCommandResult({ kind: "denied", denialCode: code, message });
 }

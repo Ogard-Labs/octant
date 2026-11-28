@@ -74,7 +74,9 @@ export function validateFlowMockupScreen(
     const rule = node.validation;
     if (rule === undefined) continue;
     const key = String(node.nodeId);
-    const rawVal = formValues[key] ?? (node.component === "checkbox" || node.component === "toggle" ? node.on : node.value);
+    const rawVal =
+      formValues[key] ??
+      (node.component === "checkbox" || node.component === "toggle" ? node.on : node.value);
     if (typeof rawVal === "boolean") {
       if (rule.required === true && !rawVal) {
         errors[key] = rule.errorMessage;
@@ -188,10 +190,7 @@ export function stepCanvasFlowPrototype(input: {
         ? undefined
         : block.scenarios?.find((s) => String(s.scenarioId) === state.scenarioId);
     const scripted = scenario?.edgeOutcomes?.[edgeId];
-    const outcome =
-      scripted?.[prevCount] ??
-      scripted?.at(-1) ??
-      edge.asyncOutcome.defaultOutcome;
+    const outcome = scripted?.[prevCount] ?? scripted?.at(-1) ?? edge.asyncOutcome.defaultOutcome;
     return {
       ...state,
       validationErrors: {},

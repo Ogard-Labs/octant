@@ -843,13 +843,20 @@ function parseMockupEdits(
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
     return { error: `mockupEdits carries one to ${String(MAX_BLOCK_EDITS)} mockup patches.` };
   }
-  const patches: Array<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }> = [];
+  const patches: Array<{
+    readonly blockId: string;
+    readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+  }> = [];
   for (const [index, entry] of raw.entries()) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       return { error: `Mockup edit ${String(index + 1)} is not an object.` };
     }
     const rec = entry as Record<string, unknown>;
-    if (typeof rec["blockId"] !== "string" || !Array.isArray(rec["edits"]) || rec["edits"].length === 0) {
+    if (
+      typeof rec["blockId"] !== "string" ||
+      !Array.isArray(rec["edits"]) ||
+      rec["edits"].length === 0
+    ) {
       return { error: `Mockup edit ${String(index + 1)} requires blockId and non-empty edits.` };
     }
     patches.push({
@@ -860,21 +867,31 @@ function parseMockupEdits(
   return patches;
 }
 
-function parseSpreadsheetEdits(
-  raw: unknown,
-):
-  | ReadonlyArray<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }>
+function parseSpreadsheetEdits(raw: unknown):
+  | ReadonlyArray<{
+      readonly blockId: string;
+      readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+    }>
   | { error: string } {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
-    return { error: `spreadsheetEdits carries one to ${String(MAX_BLOCK_EDITS)} spreadsheet patches.` };
+    return {
+      error: `spreadsheetEdits carries one to ${String(MAX_BLOCK_EDITS)} spreadsheet patches.`,
+    };
   }
-  const patches: Array<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }> = [];
+  const patches: Array<{
+    readonly blockId: string;
+    readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+  }> = [];
   for (const [index, entry] of raw.entries()) {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       return { error: `Spreadsheet edit ${String(index + 1)} is not an object.` };
     }
     const rec = entry as Record<string, unknown>;
-    if (typeof rec["blockId"] !== "string" || !Array.isArray(rec["ops"]) || rec["ops"].length === 0) {
+    if (
+      typeof rec["blockId"] !== "string" ||
+      !Array.isArray(rec["ops"]) ||
+      rec["ops"].length === 0
+    ) {
       return { error: `Spreadsheet edit ${String(index + 1)} requires blockId and non-empty ops.` };
     }
     patches.push({
@@ -1167,20 +1184,28 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     blockEdits = parsed;
   }
   let spreadsheetEdits:
-    | ReadonlyArray<{ readonly blockId: string; readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp> }>
+    | ReadonlyArray<{
+        readonly blockId: string;
+        readonly ops: ReadonlyArray<CanvasSpreadsheetEditOp>;
+      }>
     | undefined;
   if (record["spreadsheetEdits"] !== undefined) {
     if (operation !== "revise")
       return { error: "spreadsheetEdits change a Canvas, so they belong to revise." };
     if (record["blocks"] !== undefined || record["mockupEdits"] !== undefined) {
-      return { error: "Send one of blocks, designEdits, blockEdits, spreadsheetEdits, or mockupEdits." };
+      return {
+        error: "Send one of blocks, designEdits, blockEdits, spreadsheetEdits, or mockupEdits.",
+      };
     }
     const parsed = parseSpreadsheetEdits(record["spreadsheetEdits"]);
     if ("error" in parsed) return parsed;
     spreadsheetEdits = parsed;
   }
   let mockupEdits:
-    | ReadonlyArray<{ readonly blockId: string; readonly edits: ReadonlyArray<CanvasMockupNodeEdit> }>
+    | ReadonlyArray<{
+        readonly blockId: string;
+        readonly edits: ReadonlyArray<CanvasMockupNodeEdit>;
+      }>
     | undefined;
   if (record["mockupEdits"] !== undefined) {
     if (operation !== "revise")
@@ -1694,7 +1719,10 @@ function canvasToolSet(options: {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
             if (targetBlock === undefined || targetBlock.kind !== "spreadsheet") {
-              return { result: { error: `${patch.blockId} is not a spreadsheet in this Canvas.` }, isError: true };
+              return {
+                result: { error: `${patch.blockId} is not a spreadsheet in this Canvas.` },
+                isError: true,
+              };
             }
             const applied = applyCanvasSpreadsheetEdits(targetBlock, patch.ops);
             if (!applied.ok) return { result: { error: applied.message }, isError: true };
@@ -1707,7 +1735,10 @@ function canvasToolSet(options: {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
             if (targetBlock === undefined || targetBlock.kind !== "mockup") {
-              return { result: { error: `${patch.blockId} is not a mockup in this Canvas.` }, isError: true };
+              return {
+                result: { error: `${patch.blockId} is not a mockup in this Canvas.` },
+                isError: true,
+              };
             }
             const merged = mergeMockupAgentEdits({
               base: targetBlock,

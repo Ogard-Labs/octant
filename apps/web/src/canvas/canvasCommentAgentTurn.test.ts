@@ -233,7 +233,7 @@ describe("enqueueCanvasCommentTurn", () => {
     expect(later?.requestId).not.toBe(first?.requestId);
   });
 
-  it("names the Canvas in the prompt alone for a Work thread, whose turn carries no Canvas selection", async () => {
+  it("carries the Canvas selection on a Work thread turn alongside the prompt", async () => {
     const execute = vi.fn(async (command) => ({
       status: "applied" as const,
       requestId: command.requestId,
@@ -249,9 +249,18 @@ describe("enqueueCanvasCommentTurn", () => {
         canvasSelection: selection,
       },
     );
-    expect(execute.mock.calls[0]?.[0].payload).toEqual({
+    expect(execute.mock.calls[0]?.[0].payload).toMatchObject({
       mode: "work",
       prompt: "Change only node b",
+      canvasSelections: [
+        expect.objectContaining({
+          canvasId: selection.canvasId,
+          versionId: selection.versionId,
+          sequence: selection.sequence,
+          displayName: selection.displayName,
+          scope: "whole-canvas",
+        }),
+      ],
     });
   });
 

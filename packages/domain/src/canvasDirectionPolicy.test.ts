@@ -118,6 +118,8 @@ describe("canvasDirectionPolicy", () => {
     }
 
     const chosen = setCanvasDirectionStatus(adopted.definition, "dir-a", "chosen", now);
-    expect(chosen.directions?.find((d) => String(d.directionId) === "dir-a")?.status).toBe("chosen");
+    expect(chosen.directions?.find((d) => String(d.directionId) === "dir-a")?.status).toBe(
+      "chosen",
+    );
   });
 });

@@ -1136,7 +1136,8 @@ export const CanvasChartBlock = Schema.Struct({
   format: Schema.optional(CanvasNumberFormat),
   /** Optional binding to a spreadsheet block's sheet and ranges inside this artifact. */
   sourceSheet: Schema.optional(CanvasChartSourceSheet),
-}).annotations(strict)
+})
+  .annotations(strict)
   .pipe(
     Schema.filter(
       (block) => block.sourceSheet !== undefined || canvasChartSeriesIssue(block) === undefined,
@@ -3234,10 +3235,7 @@ export const CanvasSpreadsheetFormulaCell = Schema.Struct({
 }).annotations(strict);
 export type CanvasSpreadsheetFormulaCell = typeof CanvasSpreadsheetFormulaCell.Type;
 
-export const CanvasSpreadsheetCellValue = Schema.Union(
-  CanvasScalar,
-  CanvasSpreadsheetFormulaCell,
-);
+export const CanvasSpreadsheetCellValue = Schema.Union(CanvasScalar, CanvasSpreadsheetFormulaCell);
 export type CanvasSpreadsheetCellValue = typeof CanvasSpreadsheetCellValue.Type;
 
 export const CanvasSpreadsheetCurrencyCode = Schema.Literal(
@@ -3336,7 +3334,10 @@ export const CanvasDirection = Schema.Struct({
     blockId: CanvasBlockId,
     screenId: Schema.optional(boundedNonEmptyText(128)),
   }).annotations(strict),
-  blockIds: Schema.Array(CanvasBlockId).pipe(Schema.minItems(1), Schema.maxItems(CANVAS_MAX_BLOCKS)),
+  blockIds: Schema.Array(CanvasBlockId).pipe(
+    Schema.minItems(1),
+    Schema.maxItems(CANVAS_MAX_BLOCKS),
+  ),
   rationale: Schema.optional(boundedNonEmptyText(2_000)),
   createdAt: UtcTimestamp,
   decidedAt: Schema.optional(UtcTimestamp),

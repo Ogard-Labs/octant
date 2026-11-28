@@ -184,8 +184,7 @@ export function useCanvasEditSession<T>(
             : appended;
         });
       }
-      lastCoalesceRef.current =
-        coalesceKey === undefined ? undefined : { key: coalesceKey, at };
+      lastCoalesceRef.current = coalesceKey === undefined ? undefined : { key: coalesceKey, at };
       setRedoStack([]);
       setDraft(resolved);
       draftRef.current = resolved;
@@ -226,9 +225,7 @@ export function useCanvasEditSession<T>(
       const current = draftRef.current;
       setUndoStack((undoEntries) => {
         const appended = [...undoEntries, { value: current, recordedAt: now() }];
-        return appended.length > undoLimit
-          ? appended.slice(appended.length - undoLimit)
-          : appended;
+        return appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
       });
       setDraft(target);
       draftRef.current = target;

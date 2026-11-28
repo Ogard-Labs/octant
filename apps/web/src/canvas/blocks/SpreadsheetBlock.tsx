@@ -22,6 +22,7 @@ import {
 } from "@octant/domain";
 import { useMemo, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 export interface SpreadsheetBlockProps {
@@ -42,7 +43,10 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
   return raw;
 }
 
-function formatDisplayCell(value: CanvasScalar, column: CanvasSpreadsheetColumn | undefined): string {
+function formatDisplayCell(
+  value: CanvasScalar,
+  column: CanvasSpreadsheetColumn | undefined,
+): string {
   if (value === null) return "";
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "number") {
@@ -93,7 +97,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
 
   const editable = editRuntime !== undefined;
   const clampedRow = Math.max(0, Math.min(selected.row, Math.max(0, activeSheet.rows.length - 1)));
-  const clampedCol = Math.max(0, Math.min(selected.col, Math.max(0, activeSheet.columns.length - 1)));
+  const clampedCol = Math.max(
+    0,
+    Math.min(selected.col, Math.max(0, activeSheet.columns.length - 1)),
+  );
   const activeCell = activeSheet.rows[clampedRow]?.cells[clampedCol];
   const activeAddress = `${indexToColumnLetters(clampedCol)}${String(clampedRow + 1)}`;
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
@@ -133,7 +140,11 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     setEditingCell(false);
   };
 
-  const handleGridKeyDown = (event: KeyboardEvent<HTMLTableCellElement>, rowIdx: number, colIdx: number) => {
+  const handleGridKeyDown = (
+    event: KeyboardEvent<HTMLTableCellElement>,
+    rowIdx: number,
+    colIdx: number,
+  ) => {
     if (editingCell) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -159,7 +170,9 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       setFormulaDraft(undefined);
     } else if (event.key === "ArrowRight" || event.key === "Tab") {
       event.preventDefault();
-      const nextCol = event.shiftKey ? Math.max(colIdx - 1, 0) : Math.min(colIdx + 1, activeSheet.columns.length - 1);
+      const nextCol = event.shiftKey
+        ? Math.max(colIdx - 1, 0)
+        : Math.min(colIdx + 1, activeSheet.columns.length - 1);
       setSelected({ row: rowIdx, col: nextCol });
       setFormulaDraft(undefined);
     } else if (event.key === "ArrowLeft") {
@@ -188,7 +201,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       .map((line) => line.split("\t"));
     if (pastedRows.length === 0) return;
     updateActiveSheet((sheet) => {
-      const nextRows: CanvasSpreadsheetRow[] = sheet.rows.map((r) => ({ ...r, cells: [...r.cells] }));
+      const nextRows: CanvasSpreadsheetRow[] = sheet.rows.map((r) => ({
+        ...r,
+        cells: [...r.cells],
+      }));
       pastedRows.forEach((vals, rOff) => {
         const targetRow = clampedRow + rOff;
         if (targetRow >= CANVAS_MAX_SPREADSHEET_ROWS) return;
@@ -221,7 +237,9 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       rows: [
         ...sheet.rows,
         {
-          id: decodeCanvasTableRowId(`r${String(sheet.rows.length + 1)}-${String(Date.now()).slice(-4)}`),
+          id: decodeCanvasTableRowId(
+            `r${String(sheet.rows.length + 1)}-${String(Date.now()).slice(-4)}`,
+          ),
           cells: Array.from({ length: sheet.columns.length }, () => null),
         },
       ],
@@ -255,7 +273,8 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const handleAddSheet = () => {
     if (!editable || block.sheets.length >= CANVAS_MAX_SPREADSHEET_SHEETS) return;
     const num = block.sheets.length + 1;
-    const newId = `sheet-${String(num)}-${String(Date.now()).slice(-4)}` as CanvasSpreadsheetSheet["sheetId"];
+    const newId =
+      `sheet-${String(num)}-${String(Date.now()).slice(-4)}` as CanvasSpreadsheetSheet["sheetId"];
     const newSheet: CanvasSpreadsheetSheet = {
       sheetId: newId,
       name: `Sheet ${String(num)}`,
@@ -309,7 +328,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         <span className="canvas-spreadsheet__cell-ref" aria-label="Selected cell">
           {activeAddress}
         </span>
-        <input
+        <OctantInput
           aria-label="Formula bar"
           className="canvas-spreadsheet__formula-input"
           disabled={!editable || activeSheet.rows.length === 0}
@@ -356,7 +375,11 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                   const cell = row.cells[colIdx];
                   const display = spreadsheetCellDisplayValue(cell);
                   const isSelected = rowIdx === clampedRow && colIdx === clampedCol;
-                  const isError = isFormulaCell(cell ?? null) && cell !== undefined && isFormulaCell(cell) && cell.error !== undefined;
+                  const isError =
+                    isFormulaCell(cell ?? null) &&
+                    cell !== undefined &&
+                    isFormulaCell(cell) &&
+                    cell.error !== undefined;
                   const cond = evaluateSpreadsheetConditionalFormat(
                     display,
                     colIdx,
@@ -392,7 +415,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                       tabIndex={isSelected ? 0 : -1}
                     >
                       {isSelected && editingCell && editable ? (
-                        <input
+                        <OctantInput
                           aria-label={`Edit cell ${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`}
                           autoFocus
                           className="canvas-spreadsheet__cell-input"
@@ -421,10 +444,14 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         {evaluated.sheets.map((sheet) => {
           const active = String(sheet.sheetId) === String(activeSheet.sheetId);
           return (
-            <button
+            <OctantButton
               key={sheet.sheetId}
               aria-selected={active}
-              className={active ? "canvas-spreadsheet__tab canvas-spreadsheet__tab--active" : "canvas-spreadsheet__tab"}
+              className={
+                active
+                  ? "canvas-spreadsheet__tab canvas-spreadsheet__tab--active"
+                  : "canvas-spreadsheet__tab"
+              }
               onClick={() => {
                 setActiveSheetId(String(sheet.sheetId));
                 setSelected({ row: 0, col: 0 });
@@ -437,14 +464,16 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 setRenamingSheet(true);
               }}
               role="tab"
+              size="sm"
               type="button"
+              variant="bare"
             >
               {sheet.name}
-            </button>
+            </OctantButton>
           );
         })}
         {renamingSheet && editable ? (
-          <input
+          <OctantInput
             aria-label="Rename sheet"
             autoFocus
             onBlur={() => {

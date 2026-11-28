@@ -30,14 +30,52 @@ function sampleWorkbook() {
         rows: [
           { id: "r1", cells: ["North", 100, { formula: "=B1*Rates!B1" }] },
           { id: "r2", cells: ["South", 250, { formula: "=B2*Rates!B1" }] },
-          { id: "r3", cells: ["Total", { formula: "=SUM(B1:B2)" }, { formula: "=ROUND(AVERAGE(C1:C2), 1)" }] },
-          { id: "r4", cells: ["Lookup", { formula: '=XLOOKUP("South", A1:A2, B1:B2, 0)' }, { formula: '=IF(B3>300, "Target", "Below")' }] },
-          { id: "r5", cells: ["Cond", { formula: '=SUMIF(B1:B2, ">150")' }, { formula: '=COUNTIF(B1:B2, ">=100")' }] },
-          { id: "r6", cells: ["Text", { formula: '=CONCAT(LEFT(TRIM("  Alpha  "), 3), "-", LEN("ok"))' }, { formula: "=IFERROR(1/0, 42)" }] },
+          {
+            id: "r3",
+            cells: ["Total", { formula: "=SUM(B1:B2)" }, { formula: "=ROUND(AVERAGE(C1:C2), 1)" }],
+          },
+          {
+            id: "r4",
+            cells: [
+              "Lookup",
+              { formula: '=XLOOKUP("South", A1:A2, B1:B2, 0)' },
+              { formula: '=IF(B3>300, "Target", "Below")' },
+            ],
+          },
+          {
+            id: "r5",
+            cells: [
+              "Cond",
+              { formula: '=SUMIF(B1:B2, ">150")' },
+              { formula: '=COUNTIF(B1:B2, ">=100")' },
+            ],
+          },
+          {
+            id: "r6",
+            cells: [
+              "Text",
+              { formula: '=CONCAT(LEFT(TRIM("  Alpha  "), 3), "-", LEN("ok"))' },
+              { formula: "=IFERROR(1/0, 42)" },
+            ],
+          },
         ],
         conditionalFormats: [
-          { ruleId: "cf1", range: "B1:B3", predicate: "gte", value: 250, tone: "success", badge: "High" },
-          { ruleId: "cf2", range: "B1:B3", predicate: "lt", value: 150, tone: "warning", badge: "Low" },
+          {
+            ruleId: "cf1",
+            range: "B1:B3",
+            predicate: "gte",
+            value: 250,
+            tone: "success",
+            badge: "High",
+          },
+          {
+            ruleId: "cf2",
+            range: "B1:B3",
+            predicate: "lt",
+            value: 150,
+            tone: "warning",
+            badge: "Low",
+          },
         ],
       },
       {

@@ -828,11 +828,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             ? "document revision"
             : route === "plan-revise"
               ? "plan revision"
-            : route === "deck-propose"
-              ? "deck proposal"
-              : route === "design-system-apply"
-                ? "design system switch"
-                : "layout revision";
+              : route === "deck-propose"
+                ? "deck proposal"
+                : route === "design-system-apply"
+                  ? "design system switch"
+                  : "layout revision";
         const body = await readJson(request);
         const malformed = () =>
           jsonResponse(

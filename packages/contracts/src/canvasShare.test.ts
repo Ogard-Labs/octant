@@ -756,9 +756,9 @@ describe("Canvas share contracts", () => {
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
       // Interactive flow state-machine metadata degrades to static links in shares.
       (kind === "flow" &&
-        (/^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(
+        /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(
           path,
-        )));
+        ));
     const missing: string[] = [];
     for (const [kind, paths] of live) {
       const sharedPaths = shared.get(kind);

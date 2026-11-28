@@ -1,6 +1,8 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import { createElement, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
+import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { isSafeLinkHref } from "../canvasRuntime";
 
 type Block = Extract<
@@ -47,7 +49,7 @@ export function TextBlocks({
     case "heading": {
       if (editing && editRuntime !== undefined) {
         return (
-          <input
+          <OctantInput
             aria-label={`Edit heading ${block.text}`}
             autoFocus
             className="canvas-block__heading-input"
@@ -82,7 +84,7 @@ export function TextBlocks({
       if (editing && editRuntime !== undefined) {
         return (
           <div className="canvas-block__rich-text-editor">
-            <textarea
+            <OctantTextarea
               aria-label={`Edit text block ${String(block.blockId)}`}
               autoFocus
               className="canvas-block__rich-text-input"
@@ -96,7 +98,10 @@ export function TextBlocks({
                 );
               }}
               onKeyDown={(event) => {
-                if (event.key === "Escape" || ((event.metaKey || event.ctrlKey) && event.key === "Enter")) {
+                if (
+                  event.key === "Escape" ||
+                  ((event.metaKey || event.ctrlKey) && event.key === "Enter")
+                ) {
                   setEditing(false);
                 }
               }}
@@ -132,18 +137,21 @@ export function TextBlocks({
           }}
           onDoubleClick={editRuntime === undefined ? undefined : () => setEditing(true)}
         >
-          <Markdown body={block.text} skipHtml />
+          <Markdown body={block.text} />
         </div>
       );
     }
     case "callout": {
       if (editing && editRuntime !== undefined) {
         return (
-          <aside role="note" className={`canvas-block__callout canvas-block__callout--${block.tone}`}>
+          <aside
+            role="note"
+            className={`canvas-block__callout canvas-block__callout--${block.tone}`}
+          >
             {block.title !== undefined ? (
               <strong className="canvas-block__callout-title">{block.title}</strong>
             ) : null}
-            <textarea
+            <OctantTextarea
               aria-label={`Edit callout ${String(block.blockId)}`}
               autoFocus
               className="canvas-block__callout-input"
@@ -157,7 +165,10 @@ export function TextBlocks({
                 );
               }}
               onKeyDown={(event) => {
-                if (event.key === "Escape" || ((event.metaKey || event.ctrlKey) && event.key === "Enter")) {
+                if (
+                  event.key === "Escape" ||
+                  ((event.metaKey || event.ctrlKey) && event.key === "Enter")
+                ) {
                   setEditing(false);
                 }
               }}

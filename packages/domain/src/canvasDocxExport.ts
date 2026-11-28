@@ -95,7 +95,10 @@ function paragraphXml(
   return `<w:p>${pPr}${renderInlineRuns(text, links)}</w:p>`;
 }
 
-function tableXml(headers: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>): string {
+function tableXml(
+  headers: ReadonlyArray<string>,
+  rows: ReadonlyArray<ReadonlyArray<string>>,
+): string {
   const cell = (value: string, bold: boolean): string =>
     `<w:tc><w:p><w:r>${bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${escapeXml(
       safeText(value),

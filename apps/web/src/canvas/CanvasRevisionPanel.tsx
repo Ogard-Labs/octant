@@ -5,6 +5,7 @@ import type {
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
 import { useCallback, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
@@ -126,10 +127,11 @@ export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps)
     <section className="canvas-version-history" aria-label="Canvas version history">
       <h2 className="canvas-version-history__title">Version history</h2>
       {props.pendingRestore === undefined ? null : (
-        <div
+        <OctantAlert
           className="canvas-version-history__conflict"
-          data-testid="canvas-restore-conflict"
           role="alert"
+          testId="canvas-restore-conflict"
+          tone="warning"
         >
           <p>{props.pendingRestore.message}</p>
           <ul>
@@ -167,7 +169,7 @@ export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps)
               Cancel
             </OctantButton>
           </div>
-        </div>
+        </OctantAlert>
       )}
       <ol className="canvas-version-history__list" data-testid="canvas-version-history">
         {props.entries.map((entry) => {

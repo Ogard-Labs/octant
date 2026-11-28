@@ -427,8 +427,12 @@ function sanitizeBlock(
       const { scenarios: _scenarios, ...flowRest } = block;
       const screens = flowRest.screens.map(({ presentation: _presentation, ...screen }) => screen);
       const edges = flowRest.edges.map(
-        ({ action: _action, validateScreen: _validateScreen, asyncOutcome: _asyncOutcome, ...edge }) =>
-          edge,
+        ({
+          action: _action,
+          validateScreen: _validateScreen,
+          asyncOutcome: _asyncOutcome,
+          ...edge
+        }) => edge,
       );
       const shared = { ...flowRest, screens, edges };
       assertNoSecretShape(shared, `block.${block.blockId}`);

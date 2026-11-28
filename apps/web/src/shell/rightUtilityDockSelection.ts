@@ -1413,9 +1413,7 @@ function decodeDockState(value: unknown, tiled: boolean): ThreadUtilityDockState
   };
   const fallback = visible.at(-1)?.id;
   const activeCandidate =
-    typeof candidate.active === "string"
-      ? canonicalizePersistedTabId(candidate.active)
-      : undefined;
+    typeof candidate.active === "string" ? canonicalizePersistedTabId(candidate.active) : undefined;
   // A record that holds cards and names no active tab was showing the overview.
   const active =
     activeCandidate !== undefined && visible.some((tab) => tab.id === activeCandidate)

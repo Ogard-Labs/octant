@@ -88,7 +88,9 @@ export interface CanvasCommentsPanelProps {
   readonly currentVersionId?: CanvasId | string;
   readonly currentSequence?: number;
   /** Reopens the Canvas at the version/viewport recorded on a comment. */
-  readonly onOpenInContext?: (context: NonNullable<CanvasCommentThread["comment"]["context"]>) => void;
+  readonly onOpenInContext?: (
+    context: NonNullable<CanvasCommentThread["comment"]["context"]>,
+  ) => void;
   /** Opens a non-disruptive diff comparing the addressing version against its predecessor. */
   readonly onShowChange?: (versionId: string) => void;
 }

@@ -26,6 +26,8 @@ import {
 import { ChevronLeft, Play, RotateCcw, X } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import type { DesignAssetRuntime } from "./designDocument";
@@ -538,9 +540,7 @@ function FlowPlayer(props: {
     currentScreenId: props.startScreenId,
   }));
   const activeScreenId =
-    runtime.pendingAsync?.loadingScreenId ??
-    runtime.overlayStack.at(-1) ??
-    runtime.currentScreenId;
+    runtime.pendingAsync?.loadingScreenId ?? runtime.overlayStack.at(-1) ?? runtime.currentScreenId;
   const [stageRef, stage] = useSize();
   const fullscreen = useFullscreen<HTMLDivElement>();
   const sources = useMemo(() => flowScreenSources(block, blocks), [block, blocks]);
@@ -580,7 +580,9 @@ function FlowPlayer(props: {
     if (mockupBlock !== undefined || host === null) return;
     const declared = new Map(
       block.edges
-        .filter((edge) => String(edge.fromScreenId) === activeScreenId && edge.fromNodeId !== undefined)
+        .filter(
+          (edge) => String(edge.fromScreenId) === activeScreenId && edge.fromNodeId !== undefined,
+        )
         .map((edge) => [String(edge.toScreenId), String(edge.edgeId)] as const),
     );
     let attached: Window | null = null;
@@ -631,7 +633,10 @@ function FlowPlayer(props: {
     mockupBlock === undefined
       ? []
       : mockupBlock.nodes.filter(
-          (node) => node.component === "form-field" || node.component === "select" || node.validation !== undefined,
+          (node) =>
+            node.component === "form-field" ||
+            node.component === "select" ||
+            node.validation !== undefined,
         );
   const validationList = Object.entries(runtime.validationErrors);
 
@@ -656,21 +661,20 @@ function FlowPlayer(props: {
         <header className="canvas-flow-player__bar">
           <span className="canvas-flow-player__title">{block.title}</span>
           {(block.scenarios ?? []).length > 0 ? (
-            <select
+            <OctantSelectField
               aria-label="Prototype scenario"
-              onChange={(event) => {
-                const chosen = event.target.value;
+              onValueChange={(chosen) => {
                 setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
               }}
+              options={[
+                { id: "", label: "Default scenario" },
+                ...(block.scenarios ?? []).map((scenario) => ({
+                  id: String(scenario.scenarioId),
+                  label: scenario.name,
+                })),
+              ]}
               value={runtime.scenarioId ?? ""}
-            >
-              <option value="">Default scenario</option>
-              {(block.scenarios ?? []).map((scenario) => (
-                <option key={scenario.scenarioId} value={String(scenario.scenarioId)}>
-                  {scenario.name}
-                </option>
-              ))}
-            </select>
+            />
           ) : (
             <span className="canvas-flow-player__hint">Tap a control to move between screens</span>
           )}
@@ -712,7 +716,9 @@ function FlowPlayer(props: {
               onClick={() =>
                 setRuntime({
                   ...createFlowRuntimeState(block, runtime.scenarioId),
-                  ...(runtime.scenarioId === undefined ? { currentScreenId: props.startScreenId } : {}),
+                  ...(runtime.scenarioId === undefined
+                    ? { currentScreenId: props.startScreenId }
+                    : {}),
                 })
               }
               size="sm"
@@ -735,7 +741,11 @@ function FlowPlayer(props: {
           </div>
         </header>
         {runtime.statusMessage === undefined ? null : (
-          <div className="canvas-flow-player__status" data-testid="canvas-flow-status" role="status">
+          <div
+            className="canvas-flow-player__status"
+            data-testid="canvas-flow-status"
+            role="status"
+          >
             <span>{runtime.statusMessage}</span>
             {runtime.pendingAsync !== undefined ? (
               <OctantButton
@@ -750,11 +760,16 @@ function FlowPlayer(props: {
           </div>
         )}
         {validationList.length > 0 ? (
-          <div className="canvas-flow-player__errors" data-testid="canvas-flow-validation-errors" role="alert">
+          <OctantAlert
+            className="canvas-flow-player__errors"
+            role="alert"
+            testId="canvas-flow-validation-errors"
+            tone="danger"
+          >
             {validationList.map(([nodeId, msg]) => (
               <p key={nodeId}>{msg}</p>
             ))}
-          </div>
+          </OctantAlert>
         ) : null}
         {validatedFields.length > 0 ? (
           <div className="canvas-flow-player__inputs" data-testid="canvas-flow-form-inputs">
@@ -764,7 +779,7 @@ function FlowPlayer(props: {
               return (
                 <label key={key}>
                   {field.label}
-                  <input
+                  <OctantInput
                     aria-label={field.label}
                     onChange={(event) =>
                       setRuntime((prev) => setFlowFormValue(prev, key, event.target.value))

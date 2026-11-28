@@ -1186,10 +1186,7 @@ function piecesFor(
       // has nothing to say.
       return [];
     case "video": {
-      const label = [
-        reading(block.alt),
-        block.caption === undefined ? "" : reading(block.caption),
-      ]
+      const label = [reading(block.alt), block.caption === undefined ? "" : reading(block.caption)]
         .filter((part) => part.length > 0)
         .join(" — ");
       return paragraph(`Video: ${label}`);

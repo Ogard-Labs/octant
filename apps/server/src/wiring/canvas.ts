@@ -1233,7 +1233,11 @@ export function wireCanvas(deps: CanvasDependencies) {
     if (threadKind === "image-library") return { alive: true };
     if (threadKind === "chat-thread") {
       const thread = persistence.readChatThread(scopeId as never);
-      if (thread === undefined || thread.lifecycle === "deleted" || thread.lifecycle === "deleting") {
+      if (
+        thread === undefined ||
+        thread.lifecycle === "deleted" ||
+        thread.lifecycle === "deleting"
+      ) {
         return { alive: false };
       }
       return {
@@ -1458,8 +1462,7 @@ export function wireCanvas(deps: CanvasDependencies) {
           );
         }
         return (
-          owner.projectId !== undefined &&
-          String(owner.projectId) === String(provenance.projectId)
+          owner.projectId !== undefined && String(owner.projectId) === String(provenance.projectId)
         );
       };
       if (!checkProvenance()) return undefined;
