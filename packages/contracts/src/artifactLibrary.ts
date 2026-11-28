@@ -12,9 +12,17 @@ import { Schema } from "effect";
 import { CanvasId, CanvasVersionId } from "./canvas";
 import { CANVAS_MAX_TAGS_PER_CANVAS, CanvasTagName } from "./canvasTags";
 import { UtcTimestamp } from "./events";
+import {
+  ImageArtifactId,
+  ImageArtifactMediaType,
+  ImageGenerationScopeId,
+  ImageJobId,
+  ImageJobThreadKind,
+} from "./imageGeneration";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ThreadPublishedSnapshot } from "./threadToolSteps";
+import { VideoJobId, VideoJobThreadKind } from "./videoGeneration";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
 
@@ -217,9 +225,55 @@ export const ArtifactLibrarySyncedEntry = Schema.Struct({
 }).annotations(strict);
 export type ArtifactLibrarySyncedEntry = typeof ArtifactLibrarySyncedEntry.Type;
 
-/** Where a library entry came from: a Canvas document, or a page Claude published. */
-export const ArtifactLibrarySource = Schema.Literal("canvas", "claude");
+/** Where a library entry came from: a structured artifact, a Claude hosted artifact, or generated media. */
+export const ArtifactLibrarySource = Schema.Literal("canvas", "claude", "image", "video");
 export type ArtifactLibrarySource = typeof ArtifactLibrarySource.Type;
+
+/**
+ * One completed generated image in the unified Artifacts library.
+ * Carries bounded metadata only — never raw image bytes.
+ */
+export const ArtifactLibraryImageEntry = Schema.Struct({
+  attachmentId: ImageArtifactId,
+  jobId: ImageJobId,
+  prompt: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256))),
+  projectId: Schema.optional(ProjectId),
+  projectName: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256))),
+  mode: Schema.optional(OctantMode),
+  threadKind: ImageJobThreadKind,
+  scopeId: ImageGenerationScopeId,
+  mime: ImageArtifactMediaType,
+  size: Schema.Int.pipe(Schema.nonNegative()),
+  createdAt: UtcTimestamp,
+  tags: Schema.optional(
+    Schema.Array(CanvasTagName).pipe(Schema.maxItems(CANVAS_MAX_TAGS_PER_CANVAS)),
+  ),
+}).annotations(strict);
+export type ArtifactLibraryImageEntry = typeof ArtifactLibraryImageEntry.Type;
+
+/**
+ * One completed generated video clip in the unified Artifacts library.
+ * Carries bounded metadata only — playback streams via authenticated clip tickets.
+ */
+export const ArtifactLibraryVideoEntry = Schema.Struct({
+  jobId: VideoJobId,
+  prompt: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256))),
+  projectId: Schema.optional(ProjectId),
+  projectName: Schema.optional(Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256))),
+  mode: Schema.optional(OctantMode),
+  threadKind: VideoJobThreadKind,
+  scopeId: ImageGenerationScopeId,
+  durationSeconds: Schema.Int.pipe(Schema.positive()),
+  resolution: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(32)),
+  aspectRatio: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(32)),
+  audio: Schema.Boolean,
+  size: Schema.Int.pipe(Schema.nonNegative()),
+  createdAt: UtcTimestamp,
+  tags: Schema.optional(
+    Schema.Array(CanvasTagName).pipe(Schema.maxItems(CANVAS_MAX_TAGS_PER_CANVAS)),
+  ),
+}).annotations(strict);
+export type ArtifactLibraryVideoEntry = typeof ArtifactLibraryVideoEntry.Type;
 
 /** The kind a Claude page reads as when its publish named no Claude artifact type. */
 export const CLAUDE_PLAIN_PAGE_TYPE = "Page";
@@ -349,6 +403,16 @@ export const ArtifactLibraryListing = Schema.Struct({
   /** Every Claude account and artifact type this caller's Claude pages carry, whether or not filtered. */
   claudeAccounts: Schema.optional(Schema.Array(ArtifactLibraryClaudeAccount)),
   claudeTypes: Schema.optional(Schema.Array(ClaudeArtifactType)),
+  /** Completed generated images this caller may see, newest first; zero raw bytes. */
+  images: Schema.optional(
+    Schema.Array(ArtifactLibraryImageEntry).pipe(Schema.maxItems(MAX_ARTIFACT_LIBRARY_ENTRIES)),
+  ),
+  imageMatchCount: Schema.optional(Schema.Int.pipe(Schema.nonNegative())),
+  /** Completed generated video clips this caller may see, newest first; zero raw bytes. */
+  videos: Schema.optional(
+    Schema.Array(ArtifactLibraryVideoEntry).pipe(Schema.maxItems(MAX_ARTIFACT_LIBRARY_ENTRIES)),
+  ),
+  videoMatchCount: Schema.optional(Schema.Int.pipe(Schema.nonNegative())),
   /** How many artifacts matched before the page ceiling, so a cut list says so. */
   matchCount: Schema.Int.pipe(Schema.nonNegative()),
   truncated: Schema.Boolean,

@@ -315,6 +315,10 @@ export class VideoJobService {
     return this.#options.projection.getById(id);
   }
 
+  list(): ReadonlyArray<VideoJob> {
+    return this.#options.projection.list();
+  }
+
   listByScope(scopeId: ImageGenerationScopeId): ReadonlyArray<VideoJob> {
     return this.#options.projection.listByScope(scopeId);
   }

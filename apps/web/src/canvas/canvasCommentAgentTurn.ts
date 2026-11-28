@@ -116,6 +116,8 @@ export function canvasCommentAnchorDescription(
   switch (anchor.kind) {
     case "block":
       return inBlock;
+    case "frame":
+      return `frame "${String(anchor.frameId)}" in ${inBlock}`;
     case "node":
       return `node "${String(anchor.nodeId)}" in ${inBlock}`;
     case "edge":

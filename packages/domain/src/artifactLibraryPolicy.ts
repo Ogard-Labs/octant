@@ -13,8 +13,10 @@ import {
   type ArtifactKind,
   type ArtifactLibraryClaudeEntry,
   type ArtifactLibraryEntry,
+  type ArtifactLibraryImageEntry,
   type ArtifactLibraryQuery,
   type ArtifactLibrarySyncedEntry,
+  type ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 
 /**
@@ -145,10 +147,12 @@ export function selectArtifactLibraryEntries(
  * caller may see.
  */
 export function artifactTagRoster(
-  entries: ReadonlyArray<ArtifactLibraryEntry>,
+  entries: ReadonlyArray<Pick<ArtifactLibraryEntry, "tags">>,
+  images: ReadonlyArray<Pick<ArtifactLibraryImageEntry, "tags">> = [],
+  videos: ReadonlyArray<Pick<ArtifactLibraryVideoEntry, "tags">> = [],
 ): ReadonlyArray<{ readonly name: string; readonly artifactCount: number }> {
   const counts = new Map<string, number>();
-  for (const entry of entries) {
+  for (const entry of [...entries, ...images, ...videos]) {
     for (const tag of entry.tags ?? []) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
@@ -311,6 +315,8 @@ export function selectClaudeLibraryEntries(
 ): ReadonlyArray<ArtifactLibraryClaudeEntry> {
   if (
     query.source === "canvas" ||
+    query.source === "image" ||
+    query.source === "video" ||
     query.tab === "shared" ||
     query.tab === "by-tag" ||
     query.tag !== undefined ||
@@ -344,5 +350,87 @@ export function selectClaudeLibraryEntries(
 
 /** Whether a query asks for Canvas documents at all. */
 export function artifactLibraryQueryListsCanvas(query: ArtifactLibraryQuery): boolean {
-  return query.source !== "claude" && query.claudeType === undefined && query.account === undefined;
+  return (
+    (query.source === undefined || query.source === "canvas") &&
+    query.claudeType === undefined &&
+    query.account === undefined
+  );
+}
+
+/** Whether a query asks for generated image artifacts. */
+export function artifactLibraryQueryListsImages(query: ArtifactLibraryQuery): boolean {
+  return (
+    query.tab !== "shared" &&
+    (query.source === undefined || query.source === "image") &&
+    (query.kind === undefined || query.kind === "image") &&
+    query.claudeType === undefined &&
+    query.account === undefined
+  );
+}
+
+/** Whether a query asks for generated video artifacts. */
+export function artifactLibraryQueryListsVideos(query: ArtifactLibraryQuery): boolean {
+  return (
+    query.tab !== "shared" &&
+    (query.source === undefined || query.source === "video") &&
+    (query.kind === undefined || query.kind === "video") &&
+    query.claudeType === undefined &&
+    query.account === undefined
+  );
+}
+
+/** The generated images one query asks for, newest first. */
+export function selectImageLibraryEntries(
+  entries: ReadonlyArray<ArtifactLibraryImageEntry>,
+  query: ArtifactLibraryQuery,
+): ReadonlyArray<ArtifactLibraryImageEntry> {
+  if (!artifactLibraryQueryListsImages(query)) return [];
+  const needle = query.query?.toLocaleLowerCase("en-US");
+  return entries
+    .filter((entry) => {
+      if (query.projectId !== undefined) {
+        if (entry.projectId === undefined) return false;
+        if (String(entry.projectId) !== String(query.projectId)) return false;
+      }
+      if (query.mode !== undefined && entry.mode !== query.mode) return false;
+      if (query.tag !== undefined && !(entry.tags ?? []).includes(query.tag)) return false;
+      if (needle === undefined) return true;
+      return (
+        (entry.prompt?.toLocaleLowerCase("en-US").includes(needle) ?? false) ||
+        (entry.projectName?.toLocaleLowerCase("en-US").includes(needle) ?? false) ||
+        (entry.tags ?? []).some((tag) => tag.toLocaleLowerCase("en-US").includes(needle))
+      );
+    })
+    .toSorted((left, right) => {
+      if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
+      return String(left.attachmentId).localeCompare(String(right.attachmentId));
+    });
+}
+
+/** The generated videos one query asks for, newest first. */
+export function selectVideoLibraryEntries(
+  entries: ReadonlyArray<ArtifactLibraryVideoEntry>,
+  query: ArtifactLibraryQuery,
+): ReadonlyArray<ArtifactLibraryVideoEntry> {
+  if (!artifactLibraryQueryListsVideos(query)) return [];
+  const needle = query.query?.toLocaleLowerCase("en-US");
+  return entries
+    .filter((entry) => {
+      if (query.projectId !== undefined) {
+        if (entry.projectId === undefined) return false;
+        if (String(entry.projectId) !== String(query.projectId)) return false;
+      }
+      if (query.mode !== undefined && entry.mode !== query.mode) return false;
+      if (query.tag !== undefined && !(entry.tags ?? []).includes(query.tag)) return false;
+      if (needle === undefined) return true;
+      return (
+        (entry.prompt?.toLocaleLowerCase("en-US").includes(needle) ?? false) ||
+        (entry.projectName?.toLocaleLowerCase("en-US").includes(needle) ?? false) ||
+        (entry.tags ?? []).some((tag) => tag.toLocaleLowerCase("en-US").includes(needle))
+      );
+    })
+    .toSorted((left, right) => {
+      if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
+      return String(left.jobId).localeCompare(String(right.jobId));
+    });
 }

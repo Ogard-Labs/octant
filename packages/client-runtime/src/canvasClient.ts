@@ -45,6 +45,7 @@ import {
   type OctantMode,
   type ProjectId,
   CanvasDesignRunOutcome,
+  CanvasVideoTicketOutcome,
   decodeHostAnswer,
   PublishedSnapshotRunOutcome,
   type PublishedSnapshotRunRequest,
@@ -85,6 +86,11 @@ export type CanvasDesignRunStart =
   | { readonly kind: "ready"; readonly url: string }
   | { readonly kind: "refused"; readonly reason: string };
 
+/** Where a Canvas video block's ranged clip streams from, or why it is unavailable. */
+export type CanvasVideoTicketStart =
+  | { readonly kind: "ready"; readonly url: string; readonly expiresAt: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
@@ -118,6 +124,15 @@ export interface CanvasClient {
     readonly blockId: string;
     readonly frameId?: string;
   }): Promise<CanvasDesignRunStart>;
+  /**
+   * Mints a short-lived ranged clip ticket for a generated video block on this
+   * Canvas version. Absent on hosts without video playback.
+   */
+  videoTicket?(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: string;
+    readonly blockId: string;
+  }): Promise<CanvasVideoTicketStart>;
   /**
    * A single-use page for the snapshot of a page a Work or Code thread
    * published, built by the host from that thread's own journal. A host
@@ -340,6 +355,36 @@ export function createCanvasClient(
               outcome.kind === "unavailable"
                 ? outcome.reason
                 : "This prototype is not available in this workspace.",
+          };
+    },
+    async videoTicket(input) {
+      const outcome = await request(
+        options.fetch,
+        new URL("/api/canvas/video-ticket", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({
+            canvasId: String(input.canvasId),
+            versionId: input.versionId,
+            blockId: input.blockId,
+          }),
+        },
+        decodeHostAnswer(CanvasVideoTicketOutcome),
+      );
+      return outcome.kind === "ready"
+        ? {
+            kind: "ready",
+            url: new URL(outcome.url, options.baseUrl).toString(),
+            expiresAt: outcome.expiresAt,
+          }
+        : {
+            kind: "unavailable",
+            reason:
+              outcome.kind === "unavailable"
+                ? outcome.reason
+                : "This video is unavailable in this workspace.",
           };
     },
     async runPublishedSnapshot(input) {

@@ -32,13 +32,31 @@ interface ClipTicket {
   readonly windowId: WindowId;
   readonly principal: ClientPrincipal;
   readonly sessionNow?: () => number;
+  readonly authorize?: () => Promise<boolean>;
   readonly expiresAt: number;
+}
+
+export interface IssuedVideoClipTicket {
+  readonly url: string;
+  readonly expiresAt: string;
 }
 
 export interface VideoRouteHandler {
   (request: Request): Promise<Response | undefined>;
   /** Drops the clip tickets a revoked window holds. */
   readonly revokeWindow: (windowId: WindowId) => void;
+  /**
+   * Mints a short-lived ranged clip ticket for an already-authorized Canvas
+   * video block. Every ranged read still checks window/session liveness and
+   * re-runs `authorize` when supplied.
+   */
+  readonly issueClipTicket: (input: {
+    readonly jobId: VideoJobId;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly sessionNow?: () => number;
+    readonly authorize?: () => Promise<boolean>;
+  }) => IssuedVideoClipTicket | undefined;
 }
 
 export interface VideoRouteDependencies {
@@ -108,7 +126,12 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
       tickets.delete(key);
       return failure("This clip address has expired.", 404, origin);
     }
-    const job = await authorizedJob(ticket.jobId, ticket.windowId, ticket.principal);
+    const job =
+      ticket.authorize === undefined
+        ? await authorizedJob(ticket.jobId, ticket.windowId, ticket.principal)
+        : (await ticket.authorize())
+          ? dependencies.jobs.getById(ticket.jobId)
+          : undefined;
     if (
       ticket.principal.kind === "remote-device" &&
       !dependencies.isPairedDeviceSessionCurrent(ticket.principal, ticket.sessionNow)
@@ -284,6 +307,33 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
       for (const [key, ticket] of tickets) {
         if (String(ticket.windowId) === String(windowId)) tickets.delete(key);
       }
+    },
+    issueClipTicket: (input: {
+      readonly jobId: VideoJobId;
+      readonly windowId: WindowId;
+      readonly principal: ClientPrincipal;
+      readonly sessionNow?: () => number;
+      readonly authorize?: () => Promise<boolean>;
+    }): IssuedVideoClipTicket | undefined => {
+      const job = dependencies.jobs.getById(input.jobId);
+      if (job === undefined || job.status !== "completed" || job.clip === undefined) {
+        return undefined;
+      }
+      sweep();
+      const key = randomBytes(32).toString("base64url");
+      const expiresAt = now() + VIDEO_CLIP_TICKET_TTL_MS;
+      tickets.set(key, {
+        jobId: job.id,
+        windowId: input.windowId,
+        principal: input.principal,
+        expiresAt,
+        ...(input.sessionNow === undefined ? {} : { sessionNow: input.sessionNow }),
+        ...(input.authorize === undefined ? {} : { authorize: input.authorize }),
+      });
+      return decodeVideoClipTicketResponse({
+        url: `${PREFIX}clip?ticket=${key}`,
+        expiresAt: new Date(expiresAt).toISOString(),
+      });
     },
   });
 }

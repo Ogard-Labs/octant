@@ -286,6 +286,10 @@ export class ImageJobService {
     return this.#projection.getById(jobId);
   }
 
+  list(): ReadonlyArray<ImageJob> {
+    return this.#projection.list();
+  }
+
   listByScope(scopeId: ImageGenerationScopeId): ReadonlyArray<ImageJob> {
     return this.#projection.listByScope(scopeId);
   }

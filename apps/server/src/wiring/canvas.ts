@@ -47,7 +47,8 @@ import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
 import { CanvasService, type CanvasServiceDependencies } from "../canvas/canvasService";
 import { CanvasChoiceAnswerService } from "../canvas/canvasChoiceAnswerService";
 import { CanvasCommentService } from "../canvas/canvasCommentService";
-import { CanvasTagService } from "../canvas/canvasTagService";
+import { CanvasTagService, MediaArtifactTagService } from "../canvas/canvasTagService";
+import type { VideoRouteHandler } from "../video/videoRoutes";
 import { CanvasShareEventStore } from "../canvas/canvasShareEventStore";
 import { CanvasShareService } from "../canvas/canvasShareService";
 import { CanvasExportEventStore } from "../canvas/canvasExportEventStore";
@@ -174,6 +175,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "chatDataDirectory"
     | "extensionApiService"
     | "imageJobService"
+    | "videoJobService"
     | "extensionActivationService"
     | "canvasExportWorkerOptions"
   > &
@@ -181,6 +183,8 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     FoundationsWiring,
     "providerRuntimeRegistry" | "workArtifactProjection" | "workThreadProjection"
   > & {
+    /** Late-bound clip ticket issuer from `videoRoutes`. */
+    readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
     /**
      * Every page a Work or Code thread published to claude.ai, for the
      * Artifacts library. Wired after Work and Code exist; read per listing.
@@ -215,6 +219,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     gistConnection,
     githubIntegrationIsEffective,
     imageJobService,
+    videoJobService,
     managedWorktreeReceipts,
     options,
     persistence,
@@ -1221,6 +1226,55 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     { threadHoldsCanvas },
   );
+  const threadOwnershipForScope = (
+    threadKind: "chat-thread" | "work-thread" | "code-thread" | "image-library",
+    scopeId: string,
+  ): { readonly alive: boolean; readonly mode?: OctantMode; readonly projectId?: ProjectId } => {
+    if (threadKind === "image-library") return { alive: true };
+    if (threadKind === "chat-thread") {
+      const thread = persistence.readChatThread(scopeId as never);
+      if (thread === undefined || thread.lifecycle === "deleted" || thread.lifecycle === "deleting") {
+        return { alive: false };
+      }
+      return {
+        alive: true,
+        mode: "chat",
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      };
+    }
+    if (threadKind === "work-thread") {
+      const thread = workThreadProjection.read(scopeId as never);
+      if (thread === undefined) {
+        return { alive: false };
+      }
+      return { alive: true, mode: "work", projectId: thread.projectId };
+    }
+    const thread = persistence.readCodeThread(scopeId as never);
+    if (thread === undefined) {
+      return { alive: false };
+    }
+    return { alive: true, mode: "code", projectId: thread.projectId };
+  };
+  const mediaArtifactTagService = new MediaArtifactTagService(
+    {
+      journal: persistence.journal,
+      uuid: randomUUID,
+      actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+      clock: () => new Date().toISOString() as never,
+    },
+    {
+      exists: (target) => {
+        if (target.kind === "image") {
+          const job = imageJobService.completedJobFor(target.attachmentId);
+          if (job === undefined) return false;
+          return threadOwnershipForScope(job.threadKind, String(job.scopeId)).alive;
+        }
+        const job = videoJobService.getById(target.jobId);
+        if (job === undefined || job.status !== "completed" || job.clip === undefined) return false;
+        return threadOwnershipForScope(job.threadKind, String(job.scopeId)).alive;
+      },
+    },
+  );
   const artifactLibraryService = new ArtifactLibraryService({
     projection: persistence.canvasProjection,
     projects: () =>
@@ -1232,6 +1286,45 @@ export function wireCanvas(deps: CanvasDependencies) {
       })),
     liveShares: () => canvasShareService.liveShareCanvasIds(),
     tags: (canvasId) => canvasTagService.tags(canvasId),
+    mediaTags: (target) => mediaArtifactTagService.tags(target),
+    images: () =>
+      imageJobService.list().flatMap((job) => {
+        if (job.status !== "completed") return [];
+        const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
+        if (!owner.alive) return [];
+        return job.artifacts.map((artifact) => ({
+          attachmentId: artifact.attachmentId,
+          jobId: job.id,
+          ...(owner.projectId === undefined ? {} : { projectId: owner.projectId }),
+          ...(owner.mode === undefined ? {} : { mode: owner.mode }),
+          threadKind: job.threadKind,
+          scopeId: job.scopeId,
+          mime: artifact.mime,
+          size: artifact.size,
+          createdAt: job.updatedAt,
+        }));
+      }),
+    videos: () =>
+      videoJobService.list().flatMap((job) => {
+        if (job.status !== "completed" || job.clip === undefined) return [];
+        const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
+        if (!owner.alive) return [];
+        return [
+          {
+            jobId: job.id,
+            ...(owner.projectId === undefined ? {} : { projectId: owner.projectId }),
+            ...(owner.mode === undefined ? {} : { mode: owner.mode }),
+            threadKind: job.threadKind,
+            scopeId: job.scopeId,
+            durationSeconds: job.clip.durationSeconds,
+            resolution: job.clip.resolution,
+            aspectRatio: job.clip.aspectRatio,
+            audio: job.options.audio,
+            size: job.clip.size,
+            createdAt: job.updatedAt,
+          },
+        ];
+      }),
     threadHoldsCanvas,
     ...(deps.claudePublishes === undefined ? {} : { claudePublishes: deps.claudePublishes }),
     claudeAccountName: (account) =>
@@ -1255,6 +1348,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     library: artifactLibraryService,
     windowAuthorityStore,
     tags: canvasTagService,
+    mediaTags: mediaArtifactTagService,
     ...(findPublishedSnapshot === undefined
       ? {}
       : {
@@ -1352,6 +1446,31 @@ export function wireCanvas(deps: CanvasDependencies) {
       );
     },
     resolveDesignAssets,
+    issueCanvasVideoTicket: ({ jobId, provenance, windowId, principal, sessionNow }) => {
+      const checkProvenance = (): boolean => {
+        const job = videoJobService.getById(jobId);
+        if (job === undefined || job.status !== "completed" || job.clip === undefined) return false;
+        const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
+        if (!owner.alive) return false;
+        if (provenance.projectId === null) {
+          return (
+            job.threadKind === "chat-thread" && String(job.scopeId) === String(provenance.threadId)
+          );
+        }
+        return (
+          owner.projectId !== undefined &&
+          String(owner.projectId) === String(provenance.projectId)
+        );
+      };
+      if (!checkProvenance()) return undefined;
+      return deps.issueVideoClipTicket?.({
+        jobId,
+        windowId,
+        principal,
+        ...(sessionNow === undefined ? {} : { sessionNow }),
+        authorize: async () => checkProvenance(),
+      });
+    },
     resolveShareImages,
     shareImages: canvasShareImages,
     designRunTickets: new CanvasDesignRunTickets(),

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import {
   CanvasActor,
   CanvasBlockId,
+  CanvasDesignFrameId,
   CanvasEdgeId,
   CanvasId,
   CanvasNodeId,
@@ -111,6 +112,19 @@ export const CanvasCommentStrokeAnchor = Schema.Struct({
 }).annotations(strict);
 export type CanvasCommentStrokeAnchor = typeof CanvasCommentStrokeAnchor.Type;
 
+const BoundedElementToken = Schema.NonEmptyTrimmedString.pipe(
+  Schema.maxLength(128),
+  Schema.pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
+export const CanvasCommentFrameAnchor = Schema.Struct({
+  kind: Schema.Literal("frame"),
+  blockId: CanvasBlockId,
+  frameId: CanvasDesignFrameId,
+  elementId: Schema.optional(BoundedElementToken),
+}).annotations(strict);
+export type CanvasCommentFrameAnchor = typeof CanvasCommentFrameAnchor.Type;
+
 export const CanvasCommentAnchor = Schema.Union(
   CanvasCommentBlockAnchor,
   CanvasCommentNodeAnchor,
@@ -118,8 +132,35 @@ export const CanvasCommentAnchor = Schema.Union(
   CanvasCommentRowAnchor,
   CanvasCommentRegionAnchor,
   CanvasCommentStrokeAnchor,
+  CanvasCommentFrameAnchor,
 );
 export type CanvasCommentAnchor = typeof CanvasCommentAnchor.Type;
+
+/**
+ * The artifact revision, viewport, direction, and prototype state a comment
+ * or decision record was made against so a reviewer can reopen that exact view.
+ */
+export const CanvasCommentContext = Schema.Struct({
+  versionId: CanvasVersionId,
+  sequence: Schema.Int.pipe(Schema.positive()),
+  viewport: Schema.optional(
+    Schema.Struct({
+      width: Schema.Int.pipe(Schema.between(240, 4_096)),
+      height: Schema.Int.pipe(Schema.between(240, 4_096)),
+      label: Schema.optional(boundedNonEmptyText(64)),
+    }).annotations(strict),
+  ),
+  directionId: Schema.optional(BoundedElementToken),
+  prototypeState: Schema.optional(
+    Schema.Struct({
+      flowBlockId: CanvasBlockId,
+      scenarioId: Schema.optional(BoundedElementToken),
+      screenId: CanvasNodeId,
+      overlayId: Schema.optional(CanvasNodeId),
+    }).annotations(strict),
+  ),
+}).annotations(strict);
+export type CanvasCommentContext = typeof CanvasCommentContext.Type;
 
 // ── Comment entities ───────────────────────────────────────────────────────
 
@@ -169,6 +210,7 @@ export const CanvasComment = Schema.Struct({
   resolvedAt: Schema.optional(UtcTimestamp),
   resolvedBy: Schema.optional(CanvasActor),
   sentToAgent: Schema.optional(CanvasCommentAgentRequest),
+  context: Schema.optional(CanvasCommentContext),
 }).annotations(strict);
 export type CanvasComment = typeof CanvasComment.Type;
 
@@ -193,6 +235,7 @@ export const CanvasCommentAddCommand = Schema.Struct({
   body: boundedNonEmptyText(CANVAS_COMMENT_BODY_MAX_CHARS),
   expectedSequence: Schema.Int.pipe(Schema.nonNegative()),
   issuedAt: UtcTimestamp,
+  context: Schema.optional(CanvasCommentContext),
 }).annotations(strict);
 export type CanvasCommentAddCommand = typeof CanvasCommentAddCommand.Type;
 

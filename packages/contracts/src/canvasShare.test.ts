@@ -6,6 +6,7 @@ import {
   CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION,
   CANVAS_SHARE_FLOW_SCHEMA_VERSION,
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
+  CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
   decodeCanvasStaticExportReceipt,
@@ -748,8 +749,16 @@ describe("Canvas share contracts", () => {
       /(?:^|\.)sourceIds?$/.test(path) ||
       flattened.has(`${kind}.${path}`) ||
       (kind === "design" && /^assets(?:$|\[|\.)/.test(path)) ||
-      // A generated image resolves only under this host's authority.
-      (kind === "image" && path === "generatedImageId");
+      // A generated image or video resolves only under this host's authority.
+      (kind === "image" && path === "generatedImageId") ||
+      (kind === "video" && path === "generatedVideoJobId") ||
+      // Spreadsheet-bound charts resolve to inline static series before sharing.
+      (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
+      // Interactive flow state-machine metadata degrades to static links in shares.
+      (kind === "flow" &&
+        (/^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(
+          path,
+        )));
     const missing: string[] = [];
     for (const [kind, paths] of live) {
       const sharedPaths = shared.get(kind);
@@ -811,7 +820,11 @@ describe("Canvas share contracts", () => {
     ).toThrow();
     // And a version this runtime has not learned is still a future version.
     expect(() =>
-      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 19, blocks: [] }),
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_SCHEMA_VERSION + 1,
+        blocks: [],
+      }),
     ).toThrow();
   });
 

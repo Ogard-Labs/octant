@@ -25,6 +25,7 @@ import { MathBlock } from "./MathBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime } from "./designDocument";
 import { GeneratedImageBlock } from "./GeneratedImageBlock";
+import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { ChoiceBlock, type CanvasChoiceRuntime } from "./ChoiceBlock";
 
@@ -35,6 +36,7 @@ export function CanvasBlockRenderer({
   actionRuntime,
   designAssetRuntime,
   designRunRuntime,
+  videoRuntime,
   choiceRuntime,
   rowComments,
   nodeComments,
@@ -53,6 +55,8 @@ export function CanvasBlockRenderer({
   readonly designAssetRuntime?: DesignAssetRuntime;
   /** Reaches the host to run a prototype; absent, a prototype cannot run here. */
   readonly designRunRuntime?: DesignRunRuntime;
+  /** Reaches the host for a generated video's ranged clip ticket. */
+  readonly videoRuntime?: CanvasVideoRuntime;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -137,6 +141,43 @@ export function CanvasBlockRenderer({
         <ReferenceBlocks block={block} />
       ) : (
         <GeneratedImageBlock block={block} runtime={designAssetRuntime} />
+      );
+    case "video":
+      return <GeneratedVideoBlock block={block} runtime={videoRuntime} />;
+    case "spreadsheet":
+      return (
+        <div className="canvas-block__spreadsheet" data-block-id={block.blockId}>
+          {block.title === undefined ? null : <h3>{block.title}</h3>}
+          {block.sheets.map((sheet) => (
+            <div key={sheet.sheetId}>
+              <h4>{sheet.name}</h4>
+              <table>
+                <thead>
+                  <tr>
+                    {sheet.columns.map((column) => (
+                      <th key={column.id}>{column.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sheet.rows.map((row) => (
+                    <tr key={row.id}>
+                      {row.cells.map((cell, index) => (
+                        <td key={`${row.id}-${String(index)}`}>
+                          {cell === null
+                            ? ""
+                            : typeof cell === "object" && "formula" in cell
+                              ? String(cell.error ?? cell.cached ?? cell.formula)
+                              : String(cell)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
       );
     case "plan":
       return (

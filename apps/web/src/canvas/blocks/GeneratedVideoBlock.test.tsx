@@ -1,0 +1,57 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CanvasDocument } from "../CanvasDocument";
+import { canvasFixture } from "../test-fixtures";
+import type { CanvasVideoRuntime } from "./GeneratedVideoBlock";
+
+const clip = decodeCanvasBlock({
+  blockId: "demo-clip",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "video",
+  generatedVideoJobId: "11111111-1111-4111-8111-111111111111",
+  alt: "Product walkthrough clip",
+  caption: "Checkout prototype walkthrough",
+});
+
+function drawWith(runtime: CanvasVideoRuntime | undefined) {
+  return render(
+    <CanvasDocument
+      definition={{ ...canvasFixture, blocks: [clip] }}
+      {...(runtime === undefined ? {} : { videoRuntime: runtime })}
+    />,
+  );
+}
+
+describe("a video block that plays a generated clip", () => {
+  afterEach(cleanup);
+
+  it("asks the host for a ranged clip ticket and renders a non-autoplaying video player", async () => {
+    const ticket = vi.fn<CanvasVideoRuntime["ticket"]>(async () => ({
+      kind: "ready",
+      url: "http://127.0.0.1:43123/api/video/clip?ticket=abc",
+      expiresAt: "2026-11-28T16:00:00.000Z",
+    }));
+    drawWith({ ticket });
+    expect(screen.getByText("Loading video")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Loading video")).toBeNull());
+    const player = screen.getByLabelText("Product walkthrough clip");
+    expect(player.tagName).toBe("VIDEO");
+    expect(player).toHaveAttribute("src", "http://127.0.0.1:43123/api/video/clip?ticket=abc");
+    expect(player).toHaveAttribute("controls");
+    expect(player).not.toHaveAttribute("autoplay");
+    expect(screen.getByText("Checkout prototype walkthrough")).toBeInTheDocument();
+    expect(ticket).toHaveBeenCalledWith("demo-clip");
+  });
+
+  it("degrades to Video unavailable when the clip ticket is refused or no runtime exists", async () => {
+    drawWith({
+      ticket: async () => ({ kind: "unavailable", reason: "Video unavailable." }),
+    });
+    expect(await screen.findByText("Video unavailable")).toBeInTheDocument();
+    cleanup();
+
+    drawWith(undefined);
+    expect(screen.getByText("Video unavailable")).toBeInTheDocument();
+  });
+});

@@ -16,7 +16,11 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { CanvasTagService, registerCanvasTagEvents } from "./canvasTagService";
+import {
+  CanvasTagService,
+  MediaArtifactTagService,
+  registerCanvasTagEvents,
+} from "./canvasTagService";
 import { CanvasProjection } from "./canvasProjection";
 
 const directories: Array<string> = [];
@@ -220,5 +224,35 @@ describe("CanvasTagService", () => {
       { threadHoldsCanvas: () => true },
     );
     expect(replayed.tags(canvasId)).toEqual(["Launch", "Q4"]);
+  });
+
+  it("journals and replays host-local tags on generated image and video artifacts", () => {
+    const { journal, uuid } = fixture({ projectId: ids.project });
+    const target = {
+      kind: "image" as const,
+      attachmentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+    };
+    const media = new MediaArtifactTagService(
+      { journal, uuid, actor: eventActor, clock: () => now },
+      { exists: () => true },
+    );
+
+    const added = media.change(
+      { kind: "media-artifact-tag-add", target, tag: "Hero", issuedAt: now },
+      "local-window",
+    );
+    expect(added).toEqual({ kind: "accepted", target, sequence: 1, tags: ["Hero"] });
+
+    const remoteRefused = media.change(
+      { kind: "media-artifact-tag-add", target, tag: "Other", issuedAt: now },
+      "remote-device",
+    );
+    expect(remoteRefused.kind).toBe("denied");
+
+    const replayed = new MediaArtifactTagService(
+      { journal, uuid, actor: eventActor, clock: () => now },
+      { exists: () => true },
+    );
+    expect(replayed.tags(target)).toEqual(["Hero"]);
   });
 });

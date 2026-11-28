@@ -628,6 +628,40 @@ function blockBody(block: Block, ctx: RenderContext): string {
         block.alt,
       )}">${block.caption === undefined ? "" : `<figcaption>${e(block.caption)}</figcaption>`}</figure>`;
     }
+    case "video":
+      // Video bytes stay on the host; a shared copy renders its description.
+      return `<figure class="image-placeholder"><figcaption>${e(block.alt)}${
+        block.caption === undefined ? "" : ` — ${e(block.caption)}`
+      }</figcaption></figure>`;
+    case "spreadsheet": {
+      const sheets = block.sheets
+        .map((sheet) => {
+          const head = `<thead><tr>${sheet.columns.map((column) => `<th>${e(column.label)}</th>`).join("")}</tr></thead>`;
+          const rows = sheet.rows
+            .map(
+              (row) =>
+                `<tr>${row.cells
+                  .map((cell) => {
+                    if (cell === null) return "<td></td>";
+                    if (typeof cell === "object" && "formula" in cell) {
+                      const shown =
+                        cell.error !== undefined
+                          ? cell.error
+                          : cell.cached !== undefined && cell.cached !== null
+                            ? scalar(cell.cached)
+                            : e(cell.formula);
+                      return `<td>${shown}</td>`;
+                    }
+                    return `<td>${scalar(cell)}</td>`;
+                  })
+                  .join("")}</tr>`,
+            )
+            .join("");
+          return `${heading(3, sheet.name)}<table>${head}<tbody>${rows}</tbody></table>`;
+        })
+        .join("");
+      return `${block.title === undefined ? "" : heading(2, block.title)}${sheets}`;
+    }
     case "design":
       return design(block, ctx);
     case "choice": {

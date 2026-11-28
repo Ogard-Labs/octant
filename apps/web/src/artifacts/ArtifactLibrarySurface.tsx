@@ -1,6 +1,10 @@
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
-import type { CanvasTagCommand } from "@octant/contracts/canvas-tags";
+import type {
+  CanvasTagCommand,
+  MediaArtifactTagCommand,
+  MediaArtifactTagTarget,
+} from "@octant/contracts/canvas-tags";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +40,8 @@ export interface ArtifactLibrarySurfaceProps {
   readonly onClose: () => void;
   /** Absent on a host that cannot start one, which hides the create action. */
   readonly onCreate?: () => void;
+  /** Opens the host-wide image generation studio directly from Artifacts. */
+  readonly onOpenImageStudio?: () => void;
   /** Injected in tests; the host's synced-artifact commands otherwise. */
   readonly execute?: typeof executeSyncedArtifactCommand;
   /** Injected in tests; the host's Claude page snapshot read otherwise. */
@@ -132,6 +138,14 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
       tag,
       issuedAt: decodeUtcTimestamp(new Date().toISOString()),
     });
+  const mediaTagCommand =
+    (kind: "media-artifact-tag-add" | "media-artifact-tag-remove") =>
+    (target: MediaArtifactTagTarget, tag: string): MediaArtifactTagCommand => ({
+      kind,
+      target,
+      tag,
+      issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+    });
 
   return (
     <Surface ariaLabel="Artifact library" measure="wide">
@@ -156,6 +170,9 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
         onFiltersChange={library.setFilters}
         onOpen={props.onOpen}
         {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}
+        {...(props.onOpenImageStudio === undefined
+          ? {}
+          : { onOpenImageStudio: props.onOpenImageStudio })}
         {...(exportClient?.exportOffers === undefined
           ? {}
           : { onExport: (entry) => void openExport(entry) })}
@@ -166,6 +183,10 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 void tags.change(tagCommand("canvas-tag-add")(canvasId, tag)),
               onTagRemove: (canvasId, tag) =>
                 void tags.change(tagCommand("canvas-tag-remove")(canvasId, tag)),
+              onMediaTagAdd: (target, tag) =>
+                void tags.changeMedia(mediaTagCommand("media-artifact-tag-add")(target, tag)),
+              onMediaTagRemove: (target, tag) =>
+                void tags.changeMedia(mediaTagCommand("media-artifact-tag-remove")(target, tag)),
               claudePageActions: {
                 onLoadSnapshot: (entry) =>
                   (props.loadSnapshot ?? loadClaudePageSnapshot)(

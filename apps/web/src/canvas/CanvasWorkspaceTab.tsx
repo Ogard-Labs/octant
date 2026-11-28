@@ -84,6 +84,7 @@ import {
 } from "./blocks/designDocument";
 import { copyCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
+import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -483,6 +484,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }),
     [props.client, props.tab.canvasId, selectedVersionId, network.allowed],
   );
+  const videoRuntime = useMemo<CanvasVideoRuntime | undefined>(() => {
+    const fetchTicket = props.client?.videoTicket;
+    if (fetchTicket === undefined || selectedVersionId === undefined) return undefined;
+    const versionId = String(selectedVersionId);
+    return {
+      ticket: (blockId) =>
+        fetchTicket({
+          canvasId: props.tab.canvasId,
+          versionId,
+          blockId,
+        }),
+    };
+  }, [props.client, props.tab.canvasId, selectedVersionId]);
 
   // A plan task's status is a version of the selected head only, for the same
   // reasons as a drag: the host refuses an older version as stale.
@@ -1368,6 +1382,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(planRuntime === undefined ? {} : { planRuntime })}
             {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+            {...(videoRuntime === undefined ? {} : { videoRuntime })}
             choiceRuntime={choiceRuntime}
             {...(commentsAvailable
               ? {

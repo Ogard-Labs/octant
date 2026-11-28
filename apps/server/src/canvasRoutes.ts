@@ -2,7 +2,15 @@ import { principalActsAsHostPerson } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
-import { canvasImageBlockAssets, type CanvasDesignSystem } from "@octant/contracts/canvas";
+import {
+  canvasImageBlockAssets,
+  decodeCanvasVideoTicketOutcome,
+  decodeCanvasVideoTicketRequest,
+  type CanvasDesignSystem,
+  type CanvasVideoBlock,
+  type CanvasVideoTicketOutcome,
+  type CanvasVideoTicketRequest,
+} from "@octant/contracts/canvas";
 import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
   canvasMockupsTsx,
@@ -13,6 +21,7 @@ import {
 } from "@octant/domain";
 import {
   type CanvasId,
+  decodeUtcTimestamp,
   decodeCanvasActionResult,
   decodeCanvasBlockId,
   decodeCanvasDesignAssetMarks,
@@ -216,6 +225,18 @@ export interface CanvasRouteDependencies {
     version?: CanvasDesignAssetVersionContext,
   ) => Promise<ReadonlyArray<CanvasDesignAssetResolution>>;
   /**
+   * Issues a short-lived ranged clip ticket for a video block after the
+   * caller's Canvas read has been reauthorized and the video job's ownership
+   * has been checked against the Canvas version's provenance.
+   */
+  readonly issueCanvasVideoTicket?: (input: {
+    readonly jobId: CanvasVideoBlock["generatedVideoJobId"];
+    readonly provenance: CanvasProvenance;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly sessionNow?: () => number;
+  }) => { readonly url: string; readonly expiresAt: string } | undefined;
+  /**
    * Where a shared snapshot's image bytes are kept, apart from the journal.
    * Absent, a snapshot is served with the images its journaled copy names
    * but no bytes, and readers see each as missing.
@@ -325,6 +346,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "get" &&
       route !== "design-assets" &&
       route !== "design-run" &&
+      route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
       route !== "design-page" &&
       route !== "history" &&
@@ -520,6 +542,29 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodeCanvasDesignRunOutcome(outcome), 200, origin);
+      }
+
+      if (route === "video-ticket" && request.method === "POST") {
+        const body = await readJson(request);
+        let parsed: CanvasVideoTicketRequest;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeCanvasVideoTicketRequest(body.value);
+        } catch {
+          return failureResponse("Canvas video ticket request is invalid.", 400, origin);
+        }
+        const bound = readPrincipalRouteContext(request);
+        const outcome = await issueCanvasVideoTicket(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          {
+            request: parsed,
+            windowId: authenticatedWindowId,
+            principal,
+            ...(bound?.sessionNow === undefined ? {} : { sessionNow: bound.sessionNow }),
+          },
+        );
+        return jsonResponse(decodeCanvasVideoTicketOutcome(outcome), 200, origin);
       }
 
       if (route === "published-snapshot-run" && request.method === "POST") {
@@ -2847,6 +2892,63 @@ async function issueDesignRun(
     versionId: read.version.versionId,
     blockId: block.blockId,
     page: canvasDesignPagePath(ticket),
+  };
+}
+
+async function issueCanvasVideoTicket(
+  dependencies: CanvasRouteDependencies,
+  reader: CanvasReader,
+  input: {
+    readonly request: CanvasVideoTicketRequest;
+    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly sessionNow?: () => number;
+  },
+): Promise<CanvasVideoTicketOutcome> {
+  const unavailable = (reason: string): CanvasVideoTicketOutcome => ({
+    kind: "unavailable",
+    canvasId: input.request.canvasId,
+    reason,
+  });
+  if (dependencies.issueCanvasVideoTicket === undefined) {
+    return unavailable("Video playback is unavailable on this host.");
+  }
+  const read = await resolveCanvasGet(
+    dependencies,
+    reader,
+    input.request.canvasId,
+    input.request.versionId,
+  );
+  if (read.kind === "unauthorized") {
+    return { kind: "unauthorized", canvasId: input.request.canvasId };
+  }
+  if (read.kind !== "ready") {
+    return unavailable("Artifact is unavailable. Reopen it from the Project.");
+  }
+  const block = read.version.definition.blocks.find(
+    (candidate): candidate is CanvasVideoBlock =>
+      candidate.kind === "video" && String(candidate.blockId) === String(input.request.blockId),
+  );
+  if (block === undefined) {
+    return unavailable("That video is not in this artifact version.");
+  }
+  const ticket = dependencies.issueCanvasVideoTicket({
+    jobId: block.generatedVideoJobId,
+    provenance: read.version.definition.provenance,
+    windowId: input.windowId,
+    principal: input.principal,
+    ...(input.sessionNow === undefined ? {} : { sessionNow: input.sessionNow }),
+  });
+  if (ticket === undefined) {
+    return unavailable("Video unavailable.");
+  }
+  return {
+    kind: "ready",
+    canvasId: input.request.canvasId,
+    versionId: read.version.versionId,
+    blockId: block.blockId,
+    url: ticket.url,
+    expiresAt: decodeUtcTimestamp(ticket.expiresAt),
   };
 }
 

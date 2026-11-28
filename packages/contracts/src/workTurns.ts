@@ -9,6 +9,7 @@ import { HarnessRetryEventFields } from "./harnessRetry";
 import { ProviderChildObservationState } from "./providers";
 import { Schema } from "effect";
 import { AgentResultsSteeredIntoTurn } from "./agentRun";
+import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { ContextCompactionSettledRecord } from "./context";
@@ -401,6 +402,10 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
    */
   fileMentionPaths: Schema.optional(
     Schema.Array(FileMentionPathInput).pipe(Schema.maxItems(MAX_FILE_MENTIONS_PER_TURN)),
+  ),
+  /** Opaque artifact/element references reauthorized under this thread's scope at turn time. */
+  canvasSelections: Schema.optional(
+    Schema.Array(CanvasContextSelection).pipe(Schema.maxItems(MAX_CHAT_TURN_CANVAS_SELECTIONS)),
   ),
   /**
    * Set only by the host's own delivery of owed reports — a finished

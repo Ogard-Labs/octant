@@ -667,7 +667,7 @@ describe("Canvas share policy", () => {
       ]),
     });
     const document = decodeCanvasStaticExportDocument(shared.document);
-    expect(document.schemaVersion).toBe(18);
+    expect(document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
     expect(document.images).toEqual([
       { imageRef: "image-1", ...pixel },
       { imageRef: "image-2", ...pixel, sha256: "f".repeat(64) },
@@ -732,8 +732,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(18);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(30);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(19);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(31);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {

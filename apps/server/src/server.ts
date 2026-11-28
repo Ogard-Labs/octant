@@ -955,6 +955,9 @@ export function startOctantServer(
       projectService,
       windowAuthorityStore,
     });
+    let issueVideoClipTicketSlot:
+      | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
+      | undefined;
     const {
       artifactLibraryRoutes,
       artifactLibraryService,
@@ -1025,6 +1028,8 @@ export function startOctantServer(
       gistConnection,
       githubIntegrationIsEffective,
       imageJobService,
+      videoJobService,
+      issueVideoClipTicket: (input) => issueVideoClipTicketSlot?.(input),
       managedWorktreeReceipts,
       options,
       persistence,
@@ -1718,6 +1723,7 @@ export function startOctantServer(
       workThreadService,
       workTurnProjection,
     });
+    issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
     const {
       automationNotificationRoutes,
       automationRoutes,

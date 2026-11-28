@@ -1185,6 +1185,42 @@ function piecesFor(
       // Drawn by the reading order with the screens it places; one met alone
       // has nothing to say.
       return [];
+    case "video": {
+      const label = [
+        reading(block.alt),
+        block.caption === undefined ? "" : reading(block.caption),
+      ]
+        .filter((part) => part.length > 0)
+        .join(" — ");
+      return paragraph(`Video: ${label}`);
+    }
+    case "spreadsheet": {
+      const pieces: Piece[] = [];
+      if (block.title !== undefined) {
+        pieces.push({ kind: "heading", level: 2, text: reading(block.title) });
+      }
+      for (const sheet of block.sheets) {
+        pieces.push({ kind: "heading", level: 3, text: reading(sheet.name) });
+        pieces.push({
+          kind: "table",
+          headers: sheet.columns.map((column) => reading(column.label)),
+          rows: sheet.rows.map((row) =>
+            row.cells.map((cell) => {
+              if (cell === null) return "";
+              if (typeof cell === "object" && "formula" in cell) {
+                if (cell.error !== undefined) return cell.error;
+                if (cell.cached !== undefined && cell.cached !== null) {
+                  return reading(String(cell.cached));
+                }
+                return reading(cell.formula);
+              }
+              return reading(String(cell));
+            }),
+          ),
+        });
+      }
+      return pieces;
+    }
     case "action":
       return paragraph(
         [reading(block.label), block.description === undefined ? "" : reading(block.description)]

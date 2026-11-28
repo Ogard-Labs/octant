@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { CanvasCommentContext } from "./canvasBoard";
 import { CanvasActor, CanvasBlockId, CanvasId } from "./canvasIdentity";
 import { UtcTimestamp } from "./events";
 import { MAX_CANVAS_CHOICE_NOTE_LENGTH, QuestionnaireAnswerText } from "./questionnaire";
@@ -33,6 +34,8 @@ const answerFields = {
   ),
   /** Set when the person accepted the agent's recommendation; cleared by changing the answer. */
   acceptedRecommendation: Schema.optional(Schema.Boolean),
+  /** Optional revision, viewport, direction, and prototype state captured with the decision. */
+  reviewContext: Schema.optional(CanvasCommentContext),
 };
 
 /** One saved answer, as stored and as the form reads it back. */
