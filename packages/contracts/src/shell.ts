@@ -71,7 +71,7 @@ import { OctantMode } from "./modes";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ProjectId } from "./projects";
 import { ThreadBoardPullRequestIdentity } from "./threadBoardPullRequests";
-import { CanvasId } from "./canvas";
+import { CanvasId } from "./canvasIdentity";
 import {
   AutoCompactIdleMinutes,
   AutoCompactLimitPercent,

@@ -9,7 +9,7 @@
  */
 
 import { Schema } from "effect";
-import { CanvasId, CanvasVersionId } from "./canvas";
+import { CanvasId, CanvasVersionId } from "./canvasIdentity";
 import { CANVAS_MAX_TAGS_PER_CANVAS, CanvasTagName } from "./canvasTags";
 import { UtcTimestamp } from "./events";
 import {

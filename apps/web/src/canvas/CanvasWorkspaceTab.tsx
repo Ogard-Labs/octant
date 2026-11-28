@@ -130,6 +130,12 @@ export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
   readonly onAttachContext?: (selection: CanvasContextSelection) => void;
   /**
+   * Optional external revision token (for example, the thread card's latest
+   * version id when hosted in the Artifacts dock). Changing this softly reloads
+   * head metadata without unmounting the editor or discarding dirty drafts.
+   */
+  readonly revisionKey?: string;
+  /**
    * The message queue of the Canvas's owning thread. Without it no comment
    * offers Send to agent; with it the turn still runs under the thread's own
    * authority, and the host refuses it when the person cannot reach the thread.
@@ -396,6 +402,25 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadShares,
     loadExportOffers,
   ]);
+
+  // Softly refresh when the dock notices a newer version of the same Canvas
+  // without clearing `definition` or unmounting `editSession`.
+  const prevRevisionKeyRef = useRef(props.revisionKey);
+  useEffect(() => {
+    const prev = prevRevisionKeyRef.current;
+    prevRevisionKeyRef.current = props.revisionKey;
+    if (
+      prev === undefined ||
+      props.revisionKey === undefined ||
+      prev === props.revisionKey ||
+      props.client === undefined
+    ) {
+      return;
+    }
+    void loadCanvas();
+    void loadHistory();
+    void loadExportOffers();
+  }, [props.client, props.revisionKey, loadCanvas, loadHistory, loadExportOffers]);
 
   const handleRevise = useCallback(
     async (request: CanvasReviseRequest) => {
@@ -765,7 +790,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "stale",
           message:
-            "This artifact changed on the host. Your local edits are still shown—review or reload before saving again.",
+            "This artifact changed while you were editing. Your local edits are still shown—review or reload before saving again.",
         };
       }
       return { kind: "denied", message: result.message };

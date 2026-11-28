@@ -25,7 +25,7 @@ describe("TextBlocks", () => {
     expect(hrefs).toEqual(["https://example.com/"]);
   });
 
-  it("toggles a Markdown task checkbox in place through the edit runtime", () => {
+  it("renders enabled task checkboxes when editable and disabled ones when read-only", () => {
     const updated: CanvasBlock[] = [];
     const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -33,6 +33,12 @@ describe("TextBlocks", () => {
       blockId: decodeCanvasBlockId("rt-2"),
       text: "- [ ] First task\n- [x] Second task",
     };
+    const readOnlyRender = render(<TextBlocks block={block} />);
+    const readOnlyBox =
+      readOnlyRender.container.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(readOnlyBox?.disabled).toBe(true);
+    readOnlyRender.unmount();
+
     const { container } = render(
       <TextBlocks
         block={block}
@@ -43,10 +49,11 @@ describe("TextBlocks", () => {
         }}
       />,
     );
-    const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+    const checkboxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     expect(checkboxes.length).toBe(2);
     const first = checkboxes[0];
     if (first === undefined) throw new Error("Expected first checkbox");
+    expect(first.disabled).toBe(false);
     fireEvent.click(first);
     expect(updated.length).toBe(1);
     const next = updated[0];

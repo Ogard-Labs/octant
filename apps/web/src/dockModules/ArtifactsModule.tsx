@@ -117,7 +117,6 @@ export default function ArtifactsModule(props: Props) {
         alive = false;
       };
     }
-    setThreadCardsLoaded(false);
     void canvasClient
       .threadReferenceCards({
         mode: subject.mode,
@@ -149,7 +148,9 @@ export default function ArtifactsModule(props: Props) {
       return;
     }
     const controller = new AbortController();
-    setState({ status: "loading" });
+    // Preserve any ready listing across background revision refreshes so an
+    // open dock editor is never unmounted while the list reloads.
+    setState((current) => (current.status === "ready" ? current : { status: "loading" }));
     loadArtifactLibrary(
       { baseUrl: serverUrl, fetch, windowCapability },
       { tab: "all", projectId },
@@ -194,10 +195,6 @@ export default function ArtifactsModule(props: Props) {
           ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
         });
 
-  if (!threadCardsLoaded && state.status === "loading") {
-    return <OctantEmpty state="loading" title="Loading artifacts" />;
-  }
-
   if (resolvedOpen !== undefined) {
     let tab: ReturnType<typeof decodeWorkspaceTab> | undefined;
     try {
@@ -233,8 +230,9 @@ export default function ArtifactsModule(props: Props) {
         {tab?.kind === "canvas" && canvasClient !== undefined ? (
           <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
             <CanvasWorkspaceTab
-              key={String(resolvedOpen.versionId)}
+              key={String(resolvedOpen.canvasId)}
               client={canvasClient}
+              revisionKey={String(resolvedOpen.versionId)}
               tab={tab}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}
@@ -251,6 +249,10 @@ export default function ArtifactsModule(props: Props) {
         )}
       </div>
     );
+  }
+
+  if (!threadCardsLoaded && state.status === "loading") {
+    return <OctantEmpty state="loading" title="Loading artifacts" />;
   }
 
   // Project-less Chat threads with multiple thread-owned artifacts list them directly.

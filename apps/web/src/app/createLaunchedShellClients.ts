@@ -72,7 +72,8 @@ import {
   createBrowserAutomationClient,
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
-import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import { createLazyCanvasClient } from "./lazyCanvasClient";
 import {
   createDesktopPaneClient,
   type DesktopPaneClient,
@@ -410,7 +411,7 @@ export function createLaunchedShellClients(
     automationClient: options.automationClient ?? createLazyAutomationClient(port),
     automationNotificationClient: createAutomationNotificationClient(port),
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
-    canvasClient: options.canvasClient ?? createCanvasClient(port),
+    canvasClient: options.canvasClient ?? createLazyCanvasClient(port),
     desktopPaneClient,
     chatClient: options.chatClient ?? createChatClient(port),
     codeClient: options.codeClient ?? createCodeClient(port),

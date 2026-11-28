@@ -97,6 +97,7 @@ const boundedToken = <B extends string>(brand: B) =>
 
 export const CanvasId = brandedUuid("CanvasId");
 export type CanvasId = typeof CanvasId.Type;
+export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId);
 export const CanvasVersionId = brandedUuid("CanvasVersionId");
 export type CanvasVersionId = typeof CanvasVersionId.Type;
 export const CanvasSourceId = brandedUuid("CanvasSourceId");

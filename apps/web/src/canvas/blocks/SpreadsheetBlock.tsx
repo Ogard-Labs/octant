@@ -18,6 +18,7 @@ import {
   evaluateSpreadsheetConditionalFormat,
   indexToColumnLetters,
   isFormulaCell,
+  renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
 } from "@octant/domain";
 import { useMemo, useState, type ClipboardEvent, type KeyboardEvent } from "react";
@@ -478,8 +479,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             autoFocus
             onBlur={() => {
               const trimmed = sheetNameDraft.trim().slice(0, 40);
-              if (trimmed.length > 0) {
-                updateActiveSheet((s) => ({ ...s, name: trimmed }));
+              if (trimmed.length > 0 && trimmed !== activeSheet.name) {
+                commitBlock(
+                  renameSpreadsheetSheetInBlock(block, String(activeSheet.sheetId), trimmed),
+                );
               }
               setRenamingSheet(false);
             }}

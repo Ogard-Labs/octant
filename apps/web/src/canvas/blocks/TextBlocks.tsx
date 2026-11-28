@@ -114,30 +114,21 @@ export function TextBlocks({
       return (
         <div
           className="canvas-block__rich-text"
-          onClick={(event) => {
-            if (editRuntime === undefined) return;
-            const target = event.target;
-            if (
-              target instanceof HTMLInputElement &&
-              target.type === "checkbox" &&
-              target.closest(".canvas-block__rich-text") !== null
-            ) {
-              const checkboxes = Array.from(
-                event.currentTarget.querySelectorAll('input[type="checkbox"]'),
-              );
-              const index = checkboxes.indexOf(target);
-              if (index >= 0) {
-                event.preventDefault();
-                editRuntime.onUpdateBlock({
-                  ...block,
-                  text: toggleMarkdownTaskCheckbox(block.text, index),
-                });
-              }
-            }
-          }}
           onDoubleClick={editRuntime === undefined ? undefined : () => setEditing(true)}
         >
-          <Markdown body={block.text} />
+          <Markdown
+            body={block.text}
+            {...(editRuntime === undefined
+              ? {}
+              : {
+                  onToggleTaskCheckbox: (index) => {
+                    editRuntime.onUpdateBlock({
+                      ...block,
+                      text: toggleMarkdownTaskCheckbox(block.text, index),
+                    });
+                  },
+                })}
+          />
         </div>
       );
     }

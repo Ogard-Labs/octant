@@ -8,6 +8,7 @@ import {
   applyCanvasSpreadsheetEdits,
   evaluateCanvasSpreadsheet,
   evaluateSpreadsheetConditionalFormat,
+  renameSpreadsheetSheetInBlock,
   resolveCanvasChartFromSpreadsheet,
   spreadsheetCellDisplayValue,
 } from "./canvasSpreadsheetFormula";
@@ -179,5 +180,72 @@ describe("canvasSpreadsheetFormula", () => {
     expect(edited.ok).toBe(true);
     if (!edited.ok) return;
     expect(spreadsheetCellDisplayValue(edited.block.sheets[0]?.rows[2]?.cells[1])).toBe(450);
+  });
+
+  it("rejects out-of-bounds huge ranges like =SUM(A1:ZZZ99999) immediately without allocating", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "huge-range",
+      kind: "spreadsheet",
+      title: "Huge range",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Main",
+          columns: [{ id: "c1", label: "Val", type: "number" }],
+          rows: [{ id: "r1", cells: [{ formula: "=SUM(A1:ZZZ99999)" }] }],
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    expect(spreadsheetCellDisplayValue(evaluated.sheets[0]?.rows[0]?.cells[0])).toBe("#REF!");
+  });
+
+  it("honors VLOOKUP approximate (TRUE/default) and exact (FALSE) match modes", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "vlookup-modes",
+      kind: "spreadsheet",
+      title: "VLOOKUP modes",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Tiers",
+          columns: [
+            { id: "c1", label: "Min", type: "number" },
+            { id: "c2", label: "Rate", type: "number" },
+            { id: "c3", label: "Result", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: [10, 100, { formula: "=VLOOKUP(15, A1:B2, 2, TRUE)" }] },
+            { id: "r2", cells: [20, 200, { formula: "=VLOOKUP(15, A1:B2, 2)" }] },
+            { id: "r3", cells: [30, 300, { formula: "=VLOOKUP(15, A1:B2, 2, FALSE)" }] },
+            { id: "r4", cells: [40, 400, { formula: "=VLOOKUP(20, A1:B2, 2, FALSE)" }] },
+          ],
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    const rows = evaluated.sheets[0]?.rows ?? [];
+    expect(spreadsheetCellDisplayValue(rows[0]?.cells[2])).toBe(100);
+    expect(spreadsheetCellDisplayValue(rows[1]?.cells[2])).toBe(100);
+    expect(spreadsheetCellDisplayValue(rows[2]?.cells[2])).toBe("#N/A");
+    expect(spreadsheetCellDisplayValue(rows[3]?.cells[2])).toBe(200);
+  });
+
+  it("rewrites qualified workbook references when renaming a sheet while preserving string literals", () => {
+    const renamed = renameSpreadsheetSheetInBlock(sampleWorkbook(), "rates", "Q4 Rates");
+    const summary = renamed.sheets[0];
+    expect(summary?.rows[0]?.cells[2]).toEqual({ formula: "=B1*'Q4 Rates'!B1", cached: 40 });
+
+    const viaEdit = applyCanvasSpreadsheetEdits(renamed, [
+      { op: "rename-sheet", sheetId: "rates", name: "FX" },
+    ]);
+    expect(viaEdit.ok).toBe(true);
+    if (!viaEdit.ok) return;
+    expect(viaEdit.block.sheets[0]?.rows[0]?.cells[2]).toEqual({
+      formula: "=B1*FX!B1",
+      cached: 40,
+    });
   });
 });

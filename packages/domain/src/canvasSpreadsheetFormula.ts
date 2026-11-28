@@ -266,6 +266,115 @@ export function shiftFormulaRowRefs(
   return out;
 }
 
+/**
+ * Rewrite qualified sheet references (`OldName!A1`, `'Old Name'!A1:B2`) inside
+ * a formula when a sheet is renamed, preserving string literals verbatim.
+ */
+export function rewriteFormulaSheetName(formula: string, oldName: string, newName: string): string {
+  if (!formula.startsWith("=") || oldName.toLowerCase() === newName.toLowerCase()) return formula;
+  const targetLower = oldName.toLowerCase();
+  const formattedPrefix = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(newName)
+    ? `${newName}!`
+    : `'${newName.replaceAll("'", "''")}'!`;
+  let out = "=";
+  let i = 1;
+  while (i < formula.length) {
+    const ch = formula[i] ?? "";
+    if (ch === '"') {
+      out += ch;
+      i += 1;
+      while (i < formula.length) {
+        const c = formula[i] ?? "";
+        out += c;
+        i += 1;
+        if (c === '"') {
+          if (formula[i] === '"') {
+            out += '"';
+            i += 1;
+          } else {
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    if (ch === "'") {
+      const start = i;
+      let rawName = "";
+      i += 1;
+      while (i < formula.length) {
+        const c = formula[i] ?? "";
+        i += 1;
+        if (c === "'") {
+          if (formula[i] === "'") {
+            rawName += "'";
+            i += 1;
+          } else {
+            break;
+          }
+        } else {
+          rawName += c;
+        }
+      }
+      if (formula[i] === "!") {
+        i += 1;
+        out += rawName.toLowerCase() === targetLower ? formattedPrefix : formula.slice(start, i);
+      } else {
+        out += formula.slice(start, i);
+      }
+      continue;
+    }
+    const prev = i > 1 ? (formula[i - 1] ?? "") : "";
+    if (!/[A-Za-z0-9_.]/.test(prev)) {
+      const rest = formula.slice(i);
+      const sheetMatch = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(rest);
+      if (sheetMatch !== null) {
+        const name = sheetMatch[1] ?? "";
+        out += name.toLowerCase() === targetLower ? formattedPrefix : sheetMatch[0];
+        i += sheetMatch[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Rename one sheet in a spreadsheet block and update all qualified formula
+ * references across every sheet in the workbook before re-evaluating.
+ */
+export function renameSpreadsheetSheetInBlock(
+  block: CanvasSpreadsheetBlock,
+  sheetId: string,
+  nextName: string,
+): CanvasSpreadsheetBlock {
+  const target = block.sheets.find((sheet) => String(sheet.sheetId) === sheetId);
+  if (target === undefined) return block;
+  const trimmed = nextName.trim().slice(0, 40);
+  if (trimmed.length === 0 || trimmed === target.name) return block;
+  const oldName = target.name;
+  const updatedSheets = block.sheets.map((sheet) => ({
+    ...sheet,
+    name: String(sheet.sheetId) === sheetId ? trimmed : sheet.name,
+    rows: sheet.rows.map((row) => ({
+      ...row,
+      cells: row.cells.map((cell) =>
+        isFormulaCell(cell)
+          ? { ...cell, formula: rewriteFormulaSheetName(cell.formula, oldName, trimmed) }
+          : cell,
+      ),
+    })),
+  }));
+  const first = updatedSheets[0];
+  if (first === undefined) return block;
+  return evaluateCanvasSpreadsheet({
+    ...block,
+    sheets: [first, ...updatedSheets.slice(1)],
+  });
+}
+
 /** Extract all function names referenced in a formula (uppercased). */
 export function extractFormulaFunctionNames(formula: string): ReadonlyArray<string> {
   if (!formula.startsWith("=")) return [];
@@ -829,10 +938,31 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     if (targetSheetIdx < 0) return { ok: false, error: "#REF!" };
     const sheet = block.sheets[targetSheetIdx];
     if (sheet === undefined) return { ok: false, error: "#REF!" };
+    // Reject out-of-bounds or over-budget ranges before allocating any matrix
+    // entries so formulas like =SUM(A1:ZZZ99999) fail in O(1) without OOM/hang.
+    if (
+      expr.startRow < 0 ||
+      expr.startCol < 0 ||
+      expr.endRow >= sheet.rows.length ||
+      expr.endCol >= sheet.columns.length
+    ) {
+      return { ok: false, error: "#REF!" };
+    }
+    const rowCount = expr.endRow - expr.startRow + 1;
+    const colCount = expr.endCol - expr.startCol + 1;
+    const remainingBudget = SPREADSHEET_MAX_EVAL_STEPS - steps;
+    if (remainingBudget <= 0 || rowCount * colCount > remainingBudget) {
+      steps = SPREADSHEET_MAX_EVAL_STEPS + 1;
+      return { ok: false, error: "#VALUE!" };
+    }
     const matrix: SpreadsheetEvalValue[][] = [];
     for (let r = expr.startRow; r <= expr.endRow; r += 1) {
       const rowVals: SpreadsheetEvalValue[] = [];
       for (let c = expr.startCol; c <= expr.endCol; c += 1) {
+        if (steps >= SPREADSHEET_MAX_EVAL_STEPS) {
+          steps = SPREADSHEET_MAX_EVAL_STEPS + 1;
+          return { ok: false, error: "#VALUE!" };
+        }
         rowVals.push(evaluateCell(targetSheetIdx, r, c, depth + 1));
       }
       matrix.push(rowVals);
@@ -1159,14 +1289,40 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       if (colIdxRes.kind === "error") return colIdxRes;
       const colIdx = toNumber(colIdxRes.value);
       if (colIdx === undefined || !Number.isInteger(colIdx) || colIdx < 1) return errVal("#VALUE!");
+      // Excel VLOOKUP defaults range_lookup to TRUE (approximate sorted match)
+      // when omitted and requires FALSE/0 for exact match.
+      let approximate = true;
+      if (args[3] !== undefined) {
+        const modeRes = evaluateExpr(args[3], sheetIdx, depth + 1);
+        if (modeRes.kind === "error") return modeRes;
+        const parsedMode = toBool(modeRes.value);
+        if (parsedMode === undefined) return errVal("#VALUE!");
+        approximate = parsedMode;
+      }
+      if (!approximate) {
+        for (const row of rangeRes.matrix) {
+          const first = row[0];
+          if (first === undefined || first.kind === "error") continue;
+          if (compareScalars(first.value, needle.value) === 0) {
+            return row[colIdx - 1] ?? errVal("#REF!");
+          }
+        }
+        return errVal("#N/A");
+      }
+      let bestRow: ReadonlyArray<SpreadsheetEvalValue> | undefined;
       for (const row of rangeRes.matrix) {
         const first = row[0];
-        if (first === undefined || first.kind === "error") continue;
-        if (compareScalars(first.value, needle.value) === 0) {
-          return row[colIdx - 1] ?? errVal("#REF!");
+        if (first === undefined || first.kind === "error" || first.value === null) continue;
+        if (typeof first.value !== typeof needle.value) continue;
+        const cmp = compareScalars(first.value, needle.value);
+        if (cmp <= 0) {
+          bestRow = row;
+        } else {
+          break;
         }
       }
-      return errVal("#N/A");
+      if (bestRow === undefined) return errVal("#N/A");
+      return bestRow[colIdx - 1] ?? errVal("#REF!");
     }
 
     if (name === "XLOOKUP") {
@@ -1468,7 +1624,19 @@ export function applyCanvasSpreadsheetEdits(
       return { ok: false, message: `Sheet "${op.sheetId}" does not exist.` };
     }
     if (op.op === "rename-sheet") {
-      sheets[idx] = { ...sheet, name: op.name };
+      const oldName = sheet.name;
+      sheets = sheets.map((candidate, candidateIdx) => ({
+        ...candidate,
+        name: candidateIdx === idx ? op.name : candidate.name,
+        rows: candidate.rows.map((row) => ({
+          ...row,
+          cells: row.cells.map((cell) =>
+            isFormulaCell(cell)
+              ? { ...cell, formula: rewriteFormulaSheetName(cell.formula, oldName, op.name) }
+              : cell,
+          ),
+        })),
+      }));
       continue;
     }
     if (op.op === "delete-sheet") {

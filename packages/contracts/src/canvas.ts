@@ -3883,7 +3883,6 @@ export type CanvasVersion = typeof CanvasVersion.Type;
 
 // ── Decoders ────────────────────────────────────────────────────────────────
 
-export const decodeCanvasId = Schema.decodeUnknownSync(CanvasId);
 export const decodeCanvasVersionId = Schema.decodeUnknownSync(CanvasVersionId);
 export const decodeCanvasSourceId = Schema.decodeUnknownSync(CanvasSourceId);
 export const decodeCanvasBlockId = Schema.decodeUnknownSync(CanvasBlockId);
