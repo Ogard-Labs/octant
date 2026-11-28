@@ -46,6 +46,7 @@ export * from "./remoteServerPagePolicy";
 export * from "./pushLabelPolicy";
 export * from "./pushNotificationPolicy";
 export * from "./automationNotificationPolicy";
+export * from "./automationThreadFinishPolicy";
 export * from "./mobileHardeningPolicy";
 export * from "./codeWorktreeCleanupPolicy";
 export * from "./codeWorktreeNaming";
