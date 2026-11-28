@@ -30,8 +30,11 @@ import {
   decodeCanvasCommentReply,
   decodeCanvasDeckProposeCommand,
   decodeCanvasDiagramLayoutReviseCommand,
+  decodeCanvasDocumentReviseCommand,
   decodeCanvasPlanTaskReviseCommand,
+  type CanvasBlockEdit,
   type CanvasDeckProposeCommand,
+  type CanvasDocumentReviseCommand,
 } from "@octant/contracts/canvas-board";
 import { proposeCanvasDeck } from "./canvasDeckProposal";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasVersionId } from "@octant/contracts/canvas";
@@ -692,4 +695,145 @@ export function admitCanvasDeckProposal(
     return reject("malformed-request", "Canvas deck proposal produced an invalid version.");
   }
   return { kind: "accepted", next };
+}
+
+/**
+ * Admit a person's direct structured document edit (inline Markdown, heading,
+ * callout, block insert/reorder/delete, or title change) as one immutable
+ * Canvas version.
+ */
+export function admitCanvasDocumentRevision(
+  input: unknown,
+  current: CanvasVersion,
+  nextVersionId: unknown,
+  now: UtcTimestamp,
+): CanvasDiagramLayoutRevisionAdmitResult {
+  let command: CanvasDocumentReviseCommand;
+  try {
+    command = decodeCanvasDocumentReviseCommand(input);
+  } catch {
+    return reject("malformed-request", "Canvas document revision is malformed.");
+  }
+  if (!isUserOrAgent(command.actor)) {
+    return reject("unauthorized", "Canvas document revision must be authored by a user or agent.");
+  }
+  if (command.expectedSequence !== current.sequence) {
+    return reject("stale-version", "Canvas document revision targets a stale sequence.");
+  }
+  let decodedNextVersionId: ReturnType<typeof decodeCanvasVersionId>;
+  try {
+    decodedNextVersionId = decodeCanvasVersionId(nextVersionId);
+  } catch {
+    return reject("malformed-request", "Canvas document revision version id is invalid.");
+  }
+  if (
+    String(command.canvasId) !== String(current.canvasId) ||
+    String(command.versionId) !== String(decodedNextVersionId) ||
+    String(decodedNextVersionId) === String(current.versionId)
+  ) {
+    return reject("malformed-request", "Canvas document revision targets the wrong version.");
+  }
+  let validatedDefinition: typeof current.definition;
+  try {
+    validatedDefinition = validateCanvasDefinition({
+      ...current.definition,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      ...(command.title === undefined ? {} : { title: command.title }),
+      blocks: [...command.blocks],
+    });
+  } catch (error) {
+    if (error instanceof CanvasPolicyRejected && error.code === "payload-budget-exceeded") {
+      return reject("oversized-payload", error.message);
+    }
+    return reject(
+      "malformed-request",
+      error instanceof Error ? error.message : "Canvas document revision failed validation.",
+    );
+  }
+  const next: CanvasVersion = {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    canvasId: current.canvasId,
+    versionId: decodedNextVersionId,
+    sequence: current.sequence + 1,
+    definition: validatedDefinition,
+    createdBy: command.actor,
+    createdAt: now,
+  };
+  try {
+    decodeCanvasVersion(next);
+  } catch {
+    return reject("malformed-request", "Canvas document revision produced an invalid version.");
+  }
+  return { kind: "accepted", next };
+}
+
+/**
+ * Apply targeted block edits (`replace`, `insert-after`, `delete`, `move`) to
+ * an existing Canvas block list without rewriting untouched blocks. Fails
+ * closed when a named target block id is missing.
+ */
+export function applyCanvasBlockEdits(
+  blocks: ReadonlyArray<CanvasVersion["definition"]["blocks"][number]>,
+  edits: ReadonlyArray<CanvasBlockEdit>,
+):
+  | { readonly ok: true; readonly blocks: ReadonlyArray<CanvasVersion["definition"]["blocks"][number]> }
+  | { readonly ok: false; readonly message: string } {
+  const next = [...blocks];
+  for (const edit of edits) {
+    switch (edit.op) {
+      case "replace": {
+        const index = next.findIndex((b) => String(b.blockId) === String(edit.blockId));
+        if (index < 0) {
+          return { ok: false, message: `Block "${String(edit.blockId)}" does not exist.` };
+        }
+        next[index] = edit.block;
+        break;
+      }
+      case "insert-after": {
+        if (edit.afterBlockId === undefined) {
+          next.push(edit.block);
+        } else {
+          const index = next.findIndex((b) => String(b.blockId) === String(edit.afterBlockId));
+          if (index < 0) {
+            return {
+              ok: false,
+              message: `Anchor block "${String(edit.afterBlockId)}" does not exist.`,
+            };
+          }
+          next.splice(index + 1, 0, edit.block);
+        }
+        break;
+      }
+      case "delete": {
+        const index = next.findIndex((b) => String(b.blockId) === String(edit.blockId));
+        if (index < 0) {
+          return { ok: false, message: `Block "${String(edit.blockId)}" does not exist.` };
+        }
+        next.splice(index, 1);
+        break;
+      }
+      case "move": {
+        const from = next.findIndex((b) => String(b.blockId) === String(edit.blockId));
+        if (from < 0) {
+          return { ok: false, message: `Block "${String(edit.blockId)}" does not exist.` };
+        }
+        const [moved] = next.splice(from, 1);
+        if (moved === undefined) break;
+        if (edit.afterBlockId === undefined) {
+          next.unshift(moved);
+        } else {
+          const after = next.findIndex((b) => String(b.blockId) === String(edit.afterBlockId));
+          if (after < 0) {
+            return {
+              ok: false,
+              message: `Anchor block "${String(edit.afterBlockId)}" does not exist.`,
+            };
+          }
+          next.splice(after + 1, 0, moved);
+        }
+        break;
+      }
+    }
+  }
+  return { ok: true, blocks: next };
 }

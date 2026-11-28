@@ -16,6 +16,7 @@ import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
+import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import { decodeCanvasForRender } from "./canvasRuntime";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -87,6 +88,8 @@ export interface CanvasViewProps {
   readonly designRunRuntime?: DesignRunRuntime;
   /** Host-owned clip tickets for generated video blocks. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Local-first document editing callbacks when editing head directly. */
+  readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** Sends a choice to the Canvas's thread, or says why not; omitted, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   readonly comments?: CanvasDocumentComments;
@@ -101,6 +104,7 @@ export function CanvasView({
   designAssetRuntime,
   designRunRuntime,
   videoRuntime,
+  documentEditRuntime,
   choiceRuntime,
   comments,
   placement,
@@ -134,6 +138,7 @@ export function CanvasView({
           {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
           {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
           {...(videoRuntime === undefined ? {} : { videoRuntime })}
+          {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
           {...(comments === undefined ? {} : { comments })}
           {...(placement === undefined ? {} : { placement })}

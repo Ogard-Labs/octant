@@ -11,7 +11,7 @@ import {
   CanvasTableRowId,
   CanvasVersionId,
 } from "./canvasIdentity";
-import { CanvasPlanTaskId, CanvasPlanTaskStatus } from "./canvas";
+import { CanvasBlock, CanvasPlanTaskId, CanvasPlanTaskStatus } from "./canvas";
 import { UtcTimestamp } from "./events";
 import { DesignSystemLocation } from "./designSystems";
 
@@ -559,6 +559,44 @@ export type CanvasPlanTaskReviseCommand = typeof CanvasPlanTaskReviseCommand.Typ
 export const CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 export type CanvasPlanTaskReviseResult = CanvasDiagramLayoutReviseResult;
 
+// ── Document & structured block direct revision ──────────────────────────────
+
+export const CanvasDocumentReviseCommand = Schema.Struct({
+  kind: Schema.Literal("canvas-document-revise"),
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  title: Schema.optional(boundedNonEmptyText(256)),
+  blocks: Schema.Array(CanvasBlock).pipe(Schema.minItems(1), Schema.maxItems(128)),
+  actor: CanvasActor,
+  expectedSequence: Schema.Int.pipe(Schema.positive()),
+  schemaVersion: CanvasSchemaVersion,
+  issuedAt: UtcTimestamp,
+}).annotations(strict);
+export type CanvasDocumentReviseCommand = typeof CanvasDocumentReviseCommand.Type;
+
+export const CanvasBlockEdit = Schema.Union(
+  Schema.Struct({
+    op: Schema.Literal("replace"),
+    blockId: CanvasBlockId,
+    block: CanvasBlock,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("insert-after"),
+    afterBlockId: Schema.optional(CanvasBlockId),
+    block: CanvasBlock,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("delete"),
+    blockId: CanvasBlockId,
+  }).annotations(strict),
+  Schema.Struct({
+    op: Schema.Literal("move"),
+    blockId: CanvasBlockId,
+    afterBlockId: Schema.optional(CanvasBlockId),
+  }).annotations(strict),
+);
+export type CanvasBlockEdit = typeof CanvasBlockEdit.Type;
+
 // ── Decoders ─────────────────────────────────────────────────────────────────
 
 export const decodeCanvasCommentId = Schema.decodeUnknownSync(CanvasCommentId);
@@ -596,6 +634,10 @@ export const decodeCanvasDiagramLayoutReviseResult = Schema.decodeUnknownSync(
 export const decodeCanvasPlanTaskReviseCommand = Schema.decodeUnknownSync(
   CanvasPlanTaskReviseCommand,
 );
+export const decodeCanvasDocumentReviseCommand = Schema.decodeUnknownSync(
+  CanvasDocumentReviseCommand,
+);
+export const decodeCanvasBlockEdit = Schema.decodeUnknownSync(CanvasBlockEdit);
 export const decodeCanvasDeckProposeCommand = Schema.decodeUnknownSync(CanvasDeckProposeCommand);
 export const decodeCanvasDesignSystemApplyCommand = Schema.decodeUnknownSync(
   CanvasDesignSystemApplyCommand,

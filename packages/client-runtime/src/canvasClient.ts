@@ -28,6 +28,7 @@ import {
   CanvasCommentsOutcome,
   type CanvasDiagramLayoutReviseCommand,
   CanvasDiagramLayoutReviseResult,
+  type CanvasDocumentReviseCommand,
   type CanvasPlanTaskReviseCommand,
   CanvasInventoryList,
   type CanvasReviseRequest,
@@ -151,6 +152,9 @@ export interface CanvasClient {
    */
   reviseDiagramLayout?(
     command: CanvasDiagramLayoutReviseCommand,
+  ): Promise<CanvasDiagramLayoutReviseResult>;
+  reviseDocument?(
+    command: CanvasDocumentReviseCommand,
   ): Promise<CanvasDiagramLayoutReviseResult>;
   /**
    * Journal a person's change to one plan task's status as a new version.
@@ -488,6 +492,18 @@ export function createCanvasClient(
       return request(
         options.fetch,
         new URL("/api/canvas/layout-revise", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    reviseDocument(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/document-revise", options.baseUrl).toString(),
         {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },

@@ -2058,7 +2058,7 @@ describe("createCanvasAgentTools", () => {
       expect(description).toContain("When in doubt, make the Canvas");
       expect(description).not.toContain("ask whether they want it as a Canvas");
       expect(description).toContain("make it look finished");
-      expect(description).toContain("Text renders as plain text, not Markdown");
+      expect(description).toContain("rich-text renders safe Markdown");
       expect(description).toContain("call describe");
       expect(description).toContain(
         "revise the thread's existing Canvas instead of creating another",

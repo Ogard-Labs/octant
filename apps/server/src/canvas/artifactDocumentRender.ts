@@ -1646,7 +1646,7 @@ function htmlDocument(title: string, pieces: ReadonlyArray<Piece>): string {
     parts.push(htmlPiece(piece));
   }
   if (tiles.length > 0) parts.push(`<div class="metrics">${tiles.join("")}</div>`);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}</style></head><body><main><h1>${escapeXml(title)}</h1>${parts.join("")}</main></body></html>\n`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}@media print{@page{margin:16mm;}body{background:#fff;color:#111;}main{max-width:none;padding:0;}h1,h2,h3,h4{break-after:avoid;}table,figure,pre,blockquote,aside{break-inside:avoid;}details.data{display:none;}}</style></head><body><main><h1>${escapeXml(title)}</h1>${parts.join("")}</main></body></html>\n`;
 }
 
 /**
@@ -1797,12 +1797,35 @@ function htmlTree(items: ReadonlyArray<{ readonly depth: number; readonly text: 
   return render(roots);
 }
 
-/** Markdown links stay links in HTML; everything else is escaped text. */
+/** Bounded inline Markdown (bold, italic, strike, code, safe http(s) links) escaped for HTML. */
 function htmlInline(value: string): string {
-  const match = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(value);
-  if (match === null) return escapeXml(value);
-  const label = match[1];
-  const href = match[2];
-  if (label === undefined || href === undefined || !safeHttpUrl(href)) return escapeXml(value);
-  return `<a href="${escapeXml(href)}">${escapeXml(label)}</a>`;
+  const tokenPattern =
+    /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|~~[^~\n]+~~|`[^`\n]+`|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\))/g;
+  let result = "";
+  let cursor = 0;
+  for (const match of value.matchAll(tokenPattern)) {
+    const index = match.index ?? 0;
+    if (index > cursor) result += escapeXml(value.slice(cursor, index));
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      result += `<strong>${escapeXml(token.slice(2, -2))}</strong>`;
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      result += `<em>${escapeXml(token.slice(1, -1))}</em>`;
+    } else if (token.startsWith("~~") && token.endsWith("~~")) {
+      result += `<del>${escapeXml(token.slice(2, -2))}</del>`;
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      result += `<code>${escapeXml(token.slice(1, -1))}</code>`;
+    } else {
+      const label = match[2];
+      const href = match[3];
+      if (label !== undefined && href !== undefined && safeHttpUrl(href)) {
+        result += `<a href="${escapeXml(href)}">${escapeXml(label)}</a>`;
+      } else {
+        result += escapeXml(token);
+      }
+    }
+    cursor = index + token.length;
+  }
+  if (cursor < value.length) result += escapeXml(value.slice(cursor));
+  return result;
 }

@@ -20,6 +20,7 @@ import type { DesignAssetRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import "../styles/canvas.css";
 
 export interface CanvasDocumentProps {
@@ -49,6 +50,8 @@ export interface CanvasDocumentProps {
   readonly designRunRuntime?: DesignRunRuntime;
   /** Host-owned clip tickets for generated video blocks. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Local-first document editing runtime for editable text/document blocks on head. */
+  readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /**
    * Sends a person's answer to a choice block to the Canvas's own thread, or
    * says why this surface cannot. Without it a choice reads only.
@@ -101,6 +104,7 @@ export function CanvasDocument({
   designAssetRuntime,
   designRunRuntime,
   videoRuntime,
+  documentEditRuntime,
   choiceRuntime,
   comments,
   placement = "document",
@@ -143,6 +147,7 @@ export function CanvasDocument({
         {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
         {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
         {...(videoRuntime === undefined ? {} : { videoRuntime })}
+        {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
         {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
         {...(comments === undefined || block.kind !== "table"
           ? {}

@@ -13,6 +13,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
+  buildCanvasDocx,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
@@ -354,6 +355,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "revise" &&
       route !== "version-restore" &&
       route !== "layout-revise" &&
+      route !== "document-revise" &&
       route !== "plan-revise" &&
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
@@ -811,14 +813,17 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
       if (
         (route === "layout-revise" ||
+          route === "document-revise" ||
           route === "plan-revise" ||
           route === "deck-propose" ||
           route === "design-system-apply") &&
         request.method === "POST"
       ) {
         const what =
-          route === "plan-revise"
-            ? "plan revision"
+          route === "document-revise"
+            ? "document revision"
+            : route === "plan-revise"
+              ? "plan revision"
             : route === "deck-propose"
               ? "deck proposal"
               : route === "design-system-apply"
@@ -916,15 +921,21 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
         }
         const result =
-          route === "plan-revise"
-            ? dependencies.canvasService.revisePlanTask(body.value, authorization, context.project)
-            : route === "deck-propose"
-              ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
-              : dependencies.canvasService.reviseDiagramLayout(
+          route === "document-revise"
+            ? dependencies.canvasService.reviseDocument(body.value, authorization, context.project)
+            : route === "plan-revise"
+              ? dependencies.canvasService.revisePlanTask(
                   body.value,
                   authorization,
                   context.project,
-                );
+                )
+              : route === "deck-propose"
+                ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
+                : dependencies.canvasService.reviseDiagramLayout(
+                    body.value,
+                    authorization,
+                    context.project,
+                  );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
       }
 
@@ -2865,6 +2876,24 @@ async function renderCanvasHtmlFileForReader(
       versionId: read.version.versionId,
       fileName: `${canvasExportStem(definition.title)}.tsx`,
       tsx,
+    };
+  }
+  if (input.form === "docx") {
+    const bytes = buildCanvasDocx(definition, new Date(read.version.createdAt));
+    if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return {
+        kind: "refused",
+        code: "too-large",
+        message: `The Word document exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+      };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}.docx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      base64: Buffer.from(bytes).toString("base64"),
     };
   }
   const designAssets = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();

@@ -16,7 +16,7 @@ import { MockupBlock } from "./MockupBlock";
 import { StructuredBlocks } from "./StructuredBlocks";
 import type { TableRowComments } from "./TableBlock";
 import type { MockupNodeComments } from "./MockupBlock";
-import { TextBlocks } from "./TextBlocks";
+import { TextBlocks, type CanvasDocumentEditRuntime } from "./TextBlocks";
 import { TreemapBlock } from "./TreemapBlock";
 import { HeatmapBlock } from "./HeatmapBlock";
 import { BarListBlock } from "./BarListBlock";
@@ -37,6 +37,7 @@ export function CanvasBlockRenderer({
   designAssetRuntime,
   designRunRuntime,
   videoRuntime,
+  documentEditRuntime,
   choiceRuntime,
   rowComments,
   nodeComments,
@@ -57,6 +58,8 @@ export function CanvasBlockRenderer({
   readonly designRunRuntime?: DesignRunRuntime;
   /** Reaches the host for a generated video's ranged clip ticket. */
   readonly videoRuntime?: CanvasVideoRuntime;
+  /** Local-first document editing callbacks when editing head directly. */
+  readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -71,7 +74,12 @@ export function CanvasBlockRenderer({
     case "link":
     case "divider":
     case "citation":
-      return <TextBlocks block={block} />;
+      return (
+        <TextBlocks
+          block={block}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+        />
+      );
     case "metric":
     case "progress":
     case "status":

@@ -17,6 +17,7 @@ import {
   decodeCanvasHtmlImportResult,
   decodeCanvasDeckProposeCommand,
   decodeCanvasDiagramLayoutReviseCommand,
+  decodeCanvasDocumentReviseCommand,
   decodeCanvasPlanTaskReviseCommand,
   decodeCanvasId,
   decodeCanvasReviseRequest,
@@ -47,6 +48,7 @@ import {
   type CanvasDeckProposeCommand,
   type CanvasDiagramLayoutReviseCommand,
   type CanvasDiagramLayoutReviseResult,
+  type CanvasDocumentReviseCommand,
   type CanvasPlanTaskReviseCommand,
   type CanvasThreadReferenceCard,
   type CanvasGetOutcome,
@@ -74,6 +76,7 @@ import {
   admitCanvasCreate,
   admitCanvasDiagramLayoutRevision,
   admitCanvasDeckProposal,
+  admitCanvasDocumentRevision,
   admitCanvasPlanTaskRevision,
   admitCanvasRevise,
   admitCanvasVersionRestore,
@@ -743,6 +746,34 @@ export class CanvasService {
       project,
       "Canvas plan revision is not authorized in this workspace.",
       (current) => admitCanvasPlanTaskRevision(command, current, command.versionId, this.#clock()),
+    );
+  }
+
+  /**
+   * Record a person's direct structured document/block edit as one new
+   * immutable version stamped as `local-user` and `manual-edit`.
+   */
+  reviseDocument(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+  ): CanvasDiagramLayoutReviseResult {
+    let command: CanvasDocumentReviseCommand;
+    try {
+      command = { ...decodeCanvasDocumentReviseCommand(requestInput), actor: this.#actor };
+    } catch {
+      return {
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "Canvas document revision is malformed.",
+      };
+    }
+    return this.#appendBoardRevision(
+      command,
+      context,
+      project,
+      "Canvas document revision is not authorized in this workspace.",
+      (current) => admitCanvasDocumentRevision(command, current, command.versionId, this.#clock()),
     );
   }
 

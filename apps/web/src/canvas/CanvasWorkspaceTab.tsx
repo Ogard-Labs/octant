@@ -79,6 +79,7 @@ import {
 } from "./CanvasRefreshPanel";
 import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
 import { useCanvasEditSession } from "./useCanvasEditSession";
+import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
   readWorkspaceFrameTheme,
@@ -170,6 +171,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [draftMark, setDraftMark] = useState<CanvasCommentMark | undefined>(undefined);
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<
     | {
@@ -713,12 +715,87 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   const isHeadSelected =
     selectedVersionId !== undefined && String(selectedVersionId) === tipVersionId;
+  const reviseDocument = props.client?.reviseDocument;
   const editSession = useCanvasEditSession<CanvasDefinition | undefined>({
     baseValue: definition,
     baseSequence: expectedSequence,
-    editable: isHeadSelected && reviseBase !== null,
-    onCommit: async (_draft, sequence) => ({ kind: "accepted", nextSequence: sequence }),
+    editable: isHeadSelected && reviseBase !== null && reviseDocument !== undefined,
+    onCommit: async (draft, sequence) => {
+      if (draft === undefined || reviseDocument === undefined) {
+        return { kind: "accepted", nextSequence: sequence };
+      }
+      const result = await reviseDocument({
+        kind: "canvas-document-revise",
+        canvasId: props.tab.canvasId,
+        versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+        title: draft.title,
+        blocks: draft.blocks,
+        actor: LOCAL_PERSON,
+        expectedSequence: sequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+      });
+      if (result.kind === "accepted") {
+        await loadCanvas();
+        await loadHistory();
+        await loadExportOffers();
+        return { kind: "accepted", nextSequence: result.sequence };
+      }
+      if (result.denialCode === "stale-version") {
+        return {
+          kind: "stale",
+          message:
+            "This artifact changed on the host. Your local edits are still shown—review or reload before saving again.",
+        };
+      }
+      return { kind: "denied", message: result.message };
+    },
   });
+
+  const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
+    if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
+    return {
+      onUpdateBlock: (updatedBlock, coalesceKey) => {
+        editSession.edit(
+          (current) => {
+            if (current === undefined) return current;
+            return {
+              ...current,
+              blocks: current.blocks.map((block) =>
+                String(block.blockId) === String(updatedBlock.blockId) ? updatedBlock : block,
+              ),
+            };
+          },
+          coalesceKey,
+        );
+      },
+      onDeleteBlock: (blockId) => {
+        editSession.edit((current) => {
+          if (current === undefined || current.blocks.length <= 1) return current;
+          return {
+            ...current,
+            blocks: current.blocks.filter((block) => String(block.blockId) !== blockId),
+          };
+        });
+      },
+      onMoveBlock: (blockId, direction) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const target = direction === "up" ? index - 1 : index + 1;
+          if (target < 0 || target >= current.blocks.length) return current;
+          const next = [...current.blocks];
+          const moved = next[index];
+          const swapped = next[target];
+          if (moved === undefined || swapped === undefined) return current;
+          next[index] = swapped;
+          next[target] = moved;
+          return { ...current, blocks: next };
+        });
+      },
+    };
+  }, [editSession.edit, isHeadSelected, reviseBase, reviseDocument]);
 
   const handleRestoreVersion = useCallback(
     async (input: {
@@ -733,13 +810,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         const result = await restore({
           kind: "canvas-version-restore",
           canvasId: props.tab.canvasId,
-          versionId: crypto.randomUUID() as never,
-          targetVersionId: input.targetVersionId as never,
+          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          targetVersionId: decodeCanvasVersionId(input.targetVersionId),
           scope: input.scope,
           expectedSequence,
           acknowledgeConflicts: input.acknowledgeConflicts === true,
           actor: reviseBase.actor,
-          issuedAt: new Date().toISOString() as never,
+          issuedAt: decodeUtcTimestamp(new Date().toISOString()),
         });
         if (result.kind === "accepted") {
           setPendingRestore(undefined);
@@ -822,17 +899,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
   const takeHtmlFile = useCallback(
-    async (action: "save-html" | "copy-html" | "save-tsx") => {
+    async (action: "save-html" | "copy-html" | "save-tsx" | "save-docx") => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
+      const form =
+        action === "save-tsx"
+          ? ("mockups-tsx" as const)
+          : action === "save-docx"
+            ? ("docx" as const)
+            : undefined;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
         versionId: selectedVersionId,
-        ...(action === "save-tsx" ? { form: "mockups-tsx" as const } : {}),
-        ...(action !== "save-tsx" && holdsDesign
+        ...(form === undefined ? {} : { form }),
+        ...(form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
           : {}),
       };
@@ -1237,6 +1320,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
               : {}),
           })),
+          {
+            label: "Save as Word (.docx)",
+            value: "save-docx" as const,
+            ...(htmlFileBusy || !versionSettled
+              ? {
+                  disabled: true,
+                  description: htmlFileBusy ? "Making the Word document…" : "Loading this version…",
+                }
+              : {}),
+          },
+          {
+            label: "Print / Save PDF",
+            value: "print-pdf" as const,
+          },
           ...(definition?.blocks.some((block) => block.kind === "mockup") !== true
             ? []
             : [
@@ -1436,6 +1533,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Network on
         </OctantButton>
       ) : null}
+      {(editSession.draft ?? definition).blocks.filter((block) => block.kind === "heading").length >= 2 ? (
+        <OctantButton
+          aria-expanded={outlineOpen}
+          onClick={() => setOutlineOpen((open) => !open)}
+          size="sm"
+          type="button"
+          variant={outlineOpen ? "secondary" : "ghost"}
+        >
+          Outline
+        </OctantButton>
+      ) : null}
       {editSession.canUndo || editSession.canRedo || editSession.dirty ? (
         <div className="canvas-workspace-tab__edit-controls">
           <OctantButton
@@ -1510,8 +1618,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantMenu
           items={overflowItems}
           onValueChange={(value) => {
-            if (value === "save-html" || value === "copy-html" || value === "save-tsx") {
+            if (
+              value === "save-html" ||
+              value === "copy-html" ||
+              value === "save-tsx" ||
+              value === "save-docx"
+            ) {
               void takeHtmlFile(value);
+              return;
+            }
+            if (value === "print-pdf") {
+              globalThis.print?.();
               return;
             }
             if (value === "propose-deck") {
@@ -1543,6 +1660,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Project images are shown as they are now
         </p>
       ) : null}
+      {editSession.errorMessage === undefined && editSession.staleConflict === undefined ? null : (
+        <p className="canvas-workspace-tab__notice" data-testid="canvas-edit-status" role="status">
+          {editSession.staleConflict ?? editSession.errorMessage}
+        </p>
+      )}
       {htmlFileMessage === undefined ? null : (
         <p
           className="canvas-workspace-tab__notice"
@@ -1598,6 +1720,39 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {/* The document scrolls on its own so the drawer beside it stays put,
             and it is its own stacking context so a sticky table header stays
             inside it rather than painting over the drawer's controls. */}
+        {outlineOpen ? (
+          <nav
+            aria-label="Document outline"
+            className="canvas-workspace-tab__outline"
+            data-testid="canvas-document-outline"
+          >
+            <strong>Outline</strong>
+            <ul>
+              {(editSession.draft ?? definition).blocks
+                .filter(
+                  (block): block is Extract<CanvasDefinition["blocks"][number], { readonly kind: "heading" }> =>
+                    block.kind === "heading",
+                )
+                .map((heading) => (
+                  <li key={heading.blockId} data-level={heading.level}>
+                    <button
+                      onClick={() => {
+                        const target = document.querySelector(
+                          `[data-block-id="${CSS.escape(String(heading.blockId))}"]`,
+                        );
+                        if (target instanceof HTMLElement) {
+                          target.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                      }}
+                      type="button"
+                    >
+                      {heading.text}
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </nav>
+        ) : null}
         <CanvasToolSurface
           isAnchor={(choiceId) => anchorIds.has(choiceId)}
           onMark={openCommentsOnMark}
@@ -1612,6 +1767,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
             {...(videoRuntime === undefined ? {} : { videoRuntime })}
+            {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
             choiceRuntime={choiceRuntime}
             {...(commentsAvailable
               ? {
