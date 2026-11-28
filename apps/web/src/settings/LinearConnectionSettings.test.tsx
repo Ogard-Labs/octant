@@ -455,7 +455,11 @@ describe("LinearConnectionSettings", () => {
       />,
     );
     await waitFor(() => expect(screen.getByLabelText("octant Linear account")).toBeInTheDocument());
-    expect(listIssueFilters).toHaveBeenCalledWith("acct-personal");
-    expect(listIssueFilters).toHaveBeenCalledWith("acct-company");
+    // Each account's filters load on their own after the selector draws; a
+    // slow runner read the second one after the assertion (Nov 2026).
+    await waitFor(() => {
+      expect(listIssueFilters).toHaveBeenCalledWith("acct-personal");
+      expect(listIssueFilters).toHaveBeenCalledWith("acct-company");
+    });
   });
 });

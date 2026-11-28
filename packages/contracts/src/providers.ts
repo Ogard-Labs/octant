@@ -3004,6 +3004,14 @@ export const ProviderRuntimeEvent = Schema.Union([
     kind: Schema.Literal("tool-progress"),
     toolCallId: NonEmptyTrimmedString,
     message: NonEmptyTrimmedString,
+    /**
+     * What the call was asked to do, the same reduced line as on
+     * `tool-start`, when the start went out before the runtime had the
+     * call's input: a streamed start opens the row as the model begins the
+     * call, and its input arrives whole only later. Sent at most once per
+     * call, and only for a call whose start named none.
+     */
+    argument: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,
