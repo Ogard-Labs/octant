@@ -1,6 +1,30 @@
+import type { HostWindowMaterial } from "@octant/contracts/desktop-bridge";
 import { NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT } from "@octant/contracts/shell";
 
 export type ResolvedSidebarMaterial = "opaque" | "translucent";
+
+/**
+ * The native material behind the window's web contents: macOS 26's
+ * NSGlassEffectView, Electron's sidebar vibrancy (NSVisualEffectView) on an
+ * older macOS, or Windows 11's Mica. The renderer paints its one translucent
+ * coat over whichever it is, and an opaque wash when there is none.
+ */
+export type WindowMaterial = HostWindowMaterial;
+
+/** Windows 11 22H2, the first build where Electron's `backgroundMaterial` draws. */
+const WINDOWS_BACKGROUND_MATERIAL_BUILD = 22_621;
+
+/**
+ * Whether this system draws a native window material at all. macOS always
+ * has vibrancy; Windows needs 11 22H2 for Mica; Linux has nothing to match,
+ * and its window stays opaque rather than faking glass.
+ */
+export function nativeMaterialSupported(platform: NodeJS.Platform, release: string): boolean {
+  if (platform === "darwin") return true;
+  if (platform !== "win32") return false;
+  const build = Number(/^\d+\.\d+\.(\d+)/.exec(release)?.[1] ?? Number.NaN);
+  return Number.isInteger(build) && build >= WINDOWS_BACKGROUND_MATERIAL_BUILD;
+}
 export const INITIAL_SIDEBAR_MATERIAL_PREFERENCE = "opaque" as const;
 
 /**
@@ -35,6 +59,11 @@ export interface WindowPresentationInput {
   readonly performanceSafe: boolean;
   readonly prefersReducedTransparency: boolean;
   readonly highContrast: boolean;
+  /**
+   * Whether macOS 26's NSGlassEffectView can be attached: the system has it
+   * and Octant's window glass module loaded and has not failed to attach.
+   */
+  readonly nativeGlassAvailable: boolean;
 }
 
 /**
@@ -69,7 +98,7 @@ export interface WindowPresentation {
         readonly frame: true;
       };
   readonly material: ResolvedSidebarMaterial;
-  readonly vibrancy: "sidebar" | null;
+  readonly windowMaterial: WindowMaterial | null;
   /** What stands in the way of Glass right now, whatever the person chose. */
   readonly glassRefusal: GlassRefusal | null;
 }
@@ -82,15 +111,20 @@ export interface NativeThemePort {
 }
 
 export interface PresentationWindowPort {
-  readonly setVibrancy: (vibrancy: "sidebar" | null) => void;
+  /**
+   * Puts `material` behind the web contents and takes any other away. Answers
+   * false only when native glass would not attach, so the controller can fall
+   * back to vibrancy before it tells the renderer anything.
+   */
+  readonly applyWindowMaterial: (material: WindowMaterial | null) => boolean;
   readonly publishResolvedMaterial: (material: ResolvedSidebarMaterial) => void;
   /**
-   * Tells the renderer whether native window vibrancy is actually applied.
-   * The renderer keeps a near-opaque sidebar wash until the host says so,
-   * because a translucent CSS material over a transparent window shows the
-   * desktop behind it sharp when nothing is frosting it natively.
+   * Tells the renderer which native material is actually applied. The
+   * renderer keeps a near-opaque wash until the host names one, because a
+   * translucent CSS material over a transparent window shows the desktop
+   * behind it sharp when nothing is frosting it natively.
    */
-  readonly publishSidebarVibrancy: (vibrancy: "sidebar" | null) => void;
+  readonly publishWindowMaterial: (material: WindowMaterial | null) => void;
   /** Tells the renderer why Glass is refused, so Settings can say so. */
   readonly publishGlassRefusal: (refusal: GlassRefusal | null) => void;
 }
@@ -102,6 +136,7 @@ interface CreateWindowPresentationControllerOptions {
   readonly sidebarMaterial: "opaque" | "system";
   readonly sidebarVibrancyMode: "off" | "subtle" | "strong";
   readonly compositionSupported: boolean;
+  readonly nativeGlassAvailable: boolean;
   readonly performanceSafe: boolean;
   /** One line per change of what the gate saw, for the app's log. */
   readonly report?: (line: string) => void;
@@ -142,7 +177,8 @@ export function resolveGlassRefusal(
     | "highContrast"
   >,
 ): GlassRefusal | null {
-  if (input.platform !== "darwin" || !input.compositionSupported) return "unsupported-platform";
+  if ((input.platform !== "darwin" && input.platform !== "win32") || !input.compositionSupported)
+    return "unsupported-platform";
   if (input.prefersReducedTransparency) return "reduced-transparency";
   if (input.highContrast) return "increased-contrast";
   if (!input.performanceSafe) return "thermal-pressure";
@@ -155,6 +191,13 @@ export function resolveWindowPresentation(input: WindowPresentationInput): Windo
     glassRefusal === null &&
     input.sidebarMaterial === "system" &&
     input.sidebarVibrancyMode !== "off";
+  const windowMaterial: WindowMaterial | null = !translucent
+    ? null
+    : input.platform === "win32"
+      ? "mica"
+      : input.nativeGlassAvailable
+        ? "glass"
+        : "sidebar";
   return {
     interactiveTitlebarInset: input.platform === "darwin" ? NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT : 0,
     browserWindow:
@@ -165,30 +208,36 @@ export function resolveWindowPresentation(input: WindowPresentationInput): Windo
             // to buttonHeight + 2*y and that native overlay eats title-row clicks.
             titleBarStyle: "hiddenInset",
             transparent: true,
-            // A window constructed while the translucent conditions already
-            // hold gets its NSVisualEffectView from the first frame instead of
-            // waiting for the controller's runtime setVibrancy refresh.
-            ...(translucent ? { vibrancy: "sidebar" as const } : {}),
+            // A window constructed while the vibrancy conditions already hold
+            // gets its NSVisualEffectView from the first frame instead of
+            // waiting for the controller's runtime refresh. Native glass is a
+            // view the controller attaches, so it asks for no vibrancy here.
+            ...(windowMaterial === "sidebar" ? { vibrancy: "sidebar" as const } : {}),
           }
         : {
+            // Mica too starts from the opaque frame: the controller makes the
+            // background clear only once it has set the material, so the
+            // first frame never shows a black or sharp window.
             backgroundColor: "#101013",
             frame: true,
           },
     material: translucent ? "translucent" : "opaque",
-    vibrancy: translucent ? "sidebar" : null,
+    windowMaterial,
     glassRefusal,
   };
 }
 
 export function describeGlassGate(
   input: WindowPresentationInput,
-  presentation: Pick<WindowPresentation, "material" | "glassRefusal">,
+  presentation: Pick<WindowPresentation, "material" | "windowMaterial" | "glassRefusal">,
 ): string {
   return (
     `[octant] window glass gate: platform=${input.platform} material=${input.sidebarMaterial} ` +
     `mode=${input.sidebarVibrancyMode} composition=${input.compositionSupported} ` +
+    `nativeGlass=${input.nativeGlassAvailable} ` +
     `performanceSafe=${input.performanceSafe} reducedTransparency=${input.prefersReducedTransparency} ` +
     `increasedContrast=${input.highContrast} -> ${presentation.material}` +
+    (presentation.windowMaterial === null ? "" : ` ${presentation.windowMaterial}`) +
     (presentation.glassRefusal === null ? "" : ` (refused: ${presentation.glassRefusal})`)
   );
 }
@@ -199,13 +248,15 @@ export function createWindowPresentationController(
   let sidebarMaterial = options.sidebarMaterial;
   let sidebarVibrancyMode = options.sidebarVibrancyMode;
   let performanceSafe = options.performanceSafe;
+  let nativeGlassAvailable = options.nativeGlassAvailable;
   let lastReported = "";
-  const refresh = () => {
+  const resolve = () => {
     const input = {
       platform: options.platform,
       sidebarMaterial,
       sidebarVibrancyMode,
       compositionSupported: options.compositionSupported,
+      nativeGlassAvailable,
       performanceSafe,
       prefersReducedTransparency: options.nativeTheme.prefersReducedTransparency,
       highContrast: options.nativeTheme.shouldUseHighContrastColors,
@@ -216,9 +267,20 @@ export function createWindowPresentationController(
       lastReported = line;
       options.report?.(line);
     }
-    options.window.setVibrancy(presentation.vibrancy);
+    return presentation;
+  };
+  const refresh = () => {
+    let presentation = resolve();
+    // Glass that will not attach once is not tried again for this window: the
+    // window keeps sidebar vibrancy, which every supported macOS draws, and
+    // the renderer only ever hears about the material that is really there.
+    if (!options.window.applyWindowMaterial(presentation.windowMaterial)) {
+      nativeGlassAvailable = false;
+      presentation = resolve();
+      options.window.applyWindowMaterial(presentation.windowMaterial);
+    }
     options.window.publishResolvedMaterial(presentation.material);
-    options.window.publishSidebarVibrancy(presentation.vibrancy);
+    options.window.publishWindowMaterial(presentation.windowMaterial);
     options.window.publishGlassRefusal(presentation.glassRefusal);
     return presentation;
   };
@@ -262,12 +324,13 @@ export function glassSafeAtStart(
   platform: NodeJS.Platform,
   powerMonitor: Pick<PowerMonitorPort, "getCurrentThermalState">,
 ): boolean {
-  return platform === "darwin" && thermalStateAllowsGlass(powerMonitor.getCurrentThermalState());
+  // Electron reports a thermal state only on macOS; elsewhere nothing to hold back.
+  return platform !== "darwin" || thermalStateAllowsGlass(powerMonitor.getCurrentThermalState());
 }
 
 export function observeThermalPerformance(options: ObserveThermalPerformanceOptions): () => void {
   if (options.platform !== "darwin") {
-    options.updatePerformanceSafe(false);
+    options.updatePerformanceSafe(true);
     return () => undefined;
   }
   const update = ({ state }: { readonly state: ThermalState }) => {

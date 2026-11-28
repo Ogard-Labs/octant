@@ -7,6 +7,7 @@ import {
   createWindowPresentationController,
   describeGlassGate,
   glassSafeAtStart,
+  nativeMaterialSupported,
   resolveGlassRefusal,
   nativeTitlebarContainerHeight,
   observeThermalPerformance,
@@ -25,7 +26,35 @@ function system(overrides: Partial<Parameters<typeof resolveWindowPresentation>[
     performanceSafe: true,
     prefersReducedTransparency: false,
     highContrast: false,
+    nativeGlassAvailable: false,
     ...overrides,
+  };
+}
+
+/** A window whose native glass attaches, or (`attaches` false) never does. */
+function fakeWindow(attaches = true) {
+  return {
+    applyWindowMaterial: vi.fn(
+      (material: "glass" | "sidebar" | "mica" | null) => material !== "glass" || attaches,
+    ),
+    publishResolvedMaterial: vi.fn(),
+    publishWindowMaterial: vi.fn(),
+    publishGlassRefusal: vi.fn(),
+  } satisfies PresentationWindowPort;
+}
+
+function quietTheme(): NativeThemePort & { fire: () => void } {
+  let listener: (() => void) | undefined;
+  return {
+    prefersReducedTransparency: false,
+    shouldUseHighContrastColors: false,
+    on: (_event, next) => {
+      listener = next;
+    },
+    off: () => {
+      listener = undefined;
+    },
+    fire: () => listener?.(),
   };
 }
 
@@ -41,7 +70,7 @@ describe("resolveWindowPresentation", () => {
         vibrancy: "sidebar",
       },
       material: "translucent",
-      vibrancy: "sidebar",
+      windowMaterial: "sidebar",
       glassRefusal: null,
     });
     expect(presentation.browserWindow).not.toHaveProperty("trafficLightPosition");
@@ -90,7 +119,7 @@ describe("resolveWindowPresentation", () => {
   ])("falls back to opaque for %s", (_name, override) => {
     expect(resolveWindowPresentation(system(override as never))).toMatchObject({
       material: "opaque",
-      vibrancy: null,
+      windowMaterial: null,
     });
   });
 });
@@ -114,12 +143,7 @@ describe("window presentation controller", () => {
       on: vi.fn(),
       off: vi.fn(),
     };
-    const window: PresentationWindowPort = {
-      setVibrancy: vi.fn(),
-      publishResolvedMaterial: vi.fn(),
-      publishSidebarVibrancy: vi.fn(),
-      publishGlassRefusal: vi.fn(),
-    };
+    const window = fakeWindow();
     const controller = createWindowPresentationController({
       window,
       nativeTheme,
@@ -127,6 +151,7 @@ describe("window presentation controller", () => {
       sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
       sidebarVibrancyMode: "subtle",
       compositionSupported: true,
+      nativeGlassAvailable: false,
       performanceSafe: false,
     });
     const stopThermal = observeThermalPerformance({
@@ -135,18 +160,18 @@ describe("window presentation controller", () => {
       updatePerformanceSafe: (performanceSafe) => controller.update({ performanceSafe }),
     });
 
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
     expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("opaque");
-    expect(window.publishSidebarVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith(null);
 
     controller.update({ sidebarMaterial: "system" });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith("sidebar");
-    expect(window.publishSidebarVibrancy).toHaveBeenLastCalledWith("sidebar");
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("sidebar");
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith("sidebar");
 
     controller.update({ sidebarMaterial: "opaque" });
     thermalListener?.({ state: "fair" });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
-    expect(window.publishSidebarVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith(null);
 
     stopThermal();
     controller.dispose();
@@ -162,12 +187,7 @@ describe("window presentation controller", () => {
       }),
       off: vi.fn(),
     };
-    const window: PresentationWindowPort = {
-      setVibrancy: vi.fn(),
-      publishResolvedMaterial: vi.fn(),
-      publishSidebarVibrancy: vi.fn(),
-      publishGlassRefusal: vi.fn(),
-    };
+    const window = fakeWindow();
 
     const controller = createWindowPresentationController({
       window,
@@ -176,31 +196,32 @@ describe("window presentation controller", () => {
       sidebarMaterial: "system",
       sidebarVibrancyMode: "subtle",
       compositionSupported: true,
+      nativeGlassAvailable: false,
       performanceSafe: true,
     });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith("sidebar");
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("sidebar");
     expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("translucent");
-    expect(window.publishSidebarVibrancy).toHaveBeenLastCalledWith("sidebar");
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith("sidebar");
 
     controller.update({ sidebarMaterial: "opaque" });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
     expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("opaque");
 
     controller.update({ sidebarMaterial: "system", performanceSafe: false });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
     expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("opaque");
 
     controller.update({ performanceSafe: true });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith("sidebar");
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("sidebar");
 
     Object.assign(nativeTheme, { prefersReducedTransparency: true });
     listener?.();
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
     expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("opaque");
-    expect(window.publishSidebarVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith(null);
 
     controller.update({ sidebarMaterial: "system", performanceSafe: true });
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null);
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
 
     controller.dispose();
     expect(nativeTheme.off).toHaveBeenCalledWith("updated", listener);
@@ -247,14 +268,16 @@ describe("observeThermalPerformance", () => {
     const at = (state: "nominal" | "serious") => ({ getCurrentThermalState: () => state });
     expect(glassSafeAtStart("darwin", at("nominal"))).toBe(true);
     expect(glassSafeAtStart("darwin", at("serious"))).toBe(false);
-    expect(glassSafeAtStart("linux", at("nominal"))).toBe(false);
+    // Electron reports a thermal state only on macOS, so nothing else is held back by it.
+    expect(glassSafeAtStart("win32", at("nominal"))).toBe(true);
+    expect(glassSafeAtStart("linux", at("nominal"))).toBe(true);
   });
 });
 
 describe("why Glass is refused", () => {
   it.each([
     ["nothing in the way", {}, null],
-    ["not macOS", { platform: "linux" }, "unsupported-platform"],
+    ["Linux", { platform: "linux" }, "unsupported-platform"],
     ["no composition", { compositionSupported: false }, "unsupported-platform"],
     ["Reduce transparency", { prefersReducedTransparency: true }, "reduced-transparency"],
     ["Increase contrast", { highContrast: true }, "increased-contrast"],
@@ -279,12 +302,7 @@ describe("why Glass is refused", () => {
       on: vi.fn(),
       off: vi.fn(),
     };
-    const window: PresentationWindowPort = {
-      setVibrancy: vi.fn(),
-      publishResolvedMaterial: vi.fn(),
-      publishSidebarVibrancy: vi.fn(),
-      publishGlassRefusal: vi.fn(),
-    };
+    const window = fakeWindow();
     const controller = createWindowPresentationController({
       window,
       nativeTheme,
@@ -292,6 +310,7 @@ describe("why Glass is refused", () => {
       sidebarMaterial: "system",
       sidebarVibrancyMode: "strong",
       compositionSupported: true,
+      nativeGlassAvailable: false,
       performanceSafe: false,
       report: (line) => lines.push(line),
     });
@@ -310,7 +329,7 @@ describe("why Glass is refused", () => {
   it("describes every input the gate read and nothing else", () => {
     const line = describeGlassGate(system(), resolveWindowPresentation(system()));
     expect(line).toBe(
-      "[octant] window glass gate: platform=darwin material=system mode=subtle composition=true performanceSafe=true reducedTransparency=false increasedContrast=false -> translucent",
+      "[octant] window glass gate: platform=darwin material=system mode=subtle composition=true nativeGlass=false performanceSafe=true reducedTransparency=false increasedContrast=false -> translucent sidebar",
     );
   });
 });
@@ -338,37 +357,217 @@ describe("the thermal gate", () => {
 describe("sidebar vibrancy mode", () => {
   it("off disables the native system sidebar material", () => {
     const presentation = resolveWindowPresentation(system({ sidebarVibrancyMode: "off" }));
-    expect(presentation).toMatchObject({ material: "opaque", vibrancy: null });
+    expect(presentation).toMatchObject({ material: "opaque", windowMaterial: null });
   });
 
   it("subtle resolves vibrancy sidebar", () => {
     const presentation = resolveWindowPresentation(system({ sidebarVibrancyMode: "subtle" }));
-    expect(presentation.vibrancy).toBe("sidebar");
+    expect(presentation.windowMaterial).toBe("sidebar");
   });
 
   it("strong resolves vibrancy sidebar", () => {
     const presentation = resolveWindowPresentation(system({ sidebarVibrancyMode: "strong" }));
-    expect(presentation.vibrancy).toBe("sidebar");
+    expect(presentation.windowMaterial).toBe("sidebar");
   });
 
   it("reduced transparency forces vibrancy off regardless of mode", () => {
     const presentation = resolveWindowPresentation(
       system({ sidebarVibrancyMode: "strong", prefersReducedTransparency: true }),
     );
-    expect(presentation.vibrancy).toBeNull();
+    expect(presentation.windowMaterial).toBeNull();
   });
 
   it("high contrast forces vibrancy off regardless of mode", () => {
     const presentation = resolveWindowPresentation(
       system({ sidebarVibrancyMode: "strong", highContrast: true }),
     );
-    expect(presentation.vibrancy).toBeNull();
+    expect(presentation.windowMaterial).toBeNull();
   });
 
-  it("non-darwin platform forces vibrancy off regardless of mode", () => {
+  it("Linux forces every window material off regardless of mode", () => {
     const presentation = resolveWindowPresentation(
       system({ platform: "linux", sidebarVibrancyMode: "strong" }),
     );
-    expect(presentation.vibrancy).toBeNull();
+    expect(presentation.windowMaterial).toBeNull();
+  });
+});
+
+describe("macOS 26 native glass", () => {
+  it("draws NSGlassEffectView instead of sidebar vibrancy when the system has it", () => {
+    const presentation = resolveWindowPresentation(system({ nativeGlassAvailable: true }));
+    expect(presentation).toEqual({
+      interactiveTitlebarInset: NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT,
+      browserWindow: {
+        backgroundColor: "#00000000",
+        titleBarStyle: "hiddenInset",
+        transparent: true,
+      },
+      material: "translucent",
+      windowMaterial: "glass",
+      glassRefusal: null,
+    });
+  });
+
+  it("keeps sidebar vibrancy on a macOS without NSGlassEffectView", () => {
+    expect(resolveWindowPresentation(system({ nativeGlassAvailable: false }))).toMatchObject({
+      browserWindow: { vibrancy: "sidebar" },
+      material: "translucent",
+      windowMaterial: "sidebar",
+    });
+  });
+
+  it.each([
+    ["Glass Off", { sidebarVibrancyMode: "off" }, null],
+    ["an opaque choice", { sidebarMaterial: "opaque" }, null],
+    ["Reduce Transparency", { prefersReducedTransparency: true }, "reduced-transparency"],
+    ["Increase Contrast", { highContrast: true }, "increased-contrast"],
+    ["thermal pressure", { performanceSafe: false }, "thermal-pressure"],
+  ])("goes opaque, never glass, for %s", (_name, override, refusal) => {
+    const presentation = resolveWindowPresentation(
+      system({ nativeGlassAvailable: true, ...(override as object) }),
+    );
+    expect(presentation).toMatchObject({
+      material: "opaque",
+      windowMaterial: null,
+      glassRefusal: refusal,
+    });
+    expect(presentation.browserWindow).not.toHaveProperty("vibrancy");
+  });
+
+  it("falls back to sidebar vibrancy for the window's life when the glass will not attach", () => {
+    const lines: string[] = [];
+    const window = fakeWindow(false);
+    const controller = createWindowPresentationController({
+      window,
+      nativeTheme: quietTheme(),
+      platform: "darwin",
+      sidebarMaterial: "system",
+      sidebarVibrancyMode: "subtle",
+      compositionSupported: true,
+      nativeGlassAvailable: true,
+      performanceSafe: true,
+      report: (line) => lines.push(line),
+    });
+    expect(window.applyWindowMaterial.mock.calls.map(([material]) => material)).toEqual([
+      "glass",
+      "sidebar",
+    ]);
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith("sidebar");
+    expect(window.publishWindowMaterial).not.toHaveBeenCalledWith("glass");
+    expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("translucent");
+    expect(lines.at(-1)).toContain("nativeGlass=false");
+
+    controller.update({ sidebarVibrancyMode: "strong" });
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("sidebar");
+    expect(window.applyWindowMaterial).toHaveBeenCalledTimes(3);
+    controller.dispose();
+  });
+
+  it("takes the glass away and puts it back as Reduce Transparency and Increase Contrast change", () => {
+    const nativeTheme = quietTheme();
+    const window = fakeWindow();
+    const controller = createWindowPresentationController({
+      window,
+      nativeTheme,
+      platform: "darwin",
+      sidebarMaterial: "system",
+      sidebarVibrancyMode: "subtle",
+      compositionSupported: true,
+      nativeGlassAvailable: true,
+      performanceSafe: true,
+    });
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("glass");
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith("glass");
+
+    Object.assign(nativeTheme, { prefersReducedTransparency: true });
+    nativeTheme.fire();
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
+    expect(window.publishWindowMaterial).toHaveBeenLastCalledWith(null);
+    expect(window.publishGlassRefusal).toHaveBeenLastCalledWith("reduced-transparency");
+
+    Object.assign(nativeTheme, { prefersReducedTransparency: false });
+    nativeTheme.fire();
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith("glass");
+
+    Object.assign(nativeTheme, { shouldUseHighContrastColors: true });
+    nativeTheme.fire();
+    expect(window.applyWindowMaterial).toHaveBeenLastCalledWith(null);
+    expect(window.publishResolvedMaterial).toHaveBeenLastCalledWith("opaque");
+    controller.dispose();
+  });
+});
+
+describe("Windows 11 Mica", () => {
+  const windows = (overrides: Partial<Parameters<typeof resolveWindowPresentation>[0]> = {}) =>
+    system({ platform: "win32", ...overrides });
+
+  it("uses Mica under Glass on Windows 11, from a framed window that starts opaque", () => {
+    expect(resolveWindowPresentation(windows())).toEqual({
+      interactiveTitlebarInset: 0,
+      browserWindow: { backgroundColor: "#101013", frame: true },
+      material: "translucent",
+      windowMaterial: "mica",
+      glassRefusal: null,
+    });
+  });
+
+  it.each([
+    ["transparency effects off", { prefersReducedTransparency: true }, "reduced-transparency"],
+    ["a contrast theme", { highContrast: true }, "increased-contrast"],
+    ["a Windows before 11 22H2", { compositionSupported: false }, "unsupported-platform"],
+    ["Glass Off", { sidebarVibrancyMode: "off" }, null],
+  ])("stays opaque #101013 with %s", (_name, override, refusal) => {
+    expect(resolveWindowPresentation(windows(override as never))).toMatchObject({
+      browserWindow: { backgroundColor: "#101013", frame: true },
+      material: "opaque",
+      windowMaterial: null,
+      glassRefusal: refusal,
+    });
+  });
+
+  it("never asks for NSGlassEffectView off macOS", () => {
+    expect(resolveWindowPresentation(windows({ nativeGlassAvailable: true })).windowMaterial).toBe(
+      "mica",
+    );
+  });
+
+  it("starts with no thermal refusal, since Windows reports no thermal state", () => {
+    const updatePerformanceSafe = vi.fn();
+    observeThermalPerformance({
+      platform: "win32",
+      powerMonitor: { getCurrentThermalState: () => "unknown", on: vi.fn(), off: vi.fn() },
+      updatePerformanceSafe,
+    });
+    expect(updatePerformanceSafe).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("Linux", () => {
+  it("stays an opaque framed window with no simulated glass whatever is asked", () => {
+    expect(
+      resolveWindowPresentation(
+        system({ platform: "linux", nativeGlassAvailable: true, sidebarVibrancyMode: "strong" }),
+      ),
+    ).toEqual({
+      interactiveTitlebarInset: 0,
+      browserWindow: { backgroundColor: "#101013", frame: true },
+      material: "opaque",
+      windowMaterial: null,
+      glassRefusal: "unsupported-platform",
+    });
+  });
+});
+
+describe("which systems draw a native window material", () => {
+  it.each([
+    ["darwin", "25.0.0", true],
+    ["win32", "10.0.22621", true],
+    ["win32", "10.0.26100", true],
+    ["win32", "10.0.22000", false],
+    ["win32", "10.0.19045", false],
+    ["win32", "not a version", false],
+    ["linux", "6.8.0", false],
+  ] as const)("%s %s → %s", (platform, release, supported) => {
+    expect(nativeMaterialSupported(platform, release)).toBe(supported);
   });
 });

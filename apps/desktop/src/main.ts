@@ -88,7 +88,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { homedir, release as systemRelease } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -369,12 +369,15 @@ import {
   INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
   createWindowPresentationController,
   glassSafeAtStart,
+  nativeMaterialSupported,
   observeThermalPerformance,
   resolveWindowPresentation,
   type GlassRefusal,
   type ResolvedSidebarMaterial,
+  type WindowMaterial,
   type WindowPresentationController,
 } from "./windowPresentation";
+import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
   createPrivateListenerControlService,
   createPrivateListenerHostRuntime,
@@ -539,9 +542,12 @@ export function validateProjectWindowTarget(value: unknown): ProjectWindowTarget
 export function resolveDesktopHostCapabilities(
   platform: NodeJS.Platform,
   liveBrowserSupported = false,
+  release = systemRelease(),
 ): HostCapabilities {
   return {
-    sidebarVibrancySupported: platform === "darwin",
+    // Glass is offered wherever a native material can draw it: every macOS,
+    // and Windows 11 22H2 or later for Mica.
+    sidebarVibrancySupported: nativeMaterialSupported(platform, release),
     liveBrowserSupported,
     liveSimulatorFrameSupported: platform === "darwin",
     // The Android emulator is reached over adb on every desktop host, unlike
@@ -2740,7 +2746,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     platform: process.platform,
     sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
     sidebarVibrancyMode: "off",
-    compositionSupported: process.platform === "darwin",
+    compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
+    nativeGlassAvailable: windowGlass(writeDiagnostic).available,
     performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
     prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
     highContrast: nativeTheme.shouldUseHighContrastColors,
@@ -2874,21 +2881,22 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         },
       });
       let resolvedMaterial: ResolvedSidebarMaterial = presentation.material;
-      let resolvedSidebarVibrancy: "sidebar" | null = presentation.vibrancy;
+      let resolvedWindowMaterial: WindowMaterial | null = presentation.windowMaterial;
       let resolvedGlassRefusal: GlassRefusal | null = presentation.glassRefusal;
       const controller = createWindowPresentationController({
         window: {
-          setVibrancy: (value) => window.setVibrancy(value),
+          applyWindowMaterial: (material) =>
+            applyWindowMaterial(window, material, process.platform, windowGlass(writeDiagnostic)),
           publishResolvedMaterial: (material) => {
             resolvedMaterial = material;
             if (!window.webContents.isDestroyed()) {
               window.webContents.send(IPC_CHANNELS.resolvedMaterial, material);
             }
           },
-          publishSidebarVibrancy: (vibrancy) => {
-            resolvedSidebarVibrancy = vibrancy;
+          publishWindowMaterial: (material) => {
+            resolvedWindowMaterial = material;
             if (!window.webContents.isDestroyed()) {
-              window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, vibrancy);
+              window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, material);
             }
           },
           publishGlassRefusal: (refusal) => {
@@ -2902,7 +2910,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         platform: process.platform,
         sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
         sidebarVibrancyMode: "off",
-        compositionSupported: process.platform === "darwin",
+        compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
+        nativeGlassAvailable: windowGlass(writeDiagnostic).available,
         performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
         report: writeDiagnostic,
       });
@@ -2968,7 +2977,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       }
       window.webContents.on("did-finish-load", () => {
         window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
-        window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedSidebarVibrancy);
+        window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
         window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
         window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
         window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
@@ -3109,7 +3118,8 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
     platform: process.platform,
     sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
     sidebarVibrancyMode: "off",
-    compositionSupported: process.platform === "darwin",
+    compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
+    nativeGlassAvailable: windowGlass(writeDiagnostic).available,
     performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
     prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
     highContrast: nativeTheme.shouldUseHighContrastColors,
@@ -3250,21 +3260,22 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
           },
         });
         let resolvedMaterial: ResolvedSidebarMaterial = presentation.material;
-        let resolvedSidebarVibrancy: "sidebar" | null = presentation.vibrancy;
+        let resolvedWindowMaterial: WindowMaterial | null = presentation.windowMaterial;
         let resolvedGlassRefusal: GlassRefusal | null = presentation.glassRefusal;
         const controller = createWindowPresentationController({
           window: {
-            setVibrancy: (value) => window.setVibrancy(value),
+            applyWindowMaterial: (material) =>
+              applyWindowMaterial(window, material, process.platform, windowGlass(writeDiagnostic)),
             publishResolvedMaterial: (material) => {
               resolvedMaterial = material;
               if (!window.webContents.isDestroyed()) {
                 window.webContents.send(IPC_CHANNELS.resolvedMaterial, material);
               }
             },
-            publishSidebarVibrancy: (vibrancy) => {
-              resolvedSidebarVibrancy = vibrancy;
+            publishWindowMaterial: (material) => {
+              resolvedWindowMaterial = material;
               if (!window.webContents.isDestroyed()) {
-                window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, vibrancy);
+                window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, material);
               }
             },
             publishGlassRefusal: (refusal) => {
@@ -3278,7 +3289,8 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
           platform: process.platform,
           sidebarMaterial: INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
           sidebarVibrancyMode: "off",
-          compositionSupported: process.platform === "darwin",
+          compositionSupported: nativeMaterialSupported(process.platform, systemRelease()),
+          nativeGlassAvailable: windowGlass(writeDiagnostic).available,
           performanceSafe: glassSafeAtStart(process.platform, powerMonitor),
           report: writeDiagnostic,
         });
@@ -3331,7 +3343,7 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
         });
         window.webContents.on("did-finish-load", () => {
           window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
-          window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedSidebarVibrancy);
+          window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
           window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
           window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
           window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());

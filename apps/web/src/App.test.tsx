@@ -6218,9 +6218,9 @@ describe("App", () => {
         return () => undefined;
       },
     );
-    let reportVibrancy: ((vibrancy: "sidebar" | null) => void) | undefined;
+    let reportVibrancy: ((material: "glass" | "sidebar" | "mica" | null) => void) | undefined;
     const subscribeResolvedSidebarVibrancy = vi.fn(
-      (listener: (vibrancy: "sidebar" | null) => void) => {
+      (listener: (material: "glass" | "sidebar" | "mica" | null) => void) => {
         reportVibrancy = listener;
         return () => undefined;
       },
@@ -6265,15 +6265,20 @@ describe("App", () => {
       expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
     );
 
-    // The near-opaque native wash relaxes only on the host's report that
-    // window vibrancy is applied, and returns as soon as the host withdraws it.
+    // The near-opaque native wash relaxes only on the host's report that a
+    // native material (vibrancy, macOS 26 glass or Windows Mica) is applied,
+    // and returns as soon as the host withdraws it.
     expect(document.documentElement.dataset.octantHostVibrancy).toBeUndefined();
-    reportVibrancy?.("sidebar");
-    await waitFor(() => expect(document.documentElement.dataset.octantHostVibrancy).toBe("active"));
-    reportVibrancy?.(null);
-    await waitFor(() =>
-      expect(document.documentElement.dataset.octantHostVibrancy).toBeUndefined(),
-    );
+    for (const material of ["sidebar", "glass", "mica"] as const) {
+      reportVibrancy?.(material);
+      await waitFor(() =>
+        expect(document.documentElement.dataset.octantHostVibrancy).toBe("active"),
+      );
+      reportVibrancy?.(null);
+      await waitFor(() =>
+        expect(document.documentElement.dataset.octantHostVibrancy).toBeUndefined(),
+      );
+    }
 
     await openSettingsFromSidebar(user);
     // Settings is a sheet over the shell, which keeps its frame and material.

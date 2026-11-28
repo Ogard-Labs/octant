@@ -114,10 +114,10 @@ export function useReleaseRingSync(
 }
 
 /**
- * Whether the host says native window vibrancy is applied right now. False on
- * remote clients and on hosts that never report it, so the native sidebar wash
- * only relaxes when something is genuinely frosting the desktop behind the
- * window.
+ * Whether the host says a native window material (glass, vibrancy or Mica) is
+ * applied right now. False on remote clients and on hosts that never report
+ * it, so the native wash only relaxes when something is genuinely frosting the
+ * desktop behind the window.
  */
 export function useHostReportedSidebarVibrancy(hostBridge: OctantHostBridge | undefined): boolean {
   const [active, setActive] = useState(false);
@@ -127,7 +127,7 @@ export function useHostReportedSidebarVibrancy(hostBridge: OctantHostBridge | un
       return;
     }
     const unsubscribe = hostBridge.subscribeResolvedSidebarVibrancy((vibrancy) => {
-      setActive(vibrancy === "sidebar");
+      setActive(vibrancy !== null);
     });
     return () => {
       unsubscribe();
