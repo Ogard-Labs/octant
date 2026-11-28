@@ -591,6 +591,14 @@ export function deleteSpreadsheetRowInBlock(
   });
 }
 
+/** Return whether a formula tokenizes and parses cleanly under the supported syntax. */
+export function isValidSpreadsheetFormulaSyntax(formula: string): boolean {
+  if (!formula.startsWith("=")) return false;
+  const tokens = tokenizeFormula(formula.slice(1));
+  if (!tokens.ok) return false;
+  return new FormulaParser(tokens.tokens).parse().ok;
+}
+
 /** Extract all function names referenced in a formula (uppercased). */
 export function extractFormulaFunctionNames(formula: string): ReadonlyArray<string> {
   if (!formula.startsWith("=")) return [];
@@ -1416,8 +1424,25 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       const b = toNumber(second.value);
       if (b === undefined) return errVal("#VALUE!");
       if (name === "ROUND") {
-        const factor = Math.pow(10, Math.trunc(b));
-        return Number.isFinite(factor) ? okVal(Math.round(a * factor) / factor) : errVal("#NUM!");
+        const digits = Math.trunc(b);
+        let roundedAbs: number;
+        if (digits === 0) {
+          roundedAbs = Math.floor(Math.abs(a) + 0.5);
+        } else if (digits > 0) {
+          const factor = Math.pow(10, digits);
+          if (!Number.isFinite(factor)) return errVal("#NUM!");
+          const scaled = Math.abs(a) * factor;
+          if (!Number.isFinite(scaled)) return errVal("#NUM!");
+          roundedAbs = Math.floor(scaled + 0.5 + Number.EPSILON * Math.max(1, scaled)) / factor;
+        } else {
+          const invFactor = Math.pow(10, -digits);
+          if (!Number.isFinite(invFactor)) return okVal(0);
+          const scaled = Math.abs(a) / invFactor;
+          roundedAbs = Math.floor(scaled + 0.5 + Number.EPSILON * Math.max(1, scaled)) * invFactor;
+        }
+        // Spreadsheets round halfway values away from zero rather than toward +Infinity.
+        const signed = a < 0 && roundedAbs !== 0 ? -roundedAbs : roundedAbs;
+        return Number.isFinite(signed) ? okVal(signed) : errVal("#NUM!");
       }
       if (name === "FLOOR") {
         if (b === 0) return errVal("#DIV/0!");

@@ -372,4 +372,61 @@ describe("canvasRevisionPolicy", () => {
       ]);
     }
   });
+
+  it("clears optional designSystem and directions absent from a restored whole version", () => {
+    const v1 = version();
+    const v2 = decodeCanvasVersion({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: ids.canvas,
+      versionId: ids.version2,
+      sequence: 2,
+      definition: {
+        ...definition,
+        title: "Updated with design system",
+        designSystem: {
+          name: "Acme",
+          brand: { "color-accent": "#2563eb" },
+        },
+        directions: [
+          {
+            directionId: "dir-1",
+            name: "Option A",
+            status: "active",
+            origin: {
+              versionId: ids.version,
+              sequence: 1,
+              blockId: "block-1",
+            },
+            blockIds: ["block-1"],
+            createdAt: later,
+          },
+        ],
+      },
+      createdBy: provenance.actor,
+      createdAt: later,
+    });
+
+    const restored = admitCanvasVersionRestore({
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: ids.canvas,
+        versionId: "33333333-3333-4333-8333-333333333336",
+        targetVersionId: ids.version,
+        scope: { kind: "whole-version" },
+        expectedSequence: 2,
+        acknowledgeConflicts: true,
+        actor: v1.createdBy,
+        issuedAt: "2026-08-01T21:20:00.000Z",
+      },
+      versions: [v1, v2],
+      now: "2026-08-01T21:20:00.000Z" as never,
+    });
+
+    expect(restored.kind).toBe("accepted");
+    if (restored.kind === "accepted") {
+      expect(restored.next.definition.title).toBe(v1.definition.title);
+      expect(restored.next.definition.designSystem).toBeUndefined();
+      expect(restored.next.definition.directions).toBeUndefined();
+    }
+  });
 });

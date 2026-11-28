@@ -306,4 +306,36 @@ describe("canvasSpreadsheetIo", () => {
     if (!parsed.ok) return;
     expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual([null, 42]);
   });
+
+  it("preserves cached values with a warning when an XLSX formula uses unsupported syntax", () => {
+    const fixedDate = new Date("2026-01-01T00:00:00.000Z");
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Rates" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>100*10%</f><v>10</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      fixedDate,
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, {
+      blockId: "unsupported-syntax",
+      title: "Rates",
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.warnings.some((w) => w.includes("unsupported formula syntax"))).toBe(true);
+    expect(spreadsheetCellDisplayValue(parsed.block.sheets[0]?.rows[0]?.cells[0])).toBe(10);
+  });
 });

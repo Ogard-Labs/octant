@@ -736,8 +736,13 @@ export function admitCanvasVersionRestore(input: {
       modelId: current.definition.provenance.modelId,
       createdAt: input.now,
     });
+    const {
+      designSystem: _currentDesignSystem,
+      directions: _currentDirections,
+      ...reprovenancedWithoutOptionalMeta
+    } = reprovenanced;
     validatedDefinition = validateCanvasDefinition({
-      ...reprovenanced,
+      ...(scopeBlockIds === "all" ? reprovenancedWithoutOptionalMeta : reprovenanced),
       schemaVersion: CANVAS_SCHEMA_VERSION,
       ...(scopeBlockIds === "all"
         ? {

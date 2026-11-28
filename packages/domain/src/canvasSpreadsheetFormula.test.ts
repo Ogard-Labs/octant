@@ -380,4 +380,34 @@ describe("canvasSpreadsheetFormula", () => {
     const evaluated = evaluateCanvasSpreadsheet(block);
     expect(spreadsheetCellDisplayValue(evaluated.sheets[0]?.rows[23]?.cells[0])).toBe("#VALUE!");
   });
+
+  it("rounds negative and positive halfway values away from zero in ROUND", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "round-half",
+      kind: "spreadsheet",
+      title: "Rounding",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Main",
+          columns: [{ id: "c1", label: "Result", type: "number" }],
+          rows: [
+            { id: "r1", cells: [{ formula: "=ROUND(-1.5, 0)" }] },
+            { id: "r2", cells: [{ formula: "=ROUND(-2.675, 2)" }] },
+            { id: "r3", cells: [{ formula: "=ROUND(2.675, 2)" }] },
+            { id: "r4", cells: [{ formula: "=ROUND(1.5, 0)" }] },
+            { id: "r5", cells: [{ formula: "=ROUND(-125, -1)" }] },
+            { id: "r6", cells: [{ formula: "=ROUND(-0.4, 0)" }] },
+          ],
+        },
+      ],
+    });
+    const evaluated = evaluateCanvasSpreadsheet(block);
+    const values = (evaluated.sheets[0]?.rows ?? []).map((row) =>
+      spreadsheetCellDisplayValue(row.cells[0]),
+    );
+    expect(values).toEqual([-2, -2.68, 2.68, 2, -130, 0]);
+    expect(Object.is(values[5], -0)).toBe(false);
+  });
 });

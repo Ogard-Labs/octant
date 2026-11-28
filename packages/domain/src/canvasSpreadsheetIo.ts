@@ -20,6 +20,7 @@ import {
   extractFormulaFunctionNames,
   indexToColumnLetters,
   isFormulaCell,
+  isValidSpreadsheetFormulaSyntax,
   rewriteFormulaSheetNames,
   shiftFormulaRowRefs,
   spreadsheetCellDisplayValue,
@@ -748,16 +749,23 @@ export function parseCanvasSpreadsheetXlsx(
       let hasFormula = false;
       if (formulaMatch !== null && (formulaMatch[1] ?? "").trim().length > 0) {
         const rawFormula = `=${unescapeXml(formulaMatch[1] ?? "").trim()}`;
-        const fns = extractFormulaFunctionNames(rawFormula);
-        const unsupported = fns.filter((fn) => !SUPPORTED_SPREADSHEET_FUNCTIONS.has(fn));
-        if (unsupported.length > 0) {
+        if (!isValidSpreadsheetFormulaSyntax(rawFormula)) {
           warnings.push(
-            `Sheet "${spec.name}" cell ${refAttr}: unsupported function ${unsupported.join(", ")} replaced with its cached value.`,
+            `Sheet "${spec.name}" cell ${refAttr}: unsupported formula syntax replaced with its cached value.`,
           );
           cellValue = scalar;
         } else {
-          hasFormula = true;
-          cellValue = { formula: rawFormula, ...(scalar === null ? {} : { cached: scalar }) };
+          const fns = extractFormulaFunctionNames(rawFormula);
+          const unsupported = fns.filter((fn) => !SUPPORTED_SPREADSHEET_FUNCTIONS.has(fn));
+          if (unsupported.length > 0) {
+            warnings.push(
+              `Sheet "${spec.name}" cell ${refAttr}: unsupported function ${unsupported.join(", ")} replaced with its cached value.`,
+            );
+            cellValue = scalar;
+          } else {
+            hasFormula = true;
+            cellValue = { formula: rawFormula, ...(scalar === null ? {} : { cached: scalar }) };
+          }
         }
       }
 
