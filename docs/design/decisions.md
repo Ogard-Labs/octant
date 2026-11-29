@@ -3939,6 +3939,7 @@ Status: Built. Since: 2026-11-28. Detail: [Mobile maturity: share into Octant fr
 Android gets internal builds of the same remote client by link. Public store preparation is in preview scope; listing and submission are separate maintainer actions.
 
 - Public store distribution requires a clearly labelled offline demo and no Octant account; sample changes stay in memory and device effects stay unavailable.
+- The demo reads as a real, current workspace: it follows the device's clock, lists a thread waiting on the person, reports sample plan usage, keeps pull request numbers and states consistent across places, and names no real third-party product or person. Its Add computer page offers Leave demo and connect.
 - Native and store acceptance is separate from the source implementation.
 
 Not built yet:

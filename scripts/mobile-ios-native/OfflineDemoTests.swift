@@ -152,7 +152,7 @@ final class OfflineDemoTests: XCTestCase {
         tap(element("mobile-home-composer-submit"))
         XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: 15))
         let reply = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "Mock reply to: " + prompt)
+            NSPredicate(format: "label CONTAINS %@", "This is a sample reply to \"" + prompt + "\"")
         ).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 15))
         let transcript = element("mobile-thread-transcript")
