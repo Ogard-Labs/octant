@@ -339,7 +339,7 @@ describe("the Diagnostics report copy", () => {
 });
 
 describe("the Usage destination", () => {
-  it("offers Diagnostics beside Octant records when the host can report them", async () => {
+  it("offers Turn health beside Requests when the host can report them", async () => {
     const dashboardClient = { load: vi.fn(() => new Promise<never>(() => undefined)) };
     render(
       <UsageWorkspace
@@ -348,7 +348,7 @@ describe("the Usage destination", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Diagnostics" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn health" }));
 
     expect(await screen.findByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Headline figures" })).toBeInTheDocument();

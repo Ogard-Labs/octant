@@ -49,14 +49,6 @@ const VIEWING_TIME_ZONE =
     ? "UTC"
     : Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const QUALITY_LABELS: Readonly<Record<UsageQuality, string>> = {
-  exact: "Exact",
-  estimated: "Estimated",
-  reconciled: "Reconciled",
-  stale: "Stale",
-  unavailable: "Unavailable",
-};
-
 const MODE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: "", label: "All modes" },
   { value: "chat", label: "Chat" },
@@ -314,17 +306,15 @@ export function UsageDashboard(props: UsageDashboardProps) {
         <UsageTotal label="Output tokens" value={data.totals.totalOutputTokens} />
       </div>
 
-      <div className="usage-dashboard__quality" role="group" aria-label="Data quality">
-        <QualityBadge count={data.totals.exactCount} label="Exact" quality="exact" />
-        <QualityBadge count={data.totals.estimatedCount} label="Estimated" quality="estimated" />
-        <QualityBadge count={data.totals.reconciledCount} label="Reconciled" quality="reconciled" />
-        <QualityBadge count={data.totals.staleCount} label="Stale" quality="stale" />
-        <QualityBadge
-          count={data.totals.unavailableCount}
-          label="Unavailable"
-          quality="unavailable"
-        />
-      </div>
+      <QualityLine
+        counts={[
+          [data.totals.exactCount, "exact"],
+          [data.totals.estimatedCount, "estimated"],
+          [data.totals.reconciledCount, "reconciled"],
+          [data.totals.staleCount, "stale"],
+          [data.totals.unavailableCount, "unavailable"],
+        ]}
+      />
 
       {data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? null : (
         <UsageThreadMetrics
@@ -1027,19 +1017,21 @@ function OperationalMetric(props: {
   );
 }
 
-function QualityBadge(props: {
-  readonly count: number;
-  readonly label: string;
-  readonly quality: UsageQuality;
-}) {
-  if (props.count === 0) return null;
+/**
+ * How exact the totals are, as one line in words ("13 exact · 1 estimated").
+ * It was a row of bordered chips reading "Exact: 13", which read as debug
+ * output beside the totals it qualifies.
+ */
+function QualityLine(props: { readonly counts: ReadonlyArray<readonly [number, UsageQuality]> }) {
+  const parts = props.counts
+    .filter(([count]) => count > 0)
+    .map(([count, quality]) => `${count.toLocaleString("en")} ${quality}`);
+  if (parts.length === 0) return null;
   return (
-    <span
-      className={`usage-dashboard__quality-badge usage-dashboard__quality-badge--${props.quality}`}
-      data-quality={props.quality}
-    >
-      {QUALITY_LABELS[props.quality]}: {props.count}
-    </span>
+    <p className="oct-meta usage-dashboard__quality">
+      <span className="sr-only">Data quality: </span>
+      {parts.join(" · ")}
+    </p>
   );
 }
 

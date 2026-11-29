@@ -824,8 +824,16 @@ says "(default)" with Cancel ([Thread view: usage-limit strip](thread-view.md#us
 maintainer decision, 2026-11-26).
 
 The Usage destination opens local provider history by default when that host
-supports it. Octant records remain a separate source; the two totals are never
-added. A period change replaces the query, cancels the previous read, and cannot
+supports it. Its sources are named for what a person reads (maintainer
+request, 2026-11-29; they were Provider history, Octant records and
+Diagnostics): **Spending** is the providers' own history on this computer, with
+cost; **Requests** is what Octant counted itself, requests and tokens with no
+prices; **Turn health** is how turns went; and **Benchmarks** follows where the
+host offers it. Spending and Requests stay separate sources; the two totals are
+never added. How exact the Requests totals are is one meta line in words ("13
+exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
+on one line in the 24px between the toolbar and Overview, so an empty state
+leaves no gap there. A period change replaces the query, cancels the previous read, and cannot
 render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
@@ -865,7 +873,7 @@ history comes from, that costs are in USD and are not a subscription invoice,
 and what provider limits include. A state of the read itself (reading, failed,
 incomplete, no source) and the count of unpriced requests stay on the page.
 
-Diagnostics is the third source in the same toggle group, offered when the host
+Turn health is the third source in the same toggle group, offered when the host
 answers turn diagnostics. It reads how turns went across every provider and mode
 ([architecture: reading how turns went](../architecture.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and

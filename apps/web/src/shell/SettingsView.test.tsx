@@ -1988,8 +1988,8 @@ describe("SettingsView", () => {
     expect(localUsageHistoryClient.load).toHaveBeenCalled();
     // Both sources stay one control away from each other.
     const source = screen.getByRole("group", { name: "Usage source" });
-    expect(within(source).getByRole("button", { name: "Provider history" })).toBeVisible();
-    expect(within(source).getByRole("button", { name: "Octant records" })).toBeVisible();
+    expect(within(source).getByRole("button", { name: "Spending" })).toBeVisible();
+    expect(within(source).getByRole("button", { name: "Requests" })).toBeVisible();
     // The embedded view contributes its controls, not a second page title.
     expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
   });
@@ -2015,7 +2015,7 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ spendCeilingShown: true });
   });
 
-  it("offers Diagnostics in Usage and leaves Settings for the thread of a failed turn", async () => {
+  it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
     const threadId = "66000000-0000-4000-8000-0000000000d1";
     const report = buildTurnDiagnosticsReport(
       [
@@ -2056,7 +2056,7 @@ describe("SettingsView", () => {
 
     fireEvent.click(
       within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", {
-        name: "Diagnostics",
+        name: "Turn health",
       }),
     );
 
