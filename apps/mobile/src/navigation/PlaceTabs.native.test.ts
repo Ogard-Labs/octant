@@ -7,7 +7,10 @@ import type { PlaceTabsProps } from "./PlaceTabs.types";
 
 const native = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return { host: undefined as undefined | Record<string, (event: object) => void> };
+  return {
+    host: undefined as undefined | Record<string, (event: object) => void>,
+    screens: [] as Array<Readonly<Record<string, unknown>>>,
+  };
 });
 
 vi.mock("react-native", async () => ({
@@ -20,7 +23,10 @@ vi.mock("react-native-screens", () => ({
       native.host = props;
       return props.children;
     },
-    Screen: (props: { readonly children?: ReactNode }) => props.children ?? null,
+    Screen: (props: { readonly children?: ReactNode } & Readonly<Record<string, unknown>>) => {
+      native.screens.push(props);
+      return props.children ?? null;
+    },
   },
 }));
 vi.mock("react-native-safe-area-context", () => ({
@@ -98,6 +104,13 @@ it("leaves a repeated tap to the bar when the bar already returned the place to 
   await render(onSelect);
   await selected({ isRepeated: true, hasTriggeredSpecialEffect: true });
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("captions the New tab New rather than the system's Search caption", async () => {
+  await render(vi.fn());
+  const newTab = native.screens.find((screen) => screen["screenKey"] === "new");
+  expect(newTab?.["title"]).toBe("New");
+  expect(newTab?.["tabBarItemAccessibilityLabel"]).toBe("New thread");
 });
 
 it("sets explicit Android Material tab bar glyph tints in both light and dark schemes", async () => {

@@ -8,6 +8,7 @@ import {
   type TabsScreenAppearanceAndroid,
 } from "react-native-screens";
 import { useTheme, withAlpha, type ThemeColors } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { hapticSelect } from "../ui/haptics";
 import { NewButton } from "./NewButton";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
@@ -181,6 +182,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
             screenKey={NEW_KEY}
             tabBarItemAccessibilityLabel="New thread"
             tabBarItemTestID="mobile-new-thread"
+            title={MOBILE_COPY.newTab}
           />
         ) : null}
       </Tabs.Host>
