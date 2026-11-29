@@ -1250,6 +1250,18 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   background: transparent;
 }
 
+/* Under Glass alone the start screens and the Pull requests and Issues pages
+   are clear on the coat as well: each paints the page colour on its own, so in
+   the packaged app (macOS 27, 2026-11-29) Code Home and both pages stood as an
+   opaque #151515 stage beside a #484848 sidebar under the same Glass. */
+.shell--material-translucent.shell-frame .draft-thread,
+.shell--material-translucent.shell-frame .chat-welcome,
+.shell--material-translucent.shell-frame .work-composer-adapter,
+.shell--material-translucent.shell-frame .code-composer-adapter,
+.shell--material-translucent.shell-frame .pr-page {
+  background: transparent;
+}
+
 /* The design system's raised step (`--oct-surface`) is the opaque floating
    colour, so the creation paths, suggestion cards, and agent cards on these
    pages stayed solid once the page under them was clear. On a page they are

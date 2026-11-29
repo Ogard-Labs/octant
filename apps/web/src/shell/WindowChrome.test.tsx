@@ -947,6 +947,23 @@ describe("WindowChrome", () => {
     }
   });
 
+  it("clears the start screens and the Pull requests and Issues pages under Glass with no ground", () => {
+    // Each paints the opaque page colour on its own: under Glass alone Code
+    // Home stood as a dark stage beside the clear sidebar.
+    for (const page of [
+      ".draft-thread",
+      ".chat-welcome",
+      ".work-composer-adapter",
+      ".code-composer-adapter",
+      ".pr-page",
+    ]) {
+      expect(
+        cssRule(`.shell--material-translucent.shell-frame ${page}`),
+        `${page} stays opaque under Glass`,
+      ).toContain("background: transparent;");
+    }
+  });
+
   it("uses the host-resolved material without an extra renderer delay", () => {
     // Material is already resolved by the native presentation controller,
     // including its platform, performance, contrast, and transparency gates.

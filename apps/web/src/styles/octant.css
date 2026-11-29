@@ -3382,6 +3382,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   border-radius: var(--oct-radius-md);
   background: var(--board-well);
 }
+/* Under Glass a lane's well is a step of ink on the coat, as a card is: mixed
+   into the opaque page colour it stood as four dark slabs on the grey glass
+   (packaged app, macOS 27, 2026-11-29). */
+html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--material-translucent
+  .board-col {
+  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+}
 /* A lane is named once, quietly: mark, label, count, no rule underneath.
    The well and the cards carry the edges, so a rule under each head drew a
    second grid inside every column. */
