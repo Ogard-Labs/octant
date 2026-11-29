@@ -805,6 +805,28 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
+  /** Sets whether agents in other Projects on this computer may read transcripts here. */
+  async function setCrossProjectThreadReads(
+    projectId: ProjectId,
+    enabled: boolean,
+  ): Promise<boolean> {
+    const project = projectById.get(projectId);
+    if (project === undefined || project.type === "chat") return false;
+    const crossProjectThreadReads = enabled ? "enabled" : "disabled";
+    if ((project.crossProjectThreadReads ?? "disabled") === crossProjectThreadReads) return true;
+    return execute(
+      {
+        kind: "change-project-cross-project-thread-reads",
+        projectId,
+        expectedVersion: project.version,
+        crossProjectThreadReads,
+      },
+      enabled
+        ? "Agents in other Projects may now read threads here."
+        : "Agents in other Projects can no longer read transcripts here.",
+    );
+  }
+
   /** Sets which key providers run as themselves in this Work or Code Project. */
   async function setNativeProviders(
     projectId: ProjectId,
@@ -1256,6 +1278,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     setCodeAgentDefaultBranchPush,
     setCodeIssueUpdates,
     setProviderPolicy,
+    setCrossProjectThreadReads,
     setNativeProviders,
     setAgentMemoryWrites,
     askAgainForGeneration,

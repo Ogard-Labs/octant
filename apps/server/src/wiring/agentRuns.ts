@@ -816,6 +816,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
     readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
+    /** Emits a live work-list refresh when a subagent's wait state changes without journaling. */
+    readonly onAgentRunWaitStateChanged?: () => void;
   };
 
 export function wireAgentRuns(deps: AgentRunsDependencies) {
@@ -1480,6 +1482,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     providerSlotWaitLimitMs: () =>
       (agentRunSettingsStore.current().providerSlotWaitMinutes ??
         DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES) * 60_000,
+    ...(deps.onAgentRunWaitStateChanged === undefined
+      ? {}
+      : { onWaitStateChanged: deps.onAgentRunWaitStateChanged }),
     parentAuthority: {
       current: (run) =>
         currentParentAuthorityForWaiter({

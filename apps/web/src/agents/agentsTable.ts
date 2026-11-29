@@ -1,6 +1,6 @@
 import type { AgentRunCenterSummary, AgentRunLifecycleStatus } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
-import { compactSpan } from "../automation/automationTable";
+import { elapsedLabel, relativeTimeLabel } from "../lib/relativeTime";
 import type { OctantStatusTone } from "../ui/base/OctantStatusDot";
 import { formatAgentRunTokenCount } from "./agentRunGraphFacts";
 
@@ -11,9 +11,12 @@ import { formatAgentRunTokenCount } from "./agentRunGraphFacts";
  */
 export function agentStatusTone(status: AgentRunLifecycleStatus): OctantStatusTone {
   switch (status) {
+    // Running takes the accent, as an active item does in Work's list: at the
+    // ink's 45% it sat beside a cancelled run's grey and did not stand out.
+    case "running":
+      return "accent";
     case "queued":
     case "starting":
-    case "running":
     case "waiting":
       return "active";
     case "completed":
@@ -26,10 +29,9 @@ export function agentStatusTone(status: AgentRunLifecycleStatus): OctantStatusTo
   }
 }
 
-/** "12m ago", "2d 8h ago", or "just now": when the run started. */
+/** "12m ago", "18h ago", "2d ago" or "just now": the app's own short age. */
 export function startedCell(createdAt: string, now: string): string {
-  const span = compactSpan(Date.parse(now) - Date.parse(createdAt));
-  return span === "now" ? "just now" : `${span} ago`;
+  return relativeTimeLabel(createdAt, Date.parse(now));
 }
 
 /**
@@ -49,7 +51,7 @@ export function runTimeCell(
   if (summary.lifecycleStatus === "queued" || summary.lifecycleStatus === "starting") return "";
   if (!isAgentRunActiveStatus(summary.lifecycleStatus)) return "";
   const span = Date.parse(now) - Date.parse(summary.createdAt);
-  return Number.isFinite(span) && span >= 0 ? compactSpan(span) : "";
+  return Number.isFinite(span) && span >= 0 ? elapsedLabel(summary.createdAt, Date.parse(now)) : "";
 }
 
 export interface UsageCell {

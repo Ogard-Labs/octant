@@ -221,7 +221,10 @@ function ProviderGroupView(props: {
       <div className="model-picker__group-header">
         <span className="model-picker__group-name">{group.instance.displayName}</span>
         <span className="model-picker__group-meta">
-          <span className="model-picker__group-driver">{group.driverLabel}</span>
+          {/* "Codex  Codex": the runtime is named once when the provider already carries it. */}
+          {group.driverLabel === group.instance.displayName ? null : (
+            <span className="model-picker__group-driver">{group.driverLabel}</span>
+          )}
           {group.endpointHost !== undefined ? (
             <span className="model-picker__group-host">{group.endpointHost}</span>
           ) : null}

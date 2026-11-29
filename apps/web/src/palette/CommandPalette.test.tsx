@@ -251,16 +251,15 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Toggle Zen mode/ })).toHaveTextContent("⌘⇧E");
   });
 
-  it("keeps host authority context and the close key in a quiet footer", async () => {
+  it("names where commands come from and the close key in a quiet footer, without mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());
 
     await openPalette(user);
 
     const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent(
-      "Commands from this computer. Every action still runs its normal authority check.",
-    );
+    expect(footer).toHaveTextContent("Commands from this computer.");
+    expect(footer).not.toHaveTextContent(/authority/);
     expect(footer).toHaveTextContent("Esc");
     expect(footer).toHaveTextContent("Close");
   });

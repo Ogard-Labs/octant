@@ -2921,7 +2921,7 @@ describe("useShellController", () => {
 
     expect(result.current.settings?.sidebarMaterial).toBe("system");
     expect(result.current.errorMessage).toBe("Sidebar material was rejected.");
-    expect(result.current.announcement).toMatch(/command rejected/i);
+    expect(result.current.announcement).toMatch(/^Octant could not do that\./);
   });
 
   it.each([
@@ -2947,7 +2947,7 @@ describe("useShellController", () => {
       expect(result.current.status).toBe("ready");
       expect(result.current.workspace?.activeMode).toBe("chat");
       expect(result.current.errorMessage).toBe(message);
-      expect(result.current.announcement).toMatch(/command rejected/i);
+      expect(result.current.announcement).toMatch(/^Octant could not do that\./);
     },
   );
 

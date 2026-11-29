@@ -165,12 +165,17 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
                   ? "1 file"
                   : `${diff.changedFiles.toLocaleString("en")} files`}
               </span>
-              <span className="finished-receipt__added">
-                {`+${diff.insertions.toLocaleString("en")}`}
-              </span>
-              <span className="finished-receipt__removed">
-                {`−${diff.deletions.toLocaleString("en")}`}
-              </span>
+              {/* A side with no lines is left out, never "−0". */}
+              {diff.insertions === 0 ? null : (
+                <span className="finished-receipt__added">
+                  {`+${diff.insertions.toLocaleString("en")}`}
+                </span>
+              )}
+              {diff.deletions === 0 ? null : (
+                <span className="finished-receipt__removed">
+                  {`−${diff.deletions.toLocaleString("en")}`}
+                </span>
+              )}
             </>
           ) : (
             <span>Diff unavailable</span>

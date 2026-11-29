@@ -87,6 +87,23 @@ describe("FinishedReceiptCard", () => {
     expect(within(card).getByText("12 passed (12)")).toBeVisible();
   });
 
+  it("leaves out a side of the diff with no lines rather than printing −0", () => {
+    render(
+      <FinishedReceiptCard
+        receipt={sampleReceipt({
+          receipt: {
+            ...sampleReceipt().receipt,
+            diff: { status: "observed", changedFiles: 1, insertions: 5, deletions: 0 },
+          },
+        })}
+      />,
+    );
+
+    const card = screen.getByRole("region", { name: "Finished, with proof" });
+    expect(within(card).getByText("+5")).toBeVisible();
+    expect(card).not.toHaveTextContent("−0");
+  });
+
   it("shows stale status and unavailable diff when files changed or no folder exists", () => {
     const base = sampleReceipt();
     render(

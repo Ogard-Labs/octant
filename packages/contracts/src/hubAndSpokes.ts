@@ -140,6 +140,42 @@ export const PeerDelegationGrant = Schema.Struct({
 });
 export type PeerDelegationGrant = typeof PeerDelegationGrant.Type;
 
+/** How much of a Project's open Work and Code threads another member may read. */
+export const PEER_READ_THREADS_DEPTHS = ["status", "status-and-text"] as const;
+export const PeerReadThreadsDepth = Schema.Literals(PEER_READ_THREADS_DEPTHS);
+export type PeerReadThreadsDepth = typeof PeerReadThreadsDepth.Type;
+
+/**
+ * What a spoke lets one other member read of its open Work and Code threads:
+ * named Projects only, at the chosen depth, bound to the member's identity key
+ * fingerprint when granted. Absent is off, never in the full-member grant, and
+ * a swapped key drops it.
+ */
+export const PeerReadThreadsGrant = Schema.Struct({
+  projects: Schema.Array(ProjectId).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(unique, uniqueMessage),
+  ),
+  depth: PeerReadThreadsDepth,
+  identityKeyFingerprint: digest,
+});
+export type PeerReadThreadsGrant = typeof PeerReadThreadsGrant.Type;
+
+/**
+ * The hub's own read-threads scope: the hub keeps no peer grants, so its person
+ * names the Projects here that full members may read, and at what depth.
+ */
+export const HubReadThreadsScope = Schema.Struct({
+  projects: Schema.Array(ProjectId).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(unique, uniqueMessage),
+  ),
+  depth: PeerReadThreadsDepth,
+});
+export type HubReadThreadsScope = typeof HubReadThreadsScope.Type;
+
 /**
  * What a spoke lets another member do to it. Without `delegation` the member
  * may not delegate; `answerApprovals` is honored only for a guest.
@@ -155,6 +191,11 @@ export const PeerGrant = Schema.Struct({
    * not the authority. Absent reads as off.
    */
   moveIn: Schema.optional(Schema.Boolean),
+  /**
+   * Read threads: named Projects and depth (`status` or `status-and-text`),
+   * bound to the member's identity key fingerprint when granted. Absent is off.
+   */
+  readThreads: Schema.optional(PeerReadThreadsGrant),
 });
 export type PeerGrant = typeof PeerGrant.Type;
 

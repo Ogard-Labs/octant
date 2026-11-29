@@ -6,7 +6,9 @@ import type {
   HostDataMapOutboundCategory,
   HostDataMapProject,
 } from "@octant/contracts/host-data-map";
+import type { ReactNode } from "react";
 import { SettingsFactList, SettingsPanel, SettingsState } from "../settings/primitives";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const UNKNOWN = "unknown";
 
@@ -57,9 +59,8 @@ function HostFacts({ report }: { readonly report: HostDataMap }) {
             label: "Kind",
             value: host.kind === "headless" ? "Headless computer" : "Desktop app",
           },
-          { label: "Journal", value: locationText(host.journal) },
-          { label: "Projections", value: locationText(host.projections) },
-          { label: "Credentials", value: credentialsText(host.credentials) },
+          ...storeFacts(host.journal, host.projections),
+          { label: "Credentials", value: <CredentialsValue credentials={host.credentials} /> },
         ]}
       />
       <NamedLocationList heading="Artifacts" entries={host.artifacts} />
@@ -69,50 +70,56 @@ function HostFacts({ report }: { readonly report: HostDataMap }) {
   );
 }
 
+/**
+ * Every Project in one section. A section per Project put each Project's name
+ * among the page's own sections in the "On this page" row ("panes-demo" between
+ * "Data map" and "Backup"), so the row mixed two kinds of thing and ran off the
+ * page (maintainer request, 2026-11-29).
+ */
 function ProjectList({ report }: { readonly report: HostDataMap }) {
+  const description = "Storage that belongs to a Project on this computer.";
   if (report.projects.kind === "unknown") {
     return (
-      <SettingsPanel
-        title="Projects"
-        description="Storage that belongs to a Project on this computer."
-      >
+      <SettingsPanel title="Projects" description={description}>
         <SettingsState kind="empty">{UNKNOWN}</SettingsState>
       </SettingsPanel>
     );
   }
   if (report.projects.projects.length === 0) {
     return (
-      <SettingsPanel
-        title="Projects"
-        description="Storage that belongs to a Project on this computer."
-      >
+      <SettingsPanel title="Projects" description={description}>
         <SettingsState kind="empty">No Projects on this computer.</SettingsState>
       </SettingsPanel>
     );
   }
   return (
-    <>
-      {report.projects.projects.map((project) => (
-        <SettingsPanel
-          key={String(project.projectId)}
-          title={project.name}
-          description={`${PROJECT_TYPE_LABELS[project.type]} Project.`}
-        >
-          <ProjectFacts project={project} />
-        </SettingsPanel>
-      ))}
-    </>
+    <SettingsPanel title="Projects" description={description}>
+      <div className="settings-panel__stack">
+        {report.projects.projects.map((project) => (
+          <section
+            aria-label={project.name}
+            className="host-data-map__project"
+            key={String(project.projectId)}
+          >
+            <h3 className="host-data-map__project-name">
+              {project.name}
+              <span className="oct-meta">{` · ${PROJECT_TYPE_LABELS[project.type]}`}</span>
+            </h3>
+            <ProjectFacts project={project} />
+          </section>
+        ))}
+      </div>
+    </SettingsPanel>
   );
 }
 
 function ProjectFacts({ project }: { readonly project: HostDataMapProject }) {
-  const facts: Array<{ readonly label: string; readonly value: string }> = [
-    { label: "Journal", value: locationText(project.journal) },
-    { label: "Projections", value: locationText(project.projections) },
-    { label: "Credentials", value: credentialsText(project.credentials) },
+  const facts: Array<{ readonly label: string; readonly value: ReactNode }> = [
+    ...storeFacts(project.journal, project.projections),
+    { label: "Credentials", value: <CredentialsValue credentials={project.credentials} /> },
   ];
   if (project.boundRoot !== undefined) {
-    facts.push({ label: "Bound folder", value: locationText(project.boundRoot) });
+    facts.push({ label: "Bound folder", value: <LocationValue location={project.boundRoot} /> });
   }
   return (
     <div className="settings-panel__stack">
@@ -121,6 +128,24 @@ function ProjectFacts({ project }: { readonly project: HostDataMapProject }) {
       <NamedLocationList heading="Caches" entries={project.caches} />
     </div>
   );
+}
+
+/**
+ * Where the history lives, and the workspace read from it when that is a
+ * separate file. "Journal" and "Projections" named the mechanism; the two
+ * were one file on every computer seen, listed twice (maintainer request,
+ * 2026-11-29).
+ */
+function storeFacts(
+  history: HostDataMapLocation,
+  workspace: HostDataMapLocation,
+): ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> {
+  const same =
+    history.kind === "known" && workspace.kind === "known" && history.path === workspace.path;
+  return [
+    { label: "History", value: <LocationValue location={history} /> },
+    ...(same ? [] : [{ label: "Current state", value: <LocationValue location={workspace} /> }]),
+  ];
 }
 
 function RelatedActions({ report }: { readonly report: HostDataMap }) {
@@ -155,7 +180,7 @@ function NamedLocationList(props: {
       <SettingsFactList
         facts={props.entries.map((entry) => ({
           label: entry.name,
-          value: locationText(entry.location),
+          value: <LocationValue location={entry.location} />,
         }))}
       />
     </div>
@@ -176,15 +201,43 @@ function OutboundList(props: { readonly categories: ReadonlyArray<HostDataMapOut
   );
 }
 
-function locationText(location: HostDataMapLocation): string {
-  return location.kind === "known" ? location.path : UNKNOWN;
+/** A path is set in the code face; a place the host could not verify says so. */
+function LocationValue(props: { readonly location: HostDataMapLocation }) {
+  return props.location.kind === "known" ? (
+    <span className="host-data-map__path">{props.location.path}</span>
+  ) : (
+    UNKNOWN
+  );
 }
 
-function credentialsText(credentials: HostDataMapCredentials): string {
+/**
+ * Where credentials are kept and how many, with the service names behind a
+ * disclosure. Listed inline, nine `app.octant.*` names made the row a wall of
+ * identifiers (maintainer request, 2026-11-29).
+ */
+function CredentialsValue(props: { readonly credentials: HostDataMapCredentials }) {
+  const { credentials } = props;
   if (credentials.kind === "unknown") return UNKNOWN;
-  const backend = credentials.backend === "keychain" ? "Keychain" : "secret-service";
-  if (credentials.entries.length === 0) return backend;
-  return `${backend}: ${credentials.entries.map((entry) => entry.service).join(", ")}`;
+  const store = credentials.backend === "keychain" ? "Keychain" : "Credential store";
+  const count = credentials.entries.length;
+  if (count === 0) return store;
+  return (
+    <OctantCollapsible
+      chevron="start"
+      chevronSize={12}
+      className="host-data-map__credentials"
+      summary={`${store} · ${String(count)} ${count === 1 ? "item" : "items"}`}
+      summaryClassName="host-data-map__credentials-summary"
+    >
+      <ul className="host-data-map__credential-list">
+        {credentials.entries.map((entry) => (
+          <li className="host-data-map__path" key={entry.service}>
+            {entry.service}
+          </li>
+        ))}
+      </ul>
+    </OctantCollapsible>
+  );
 }
 
 function outboundText(category: HostDataMapOutboundCategory): string {

@@ -100,24 +100,40 @@ absolute paths, raw body text, credentials, or provider payloads.
 ## Sibling-thread reads
 
 The read operations of `octant_threads`, the tool whose `send` carries
-messaging, are its read-only companion: a Work or Code turn may list, read,
-and wait on the other open threads of its own Project, which share its mode. The
-effective rule is the paragraph on seeing sibling threads in
-[`../architecture.md`](../architecture.md); this section records how its read
-path meets the threats above.
+messaging, are its read-only companion: on person-started and coordinator
+turns, a Work or Code turn may list and wait on open Work and Code threads
+across Projects its window can reach on the same host (and across connected hub
+members with an explicit `readThreads` grant), and may read transcripts from
+another Project on the same host when the person enabled **"Agents in other
+Projects may read threads here"** (off by default) or from another hub member
+when granted `status-and-text`. Routines, message wakes, delegated work, and
+outside agents stay restricted to same-Project, same-mode threads. The
+effective rule is in [`../architecture.md`](../architecture.md) and
+[`../design/hub-and-spokes.md`](../design/hub-and-spokes.md); this section
+records how its read path meets the threats above.
 
-- **Taint before return (T2).** A `list` or `read` answer reaches the provider
-  only after the host has journaled `thread.external-content-ingested@1` on
-  the reader, under the source label `sibling-thread`, for that call. A call
-  the host cannot mark returns `unavailable` and nothing else. The answer sits
-  inside the shared external-data frame. `wait` returns a closed set of states
-  and does not mark.
-- **One-sentence refusal (T6).** Every reference outside the readable set (an
-  unknown or malformed one, another Project, the caller, a child run, a
-  completed, archived, or deleted thread) refuses `unauthorized` in one
-  sentence. The set is re-decided at every call, again after `read` reads its
-  transcript, and on every look of a `wait`, so a thread that closes or moves
-  meanwhile refuses too.
+- **Taint before return (T2).** Every local or remote `list` or `read` answer
+  reaches the provider only after the host has journaled
+  `thread.external-content-ingested@1` on the reader, under the source label
+  `sibling-thread`, for that call. A call the host cannot mark returns
+  `unavailable` and nothing else. The answer sits inside the shared
+  external-data frame. `wait` returns a closed set of states and does not mark.
+- **Provider-rule isolation.** Before any status row or transcript leaves a
+  same-host Project, that Project's provider rule must admit the reading
+  thread's provider and model. On cross-computer calls, the asked host drops
+  every Project that carries a provider rule because it cannot verify the
+  remote asking thread's model.
+- **One-sentence refusal and key binding (T6).** Every reference outside the
+  readable set (an unknown or malformed reference, ungranted Project or member,
+  status-only grant on `read`, provider-ruled Project, swapped member key, the
+  caller, a child run, a Chat thread, or a completed, archived, or deleted
+  thread) refuses `unauthorized` in one sentence. Per-member `readThreads`
+  grants bind to the member's identity key fingerprint and drop on key swap,
+  and asked hosts enforce a per-member rate limit and journal
+  `hub-and-spokes.threads-read@1` without transcript text or titles. The set
+  is re-decided at every call, again after `read` reads its transcript, and on
+  every look of a `wait`, so a thread that closes or moves meanwhile refuses
+  too.
 - **Per-turn bounds (T3).** A turn may make 8 `read` and 4 `wait` calls, and
   each `wait` blocks at most 120 seconds. Refused calls count toward the
   bound, so probing references costs what reading does.

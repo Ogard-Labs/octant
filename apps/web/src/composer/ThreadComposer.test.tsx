@@ -196,7 +196,7 @@ describe("ThreadComposer", () => {
     const above = container.querySelector(".composer-start");
     expect(above).toContainElement(meters);
     expect(above?.querySelector(".composer-tray")).toBeNull();
-    expect(meters).toHaveTextContent("85% left · 43% left");
+    expect(meters).toHaveTextContent("5h: 85% left · Week: 43% left");
     // One row under the box: where the thread runs leads it, the model and
     // the mode (the surface's own row) end it.
     const under = container.querySelector(".composer-under");

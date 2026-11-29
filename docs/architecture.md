@@ -478,8 +478,8 @@ Settings loads the full registry of controls and search terms when it opens.
 The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
-entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 653,381 B
-(638 KiB), and the initial JavaScript and CSS at most 1,157,156 B after gzip
+entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 657,158 B
+(642 KiB), and the initial JavaScript and CSS at most 1,157,156 B after gzip
 level 6. A change that grows any measure past its budget fails. A change that
 shrinks one lowers the recorded budget. Raising a budget is a maintainer
 decision; the editable composer prompt that holds inline `@model` chips raised
@@ -493,7 +493,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 The window build marks every `Schema` call pure and treats every workspace
@@ -597,7 +597,17 @@ that Octant could not start, the reason in a bounded scrolling block (the
 heading and the Quit button stay in view however long the reason is), and one
 Quit button. It names no log, because the reason is written only to stderr and
 a person who opened the app from the Dock cannot read that; the reason is
-selectable text in the window. The page is a static document loaded as a data URL into a sandboxed,
+selectable text in the window. A refused data folder is named with its path
+and what to change, never by the check's code: until 2026-11-29 a data folder
+made with the system's default permissions (0755) read "Octant host path
+validation failed (unsafe-mode)" with only Quit (maintainer request). For that
+one refusal, a folder that is the person's own and only too open, the window
+adds **Make it private** before Quit. It re-checks the folder on the opened
+directory itself (a real directory, no symbolic link on its path, owned by the
+person) and only then sets it to 0700, relaunches, and lets the unchanged
+start-up check run again; a folder owned by another account or reached
+through a symbolic link keeps only the instructions and Quit. The startup check
+itself is never loosened. The page is a static document loaded as a data URL into a sandboxed,
 context-isolated window with no preload and no script, so it needs no renderer
 or host, loads nothing from the network, and refuses every navigation but its
 Quit link. SIGTERM, SIGINT, a logout or shutdown request, the Quit menu item,
@@ -1591,6 +1601,19 @@ shortcut) stay in development builds and in packaged Preview and candidate
 builds, and are hidden in a packaged stable release, decided by the build's
 version (maintainer decision, 2026-11-06). Octant Nightly hides them whenever
 it is packaged.
+
+View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
+**Show or hide Environment**, then zoom and Full Screen (maintainer request,
+2026-11-29; until then View held only zoom and Full Screen). Each sends one
+fixed command id to the focused window, which runs its own action: the sidebar
+chord's, and the Terminal and Environment tool buttons of the focused pane, so
+the menu reaches nothing a window could not already do. Only the sidebar has a
+chord, and the menu shows the one the window reports from Settings ›
+Keybindings (`Mod+\` by default); the terminal and Environment have none, so
+their items carry none. The menu shows the chord without registering it, so
+only the window's own listener runs it and the action never runs twice: on
+Windows and Linux a registered menu accelerator can fire beside the page's
+listener.
 
 ### Desktop context menus
 
@@ -6394,44 +6417,62 @@ it creates a worker thread, under the rules in
   message between a Work and a Code thread as unreachable at admission and
   again at delivery, whatever Project their records name.
 
-- **Who may see whom.** The caller is a Work or Code thread's turn; the
-  targets are the other threads of the same Project, which are all of its
-  mode, that are neither completed nor archived (in Work also neither marked
-  Done nor being deleted). Threads of another Project, the caller itself,
-  child runs (they have the managed `status` and `wait`), deleted threads,
-  every Chat thread, and a thread of the other mode are never listed or
-  readable. The host decides the set from the
-  caller's own thread on every call; the model supplies no Project, path, or
-  window.
+- **Who may see whom (amended 2026-11-29).** The caller is a Work or Code
+  thread's turn. On turns started by a person (local window or person-paired
+  Full device) and on a coordinator's own turns, `list` and `wait` see every
+  open Work and Code thread the turn's window can reach on this host whose
+  target Project's provider rule admits the reading thread's model; `read`
+  reaches same-Project threads as before and reaches another Project on this
+  host only when the person enabled that Project's per-Project switch
+  **"Agents in other Projects may read threads here"** (off by default, Work
+  and Code only, journaled as `project.cross-project-thread-reads-changed@1`,
+  person-only) and the target Project's provider rule admits the reading
+  thread's model. Routines, message wakes, delegated work, and outside agents
+  keep the same-Project, same-mode set. The caller itself, child runs (they
+  have the managed `status` and `wait`), completed, archived, or deleted
+  threads, and every Chat thread are never listed or readable. Across
+  connected hub members, person-started and coordinator turns may also call
+  `list` (with `member`), `read`, and `wait` against full hub members under
+  the asked host's explicit `readThreads` grant (named Projects and depth
+  `status` or `status-and-text`, off by default, dropping any Project that
+  carries a provider rule because the asked host cannot verify the remote
+  caller's model; see [Hub and spokes](design/hub-and-spokes.md#messaging-between-members)).
+  The host decides the set from the caller's own thread on every call; the
+  model supplies no Project, path, or window.
 - **Operations.** `list` returns, for each target, a reference, the title, the
-  state (`working`, `waiting-for-person`, or `idle`), and when the state last
-  changed: at most 32 rows, most recently changed first, with `truncated`.
+  state (`working`, `waiting-for-person`, or `idle`), when the state last
+  changed, and (from the shared active-work row builder) optional structured
+  row facts (`kind`, `projectTitle`, `board`, `repository`, `branch`,
+  `ownWorktree`, and linked `pullRequests` and `issues` by identity only,
+  never pull-request or issue titles): at most 32 rows, most recently changed
+  first, with `truncated`. On wider-view local `list`, connected full hub
+  members appear in `members`; on remote `list`, an offline member returns
+  `unreachable: true` with no cached rows.
   `read` returns one target's title, state, and the same bounded transcript
   window a `#thread` mention resolves (12 messages within 8,000 characters,
   truncation stated), and no tool payloads beyond that window, files, or diff.
   `wait` returns when the target leaves `working`, or after the caller's
   timeout, 30 seconds by default and at most 120,
   with the state only; `working` in its answer means the time ran out.
-- **References.** A reference is `<thread id>@<project id>`, the one form every
-  operation names a thread by, `send` included: the thread part is the id
-  messaging journals, and the Project part keeps the same text from ever
-  naming a thread of another Project. It grants nothing; `read` and `wait` re-decide
-  the set at the call, so a reference refuses once its thread is completed,
-  archived, deleted, or in another Project than the one it was listed in, and
-  it never resolves to a different thread. `read` decides again after its
-  transcript read, and `wait` on every look, so a thread that closes or moves
-  meanwhile refuses too, as does one the `#thread` mention read cannot serve.
-  A reference does not carry the thread's working state, since `wait` exists
-  to see that state change. Every reference outside the set, malformed text
-  included, refuses `unauthorized` with one sentence, so a refusal confirms
-  nothing outside the caller's Project. A call
-  whose input fails the tool's schema (an unknown operation, an extra field, a
-  timeout out of range, a reference over 128 characters), whose turn was
-  cancelled, whose profile leaves the tool out, or whose caller is unknown,
-  completed, or archived refuses `policy`; none depends on another thread.
-  The caller and the turn are re-checked wherever the target is. Inside
-  it, `list` makes the set visible on purpose; a `sent` answer from messaging
-  already confirmed it.
+- **References and journaling.** A local reference is
+  `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
+  reference is `<thread id>@<project id>@<member id>` (accepted by `read` and
+  `wait`, never `send`). A reference grants nothing; `read` and `wait`
+  re-decide the set at the call, so a reference refuses once its thread is
+  completed, archived, deleted, or in another Project than the one it was
+  listed in, and it never resolves to a different thread. `read` decides again
+  after its transcript read, and `wait` on every look, so a thread that closes
+  or moves meanwhile refuses too, as does one the `#thread` mention read
+  cannot serve. Every reference outside the set — missing grant, unknown
+  thread, unknown member, provider-rule mismatch, or malformed text — refuses
+  `unauthorized` with one uniform sentence so refusals never leak existence.
+  Same-host `read` and `wait` journal `thread.sibling-observed@1`; remote
+  `read` and `wait` journal `thread.sibling-observed@2` with `targetMemberId`
+  on the reader, and the asked host journals `hub-and-spokes.threads-read@1`
+  without transcript text or thread titles. A call whose input fails the
+  tool's schema, whose turn was cancelled, whose profile leaves the tool out,
+  or whose caller is unknown, completed, or archived refuses `policy`; none
+  depends on another thread.
 - **Taint and framing.** A `read` or `list` answer joins the turn inside the
   shared external-data frame, like a delivered agent message. `read` and
   `list` (a title is text a person or an agent wrote) mark the caller with
@@ -20898,6 +20939,10 @@ approval-gated` command that undoes it. The terminal shows no one-time
     Settings and the CLI share: an in-tree encoder would be more code than
     the rest of one-step pairing. Settings shows the code in the host's own
     window or on a device the host's own person paired (maintainer decision, 2026-11-12).
+    While a code is shown, Settings re-reads the listener and the waiting
+    pairing requests every five seconds and when its window gains focus, and
+    goes on re-reading the requests while one waits, so a phone's request
+    appears without leaving the page.
   - **Reading a code.** A reader accepts only the exact text the builder
     makes, so one ticket has one code. A later code version or a pin
     algorithm other than `sha256` is refused as needing a newer Octant,
@@ -21193,7 +21238,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
       a data URL inside a response), so no native image loader reaches a
       pinned host. iOS asks once before the app reaches a private LAN
       address, with the reason "Octant connects to computers you pair with on
-      your local network."; no Bonjour service is declared. Android needs no
+      your local network."; no Bonjour service is declared. While it asks,
+      iOS holds the connection back, so the module waits up to 15 seconds for
+      it to become ready before it calls the computer unreachable, and the
+      phone's unreachable pairing message says to allow local network access
+      and try again. Android needs no
       permission beyond network access for a private address.
 - **Adding a computer in one step.** Partly built: the host certificate,
   pairing code, client trust rule, desktop and phone pinning above, and the

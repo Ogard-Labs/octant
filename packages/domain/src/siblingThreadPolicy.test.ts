@@ -13,7 +13,11 @@ import {
   decideSiblingThreadCall,
   decideSiblingThreadTarget,
   listSiblingThreads,
+  parseAnySiblingThreadReference,
+  parseRemoteSiblingThreadReference,
   parseSiblingThreadReference,
+  remoteSiblingThreadReference,
+  siblingThreadAccessible,
   siblingThreadActionIngestsContent,
   siblingThreadReference,
   siblingThreadWaitMs,
@@ -383,6 +387,96 @@ describe("sibling thread policy", () => {
           profileAllowsBoard: false,
         }),
       ).toEqual([]);
+    });
+  });
+
+  describe("cross-Project admission and remote references", () => {
+    const widerCaller: SiblingThreadCaller = { ...caller, widerView: true };
+
+    it("admits status across reachable Work and Code Projects only when widerView is on and provider policy admits the caller", () => {
+      const otherCode = sibling(2, {
+        projectId: projectB,
+        mode: "code",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+      });
+      const otherWork = sibling(3, {
+        projectId: projectB,
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+      });
+      const chat = sibling(4, {
+        projectId: projectB,
+        mode: "chat",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+      });
+      const policyBlocked = sibling(5, {
+        projectId: projectB,
+        mode: "code",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: false,
+      });
+      const unreachableProject = sibling(6, {
+        projectId: projectB,
+        mode: "code",
+        windowCanReachProject: false,
+        providerRuleAdmitsCaller: true,
+      });
+
+      // Without widerView (routines, wakes, delegated work, outside agents), another Project stays unseen.
+      expect(siblingThreadAccessible(caller, otherCode, "status")).toBe(false);
+      // With widerView, open Work and Code threads in reachable, policy-admitted Projects show up for status.
+      expect(siblingThreadAccessible(widerCaller, otherCode, "status")).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, otherWork, "status")).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, chat, "status")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, policyBlocked, "status")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, unreachableProject, "status")).toBe(false);
+    });
+
+    it("requires the target Project switch for cross-Project transcript reads while allowing same-Project reads", () => {
+      const otherOff = sibling(2, {
+        projectId: projectB,
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: false,
+      });
+      const otherOn = { ...otherOff, crossProjectThreadReadsEnabled: true };
+      const sameProject = sibling(3, { providerRuleAdmitsCaller: true });
+
+      expect(siblingThreadAccessible(widerCaller, otherOff, "status")).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, otherOff, "text")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, otherOn, "text")).toBe(true);
+      expect(
+        siblingThreadAccessible(
+          widerCaller,
+          { ...otherOn, providerRuleAdmitsCaller: false },
+          "text",
+        ),
+      ).toBe(false);
+      expect(siblingThreadAccessible(caller, sameProject, "text")).toBe(true);
+    });
+
+    it("formats and parses remote references without widening local reference parsing", () => {
+      const memberId = "d0000000-0000-4000-8000-000000000009" as never;
+      const remote = remoteSiblingThreadReference({
+        threadId: threadId(2),
+        projectId: projectB,
+        memberId,
+      });
+      expect(parseSiblingThreadReference(remote)).toBeUndefined();
+      expect(parseRemoteSiblingThreadReference(remote)).toEqual({
+        threadId: threadId(2),
+        projectId: projectB,
+        memberId,
+      });
+      expect(parseAnySiblingThreadReference(remote)).toEqual({
+        kind: "remote",
+        threadId: threadId(2),
+        projectId: projectB,
+        memberId,
+      });
     });
   });
 });

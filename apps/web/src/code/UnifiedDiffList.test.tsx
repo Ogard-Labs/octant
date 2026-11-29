@@ -102,7 +102,7 @@ describe("UnifiedDiffList", () => {
     expect(onSelectLine).not.toHaveBeenCalled();
   });
 
-  it("renders creation and deletion mode badges and honest empty-file copy without hiding binary additions", () => {
+  it("names a new or deleted file in words, says only an unusual mode, and keeps honest empty-file copy", () => {
     const files = parseUnifiedDiff(
       [
         "diff --git a/scripts/empty.sh b/scripts/empty.sh",
@@ -128,24 +128,26 @@ describe("UnifiedDiffList", () => {
     render(<UnifiedDiffList files={files} onOpenFile={vi.fn()} />);
 
     const emptyAdded = screen.getByRole("region", { name: "scripts/empty.sh" });
-    expect(within(emptyAdded).getByText("new mode 100755")).toBeVisible();
-    expect(within(emptyAdded).getByText("added")).toBeVisible();
+    expect(within(emptyAdded).getByText("Executable")).toBeVisible();
+    expect(within(emptyAdded).getByText("New file")).toBeVisible();
+    expect(emptyAdded).not.toHaveTextContent(/mode|100755/);
     expect(within(emptyAdded).getByText("Empty file added.")).toBeVisible();
 
     const emptyDeleted = screen.getByRole("region", { name: "obsolete.txt" });
-    expect(within(emptyDeleted).getByText("deleted mode 100644")).toBeVisible();
-    expect(within(emptyDeleted).getByText("deleted")).toBeVisible();
+    expect(within(emptyDeleted).getByText("Deleted")).toBeVisible();
+    // The ordinary file mode is not news.
+    expect(emptyDeleted).not.toHaveTextContent(/mode|100644/);
     expect(within(emptyDeleted).getByText("Empty file deleted.")).toBeVisible();
     expect(within(emptyDeleted).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
 
     const executableAdded = screen.getByRole("region", { name: "scripts/start.sh" });
-    expect(within(executableAdded).getByText("new mode 100755")).toBeVisible();
-    expect(within(executableAdded).getByText("added")).toBeVisible();
+    expect(within(executableAdded).getByText("Executable")).toBeVisible();
+    expect(within(executableAdded).getByText("New file")).toBeVisible();
     expect(within(executableAdded).getByText("#!/bin/sh")).toBeVisible();
 
     const binaryAdded = screen.getByRole("region", { name: "assets/new.png" });
-    expect(within(binaryAdded).getByText("new mode 100644")).toBeVisible();
-    expect(within(binaryAdded).getByText("added")).toBeVisible();
+    expect(within(binaryAdded).getByText("New file")).toBeVisible();
+    expect(binaryAdded).not.toHaveTextContent(/mode|100644/);
     expect(
       within(binaryAdded).getByText(
         "This file changed without a textual diff, so there is nothing to compare.",
@@ -153,7 +155,7 @@ describe("UnifiedDiffList", () => {
     ).toBeVisible();
   });
 
-  it("renders deleted mode and empty deleted copy for an empty deleted file whose path contains spaces", () => {
+  it("names an empty deleted file whose path contains spaces as deleted", () => {
     const files = parseUnifiedDiff(
       [
         "diff --git a/my file.txt b/my file.txt",
@@ -165,9 +167,8 @@ describe("UnifiedDiffList", () => {
     render(<UnifiedDiffList files={files} onOpenFile={vi.fn()} />);
 
     const deletedSection = screen.getByRole("region", { name: "my file.txt" });
-    expect(within(deletedSection).getByText("deleted mode 100644")).toBeVisible();
-    expect(within(deletedSection).queryByText(/new mode/i)).not.toBeInTheDocument();
-    expect(within(deletedSection).getByText("deleted")).toBeVisible();
+    expect(within(deletedSection).getByText("Deleted")).toBeVisible();
+    expect(within(deletedSection).queryByText(/New file|mode/i)).not.toBeInTheDocument();
     expect(within(deletedSection).getByText("Empty file deleted.")).toBeVisible();
     expect(within(deletedSection).queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
   });

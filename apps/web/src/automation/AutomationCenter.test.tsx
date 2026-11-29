@@ -131,7 +131,8 @@ describe("AutomationCenter default surface", () => {
     // Project, its last runs, when it runs next, and its switch.
     expect(within(workRow).getByText("Weekly on Mon at 9:00 · Docs Project")).toBeVisible();
     expect(within(workRow).getByText("in 21d 21h")).toBeVisible();
-    expect(within(workRow).getByRole("img", { name: "No runs yet" })).toBeVisible();
+    expect(within(workRow).getByText("No runs yet")).toBeVisible();
+    expect(within(workRow).queryByRole("img")).toBeNull();
     expect(within(workRow).getByRole("switch", { name: "Weekly summary on" })).toHaveAttribute(
       "aria-checked",
       "true",

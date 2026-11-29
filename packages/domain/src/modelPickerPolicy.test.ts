@@ -238,7 +238,7 @@ describe("model picker policy", () => {
   describe("driverLabel", () => {
     it("labels every driver kind without implying authority from branding", () => {
       expect(driverLabel("codex")).toBe("Codex");
-      expect(driverLabel("claude")).toBe("Claude Agent SDK");
+      expect(driverLabel("claude")).toBe("Claude Code");
       expect(driverLabel("openai-compatible")).toBe("OpenAI-compatible HTTP");
       expect(driverLabel("anthropic-compatible")).toBe("Anthropic-compatible HTTP");
       expect(driverLabel("azure-foundry")).toBe("Azure AI Foundry");

@@ -1423,6 +1423,7 @@ describe("ChatTranscript", () => {
     const card = thread(pending(ids.secondAttempt));
     const { rerender } = render(wrap(card));
     await user.click(screen.getByRole("radio", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Anything to add?" }));
     await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "Local note");
     rerender(wrap(<p>Inbox</p>));
     rerender(wrap(card));
@@ -1436,7 +1437,8 @@ describe("ChatTranscript", () => {
     rerender(wrap(thread(viewFixture())));
     rerender(wrap(card));
     expect(screen.getByRole("radio", { name: "PDF" })).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Anything to add/ })).toHaveValue("");
+    // An empty comment waits behind its row again.
+    expect(screen.queryByRole("textbox", { name: /Anything to add/ })).not.toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
     rerender(wrap(<ChatTranscript readOnly view={pending(ids.firstAttempt)} />));
     expect(screen.getByText("Which format?")).toBeVisible();

@@ -1,0 +1,447 @@
+// Unified same-host and asked-host thread readers for `octant_threads` and
+// `/api/hub/peer/threads{,/read,/state}`. Both reuse the shared `activeWorkRow`
+// builder so status rows stay in lockstep with Active work and never carry
+// pull-request or issue titles.
+
+import {
+  UtcTimestamp,
+  decodeCodeThreadId,
+  decodeMentionableThreadId,
+  decodeProjectId,
+  decodeSiblingThreadId,
+  decodeWorkThreadId,
+  type CodeThread,
+  type CodeThreadId,
+  type Project,
+  type ProjectId,
+  type ProviderInstance,
+  type ProviderModel,
+  type SiblingThreadId,
+  type SiblingThreadKind,
+  type SiblingThreadState,
+  type WindowId,
+  type WorkThread,
+  type WorkThreadId,
+} from "@octant/contracts";
+import type { ActiveWorkRow } from "@octant/contracts/active-work";
+import { Schema } from "effect";
+import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
+
+const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+import type {
+  PeerThreadsHostPort,
+  PeerThreadsOpenRow,
+  PeerThreadsStateSummary,
+} from "../hub/peerThreadsService";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { codeSiblingThreadState, type CodeSiblingThreadEvidence } from "./codeSiblingThreadSource";
+import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
+import { workSiblingThreadState, type WorkSiblingThreadEvidence } from "./workSiblingThreadSource";
+
+export interface HostSiblingThreadsDependencies {
+  readonly readProject: (projectId: ProjectId) => Project | undefined;
+  readonly isProjectPolicyTargetAllowed: (
+    project: Exclude<Project, { readonly type: "chat" }>,
+    providerInstanceId: ProviderInstance["id"],
+    modelId: ProviderModel["id"],
+  ) => boolean;
+  readonly windowCanReachProject: (windowId: WindowId, project: Project) => boolean;
+  readonly code: CodeSiblingThreadEvidence;
+  readonly work: WorkSiblingThreadEvidence;
+  readonly codeActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
+  readonly workActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
+  readonly routineThreadIds: () => ReadonlySet<string>;
+}
+
+/**
+ * Late-binding slot wired in `server.ts` once Code, Work, Active work, and Hub
+ * transport all exist. Turns only execute after startup completes.
+ */
+export interface HostSiblingThreadsSlot {
+  readonly bindHost: (deps: HostSiblingThreadsDependencies) => void;
+  readonly bindRemote: (remote: RemoteThreadsPort) => void;
+  readonly currentHost: () => HostSiblingThreadsDependencies | undefined;
+  readonly currentRemote: () => RemoteThreadsPort | undefined;
+}
+
+export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
+  let host: HostSiblingThreadsDependencies | undefined;
+  let remote: RemoteThreadsPort | undefined;
+  return {
+    bindHost: (deps) => {
+      host = deps;
+    },
+    bindRemote: (port) => {
+      remote = port;
+    },
+    currentHost: () => host,
+    currentRemote: () => remote,
+  };
+}
+
+export interface HostSiblingThreadSourceInput {
+  readonly slot: HostSiblingThreadsSlot;
+  readonly callerMode: "code" | "work";
+  readonly windowId: WindowId;
+  /** Turn gate: true only for person-started turns and a coordinator's own turns. */
+  readonly widerView: boolean;
+  readonly callerProviderInstanceId: ProviderInstance["id"];
+  readonly callerModelId: ProviderModel["id"];
+  /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
+  readonly fallback: SiblingThreadSource;
+}
+
+/**
+ * Builds the `SiblingThreadSource` for one Code or Work turn.
+ *
+ * When `widerView` is true, `list` reads every open Work and Code thread the
+ * turn's window can reach on this host (through `activeWorkRow` for rich row
+ * facts) and exposes connected full hub members for remote calls; `wait` and
+ * `read` look up across Work and Code on this host, enforcing the target
+ * Project's provider rule and per-Project cross-Project read switch. When
+ * `widerView` is false, the turn stays strictly on its own Project and mode.
+ */
+export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): SiblingThreadSource {
+  const host = input.slot.currentHost();
+  if (host === undefined) return input.fallback;
+  const remote = input.widerView ? input.slot.currentRemote() : undefined;
+
+  const projectAdmission = (projectId: ProjectId) => {
+    const project = host.readProject(projectId);
+    if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+      return {
+        windowCanReachProject: false,
+        providerRuleAdmitsCaller: false,
+        crossProjectThreadReadsEnabled: false,
+      };
+    }
+    return {
+      windowCanReachProject: host.windowCanReachProject(input.windowId, project),
+      providerRuleAdmitsCaller: host.isProjectPolicyTargetAllowed(
+        project,
+        input.callerProviderInstanceId,
+        input.callerModelId,
+      ),
+      crossProjectThreadReadsEnabled: project.crossProjectThreadReads === "enabled",
+    };
+  };
+
+  const codeSnapshot = (thread: CodeThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+    threadId: decodeSiblingThreadId(String(thread.id)),
+    projectId: thread.projectId,
+    mode: "code",
+    closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
+    title: thread.title,
+    ...codeSiblingThreadState(thread, host.code),
+    ...projectAdmission(thread.projectId),
+    ...(row === undefined
+      ? {}
+      : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
+  });
+
+  const workSnapshot = (thread: WorkThread, row?: ActiveWorkRow): SiblingThreadSnapshot => ({
+    threadId: decodeSiblingThreadId(String(thread.id)),
+    projectId: thread.projectId,
+    mode: "work",
+    closed:
+      thread.lifecycle !== "active" ||
+      thread.completedAt !== undefined ||
+      thread.completionConfirmed === true,
+    title: thread.title,
+    ...workSiblingThreadState(thread, host.work),
+    ...projectAdmission(thread.projectId),
+    ...(row === undefined ? {} : rowFactsFromActiveWork(row, false)),
+  });
+
+  const lookupThread = (threadId: SiblingThreadId): SiblingThreadSnapshot | undefined => {
+    const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+    if (code !== undefined) return codeSnapshot(code);
+    const work = host.work.thread(decodeWorkThreadId(String(threadId)));
+    if (work !== undefined) return workSnapshot(work);
+    return undefined;
+  };
+
+  return {
+    widerView: input.widerView,
+    ...(remote === undefined ? {} : { remote }),
+    thread: lookupThread,
+    projectThreads: (projectId) =>
+      input.callerMode === "code"
+        ? host.code
+            .threads()
+            .filter((thread) => String(thread.projectId) === String(projectId))
+            .map((thread) => codeSnapshot(thread))
+        : host.work
+            .threads()
+            .filter((thread) => String(thread.projectId) === String(projectId))
+            .map((thread) => workSnapshot(thread)),
+    allThreads: async () => {
+      const [codeFacts, workFacts] = await Promise.all([
+        host.codeActiveWork(input.windowId),
+        host.workActiveWork(input.windowId),
+      ]);
+      const routineIds = host.routineThreadIds();
+      const rowByThreadId = new Map<string, ActiveWorkRow>();
+      for (const facts of [...codeFacts, ...workFacts]) {
+        const enriched = routineIds.has(facts.threadId) ? { ...facts, routineRun: true } : facts;
+        rowByThreadId.set(facts.threadId, activeWorkRow(enriched));
+      }
+      const codeRows = host.code
+        .threads()
+        .filter((thread) => thread.lifecycle === "active" && thread.completedAt === undefined)
+        .map((thread) => codeSnapshot(thread, rowByThreadId.get(String(thread.id))));
+      const workRows = host.work
+        .threads()
+        .filter(
+          (thread) =>
+            thread.lifecycle === "active" &&
+            thread.completedAt === undefined &&
+            thread.completionConfirmed !== true,
+        )
+        .map((thread) => workSnapshot(thread, rowByThreadId.get(String(thread.id))));
+      return [...codeRows, ...workRows];
+    },
+    readTranscript: async (threadId) => {
+      const id = decodeMentionableThreadId(String(threadId));
+      if (host.code.thread(decodeCodeThreadId(String(threadId))) !== undefined) {
+        return await host.code.mentions.readTranscript(input.windowId, id);
+      }
+      if (host.work.thread(decodeWorkThreadId(String(threadId))) !== undefined) {
+        return await host.work.mentions.readTranscript(input.windowId, id);
+      }
+      return undefined;
+    },
+  };
+}
+
+/**
+ * Asked-host port for `PeerThreadsService`, reading open Work and Code threads,
+ * transcripts, and closed state summaries using the same `activeWorkRow`
+ * builder as Active work.
+ */
+export function createPeerThreadsHostPort(
+  deps: HostSiblingThreadsDependencies,
+): PeerThreadsHostPort {
+  return {
+    readProject: (projectId) => {
+      const project = deps.readProject(projectId);
+      if (project === undefined) return undefined;
+      return {
+        id: project.id,
+        type: project.type,
+        lifecycle: project.lifecycle,
+        ...(project.type === "chat" ? {} : { providerPolicy: project.providerPolicy }),
+      };
+    },
+    listOpenThreads: async (projectIds) => {
+      const [codeFacts, workFacts] = await Promise.all([
+        deps.codeActiveWork(ROUTINE_HOST_SCOPE_ID),
+        deps.workActiveWork(ROUTINE_HOST_SCOPE_ID),
+      ]);
+      const routineIds = deps.routineThreadIds();
+      const rowByThreadId = new Map<string, ActiveWorkRow>();
+      for (const facts of [...codeFacts, ...workFacts]) {
+        const enriched = routineIds.has(facts.threadId) ? { ...facts, routineRun: true } : facts;
+        rowByThreadId.set(facts.threadId, activeWorkRow(enriched));
+      }
+      const rows: PeerThreadsOpenRow[] = [];
+      for (const thread of deps.code.threads()) {
+        if (thread.lifecycle === "archived" || thread.completedAt !== undefined) continue;
+        if (!projectIds.has(String(thread.projectId))) continue;
+        const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
+        const activeRow = rowByThreadId.get(String(thread.id));
+        rows.push({
+          threadId: decodeSiblingThreadId(String(thread.id)),
+          projectId: thread.projectId,
+          title: thread.title,
+          state,
+          stateChangedAt: decodeUtcTimestamp(stateChangedAt),
+          ...(activeRow === undefined
+            ? {}
+            : rowFactsFromActiveWork(activeRow, thread.coordinatorThreadId !== undefined)),
+        });
+      }
+      for (const thread of deps.work.threads()) {
+        if (
+          thread.lifecycle !== "active" ||
+          thread.completedAt !== undefined ||
+          thread.completionConfirmed === true
+        ) {
+          continue;
+        }
+        if (!projectIds.has(String(thread.projectId))) continue;
+        const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
+        const activeRow = rowByThreadId.get(String(thread.id));
+        rows.push({
+          threadId: decodeSiblingThreadId(String(thread.id)),
+          projectId: thread.projectId,
+          title: thread.title,
+          state,
+          stateChangedAt: decodeUtcTimestamp(stateChangedAt),
+          ...(activeRow === undefined ? {} : rowFactsFromActiveWork(activeRow, false)),
+        });
+      }
+      return rows;
+    },
+    readOpenThread: (projectId, threadId) => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) {
+        if (
+          String(code.projectId) !== String(projectId) ||
+          code.lifecycle === "archived" ||
+          code.completedAt !== undefined
+        ) {
+          return undefined;
+        }
+        const { state } = codeSiblingThreadState(code, deps.code);
+        return { title: code.title, state };
+      }
+      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (work !== undefined) {
+        if (
+          String(work.projectId) !== String(projectId) ||
+          work.lifecycle !== "active" ||
+          work.completedAt !== undefined ||
+          work.completionConfirmed === true
+        ) {
+          return undefined;
+        }
+        const { state } = workSiblingThreadState(work, deps.work);
+        return { title: work.title, state };
+      }
+      return undefined;
+    },
+    readTranscript: async (projectId, threadId) => {
+      const id = decodeMentionableThreadId(String(threadId));
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) {
+        if (String(code.projectId) !== String(projectId)) return undefined;
+        return await deps.code.mentions.readTranscript(ROUTINE_HOST_SCOPE_ID, id);
+      }
+      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (work !== undefined) {
+        if (String(work.projectId) !== String(projectId)) return undefined;
+        return await deps.work.mentions.readTranscript(ROUTINE_HOST_SCOPE_ID, id);
+      }
+      return undefined;
+    },
+    readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) {
+        if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
+          return undefined;
+        }
+        const works = deps.code.runtimeWorks(code.id);
+        const latestCompleted = latestCompletedCodeTurn(works);
+        if (code.completedAt !== undefined) {
+          return { state: "done", ...latestCompleted };
+        }
+        const { state } = codeSiblingThreadState(code, deps.code);
+        return {
+          state: mapSiblingStateToPeer(state),
+          ...latestCompleted,
+        };
+      }
+      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (work !== undefined) {
+        if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
+          return undefined;
+        }
+        const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
+        if (work.completedAt !== undefined || work.completionConfirmed === true) {
+          return { state: "done", ...latestCompleted };
+        }
+        const { state } = workSiblingThreadState(work, deps.work);
+        return {
+          state: mapSiblingStateToPeer(state),
+          ...latestCompleted,
+        };
+      }
+      return undefined;
+    },
+  };
+}
+
+function rowFactsFromActiveWork(
+  row: ActiveWorkRow,
+  isWorker: boolean,
+): Pick<
+  SiblingThreadSnapshot,
+  | "kind"
+  | "projectTitle"
+  | "board"
+  | "repository"
+  | "branch"
+  | "ownWorktree"
+  | "pullRequests"
+  | "issues"
+> {
+  const kind: SiblingThreadKind =
+    row.kind === "coordinator"
+      ? "coordinator"
+      : row.kind === "routine-run"
+        ? "routine-run"
+        : isWorker
+          ? "worker"
+          : "thread";
+  return {
+    kind,
+    ...(row.projectName === undefined ? {} : { projectTitle: row.projectName }),
+    board: row.board,
+    ...(row.repository === undefined ? {} : { repository: row.repository }),
+    ...(row.branch === undefined ? {} : { branch: row.branch }),
+    ...(row.ownWorktree === undefined ? {} : { ownWorktree: row.ownWorktree }),
+    ...(row.pullRequests.length === 0 ? {} : { pullRequests: row.pullRequests }),
+    ...(row.issues.length === 0 ? {} : { issues: row.issues }),
+  };
+}
+
+function mapSiblingStateToPeer(state: SiblingThreadState): PeerThreadsStateSummary["state"] {
+  return state === "waiting-for-person" ? "waiting" : state;
+}
+
+function latestCompletedCodeTurn(works: ReturnType<CodeSiblingThreadEvidence["runtimeWorks"]>): {
+  readonly lastCompletedTurnId?: string;
+  readonly lastCompletedTurnAt?: string;
+} {
+  let latest: { readonly id: string; readonly updatedAt: string; readonly seq: number } | undefined;
+  for (const entry of works) {
+    if (entry.work.kind !== "provider-turn" || entry.work.state !== "completed") continue;
+    if (latest === undefined || entry.firstSequence > latest.seq) {
+      latest = {
+        id: String(entry.work.id),
+        updatedAt: String(entry.work.updatedAt),
+        seq: entry.firstSequence,
+      };
+    }
+  }
+  return latest === undefined
+    ? {}
+    : { lastCompletedTurnId: latest.id, lastCompletedTurnAt: latest.updatedAt };
+}
+
+function latestCompletedWorkTurn(turns: ReturnType<WorkSiblingThreadEvidence["turnUpdates"]>): {
+  readonly lastCompletedTurnId?: string;
+  readonly lastCompletedTurnAt?: string;
+} {
+  let latest: { readonly id: string; readonly updatedAt: string } | undefined;
+  for (const turn of turns) {
+    if (!("status" in turn) || !("turnId" in turn)) continue;
+    const candidate = turn as {
+      readonly status: unknown;
+      readonly turnId: unknown;
+      readonly updatedAt: string;
+    };
+    if (candidate.status !== "completed" || typeof candidate.turnId !== "string") continue;
+    if (latest === undefined || Date.parse(candidate.updatedAt) > Date.parse(latest.updatedAt)) {
+      latest = { id: candidate.turnId, updatedAt: candidate.updatedAt };
+    }
+  }
+  return latest === undefined
+    ? {}
+    : { lastCompletedTurnId: latest.id, lastCompletedTurnAt: latest.updatedAt };
+}
+
+export { decodeProjectId };
+export type { CodeThreadId, WorkThreadId };

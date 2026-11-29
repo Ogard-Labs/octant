@@ -36,7 +36,7 @@ export function SettingsOutlineRow(props: {
 }) {
   const strip = useRef<HTMLUListElement>(null);
   const [current, setCurrent] = useState<string>();
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState<"none" | "start" | "end" | "both">("none");
   const { entries, scrollRoot } = props;
 
   useEffect(() => {
@@ -58,7 +58,11 @@ export function SettingsOutlineRow(props: {
   useEffect(() => {
     const list = strip.current;
     if (list === null) return;
-    const measure = () => setMore(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+    const measure = () => {
+      const before = list.scrollLeft > 1;
+      const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+      setMore(before && after ? "both" : before ? "start" : after ? "end" : "none");
+    };
     measure();
     list.addEventListener("scroll", measure, { passive: true });
     const observer =

@@ -288,6 +288,7 @@ import {
   loadAssignedLinearIssues as fetchAssignedLinearIssues,
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
+import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
 import { collectThreadAttentionSignals } from "./notifications/collectThreadAttention";
 import { nextWaitingThread } from "./notifications/nextWaitingThread";
 import { evaluateThreadAttention } from "./notifications/threadAttention";
@@ -382,6 +383,7 @@ import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import { useSidebarToggleShortcut } from "./shell/useSidebarToggleShortcut";
+import { useViewMenuCommands } from "./shell/useViewMenuCommands";
 import { PlanUsageProvider } from "./usage/PlanUsageContext";
 import { FollowUpLineageProvider } from "./followUps/followUpLineage";
 import {
@@ -1605,12 +1607,11 @@ function LaunchedShell(
     },
     [sidebarIsDrawer],
   );
-  useSidebarToggleShortcut(
-    useCallback(
-      () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
-      [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
-    ),
+  const toggleSidebarFromKeyboard = useCallback(
+    () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
+    [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
   );
+  useSidebarToggleShortcut(toggleSidebarFromKeyboard);
   useHomeShortcut(openHome);
   // A count tile on the collapsed rail asks for a list the rail cannot show,
   // so it expands the sidebar first; an open sidebar only switches its list.
@@ -3279,7 +3280,7 @@ function LaunchedShell(
         : [],
     [subagentWaitRead],
   );
-  const inboxCount = useMemo(
+  const threadsNeedingYouCount = useMemo(
     () =>
       evaluateThreadAttention({
         signals: attentionSignals,
@@ -3289,6 +3290,15 @@ function LaunchedShell(
       }).badgeCount,
     [attentionSignals, waitingThreadIds, watchedThreadId],
   );
+  const inboxAssignedWork = useInboxAssignedWork({
+    loadGithub: loadAssignedGithubWork,
+    loadLinear: loadAssignedLinearIssues,
+    githubAvailable: githubIssuesReadAvailable,
+    linearAvailable: linearIssuesRead,
+  });
+  // The rail counts what the Inbox marks new: threads that need the person and
+  // unseen GitHub and Linear rows.
+  const inboxCount = threadsNeedingYouCount + inboxAssignedWork.unseenCount;
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
@@ -5855,6 +5865,11 @@ function LaunchedShell(
     else if (value === "move-up") moveDockTile(tabId, "up");
     else if (value === "move-down") moveDockTile(tabId, "down");
   }
+  useViewMenuCommands(props.hostBridge, {
+    toggleSidebar: toggleSidebarFromKeyboard,
+    toggleTerminal: (opener) => toggleDockTool("terminal", opener),
+    toggleEnvironment: (opener) => toggleDockTool("environment", opener),
+  });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
     // The toggle asks for the dock as it is, empty or not.
@@ -6673,6 +6688,7 @@ function LaunchedShell(
       setProjectArchived: projectController.setArchived,
       setProjectColor: projectController.setColor,
       setProjectProviderPolicy: projectController.setProviderPolicy,
+      setProjectCrossProjectThreadReads: projectController.setCrossProjectThreadReads,
       setProjectNativeProviders: projectController.setNativeProviders,
       setProjectPermissionMode: projectController.setCodePermissionMode,
       setProjectAutoReviewer: projectController.setCodeAutoReviewer,
@@ -9969,8 +9985,8 @@ function LaunchedShell(
                           linearAccounts={linearAccounts}
                           linearIssuesOpen={linearIssuesOpen}
                           linearIssuesRead={linearIssuesRead}
-                          loadAssignedGithubWork={loadAssignedGithubWork}
-                          loadAssignedLinearIssues={loadAssignedLinearIssues}
+                          loadAssignedGithubWork={inboxAssignedWork.loadGithub}
+                          loadAssignedLinearIssues={inboxAssignedWork.loadLinear}
                           navigationRevision={pendingRequestFeedRevision}
                           needsYouAskClients={needsYouAskClients}
                           projectNames={workingNowProjectNames}
@@ -10237,7 +10253,7 @@ function LaunchedShell(
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen || inboxCount > 0}
+            tourBlocked={controller.settingsOpen || threadsNeedingYouCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
@@ -10413,7 +10429,10 @@ function LaunchedShell(
               workEnabled: controller.settings?.workEnabled ?? true,
               workModel:
                 workSettings.status === "unsupported" ? rawDraftSelection : firstRunWorkModel,
-              codeModel: rawDraftSelection,
+              // Code's saved default, whatever mode the window shows: the
+              // draft selection follows the active mode, so in Chat first run
+              // read Chat's draft as the Code model.
+              codeModel: codeController.bootstrap?.settings.defaultModel,
               projects: firstRunProjects,
               ...(firstRunProviderFolderScan === undefined
                 ? {}

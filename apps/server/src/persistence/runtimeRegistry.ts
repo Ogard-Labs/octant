@@ -111,6 +111,7 @@ import {
   CodePullRequestLinkMergedInto,
   WorkProjectStatusFileChanged,
   ProjectAgentMemoryWritesChanged,
+  ProjectCrossProjectThreadReadsChanged,
   ProjectImageGenerationChoiceChanged,
   ProjectBrandKitChanged,
   ProjectDesignSystemChanged,
@@ -263,8 +264,10 @@ import {
   ProductFeedbackDiscarded,
   HUB_DELEGATION_RECORDED,
   HUB_MEMBERSHIP_CHANGED,
+  HUB_THREADS_READ,
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
+  HubThreadsReadPayload,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
@@ -340,6 +343,7 @@ import {
   ThreadStandingAnswerRecorded,
   SIBLING_THREAD_EVENT_NAMES,
   SiblingThreadObserved,
+  SiblingThreadObservedRemote,
   SPEND_CEILING_EVENT_NAMES,
   SpendCeilingSet,
   SpendCeilingRaised,
@@ -708,6 +712,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("project.work-permission-mode-changed@1", 1, WorkProjectPermissionModeChanged)
     .register("project.work-actions-changed@1", 1, WorkProjectActionsChanged)
     .register("project.agent-memory-writes-changed@1", 1, ProjectAgentMemoryWritesChanged)
+    .register(
+      "project.cross-project-thread-reads-changed@1",
+      1,
+      ProjectCrossProjectThreadReadsChanged,
+    )
     .register("project.image-generation-choice-changed@1", 1, ProjectImageGenerationChoiceChanged)
     .register("project.brand-kit-changed@1", 1, ProjectBrandKitChanged)
     .register("project.design-system-changed@1", 1, ProjectDesignSystemChanged)
@@ -1048,6 +1057,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PAIRED_BROWSER_HOLD_ENDED_EVENT, 1, PairedBrowserHoldEndedPayload)
     .register(OWNER_APPROVAL_AUDIT_EVENT, 1, OwnerApprovalAuditRecord)
     .register(HUB_DELEGATION_RECORDED, 1, HubDelegationRecordedPayload)
+    .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.grantChanged, 1, AgentGrantChangedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.keyEnrolled, 1, AgentKeyEnrolledV1)
@@ -1099,6 +1109,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.cleared, 1, ContentClearedPayload)
     .register(THREAD_STANDING_ANSWER_RECORDED, 1, ThreadStandingAnswerRecorded)
     .register(SIBLING_THREAD_EVENT_NAMES.observed, 1, SiblingThreadObserved)
+    .register(SIBLING_THREAD_EVENT_NAMES.observedRemote, 1, SiblingThreadObservedRemote)
     .register(SPEND_CEILING_EVENT_NAMES.set, 1, SpendCeilingSet)
     .register(SPEND_CEILING_EVENT_NAMES.raised, 1, SpendCeilingRaised)
     .register(SPEND_CEILING_EVENT_NAMES.cleared, 1, SpendCeilingCleared)

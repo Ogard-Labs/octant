@@ -28,7 +28,6 @@ import { failureMessage } from "../lib/failureMessage";
 import {
   SettingRow,
   SettingsFactList,
-  SettingsPanel,
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
@@ -57,6 +56,8 @@ import { HubSettingsSection } from "./HubSettingsSection";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
+import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
+import { relativeTimeLabel } from "../lib/relativeTime";
 
 /**
  * Listener, pairing, and paired-device administration for the packaged host.
@@ -273,19 +274,26 @@ export function RemoteAccessSettingsSection({
     }
   }, [bridge]);
 
+  // Only the latest read is shown: a refresh that started before an approval
+  // would otherwise put the approved request back. A failure stays shown until
+  // a read succeeds, so the refresh while a code is up does not make it blink.
+  const inventoryRead = useRef(0);
   const refreshInventory = useCallback(async () => {
-    setInventoryMessage(undefined);
+    const read = ++inventoryRead.current;
     try {
       const [requests, inventory] = await Promise.all([
         bridge.listRemotePairingRequests(),
         bridge.getRemoteDeviceInventory(),
       ]);
+      if (read !== inventoryRead.current) return;
+      setInventoryMessage(undefined);
       setPending(requests);
       setDevices(inventory);
       if (bridge.getRemoteAccessPaused !== undefined) {
         setPaused(await bridge.getRemoteAccessPaused());
       }
     } catch (error) {
+      if (read !== inventoryRead.current) return;
       setInventoryMessage(failureMessage(error, "Paired devices could not be read."));
     }
   }, [bridge]);
@@ -534,16 +542,24 @@ export function RemoteAccessSettingsSection({
 
   // `octant listener` can move or turn off the listener behind this page, so
   // while a code is shown the status is re-read on focus and every few seconds.
+  // A phone asks to pair only after it scans the code, so the requests are
+  // re-read with it, and while one waits: reading them only on opening the page
+  // left the request unseen until the person left Settings and came back.
+  const codeShown = mintedCode !== undefined;
+  const awaitingRequests = codeShown || pending.length > 0;
   useEffect(() => {
-    if (mintedCode === undefined) return;
-    const refresh = () => void refreshListener();
+    if (!awaitingRequests) return;
+    const refresh = () => {
+      if (codeShown) void refreshListener();
+      void refreshInventory();
+    };
     window.addEventListener("focus", refresh);
     const stopRefresh = scheduleVisibleInterval(refresh, PAIRING_CODE_STATUS_REFRESH_MS);
     return () => {
       window.removeEventListener("focus", refresh);
       stopRefresh();
     };
-  }, [mintedCode, refreshListener]);
+  }, [awaitingRequests, codeShown, refreshListener, refreshInventory]);
 
   // A code names one origin and key pin; once the listener differs it would
   // send a device to the wrong place or fail its pin check, so it is dropped.
@@ -904,27 +920,23 @@ export function RemoteAccessSettingsSection({
           )
         ) : null}
         {pending.length === 0 ? null : (
-          <ul aria-label="Pairing requests" className="settings-panel__stack">
-            {pending.map((request) => (
-              <li className="settings-card" key={request.ticketId}>
-                <SettingsFactList
-                  facts={[
-                    { label: "Device", value: request.deviceLabel },
-                    { label: "From", value: request.origin },
-                    {
-                      label: "Comparison code",
-                      value: <span className="oct-meta--mono">{request.comparisonCode}</span>,
-                    },
-                    {
-                      label: "Key fingerprint",
-                      value: <span className="oct-meta--mono">{request.deviceKeyFingerprint}</span>,
-                    },
-                  ]}
-                />
-                <p className="settings-section-line">
-                  Approve only if the comparison code matches the one shown on the device.
-                </p>
-                <div className="host-settings__controls">
+          <>
+            <p className="settings-section-line">
+              Approve only if the comparison code matches the one shown on the device.
+            </p>
+            <DeviceRows label="Pairing requests">
+              {pending.map((request) => (
+                <DeviceRow
+                  detail={`From ${request.origin}`}
+                  identifier={
+                    <>
+                      Comparison code <span>{request.comparisonCode}</span> · Key{" "}
+                      {request.deviceKeyFingerprint}
+                    </>
+                  }
+                  key={request.ticketId}
+                  name={request.deviceLabel}
+                >
                   <OctantSelectField
                     aria-label={`Access for ${request.deviceLabel}`}
                     onValueChange={(value) => {
@@ -932,28 +944,31 @@ export function RemoteAccessSettingsSection({
                       setApprovalLevels(new Map(approvalLevels).set(request.ticketId, value));
                     }}
                     options={ACCESS_LEVEL_OPTIONS}
+                    triggerClassName="device-row__level"
                     value={approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL}
                   />
                   <OctantButton
+                    aria-label={`Approve ${request.deviceLabel}`}
                     onClick={() => void decide(request, "approve")}
                     size="sm"
                     type="button"
                     variant="default"
                   >
-                    Approve {request.deviceLabel}
+                    Approve
                   </OctantButton>
                   <OctantButton
+                    aria-label={`Deny ${request.deviceLabel}`}
                     onClick={() => void decide(request, "deny")}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant="ghost"
                   >
-                    Deny {request.deviceLabel}
+                    Deny
                   </OctantButton>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </DeviceRow>
+              ))}
+            </DeviceRows>
+          </>
         )}
         {pairingMessage === undefined ? null : (
           <SettingsState kind={/^(Approved|Denied)/.test(pairingMessage) ? "success" : "error"}>
@@ -991,24 +1006,25 @@ export function RemoteAccessSettingsSection({
 
       <AccessActivitySection accessActivity={accessActivity} />
 
-      {/* Revoking is this page's destructive group, so it sits last. */}
-      <SettingsPanel
-        title="Paired devices"
+      {/* Revoking is this page's destructive group, so it sits last, and
+          Revoke all is the section's own last group. */}
+      <SettingsSection
+        className="remote-devices-section"
         description="Revoking a device ends its sessions and streams now. It must pair again to return."
-        tone="danger"
+        title="Paired devices"
       >
-        <div className="settings-panel__stack">
-          {newDeviceAlerts === undefined ? null : (
-            <NewDeviceAlerts
-              client={newDeviceAlerts}
-              kinds={["paired-device"]}
-              onRemoveDevice={async (deviceId) => {
-                await bridge.revokeRemoteDevice(deviceId);
-                await refreshInventory();
-              }}
-            />
-          )}
-          {paused === undefined ? null : (
+        {newDeviceAlerts === undefined ? null : (
+          <NewDeviceAlerts
+            client={newDeviceAlerts}
+            kinds={["paired-device"]}
+            onRemoveDevice={async (deviceId) => {
+              await bridge.revokeRemoteDevice(deviceId);
+              await refreshInventory();
+            }}
+          />
+        )}
+        {paused === undefined ? null : (
+          <div className="setgroup device-rows">
             <SettingRow
               description="Refuses every paired device until you turn it off here."
               more="Devices stay paired and keep their keys; this computer's own hub links are not affected."
@@ -1023,85 +1039,91 @@ export function RemoteAccessSettingsSection({
                 onCheckedChange={(checked) => void changePause(checked)}
               />
             </SettingRow>
-          )}
-          {activeDevices.length === 0 ? (
-            <SettingsState kind="empty">No devices are paired with this computer.</SettingsState>
-          ) : (
-            <ul aria-label="Paired devices" className="settings-panel__stack">
-              {activeDevices.map((device) => (
-                <li className="host-settings__controls" key={device.deviceId}>
-                  {renameDraft?.deviceId === device.deviceId ? (
-                    <>
-                      <OctantInput
-                        aria-label={`New label for ${device.deviceLabel}`}
-                        maxLength={128}
-                        onChange={(event) =>
-                          setRenameDraft({ deviceId: device.deviceId, label: event.target.value })
-                        }
-                        value={renameDraft.label}
-                      />
-                      <OctantButton
-                        disabled={renameDraft.label.trim() === ""}
-                        onClick={() => void rename()}
-                        size="sm"
-                        type="button"
-                        variant="default"
-                      >
-                        Save
-                      </OctantButton>
-                      <OctantButton
-                        onClick={() => setRenameDraft(undefined)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Cancel
-                      </OctantButton>
-                    </>
-                  ) : (
-                    <>
-                      <span>{device.deviceLabel}</span>
-                      <span className="oct-meta">
-                        {device.origin} · last seen {new Date(device.lastSeenAt).toLocaleString()}
-                      </span>
-                      {/* A device the hub introduced has no level of its own. */}
-                      {device.accessLevel === undefined ? null : (
-                        <OctantSelectField
-                          aria-label={`Access for ${device.deviceLabel}`}
-                          disabled={bridge.setRemoteDeviceAccessLevel === undefined}
-                          onValueChange={(value) => {
-                            if (isDeviceAccessLevel(value)) void changeLevel(device, value);
-                          }}
-                          options={ACCESS_LEVEL_OPTIONS}
-                          value={device.accessLevel}
-                        />
-                      )}
-                      <OctantButton
-                        onClick={() =>
-                          setRenameDraft({ deviceId: device.deviceId, label: device.deviceLabel })
-                        }
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Rename {device.deviceLabel}
-                      </OctantButton>
-                      <OctantButton
-                        onClick={() => void revoke(device)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Revoke {device.deviceLabel}
-                      </OctantButton>
-                    </>
+          </div>
+        )}
+        {activeDevices.length === 0 ? (
+          <SettingsState kind="empty">No devices are paired with this computer.</SettingsState>
+        ) : (
+          <DeviceRows label="Paired devices">
+            {activeDevices.map((device) =>
+              renameDraft?.deviceId === device.deviceId ? (
+                <DeviceRow key={device.deviceId} name={device.deviceLabel}>
+                  <OctantInput
+                    aria-label={`New label for ${device.deviceLabel}`}
+                    maxLength={128}
+                    onChange={(event) =>
+                      setRenameDraft({ deviceId: device.deviceId, label: event.target.value })
+                    }
+                    value={renameDraft.label}
+                  />
+                  <OctantButton
+                    disabled={renameDraft.label.trim() === ""}
+                    onClick={() => void rename()}
+                    size="sm"
+                    type="button"
+                    variant="default"
+                  >
+                    Save
+                  </OctantButton>
+                  <OctantButton
+                    onClick={() => setRenameDraft(undefined)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Cancel
+                  </OctantButton>
+                </DeviceRow>
+              ) : (
+                <DeviceRow
+                  detail={`${device.origin} · Last seen ${relativeTimeLabel(device.lastSeenAt, clock())}`}
+                  key={device.deviceId}
+                  name={device.deviceLabel}
+                >
+                  {/* A device the hub introduced has no level of its own. */}
+                  {device.accessLevel === undefined ? null : (
+                    <OctantSelectField
+                      aria-label={`Access for ${device.deviceLabel}`}
+                      disabled={bridge.setRemoteDeviceAccessLevel === undefined}
+                      onValueChange={(value) => {
+                        if (isDeviceAccessLevel(value)) void changeLevel(device, value);
+                      }}
+                      options={ACCESS_LEVEL_OPTIONS}
+                      triggerClassName="device-row__level"
+                      value={device.accessLevel}
+                    />
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {activeDevices.length === 0 ? null : (
-            <div className="host-settings__controls">
+                  <OctantButton
+                    aria-label={`Rename ${device.deviceLabel}`}
+                    onClick={() =>
+                      setRenameDraft({ deviceId: device.deviceId, label: device.deviceLabel })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Rename
+                  </OctantButton>
+                  <OctantButton
+                    aria-label={`Revoke ${device.deviceLabel}`}
+                    onClick={() => void revoke(device)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Revoke
+                  </OctantButton>
+                </DeviceRow>
+              ),
+            )}
+          </DeviceRows>
+        )}
+        {activeDevices.length === 0 ? null : (
+          <DeviceRows label="Every device">
+            <DeviceRow
+              detail="Every paired device loses access and must pair again."
+              name="Revoke every device"
+            >
               <OctantButton
                 aria-expanded={confirmRevokeAll}
                 aria-haspopup="dialog"
@@ -1109,33 +1131,33 @@ export function RemoteAccessSettingsSection({
                 ref={revokeAllOpener}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="destructive"
               >
                 Revoke all…
               </OctantButton>
-            </div>
-          )}
-          <OctantDialogPresence>
-            {activeDevices.length !== 0 && confirmRevokeAll ? (
-              <OctantConfirmDialog
-                cancelLabel="Keep them"
-                destructive
-                confirmLabel="Revoke all devices"
-                onCancel={() => setConfirmRevokeAll(false)}
-                onConfirm={() => void revokeAll()}
-                restoreFocus={revokeAllOpener}
-                title="Revoke every paired device?"
-              >
-                Every paired device will lose access to this computer. You will need to pair each
-                device again.
-              </OctantConfirmDialog>
-            ) : null}
-          </OctantDialogPresence>
-          {inventoryMessage === undefined || listenerNotEnabled ? null : (
-            <SettingsState kind="error">{inventoryMessage}</SettingsState>
-          )}
-        </div>
-      </SettingsPanel>
+            </DeviceRow>
+          </DeviceRows>
+        )}
+        <OctantDialogPresence>
+          {activeDevices.length !== 0 && confirmRevokeAll ? (
+            <OctantConfirmDialog
+              cancelLabel="Keep them"
+              destructive
+              confirmLabel="Revoke all devices"
+              onCancel={() => setConfirmRevokeAll(false)}
+              onConfirm={() => void revokeAll()}
+              restoreFocus={revokeAllOpener}
+              title="Revoke every paired device?"
+            >
+              Every paired device will lose access to this computer. You will need to pair each
+              device again.
+            </OctantConfirmDialog>
+          ) : null}
+        </OctantDialogPresence>
+        {inventoryMessage === undefined || listenerNotEnabled ? null : (
+          <SettingsState kind="error">{inventoryMessage}</SettingsState>
+        )}
+      </SettingsSection>
       {hub === undefined && pairedComputers === undefined ? null : (
         <MachineConnectionsMap
           hub={hub}

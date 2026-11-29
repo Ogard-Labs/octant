@@ -1,10 +1,13 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
+import { ActiveWorkIssue, ActiveWorkPullRequest, MAX_ACTIVE_WORK_LINKS } from "./activeWork";
+import { HubMemberId } from "./hubAndSpokes";
 import {
   DEFAULT_SIBLING_THREAD_READS_PER_TURN,
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
 } from "./octantLimits";
+import { ThreadBoardDerivation } from "./threadBoard";
 import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   ThreadMentionTranscriptEntry,
@@ -90,6 +93,32 @@ export const SiblingThreadReference = Schema.String.pipe(
 );
 export type SiblingThreadReference = typeof SiblingThreadReference.Type;
 
+/**
+ * How a read or wait names a thread on another hub member:
+ * `<thread id>@<project id>@<member id>`, as a remote `list` hands it back.
+ */
+export const RemoteSiblingThreadReference = Schema.String.pipe(
+  Schema.check(Schema.isPattern(new RegExp(`^${uuidPattern}@${uuidPattern}@${uuidPattern}$`))),
+  Schema.brand("RemoteSiblingThreadReference"),
+);
+export type RemoteSiblingThreadReference = typeof RemoteSiblingThreadReference.Type;
+
+/** Either a local `<thread>@<project>` or remote `<thread>@<project>@<member>` reference. */
+export const AnySiblingThreadReference = Schema.Union([
+  SiblingThreadReference,
+  RemoteSiblingThreadReference,
+]);
+export type AnySiblingThreadReference = typeof AnySiblingThreadReference.Type;
+
+/** What kind of open Work or Code thread a `list` row names. Child runs are never listed. */
+export const SiblingThreadKind = Schema.Literals([
+  "thread",
+  "coordinator",
+  "worker",
+  "routine-run",
+]);
+export type SiblingThreadKind = typeof SiblingThreadKind.Type;
+
 /** Rows one `list` returns, most recently changed first. */
 export const MAX_SIBLING_THREAD_LIST_ROWS = 32;
 /** Default `read` calls one turn may make under Strict before the tool refuses `rate-limited`. */
@@ -104,7 +133,10 @@ export const MAX_SIBLING_THREAD_WAIT_MS = 120_000;
 const SiblingThreadTitle = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400));
 
 export const SiblingThreadsToolInput = Schema.Union([
-  Schema.Struct({ operation: Schema.Literal("list") }),
+  Schema.Struct({
+    operation: Schema.Literal("list"),
+    member: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
+  }),
   Schema.Struct({
     operation: Schema.Literal("read"),
     reference: Schema.String.check(Schema.isMaxLength(128)),
@@ -140,11 +172,35 @@ export const SiblingThreadRefuseReason = Schema.Literals([
 ]);
 export type SiblingThreadRefuseReason = typeof SiblingThreadRefuseReason.Type;
 
+/** A connected hub member a caller may pass to `list` with `member`. */
+export const SiblingThreadMemberSummary = Schema.Struct({
+  memberId: HubMemberId,
+  name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+});
+export type SiblingThreadMemberSummary = typeof SiblingThreadMemberSummary.Type;
+
+/**
+ * One open Work or Code thread returned by `list`. The optional facts come
+ * from the host's shared `activeWorkRow` builder; linked pull requests and
+ * issues carry identifiers alone, never titles (which outsiders write).
+ */
 export const SiblingThreadRow = Schema.Struct({
-  reference: SiblingThreadReference,
+  reference: AnySiblingThreadReference,
   title: SiblingThreadTitle,
   state: SiblingThreadState,
   stateChangedAt: UtcTimestamp,
+  kind: Schema.optional(SiblingThreadKind),
+  projectTitle: Schema.optional(SiblingThreadTitle),
+  board: Schema.optional(ThreadBoardDerivation),
+  repository: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200))),
+  branch: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
+  ownWorktree: Schema.optional(Schema.Literal(true)),
+  pullRequests: Schema.optional(
+    Schema.Array(ActiveWorkPullRequest).check(Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS)),
+  ),
+  issues: Schema.optional(
+    Schema.Array(ActiveWorkIssue).check(Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS)),
+  ),
 });
 export type SiblingThreadRow = typeof SiblingThreadRow.Type;
 
@@ -153,10 +209,16 @@ export const SiblingThreadsToolResult = Schema.Union([
     status: Schema.Literal("listed"),
     threads: Schema.Array(SiblingThreadRow).check(Schema.isMaxLength(MAX_SIBLING_THREAD_LIST_ROWS)),
     truncated: Schema.Boolean,
+    /** Present on a remote `list` when that computer could not be reached; nothing is cached. */
+    unreachable: Schema.optional(Schema.Literal(true)),
+    /** Other hub members in this host's roster when the turn may ask them. */
+    members: Schema.optional(
+      Schema.Array(SiblingThreadMemberSummary).check(Schema.isMaxLength(256)),
+    ),
   }),
   Schema.Struct({
     status: Schema.Literal("read"),
-    reference: SiblingThreadReference,
+    reference: AnySiblingThreadReference,
     title: SiblingThreadTitle,
     state: SiblingThreadState,
     transcript: Schema.Array(ThreadMentionTranscriptEntry).check(
@@ -166,7 +228,7 @@ export const SiblingThreadsToolResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("waited"),
-    reference: SiblingThreadReference,
+    reference: AnySiblingThreadReference,
     state: SiblingThreadState,
   }),
   Schema.Struct({
@@ -185,10 +247,15 @@ export type SiblingThreadsToolResult = typeof SiblingThreadsToolResult.Type;
  * at without the journal holding another conversation. `threadId` is the
  * reader, so purging the reader takes its records with it. `list` is not
  * journaled: it reads no transcript, and its taint mark is its record.
+ *
+ * Local reads and waits keep `thread.sibling-observed@1` strictly unchanged;
+ * remote reads and waits on another hub member journal `thread.sibling-observed@2`
+ * with `targetMemberId`.
  */
 export const SIBLING_THREAD_OBSERVATION_AGGREGATE = "sibling-thread-observation";
 export const SIBLING_THREAD_EVENT_NAMES = {
   observed: "thread.sibling-observed@1",
+  observedRemote: "thread.sibling-observed@2",
 } as const;
 
 export const SiblingThreadObserved = Schema.Struct({
@@ -202,8 +269,24 @@ export const SiblingThreadObserved = Schema.Struct({
 });
 export type SiblingThreadObserved = typeof SiblingThreadObserved.Type;
 
+export const SiblingThreadObservedRemote = Schema.Struct({
+  kind: Schema.Literal("sibling-observed"),
+  threadId: AggregateId,
+  targetThreadId: AggregateId,
+  targetMemberId: HubMemberId,
+  action: Schema.Literals(["read", "wait"]),
+  correlationId: CorrelationId,
+  returnedBytes: NonNegativeInt,
+  occurredAt: UtcTimestamp,
+});
+export type SiblingThreadObservedRemote = typeof SiblingThreadObservedRemote.Type;
+
 export const decodeSiblingThreadObserved = Schema.decodeUnknownSync(
   SiblingThreadObserved,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSiblingThreadObservedRemote = Schema.decodeUnknownSync(
+  SiblingThreadObservedRemote,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeSiblingThreadId = Schema.decodeUnknownSync(
@@ -212,6 +295,14 @@ export const decodeSiblingThreadId = Schema.decodeUnknownSync(
 );
 export const decodeSiblingThreadReference = Schema.decodeUnknownSync(
   SiblingThreadReference,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemoteSiblingThreadReference = Schema.decodeUnknownSync(
+  RemoteSiblingThreadReference,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAnySiblingThreadReference = Schema.decodeUnknownSync(
+  AnySiblingThreadReference,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeSiblingThreadsToolInput = Schema.decodeUnknownSync(

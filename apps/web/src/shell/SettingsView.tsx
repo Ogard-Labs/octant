@@ -3668,10 +3668,10 @@ function UsageSettingsSection(props: {
       }}
     >
       {props.historyClient === undefined ? null : (
-        <OctantToggleGroupItem value="provider">Provider history</OctantToggleGroupItem>
+        <OctantToggleGroupItem value="provider">Spending</OctantToggleGroupItem>
       )}
-      <OctantToggleGroupItem value="octant">Octant records</OctantToggleGroupItem>
-      <OctantToggleGroupItem value="diagnostics">Diagnostics</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
       {props.benchmarksClient === undefined ? null : (
         <OctantToggleGroupItem value="benchmarks">Benchmarks</OctantToggleGroupItem>
       )}

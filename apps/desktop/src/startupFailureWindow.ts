@@ -70,6 +70,16 @@ ${alternative}<a class="action" href="${action.url}" autofocus>${escapeHtml(acti
 const documentUrl = (document: string): string =>
   `data:text/html;charset=utf-8,${encodeURIComponent(document)}`;
 
+/**
+ * A failure's second way forward beside Quit. It may answer with a refusal: a
+ * sentence the window adds under its message, after which the button works
+ * again. Answering nothing (or nothing yet) leaves the window as it is.
+ */
+export interface StartupFailureAlternative {
+  readonly label: string;
+  readonly run: () => void | Promise<string | undefined>;
+}
+
 /** The slice of a window these views need; startupFailureElectron adapts a BrowserWindow to it. */
 export interface StartupFailureWindow {
   /** Loads the document. Only programmatic loads are allowed; page navigations are refused. */
@@ -95,47 +105,58 @@ export async function showStartupFailureWindow(options: {
   readonly title: string;
   readonly message: string;
   readonly quit: () => void;
-  /** A second way forward beside Quit; it runs at most once. */
-  readonly alternative?: { readonly label: string; readonly run: () => void };
+  /** A second way forward beside Quit; it runs once unless it answers with a refusal. */
+  readonly alternative?: StartupFailureAlternative;
   /** Receives the window as soon as it exists, so a quit can remove it. */
   readonly onCreated?: (window: StartupFailureWindow) => void;
 }): Promise<void> {
   await options.ready();
   if (options.quitRequested()) return;
   const window = options.createWindow(options.title);
+  const page = (message: string) =>
+    documentUrl(
+      startupFailureDocument({
+        title: options.title,
+        message,
+        ...(options.alternative === undefined
+          ? {}
+          : {
+              alternative: {
+                label: options.alternative.label,
+                url: STARTUP_FAILURE_ALTERNATIVE_URL,
+              },
+            }),
+      }),
+    );
   let alternativeTaken = false;
+  let closed = false;
   window.onNavigate((url, preventDefault) => {
     preventDefault();
     if (url === STARTUP_FAILURE_QUIT_URL) options.quit();
     if (url === STARTUP_FAILURE_ALTERNATIVE_URL && options.alternative !== undefined) {
       if (alternativeTaken) return;
       alternativeTaken = true;
-      options.alternative.run();
+      const answer = options.alternative.run();
+      if (answer === undefined) return;
+      void answer.then(
+        (refusal) => {
+          if (refusal === undefined || closed || options.quitRequested()) return;
+          alternativeTaken = false;
+          void window.load(page(`${options.message}\n\n${refusal}`)).catch(() => undefined);
+        },
+        () => {
+          alternativeTaken = false;
+        },
+      );
     }
   });
-  let closed = false;
   window.onClosed(() => {
     closed = true;
     options.quit();
   });
   options.onCreated?.(window);
   try {
-    await window.load(
-      documentUrl(
-        startupFailureDocument({
-          title: options.title,
-          message: options.message,
-          ...(options.alternative === undefined
-            ? {}
-            : {
-                alternative: {
-                  label: options.alternative.label,
-                  url: STARTUP_FAILURE_ALTERNATIVE_URL,
-                },
-              }),
-        }),
-      ),
-    );
+    await window.load(page(options.message));
   } catch (error) {
     // A quit removes a window that is still loading, which rejects the load:
     // that is the app leaving, not a failure to show.

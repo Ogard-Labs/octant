@@ -1,0 +1,107 @@
+/* Settings Section and Row geometry (DESIGN.md, Settings page), drawn by the
+   rows themselves so a paired browser outside the Settings window gets the
+   same card: ink 2% with one hairline inside the box, rows of at least 52px at
+   a 12 by 16px inset, divided by a hairline inset 16px. */
+.device-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+html[data-octant-increased-contrast="true"] .device-rows {
+  outline-color: var(--octant-border-strong);
+}
+
+.device-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-6);
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+.device-row + .device-row::before {
+  position: absolute;
+  top: 0;
+  inset-inline: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  content: "";
+}
+
+.device-row__text {
+  display: grid;
+  flex: 1 1 14rem;
+  min-width: 0;
+  gap: 2px;
+}
+
+.device-row__name {
+  overflow: hidden;
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-row__detail,
+.device-row__identifier {
+  overflow-wrap: anywhere;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-detail);
+}
+
+.device-row__identifier {
+  font-family: var(--oct-font-mono);
+}
+
+.device-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+/* A select at the width of its longest level ("Approve and steer"), not the
+   row's: at full width it ran 1,232px across the page. */
+.device-row__level {
+  width: 11rem;
+}
+
+.device-row__controls input {
+  width: 14rem;
+}
+
+/* A setting that rides with the devices (Pause remote access) takes the same
+   card and inset, in and out of the Settings window. */
+.device-rows > .setrow {
+  min-height: 52px;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-top: 0;
+}
+
+/* The section's groups (alerts, pause, devices, Revoke all) stand 12px apart,
+   as a note does from its card. */
+.settings-card-section.remote-devices-section {
+  gap: var(--oct-space-3);
+}
+
+.settings-card-section.remote-devices-section > :is(h2, .settings-section-note) {
+  padding-bottom: 0;
+}
+
+/* A paired browser's device list: its groups 12px apart. */
+.remote-paired-devices {
+  display: grid;
+  gap: var(--oct-space-3);
+}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { QuestionnaireDraftsProvider } from "./questionnaireDrafts";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuestionnaireCard, QuestionnaireSummary } from "./QuestionnaireCard";
 const draftIdentity = { scope: "chat:thread", requestId: "request" };
 const wrap = (content: ReactNode, windowId = "window") => (
@@ -31,6 +31,40 @@ const openQuestion = {
   ],
 };
 const questionnaire = { questions: [formatsQuestion, openQuestion] };
+const venueQuestion = {
+  id: "venue",
+  header: "Venue",
+  prompt: "Where?",
+  selection: "single" as const,
+  options: [
+    { id: "hall", label: "The hall" },
+    { id: "roof", label: "The rooftop" },
+  ],
+};
+const threeQuestions = {
+  allowComment: false,
+  questions: [
+    { ...formatsQuestion, header: "Formats" },
+    { ...openQuestion, header: "After" },
+    venueQuestion,
+  ],
+};
+
+/** A written answer and the comment wait behind a row until the person opens them. */
+async function openOther(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement) {
+  await user.click(within(scope).getByRole("button", { name: "Other…" }));
+  return within(scope).getByRole("textbox", { name: "Your own answer" });
+}
+async function openComment(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Anything to add?" }));
+  return screen.getByRole("textbox", { name: "Anything to add?" });
+}
+
+afterEach(() => {
+  globalThis.localStorage.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("inline questionnaires", () => {
   it("leaves the answer alone when a disabled option's number is pressed", async () => {
@@ -61,7 +95,7 @@ describe("inline questionnaires", () => {
     expect(screen.getByRole("checkbox", { name: "Markdown" })).toBeDisabled();
     await user.keyboard("2");
     expect(screen.getByRole("checkbox", { name: /PDF/ })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: "Your own answer" })).toHaveValue("");
+    expect(screen.queryByRole("textbox", { name: "Your own answer" })).not.toBeInTheDocument();
   });
 
   it("picks options by number within the question that has focus", async () => {
@@ -112,21 +146,22 @@ describe("inline questionnaires", () => {
         onAnswer={submit}
       />,
     );
-    expect(screen.getByText("Your input · 2 questions")).toBeVisible();
+    expect(screen.getByText("2 questions")).toBeVisible();
+    expect(screen.getByText("0 of 2 answered")).toBeVisible();
+    expect(screen.queryByText("Formats · After")).not.toBeInTheDocument();
     expect(screen.getByText("Formats", { selector: ".questionnaire__header" })).toBeVisible();
     expect(screen.getByText("Recommended")).toBeVisible();
     const formats = screen.getByRole("group", { name: "Formats Which formats?" });
     const after = screen.getByRole("group", { name: "After After exporting?" });
     await user.click(within(formats).getByRole("checkbox", { name: "Markdown" }));
-    await user.type(
-      within(formats).getByRole("textbox", { name: "Your own answer" }),
-      "Plain text",
-    );
+    await user.type(await openOther(user, formats), "Plain text");
     expect(within(formats).getByRole("checkbox", { name: "Markdown" })).not.toBeChecked();
     await user.click(within(formats).getByRole("checkbox", { name: "HTML" }));
-    expect(within(formats).getByRole("textbox", { name: "Your own answer" })).toHaveValue("");
+    expect(
+      within(formats).queryByRole("textbox", { name: "Your own answer" }),
+    ).not.toBeInTheDocument();
     await user.click(within(after).getByRole("radio", { name: "Save only" }));
-    await user.type(within(after).getByRole("textbox", { name: "Your own answer" }), "Ask first");
+    await user.type(await openOther(user, after), "Ask first");
     expect(within(after).getByRole("radio", { name: "Save only" })).toHaveAttribute(
       "aria-checked",
       "false",
@@ -201,7 +236,7 @@ describe("inline questionnaires", () => {
     await user.click(screen.getByRole("checkbox", { name: "Markdown" }));
     expect(screen.getByRole("checkbox", { name: "HTML" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "Save only" }));
-    await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "After the build");
+    await user.type(await openComment(user), "After the build");
     expect(submit).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Send answers" }));
     expect(submit).toHaveBeenCalledExactlyOnceWith(
@@ -232,11 +267,8 @@ describe("inline questionnaires", () => {
     const { rerender } = render(wrap(card));
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
     const group = screen.getByRole("group", { name: "After exporting?" });
-    await user.type(
-      within(group).getByRole("textbox", { name: "Your own answer" }),
-      "Ask after saving",
-    );
-    await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "Keep originals");
+    await user.type(await openOther(user, group), "Ask after saving");
+    await user.type(await openComment(user), "Keep originals");
     rerender(wrap(<p>Inbox</p>));
     rerender(wrap(card));
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).toBeChecked();
@@ -261,6 +293,7 @@ describe("inline questionnaires", () => {
     );
     const source = render(wrap(card, "source"));
     await user.click(within(source.container).getByRole("checkbox", { name: "PDF Recommended" }));
+    await user.click(within(source.container).getByRole("button", { name: "Anything to add?" }));
     await user.type(
       within(source.container).getByRole("textbox", { name: /Anything to add/ }),
       "Source note",
@@ -270,9 +303,9 @@ describe("inline questionnaires", () => {
     expect(
       within(other.container).getByRole("checkbox", { name: "PDF Recommended" }),
     ).not.toBeChecked();
-    expect(within(other.container).getByRole("textbox", { name: /Anything to add/ })).toHaveValue(
-      "",
-    );
+    expect(
+      within(other.container).queryByRole("textbox", { name: /Anything to add/ }),
+    ).not.toBeInTheDocument();
     await user.click(within(other.container).getByRole("checkbox", { name: "Markdown" }));
     other.unmount();
     source.rerender(wrap(card, "source"));
@@ -294,7 +327,7 @@ describe("inline questionnaires", () => {
     );
     const { rerender } = render(wrap(card));
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
-    await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "Old note");
+    await user.type(await openComment(user), "Old note");
     rerender(
       wrap(
         <QuestionnaireCard
@@ -306,7 +339,7 @@ describe("inline questionnaires", () => {
       ),
     );
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Anything to add/ })).toHaveValue("");
+    expect(screen.queryByRole("textbox", { name: /Anything to add/ })).not.toBeInTheDocument();
     rerender(wrap(card));
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).not.toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
@@ -337,14 +370,14 @@ describe("inline questionnaires", () => {
     const { rerender } = render(wrap(card));
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
     await user.click(screen.getByRole("radio", { name: "Save only" }));
-    await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "Submitted note");
+    await user.type(await openComment(user), "Submitted note");
     await user.click(screen.getByRole("button", { name: "Send answers" }));
     await user.click(await screen.findByText("Answers sent · Choices"));
     expect(screen.getByText("Submitted note")).toBeVisible();
     rerender(wrap(<p>Inbox</p>));
     rerender(wrap(card));
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Anything to add/ })).toHaveValue("");
+    expect(screen.queryByRole("textbox", { name: /Anything to add/ })).not.toBeInTheDocument();
     expect(submit).toHaveBeenCalledTimes(1);
   });
   it("keeps the draft after a refused answer and supports a written alternative", async () => {
@@ -353,10 +386,7 @@ describe("inline questionnaires", () => {
     render(<QuestionnaireCard prompt="Choices" questionnaire={questionnaire} onAnswer={submit} />);
     await user.click(screen.getByRole("checkbox", { name: "PDF Recommended" }));
     const group = screen.getByRole("group", { name: "After exporting?" });
-    await user.type(
-      within(group).getByRole("textbox", { name: "Your own answer" }),
-      "Ask after saving",
-    );
+    await user.type(await openOther(user, group), "Ask after saving");
     await user.click(screen.getByRole("button", { name: "Send answers" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("not accepted");
     expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).toBeChecked();
@@ -409,5 +439,191 @@ describe("inline questionnaires", () => {
     expect(screen.getByText("Markdown")).toBeVisible();
     expect(screen.getByText("Ask first")).toBeVisible();
     expect(screen.getByText("Keep originals")).toBeVisible();
+  });
+});
+
+describe("one question at a time or all at once", () => {
+  const card = (props: Partial<Parameters<typeof QuestionnaireCard>[0]> = {}) => (
+    <QuestionnaireCard
+      prompt="Formats · After · Venue"
+      questionnaire={threeQuestions}
+      onAnswer={vi.fn(async () => true)}
+      onDismiss={vi.fn()}
+      {...props}
+    />
+  );
+  const layoutToggle = (name: "One at a time" | "All at once") =>
+    within(screen.getByRole("group", { name: "Show questions" })).getByRole("button", { name });
+
+  it("shows three questions one at a time and two that fit all at once", () => {
+    const { unmount } = render(card());
+    expect(screen.getByText("3 questions")).toBeVisible();
+    expect(screen.getByText("1 of 3")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Formats Which formats?" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "After After exporting?" })).not.toBeInTheDocument();
+    expect(layoutToggle("One at a time")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Send answers" })).not.toBeInTheDocument();
+    unmount();
+    render(
+      card({
+        prompt: "Formats · After",
+        questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] },
+      }),
+    );
+    expect(screen.getByRole("checkbox", { name: "Markdown" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Save only" })).toBeVisible();
+    expect(layoutToggle("All at once")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("steps one at a time when two stacked questions would take most of a short window", () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
+    vi.stubGlobal("innerHeight", 800);
+    render(
+      card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
+    );
+    expect(screen.getByText("1 of 2")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "After exporting?" })).not.toBeInTheDocument();
+  });
+
+  it("steps one at a time on a phone-width screen", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query.includes("max-width"),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    render(
+      card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
+    );
+    expect(screen.getByText("1 of 2")).toBeVisible();
+  });
+
+  it("remembers the chosen way to answer on this device", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(card());
+    await user.click(layoutToggle("All at once"));
+    expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Which formats?" })).toBeVisible();
+    unmount();
+    render(card());
+    expect(layoutToggle("All at once")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
+    await user.click(layoutToggle("One at a time"));
+    expect(screen.queryByRole("group", { name: "Venue Where?" })).not.toBeInTheDocument();
+  });
+
+  it("keeps answers across Back, Next and a change of layout, and sends from the last step", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => true);
+    render(card({ onAnswer: submit }));
+    await user.click(screen.getByRole("checkbox", { name: "Markdown" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("radio", { name: "Save only" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("checkbox", { name: "Markdown" })).toBeChecked();
+    await user.click(layoutToggle("All at once"));
+    expect(screen.getByRole("radio", { name: "Save only" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
+    await user.click(layoutToggle("One at a time"));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "The rooftop" }));
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        version: 1,
+        answers: [
+          { questionId: "formats", selectedOptionIds: ["md"] },
+          { questionId: "open", selectedOptionIds: ["save"] },
+          { questionId: "venue", selectedOptionIds: ["roof"] },
+        ],
+      }),
+    );
+  });
+
+  it("picks by number on the question shown, even with focus on Next, and never sends", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => true);
+    render(card({ onAnswer: submit }));
+    screen.getByRole("button", { name: "Next" }).focus();
+    await user.keyboard("2");
+    expect(screen.getByRole("checkbox", { name: "Markdown" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    screen.getByRole("button", { name: "Back" }).focus();
+    await user.keyboard("1");
+    expect(screen.getByRole("radio", { name: "The hall" })).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{Enter}");
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the new question's first option and announces the step", async () => {
+    const user = userEvent.setup();
+    render(card());
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("radio", { name: "Save only" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "Save only" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Question 2 of 3");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("checkbox", { name: "PDF Recommended" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Question 1 of 3");
+  });
+
+  it("marks which questions still need an answer and steps straight to one", async () => {
+    const user = userEvent.setup();
+    render(card());
+    const steps = screen.getByRole("group", { name: "Questions" });
+    expect(
+      within(steps).getByRole("button", { name: "Question 1 of 3, Formats, not answered" }),
+    ).toHaveAttribute("aria-current", "step");
+    await user.click(screen.getByRole("checkbox", { name: "Markdown" }));
+    expect(
+      within(steps).getByRole("button", { name: "Question 1 of 3, Formats, answered" }),
+    ).toBeVisible();
+    await user.click(
+      within(steps).getByRole("button", { name: "Question 3 of 3, Venue, not answered" }),
+    );
+    expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "The hall" })).toHaveFocus();
+  });
+
+  it("opens Other… into a field and closes it again when it is left empty", async () => {
+    const user = userEvent.setup();
+    render(card());
+    const field = await openOther(
+      user,
+      screen.getByRole("group", { name: "Formats Which formats?" }),
+    );
+    expect(field).toHaveFocus();
+    await user.click(screen.getByRole("checkbox", { name: "HTML" }));
+    expect(screen.queryByRole("textbox", { name: "Your own answer" })).not.toBeInTheDocument();
+    const again = await openOther(
+      user,
+      screen.getByRole("group", { name: "Formats Which formats?" }),
+    );
+    await user.type(again, "Plain text");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("textbox", { name: "Your own answer" })).toHaveValue("Plain text");
+    expect(screen.getByRole("checkbox", { name: "HTML" })).not.toBeChecked();
+  });
+
+  it("keeps a Canvas form's questions on one page with no layout switch", () => {
+    render(card({ page: true }));
+    expect(screen.queryByRole("group", { name: "Show questions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
   });
 });

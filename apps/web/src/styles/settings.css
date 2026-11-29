@@ -338,8 +338,25 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: none;
 }
 
-.settings-view__outline[data-more="true"] ul {
-  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+/* The fade covers a chip's last word, so a cut chip reads as more to scroll
+   to rather than a word cut short ("Thread rete", seen 2026-11-29), and it
+   draws at whichever edge has more. */
+.settings-view__outline[data-more="end"] ul {
+  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
+}
+
+.settings-view__outline[data-more="start"] ul {
+  mask-image: linear-gradient(to left, black calc(100% - 48px), transparent);
+}
+
+.settings-view__outline[data-more="both"] ul {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 48px,
+    black calc(100% - 48px),
+    transparent
+  );
 }
 
 .settings-view__outline li {
@@ -2517,6 +2534,39 @@ html[data-octant-increased-contrast="true"]
   font-weight: var(--oct-weight-medium);
 }
 
+/* Paths and Keychain service names are identifiers: the code face, a step
+   smaller than the facts beside them. */
+.host-data-map__path {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.host-data-map__project-name {
+  margin: 0;
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.host-data-map__project + .host-data-map__project {
+  padding-top: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.host-data-map__credentials-summary {
+  width: fit-content;
+  cursor: default;
+}
+
+.host-data-map__credential-list {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: var(--oct-space-2) 0 0;
+  padding: 0 0 0 calc(12px + var(--oct-space-2));
+  color: var(--octant-text-secondary);
+  list-style: none;
+}
+
 .host-data-map__related {
   margin: 0;
   padding-left: var(--oct-space-5);
@@ -3943,20 +3993,26 @@ html[data-octant-increased-contrast="true"]
   overflow: visible;
 }
 
+/* The read's state line rides in the 24px between the toolbar and Overview,
+   on one line, as it does on the standalone page. Drawn in flow, its empty
+   paragraph and the toolbar's own padding left about 60px of nothing above
+   Overview (maintainer request, 2026-11-29). */
 .settings-view .provider-history__content {
   width: 100%;
-  padding: 0;
+  padding: var(--oct-space-6) 0 0;
   gap: var(--oct-space-6);
 }
 
 .settings-view .provider-history__status {
-  position: static;
-  inset: auto;
-  padding: 0 0 var(--oct-space-1);
+  top: var(--oct-space-1);
+  inset-inline: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .settings-view .provider-history__header {
-  padding: 0 0 var(--oct-space-4);
+  padding: 0;
   border-bottom: 0;
 }
 

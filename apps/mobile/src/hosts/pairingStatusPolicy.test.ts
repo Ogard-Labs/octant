@@ -22,6 +22,11 @@ describe("Pairing failure handling", () => {
     );
   });
 
+  it("asks the person to allow local network access, which a first pairing on iPhone waits on", () => {
+    expect(PAIRING_UNREACHABLE_MESSAGE).toMatch(/asked for local network access, allow it/);
+    expect(PAIRING_UNREACHABLE_MESSAGE).toMatch(/try again/);
+  });
+
   it("keeps the claim when the status check was rate limited or unreachable", () => {
     const failed = (category: "rate-limited" | "unavailable" | "denied" | "expired" | "invalid") =>
       ({ kind: "failed", category, message: "x" }) as const;

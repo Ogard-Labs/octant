@@ -136,6 +136,10 @@ import {
 import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
+import {
+  hostSiblingThreadSource,
+  type HostSiblingThreadsSlot,
+} from "../siblingThreads/hostSiblingThreadSource";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineTools } from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -216,6 +220,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly narrationForTurn: NarrationForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
   readonly threadSecretFacts: ThreadSecretTurnFacts;
+  readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -1004,8 +1009,26 @@ export function wireWork(deps: WorkDependencies) {
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
             });
-        // The other open Work threads of this Project, to read and to message:
-        // a Work turn carries the messages its siblings left it.
+        // The other open Work threads of this Project (and on person-started turns,
+        // every open Work and Code thread this window can reach plus connected hub
+        // members), to read and to message: a Work turn carries the messages its
+        // siblings left it.
+        const fallbackWorkSource = workSiblingThreadSource(
+          {
+            threads: () => workThreadProjection.list(),
+            thread: (threadId) => workThreadProjection.read(threadId),
+            activity: observeWorkThreadRuntime,
+            turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
+            mentions: workThreadMentions,
+          },
+          input.windowId,
+        );
+        const workPersonTurn =
+          input.routineRun === undefined &&
+          !isRoutineHostScope(input.windowId) &&
+          !isRestrictedDeviceScope(input.windowId) &&
+          (isPairedDeviceScope(input.windowId) ||
+            windowAuthorityStore.listWindowIds().includes(input.windowId));
         const threadsTools = !browserSupported
           ? undefined
           : createThreadsTools({
@@ -1013,16 +1036,18 @@ export function wireWork(deps: WorkDependencies) {
               windowId: input.windowId,
               service: siblingThreadsService,
               messaging: agentMessageService,
-              source: workSiblingThreadSource(
-                {
-                  threads: () => workThreadProjection.list(),
-                  thread: (threadId) => workThreadProjection.read(threadId),
-                  activity: observeWorkThreadRuntime,
-                  turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
-                  mentions: workThreadMentions,
-                },
-                input.windowId,
-              ),
+              source:
+                deps.hostSiblingThreadsSlot === undefined
+                  ? fallbackWorkSource
+                  : hostSiblingThreadSource({
+                      slot: deps.hostSiblingThreadsSlot,
+                      callerMode: "work",
+                      windowId: input.windowId,
+                      widerView: workPersonTurn,
+                      callerProviderInstanceId: input.thread.providerInstanceId,
+                      callerModelId: input.thread.modelId,
+                      fallback: fallbackWorkSource,
+                    }),
               callerThreadId: String(input.thread.id),
               toolConstraints: [],
               profileDisplayName: "the bound profile",
@@ -2832,6 +2857,7 @@ export function wireWork(deps: WorkDependencies) {
       workThreadWakeupPort,
       workArtifactProjection,
       workThreadService,
+      workThreadMentions,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
       workThreadServiceWithWorkflows,

@@ -1265,6 +1265,34 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(2);
   });
 
+  it("journals one event when a Work or Code Project lets agents in other Projects read threads here, and refuses Chat", async () => {
+    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+    await expect(
+      fixture.service.executeProject(windowId, {
+        kind: "change-project-cross-project-thread-reads",
+        projectId: chatId,
+        expectedVersion: 1,
+        crossProjectThreadReads: "enabled",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.append).not.toHaveBeenCalled();
+
+    await expect(
+      fixture.service.executeProject(windowId, {
+        kind: "change-project-cross-project-thread-reads",
+        projectId: workId,
+        expectedVersion: 1,
+        crossProjectThreadReads: "enabled",
+      }),
+    ).resolves.toMatchObject({
+      kind: "project-cross-project-thread-reads-changed",
+      project: { crossProjectThreadReads: "enabled", version: 2 },
+    });
+    expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
+      "project.cross-project-thread-reads-changed@1",
+    );
+  });
+
   it("journals one event when a Code Project lets agents comment on pull requests or push to the default branch", async () => {
     const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
     await expect(

@@ -1,0 +1,385 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  decodeCodeThreadId,
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeSiblingThreadId,
+  decodeWindowId,
+  decodeWorkThreadId,
+  type CodeThread,
+  type Project,
+  type WorkThread,
+} from "@octant/contracts";
+import { SIBLING_THREAD_UNREACHABLE, isProviderAllowedByProjectPolicy } from "@octant/domain";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
+import { createHostSiblingThreadsSlot, hostSiblingThreadSource } from "./hostSiblingThreadSource";
+import { SiblingThreadsService } from "./siblingThreadTools";
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+const projectA = decodeProjectId("20000000-0000-4000-8000-000000000001");
+const projectB = decodeProjectId("20000000-0000-4000-8000-000000000002");
+const projectC = decodeProjectId("20000000-0000-4000-8000-000000000003");
+const threadA = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const threadBCode = decodeCodeThreadId("30000000-0000-4000-8000-000000000002");
+const threadBWork = decodeWorkThreadId("30000000-0000-4000-8000-000000000003");
+const threadC = decodeCodeThreadId("30000000-0000-4000-8000-000000000004");
+const providerAllowed = decodeProviderInstanceId("40000000-0000-4000-8000-000000000001");
+const providerBlocked = decodeProviderInstanceId("40000000-0000-4000-8000-000000000002");
+const modelId = decodeProviderModelId("gpt-5");
+
+function fixture(options: {
+  readonly widerView: boolean;
+  readonly crossProjectReadB?: "enabled" | "disabled";
+  readonly callerProviderId?: typeof providerAllowed;
+}) {
+  const dir = mkdtempSync(join(tmpdir(), "octant-sibling-host-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const connection = openSqlite(join(dir, "store.sqlite3"));
+  cleanups.push(() => connection.close());
+  const clock = () => "2026-11-29T12:00:00.000Z";
+  applyMigrations(connection, MIGRATIONS, clock);
+  const registries = createPhase1RuntimeRegistries();
+  const journal = new Journal({
+    connection,
+    registry: registries.events,
+    projections: registries.projections,
+    clock,
+  });
+  const ingestion = new ExternalContentIngestionStore({
+    journal,
+    connection,
+    uuid: randomUUID,
+    clock,
+    actor: { kind: "system", actorId: randomUUID() as never },
+  });
+  const service = new SiblingThreadsService({
+    journal,
+    connection,
+    uuid: randomUUID,
+    clock,
+    actor: { kind: "system", actorId: randomUUID() as never },
+    recordExternalContentIngestion: (input) => ingestion.record(input),
+  });
+
+  const projects = new Map<string, Project>([
+    [
+      String(projectA),
+      {
+        id: projectA,
+        type: "code",
+        name: "Alpha",
+        lifecycle: "active",
+      } as unknown as Project,
+    ],
+    [
+      String(projectB),
+      {
+        id: projectB,
+        type: "code",
+        name: "Beta",
+        lifecycle: "active",
+        crossProjectThreadReads: options.crossProjectReadB ?? "disabled",
+      } as unknown as Project,
+    ],
+    [
+      String(projectC),
+      {
+        id: projectC,
+        type: "code",
+        name: "Restricted",
+        lifecycle: "active",
+        crossProjectThreadReads: "enabled",
+        providerPolicy: { mode: "whitelist", providerInstanceIds: [providerAllowed] },
+      } as unknown as Project,
+    ],
+  ]);
+
+  const codeThreads: CodeThread[] = [
+    {
+      id: threadA,
+      projectId: projectA,
+      title: "Caller thread",
+      lifecycle: "active",
+      createdAt: "2026-11-29T10:00:00.000Z",
+      updatedAt: "2026-11-29T10:00:00.000Z",
+    } as unknown as CodeThread,
+    {
+      id: threadBCode,
+      projectId: projectB,
+      title: "Fix billing webhooks",
+      lifecycle: "active",
+      coordinatorThreadId: threadA,
+      createdAt: "2026-11-29T11:00:00.000Z",
+      updatedAt: "2026-11-29T11:00:00.000Z",
+    } as unknown as CodeThread,
+    {
+      id: threadC,
+      projectId: projectC,
+      title: "Secret provider-restricted thread",
+      lifecycle: "active",
+      createdAt: "2026-11-29T11:30:00.000Z",
+      updatedAt: "2026-11-29T11:30:00.000Z",
+    } as unknown as CodeThread,
+  ];
+
+  const workThreads: WorkThread[] = [
+    {
+      id: threadBWork,
+      projectId: projectB,
+      title: "Launch announcement draft",
+      lifecycle: "active",
+      createdAt: "2026-11-29T11:15:00.000Z",
+      updatedAt: "2026-11-29T11:15:00.000Z",
+    } as unknown as WorkThread,
+  ];
+
+  const slot = createHostSiblingThreadsSlot();
+  slot.bindHost({
+    readProject: (projectId) => projects.get(String(projectId)),
+    isProjectPolicyTargetAllowed: (project, providerId) =>
+      isProviderAllowedByProjectPolicy(project, {
+        id: providerId,
+        displayName: "Provider",
+        dataTags: [],
+      } as never),
+    windowCanReachProject: (_windowId, project) => project.lifecycle === "active",
+    code: {
+      threads: () => codeThreads,
+      thread: (id) => codeThreads.find((t) => String(t.id) === String(id)),
+      runtimeWorks: () => [],
+      turnAwaitsPerson: () => false,
+      decisionPending: () => false,
+      mentions: {
+        readTranscript: async (_w, threadId) => [
+          {
+            role: "assistant",
+            text: `Transcript of ${String(threadId)}`,
+            occurredAt: clock(),
+          } as never,
+        ],
+      },
+    },
+    work: {
+      threads: () => workThreads,
+      thread: (id) => workThreads.find((t) => String(t.id) === String(id)),
+      activity: () => ({
+        executing: false,
+        awaitingInput: true,
+        interrupted: false,
+        recovering: false,
+      }),
+      turnUpdates: () => [{ updatedAt: "2026-11-29T11:20:00.000Z" }],
+      mentions: {
+        readTranscript: async () => [
+          { role: "assistant", text: "Work transcript line", occurredAt: clock() } as never,
+        ],
+      },
+    },
+    codeActiveWork: async () => [
+      {
+        mode: "code",
+        threadId: String(threadBCode),
+        title: "Fix billing webhooks",
+        board: { status: "waiting", reason: "awaiting-input" },
+        updatedAt: "2026-11-29T11:00:00.000Z",
+        project: {
+          id: String(projectB),
+          name: "Beta",
+          repository: { owner: "acme", repository: "billing" },
+        },
+        branch: "fix/webhooks",
+        ownWorktree: true,
+        pullRequests: {
+          items: [
+            {
+              identity: { repositoryOwner: "acme", repositoryName: "billing", number: 42 },
+              title: "UNTRUSTED PR TITLE MUST NEVER APPEAR",
+            },
+          ],
+        } as never,
+        issues: {
+          items: [
+            {
+              forge: "linear",
+              identifier: "ACME-99",
+              title: "UNTRUSTED ISSUE TITLE MUST NEVER APPEAR",
+            },
+          ],
+        } as never,
+      },
+    ],
+    workActiveWork: async () => [
+      {
+        mode: "work",
+        threadId: String(threadBWork),
+        title: "Launch announcement draft",
+        board: { status: "waiting", reason: "awaiting-input" },
+        updatedAt: "2026-11-29T11:20:00.000Z",
+        project: { id: String(projectB), name: "Beta" },
+      },
+    ],
+    routineThreadIds: () => new Set(),
+  });
+
+  const source = hostSiblingThreadSource({
+    slot,
+    callerMode: "code",
+    windowId,
+    widerView: options.widerView,
+    callerProviderInstanceId: options.callerProviderId ?? providerAllowed,
+    callerModelId: modelId,
+    fallback: {
+      thread: () => undefined,
+      projectThreads: () => [],
+      readTranscript: async () => undefined,
+    },
+  });
+
+  return { service, source };
+}
+
+describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
+  it("lists open Work and Code threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
+    const { service, source } = fixture({ widerView: true });
+    const outcome = await service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source,
+      call: { operation: "list" },
+    });
+
+    expect(outcome.answer.status).toBe("listed");
+    if (outcome.answer.status !== "listed") throw new Error("expected listed");
+    const refs = outcome.answer.threads.map((t) => t.reference);
+    expect(refs).toContain(`${String(threadBCode)}@${String(projectB)}`);
+    expect(refs).toContain(`${String(threadBWork)}@${String(projectB)}`);
+    expect(refs).toContain(`${String(threadC)}@${String(projectC)}`);
+
+    const billingRow = outcome.answer.threads.find(
+      (t) => t.reference === `${String(threadBCode)}@${String(projectB)}`,
+    );
+    expect(billingRow).toMatchObject({
+      kind: "worker",
+      projectTitle: "Beta",
+      board: { status: "waiting", reason: "awaiting-input" },
+      repository: "acme/billing",
+      branch: "fix/webhooks",
+      ownWorktree: true,
+      pullRequests: [{ owner: "acme", repository: "billing", number: 42 }],
+      issues: [{ forge: "linear", identifier: "ACME-99" }],
+    });
+    const workRow = outcome.answer.threads.find(
+      (t) => t.reference === `${String(threadBWork)}@${String(projectB)}`,
+    );
+    expect(workRow).toMatchObject({
+      kind: "thread",
+      projectTitle: "Beta",
+      board: { status: "waiting", reason: "awaiting-input" },
+    });
+    expect(workRow?.repository).toBeUndefined();
+    expect(workRow?.pullRequests).toBeUndefined();
+
+    const serialized = JSON.stringify(outcome.providerResult);
+    expect(serialized).not.toContain("UNTRUSTED PR TITLE");
+    expect(serialized).not.toContain("UNTRUSTED ISSUE TITLE");
+  });
+
+  it("keeps routine, message-wake, delegated, and outside-agent turns (widerView: false) on their own Project only", async () => {
+    const { service, source } = fixture({ widerView: false, crossProjectReadB: "enabled" });
+    const listed = await service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source,
+      call: { operation: "list" },
+    });
+    expect(listed.answer.status).toBe("listed");
+    if (listed.answer.status !== "listed") throw new Error("expected listed");
+    expect(listed.answer.threads).toEqual([]);
+
+    const read = await service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source,
+      call: { operation: "read", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(read.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+  });
+
+  it("gates cross-Project transcript reads behind the per-Project switch and enforces the target Project's provider rule", async () => {
+    // Switch off by default -> read refused uniformly, wait allowed.
+    const off = fixture({ widerView: true, crossProjectReadB: "disabled" });
+    const refusedRead = await off.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: off.source,
+      call: { operation: "read", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(refusedRead.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+    const allowedWait = await off.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: off.source,
+      call: { operation: "wait", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(allowedWait.answer.status).toBe("waited");
+
+    // Switch enabled -> cross-Project read succeeds for both Code and Work threads.
+    const on = fixture({ widerView: true, crossProjectReadB: "enabled" });
+    const codeRead = await on.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: on.source,
+      call: { operation: "read", reference: `${String(threadBCode)}@${String(projectB)}` },
+    });
+    expect(codeRead.answer.status).toBe("read");
+    const workRead = await on.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: on.source,
+      call: { operation: "read", reference: `${String(threadBWork)}@${String(projectB)}` },
+    });
+    expect(workRead.answer.status).toBe("read");
+
+    // Target Project's provider rule rejects caller's model -> hidden from list, wait, and read!
+    const blocked = fixture({
+      widerView: true,
+      crossProjectReadB: "enabled",
+      callerProviderId: providerBlocked,
+    });
+    const blockedList = await blocked.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: blocked.source,
+      call: { operation: "list" },
+    });
+    expect(blockedList.answer.status).toBe("listed");
+    if (blockedList.answer.status !== "listed") throw new Error("expected listed");
+    expect(blockedList.answer.threads.map((t) => t.reference)).not.toContain(
+      `${String(threadC)}@${String(projectC)}`,
+    );
+    const blockedRead = await blocked.service.answer({
+      callerThreadId: decodeSiblingThreadId(String(threadA)),
+      source: blocked.source,
+      call: { operation: "read", reference: `${String(threadC)}@${String(projectC)}` },
+    });
+    expect(blockedRead.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+  });
+});

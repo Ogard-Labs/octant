@@ -817,7 +817,11 @@ describe("WindowChrome", () => {
   });
 
   it("lets the native window glass through one window surface under an integrated titlebar", () => {
-    expect(cssRule('html[data-octant-native-host="true"]')).toContain("background: transparent;");
+    // The page is transparent in the desktop window in every state, macOS full
+    // screen included, where the titlebar inset's mark drops.
+    expect(cssRule('html[data-octant-desktop-window="true"]')).toContain(
+      "background: transparent;",
+    );
     expect(cssRule(".shell.shell-frame")).toContain("background: var(--octant-window-surface);");
     expect(cssRule(".shell.shell--material-translucent")).toContain(
       "--octant-window-surface: var(--octant-workspace-translucent);",
@@ -825,7 +829,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell.shell--material-translucent")).toContain(
       "--octant-panel-surface: var(--octant-sheet-veil);",
     );
-    expect(cssRule('html[data-octant-native-host="true"]')).toContain("overflow: clip;");
+    expect(cssRule('html[data-octant-desktop-window="true"]')).toContain("overflow: clip;");
     expect(cssRule(".shell.shell-frame--standalone")).toContain("position: fixed;");
     expect(cssRule(".workspace")).toContain("background: var(--octant-workspace);");
     expect(cssRule(".shell-frame > .window-chrome")).toContain("background: transparent;");

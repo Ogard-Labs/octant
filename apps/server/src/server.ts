@@ -148,6 +148,7 @@ import { createAgentGrantRouteSlot } from "./agentAccess/agentGrantRoutes";
 import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
 import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
+import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
 
@@ -294,6 +295,7 @@ export function startOctantServer(
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
     const hubActScopeSlot = createHubActScopeSlot();
+    const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const {
       agentRunParentAuthority,
       agentRunRequestOwner,
@@ -435,6 +437,13 @@ export function startOctantServer(
       // Deferred: Work's running turns are wired later in this scope.
       runningWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
       runningWorkTurnSandbox: (threadId) => runningWorkTurnSandbox(threadId),
+      onAgentRunWaitStateChanged: () =>
+        machineChangeFeed.publish([
+          "thread-follow-ups",
+          "chat-navigation",
+          "work-navigation",
+          "code-navigation",
+        ]),
       isProjectPolicyTargetAllowed,
       liveTurns,
       nativeHarnessSessions,
@@ -1149,6 +1158,7 @@ export function startOctantServer(
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
+      codeSiblingThreadEvidence,
       codeTurnDecisions,
       mergedThreadPutAway,
       linkedIssueWriteBack,
@@ -1166,6 +1176,7 @@ export function startOctantServer(
       isPairedDeviceSessionCurrent,
       narrationForTurn,
       transcriptionForTurn,
+      hostSiblingThreadsSlot,
       imageDescriber,
       resolveThreadStrict,
       isPairedDeviceScope,
@@ -1490,6 +1501,7 @@ export function startOctantServer(
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
       workThreadService,
+      workThreadMentions,
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
@@ -1502,6 +1514,7 @@ export function startOctantServer(
       threadSecretFacts,
       narrationForTurn,
       hubActScopeSlot,
+      hostSiblingThreadsSlot,
       transcriptionForTurn,
       imageDescriber,
       resolveThreadStrict,
@@ -1992,7 +2005,9 @@ export function startOctantServer(
       activeWorkRoutes,
       fleetActivityRoutes,
       pendingRequestRoutes,
+      routineThreadIds,
       sidebarBackgroundRoutes,
+      workActiveWorkForWindow,
       workOverviewRoutes,
       workPromotionRoutes,
       workRequestRoutes,
@@ -2039,6 +2054,27 @@ export function startOctantServer(
       workThreadService,
       workThreadServiceWithWorkflows,
       workTurnProjection,
+    });
+    hostSiblingThreadsSlot.bindHost({
+      readProject: (projectId) => persistence.readProject(projectId),
+      isProjectPolicyTargetAllowed,
+      windowCanReachProject: (windowId, project) => {
+        if (project.lifecycle !== "active") return false;
+        if (isRoutineHostScope(windowId)) return true;
+        if (isPairedDeviceScope(windowId)) return !isRestrictedDeviceScope(windowId);
+        return windowAuthorityStore.listWindowIds().includes(windowId);
+      },
+      code: codeSiblingThreadEvidence,
+      work: {
+        threads: () => workThreadProjection.list(),
+        thread: (threadId) => workThreadProjection.read(threadId),
+        activity: observeWorkThreadRuntime,
+        turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
+        mentions: workThreadMentions,
+      },
+      codeActiveWork: codeActiveWorkForWindow,
+      workActiveWork: workActiveWorkForWindow,
+      routineThreadIds,
     });
     const {
       artifactSyncService,
@@ -2545,6 +2581,7 @@ export function startOctantServer(
       restartRecovery,
       agentGrantRouteSlot,
       pairedDeviceRouteSlot,
+      hostSiblingThreadsSlot,
       workRequestRuntime,
       workRequestService,
       chatService,

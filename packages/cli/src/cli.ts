@@ -1059,6 +1059,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
       "hub join <code|-> [--items <roster,status,introduce,wake,owners,standby,push,provision,act|none>]",
   },
   { octant: "hub grant [--items <list>|none]" },
+  {
+    octant:
+      "hub read-threads [--member <member-id-or-name>] [--depth status|status-and-text] [<project-id>... | --clear]",
+  },
   { octant: "hub leave" },
   { octant: "hub remove <member-id-or-name>" },
   { octant: "hub standby [<member-id-or-name>... | --clear]" },

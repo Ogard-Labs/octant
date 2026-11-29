@@ -1,6 +1,9 @@
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
+import type { SampleClock } from "./sampleClock";
 
-const NOW = "2026-08-10T09:30:00.000Z";
+/** The sample repositories' owner, and the person's own login, as invented names. */
+const SAMPLE_OWNER = "acme";
+const SAMPLE_LOGIN = "alex";
 const SITE_PROJECT_ID = "20000000-0000-4000-8000-000000000003";
 /** A thread on the computer that this phone's lists do not hold. */
 const UNLISTED_THREAD_ID = "60000000-0000-4000-8000-0000000000ff";
@@ -23,6 +26,8 @@ interface MockPullRequestIds {
   readonly codeProjectId: string;
   readonly codeThreadId: string;
   readonly resumeThreadId: string;
+  /** The review thread's delivery branch, which its pull request is opened from. */
+  readonly reviewBranch: string;
 }
 
 interface MockReviewThread {
@@ -78,9 +83,9 @@ function base(input: {
   return {
     projectId: input.projectId,
     projectName: input.projectName,
-    repositoryOwner: "octocat",
+    repositoryOwner: SAMPLE_OWNER,
     repositoryName: input.repositoryName,
-    author: "octocat",
+    author: SAMPLE_LOGIN,
     baseBranch: "main",
     draft: false,
     state: "open",
@@ -111,7 +116,7 @@ function base(input: {
  * list sorts by: a failing one a babysit is fixing, one ready to merge, a draft,
  * one in the merge queue, and one with conflicts and requested changes.
  */
-function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
+function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): MockRow[] {
   if (hostId === ids.studioHostId) {
     const octant = base({
       projectId: ids.codeProjectId,
@@ -123,9 +128,9 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         ...octant,
         number: 812,
         title: "Polish the native mobile review loop",
-        headBranch: "feature/issue-812-mobile-polish-mock",
-        createdAt: "2026-08-09T11:00:00Z",
-        updatedAt: "2026-08-10T09:20:00Z",
+        headBranch: ids.reviewBranch,
+        createdAt: clock.ago(1_350),
+        updatedAt: clock.ago(10),
         checks: "passing",
         checkCounts: { passed: 6, total: 6 },
         review: "approved",
@@ -158,13 +163,13 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         title: "Speed up the sync worker",
         author: "teammate",
         headBranch: "feature/sync-worker",
-        createdAt: "2026-08-10T07:00:00Z",
-        updatedAt: "2026-08-10T09:05:00Z",
+        createdAt: clock.ago(150),
+        updatedAt: clock.ago(25),
         checks: "failing",
         checkCounts: { passed: 4, total: 6 },
         failingChecks: [{ name: "integration (macOS)" }, { name: "typecheck" }],
         review: "pending",
-        reviewRequestedFrom: ["octocat"],
+        reviewRequestedFrom: [SAMPLE_LOGIN],
         babysit: { threadId: ids.resumeThreadId, status: "repair-check", checks: "required" },
         linkedThreads: [{ threadId: ids.resumeThreadId, title: "Speed up the sync worker" }],
         description: "Reduces worker queue latency.\n\n- [x] Batch reads\n- [ ] Fix macOS flake",
@@ -173,10 +178,10 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
       {
         ...octant,
         number: 809,
-        title: "Move to the next Expo SDK",
-        headBranch: "chore/expo-sdk",
-        createdAt: "2026-08-08T10:00:00Z",
-        updatedAt: "2026-08-09T16:40:00Z",
+        title: "Update the app's build tools",
+        headBranch: "chore/build-tools",
+        createdAt: clock.ago(2_850),
+        updatedAt: clock.ago(1_010),
         draft: true,
         checks: "pending",
         checkCounts: { passed: 2, total: 6 },
@@ -196,8 +201,8 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         number: 44,
         title: "Rewrite the pairing guide",
         headBranch: "docs/pairing-guide",
-        createdAt: "2026-08-09T14:00:00Z",
-        updatedAt: "2026-08-10T08:50:00Z",
+        createdAt: clock.ago(1_170),
+        updatedAt: clock.ago(40),
         checks: "passing",
         checkCounts: { passed: 3, total: 3 },
         review: "approved",
@@ -209,8 +214,8 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         number: 47,
         title: "Fix the dark theme's code colours",
         headBranch: "fix/dark-code-colours",
-        createdAt: "2026-08-09T09:00:00Z",
-        updatedAt: "2026-08-10T07:15:00Z",
+        createdAt: clock.ago(1_470),
+        updatedAt: clock.ago(135),
         checks: "passing",
         mergeability: "conflicting",
         review: "changes-requested",
@@ -244,8 +249,12 @@ function stripDemoFields(row: MockRow): Record<string, unknown> {
  * refreshed detail, action context and actions, merge, stack merge, Merge when
  * ready, Babysit, and GitHub login read.
  */
-export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) {
-  const rows = seedRows(hostId, ids);
+export function createMockPullRequests(
+  hostId: string,
+  ids: MockPullRequestIds,
+  clock: SampleClock,
+) {
+  const rows = seedRows(hostId, ids, clock);
   const repositoryLabels = ["mobile", "bug", "docs"];
   const projects =
     hostId === ids.studioHostId
@@ -254,7 +263,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
             kind: "connected" as const,
             projectId: ids.codeProjectId,
             projectName: "Octant",
-            repositoryOwner: "octocat",
+            repositoryOwner: SAMPLE_OWNER,
             repositoryName: "octant",
           },
         ]
@@ -264,7 +273,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
               kind: "connected" as const,
               projectId: SITE_PROJECT_ID,
               projectName: "Octant site",
-              repositoryOwner: "octocat",
+              repositoryOwner: SAMPLE_OWNER,
               repositoryName: "octant-site",
             },
           ]
@@ -278,8 +287,8 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
       rows: rows.filter((row) => row.state === "open").map(stripDemoFields),
       repositoriesTruncated: false,
       pullRequestsTruncated: false,
-      freshness: { status: "fresh", lastSuccessfulRefreshAt: NOW },
-      generatedAt: NOW,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: clock.stamp() },
+      generatedAt: clock.stamp(),
     });
 
   const named = (body: unknown) => {
@@ -297,12 +306,12 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
       ambiguous: false,
       staleSections: [],
       number: row.number,
-      url: `https://github.com/octocat/${String(row.repositoryName)}/pull/${row.number}`,
+      url: `https://github.com/${SAMPLE_OWNER}/${String(row.repositoryName)}/pull/${row.number}`,
       title: row.title,
       pullRequestState: row.state === "open" && row.draft === true ? "draft" : row.state,
-      baseRepository: `octocat/${String(row.repositoryName)}`,
+      baseRepository: `${SAMPLE_OWNER}/${String(row.repositoryName)}`,
       baseBranch: row.baseBranch,
-      headRepository: `octocat/${String(row.repositoryName)}`,
+      headRepository: `${SAMPLE_OWNER}/${String(row.repositoryName)}`,
       headBranch: row.headBranch,
       headSha: row.headSha,
       author: row.author,
@@ -336,7 +345,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
     },
     freshness: { status: "fresh" },
     linkedThreads: row.linkedThreads,
-    generatedAt: NOW,
+    generatedAt: clock.stamp(),
   });
 
   return (request: {
@@ -349,7 +358,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
     if (request.method === "GET" && request.path === "/api/github/authentication") {
       return json({
         state: "ready",
-        account: { login: "octocat", gitProtocol: "https", scopes: ["repo"] },
+        account: { login: SAMPLE_LOGIN, gitProtocol: "https", scopes: ["repo"] },
         capabilities: [{ kind: "pull-requests-read", available: true }],
       });
     }
@@ -387,12 +396,12 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
         switch (action.kind) {
           case "comment":
             if (typeof action.body === "string") {
-              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+              row.comments = [...row.comments, { author: SAMPLE_LOGIN, body: action.body }];
             }
             return json({ status: "done" });
           case "reply":
             if (typeof action.body === "string") {
-              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+              row.comments = [...row.comments, { author: SAMPLE_LOGIN, body: action.body }];
             }
             return json({ status: "done" });
           case "approve":
@@ -401,7 +410,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
             row.reviews = [
               ...row.reviews,
               {
-                author: "octocat",
+                author: SAMPLE_LOGIN,
                 state: "approved",
                 body: typeof action.body === "string" ? action.body : "",
               },
@@ -413,7 +422,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
             row.reviews = [
               ...row.reviews,
               {
-                author: "octocat",
+                author: SAMPLE_LOGIN,
                 state: "changes-requested",
                 body: typeof action.body === "string" ? action.body : "",
               },
@@ -453,7 +462,12 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
           return json({ status: "refused", reason: "checks-not-passing" });
         }
         row.state = "merged";
-        return json({ status: "merged", number: row.number, method: "squash", mergedAt: NOW });
+        return json({
+          status: "merged",
+          number: row.number,
+          method: "squash",
+          mergedAt: clock.stamp(),
+        });
       }
       case "/api/code/project-pull-requests/merge-stack": {
         const items =
@@ -476,12 +490,12 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
         const row = named(command?.target);
         if (command === undefined || row === undefined) return new Response("", { status: 404 });
         row.autoMerge = "kind" in command && command.kind === "enable";
-        return json({ status: "applied", view: switches(row) });
+        return json({ status: "applied", view: switches(row, clock.stamp()) });
       }
       case "/api/code/project-pull-requests/switches": {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
-        return json(switches(row));
+        return json(switches(row, clock.stamp()));
       }
       case "/api/code/project-pull-requests/auto-fix": {
         const command =
@@ -505,7 +519,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
         } else {
           row.babysit = undefined;
         }
-        return json({ status: "applied", view: switches(row) });
+        return json({ status: "applied", view: switches(row, clock.stamp()) });
       }
       default:
         return undefined;
@@ -514,7 +528,7 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
 }
 
 /** Babysit and Merge when ready as the computer reports them for one row. */
-function switches(row: MockRow) {
+function switches(row: MockRow, at: string) {
   return {
     version: 1,
     target: {
@@ -525,7 +539,7 @@ function switches(row: MockRow) {
     },
     mergeWhenReady:
       (row.autoMerge ?? row.merging === "auto-merge")
-        ? { status: "on", method: "squash", enabledAt: NOW, waitingOn: [] }
+        ? { status: "on", method: "squash", enabledAt: at, waitingOn: [] }
         : { status: "off" },
     autoFix:
       row.babysit === undefined
@@ -533,9 +547,9 @@ function switches(row: MockRow) {
         : {
             status: "on",
             threadId: row.babysit.threadId,
-            enabledAt: NOW,
+            enabledAt: at,
             babysit: { checks: row.babysit.checks ?? "required" },
           },
-    generatedAt: NOW,
+    generatedAt: at,
   };
 }

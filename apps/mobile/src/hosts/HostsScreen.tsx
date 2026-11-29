@@ -180,15 +180,31 @@ export function HostsScreen(props: {
         {props.entryMode !== "manage" ? (
           environment.kind === "mock" ? (
             <ListSection
-              footer="Pairing is off in this sample workspace. Leave it to connect a computer."
+              footer={
+                environment.leaveDemo === undefined
+                  ? "Pairing is off in this sample workspace. Leave it to connect a computer."
+                  : "Pairing is off in the demo. Leave it to connect your own computer."
+              }
               testID="mobile-hosts-mock-notice"
             >
               <ListRow
                 icon="qr-code-outline"
                 iconTone={colors.paletteBlue}
                 label="Pair a computer"
-                last
+                last={environment.leaveDemo === undefined}
               />
+              {environment.leaveDemo === undefined ? null : (
+                <ListRow
+                  accessory="none"
+                  icon="log-out-outline"
+                  iconTone={colors.paletteTeal}
+                  label="Leave demo and connect"
+                  labelTone={colors.accent}
+                  last
+                  onPress={environment.leaveDemo}
+                  testID="mobile-hosts-leave-demo"
+                />
+              )}
             </ListSection>
           ) : (
             <View style={styles.gutter}>
@@ -220,7 +236,7 @@ export function HostsScreen(props: {
           <>
             {environment.kind === "mock" ? (
               <ListSection
-                footer="Hosts, credentials, and actions stay in memory and never connect to a real listener."
+                footer="This sample workspace lives on this phone. Nothing you do here reaches a computer."
                 testID="mobile-hosts-mock-notice"
               >
                 <ListRow

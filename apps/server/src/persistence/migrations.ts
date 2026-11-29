@@ -2993,6 +2993,14 @@ CREATE INDEX validation_evidence_authority_idx
         ON push_delivery_recent(thread_id);
     `,
   },
+  {
+    version: 118,
+    name: "index_cross_host_thread_reads",
+    sql: `CREATE INDEX event_journal_hub_threads_read ON event_journal (
+      aggregate_id, global_sequence
+    ) WHERE aggregate_type = 'hub-threads-read'
+      AND event_name = 'hub-and-spokes.threads-read@1';`,
+  },
 ];
 
 interface AppliedMigrationRow {

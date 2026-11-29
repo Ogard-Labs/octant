@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 const STORAGE_KEY = "octant.inbox.seen.v1";
 /** Oldest entries fall off first; the list never grows without bound. */
 const MAX_SEEN_ENTRIES = 500;
@@ -26,6 +28,9 @@ export function markInboxKeySeen(
   key: string,
   storage: Storage | undefined = globalThis.localStorage,
 ): void {
+  seenInWindow.add(key);
+  snapshot = undefined;
+  for (const listener of listeners) listener();
   if (storage === undefined) return;
   try {
     const existing = [...readSeenInboxKeys(storage)].filter((entry) => entry !== key);
@@ -34,4 +39,31 @@ export function markInboxKeySeen(
   } catch {
     // Persistence is a convenience; the click that got us here still worked.
   }
+}
+
+/*
+ * The rail's Inbox count and the Inbox's unseen dots read this one set, so
+ * opening a GitHub row there lowers the rail count at once. Keys marked in
+ * this window are kept here too, so a dot clears even where storage refuses
+ * the write.
+ */
+const listeners = new Set<() => void>();
+const seenInWindow = new Set<string>();
+let snapshot: ReadonlySet<string> | undefined;
+
+function seenSnapshot(): ReadonlySet<string> {
+  snapshot ??= new Set([...readSeenInboxKeys(), ...seenInWindow]);
+  return snapshot;
+}
+
+function subscribeSeen(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The Inbox items this window has seen, updated when any surface marks one. */
+export function useSeenInboxKeys(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribeSeen, seenSnapshot, seenSnapshot);
 }

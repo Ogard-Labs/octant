@@ -1,7 +1,13 @@
 import { Schema, Struct } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AuditActingPrincipal } from "./auditEvents";
-import { HubGrantItem, HubMemberId, RosterMember, SignedHubRoster } from "./hubAndSpokes";
+import {
+  HubGrantItem,
+  HubMemberId,
+  PeerReadThreadsDepth,
+  RosterMember,
+  SignedHubRoster,
+} from "./hubAndSpokes";
 import { HubPushReason } from "./hubPush";
 import { ProjectId } from "./projects";
 import { RemotePushPlatform } from "./remotePushNotifications";
@@ -54,6 +60,8 @@ export const HubMembershipChange = Schema.Literals([
   "wake-switch-changed",
   "accept-moved-threads-changed",
   "hub-act-changed",
+  "hub-read-threads-changed",
+  "peer-read-threads-changed",
   "wake-times-reported",
   "wake-times-merged",
   "wake-times-dropped",
@@ -374,6 +382,41 @@ export const HubActProjectsRequest = Schema.Struct({
 export type HubActProjectsRequest = typeof HubActProjectsRequest.Type;
 export const decodeHubActProjectsRequest = Schema.decodeUnknownSync(
   HubActProjectsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * The hub's own thread-reading list: the Projects on the hub other full members
+ * may read, and at what depth. Empty `projects` turns it off.
+ */
+export const HubReadThreadsRequest = Schema.Struct({
+  projects: Schema.Array(ProjectId).check(
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+  ),
+  depth: PeerReadThreadsDepth,
+});
+export type HubReadThreadsRequest = typeof HubReadThreadsRequest.Type;
+export const decodeHubReadThreadsRequest = Schema.decodeUnknownSync(
+  HubReadThreadsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * A spoke's per-member `readThreads` grant: the named Projects here that one
+ * other member may read, and at what depth. Empty `projects` turns it off.
+ */
+export const PeerReadThreadsRequest = Schema.Struct({
+  memberId: HubMemberId,
+  projects: Schema.Array(ProjectId).check(
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+  ),
+  depth: PeerReadThreadsDepth,
+});
+export type PeerReadThreadsRequest = typeof PeerReadThreadsRequest.Type;
+export const decodePeerReadThreadsRequest = Schema.decodeUnknownSync(
+  PeerReadThreadsRequest,
   STRICT_DECODE_OPTIONS,
 );
 

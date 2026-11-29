@@ -181,7 +181,7 @@ beforeEach(async () => {
         count: 1,
         state: "open",
         projectId: "20000000-0000-4000-8000-000000000002",
-        repositoryOwner: "octocat",
+        repositoryOwner: "acme",
         repositoryName: "octant",
         checks: "passing",
         mergeability: "mergeable",
@@ -310,12 +310,12 @@ describe("the phone's pull requests", () => {
   it("lists pull requests from two computers in one list, grouped by repository", async () => {
     await press("mobile-prs-group-by");
     await press("mobile-prs-group-by-repository");
-    expect(rowsIn("repo-octocat-octant")).toEqual([
+    expect(rowsIn("repo-acme-octant")).toEqual([
       "mobile-pr-row-812",
       "mobile-pr-row-815",
       "mobile-pr-row-809",
     ]);
-    expect(rowsIn("repo-octocat-octant-site")).toEqual(["mobile-pr-row-44", "mobile-pr-row-47"]);
+    expect(rowsIn("repo-acme-octant-site")).toEqual(["mobile-pr-row-44", "mobile-pr-row-47"]);
   });
 
   it("a stale computer's pull requests stay listed, marked stale", async () => {
@@ -465,7 +465,7 @@ describe("the phone's pull requests", () => {
           };
           for (const entry of json.rows) {
             if (entry.number === 815) {
-              entry.baseBranch = "feature/issue-812-mobile-polish-mock";
+              entry.baseBranch = "feature/mobile-review-loop";
               entry.mergeability = "mergeable";
             }
           }
@@ -478,7 +478,7 @@ describe("the phone's pull requests", () => {
           };
           const reqBody = JSON.parse(String(request.body ?? "{}")) as { number?: number };
           if (reqBody.number === 815) {
-            json.detail.baseBranch = "feature/issue-812-mobile-polish-mock";
+            json.detail.baseBranch = "feature/mobile-review-loop";
             json.detail.mergeability = "mergeable";
             json.detail.checks = [{ name: "CI", state: "success" }];
           }

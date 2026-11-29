@@ -54,6 +54,8 @@ export const MOBILE_COPY = {
   threadsNone: "No threads yet. Start one with New.",
   allProjects: "All Projects",
   newThread: "New thread",
+  // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
+  newTab: "New",
   newConversation: "New conversation",
   newCodeQuestion: "What's next for",
   newWorkQuestion: "What needs doing in",
@@ -361,6 +363,19 @@ export const MOBILE_COPY = {
   questionRecommended: "Recommended",
   questionRecommendedOption: (label: string) => `${label}, recommended`,
   questionSendAnswer: "Send answer",
+  /** A set's title when the agent's own title only lists the questions' headers. */
+  questionCount: (questions: number) => `${questions} questions`,
+  questionLayoutLabel: "Show questions",
+  questionLayoutPaged: "One at a time",
+  questionLayoutAll: "All at once",
+  questionStep: (step: number, of: number) => `${step} of ${of}`,
+  questionStepSpoken: (step: number, of: number) => `Question ${step} of ${of}`,
+  questionStepLabel: (step: number, of: number, name: string, answered: boolean) =>
+    `Question ${step} of ${of}, ${name}, ${answered ? "answered" : "not answered"}`,
+  questionSteps: "Questions",
+  questionNext: "Next",
+  questionBack: "Back",
+  questionOther: "Other…",
   /** A thread row whose agent waits on a question. */
   rowWaitingInput: "Input",
   rowWaitingInputSpoken: "Waiting for your input",

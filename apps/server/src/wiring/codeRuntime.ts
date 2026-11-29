@@ -154,7 +154,12 @@ import { fileMentionContextBlocks, FileMentionService } from "../fileMentionServ
 import {
   codeSiblingThreadSource,
   codeSiblingThreadState,
+  type CodeSiblingThreadEvidence,
 } from "../siblingThreads/codeSiblingThreadSource";
+import {
+  hostSiblingThreadSource,
+  type HostSiblingThreadsSlot,
+} from "../siblingThreads/hostSiblingThreadSource";
 import { CoordinatorService } from "../coordinator/coordinatorService";
 import { createCoordinatorThreadDoneEvaluator } from "../coordinator/coordinatorDoneWhenEvidence";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
@@ -420,6 +425,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
+  readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     HarnessStateWiring,
     "serverAttachmentCleanup" | "serverConnection" | "serverProjectStore"
@@ -2246,34 +2252,61 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // The facts come from the host's own records on every call. The
         // Code runtime, the decision reader, and the mention directory are
         // declared later in this startup; a turn runs only after they exist.
-        threads: ({ windowId, thread, operationId, readPosture, planner, worktreeMove }) =>
-          createThreadsTools({
+        threads: ({ windowId, thread, operationId, readPosture, planner, worktreeMove }) => {
+          const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
+            threads: () => persistence.readCodeThreads(),
+            thread: (threadId) => persistence.readCodeThread(threadId),
+            runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+            turnAwaitsPerson: (threadId) =>
+              codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
+              threadAwaitsHarnessApproval(String(threadId)),
+            decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
+            mentions: {
+              readTranscript: async (readerWindowId, threadId, options) =>
+                await codeThreadMentionDirectory().readTranscript(
+                  readerWindowId,
+                  threadId,
+                  options,
+                ),
+            },
+          };
+          const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
+          const isActiveRoutine = persistence.automationProjection
+            .listDefinitions()
+            .some(
+              (definition) =>
+                String(
+                  persistence.automationProjection.activeRun(definition.id)?.threadId ?? "",
+                ) === String(thread.id),
+            );
+          const personTurn =
+            !isRoutineHostScope(windowId) &&
+            !deps.isRestrictedDeviceScope(windowId) &&
+            (deps.isPairedDeviceScope(windowId) ||
+              deps.windowAuthorityStore.listWindowIds().includes(windowId));
+          const coordinatorOwnTurn =
+            coordinatorService.isCoordinator(String(thread.id)) &&
+            !deps.isRestrictedDeviceScope(windowId) &&
+            !isActiveRoutine;
+          const source =
+            deps.hostSiblingThreadsSlot === undefined
+              ? fallback
+              : hostSiblingThreadSource({
+                  slot: deps.hostSiblingThreadsSlot,
+                  callerMode: "code",
+                  windowId,
+                  widerView: personTurn || coordinatorOwnTurn,
+                  callerProviderInstanceId: thread.providerInstanceId,
+                  callerModelId: thread.modelId,
+                  fallback,
+                });
+          return createThreadsTools({
             operationId,
             ...(worktreeMove === undefined ? {} : { worktreeMove }),
             mode: "code",
             windowId,
             service: siblingThreadsService,
-            source: codeSiblingThreadSource(
-              {
-                threads: () => persistence.readCodeThreads(),
-                thread: (threadId) => persistence.readCodeThread(threadId),
-                runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
-                turnAwaitsPerson: (threadId) =>
-                  codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
-                  threadAwaitsHarnessApproval(String(threadId)),
-                decisionPending: (candidate) =>
-                  codeTurnDecisions.forThread(candidate) !== undefined,
-                mentions: {
-                  readTranscript: async (readerWindowId, threadId, options) =>
-                    await codeThreadMentionDirectory().readTranscript(
-                      readerWindowId,
-                      threadId,
-                      options,
-                    ),
-                },
-              },
-              windowId,
-            ),
+            source,
             callerThreadId: String(thread.id),
             toolConstraints: thread.toolConstraints ?? [],
             profileDisplayName: thread.profileDisplayName ?? "the bound profile",
@@ -2293,7 +2326,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             waitsPerTurn: () =>
               (persistence.readShellSettings()?.settings ?? defaultShellSettings())
                 .siblingThreadWaitsPerTurn,
-          }),
+          });
+        },
         isCoordinatorThread: (threadId) => coordinatorService.isCoordinator(threadId),
         coordinatorContext: (threadId) => coordinatorService.contextFor(threadId),
         carryAgentMessages: (threadId) => agentMessageService.carryIntoTurn(threadId),
@@ -4031,6 +4065,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
+      codeSiblingThreadEvidence: {
+        threads: () => persistence.readCodeThreads(),
+        thread: (threadId) => persistence.readCodeThread(threadId),
+        runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        turnAwaitsPerson: (threadId) =>
+          codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
+          threadAwaitsHarnessApproval(String(threadId)),
+        decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
+        mentions: {
+          readTranscript: async (readerWindowId, threadId, options) =>
+            await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
+        },
+      } satisfies CodeSiblingThreadEvidence,
       codeTurnDecisions,
       mergedThreadPutAway,
       linkedIssueWriteBack,

@@ -195,6 +195,15 @@ import {
 } from "../hub/codeThreadHandoverGit";
 import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
+import { createHubMemberSenders } from "../hub/memberSenders";
+import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
+import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
+import { PeerThreadsService } from "../hub/peerThreadsService";
+import { createRemoteThreadsClient } from "../hub/remoteThreadsClient";
+import {
+  createPeerThreadsHostPort,
+  type HostSiblingThreadsSlot,
+} from "../siblingThreads/hostSiblingThreadSource";
 import { createThreadMoveTicketClient } from "../hub/threadMoveTicketClient";
 import {
   hostThreads,
@@ -322,6 +331,7 @@ export type RemoteDependencies = {
   readonly pairedDeviceRouteSlot: {
     readonly bind: (routes: ReadonlyArray<PairedDeviceRoutes>) => void;
   };
+  readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
   Pick<
     HarnessWiring,
@@ -793,6 +803,7 @@ export function wireRemote(deps: RemoteDependencies) {
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
             (await peerDelegationRoutes(request)) ??
+            (await peerThreadsRoutes(request)) ??
             (await peerCredentialRoutes(request)) ??
             (await threadMoveRoutes(request)) ??
             (await handoverRoutes(request)) ??
@@ -2328,6 +2339,65 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });
+  const hubMemberSenders = createHubMemberSenders({
+    spoke: spokeLinkService,
+    hub: hubService,
+    now: Date.now,
+  });
+  const peerThreadsJournal = createPeerThreadsJournal({
+    journal: persistence.journal,
+    connection: persistence.connection,
+    hostId: () => String(resolveHubIdentity().hostId),
+    localActorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+  });
+  const peerThreadsService = new PeerThreadsService({
+    authenticate: hubMemberSenders.authenticate,
+    host: {
+      readProject: (projectId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host === undefined
+          ? undefined
+          : createPeerThreadsHostPort(host).readProject(projectId);
+      },
+      listOpenThreads: async (projectIds) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host === undefined
+          ? []
+          : await createPeerThreadsHostPort(host).listOpenThreads(projectIds);
+      },
+      readOpenThread: (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host === undefined
+          ? undefined
+          : createPeerThreadsHostPort(host).readOpenThread(projectId, threadId);
+      },
+      readTranscript: async (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host === undefined
+          ? undefined
+          : await createPeerThreadsHostPort(host).readTranscript(projectId, threadId);
+      },
+      readThreadState: (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host === undefined
+          ? undefined
+          : createPeerThreadsHostPort(host).readThreadState(projectId, threadId);
+      },
+    },
+    record: peerThreadsJournal,
+    now: Date.now,
+    clock: () => new Date().toISOString(),
+  });
+  const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
+  const remoteThreadsClient = createRemoteThreadsClient({
+    senders: hubMemberSenders,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+    now: Date.now,
+  });
+  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient);
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
   // child run the thread started here and every child it delegated elsewhere.

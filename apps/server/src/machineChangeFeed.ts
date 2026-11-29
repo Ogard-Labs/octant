@@ -12,6 +12,9 @@ import {
   THREAD_LINKED_ISSUES_AGGREGATE,
   THREAD_RETENTION_EVENT_NAMES,
   THREAD_SIDE_TASKS_AGGREGATE_TYPE,
+  USAGE_RESUME_CANCELLED,
+  USAGE_RESUME_SCHEDULED,
+  USAGE_RESUME_SETTLED,
 } from "@octant/contracts";
 import { CHANGE_NOTICE_AGGREGATE_TYPE } from "@octant/contracts/access-activity";
 import { PROVIDER_KEY_AGGREGATE_TYPE } from "@octant/contracts/provider-key-journal";
@@ -328,7 +331,10 @@ function topicsForEvent(event: {
   if (
     aggregateType === "agent-run" &&
     (event.eventName === "agent.run-requested@1" ||
-      event.eventName === "agent.run-status-changed@1")
+      event.eventName === "agent.run-status-changed@1" ||
+      event.eventName === USAGE_RESUME_SCHEDULED ||
+      event.eventName === USAGE_RESUME_CANCELLED ||
+      event.eventName === USAGE_RESUME_SETTLED)
   )
     return ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"];
   if (

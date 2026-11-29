@@ -629,13 +629,11 @@ function AvailableDiff(
   return (
     <section aria-label="Review" className="code-diff-pane">
       <h1 className="sr-only">{props.snapshot.title}</h1>
-      {toolbarSlot === undefined ? (
-        barHosted ? null : (
-          <header className="code-diff-pane__toolbar">{controls}</header>
-        )
-      ) : toolbarSlot === null ? null : (
-        createPortal(controls, toolbarSlot)
-      )}
+      {/* With no pane bar to host them, the controls end the status line:
+          a row of their own held a lone "⋯" over an empty bar. */}
+      {toolbarSlot === undefined || toolbarSlot === null
+        ? null
+        : createPortal(controls, toolbarSlot)}
       <div className="code-diff-pane__status">
         <span className="code-diff-pane__totals">
           {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
@@ -658,6 +656,7 @@ function AvailableDiff(
               <Info aria-hidden="true" size={14} />
             </OctantIconButton>
           )}
+          {toolbarSlot === undefined && !barHosted ? controls : null}
         </span>
       </div>
 
@@ -959,26 +958,32 @@ function ChangedFiles(props: {
                 </span>
                 <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
                 <span className="code-diff-pane__file-path">
-                  {/* One left-to-right run inside the box that cuts from the
-                      start: without it the box's own direction moved a leading
-                      dot to the far end (".config/x" drew as "config/x."). */}
-                  <bdi className="code-diff-pane__file-run">
-                    {slash < 0 ? null : (
-                      <span className="code-diff-pane__file-folder">
+                  {/* The name stays whole and the folder gives way, cut from
+                      its start: cutting the whole path drew "…hreadComposer.tsx".
+                      The folder is one left-to-right run inside the box that
+                      cuts it, or the box's direction moved a leading dot to
+                      the far end (".config/" drew as "config/."). */}
+                  {slash < 0 ? null : (
+                    <span className="code-diff-pane__file-folder">
+                      <bdi className="code-diff-pane__file-run">
                         {file.path.slice(0, slash + 1)}
-                      </span>
-                    )}
-                    <span className="code-diff-pane__file-name">{file.path.slice(slash + 1)}</span>
-                  </bdi>
+                      </bdi>
+                    </span>
+                  )}
+                  <span className="code-diff-pane__file-name">{file.path.slice(slash + 1)}</span>
                 </span>
                 {file.binary ? null : (
                   <span className="code-diff-pane__file-counts">
-                    <span className="code-diff-pane__file-additions">
-                      +{file.additions.toLocaleString("en")}
-                    </span>
-                    <span className="code-diff-pane__file-deletions">
-                      −{file.deletions.toLocaleString("en")}
-                    </span>
+                    {file.additions === 0 ? null : (
+                      <span className="code-diff-pane__file-additions">
+                        +{file.additions.toLocaleString("en")}
+                      </span>
+                    )}
+                    {file.deletions === 0 ? null : (
+                      <span className="code-diff-pane__file-deletions">
+                        −{file.deletions.toLocaleString("en")}
+                      </span>
+                    )}
                   </span>
                 )}
               </OctantButton>

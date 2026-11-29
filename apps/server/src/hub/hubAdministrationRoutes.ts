@@ -14,6 +14,8 @@ import {
   decodeConfirmNewMembersRequest,
   decodeHubAcceptNewHubRequest,
   decodeHubActProjectsRequest,
+  decodeHubReadThreadsRequest,
+  decodePeerReadThreadsRequest,
   HubMemberId,
   decodeHubGrant,
   decodeHubWindowGuestRequest,
@@ -131,6 +133,10 @@ export const HUB_ADMINISTRATION_ROUTES = {
   acceptMovedThreads: "/api/desktop/hub/accept-moved-threads",
   /** A window on the hub names the Projects here a member's desktop window may act in. */
   actProjects: "/api/desktop/hub/act-projects",
+  /** A window on the hub names the Projects here other full members may read threads in, and at what depth. */
+  readThreads: "/api/desktop/hub/read-threads",
+  /** A spoke's own window names the Projects here one other member may read threads in, and at what depth. */
+  peerReadThreads: "/api/desktop/hub/peer-read-threads",
   /** A spoke's own window enters or clears this computer's hardware address. */
   wakeHardwareAddress: "/api/desktop/hub/wake/hardware-address",
   /** The hub's push switch: only a window on the hub turns it on or off. */
@@ -273,6 +279,7 @@ export function createHubAdministrationRouteHandler(
           ownerCandidates: options.hub.ownerCandidates(),
           acceptMovedThreads: options.hub.acceptsMovedThreads(),
           actProjects: options.hub.ownActProjects() ?? [],
+          readThreads: options.hub.ownReadThreads() ?? null,
         },
         spoke: options.spoke.status(),
         ...(options.delegationAccepting === undefined
@@ -482,6 +489,24 @@ export function createHubAdministrationRouteHandler(
         case HUB_ADMINISTRATION_ROUTES.actProjects: {
           const value = decodeHubActProjectsRequest(parseJson(request, body.text));
           return outcome(options.hub.setActProjects(value.actProjects, WINDOW_PRINCIPAL));
+        }
+        case HUB_ADMINISTRATION_ROUTES.readThreads: {
+          const value = decodeHubReadThreadsRequest(parseJson(request, body.text));
+          return outcome(
+            options.hub.setReadThreads(
+              { projects: value.projects, depth: value.depth },
+              WINDOW_PRINCIPAL,
+            ),
+          );
+        }
+        case HUB_ADMINISTRATION_ROUTES.peerReadThreads: {
+          const value = decodePeerReadThreadsRequest(parseJson(request, body.text));
+          return outcome(
+            options.spoke.setPeerReadThreads(
+              { memberId: String(value.memberId), projects: value.projects, depth: value.depth },
+              WINDOW_PRINCIPAL,
+            ),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.push: {
           const value = decodeHubPushSwitchRequest(parseJson(request, body.text));

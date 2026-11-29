@@ -1538,6 +1538,63 @@ describe("AgentRun dependency graphs", () => {
     expect(starts).toContain(String(dependent.id));
   });
 
+  it("treats a subagent scheduled to auto-resume after a usage limit as starting without a person unless its parent is paused", () => {
+    const { orchestration, admit, run, sessions } = graphHarness();
+    const first = run(requestIds[0]);
+    const base = admit(requestIds[1], [String(first)]);
+    const usageLimited: typeof base = {
+      ...base,
+      lifecycleStatus: "waiting",
+      recoveryReason: "provider-usage-limit",
+      usageResume: {
+        status: "scheduled",
+        record: {
+          threadId: String(ids.thread),
+          turnId: "a0000000-0000-4000-8000-000000000099",
+          providerInstanceId: ids.provider as never,
+          usageLimit: {
+            kind: "exhausted",
+          },
+          resetsAt: "2026-08-01T11:00:00.000Z" as never,
+          scheduledAt: "2026-08-01T10:00:00.000Z" as never,
+        },
+      },
+    };
+    expect(orchestration.startsWithoutPerson(usageLimited)).toBe(true);
+    sessions.pause(String(ids.thread), "paused-by-user", "Checking the plan.");
+    expect(orchestration.startsWithoutPerson(usageLimited)).toBe(false);
+  });
+
+  it("notifies work lists at once when resuming a single restart-held subagent that still waits on a running sibling", async () => {
+    const { persistence, admit, run } = graphHarness();
+    const first = run(requestIds[0]);
+    const dependent = admit(requestIds[1], [String(first)]);
+    await settle();
+
+    persistence.reconcileAfterRestart();
+    const waitStateChanges = vi.fn();
+    const restarted = new AgentRunOrchestrationService({
+      persistence,
+      capacity: createInMemoryCapacityPort(),
+      worktree: { isVerifiedIsolation: () => true, isParentCheckout: () => false },
+      approvals: { isCurrent: () => true },
+      parentAuthority: { current: () => everythingTheParentMayGrant },
+      onWaitStateChanged: waitStateChanges,
+    });
+    // Retry the first sibling so it is running again; the dependent still waits on it.
+    const interrupted = persistence.getById(first);
+    if (interrupted === undefined) throw new Error("The dependency is gone.");
+    restarted.retry(first, interrupted.version, authority);
+    const parked = persistence.getById(dependent.id);
+    if (parked === undefined) throw new Error("The dependent is gone.");
+    expect(restarted.startsWithoutPerson(parked)).toBe(false);
+
+    // Resuming the dependent lifts the restart hold without journaling, yet refreshes Active work.
+    await restarted.resume(dependent.id, parked.version, authority);
+    expect(restarted.startsWithoutPerson(parked)).toBe(true);
+    expect(waitStateChanges).toHaveBeenCalledTimes(1);
+  });
+
   it("starts no child while its parent's session is paused, and starts it once the session resumes", async () => {
     const { persistence, orchestration, starts, admit, run, sessions } = graphHarness();
     const first = run(requestIds[0]);

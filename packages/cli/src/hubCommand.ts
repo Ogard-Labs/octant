@@ -3,10 +3,12 @@ import { createInterface } from "node:readline";
 import {
   HUB_AUTO_APPLY_KINDS,
   HUB_GRANT_ITEMS,
+  PEER_READ_THREADS_DEPTHS,
   PUBLIC_FUNNEL_PORTS,
   type AppReleaseRing,
   type HubAutoApplyKind,
   type HubGrantItem,
+  type PeerReadThreadsDepth,
 } from "@octant/contracts";
 import { publicFrontOrigin } from "@octant/domain";
 import { diskEncryptionWarning, type DiskEncryption } from "./diskEncryption";
@@ -31,6 +33,14 @@ export type HubCliCommand =
       readonly items?: ReadonlyArray<HubGrantItem>;
     }
   | { readonly action: "grant"; readonly items?: ReadonlyArray<HubGrantItem> }
+  /** Shows or sets which Projects other hub members may read threads from on this host. */
+  | {
+      readonly action: "read-threads";
+      readonly member?: string;
+      readonly projects: ReadonlyArray<string>;
+      readonly depth?: PeerReadThreadsDepth;
+      readonly clear: boolean;
+    }
   | { readonly action: "leave" }
   | { readonly action: "remove"; readonly member: string }
   /** Shows the standby order, or sets it to the members given, or clears it. */
@@ -197,6 +207,30 @@ export function resolveHubCliCommand(
       const items = itemsFromFlag(flags.items);
       if (items === "invalid") return undefined;
       return { action, ...(items === undefined ? {} : { items }) };
+    }
+    case "read-threads": {
+      if (!only("member", "depth", "clear") || !isSwitch(flags.clear)) return undefined;
+      const member = flags.member;
+      if (member !== undefined && (typeof member !== "string" || member.trim() === "")) {
+        return undefined;
+      }
+      const clear = flags.clear === true;
+      const rawDepth = flags.depth;
+      if (rawDepth !== undefined && typeof rawDepth !== "string") return undefined;
+      const depth =
+        rawDepth === undefined
+          ? undefined
+          : PEER_READ_THREADS_DEPTHS.find((candidate) => candidate === rawDepth);
+      if (rawDepth !== undefined && depth === undefined) return undefined;
+      if (clear && (rest.length !== 0 || depth !== undefined)) return undefined;
+      if (depth !== undefined && rest.length === 0) return undefined;
+      return {
+        action,
+        projects: rest,
+        clear,
+        ...(member === undefined ? {} : { member }),
+        ...(depth === undefined ? {} : { depth }),
+      };
     }
     case "remove": {
       const [member] = rest;
@@ -512,6 +546,8 @@ export async function runHubCliCommand(input: Input): Promise<number> {
     }
     case "grant":
       return await runGrant(input, command.items);
+    case "read-threads":
+      return await runReadThreads(input, command);
     case "leave":
       return await runLeave(input);
     case "remove":
@@ -1479,6 +1515,93 @@ async function runGrant(
   return await applyGrant(input, items, status.link.grant.actProjects);
 }
 
+async function runReadThreads(
+  input: Input,
+  command: Extract<HubCliCommand, { action: "read-threads" }>,
+): Promise<number> {
+  const status = await readStatus(input, "Octant refused to read the hub status.");
+  if (status === undefined) return 1;
+  if (command.member !== undefined) {
+    if (status.link === undefined) {
+      input.stderr.write("This computer has not joined a hub.\n");
+      return 1;
+    }
+    const target = resolveMember(input, status.heldMembers, command.member);
+    if (target === undefined) return 1;
+    if (!command.clear && command.projects.length === 0) {
+      const current = status.link.peerReadThreads.find(
+        (entry) => entry.memberId === target.memberId,
+      );
+      input.stdout.write(
+        current === undefined
+          ? `${target.name}: off\n`
+          : `${target.name}: ${current.depth} (${current.projects.join(", ")})\n`,
+      );
+      return 0;
+    }
+    const body = command.clear
+      ? { memberId: target.memberId, projects: [], depth: "status" }
+      : {
+          memberId: target.memberId,
+          projects: command.projects,
+          depth: command.depth ?? "status",
+        };
+    const response = await post(input, "/api/desktop/hub/peer-read-threads", body);
+    if (!isOk(response, "changed")) {
+      return refusal(input, response, "Octant refused to change thread-read sharing.");
+    }
+    input.stdout.write(
+      command.clear
+        ? `${target.name} can no longer read threads on this computer.\n`
+        : `${target.name} may read ${command.depth ?? "status"} for: ${command.projects.join(", ")}.\n`,
+    );
+    return 0;
+  }
+  if (!command.clear && command.projects.length === 0) {
+    if (status.hubEnabled) {
+      const scope = status.hubReadThreads;
+      input.stdout.write(
+        scope === undefined
+          ? "Hub thread-read sharing is off.\n"
+          : `Hub thread-read sharing: ${scope.depth} (${scope.projects.join(", ")})\n`,
+      );
+      return 0;
+    }
+    if (status.link === undefined) {
+      input.stderr.write("This computer is not a hub or a member of one.\n");
+      return 1;
+    }
+    if (status.link.peerReadThreads.length === 0) {
+      input.stdout.write("No hub member may read threads on this computer.\n");
+      return 0;
+    }
+    for (const entry of status.link.peerReadThreads) {
+      const name =
+        status.heldMembers.find((member) => member.memberId === entry.memberId)?.name ??
+        entry.memberId;
+      input.stdout.write(`  ${name}  ${entry.depth}  ${entry.projects.join(", ")}\n`);
+    }
+    return 0;
+  }
+  if (!status.hubEnabled) {
+    input.stderr.write("Pass --member <member-id-or-name> on a spoke.\n");
+    return 1;
+  }
+  const body = command.clear
+    ? { projects: [], depth: "status" }
+    : { projects: command.projects, depth: command.depth ?? "status" };
+  const response = await post(input, "/api/desktop/hub/read-threads", body);
+  if (!isOk(response, "changed")) {
+    return refusal(input, response, "Octant refused to change hub thread-read sharing.");
+  }
+  input.stdout.write(
+    command.clear
+      ? "Other hub members can no longer read threads on this hub.\n"
+      : `Full hub members may read ${command.depth ?? "status"} on this hub for: ${command.projects.join(", ")}.\n`,
+  );
+  return 0;
+}
+
 async function applyGrant(
   input: Input,
   items: ReadonlyArray<HubGrantItem>,
@@ -1748,6 +1871,8 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "channel-not-allowed": "This computer does not follow that release channel on an offer.",
   "apply-failed": "The service that applies it refused, so the proposal stays.",
   "invalid-address": "That is not a hardware address (six hex pairs, such as aa:bb:cc:00:11:22).",
+  "not-a-full-member": "Only a full hub member may be granted thread-read access.",
+  "cannot-grant-self": "A computer does not grant thread-read access to itself.",
 };
 
 /** The server's refusal as a sentence plus its own word for it, so nothing is hidden. */
@@ -1817,8 +1942,18 @@ interface GrantOutput {
   readonly actProjects: ReadonlyArray<string>;
 }
 
+interface ReadThreadsScopeOutput {
+  readonly projects: ReadonlyArray<string>;
+  readonly depth: PeerReadThreadsDepth;
+}
+
+interface PeerReadThreadsOutput extends ReadThreadsScopeOutput {
+  readonly memberId: string;
+}
+
 interface HubStatusOutput {
   readonly hubEnabled: boolean;
+  readonly hubReadThreads?: ReadThreadsScopeOutput;
   readonly members: ReadonlyArray<HubMemberOutput>;
   /** The members of the roster this computer holds, as the hub or as a member of one. */
   readonly heldMembers: ReadonlyArray<HubMemberOutput>;
@@ -1879,6 +2014,7 @@ interface HubStatusOutput {
     readonly membership: "member" | "removed";
     readonly hubName: string;
     readonly grant: GrantOutput;
+    readonly peerReadThreads: ReadonlyArray<PeerReadThreadsOutput>;
     /** The held roster was signed by a standby while the hub was unreachable. */
     readonly followsStandby: boolean;
     readonly standIn?: {
@@ -1903,9 +2039,11 @@ async function readStatus(input: Input, fallback: string): Promise<HubStatusOutp
     return undefined;
   }
   const members = rosterMembersOf(field(field(hub, "roster"), "roster"));
+  const hubReadThreads = readThreadsScopeOf(field(hub, "readThreads"));
   const membership = field(spoke, "membership");
   const hubName = field(field(spoke, "hub"), "name");
   const grant = grantOf(field(spoke, "grant"));
+  const peerReadThreads = peerReadThreadsListOf(field(spoke, "peerReadThreads"));
   // A computer is the hub or a member of one, so one roster is the one it holds.
   const heldRoster = enabled
     ? field(field(hub, "roster"), "roster")
@@ -1926,6 +2064,7 @@ async function readStatus(input: Input, fallback: string): Promise<HubStatusOutp
     const removed = field(standIn, "removed");
     return {
       hubEnabled: enabled,
+      ...(hubReadThreads === undefined ? {} : { hubReadThreads }),
       members,
       heldMembers,
       standbyOrder,
@@ -1936,6 +2075,7 @@ async function readStatus(input: Input, fallback: string): Promise<HubStatusOutp
         membership,
         hubName,
         grant,
+        peerReadThreads,
         followsStandby: field(spoke, "rosterSignedBy") === "standby",
         ...(typeof startedAt === "number" &&
         typeof added === "number" &&
@@ -1947,6 +2087,7 @@ async function readStatus(input: Input, fallback: string): Promise<HubStatusOutp
   }
   return {
     hubEnabled: enabled,
+    ...(hubReadThreads === undefined ? {} : { hubReadThreads }),
     members,
     heldMembers,
     standbyOrder,
@@ -1954,6 +2095,27 @@ async function readStatus(input: Input, fallback: string): Promise<HubStatusOutp
     ...(push === undefined ? {} : { push }),
     ...(provision === undefined ? {} : { provision }),
   };
+}
+
+function readThreadsScopeOf(value: unknown): ReadThreadsScopeOutput | undefined {
+  const rawProjects = field(value, "projects");
+  const rawDepth = field(value, "depth");
+  const depth = PEER_READ_THREADS_DEPTHS.find((candidate) => candidate === rawDepth);
+  if (!Array.isArray(rawProjects) || depth === undefined) return undefined;
+  return { projects: stringList(rawProjects), depth };
+}
+
+function peerReadThreadsListOf(value: unknown): ReadonlyArray<PeerReadThreadsOutput> {
+  if (!Array.isArray(value)) return [];
+  const entries: PeerReadThreadsOutput[] = [];
+  for (const entry of value) {
+    const memberId = field(entry, "memberId");
+    const scope = readThreadsScopeOf(entry);
+    if (typeof memberId === "string" && scope !== undefined) {
+      entries.push({ memberId, ...scope });
+    }
+  }
+  return entries;
 }
 
 function provisionOf(value: unknown): HubStatusOutput["provision"] {
