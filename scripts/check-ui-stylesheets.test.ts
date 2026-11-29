@@ -599,9 +599,9 @@ describe("UI stylesheet check", () => {
     expect(blurs('[data-slot="popover-content"] { backdrop-filter: blur(12px); }')).toEqual([
       "float-blur",
     ]);
-    expect(
-      blurs('[data-slot="select-content"] { backdrop-filter: url(#octant-float-frost); }'),
-    ).toEqual(["float-blur"]);
+    expect(blurs('[data-slot="select-content"] { backdrop-filter: url(#some-filter); }')).toEqual([
+      "float-blur",
+    ]);
     expect(
       blurs('[data-slot="popover-content"] { backdrop-filter: var(--octant-float-blur); }'),
     ).toEqual([]);

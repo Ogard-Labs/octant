@@ -1128,8 +1128,7 @@ html {
 
 /* ─── callout ───────────────────────────────────────────────────────────
    A notice is a small floating glass card, not a tinted box: the float's fill
-   (the frosted one on an opaque window, the dense one with no blur on window
-   glass), the float's corner, one faint hairline and a compact 8px by 12px
+   (frosted in a browser, the dense one with no blur in the desktop app), the float's corner, one faint hairline and a compact 8px by 12px
    inside. Its tone is a 16px icon on a small round dot of that tone at 20% and
    nothing else: no tinted fill and no coloured edge, for any tone, so a warning
    or an error reads as part of the interface and not as a generic alert box.
@@ -3398,6 +3397,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   .shell--material-translucent
   .board-col {
   --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+}
+/* A see-through wash laid twice reads darker, so under Glass the head shows
+   the lane's own wash instead of a band of its own over it. */
+html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--material-translucent
+  .board-col-head {
+  background: transparent;
 }
 /* A lane is named once, quietly: mark, label, count, no rule underneath.
    The well and the cards carry the edges, so a rule under each head drew a

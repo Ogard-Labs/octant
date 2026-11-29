@@ -1543,8 +1543,8 @@ is costly to render mounts only while open.
 - **Anatomy.** `children`, `title`, `action`, `tone` (neutral, accent, success,
   warning, danger), `role`, `label`, `id`.
 - **Tokens.** The callout is a small floating glass card: the float fill
-  (`--octant-float-glass`, frosted on an opaque window and dense with no blur on
-  glass), `--oct-radius-lg`, one 1px `--oct-border-faint` outline, 8px by 12px
+  (`--octant-float-glass`, frosted in a browser and dense with no blur in the
+  desktop app), `--oct-radius-lg`, one 1px `--oct-border-faint` outline, 8px by 12px
   padding, 8px by 12px gaps, 13px primary ink, title 500. The tone is one
   property, `--callout-tone`: a 16px icon on a 24px round dot of the tone at 20%
   and nothing else, so no tone tints the fill or the edge. A second part of the

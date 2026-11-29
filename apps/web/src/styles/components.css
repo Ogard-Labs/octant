@@ -558,13 +558,14 @@ html[data-octant-native-host="true"]:not(
    own `:has()`: that rule carries two classes more than the plain one, so
    with a ground drawn it won and the sheet was 96% again. Seen in the desktop
    app over the pixel ground: the thread's text read faintly through every
-   Settings row. */
-html[data-octant-native-host="true"]:not(
+   Settings row. The window is as transparent in macOS full screen, so the
+   rule follows the desktop window's mark, not the titlebar inset's. */
+html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )
   .octant-sheet__popup.octant-sheet__popup,
-html[data-octant-native-host="true"]:not(
+html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   ):has(.shell-frame > .app-backdrop)
