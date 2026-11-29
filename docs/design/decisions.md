@@ -411,6 +411,7 @@ An agent's several questions reach the person as one questionnaire answered once
 - Outside Strict, a Codex secret question is shown, answered in a masked field, and the answer goes to the Codex process in memory only; the journal records only that one was given (maintainer decisions, 2026-11-21).
 - Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value, and its set is asked on the parent's thread as the same one questionnaire.
 - Rows in Needs you, Inbox and Home say how many questions wait and open the thread; a sidebar or phone row waiting on a question says Input.
+- The card is compact: each option is one quiet row, and a written answer waits behind an Other… row. A set of several is answered one at a time with Back and Next or all at once, switched in the card and remembered per device; until the person chooses, more than two questions, a phone-width screen or a stacked card past 45% of the window's height shows one at a time (maintainer request, 2026-11-29).
 - One real-provider smoke per provider (Claude, Codex, OpenCode, an ACP agent with form questions) and a phone simulator check are maintainer live checks still owed.
 
 Status: Built. Since: 2026-11-28. Detail: [Provider runtimes: Provider question sets](provider-runtimes.md#provider-question-sets) and [Workspace: Inline questionnaires](workspace.md#inline-questionnaires).
