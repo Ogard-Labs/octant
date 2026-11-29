@@ -227,9 +227,7 @@ const MIN_WORDS = 2;
  * Lower-case, dash-joined words of the prompt, reduced as described for
  * `reducePromptForNaming`, or an empty string when too little is left.
  */
-export function slugifyPrompt(prompt: string): string {
-  const words = reducePromptForNaming(prompt);
-  if (words.length < MIN_WORDS) return "";
+function joinReducedWords(words: ReadonlyArray<string>): string {
   let slug = "";
   for (const word of words) {
     const next = slug.length === 0 ? word : `${slug}-${word}`;
@@ -237,6 +235,12 @@ export function slugifyPrompt(prompt: string): string {
     slug = next;
   }
   return slug;
+}
+
+export function slugifyPrompt(prompt: string, minWords: number = MIN_WORDS): string {
+  const words = reducePromptForNaming(prompt);
+  if (words.length < minWords) return "";
+  return joinReducedWords(words);
 }
 
 /**
@@ -249,10 +253,10 @@ export function promptForNameSuggestion(prompt: string, limit = 2_000): string {
 
 /**
  * Parses a model reply for semantic branch naming (`feat/add-search`,
- * `fix/login-timeout`, `refactor/auth`, or `feat add search`). Validates the
+ * `fix/login-timeout`, `refactor/router`, or `feat add search`). Validates the
  * prefix against the closed semantic set and passes the remainder through
- * `slugifyPrompt` so model text can never inject secrets, paths, or invalid
- * Git ref characters.
+ * secret/path reduction so model text can never inject secrets, paths, or
+ * invalid Git ref characters.
  */
 export function parseSemanticBranchSuggestion(
   reply: string,
@@ -271,16 +275,11 @@ export function parseSemanticBranchSuggestion(
   if (match === null) return undefined;
   const candidatePrefix = `${(match[1] ?? "").toLowerCase()}/`;
   if (!SEMANTIC_PREFIX_SET.has(candidatePrefix)) return undefined;
-  // Semantic names like `refactor/auth` legitimately carry a single safe word
+  // Semantic names like `refactor/router` legitimately carry a single safe word
   // after the prefix, while still passing through full secret/path reduction.
   const reduced = reducePromptForNaming(match[2] ?? "");
   if (reduced.length === 0) return undefined;
-  let words = "";
-  for (const word of reduced) {
-    const next = words.length === 0 ? word : `${words}-${word}`;
-    if (next.length > MAX_SLUG_LENGTH) break;
-    words = next;
-  }
+  const words = joinReducedWords(reduced);
   if (words === "" || !isValidBranchName(`${candidatePrefix}${words}`)) return undefined;
   return { prefix: candidatePrefix as SemanticBranchPrefix, words };
 }
@@ -322,10 +321,12 @@ export function deriveDeliveryBranch(input: DeliveryBranchInput): string {
     input.prefix !== undefined && isValidBranchPrefix(input.prefix)
       ? input.prefix
       : DEFAULT_BRANCH_PREFIX;
-  const prefix =
+  const hasSemanticPrefix =
     input.naming === "semantic-model" &&
     input.semanticPrefix !== undefined &&
-    SEMANTIC_PREFIX_SET.has(input.semanticPrefix)
+    SEMANTIC_PREFIX_SET.has(input.semanticPrefix);
+  const prefix =
+    hasSemanticPrefix && input.semanticPrefix !== undefined
       ? input.semanticPrefix
       : configuredPrefix;
   const safeId = input.shortId
@@ -333,8 +334,9 @@ export function deriveDeliveryBranch(input: DeliveryBranchInput): string {
     .replace(/[^a-zA-Z0-9_-]/g, "")
     .slice(0, 12);
   const id = safeId.length > 0 ? safeId : "new";
-  const slug =
-    input.naming === "prompt" || input.naming === "semantic-model"
+  const slug = hasSemanticPrefix
+    ? slugifyPrompt(input.prompt ?? "", 1)
+    : input.naming === "prompt" || input.naming === "semantic-model"
       ? slugifyPrompt(input.prompt ?? "")
       : "";
   const leaves = slug.length > 0 ? [slug, id] : [id];

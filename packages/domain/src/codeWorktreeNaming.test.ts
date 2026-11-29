@@ -307,6 +307,23 @@ describe("parseSemanticBranchSuggestion", () => {
       deriveDeliveryBranch({
         ...base,
         naming: "semantic-model",
+        semanticPrefix: "refactor/",
+        prompt: "router",
+      }),
+    ).toBe("refactor/router");
+    // Ordinary prompt fallback without a validated semantic prefix still requires two words.
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
+        prefix: "henrik/",
+        prompt: "router",
+      }),
+    ).toBe("henrik/abc123def456");
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
         prefix: "henrik/",
         prompt: "login timeout",
       }),
