@@ -54,6 +54,8 @@ describe("the files a Code turn changed", () => {
     expect(rows[0]).toHaveTextContent("+1");
     expect(rows[1]).toHaveTextContent("README.md");
     expect(rows[1]).toHaveTextContent("−1");
+    // A side with no lines says nothing rather than "−0".
+    expect(rows[0]).not.toHaveTextContent("−");
     // An observation, not an attribution: another process may have written it.
     expect(card).not.toHaveTextContent(/wrote|created|edited by/i);
   });

@@ -2141,8 +2141,11 @@ of its rows is here.
 - **A thinking row** (`.thinking`) is a 12px meta summary over a 1px rule in
   the strong border at its leading edge, with 16px between rule and text; its
   body is 14px secondary ink.
-- **Cards in a reply** (a file change, a subagent) are the card:
-  `--oct-radius-md`, the card colour, one hairline. A request waiting on the
+- **Cards in a reply** (a file change, a subagent, the finished receipt) are
+  the card: `--oct-radius-md`, the card colour, one hairline, as wide as the
+  reading column like a code block (three widths in one column read as
+  misaligned), 12px apart. A count on one is a figure in the interface face
+  with tabular digits, a path is mono. A request waiting on the
   person is not in the reply: it is a [card above the composer](#cards-above-the-composer).
 
 ### Lists and rows

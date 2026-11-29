@@ -177,8 +177,9 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
 
 /**
  * A Code thread's transcript as the workspace lays it out: a settled turn
- * (its steps folded, then opened by the scene; the markdown reply; the files
- * it changed; its actions and the finished receipt) and a second turn still
+ * (its steps folded, then opened by the scene; the markdown reply, its code
+ * in the editor's colours; the files it changed, the finished receipt and its
+ * actions) and a second turn still
  * running a command. Built from the same parts and classes
  * `CodeThreadWorkspace` draws a turn with, minus the controller behind them.
  */
@@ -204,9 +205,9 @@ function CodeTranscriptScene() {
             />
             <AssistantMessageBody body={REPLY} />
             <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} />
+            <FinishedReceiptCard receipt={FINISHED_RECEIPT} />
             <TurnActions at={beforeNow(60)} copyValue={REPLY} latest={false} outcome="completed" />
           </article>
-          <FinishedReceiptCard receipt={FINISHED_RECEIPT} />
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
           <article
             aria-label="Assistant message"
