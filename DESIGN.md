@@ -231,7 +231,9 @@ custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the
 resolved roles, so a preset or custom theme gets the same ladder without
 writing it. An accent swatch is the person's choice and never recolours
-status; Mono is a swatch. Swatches cover chromatic hues and neutrals (Steel,
+status; Mono is a swatch, drawn as the ink and the page split on the diagonal
+(it writes no colour, and drawn in the ink alone it matched White's dot on a dark
+page; maintainer request, 2026-11-29). Swatches cover chromatic hues and neutrals (Steel,
 Slate, Silver, Graphite, Carbon, White), and a swatch that cannot be seen on one
 mode's page writes a mode-only override with a silver for that mode. Accent
 swatches and their per-mode fills are in

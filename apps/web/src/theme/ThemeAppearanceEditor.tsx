@@ -34,6 +34,14 @@ import {
 } from "../shell/contributionRegistry";
 import { usePluginThemes } from "./pluginThemes";
 
+/**
+ * Mono writes no colour, so its dot shows the look itself: the ink and the
+ * page split on the diagonal. Drawn in the ink alone it matched White's dot on
+ * a dark page exactly (maintainer request, 2026-11-29).
+ */
+const MONO_SWATCH_DOT =
+  "linear-gradient(135deg, var(--octant-text-primary) 50%, var(--octant-app-background) 50%)";
+
 export function ThemeAppearanceEditor(props: {
   /**
    * Which page's half of the theme this draws. Appearance takes the look
@@ -306,7 +314,7 @@ export function ThemeAppearanceEditor(props: {
                       style={
                         {
                           "--settings-accent-swatch":
-                            swatchDotColor(swatch, shownMode) ?? "var(--octant-text-primary)",
+                            swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
                         } as CSSProperties
                       }
                       title={swatch.label}
