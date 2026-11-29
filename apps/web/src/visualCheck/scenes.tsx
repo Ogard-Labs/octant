@@ -654,8 +654,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "where-menu",
     render: () => (
       <Stage>
+        {/* A long branch: the row's name once shrank under it and was drawn
+            over the value beside it. */}
         <CodeWhereControl
-          branch="main"
+          branch="feature/settings-setup-guides"
           onWorkspaceChange={noop}
           projectRoot="/Users/example/Dev/Repos/octant"
           remembered={{ value: "current-checkout", onChange: noop }}

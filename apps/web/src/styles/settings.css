@@ -3461,8 +3461,15 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* The grouped card. A row list, a fact list, and a panel body are the three
-   things a section holds. */
-.settings-view
+   things a section holds. First run's answers are the same groups, outside
+   the Settings view: there the rows lost their inset and the card its
+   corners. */
+.first-run {
+  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  --oct-settings-row-inset: 16px;
+}
+
+:is(.settings-view, .first-run)
   .settings-card-section--open
   > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
   overflow: visible;
@@ -3477,13 +3484,13 @@ html[data-octant-increased-contrast="true"]
 }
 
 html[data-octant-increased-contrast="true"]
-  .settings-view
+  :is(.settings-view, .first-run)
   .settings-card-section--open
   > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
   outline-color: var(--octant-border-strong);
 }
 
-.settings-view .settings-card-section--open > .setgroup {
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup {
   padding: 0;
 }
 
@@ -3505,33 +3512,50 @@ html[data-octant-increased-contrast="true"]
 /* A hairline between rows, inset from the card's edges rather than running
    to them. A gradient paints it so the row itself needs no pseudo-element or
    border, and a row that already uses either keeps it. */
-.settings-view .settings-card-section--open > :is(.setgroup, .settings-fact-list) > * + * {
+:is(.settings-view, .first-run)
+  .settings-card-section--open
+  > :is(.setgroup, .settings-fact-list)
+  > *
+  + * {
   background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
-.settings-view .settings-card-section--open > :is(.setgroup, .settings-fact-list) > :first-child {
+:is(.settings-view, .first-run)
+  .settings-card-section--open
+  > :is(.setgroup, .settings-fact-list)
+  > :first-child {
   border-start-start-radius: inherit;
   border-start-end-radius: inherit;
 }
 
-.settings-view .settings-card-section--open > :is(.setgroup, .settings-fact-list) > :last-child {
+:is(.settings-view, .first-run)
+  .settings-card-section--open
+  > :is(.setgroup, .settings-fact-list)
+  > :last-child {
   border-end-start-radius: inherit;
   border-end-end-radius: inherit;
 }
 
-.settings-view .settings-card-section--open > .setgroup .setrow,
-.settings-view .settings-card-section--open > .setgroup > .setrow:first-child,
-.settings-view .settings-card-section--open > .setgroup > .setgroup-head + .setrow,
-.settings-view .settings-card-section--open > .setgroup > .setgroup-note + .setrow {
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup .setrow,
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .setrow:first-child,
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .setgroup-head + .setrow,
+:is(.settings-view, .first-run)
+  .settings-card-section--open
+  > .setgroup
+  > .setgroup-note
+  + .setrow {
   min-height: 52px;
   padding: var(--oct-space-3) var(--oct-space-4);
   border-top: 0;
 }
 
-.settings-view .settings-card-section--open > .settings-fact-list > .settings-fact-list__row {
+:is(.settings-view, .first-run)
+  .settings-card-section--open
+  > .settings-fact-list
+  > .settings-fact-list__row {
   min-height: 52px;
   padding: var(--oct-space-3) var(--oct-space-4);
   border-top: 0;

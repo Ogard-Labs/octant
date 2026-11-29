@@ -129,7 +129,7 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
     );
 
   return (
-    <SettingsSection description={ARCHIVED_WORKTREES_FACT} title="Worktrees">
+    <SettingsSection description={ARCHIVED_WORKTREES_FACT} title="Worktrees kept after archiving">
       {body}
       <OctantDialogPresence>
         {confirming === undefined ? null : (

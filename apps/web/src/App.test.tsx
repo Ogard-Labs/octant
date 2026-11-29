@@ -6399,6 +6399,45 @@ describe("App", () => {
     );
   });
 
+  it("keeps the desktop window mark in macOS full screen, where the titlebar inset is released", async () => {
+    const shellClient = client();
+    let reportFullScreen: (fullScreen: boolean) => void = () => undefined;
+    const macHost: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      subscribeWindowFullScreen: (listener) => {
+        reportFullScreen = listener;
+        return () => undefined;
+      },
+      windowChrome: "hidden-inset",
+    };
+    const { unmount } = render(
+      <App
+        hostBridge={macHost}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        shellClient={shellClient}
+      />,
+    );
+
+    await waitFor(() => expect(document.documentElement.dataset.octantNativeHost).toBe("true"));
+    expect(document.documentElement.dataset.octantDesktopWindow).toBe("true");
+
+    act(() => reportFullScreen(true));
+
+    await waitFor(() => expect(document.documentElement.dataset.octantNativeHost).toBeUndefined());
+    expect(document.documentElement.dataset.octantDesktopWindow).toBe("true");
+
+    unmount();
+    expect(document.documentElement.dataset.octantDesktopWindow).toBeUndefined();
+  });
+
   it("applies reduced transparency to the native sidebar material", async () => {
     const setSidebarVibrancyMode = vi.fn();
     const hostBridge: OctantHostBridge = {

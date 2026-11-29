@@ -1250,6 +1250,20 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   background: transparent;
 }
 
+/* Under Glass alone the start screens and the Pull requests and Issues pages
+   are clear on the coat as well: each paints the page colour on its own, so in
+   the packaged app (macOS 27, 2026-11-29) Code Home and both pages stood as an
+   opaque #151515 stage beside a #484848 sidebar under the same Glass.
+   Reduced transparency and increased contrast keep the page colour, as the
+   panes under them do. */
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell--material-translucent.shell-frame
+    :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
+    background: transparent;
+  }
+}
+
 /* The design system's raised step (`--oct-surface`) is the opaque floating
    colour, so the creation paths, suggestion cards, and agent cards on these
    pages stayed solid once the page under them was clear. On a page they are
@@ -1482,12 +1496,21 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    destination page covers it and no tool pane (a browser, files, a diff)
    shares it, the fill goes clear the way it does for a start screen, so the
    ground stands beside the plate in either material; a tool pane in a split
-   keeps the solid fill under it. Reduced transparency and increased contrast
-   keep the fill, and a stage with no ground behind it is not touched. */
+   keeps the solid fill under it. A start screen goes clear the same way when
+   the ground runs behind everything: the start-only clearing above holds only
+   for the Start screens setting, so with Everything chosen Code Home showed
+   no ground at all, less than with Start screens. Reduced transparency and
+   increased contrast keep the fill, and a stage with no ground behind it is
+   not touched. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell-frame:has(
-      .workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"])
+      .workspace-pane:is(
+        [data-surface-kind="thread"],
+        [data-surface-kind="side-chat"],
+        [data-surface-kind="welcome"],
+        [data-surface-kind="draft-thread"]
+      )
     ):not(
       :has(
         .primary-workspace-layer

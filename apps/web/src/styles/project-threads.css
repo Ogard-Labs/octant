@@ -783,7 +783,9 @@
   font-size: var(--oct-text-xs);
 }
 
-.project-dialog__git-init {
+/* Two classes, so the dialog's grid for a field label does not stack the box
+   on its own line above its words. */
+.project-dialog .project-dialog__git-init {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
@@ -930,15 +932,6 @@
   gap: var(--oct-space-3);
   padding: 0;
   text-align: left;
-}
-
-.projects-directory__row:hover .oct-row-label,
-.projects-directory__row:focus-visible .oct-row-label {
-  text-decoration: underline;
-}
-
-.projects-directory__row[aria-current="page"] .oct-row-label {
-  color: var(--oct-accent);
 }
 
 .projects-directory__row .surface-row__copy > span {

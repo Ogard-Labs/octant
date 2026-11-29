@@ -571,8 +571,10 @@ local person's or host-person-paired device's changes; agents and unpaired calle
 cannot authorize themselves. Backend coverage and rollout are owned by the
 [security specification](../architecture.md#security-and-authority).
 
-**Worktrees** in Settings › Code, above Open in applications, lists the managed
-worktrees archived threads still keep, largest first: the thread's title, then
+**Worktrees kept after archiving** in Settings › Code, above Open in
+applications, lists the managed worktrees archived threads still keep (named
+apart from the **Worktrees** section of choices above it, so Code never shows
+two sections with one title), largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
 early), then the folder in mono. Each row's secondary **Remove** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel
@@ -584,7 +586,7 @@ line; a device the host's own person paired uses the section as a local window
 does, from Permissions in the paired browser's Computer settings (maintainer
 decision, 2026-11-12; the server refuses hub-introduced devices)
 ([rules](../architecture.md#modes-chat-work-and-code)).
-The same section starts with the choices for new and kept worktrees (the
+The **Worktrees** section before it holds the choices for new and kept worktrees (the
 naming ones on every host, the cleanup ones only for a host that answers with a
 `cleanup` object, since an earlier host would reject the update): **Branch
 prefix** (a text field, `octant/` unless changed, checked as a branch prefix when

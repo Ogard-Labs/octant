@@ -61,6 +61,11 @@ export interface ThreadBoardListViewProps<
 > {
   readonly columns: ReadonlyArray<TColumn>;
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
+  /**
+   * False while the whole board is empty and says so once above the lanes; an
+   * empty lane then draws no "No threads" of its own beside it.
+   */
+  readonly laneEmptyShown?: boolean;
 }
 
 export function ThreadBoardListView<
@@ -93,7 +98,9 @@ export function ThreadBoardListView<
             </span>
           </header>
           {column.cards.length === 0 ? (
-            <OctantEmpty layout="line" title="No threads" tone="lane" />
+            props.laneEmptyShown === false ? null : (
+              <OctantEmpty layout="line" title="No threads" tone="lane" />
+            )
           ) : (
             <ThreadBoardCardSlots
               cards={column.cards}
@@ -120,6 +127,8 @@ export interface ThreadBoardColumnViewProps<
 > {
   readonly column: TColumn;
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
+  /** As on the list view: false while the whole board is empty. */
+  readonly laneEmptyShown?: boolean;
 }
 
 export function ThreadBoardColumnView<
@@ -159,7 +168,9 @@ export function ThreadBoardColumnView<
       </header>
       {column.cards.length === 0 ? (
         <div className="board-col-body">
-          <OctantEmpty layout="line" title="No threads" tone="lane" />
+          {props.laneEmptyShown === false ? null : (
+            <OctantEmpty layout="line" title="No threads" tone="lane" />
+          )}
         </div>
       ) : (
         <ThreadBoardCardSlots
@@ -255,6 +266,7 @@ export function ThreadBoardBody<
         {props.board.message} Showing the last useful view.
       </OctantAlert>
     ) : null;
+  const boardEmpty = held.columns.every((column) => column.cards.length === 0);
   const empty = props.activeFilterSummary === undefined;
   const emptyProps = empty
     ? {
@@ -279,19 +291,30 @@ export function ThreadBoardBody<
       {refreshNotice}
       {/* A held placement can keep a card the host no longer lists, so the
           board is empty only when nothing is drawn, not when the read is. */}
-      {held.columns.every((column) => column.cards.length === 0) ? (
+      {boardEmpty ? (
         <OctantEmpty
           layout="line"
           {...emptyProps}
           {...(empty ? {} : { detail: props.activeFilterSummary })}
         />
       ) : null}
+      {/* One empty state: with the board's own line above, a lane says
+          nothing of its own (each lane repeated "No threads" under it). */}
       {props.isNarrow ? (
-        <ThreadBoardListView columns={held.columns} renderCard={props.renderCard} />
+        <ThreadBoardListView
+          columns={held.columns}
+          laneEmptyShown={!boardEmpty}
+          renderCard={props.renderCard}
+        />
       ) : (
         <div className="board" data-grouping={props.grouping}>
           {held.columns.map((column) => (
-            <ThreadBoardColumnView column={column} key={column.key} renderCard={props.renderCard} />
+            <ThreadBoardColumnView
+              column={column}
+              key={column.key}
+              laneEmptyShown={!boardEmpty}
+              renderCard={props.renderCard}
+            />
           ))}
         </div>
       )}

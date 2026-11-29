@@ -6,7 +6,6 @@ import { App } from "./App";
 import { followInputModality } from "./lib/inputModality";
 import { getInjectedHostBridge } from "./shell/hostBridge";
 import { applyRememberedThemeMode } from "./theme/firstPaintTheme";
-import { installFloatFrost } from "./theme/floatFrost";
 import { followSystemIncreasedContrast } from "./theme/increasedContrastAttribute";
 
 const root = document.getElementById("root");
@@ -17,7 +16,6 @@ const hostBridge = getInjectedHostBridge();
 followSystemIncreasedContrast();
 applyRememberedThemeMode();
 followInputModality();
-installFloatFrost();
 
 createRoot(root).render(
   <StrictMode>

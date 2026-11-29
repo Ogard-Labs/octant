@@ -19,8 +19,8 @@ describe("a settings section", () => {
   });
 
   it("leaves the base row group unboxed for first run, which shares it outside Settings", () => {
-    // Settings draws its card under `.settings-view`; the unscoped rule is what
-    // the first-run wizard still reads.
+    // Settings and the first-run wizard draw the card under their own roots;
+    // the unscoped rule stays unboxed everywhere else.
     const body = rule(".settings-card-section--open > .setgroup");
     expect(body).toMatch(/padding:\s*0/);
     expect(body).toMatch(/border:\s*0/);
@@ -31,7 +31,7 @@ describe("a settings section", () => {
   it("groups a section's rows in one flat card: the card radius, the card fill, and one hairline outline", () => {
     const flat = styles.replace(/\s+/g, " ");
     const card =
-      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{([^}]*)\}/.exec(
+      /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{([^}]*)\}/.exec(
         flat,
       )?.[1] ?? "";
     expect(card).toMatch(/background:\s*var\(--oct-settings-card-fill\)/);

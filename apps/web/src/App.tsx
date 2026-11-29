@@ -1021,6 +1021,24 @@ function LaunchedShell(
       delete root.dataset.octantNativeHost;
     };
   }, [hostReservesTitlebarInset]);
+  // The desktop app's own window, in every state it takes: the titlebar inset
+  // mark above drops in macOS full screen, but the renderer still draws no
+  // backdrop filter there, so a float that fell back to the browser's 66% or
+  // 78% over its blur showed the thread's text through it (seen in the
+  // packaged app on macOS 27, 2026-11-29). Rules whose reason is that missing
+  // blur key on this mark instead.
+  const desktopWindow = props.hostBridge !== undefined;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (!desktopWindow) {
+      delete root.dataset.octantDesktopWindow;
+      return;
+    }
+    root.dataset.octantDesktopWindow = "true";
+    return () => {
+      delete root.dataset.octantDesktopWindow;
+    };
+  }, [desktopWindow]);
   // A Mac window that is not in front greys its toolbar and its accent. Only
   // the desktop host knows which window that is, so the mark stands on its
   // word alone and a browser tab is never greyed.

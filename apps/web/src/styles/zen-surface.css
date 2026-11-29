@@ -767,8 +767,10 @@
 .zen-surface .zen-research__header {
   border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 50%, transparent);
 }
+/* Dense in the desktop window, full screen included, for the reason the
+   surfaces over the ground are (octant.css): it draws no backdrop filter. */
 @media (prefers-reduced-transparency: no-preference) {
-  html[data-octant-native-host="true"]:where(
+  html[data-octant-desktop-window="true"]:where(
       :not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
     .zen-surface

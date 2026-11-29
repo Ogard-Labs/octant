@@ -947,6 +947,27 @@ describe("WindowChrome", () => {
     }
   });
 
+  it("clears the start screens and the Pull requests and Issues pages under Glass with no ground, but not under reduced transparency or increased contrast", () => {
+    // Each paints the opaque page colour on its own: under Glass alone Code
+    // Home stood as a dark stage beside the clear sidebar. Reduced
+    // transparency and increased contrast keep that colour.
+    const flattened = styles.replace(/\s+/g, " ");
+    const rule =
+      /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent\.shell-frame :is\(([^)]*)\) \{ background: transparent; \}/.exec(
+        flattened,
+      );
+    const cleared = rule?.[1] ?? "";
+    for (const page of [
+      ".draft-thread",
+      ".chat-welcome",
+      ".work-composer-adapter",
+      ".code-composer-adapter",
+      ".pr-page",
+    ]) {
+      expect(cleared, `${page} stays opaque under Glass`).toContain(page);
+    }
+  });
+
   it("uses the host-resolved material without an extra renderer delay", () => {
     // Material is already resolved by the native presentation controller,
     // including its platform, performance, contrast, and transparency gates.

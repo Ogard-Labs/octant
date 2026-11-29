@@ -10,8 +10,17 @@
   gap: var(--oct-space-2);
 }
 
+/* The Repository control leads the row under the title, its words on the
+   title's edge, and is wide enough for "Choose a repository": at the shared
+   148px it read "Choose a reposi…" and stood at the far end of the row, away
+   from the title it belongs to. It keeps one fixed width, so choosing a
+   repository moves nothing. */
 .github-issue-browser .work-list__repository-trigger {
+  order: -1;
+  width: 184px;
+  flex-basis: 184px;
   height: 24px;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 /* The search field is the pull request list's, at the list column's width; the

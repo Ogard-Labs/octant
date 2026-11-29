@@ -618,6 +618,15 @@ svg :focus-visible {
   outline: none;
 }
 
+/* A heading that takes focus only from script (tabindex -1), so a screen
+   reader starts there when a step or page opens, is never reached by Tab.
+   Before any key or press the browser counted that focus as keyboard focus
+   and drew the edge on first run's step heading, which nobody had moved to;
+   it shows only while a person moves by keyboard. */
+html:not([data-octant-input="keyboard"]) :is(h1, h2, h3)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Browsers call a focus restored by script, and any focused text field,
    keyboard focus. So a closed dialog left a ring on the button that opened it
    and every field wore one the moment it opened, under a person who had only
@@ -1119,8 +1128,7 @@ html {
 
 /* ─── callout ───────────────────────────────────────────────────────────
    A notice is a small floating glass card, not a tinted box: the float's fill
-   (the frosted one on an opaque window, the dense one with no blur on window
-   glass), the float's corner, one faint hairline and a compact 8px by 12px
+   (frosted in a browser, the dense one with no blur in the desktop app), the float's corner, one faint hairline and a compact 8px by 12px
    inside. Its tone is a 16px icon on a small round dot of that tone at 20% and
    nothing else: no tinted fill and no coloured edge, for any tone, so a warning
    or an error reads as part of the interface and not as a generic alert box.
@@ -3381,6 +3389,21 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-md);
   background: var(--board-well);
+}
+/* Under Glass a lane's well is a step of ink on the coat, as a card is: mixed
+   into the opaque page colour it stood as four dark slabs on the grey glass
+   (packaged app, macOS 27, 2026-11-29). */
+html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--material-translucent
+  .board-col {
+  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+}
+/* A see-through wash laid twice reads darker, so under Glass the head shows
+   the lane's own wash instead of a band of its own over it. */
+html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--material-translucent
+  .board-col-head {
+  background: transparent;
 }
 /* A lane is named once, quietly: mark, label, count, no rule underneath.
    The well and the cards carry the edges, so a rule under each head drew a
@@ -7243,8 +7266,9 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
    96%, no tint image and no blur. The composer takes it only while Glass is
    off: under Glass it is the ink wash on the coat above, like every card, and
    follows the glass level. A browser keeps the material above, which works over
-   its opaque page. */
-html[data-octant-native-host="true"]
+   its opaque page. Keyed on the desktop window, full screen included, where
+   the backdrop filter is not drawn either. */
+html[data-octant-desktop-window="true"]
   :is(
     .shell--app-backdrop .turn-user .bubble,
     .shell--app-backdrop:not(.shell--material-translucent)

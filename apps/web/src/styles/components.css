@@ -145,40 +145,6 @@
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
 
-/* Under the desktop frost (the rule in styles.css) a float's meta text, from
-   a row's detail and a shortcut to a search placeholder and a group label,
-   takes the secondary ink. Over a white or a black page under the frost the
-   muted ink read 3.8 on a dark float and 4.1 on a light one; the secondary
-   ink holds 4.5 at the browser's own fills (maintainer decision, 2026-11-29). */
-@supports (backdrop-filter: url(#octant-float-frost)) {
-  html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]:not(
-      [data-octant-reduced-transparency="true"],
-      [data-octant-increased-contrast="true"],
-      :has(.app-backdrop)
-    )
-    :is(
-      .octant-dialog__popup,
-      .window-chrome__disclosure,
-      .workspace-disclosure,
-      .project-dialog,
-      .folder-picker,
-      [data-slot="dropdown-menu-content"],
-      [data-slot="context-menu-content"],
-      [data-slot="popover-content"],
-      [data-slot="select-content"],
-      [data-slot="combobox-content"],
-      .octant-preview-card,
-      .guided-tour__card,
-      .thread-info__panel,
-      .palette,
-      .toast
-    ) {
-    --octant-text-muted: var(--octant-text-secondary);
-    --oct-meta: var(--octant-text-secondary);
-    --muted-foreground: var(--octant-text-secondary);
-  }
-}
-
 /* A dialog and the Settings sheet are a step above a menu. */
 .octant-dialog__popup,
 .octant-sheet__popup,
@@ -592,13 +558,14 @@ html[data-octant-native-host="true"]:not(
    own `:has()`: that rule carries two classes more than the plain one, so
    with a ground drawn it won and the sheet was 96% again. Seen in the desktop
    app over the pixel ground: the thread's text read faintly through every
-   Settings row. */
-html[data-octant-native-host="true"]:not(
+   Settings row. The window is as transparent in macOS full screen, so the
+   rule follows the desktop window's mark, not the titlebar inset's. */
+html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )
   .octant-sheet__popup.octant-sheet__popup,
-html[data-octant-native-host="true"]:not(
+html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   ):has(.shell-frame > .app-backdrop)
@@ -1556,9 +1523,12 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    the tick has to be drawn here. Two borders on a rotated box keep it a shape
    rather than an asset: no icon font, no data URI, and no colour of its own
    beyond the recipe's own foreground token. */
+/* A square: the control radius less the box's step down from a control. At
+   the full control radius (8px) a 14px box drew as a round dot. */
 .octant-checkbox {
   display: inline-grid;
   place-content: center;
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
 }
 .octant-checkbox::after {
   content: "";

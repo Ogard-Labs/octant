@@ -1299,11 +1299,14 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--octant-text-secondary);
 }
 
+/* The name never gives way: shrunk under a long branch, "This checkout" was
+   drawn over the value beside it. The value's text ends in an ellipsis
+   instead (`.code-where__row-value-text`). */
 .code-where__row-name {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--oct-menu-row-gap);
-  min-width: 0;
   white-space: nowrap;
 }
 

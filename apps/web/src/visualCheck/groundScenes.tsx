@@ -261,9 +261,9 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     environment: true,
   },
-  // A float over a thread in the desktop app under Glass: with no ground it
-  // is frosted glass, the model picker and the mode menu alike; with a ground
-  // showing it stays the dense float, so the ground is never blurred.
+  // A float over a thread in the desktop app under Glass is the dense float,
+  // with no ground and over one alike: the window draws no backdrop filter,
+  // and the ground is never blurred.
   {
     id: "float-ground-none-glass-model-picker",
     background: { kind: "none" },

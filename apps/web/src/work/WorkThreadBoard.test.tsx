@@ -372,7 +372,7 @@ describe("WorkThreadBoard", () => {
     expect(screen.queryByRole("region", { name: "Done (0)" })).not.toBeInTheDocument();
   });
 
-  it("keeps every column on an empty board with a quiet line instead of a raised card", async () => {
+  it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
@@ -385,8 +385,9 @@ describe("WorkThreadBoard", () => {
     for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)", "Done (0)"]) {
       const region = screen.getByRole("region", { name: column });
       expect(region).toBeVisible();
-      expect(within(region).getByRole("status")).toHaveClass("surface-empty");
+      expect(within(region).queryByRole("status")).toBeNull();
     }
+    expect(screen.queryByText("No threads")).toBeNull();
   });
 
   it("renders a recoverable error state when the first board query fails", async () => {

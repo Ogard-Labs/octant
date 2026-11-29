@@ -7,7 +7,6 @@ import {
   MINIMUM_CONTRAST,
 } from "@octant/theme";
 import { describe, expect, it } from "vitest";
-import { FLOAT_FROST_FILTERS } from "./floatFrost";
 
 /**
  * Text and marks on a desktop float, scored from the shipped tokens and rules.
@@ -20,14 +19,6 @@ import { FLOAT_FROST_FILTERS } from "./floatFrost";
  * the root), the derived float steps from the stylesheets, and every colour is
  * mixed the way the renderer mixes it, so a change to a fill, an ink or a
  * row's rule moves the score here.
- *
- * Under window Glass, with no ground showing, the float is see-through glass
- * over its frost (maintainer decision, 2026-11-29). The frost counts the way
- * the browser's frosted float is reasoned about: whatever is behind the float
- * is first flattened onto the window colour, so each channel lies between
- * black and white, and then dimmed (dark) or lifted toward pale grey (light)
- * by the filter's own transfer. Every pair is scored over both ends of that
- * range, a white page and a black one behind the float, and the worse counts.
  */
 
 const src = join(process.cwd(), "src");
@@ -241,17 +232,10 @@ class Box {
   }
 }
 
-/**
- * The ink of `text` over every fill from `layers` (top first) down to the
- * page, at the worst of the pages that can be behind it.
- */
-function score(text: Box, layers: ReadonlyArray<Box>, pages: ReadonlyArray<Rgba>): number {
-  return Math.min(
-    ...pages.map((page) => {
-      const ground = layers.reduceRight((below, layer) => over(layer.fill(), below), page);
-      return contrastRatio(toHex(over(text.ink(), ground)), toHex(ground));
-    }),
-  );
+/** The ink of `text` over every fill from `layers` (top first) down to the page. */
+function score(text: Box, layers: ReadonlyArray<Box>, page: Rgba): number {
+  const ground = layers.reduceRight((below, layer) => over(layer.fill(), below), page);
+  return contrastRatio(toHex(over(text.ink(), ground)), toHex(ground));
 }
 
 const styles = read("styles.css");
@@ -295,25 +279,18 @@ function utility(recipe: string, prefix: string): string | undefined {
 }
 
 const LIGHT = 'html[data-octant-theme-mode="light"]';
-/** The desktop app's float with Glass off: dense, as wherever the frost is not drawn. */
-const DESKTOP = 'html[data-octant-native-host="true"]:not([data-octant-host-vibrancy="active"])';
-const NOT_FROSTED =
-  ':not( [data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"], :has(.app-backdrop) )';
-/** The Mac window under Glass with no ground showing: the frosted float. */
-const FROSTED = `html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]${NOT_FROSTED}`;
+/** The desktop app's float with Glass off; with Glass on the fill is the same 96%. */
+const DESKTOP = 'html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
-type Scheme = "dark" | "light";
-type Surface = "dense" | "frosted";
-
-function root(scheme: Scheme, surface: Surface = "dense"): Box {
+function root(scheme: "dark" | "light"): Box {
   const own = new Map<string, string>();
   const layers = [
     declarations(styles, ":root", { first: true }),
     declarations(bridge, ":root", { first: true }),
     declarations(shadcn, ":root"),
     ...(scheme === "light" ? [declarations(styles, LIGHT), declarations(shadcn, LIGHT)] : []),
-    ...(surface === "dense" ? [declarations(styles, DESKTOP)] : [declarations(styles, FROSTED)]),
+    declarations(styles, DESKTOP),
   ];
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
   // The theme engine writes every role on the root's own style, over the
@@ -324,111 +301,19 @@ function root(scheme: Scheme, surface: Surface = "dense"): Box {
   return new Box(own);
 }
 
-/**
- * The rule that lifts a float's meta ink under the frost: the one whose
- * selector is the frost's own condition followed by the floats it covers.
- */
-function frostedMeta(): ReadonlyMap<string, string> {
-  const selector = [...components.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .map((rule) => normalize(rule[1] ?? ""))
-    .find((candidate) => candidate.startsWith(normalize(FROSTED)) && candidate.includes(FLOAT));
-  if (selector === undefined) throw new Error("No rule lifts a frosted float's meta ink.");
-  return declarations(components, selector);
-}
-
-/** A float in the desktop app: the shared float roles and its fill. */
-function floatOf(scheme: Scheme, surface: Surface): Box {
-  const own = declarations(components, FLOAT);
-  return surface === "dense"
-    ? root(scheme, surface).child(own)
-    : root(scheme, surface).child(own, frostedMeta());
-}
-
-/** The frost filter a scheme's float names, read from the shipped rule. */
-function frostFilter(scheme: Scheme) {
-  const blur = root(scheme, "frosted").get("--octant-float-blur");
-  const id = /^url\(#([\w-]+)\)$/.exec(blur)?.[1];
-  const filter = FLOAT_FROST_FILTERS.find((candidate) => candidate.id === id);
-  if (filter === undefined) throw new Error(`No frost filter for ${blur}.`);
-  return filter;
-}
-
-/** What can be behind a float: the window's page, or the frost's range of it. */
-function backdrops(scheme: Scheme, surface: Surface): ReadonlyArray<Rgba> {
-  if (surface === "dense") return [parseColor(root(scheme).get("--octant-workspace"))];
-  const { slope, intercept } = frostFilter(scheme);
-  return [0, 1].map((channel) => {
-    const v = Math.min(1, Math.max(0, channel * slope + intercept));
-    return { r: v, g: v, b: v, a: 1 };
-  });
+/** A float in the desktop app: the shared float roles and its 96% fill. */
+function float(scheme: "dark" | "light"): Box {
+  return root(scheme).child(declarations(components, FLOAT));
 }
 
 const TEXT = MINIMUM_CONTRAST["normal-text"];
 const MARK = MINIMUM_CONTRAST["non-text"];
 
-describe("the frosted desktop float", () => {
-  it("dims and lifts what is behind it exactly as the browser's frost does", () => {
-    // The browser's frost, from the dark and light blocks.
-    const browserDark = declarations(styles, ":root", { first: true }).get("--octant-float-blur");
-    const browserLight = declarations(styles, LIGHT).get("--octant-float-blur");
-    expect(browserDark).toBe("blur(40px) saturate(180%) brightness(0.45)");
-    expect(browserLight).toBe("blur(40px) saturate(180%) contrast(0.5) brightness(1.5)");
-    // contrast(c) is c·x + (1 − c)/2, then brightness(b) scales it.
-    expect(frostFilter("dark")).toMatchObject({ slope: 0.45, intercept: 0 });
-    expect(frostFilter("light")).toMatchObject({ slope: 0.5 * 1.5, intercept: 0.25 * 1.5 });
-  });
-
-  it.each(["dark", "light"] as const)(
-    "keeps the browser's fill and lifts meta to the secondary ink, which that fill needs, in %s",
-    (scheme) => {
-      const browser =
-        scheme === "light"
-          ? declarations(styles, LIGHT)
-          : declarations(styles, ":root", { first: true });
-      expect(browser.get("--octant-float-frosted")).toBe(browser.get("--octant-float-glass"));
-      const share = Number(
-        /var\(--octant-float\) (\d+)%, transparent/.exec(
-          browser.get("--octant-float-frosted") ?? "",
-        )?.[1],
-      );
-      const ink = (percent: number, color: string) => {
-        const menu = floatOf(scheme, "frosted").child(
-          new Map([
-            ["background", `color-mix(in srgb, var(--octant-float) ${percent}%, transparent)`],
-          ]),
-        );
-        return score(menu.child(new Map([["color", color]])), [menu], backdrops(scheme, "frosted"));
-      };
-      // The lifted meta holds at the shipped fill; the theme's own muted ink
-      // would not, so the lift is what lets the float stay this clear.
-      expect(ink(share, "var(--octant-text-muted)")).toBeGreaterThanOrEqual(TEXT);
-      expect(ink(share, root(scheme).get("--octant-text-muted"))).toBeLessThan(TEXT);
-    },
-  );
-
-  it.each(["dark", "light"] as const)(
-    "holds the float's primary, secondary and muted ink over any page in %s",
-    (scheme) => {
-      const menu = floatOf(scheme, "frosted");
-      for (const role of ["primary", "secondary", "muted"]) {
-        const ink = menu.child(new Map([["color", `var(--octant-text-${role})`]]));
-        expect(score(ink, [menu], backdrops(scheme, "frosted")), role).toBeGreaterThanOrEqual(TEXT);
-      }
-    },
-  );
-});
-
-describe.each([
-  ["dark", "dense"],
-  ["light", "dense"],
-  ["dark", "frosted"],
-  ["light", "frosted"],
-] as const)("text on a %s desktop float, %s", (scheme, fill) => {
-  const page = () => backdrops(scheme, fill);
-  const float = () => floatOf(scheme, fill);
+describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
+  const page = () => parseColor(root(scheme).get("--octant-workspace"));
 
   it("keeps a pointed-at model row's meta line readable", () => {
-    const menu = float();
+    const menu = float(scheme);
     for (const state of [":hover", ":focus-within"]) {
       const row = menu.child(declarations(styles, `.composer-model-picker__row${state}`));
       const detail = row.child(metaRun(styles, ".composer-model-picker__model-detail"));
@@ -439,7 +324,7 @@ describe.each([
   });
 
   it("draws the chosen reasoning segment in an ink that reads on its wash", () => {
-    const menu = float();
+    const menu = float(scheme);
     const tray = menu.child(declarations(octant, ".segmented"));
     const chosen = tray.child(
       declarations(octant, ".segment"),
@@ -454,7 +339,7 @@ describe.each([
     // highlighted and carries the option class the shared rule keys on.
     expect(menuRow).toContain("data-highlighted:bg-accent");
     expect(menuRow).toContain("oct-menu-option");
-    const menu = float();
+    const menu = float(scheme);
     const row = menu.child(
       new Map([["background", "var(--accent)"]]),
       declarations(surface, ".oct-menu-option[data-highlighted]", { optional: true }),
@@ -466,7 +351,7 @@ describe.each([
   });
 
   it("keeps the folder, branch or repository detail on a lit popover row readable", () => {
-    const menu = float();
+    const menu = float(scheme);
     const cases = [
       [
         [declarations(components, ".octant-popover-option:hover")],
@@ -492,7 +377,7 @@ describe.each([
   });
 
   it("keeps a resting search placeholder, a group label and a shortcut readable", () => {
-    const menu = float();
+    const menu = float(scheme);
     const field = menu.child(declarations(components, ".octant-popover-search"));
     const input = field.child(declarations(components, ".octant-popover-search input"));
     const placeholder = input.child(
@@ -506,7 +391,7 @@ describe.each([
   });
 
   it("keeps the search field's placeholder readable while the field has focus", () => {
-    const menu = float();
+    const menu = float(scheme);
     const field = menu.child(
       declarations(components, ".octant-popover-search"),
       declarations(components, ".octant-popover-search:focus-within"),
@@ -525,7 +410,7 @@ describe.each([
     const secondary = /secondary:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
     const hover = utility(secondary, "hover:bg-");
     expect(hover).toContain("var(--secondary)");
-    const menu = float();
+    const menu = float(scheme);
     const row = menu.child(
       new Map([["background", hover ?? ""]]),
       declarations(surface, LISTBOX_LIT, { optional: true }),
@@ -547,7 +432,7 @@ describe.each([
 
   it("keeps a focused text field's placeholder readable", () => {
     expect(fieldPaint).toContain("focus-visible:bg-accent");
-    const menu = float();
+    const menu = float(scheme);
     const field = menu.child(
       new Map([
         ["background", "var(--accent)"],
@@ -561,7 +446,7 @@ describe.each([
   });
 
   it("keeps the value on a pointed-at or open Where row readable", () => {
-    const menu = float();
+    const menu = float(scheme);
     for (const state of [":not(:disabled):hover", '[aria-expanded="true"]']) {
       const row = menu.child(
         declarations(code, ".code-where__row"),
@@ -574,7 +459,7 @@ describe.each([
 });
 
 describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s", (scheme) => {
-  const page = () => [parseColor(root(scheme).get("--octant-workspace"))];
+  const page = () => parseColor(root(scheme).get("--octant-workspace"));
 
   it("keeps a Settings search result's section readable under the pointer or the keyboard", () => {
     for (const state of [":hover", '[aria-selected="true"]']) {
