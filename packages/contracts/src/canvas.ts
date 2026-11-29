@@ -2545,9 +2545,24 @@ export const CanvasDesignMarkup = boundedText(CANVAS_MAX_DESIGN_MARKUP_LENGTH);
  * in a sandboxed frame that runs no script and loads nothing from the network;
  * the domain policy refuses markup that would need either.
  */
+export const CANVAS_DESIGN_FRAME_MIN_WIDTH = 240;
+export const CANVAS_DESIGN_FRAME_MAX_WIDTH = 2_560;
+export const CANVAS_DESIGN_FRAME_MIN_HEIGHT = 240;
+export const CANVAS_DESIGN_FRAME_MAX_HEIGHT = 4_096;
+
 export const CanvasDesignFrameCustomSize = Schema.Struct({
-  width: Schema.Int.check(Schema.isBetween({ minimum: 240, maximum: 2_560 })),
-  height: Schema.Int.check(Schema.isBetween({ minimum: 240, maximum: 4_096 })),
+  width: Schema.Int.check(
+    Schema.isBetween({
+      minimum: CANVAS_DESIGN_FRAME_MIN_WIDTH,
+      maximum: CANVAS_DESIGN_FRAME_MAX_WIDTH,
+    }),
+  ),
+  height: Schema.Int.check(
+    Schema.isBetween({
+      minimum: CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+      maximum: CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+    }),
+  ),
 });
 export type CanvasDesignFrameCustomSize = typeof CanvasDesignFrameCustomSize.Type;
 

@@ -201,4 +201,26 @@ describe("canvasDesignLayerPolicy", () => {
     if (renameThenCollide.ok) return;
     expect(renameThenCollide.message).toContain('layer id "hero" already exists');
   });
+
+  it("preserves numeric and named HTML character references when round-tripping attributes", () => {
+    const html =
+      '<div data-octant-id="box"><input value="&#x41;" title="A&nbsp;B &mdash; C" style="color:&#35;fff"></div>';
+    const normalized = ensureDesignLayerIds(html).html;
+    expect(normalized).toContain('value="&#x41;"');
+    expect(normalized).toContain('title="A&nbsp;B &mdash; C"');
+    expect(normalized).toContain('style="color:&#35;fff"');
+    expect(normalized).not.toContain("&amp;#");
+    expect(normalized).not.toContain("&amp;nbsp;");
+
+    // Even when a style edit re-serializes `style`, decoded `&#35;` produces valid `#fff`.
+    const styled = applyDesignFrameLayerOps({
+      frame: sampleFrame(normalized),
+      ops: [{ op: "set-style", targetId: "input-2", styles: { width: "160px" } }],
+    });
+    expect(styled.ok).toBe(true);
+    if (!styled.ok) return;
+    expect(styled.frame.html).toContain("color: #fff");
+    expect(styled.frame.html).toContain('value="&#x41;"');
+    expect(styled.frame.html).toContain('title="A&nbsp;B &mdash; C"');
+  });
 });

@@ -28,6 +28,8 @@ const VOID_HTML_TAGS = new Set([
 export interface DesignHtmlAttribute {
   readonly name: string;
   readonly value: string | null;
+  /** Original raw attribute text from parsed HTML so untouched character references round-trip verbatim. */
+  readonly rawValue?: string;
 }
 
 export type DesignHtmlNode =
@@ -165,14 +167,44 @@ export function normalizeGoogleFontFamily(raw: string): string | undefined {
   return normalized;
 }
 
+function unescapeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos|nbsp));/g,
+    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      if (dec !== undefined) {
+        const code = Number.parseInt(dec, 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      switch (named) {
+        case "amp":
+          return "&";
+        case "lt":
+          return "<";
+        case "gt":
+          return ">";
+        case "quot":
+          return '"';
+        case "apos":
+          return "'";
+        case "nbsp":
+          return "\u00a0";
+        default:
+          return match;
+      }
+    },
+  );
+}
+
 function unescapeAttrValue(raw: string): string {
-  return raw
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&apos;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
+  return unescapeHtmlEntities(raw);
 }
 
 function escapeAttrValue(raw: string): string {
@@ -217,13 +249,15 @@ function parseAttributes(raw: string): ReadonlyArray<DesignHtmlAttribute> {
       i += 1;
       const valStart = i;
       while (i < len && raw.charAt(i) !== quote) i += 1;
-      const value = unescapeAttrValue(raw.slice(valStart, i));
+      const rawValue = raw.slice(valStart, i);
+      const value = unescapeAttrValue(rawValue);
       if (i < len) i += 1;
-      attrs.push({ name, value });
+      attrs.push({ name, value, rawValue });
     } else {
       const valStart = i;
       while (i < len && !/[\s>]/.test(raw.charAt(i))) i += 1;
-      attrs.push({ name, value: unescapeAttrValue(raw.slice(valStart, i)) });
+      const rawValue = raw.slice(valStart, i);
+      attrs.push({ name, value: unescapeAttrValue(rawValue), rawValue });
     }
   }
   return attrs;
@@ -383,6 +417,12 @@ export function serializeDesignHtmlTree(nodes: ReadonlyArray<DesignHtmlNode>): s
     for (const attr of node.attributes) {
       if (attr.value === null) {
         parts.push(` ${attr.name}`);
+      } else if (attr.rawValue !== undefined) {
+        const safeRaw = attr.rawValue
+          .replaceAll('"', "&quot;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+        parts.push(` ${attr.name}="${safeRaw}"`);
       } else {
         parts.push(` ${attr.name}="${escapeAttrValue(attr.value)}"`);
       }
@@ -588,42 +628,6 @@ export function ensureDesignLayerIds(html: string): {
     html: serializeDesignHtmlTree(stamped),
     assignedIds: assigned,
   };
-}
-
-function unescapeHtmlEntities(text: string): string {
-  return text.replace(
-    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos|nbsp));/g,
-    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
-      if (hex !== undefined) {
-        const code = Number.parseInt(hex, 16);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : match;
-      }
-      if (dec !== undefined) {
-        const code = Number.parseInt(dec, 10);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : match;
-      }
-      switch (named) {
-        case "amp":
-          return "&";
-        case "lt":
-          return "<";
-        case "gt":
-          return ">";
-        case "quot":
-          return '"';
-        case "apos":
-          return "'";
-        case "nbsp":
-          return "\u00a0";
-        default:
-          return match;
-      }
-    },
-  );
 }
 
 function extractRawText(node: DesignHtmlNode): string {

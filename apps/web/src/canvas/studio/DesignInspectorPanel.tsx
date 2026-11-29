@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  CanvasDesignBlock,
-  CanvasDesignFont,
-  CanvasDesignFontCatalogEntry,
-  CanvasDesignFontFaceResolution,
-  CanvasDesignFrame,
+import {
+  CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+  CANVAS_DESIGN_FRAME_MAX_WIDTH,
+  CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+  CANVAS_DESIGN_FRAME_MIN_WIDTH,
+  type CanvasDesignBlock,
+  type CanvasDesignFont,
+  type CanvasDesignFontCatalogEntry,
+  type CanvasDesignFontFaceResolution,
+  type CanvasDesignFrame,
 } from "@octant/contracts/canvas";
 import {
   BUNDLED_DESIGN_FONTS,
@@ -736,9 +740,18 @@ export function DesignInspectorPanel({
             <span>Width (px)</span>
             <OctantInput
               aria-label="Frame width"
+              data-testid="design-inspector-frame-width"
+              max={CANVAS_DESIGN_FRAME_MAX_WIDTH}
+              min={CANVAS_DESIGN_FRAME_MIN_WIDTH}
               onChange={(event) => {
                 const width = Number.parseInt(event.target.value, 10);
-                if (!Number.isFinite(width) || width < 240 || width > 3840) return;
+                if (
+                  !Number.isFinite(width) ||
+                  width < CANVAS_DESIGN_FRAME_MIN_WIDTH ||
+                  width > CANVAS_DESIGN_FRAME_MAX_WIDTH
+                ) {
+                  return;
+                }
                 onUpdateFrameMeta(String(activeFrame.frameId), {
                   customSize: { width, height: dims.height },
                 });
@@ -751,9 +764,18 @@ export function DesignInspectorPanel({
             <span>Height (px)</span>
             <OctantInput
               aria-label="Frame height"
+              data-testid="design-inspector-frame-height"
+              max={CANVAS_DESIGN_FRAME_MAX_HEIGHT}
+              min={CANVAS_DESIGN_FRAME_MIN_HEIGHT}
               onChange={(event) => {
                 const height = Number.parseInt(event.target.value, 10);
-                if (!Number.isFinite(height) || height < 240 || height > 4800) return;
+                if (
+                  !Number.isFinite(height) ||
+                  height < CANVAS_DESIGN_FRAME_MIN_HEIGHT ||
+                  height > CANVAS_DESIGN_FRAME_MAX_HEIGHT
+                ) {
+                  return;
+                }
                 onUpdateFrameMeta(String(activeFrame.frameId), {
                   customSize: { width: dims.width, height },
                 });

@@ -405,4 +405,32 @@ describe("DesignStudio", () => {
     expect(current.fonts?.some((font) => font.family === "Playfair Display")).toBe(true);
     expect(current.frames[0]?.html).toContain("Playfair Display");
   });
+
+  it("rejects out-of-schema frame width (>2560) and height (>4096) in the inspector", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("design-inspector-frame-width"), {
+      target: { value: "3000" },
+    });
+    fireEvent.change(screen.getByTestId("design-inspector-frame-height"), {
+      target: { value: "4500" },
+    });
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("design-inspector-frame-width"), {
+      target: { value: "2560" },
+    });
+    expect(current.frames[0]?.customSize).toEqual({ width: 2560, height: 900 });
+  });
 });
