@@ -10423,7 +10423,10 @@ function LaunchedShell(
               workEnabled: controller.settings?.workEnabled ?? true,
               workModel:
                 workSettings.status === "unsupported" ? rawDraftSelection : firstRunWorkModel,
-              codeModel: rawDraftSelection,
+              // Code's saved default, whatever mode the window shows: the
+              // draft selection follows the active mode, so in Chat first run
+              // read Chat's draft as the Code model.
+              codeModel: codeController.bootstrap?.settings.defaultModel,
               projects: firstRunProjects,
               ...(firstRunProviderFolderScan === undefined
                 ? {}

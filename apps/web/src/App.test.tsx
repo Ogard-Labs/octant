@@ -1359,6 +1359,88 @@ describe("App", () => {
     );
   });
 
+  it("shows first run the Code default, not Chat's, while the window is in Chat", async () => {
+    const user = userEvent.setup();
+    const providerApi = providersWithToolModel();
+    const catalog = await providerApi.bootstrap();
+    const observed = catalog.observedStates[0];
+    const first = observed?.models[0];
+    if (observed === undefined || first === undefined) throw new Error("Missing provider fixture");
+    const chatModelId = decodeProviderModelId("chat-default-model");
+    const codeModelId = decodeProviderModelId("code-default-model");
+    const providerClient = {
+      ...providerApi,
+      bootstrap: async () => ({
+        ...catalog,
+        observedStates: [
+          {
+            ...observed,
+            models: [
+              first,
+              { ...first, id: chatModelId, displayName: "Chat default model" },
+              { ...first, id: codeModelId, displayName: "Code default model" },
+            ],
+          },
+        ],
+      }),
+    };
+    const codeApi = codesRecordingCreates();
+    const codeBootstrap = await codeApi.bootstrap();
+    const codeClient = {
+      ...codeApi,
+      bootstrap: async () => ({
+        ...codeBootstrap,
+        settings: {
+          ...codeBootstrap.settings,
+          defaultModel: { providerInstanceId: observed.instanceId, modelId: codeModelId },
+        },
+      }),
+    };
+    const chatApi = chats();
+    const chatBootstrap = await chatApi.bootstrap();
+    const chatClient = {
+      ...chatApi,
+      bootstrap: async () => ({
+        ...chatBootstrap,
+        settings: {
+          ...chatBootstrap.settings,
+          defaultProviderInstanceId: observed.instanceId,
+          defaultModelId: chatModelId,
+        },
+      }),
+    };
+    const initialShell = bootstrap();
+    render(
+      <App
+        chatClient={chatClient}
+        codeClient={codeClient}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providerClient}
+        shellClient={client({
+          ...initialShell,
+          settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
+        })}
+      />,
+    );
+
+    const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
+    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("option", { name: /Code default model/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("option", { name: /Chat default model/ })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  });
+
   it("reports no usable Code model instead of starting a turn on a chat-only model", async () => {
     const user = userEvent.setup();
     const codeApi = codesRecordingCreates();
