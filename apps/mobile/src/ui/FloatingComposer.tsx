@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type TextInputKeyPressEvent,
 } from "react-native";
@@ -32,6 +33,7 @@ import type { ProviderSlashCommand } from "@octant/contracts";
 // The chip shares one line with the message, so its name stops growing before
 // it takes the message's room. The message itself follows the system size.
 const CONTROL_TEXT_SCALE = 1.3;
+const INPUT_LINE_HEIGHT = 21;
 
 export interface FloatingComposerProps {
   readonly placeholder: string;
@@ -76,6 +78,10 @@ export interface FloatingComposerProps {
 
 export function FloatingComposer(props: FloatingComposerProps) {
   const { colors } = useTheme();
+  // The system scales the line with the text but not a fixed height, so an
+  // empty box at the largest accessibility sizes clipped its placeholder.
+  const { fontScale } = useWindowDimensions();
+  const lineBox = Math.ceil(INPUT_LINE_HEIGHT * Math.max(fontScale, 1));
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -103,13 +109,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           flex: 1,
-          minHeight: 24,
-          maxHeight: 140,
+          minHeight: Math.max(24, lineBox),
+          maxHeight: Math.max(140, lineBox * 3),
           marginVertical: 6,
           paddingHorizontal: 6,
           paddingVertical: 0,
           textAlignVertical: "top",
-          lineHeight: 21,
+          lineHeight: INPUT_LINE_HEIGHT,
         },
         modelChip: {
           maxWidth: 128,
@@ -140,7 +146,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           lineHeight: 16,
         },
       }),
-    [colors],
+    [colors, lineBox],
   );
 
   const [selectionEnd, setSelectionEnd] = useState<number | undefined>();
