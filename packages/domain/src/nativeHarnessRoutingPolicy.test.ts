@@ -238,4 +238,71 @@ describe("native harness route resolution", () => {
       true,
     );
   });
+
+  it("refuses a role marked askBeforeUsing until confirmed, and admits it once confirmed", () => {
+    const gated = {
+      slots: [{ id: "default" as never, candidates: [big, spare], askBeforeUsing: true }],
+      jobSlots: [],
+    };
+    expect(
+      resolveNativeHarnessRoute({
+        job: "lead",
+        host: gated,
+        facts: allReady,
+        now,
+      }),
+    ).toMatchObject({ kind: "unroutable", slotId: "default", reason: "approval-required" });
+    expect(
+      resolveNativeHarnessRoute({
+        job: "lead",
+        host: gated,
+        facts: allReady,
+        approved: true,
+        now,
+      }),
+    ).toMatchObject({ kind: "primary", slotId: "default", candidate: big });
+  });
+
+  it("does not walk onto fallback models when continueOnFallback is off", () => {
+    const noFallback = {
+      slots: [{ id: "default" as never, candidates: [big, spare], continueOnFallback: false }],
+      jobSlots: [],
+    };
+    // Primary ready still runs normally.
+    expect(
+      resolveNativeHarnessRoute({
+        job: "lead",
+        host: noFallback,
+        facts: allReady,
+        now,
+      }),
+    ).toMatchObject({ kind: "primary", slotId: "default", candidate: big });
+    // Primary unavailable refuses with fallback-disabled rather than stepping to spare.
+    const refused = resolveNativeHarnessRoute({
+      job: "lead",
+      host: noFallback,
+      facts: (candidate) => ({ ready: candidate !== big }),
+      now,
+    });
+    expect(refused).toMatchObject({
+      kind: "unroutable",
+      slotId: "default",
+      reason: "fallback-disabled",
+    });
+    expect(refused.rejected).toEqual([{ candidate: big, reasons: ["provider-not-ready"] }]);
+    // Explicit fallback-only resolution also refuses when continueOnFallback is off.
+    expect(
+      resolveNativeHarnessRoute({
+        job: "lead",
+        host: noFallback,
+        facts: allReady,
+        fallbackOnly: true,
+        now,
+      }),
+    ).toMatchObject({
+      kind: "unroutable",
+      slotId: "default",
+      reason: "fallback-disabled",
+    });
+  });
 });

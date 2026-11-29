@@ -86,6 +86,8 @@ export type NativeHarnessLeadFallbackOutcome =
         | "slot-empty"
         | "no-eligible-candidate"
         | "circuit-open"
+        | "approval-required"
+        | "fallback-disabled"
         | "no-other-model"
         | "not-routed"
         | "refused";

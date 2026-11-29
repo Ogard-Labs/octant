@@ -34,11 +34,17 @@ export interface AppToolThreadLevel {
    * (`appManagedToolsOutsideStrict`) answer.
    */
   readonly strict?: boolean | undefined;
+  /**
+   * Whether the thread's launch loads its Project's own provider configuration
+   * (`nativeSetup.projectCode === true`). Only `true` lets a runtime's
+   * trusted-Project report (`appManagedToolsInTrustedProject`) answer under Strict.
+   */
+  readonly projectCodeTrusted?: boolean | undefined;
 }
 
 /**
  * The level a Work or Code thread stores, as the tool gate reads it, with the
- * thread's Strict value where the caller resolved it.
+ * thread's Strict value and trusted-Project flag where the caller resolved them.
  */
 export function appToolThreadLevel(
   thread: (
@@ -46,6 +52,7 @@ export function appToolThreadLevel(
     | { readonly access: WorkAccess }
   ) & { readonly fullAccessSandbox?: boolean | undefined },
   strict?: boolean,
+  projectCodeTrusted?: boolean,
 ): AppToolThreadLevel {
   return {
     executionPolicy:
@@ -54,13 +61,17 @@ export function appToolThreadLevel(
         : workThreadAccessOf(thread.access).executionPolicy,
     fullAccessSandbox: thread.fullAccessSandbox,
     ...(strict === undefined ? {} : { strict }),
+    ...(projectCodeTrusted === undefined ? {} : { projectCodeTrusted }),
   };
 }
 
 /** The capabilities that decide what a thread gets of Octant's tools. */
 export type AppToolCapabilities = Pick<
   ProviderObservedState["capabilities"],
-  "appManagedTools" | "appManagedToolsAtFullAccess" | "appManagedToolsOutsideStrict"
+  | "appManagedTools"
+  | "appManagedToolsAtFullAccess"
+  | "appManagedToolsOutsideStrict"
+  | "appManagedToolsInTrustedProject"
 >;
 
 /**
@@ -68,16 +79,13 @@ export type AppToolCapabilities = Pick<
  * `mixed` means the runtime could not prove Octant's tools are the only ones
  * entering it, so the tools are offered and labelled rather than withheld. It
  * exists at Full access, where the same agent already holds an unwrapped
- * shell, and, for a runtime that reports it, on a thread outside Strict below
- * Full access and outside Plan, whose launch runs with no Octant sandbox
- * beside the person's own setup. A thread that keeps the sandbox at Full
- * access is launched as the guarded levels are, so a runtime that proves
- * exclusivity there keeps it. Under Strict, and in Plan, `appManagedTools`
- * answers alone.
- *
- * Rationale: the level alone could not say whether a launch was Strict, so a
- * runtime that carries the tools outside Strict reported `unsupported` for
- * every guarded level and the host never offered them there.
+ * shell, and, for a runtime that reports it, on a Work or Code thread below
+ * Full access and outside Plan when either outside Strict or running in a
+ * Project trusted for that provider (where the launch loads the Project's own
+ * configuration and admits Octant's tools beside it). A thread that keeps the
+ * sandbox at Full access is launched as the guarded levels are, so a runtime
+ * that proves exclusivity there keeps it. In Plan, and under Strict in an
+ * untrusted Project, `appManagedTools` answers alone.
  */
 export function threadAppToolSupport(
   capabilities: AppToolCapabilities,
@@ -93,10 +101,11 @@ export function threadAppToolSupport(
   }
   if (
     capabilities.appManagedTools !== "supported" &&
-    capabilities.appManagedToolsOutsideStrict === "mixed" &&
-    level.strict === false &&
     level.executionPolicy !== "plan" &&
-    level.executionPolicy !== "full-access"
+    level.executionPolicy !== "full-access" &&
+    ((capabilities.appManagedToolsOutsideStrict === "mixed" && level.strict === false) ||
+      (capabilities.appManagedToolsInTrustedProject === "mixed" &&
+        level.projectCodeTrusted === true))
   ) {
     return "mixed";
   }

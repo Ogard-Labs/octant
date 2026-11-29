@@ -417,6 +417,9 @@ export class CodeDebugService {
       request.currentFile,
     );
     const running = this.#runningFor(request.threadId);
+    const canStartUnconfirmed =
+      authorized.thread.executionPolicy === "full-access" &&
+      this.offersSessions(authorized.thread.id);
     return {
       status: "listed",
       adapters: adapters.slice(0, 64).map((adapter) => ({
@@ -428,6 +431,7 @@ export class CodeDebugService {
       })),
       approved,
       launchFile,
+      canStartUnconfirmed,
       ...(running === undefined ? {} : { session: runningSession(running) }),
     };
   }

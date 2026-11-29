@@ -44,6 +44,16 @@ export interface ResolveNativeHarnessRouteInput {
   readonly facts: (candidate: NativeHarnessSlotCandidate) => NativeHarnessCandidateFacts;
   /** Whether a slot's circuit breaker is open, which refuses the whole slot. */
   readonly circuitOpen?: (slotId: NativeHarnessSlotId) => boolean;
+  /**
+   * Whether the person confirmed using a role whose `askBeforeUsing` flag is on.
+   * Absent or false refuses automatic routing into such a role with `approval-required`.
+   */
+  readonly approved?: boolean;
+  /**
+   * True when routing is continuing a stopped model onto a fallback. Refuses
+   * with `fallback-disabled` when the resolved role has `continueOnFallback: false`.
+   */
+  readonly fallbackOnly?: boolean;
   readonly now: UtcTimestamp;
 }
 
@@ -114,9 +124,36 @@ export function resolveNativeHarnessRoute(
   if (input.circuitOpen?.(slot.id) === true) {
     return { ...base, kind: "unroutable", slotId: slot.id, reason: "circuit-open", rejected: [] };
   }
+  if (slot.askBeforeUsing === true && input.approved !== true) {
+    return {
+      ...base,
+      kind: "unroutable",
+      slotId: slot.id,
+      reason: "approval-required",
+      rejected: [],
+    };
+  }
+  if (input.fallbackOnly === true && slot.continueOnFallback === false) {
+    return {
+      ...base,
+      kind: "unroutable",
+      slotId: slot.id,
+      reason: "fallback-disabled",
+      rejected: [],
+    };
+  }
   const rejected: NativeHarnessRejectedCandidate[] = [];
   let primaryFailure: NativeHarnessCandidateFacts["coolingDown"] | undefined;
   for (const [index, candidate] of slot.candidates.entries()) {
+    if (index > 0 && slot.continueOnFallback === false) {
+      return {
+        ...base,
+        kind: "unroutable",
+        slotId: slot.id,
+        reason: "fallback-disabled",
+        rejected,
+      };
+    }
     const facts = input.facts(candidate);
     const reasons: NativeHarnessCandidateRejectionReason[] = [];
     if (facts.harnessRunnable === false) reasons.push("not-harness-runnable");

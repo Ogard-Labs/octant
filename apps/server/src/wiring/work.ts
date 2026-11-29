@@ -8,7 +8,8 @@ import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { decodeBrowserThreadId } from "@octant/contracts";
-import { appToolThreadLevel, browserToolTransport } from "@octant/domain";
+import { browserToolTransport } from "@octant/domain";
+import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
@@ -889,7 +890,11 @@ export function wireWork(deps: WorkDependencies) {
           browserToolTransport(
             observed,
             String(input.thread.modelId),
-            appToolThreadLevel(input.thread, resolveThreadStrict(String(input.thread.id))),
+            appToolLevelForThread(
+              persistence,
+              input.thread,
+              resolveThreadStrict(String(input.thread.id)),
+            ),
           ) === true;
         const native = nativeHarnessComposition?.forWork(input);
         const routineBrowser =
@@ -897,7 +902,8 @@ export function wireWork(deps: WorkDependencies) {
             ? undefined
             : routineBrowserTools({
                 routineRun: input.routineRun,
-                turnLevel: appToolThreadLevel(
+                turnLevel: appToolLevelForThread(
+                  persistence,
                   input.thread,
                   resolveThreadStrict(String(input.thread.id)),
                 ),
@@ -1257,7 +1263,11 @@ export function wireWork(deps: WorkDependencies) {
         const computer = computerToolsFor(
           computerOwner,
           undefined,
-          appToolThreadLevel(input.thread, resolveThreadStrict(String(input.thread.id))),
+          appToolLevelForThread(
+            persistence,
+            input.thread,
+            resolveThreadStrict(String(input.thread.id)),
+          ),
           String(input.turnId),
         );
         const pastThreads = !browserSupported

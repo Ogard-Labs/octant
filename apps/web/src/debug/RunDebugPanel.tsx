@@ -302,11 +302,19 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
   );
 
   const session = thread.session;
+  const canStartUnconfirmed =
+    listing.kind === "listed" && listing.result.canStartUnconfirmed === true;
   const restartConfiguration =
     endedByRestart === undefined || listing.kind !== "listed"
       ? undefined
-      : listing.result.approved.find((entry) => entry.configuration.name === endedByRestart)
-          ?.configuration;
+      : (listing.result.approved.find((entry) => entry.configuration.name === endedByRestart)
+          ?.configuration ??
+        (canStartUnconfirmed && listing.result.launchFile.status === "read"
+          ? listing.result.launchFile.proposals.find(
+              (proposal) =>
+                proposal.status === "proposed" && proposal.configuration.name === endedByRestart,
+            )?.configuration
+          : undefined));
   const refreshable = session === undefined && !localOnly;
   const hosted = useDockBarControls(
     refreshable
@@ -447,6 +455,9 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                     : setEditing({ kind: "draft", draft: editing.draft })
                 }
                 onConfirm={(scope) => void confirm(editing.configuration, scope)}
+                {...(canStartUnconfirmed
+                  ? { onStart: () => void start(editing.configuration) }
+                  : {})}
                 pending={pending}
                 {...(editing.unusedFields === undefined
                   ? {}
@@ -508,6 +519,7 @@ function Configurations(props: {
       break;
   }
   const { adapters, approved, launchFile } = listing.result;
+  const canStartUnconfirmed = listing.result.canStartUnconfirmed === true;
   if (adapters.length === 0) {
     return (
       <Refusal
@@ -528,7 +540,11 @@ function Configurations(props: {
               // The launch file's promise is said once, here, rather than as a
               // line under its list that reads the same on every visit.
               <OctantIconButton
-                label="Octant reads .vscode/launch.json only to propose configurations. Nothing in it runs until you confirm it."
+                label={
+                  canStartUnconfirmed
+                    ? "Octant reads .vscode/launch.json to propose configurations. At Full access you can start one directly or review it first."
+                    : "Octant reads .vscode/launch.json only to propose configurations. Nothing in it runs until you confirm it."
+                }
                 size="icon-sm"
               >
                 <Info aria-hidden="true" size={14} />
@@ -551,7 +567,9 @@ function Configurations(props: {
           <p className="run-debug__empty">
             {launchFile.status === "absent"
               ? "No configuration is confirmed here yet. Write a new one."
-              : "No configuration is confirmed here yet. Confirm one from the repository below, or write a new one."}
+              : canStartUnconfirmed
+                ? "No configuration is confirmed here yet. Start or review one from the repository below, or write a new one."
+                : "No configuration is confirmed here yet. Confirm one from the repository below, or write a new one."}
           </p>
         ) : (
           <ul className="run-debug__list">
@@ -611,15 +629,33 @@ function Configurations(props: {
                           : ""}
                       </span>
                     </div>
-                    <OctantButton
-                      aria-label={`Review ${proposal.configuration.name}`}
-                      onClick={() => props.onConfirm(proposal.configuration, proposal.unusedFields)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Review
-                    </OctantButton>
+                    <div className="run-debug__card-actions">
+                      {canStartUnconfirmed ? (
+                        <OctantButton
+                          aria-label={`Start ${proposal.configuration.name}`}
+                          disabled={props.pending !== undefined}
+                          focusableWhenDisabled
+                          onClick={() => props.onStart(proposal.configuration)}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          <Play aria-hidden="true" size={14} />
+                          {props.pending === "start" ? "Starting…" : "Start"}
+                        </OctantButton>
+                      ) : null}
+                      <OctantButton
+                        aria-label={`Review ${proposal.configuration.name}`}
+                        onClick={() =>
+                          props.onConfirm(proposal.configuration, proposal.unusedFields)
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Review
+                      </OctantButton>
+                    </div>
                   </li>
                 ) : (
                   <li
@@ -771,6 +807,7 @@ function ConfirmationCard(props: {
   readonly unusedFields?: ReadonlyArray<string>;
   readonly pending: string | undefined;
   readonly onConfirm: (scope: CodeDebugApprovalScope) => void;
+  readonly onStart?: () => void;
   readonly onBack: () => void;
 }) {
   const headingId = useId();
@@ -856,6 +893,19 @@ function ConfirmationCard(props: {
         <OctantButton onClick={props.onBack} size="sm" type="button" variant="ghost">
           Back
         </OctantButton>
+        {props.onStart === undefined ? null : (
+          <OctantButton
+            aria-label={`Start ${configuration.name}`}
+            disabled={props.pending !== undefined}
+            focusableWhenDisabled
+            onClick={props.onStart}
+            size="sm"
+            type="button"
+          >
+            <Play aria-hidden="true" size={14} />
+            {props.pending === "start" ? "Starting…" : "Start"}
+          </OctantButton>
+        )}
         <OctantButton
           disabled={props.pending !== undefined}
           focusableWhenDisabled

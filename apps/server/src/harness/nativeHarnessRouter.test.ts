@@ -156,4 +156,44 @@ describe("native harness router", () => {
     clock += 61_000;
     expect(subject.resolve({ job: "lead" }).kind).not.toBe("unroutable");
   });
+
+  it("honors askBeforeUsing without escaping to parent and stops at the primary when continueOnFallback is off", () => {
+    const settings: NativeHarnessRoutingSettings = {
+      configuration: {
+        slots: [
+          {
+            id: "default" as never,
+            candidates: [big, spare],
+            askBeforeUsing: true,
+            continueOnFallback: false,
+          },
+        ],
+        jobSlots: [],
+      },
+      version: 1 as never,
+      updatedAt: "2026-09-05T12:00:00.000Z" as never,
+    };
+    const subject = new NativeHarnessRouter({
+      store: { host: () => settings, projectOverride: () => undefined },
+      isReady: () => true,
+      now: () => 1_000_000,
+    });
+    expect(subject.resolve({ job: "implementer", inheritParent: spare })).toMatchObject({
+      kind: "unroutable",
+      reason: "approval-required",
+    });
+    expect(subject.resolve({ job: "implementer", approved: true })).toMatchObject({
+      kind: "primary",
+      candidate: big,
+    });
+    subject.reportFailure({
+      slotId: "default" as never,
+      candidate: big,
+      reason: "rate-limited",
+    });
+    expect(subject.resolve({ job: "implementer", approved: true })).toMatchObject({
+      kind: "unroutable",
+      reason: "fallback-disabled",
+    });
+  });
 });

@@ -123,7 +123,11 @@ export class NativeHarnessLeadFallbackService implements NativeHarnessLeadFallba
             : { retryAfterMs: input.failure.retryAfterMs }),
         });
       }
-      const decision = this.#options.router.resolve({ job: "lead", projectId });
+      const decision = this.#options.router.resolve({
+        job: "lead",
+        projectId,
+        fallbackOnly: true,
+      });
       for (const scope of group) {
         try {
           this.#options.sessions.recordRouteDecision(scope.threadId, decision);

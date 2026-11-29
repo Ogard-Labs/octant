@@ -19,7 +19,6 @@ import { finishedReportStillStands } from "@octant/domain/thread-completion-poli
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
 import {
-  appToolThreadLevel,
   browserToolTransport,
   threadReachesCheckout,
   threadToolStepLimit,
@@ -212,7 +211,11 @@ import type { HarnessStateWiring } from "./harnessState";
 import type { DevicesWiring } from "./devices";
 import type { BrowserWiring } from "./browser";
 import type { CanvasWiring } from "./canvas";
-import { nativeSetupOption, sessionNativeSetup } from "../providers/providerNativeSetup";
+import {
+  appToolLevelForThread,
+  nativeSetupOption,
+  sessionNativeSetup,
+} from "../providers/providerNativeSetup";
 import {
   launchCredentialsKey,
   providerOwnChannelsFromSettings,
@@ -1419,7 +1422,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               ...(destination === undefined ? {} : { leaseId: destination.leaseId }),
             }),
             ask,
-            appToolThreadLevel(thread, resolveThreadStrict(String(thread.id))),
+            appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
             operationId,
           ),
         spendCeiling,
@@ -1768,7 +1771,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             browserToolTransport(
               observed,
               String(thread.modelId),
-              appToolThreadLevel(thread, resolveThreadStrict(String(thread.id))),
+              appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
             ) === true
           );
         },
@@ -1867,7 +1870,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         routineBrowserTools: ({ thread, readThread, routineRun }) =>
           routineBrowserTools({
             routineRun,
-            turnLevel: appToolThreadLevel(thread, resolveThreadStrict(String(thread.id))),
+            turnLevel: appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
             threadId: decodeBrowserThreadId(String(thread.id)),
             currentAuthority: () =>
               readThread() === undefined

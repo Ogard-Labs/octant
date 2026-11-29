@@ -424,10 +424,18 @@ export function wireBrowser(deps: BrowserDependencies) {
     };
     let delegatedChildren: BrowserDelegatedChildren | undefined;
     const browserSessionGrants = new BrowserSessionGrants({
-      persistentOwnerStatus: async () =>
-        persistentOwnerEnabled()
-          ? ((await browserRuntime.persistentOwner?.status()) ?? { status: "unavailable" })
-          : { status: "disabled" },
+      persistentOwnerStatus: async () => {
+        await ownerConfiguration;
+        if (!persistentOwnerEnabled()) return { status: "disabled" };
+        const current = (await browserRuntime.persistentOwner?.status()) ?? {
+          status: "unavailable",
+        };
+        if (current.status === "disabled") {
+          await configurePersistentOwner();
+          return (await browserRuntime.persistentOwner?.status()) ?? { status: "unavailable" };
+        }
+        return current;
+      },
       now: processAuthorityTime,
       uuid: randomUUID,
       isLocalWindow: hostPersonScopes.actsAsHostPerson,

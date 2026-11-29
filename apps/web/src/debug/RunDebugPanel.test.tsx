@@ -928,4 +928,65 @@ describe("Run and debug panel", () => {
     expect(screen.queryByText("src/main.js:3")).toBeNull();
     expect(store.read(key).stopped).toEqual({ path: "src/main.js", line: 9 });
   });
+
+  it("offers Start on an unconfirmed repository proposal only when the host reports Full access", async () => {
+    const user = userEvent.setup();
+    const belowFullHost = fakeHost();
+    vi.mocked(belowFullHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [fixtureAdapter],
+        approved: [],
+        launchFile: {
+          status: "read",
+          proposals: [
+            { status: "proposed", configuration, unusedFields: [] },
+          ],
+          truncated: false,
+        },
+        canStartUnconfirmed: false,
+      }),
+    );
+    const first = render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={belowFullHost.client}
+        pollMs={fast}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Review Run the fixture" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start Run the fixture" })).toBeNull();
+    first.unmount();
+
+    const fullHost = fakeHost();
+    vi.mocked(fullHost.client.configurations).mockResolvedValue(
+      decodeCodeDebugConfigurationsResult({
+        status: "listed",
+        adapters: [fixtureAdapter],
+        approved: [],
+        launchFile: {
+          status: "read",
+          proposals: [
+            { status: "proposed", configuration, unusedFields: [] },
+          ],
+          truncated: false,
+        },
+        canStartUnconfirmed: true,
+      }),
+    );
+    render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={fullHost.client}
+        pollMs={fast}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Start Run the fixture" }));
+    expect(fullHost.client.start).toHaveBeenCalledTimes(1);
+    expect(fullHost.client.approve).not.toHaveBeenCalled();
+  });
 });

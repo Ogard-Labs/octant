@@ -404,6 +404,14 @@ export class BrowserSessionGrants {
       } catch {
         label = undefined;
       }
+      let nativeOwner: PersistentBrowserOwnerStatus | undefined;
+      if (grant.continuesWithoutWindow === true) {
+        try {
+          nativeOwner = await this.#options.persistentOwnerStatus?.();
+        } catch {
+          nativeOwner = undefined;
+        }
+      }
       if (this.#closed || this.#grants.size >= MAX_PERMISSIONS) return;
       if (this.#grants.has(grant.grantId)) continue;
       const now = this.#options.now();
@@ -418,16 +426,34 @@ export class BrowserSessionGrants {
               (current.notAfter !== undefined && current.notAfter <= now)
             ? "changed"
             : undefined;
+      // Only a grant the person already reviewed for background ownership can
+      // bind the restarted host's ready native owner; a window-only grant is
+      // never upgraded, and if the background owner is off or unavailable now
+      // the restored grant stays window-owned.
+      const executionOwnerId =
+        grant.continuesWithoutWindow === true && nativeOwner?.status === "ready"
+          ? nativeOwner.ownerId
+          : undefined;
+      const { continuesWithoutWindow: _reviewedOwner, ...windowOwned } = grant;
+      const restoredGrant: BrowserSessionGrant =
+        executionOwnerId === undefined
+          ? windowOwned
+          : { ...windowOwned, continuesWithoutWindow: true };
       try {
-        this.#options.record({ kind: lapse ?? "resumed", grant });
+        this.#options.record({
+          kind: lapse ?? "resumed",
+          grant: lapse === undefined ? restoredGrant : grant,
+        });
       } catch {
         continue;
       }
       if (lapse !== undefined || current === undefined) continue;
-      // The native owner the person reviewed ended with the earlier host, and
-      // a new owner never upgrades an earlier permission.
-      const { continuesWithoutWindow: _reviewedOwner, ...windowOwned } = grant;
-      const row: SavedPermission = { grant: windowOwned, revision: current.revision, windowId };
+      const row: SavedPermission = {
+        grant: restoredGrant,
+        revision: current.revision,
+        windowId,
+        ...(executionOwnerId === undefined ? {} : { executionOwnerId }),
+      };
       this.#grants.set(grant.grantId, row);
       this.#scheduleExpiry(row);
     }

@@ -5,8 +5,14 @@ import type {
   ProviderInstance,
   ProviderInstanceId,
   ProviderNativeSetup,
+  WorkAccess,
 } from "@octant/contracts";
-import { accountRunsAsItself, resolveProviderNativeSetup } from "@octant/domain";
+import {
+  accountRunsAsItself,
+  appToolThreadLevel,
+  resolveProviderNativeSetup,
+  type AppToolThreadLevel,
+} from "@octant/domain";
 
 export interface ProviderNativeSetupSources {
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
@@ -91,4 +97,53 @@ export function sessionNativeSetup(
     projectAddedTrusts: folderProject !== undefined && !strict,
     ...(threadChoice === undefined ? {} : { threadChoice }),
   });
+}
+
+/**
+ * Whether this thread's launch loads its Project's own provider configuration
+ * (`projectCode: true`), read from the exact same sources a session start uses.
+ */
+export function sessionProjectCodeTrusted(
+  sources: ProviderNativeSetupSources,
+  input: SessionNativeSetupInput,
+): boolean {
+  return sessionNativeSetup(sources, input)?.projectCode === true;
+}
+
+/**
+ * Resolves a Work or Code thread's app-managed tool level, including whether
+ * its launch loads a trusted Project's own provider configuration (`projectCode`).
+ */
+export function appToolLevelForThread(
+  sources: ProviderNativeSetupSources,
+  thread:
+    | {
+        readonly id: unknown;
+        readonly projectId: ProjectId;
+        readonly providerInstanceId: ProviderInstanceId;
+        readonly executionPolicy: ProviderExecutionPolicy;
+        readonly fullAccessSandbox?: boolean | undefined;
+      }
+    | {
+        readonly id: unknown;
+        readonly projectId: ProjectId;
+        readonly providerInstanceId: ProviderInstanceId;
+        readonly access: WorkAccess;
+        readonly fullAccessSandbox?: boolean | undefined;
+      },
+  strict: boolean,
+): AppToolThreadLevel {
+  const mode = "executionPolicy" in thread ? "code" : "work";
+  const base = appToolThreadLevel(thread, strict);
+  const projectCodeTrusted = sessionProjectCodeTrusted(
+    { ...sources, readStrict: () => strict },
+    {
+      providerInstanceId: thread.providerInstanceId,
+      projectId: thread.projectId,
+      threadId: String(thread.id),
+      mode,
+      executionPolicy: base.executionPolicy,
+    },
+  );
+  return appToolThreadLevel(thread, strict, projectCodeTrusted);
 }

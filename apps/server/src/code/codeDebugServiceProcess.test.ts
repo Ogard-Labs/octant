@@ -2044,4 +2044,47 @@ describe("the agent's debug tool", () => {
     expect(tools.asked).toEqual([]);
     expect(test.launches()).toBe(0);
   });
+
+  it("reports canStartUnconfirmed and starts an unconfirmed repository proposal only at Full access", async () => {
+    const test = await host(passthrough);
+    await test.install(adapterFolder(test.root));
+    await test.enable();
+    mkdirSync(join(test.checkout, ".vscode"), { recursive: true });
+    writeFileSync(
+      join(test.checkout, ".vscode", "launch.json"),
+      JSON.stringify({
+        version: "0.2.0",
+        configurations: [
+          {
+            type: "fixture",
+            request: "launch",
+            name: "Repo launch",
+            program: "${workspaceFolder}/src/main.js",
+          },
+        ],
+      }),
+    );
+
+    const belowFull = await test.configurations();
+    if (belowFull.status !== "listed" || belowFull.launchFile.status !== "read") {
+      throw new Error(`unexpected configurations result: ${JSON.stringify(belowFull)}`);
+    }
+    expect(belowFull.canStartUnconfirmed).toBe(false);
+    const [proposed] = belowFull.launchFile.proposals;
+    if (proposed?.status !== "proposed") throw new Error("expected proposed launch entry");
+    expect(await test.start(proposed.configuration)).toEqual({
+      status: "refused",
+      reason: "approval-required",
+    });
+
+    test.windowGrant.fullAccess = true;
+    const atFull = await test.configurations("person-paired-device");
+    expect(atFull).toMatchObject({ status: "listed", canStartUnconfirmed: true });
+    const started = await test.start(proposed.configuration, "person-paired-device");
+    expect(started).toMatchObject({ status: "started" });
+    expect(test.journal.approvals()).toHaveLength(0);
+    if (started.status === "started") {
+      await test.ask(started.sessionId, { kind: "stop" }, "person-paired-device");
+    }
+  });
 });

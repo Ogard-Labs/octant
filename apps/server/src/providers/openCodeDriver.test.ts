@@ -721,6 +721,9 @@ describe("OpenCode driver", () => {
     // A Work or Code launch outside Strict runs with no Octant sandbox beside
     // the person's own setup, and carries the tools there as mixed too.
     expect(unproved.capabilities.appManagedToolsOutsideStrict).toBe("mixed");
+    // A Strict Work or Code thread in a Project trusted for OpenCode loads the
+    // Project's own configuration and admits Octant's tools beside it as mixed.
+    expect(unproved.capabilities.appManagedToolsInTrustedProject).toBe("mixed");
     // Full access launches this runtime outside the sandbox the proof rests on.
     const proved = normalizeOpenCodeProbe(
       instanceId,
@@ -734,6 +737,7 @@ describe("OpenCode driver", () => {
     );
     expect(proved.capabilities.appManagedTools).toBe("supported");
     expect(proved.capabilities.appManagedToolsAtFullAccess).toBe("mixed");
+    expect(proved.capabilities.appManagedToolsInTrustedProject).toBe("mixed");
     const refused = normalizeOpenCodeProbe(
       instanceId,
       { version: "opencode v2.4.1" },
@@ -747,6 +751,7 @@ describe("OpenCode driver", () => {
     expect(refused.capabilities.appManagedTools).toBe("unsupported");
     expect(refused.capabilities.appManagedToolsAtFullAccess).toBeUndefined();
     expect(refused.capabilities.appManagedToolsOutsideStrict).toBeUndefined();
+    expect(refused.capabilities.appManagedToolsInTrustedProject).toBeUndefined();
   });
 
   it("reports that a model reasons without offering a variant it cannot send", () => {
