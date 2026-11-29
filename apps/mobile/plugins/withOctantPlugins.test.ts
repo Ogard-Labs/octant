@@ -119,7 +119,7 @@ const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 				CODE_SIGN_ENTITLEMENTS = Octant/Octant.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Octant/Info.plist;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.octant.mobile";
 				PRODUCT_NAME = Octant;
 			};
@@ -131,7 +131,7 @@ const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 				CODE_SIGN_ENTITLEMENTS = Octant/Octant.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Octant/Info.plist;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.octant.mobile";
 				PRODUCT_NAME = Octant;
 			};
@@ -179,6 +179,60 @@ const MINIMAL_PBXPROJ = `// !$*UTF8*$!
 `;
 
 const mobileRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Run the iOS plugins, push on, over a minimal generated project; returns its `project.pbxproj`. */
+async function prebuildIosProject(tempProject: string): Promise<string> {
+  const xcodeprojDir = join(tempProject, "ios", "Octant.xcodeproj");
+  mkdirSync(xcodeprojDir, { recursive: true });
+  mkdirSync(join(tempProject, "ios", "Octant"), { recursive: true });
+  writeFileSync(join(xcodeprojDir, "project.pbxproj"), MINIMAL_PBXPROJ);
+  writeFileSync(
+    join(tempProject, "ios", "Octant", "Info.plist"),
+    '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>',
+  );
+  writeFileSync(
+    join(tempProject, "ios", "Octant", "Octant.entitlements"),
+    '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>',
+  );
+  writeFileSync(
+    join(tempProject, "ios", "Octant", "AppDelegate.swift"),
+    "import UIKit\nclass AppDelegate: UIResponder, UIApplicationDelegate {}\n",
+  );
+
+  // Copy only the module sources the plugins read into the temporary project.
+  for (const file of [
+    "modules/octant-push/ios/DirectNotification.swift",
+    "modules/octant-push/ios/WidgetSnapshot.swift",
+    "modules/octant-push/ios/AgentActivityAttributes.swift",
+    "modules/octant-push/notification-service/NotificationService.swift",
+    "modules/octant-push/notification-service/Info.plist",
+    "modules/octant-push/status-widget/OctantStatusWidget.swift",
+    "modules/octant-push/status-widget/Info.plist",
+    "modules/octant-share/share-extension/ShareViewController.swift",
+    "modules/octant-share/share-extension/Info.plist",
+  ]) {
+    mkdirSync(join(tempProject, dirname(file)), { recursive: true });
+    writeFileSync(join(tempProject, file), readFileSync(join(mobileRoot, file), "utf8"));
+  }
+
+  const configured = withOctantAndroidMaterial(
+    withOctantShare(withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true })),
+  );
+  expect(configured.android?.predictiveBackGestureEnabled).toBe(true);
+  expect(MATERIAL3_APP_THEME_PARENT).toBe("Theme.Material3.DayNight.NoActionBar");
+  await compileModsAsync(configured, {
+    projectRoot: tempProject,
+    platforms: ["ios"],
+  });
+  return readFileSync(join(xcodeprojDir, "project.pbxproj"), "utf8");
+}
+
+function pbxprojSection(pbxproj: string, name: string): string {
+  const match = new RegExp(
+    `/\\* Begin ${name} section \\*/([\\s\\S]*?)/\\* End ${name} section \\*/`,
+  ).exec(pbxproj);
+  return match?.[1] ?? "";
+}
 
 describe("mobile native extension targets and quick actions", () => {
   it("keeps iOS extension target names distinct from every CocoaPods module name", () => {
@@ -305,66 +359,53 @@ describe("mobile native extension targets and quick actions", () => {
     expect(receiver).toContain("OctantForgottenHosts.read(context)");
   });
 
+  it("gives each iOS extension the app's version and its own privacy manifest", async () => {
+    // App Store Connect warns when an extension's version differs from the
+    // app's (ITMS-90473), and checks each extension's binary for APIs that
+    // need a stated reason (ITMS-91053). The first archived build showed
+    // extensions at 1.0 beside the app's 0.1.0, and no manifest in either.
+    const tempProject = mkdtempSync(join(tmpdir(), "octant-pbxproj-test-"));
+    try {
+      const pbxproj = await prebuildIosProject(tempProject);
+      const extensionSettings = [...pbxproj.matchAll(/buildSettings = \{([\s\S]*?)\};/g)]
+        .map((match) => match[1] ?? "")
+        .filter((settings) =>
+          /PRODUCT_NAME = "?(OctantShareExtension|OctantNotificationService|OctantStatusWidgetExtension)"?;/.test(
+            settings,
+          ),
+        );
+      // Three extension targets, each with a Debug and a Release configuration.
+      expect(extensionSettings).toHaveLength(6);
+      for (const settings of extensionSettings) {
+        expect(settings).toMatch(
+          new RegExp(
+            `MARKETING_VERSION = "?${(appConfig.version ?? "").replaceAll(".", "\\.")}"?;`,
+          ),
+        );
+      }
+
+      const manifest = (target: string): string =>
+        readFileSync(join(tempProject, "ios", target, "PrivacyInfo.xcprivacy"), "utf8");
+      expect(manifest("OctantShareExtension")).toContain(
+        "<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>",
+      );
+      expect(manifest("OctantShareExtension")).toContain("<string>C617.1</string>");
+      expect(manifest("OctantNotificationService")).toContain(
+        "<string>NSPrivacyAccessedAPICategoryUserDefaults</string>",
+      );
+      expect(manifest("OctantNotificationService")).toContain("<string>1C8F.1</string>");
+      const resources = pbxprojSection(pbxproj, "PBXResourcesBuildPhase");
+      expect(resources.match(/PrivacyInfo\.xcprivacy in Resources/g)).toHaveLength(2);
+    } finally {
+      rmSync(tempProject, { recursive: true, force: true });
+    }
+  });
+
   it("gives every PBXBuildFile fileRef and PBXFileReference in generated extension targets exactly one parent PBXGroup and SourcesBuildPhase", async () => {
     const tempProject = mkdtempSync(join(tmpdir(), "octant-pbxproj-test-"));
     try {
-      const xcodeprojDir = join(tempProject, "ios", "Octant.xcodeproj");
-      mkdirSync(xcodeprojDir, { recursive: true });
-      mkdirSync(join(tempProject, "ios", "Octant"), { recursive: true });
-      writeFileSync(join(xcodeprojDir, "project.pbxproj"), MINIMAL_PBXPROJ);
-      writeFileSync(
-        join(tempProject, "ios", "Octant", "Info.plist"),
-        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>',
-      );
-      writeFileSync(
-        join(tempProject, "ios", "Octant", "Octant.entitlements"),
-        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict/></plist>',
-      );
-      writeFileSync(
-        join(tempProject, "ios", "Octant", "AppDelegate.swift"),
-        "import UIKit\nclass AppDelegate: UIResponder, UIApplicationDelegate {}\n",
-      );
-
-      // Copy only the module source folders referenced by the plugins into tempProject.
-      const copyTree = (relativeDir: string) => {
-        const src = join(mobileRoot, relativeDir);
-        const dst = join(tempProject, relativeDir);
-        mkdirSync(dst, { recursive: true });
-        return { src, dst };
-      };
-      for (const file of [
-        "modules/octant-push/ios/DirectNotification.swift",
-        "modules/octant-push/ios/WidgetSnapshot.swift",
-        "modules/octant-push/ios/AgentActivityAttributes.swift",
-        "modules/octant-push/notification-service/NotificationService.swift",
-        "modules/octant-push/notification-service/Info.plist",
-        "modules/octant-push/status-widget/OctantStatusWidget.swift",
-        "modules/octant-push/status-widget/Info.plist",
-        "modules/octant-share/share-extension/ShareViewController.swift",
-        "modules/octant-share/share-extension/Info.plist",
-      ]) {
-        const parent = dirname(file);
-        copyTree(parent);
-        writeFileSync(join(tempProject, file), readFileSync(join(mobileRoot, file), "utf8"));
-      }
-
-      const configured = withOctantAndroidMaterial(
-        withOctantShare(withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true })),
-      );
-      expect(configured.android?.predictiveBackGestureEnabled).toBe(true);
-      expect(MATERIAL3_APP_THEME_PARENT).toBe("Theme.Material3.DayNight.NoActionBar");
-      await compileModsAsync(configured, {
-        projectRoot: tempProject,
-        platforms: ["ios"],
-      });
-
-      const pbxproj = readFileSync(join(xcodeprojDir, "project.pbxproj"), "utf8");
-      const section = (name: string): string => {
-        const match = new RegExp(
-          `/\\* Begin ${name} section \\*/([\\s\\S]*?)/\\* End ${name} section \\*/`,
-        ).exec(pbxproj);
-        return match?.[1] ?? "";
-      };
+      const pbxproj = await prebuildIosProject(tempProject);
+      const section = (name: string): string => pbxprojSection(pbxproj, name);
 
       const groupParents = new Map<string, string[]>();
       const groupSection = section("PBXGroup");

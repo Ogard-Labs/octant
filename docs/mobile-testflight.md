@@ -40,9 +40,22 @@ review of whether broader permission is required.
 
 1. In Expo, create a revocable access token for the account and save it as the
    `EXPO_TOKEN` secret in GitHub's `mobile-testflight` environment.
-2. In EAS credentials for `@henrikogard/octant-mobile`, select the production
-   iOS profile and let EAS create or reuse one Apple Distribution certificate
-   and App Store provisioning profile for `app.octant.mobile`.
+2. Set up the signing credentials for both targets the app ships: the app
+   (`app.octant.mobile`) and its share extension (`app.octant.mobile.share`).
+   Both use the App Group `group.app.octant.mobile.share`.
+   - Start from current `main`. In `apps/mobile`, with `OCTANT_MOBILE_PUSH`
+     unset, run `eas credentials -p ios` and choose the `production` profile.
+   - Sign in with the Apple ID when asked, not only the App Store Connect API
+     key. Only that sign-in lets EAS turn on App Groups for each App ID,
+     register the group, and link it. Apple's API key cannot manage App
+     Groups.
+   - Choose to set up all build credentials. The output should say App Groups
+     is enabled and the group is created or linked for both bundle IDs. EAS
+     should end with one Apple Distribution certificate and two App Store
+     provisioning profiles, one per target.
+   - A profile made for `app.octant.mobile` before the share extension existed
+     lacks the App Groups entitlement. EAS reuses it without checking
+     entitlements, and signing then fails. Let EAS regenerate it.
 3. Configure the App Store Connect API key for EAS Submit. Keep the private key
    only in Apple's one-time download backup and EAS's encrypted credential
    store.
@@ -51,6 +64,31 @@ review of whether broader permission is required.
 
 The first interactive EAS credential setup is intentionally local and
 maintainer-authenticated. Once it succeeds, GitHub runs non-interactively.
+It must be run again whenever the set of targets or their capabilities
+changes. A build run from GitHub cannot add a capability or profile:
+`--non-interactive` skips the Apple sign-in, and a target with no stored
+credentials fails with "Credentials are not set up".
+
+### A build with push on
+
+A build made with `OCTANT_MOBILE_PUSH=1` adds two more targets:
+`app.octant.mobile.notification-service` and `app.octant.mobile.status-widget`.
+It also adds the Push Notifications capability and the App Group
+`group.app.octant.mobile.status`.
+
+- Set `OCTANT_MOBILE_PUSH=1` as an EAS environment variable on the
+  `production` environment, not only in GitHub. The credentials resolved on the
+  runner and the project generated on the EAS build machine must agree on
+  which targets exist.
+- Then run the interactive setup in step 2 again with the variable set, so EAS
+  makes the two new App IDs and their profiles.
+- Turning push on or off changes the app's capabilities and makes its profile
+  out of date, so run step 2 again after every switch.
+
+A build with push off still contains the push module's call that registers
+for remote notifications. App Store Connect therefore sends an ITMS-90078
+"Missing Push Notification Entitlement" email for it. That is expected and
+needs no action.
 
 ## Build and upload
 
