@@ -93,7 +93,7 @@ vi.mock("./useRemoteSessionStanding", () => ({
   useRemoteSessionStanding: () => ({ actsAsHostPerson: true, accessLevel: "full" }),
 }));
 vi.mock("../voice/useVoiceDictation", () => ({ useVoiceDictation: () => undefined }));
-vi.mock("../approvals/ApprovalDeferralSheet", () => ({ ApprovalDeferralSheet: nothing }));
+vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: nothing }));
 vi.mock("../surfaces/AgentProposalCards", () => ({
   MemoryProposalCard: nothing,
   RoutineProposalCard: nothing,

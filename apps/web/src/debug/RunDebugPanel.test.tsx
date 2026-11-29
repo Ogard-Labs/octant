@@ -939,9 +939,7 @@ describe("Run and debug panel", () => {
         approved: [],
         launchFile: {
           status: "read",
-          proposals: [
-            { status: "proposed", configuration, unusedFields: [] },
-          ],
+          proposals: [{ status: "proposed", configuration, unusedFields: [] }],
           truncated: false,
         },
         canStartUnconfirmed: false,
@@ -968,9 +966,7 @@ describe("Run and debug panel", () => {
         approved: [],
         launchFile: {
           status: "read",
-          proposals: [
-            { status: "proposed", configuration, unusedFields: [] },
-          ],
+          proposals: [{ status: "proposed", configuration, unusedFields: [] }],
           truncated: false,
         },
         canStartUnconfirmed: true,

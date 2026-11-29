@@ -369,6 +369,7 @@ vi.mock("../surfaces/AgentProposalCards", () => ({
 vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPanel: () => null }));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: () => null }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: () => null }));
+vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: () => null }));
 vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: () => null }));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));

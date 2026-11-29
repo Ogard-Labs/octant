@@ -9,6 +9,8 @@ import { useCallback, useState } from "react";
 export interface ArtifactTagsOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
+  readonly fetch?: typeof globalThis.fetch;
   /** Injected in tests and on hosts that build the client elsewhere. */
   readonly load?: typeof changeArtifactTag;
   readonly loadMedia?: typeof changeMediaArtifactTag;
@@ -33,6 +35,7 @@ export interface ArtifactTags {
  */
 export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
   const { serverUrl, windowCapability, load, loadMedia, onChanged } = options;
+  const transportFetch = options.fetch ?? globalThis.fetch;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
 
@@ -47,7 +50,7 @@ export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
         const result = await (load ?? changeArtifactTag)(
           {
             baseUrl: serverUrl,
-            fetch: globalThis.fetch,
+            fetch: transportFetch,
             windowCapability,
           },
           command,
@@ -70,7 +73,7 @@ export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
         setBusy(false);
       }
     },
-    [load, onChanged, serverUrl, windowCapability],
+    [load, onChanged, serverUrl, transportFetch, windowCapability],
   );
 
   const changeMedia = useCallback(
@@ -84,7 +87,7 @@ export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
         const result = await (loadMedia ?? changeMediaArtifactTag)(
           {
             baseUrl: serverUrl,
-            fetch: globalThis.fetch,
+            fetch: transportFetch,
             windowCapability,
           },
           command,
@@ -107,7 +110,7 @@ export function useArtifactTags(options: ArtifactTagsOptions): ArtifactTags {
         setBusy(false);
       }
     },
-    [loadMedia, onChanged, serverUrl, windowCapability],
+    [loadMedia, onChanged, serverUrl, transportFetch, windowCapability],
   );
 
   return { busy, message, change, changeMedia };

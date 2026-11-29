@@ -114,8 +114,11 @@ describe("the phone's list of new devices", () => {
       ["hub-member", false, undefined],
     ]);
 
-    const calls: Array<{ readonly method: string; readonly path: string; readonly body?: unknown }> =
-      [];
+    const calls: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
     const transport: MobileRemoteTransport = {
       hostId: studio,
       authenticatedFetch: vi.fn(async (input) => {
@@ -139,8 +142,8 @@ describe("the phone's list of new devices", () => {
     ]);
 
     const refusedTransport = computer(studio, () => new Response("denied", { status: 403 }));
-    expect(
-      await revokeMobilePairedDevice({ transport: refusedTransport, deviceId }),
-    ).toMatchObject({ status: "refused" });
+    expect(await revokeMobilePairedDevice({ transport: refusedTransport, deviceId })).toMatchObject(
+      { status: "refused" },
+    );
   });
 });

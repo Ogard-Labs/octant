@@ -579,8 +579,14 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/extensions/") ||
         path.startsWith("/api/providers/") ||
         path.startsWith("/api/video/") ||
-        path === "/api/projects/bootstrap" ||
-        path === "/api/replica-sync/status" ||
+        path.startsWith("/api/projects/") ||
+        path.startsWith("/api/replica-sync/") ||
+        path.startsWith("/api/replica-store/") ||
+        path.startsWith("/api/replica-membership/") ||
+        path.startsWith("/api/artifacts/") ||
+        path.startsWith("/api/person-memory") ||
+        path === "/api/shell/settings" ||
+        path.startsWith("/api/folders/") ||
         path === "/api/active-work" ||
         path === "/api/new-device-alerts" ||
         path.startsWith("/api/new-device-alerts/") ||

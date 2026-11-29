@@ -476,10 +476,7 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/browser/approvals") return "browser.interact";
     return method === "GET" || method === "HEAD" ? "settings.read-non-secret" : undefined;
   }
-  if (
-    path === "/api/apple/xcode-build-data" ||
-    path.startsWith("/api/apple/xcode-build-data/")
-  ) {
+  if (path === "/api/apple/xcode-build-data" || path.startsWith("/api/apple/xcode-build-data/")) {
     return undefined;
   }
   if (

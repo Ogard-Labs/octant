@@ -647,7 +647,11 @@ export function wireContext(deps: ContextDependencies) {
         String(effective?.modelId ?? thread.modelId),
         // Chat has no Full access, so only a Work or Code thread has a level.
         effective !== undefined
-          ? appToolLevelForThread(persistence, effective, deps.resolveThreadStrict(String(effective.id)))
+          ? appToolLevelForThread(
+              persistence,
+              effective,
+              deps.resolveThreadStrict(String(effective.id)),
+            )
           : work !== undefined
             ? appToolLevelForThread(persistence, work, deps.resolveThreadStrict(String(work.id)))
             : undefined,

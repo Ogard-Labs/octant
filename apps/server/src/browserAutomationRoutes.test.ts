@@ -1571,11 +1571,15 @@ describe("browser automation routes", () => {
         expect(port.execute).not.toHaveBeenCalled();
         expect((await route(fromDevice(path, "host-person")))?.status).toBe(200);
         // The device's own scope is what the permission's record names.
-        expect(port.execute).toHaveBeenCalledWith(deviceId, { kind: "list" }, {
-          kind: "remote-device",
-          actorId: deviceId,
+        expect(port.execute).toHaveBeenCalledWith(
           deviceId,
-        });
+          { kind: "list" },
+          {
+            kind: "remote-device",
+            actorId: deviceId,
+            deviceId,
+          },
+        );
       }
     });
 

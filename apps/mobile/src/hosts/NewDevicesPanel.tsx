@@ -30,7 +30,10 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
   const { hostIds, refreshKey, transports, computerName } = props;
   const [reading, setReading] = useState<NewDevicesReading>();
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ readonly tone: "info" | "problem"; readonly message: string }>();
+  const [notice, setNotice] = useState<{
+    readonly tone: "info" | "problem";
+    readonly message: string;
+  }>();
 
   const load = useCallback(
     async (signal?: AbortSignal) => {

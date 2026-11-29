@@ -12,6 +12,12 @@ const LazyRemoteChangeNotices = lazy(async () => ({
 const LazyRemoteActiveWork = lazy(async () => ({
   default: (await import("./RemoteActiveWork")).RemoteActiveWork,
 }));
+const LazyRemoteHostSyncAndMirror = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHostSyncAndMirror,
+}));
+const LazyRemoteArtifactLibraryDialog = lazy(async () => ({
+  default: (await import("./RemoteArtifactLibraryDialog")).RemoteArtifactLibraryDialog,
+}));
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import { createConnectionSupervisor, type ConnectionStatus } from "@octant/client-runtime";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
@@ -31,6 +37,7 @@ import { ModeSwitcher } from "../shell/ModeSwitcher";
 import { SyncStatusReadOnly } from "../settings/SyncMembershipSections";
 import { RemoteDeviceSelfPanel } from "./RemoteDeviceSelfPanel";
 import {
+  canvasClientFor,
   createRemoteAgentGrantClient,
   createRemoteDiagnosticsExportClient,
   createRemoteExtensionClient,
@@ -75,6 +82,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     () => readContinuationLink(globalThis.location?.href ?? "")?.mode ?? "chat",
   );
   const [activeWorkOpen, setActiveWorkOpen] = useState(false);
+  const [artifactsOpen, setArtifactsOpen] = useState(false);
   // A thread opened from active work. Its count asks the mounted workspace to
   // open it, so opening it again after moving away opens it again, and opening
   // the one already open keeps its composer and staged attachments.
@@ -147,6 +155,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     () => (standing.actsAsHostPerson ? remoteProductPort(props.bridge) : undefined),
     [props.bridge, standing.actsAsHostPerson],
   );
+  const personCanvasClient = useMemo(() => canvasClientFor(clients, true), [clients]);
   const providerOAuth = useMemo(() => createRemoteProviderOAuth(props.bridge), [props.bridge]);
   const agentGrants = useMemo(() => createRemoteAgentGrantClient(props.bridge), [props.bridge]);
   const diagnosticsClient = useMemo(
@@ -242,7 +251,27 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         >
           Active work
         </OctantButton>
+        {personPort === undefined ? null : (
+          <OctantButton
+            aria-expanded={artifactsOpen}
+            onClick={() => setArtifactsOpen((open) => !open)}
+            type="button"
+            variant="ghost"
+          >
+            Artifacts
+          </OctantButton>
+        )}
       </header>
+
+      {artifactsOpen && personPort !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteArtifactLibraryDialog
+            canvasClient={personCanvasClient}
+            onClose={() => setArtifactsOpen(false)}
+            port={personPort}
+          />
+        </Suspense>
+      ) : null}
 
       {activeWorkOpen ? (
         <section aria-label="Active work">
@@ -319,6 +348,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
 
       <RemoteHostSettings
         agentGrants={agentGrants}
+        codeClient={clients.code}
+        {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}
         extensionClient={extensionClient}
         origin={origin}
@@ -348,9 +379,25 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         standing={standing}
       />
 
-      <div className="settings-section-stack">
-        <SyncStatusReadOnly client={clients.syncStatus} />
-      </div>
+      {personPort !== undefined ? (
+        <Suspense
+          fallback={
+            <div className="settings-section-stack">
+              <SyncStatusReadOnly client={clients.syncStatus} />
+            </div>
+          }
+        >
+          <LazyRemoteHostSyncAndMirror
+            folderBrowse={clients.folderBrowse}
+            port={personPort}
+            syncStatus={clients.syncStatus}
+          />
+        </Suspense>
+      ) : (
+        <div className="settings-section-stack">
+          <SyncStatusReadOnly client={clients.syncStatus} />
+        </div>
+      )}
 
       <section
         aria-label="Only on that computer"

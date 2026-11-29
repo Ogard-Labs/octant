@@ -5482,6 +5482,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             summary: event.summary,
             approves: event.action === "level-change" ? "level-change" : "tool-call",
             ...(browserOrigin === undefined ? {} : { browserOrigin }),
+            ...(event.canRememberForProject === true ? { canRememberForProject: true } : {}),
           });
         } else if (event.kind === "input-requested" && active.questions.has(event.requestId)) {
           asked.set(`question:${event.requestId}`, {

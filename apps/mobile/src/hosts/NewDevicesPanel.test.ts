@@ -46,8 +46,11 @@ async function flush() {
 describe("NewDevicesPanel", () => {
   it("shows Remove and Dismiss for paired-device alerts when removesHere is true and revokes the device on press", async () => {
     let removed = false;
-    const requests: Array<{ readonly method: string; readonly path: string; readonly body?: unknown }> =
-      [];
+    const requests: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
     const transport: MobileRemoteTransport = {
       hostId,
       authenticatedFetch: vi.fn(async (input) => {

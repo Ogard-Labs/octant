@@ -1870,7 +1870,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         routineBrowserTools: ({ thread, readThread, routineRun }) =>
           routineBrowserTools({
             routineRun,
-            turnLevel: appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
+            turnLevel: appToolLevelForThread(
+              persistence,
+              thread,
+              resolveThreadStrict(String(thread.id)),
+            ),
             threadId: decodeBrowserThreadId(String(thread.id)),
             currentAuthority: () =>
               readThread() === undefined
