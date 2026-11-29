@@ -65,7 +65,10 @@ function makeActor(overrides: Partial<PairedBrowserActor> = {}): PairedBrowserAc
   };
 }
 
-function makeFixture(hostOverrides: Partial<PairedBrowserHost> = {}) {
+function makeFixture(
+  hostOverrides: Partial<PairedBrowserHost> = {},
+  timing: { readonly idleTimeoutMs?: number; readonly disconnectTimeoutMs?: number } = {},
+) {
   const facts: Array<PairedBrowserJournalFact> = [];
   let nowMs = 1_700_000_000_000;
   let frameSeq = 0;
@@ -115,8 +118,8 @@ function makeFixture(hostOverrides: Partial<PairedBrowserHost> = {}) {
     uuid: randomUUID,
     journal: (fact) => facts.push(fact),
     frameIntervalMs: 10,
-    disconnectTimeoutMs: 80,
-    idleTimeoutMs: 160,
+    disconnectTimeoutMs: timing.disconnectTimeoutMs ?? 80,
+    idleTimeoutMs: timing.idleTimeoutMs ?? 160,
     onReclaim: (cb) => {
       onReclaimCb = cb;
       return () => {
@@ -302,17 +305,24 @@ describe("PairedBrowserControlService", () => {
     let seenPath: string | undefined;
     let refusedPath: string | undefined;
     let shouldRefuse = false;
-    const f = makeFixture({
-      fileChoice: vi.fn(async (_target, _leaseId, _chooserId, paths) => {
-        if (shouldRefuse) {
-          refusedPath = paths[0];
-          return { status: "refused" as const, reason: "unavailable" as const };
-        }
-        seenPath = paths[0];
-        expect(seenPath !== undefined && existsSync(seenPath)).toBe(true);
-        return { status: "file-chosen" as const };
-      }),
-    });
+    // Each upload stages a real file, and on a loaded CI runner the steps
+    // outlasted the fixture's 80 ms disconnect and 160 ms idle timers: a lease
+    // with no stream open ended between uploads, and the third was refused as
+    // "lease-ended". This test is about staged files, not lease expiry.
+    const f = makeFixture(
+      {
+        fileChoice: vi.fn(async (_target, _leaseId, _chooserId, paths) => {
+          if (shouldRefuse) {
+            refusedPath = paths[0];
+            return { status: "refused" as const, reason: "unavailable" as const };
+          }
+          seenPath = paths[0];
+          expect(seenPath !== undefined && existsSync(seenPath)).toBe(true);
+          return { status: "file-chosen" as const };
+        }),
+      },
+      { idleTimeoutMs: 60_000, disconnectTimeoutMs: 60_000 },
+    );
     try {
       const actor = makeActor();
       const held = await f.service.takeOver(actor, threadOne);
