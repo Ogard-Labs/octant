@@ -24270,7 +24270,7 @@ refuse by name on Windows.
   (a Nightly rollback packages its tag but runs this revision's installer
   tooling, and a tag from before Windows packaging gets no installer);
   the job that signs runs only the workflow's own scripts, signs in with
-  GitHub's OIDC token (`azure/login`, no stored password) in the ring's
+  GitHub's OIDC token (`azure/login` with `allow-no-subscriptions`) in the ring's
   environment (`preview` or the approval-gated `stable`), and signs, with
   RFC 3161 timestamps, every program in the package that Windows does not
   already accept as validly signed (found by PE headers, so native modules
@@ -24278,10 +24278,10 @@ refuse by name on Windows.
   those signed files (the uninstaller is written by a first build that only
   writes it, so it can be signed before the installer carries it), then signs
   the installer. Each program must then read Valid, and every program it
-  signed must name Octant's publisher (`OCTANT_WINDOWS_PUBLISHER`, the
-  certificate's common name); signtool also verifies the installer under the
+  signed must name the certificate's exact common name, `Henrik Øgård`
+  (`OCTANT_WINDOWS_PUBLISHER`); signtool also verifies the installer under the
   default Authenticode policy. Any unset Azure variable
-  (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+  (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
   `AZURE_ARTIFACT_SIGNING_ENDPOINT`, `AZURE_ARTIFACT_SIGNING_ACCOUNT`,
   `AZURE_ARTIFACT_SIGNING_PROFILE`) or failed check fails the release: a
   Windows release is signed or not built. Only the signed installer is

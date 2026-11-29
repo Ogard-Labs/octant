@@ -76,7 +76,7 @@ function installer(
 const SIGNED_BY_OCTANT: AuthenticodeReport = {
   kind: "read",
   status: "Valid",
-  publisher: OCTANT_WINDOWS_PUBLISHER,
+  publisher: "Henrik Øgård",
 };
 
 describe("Windows installer updates", () => {
@@ -197,15 +197,15 @@ describe("judging a Windows signature", () => {
       ),
     ).toEqual({ kind: "refused", reason: "other-publisher" });
     expect(
-      judgeAuthenticode({ kind: "read", status: "Valid", publisher: null }, "Ogard Labs"),
+      judgeAuthenticode({ kind: "read", status: "Valid", publisher: null }, "Henrik Øgård"),
     ).toEqual({ kind: "refused", reason: "other-publisher" });
   });
 
   it("reads the checker's report strictly", () => {
-    expect(parseAuthenticodeReport('{"status":"Valid","publisher":"Ogard Labs"}')).toEqual({
+    expect(parseAuthenticodeReport('{"status":"Valid","publisher":"Henrik Øgård"}')).toEqual({
       kind: "read",
       status: "Valid",
-      publisher: "Ogard Labs",
+      publisher: "Henrik Øgård",
     });
     expect(parseAuthenticodeReport('{"status":"NotSigned","publisher":null}')).toEqual({
       kind: "read",
@@ -218,7 +218,7 @@ describe("judging a Windows signature", () => {
       "[]",
       '{"status":"Valid"}',
       '{"status":1,"publisher":null}',
-      '{"status":"Valid","publisher":"Ogard Labs","extra":true}',
+      '{"status":"Valid","publisher":"Henrik Øgård","extra":true}',
     ]) {
       expect(parseAuthenticodeReport(unreadable)).toEqual({ kind: "unavailable" });
     }
