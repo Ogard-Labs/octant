@@ -15,6 +15,7 @@ import type {
   ManagedWorktreeReceipt,
   ManagedWorktreeReceiptLookup,
 } from "../code/managedWorktreeReceiptStore";
+import { recognizedManagedTargetPath } from "../code/managedWorktreeService";
 
 /**
  * The Canvas scope a managed child may write, decided by the host.
@@ -186,6 +187,7 @@ async function resolveCode(
       repositoryId,
       repositoryRoot: receipt.checkoutRoot,
       childThreadId: String(childThreadId),
+      worktreeRoot: receipt.worktreeRoot,
     });
     decodeCodeCheckoutId(lookup.checkoutId);
   } catch {
@@ -203,7 +205,14 @@ async function resolveCode(
     managed.canonicalWorktreePath !== receipt.worktreeRoot ||
     managed.canonicalRepositoryPath !== receipt.checkoutRoot ||
     managed.checkoutId !== lookup.checkoutId ||
-    managed.repositoryId !== repositoryId
+    managed.repositoryId !== repositoryId ||
+    !recognizedManagedTargetPath(
+      receipt.checkoutRoot,
+      repositoryId,
+      managed.threadId,
+      managed.canonicalWorktreePath,
+      managed.customWorktreeRoot,
+    )
   ) {
     return refused("unresolved");
   }

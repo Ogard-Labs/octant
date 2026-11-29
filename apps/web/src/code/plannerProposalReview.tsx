@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/code-policy";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   defaultPermissionModeFor,
   permissionModeOf,
@@ -227,7 +228,10 @@ export function PlannerProposalReviewDialog(
   const bootstrap = props.controller.bootstrap;
   if (bootstrap === undefined) return null;
   const current = planner.current;
-  const branchPrefix = props.controller.bootstrap?.settings.worktrees?.branchPrefix;
+  const projectWorktrees = resolveWorktreeSettingsForProject(
+    bootstrap.settings.worktrees,
+    props.projectId,
+  );
   const disabled = !current || planner.busy || props.creating === true;
   const providerSelection =
     props.selectedProviderInstanceId !== undefined && props.selectedModelId !== undefined
@@ -327,9 +331,16 @@ export function PlannerProposalReviewDialog(
           {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
           {...(props.pendingMessage === undefined ? {} : { pendingMessage: props.pendingMessage })}
           execute={props.controller.execute}
-          // The prefix is the person's; the words are the coordinator's, so the
-          // name keeps its id.
-          worktreeSettings={branchPrefix === undefined ? {} : { branchPrefix }}
+          // The prefix and start-from-remote follow the Project's worktree
+          // settings; the words are the coordinator's, so the name keeps its id.
+          worktreeSettings={{
+            ...(projectWorktrees.branchPrefix === undefined
+              ? {}
+              : { branchPrefix: projectWorktrees.branchPrefix }),
+            ...(projectWorktrees.startFromOrigin === undefined
+              ? {}
+              : { startFromOrigin: projectWorktrees.startFromOrigin }),
+          }}
           onCancel={props.onClose}
           onCreateThread={async (input) => {
             if (!current || !reviewCurrent || reviewAttempt.status !== "none" || !providerReady)

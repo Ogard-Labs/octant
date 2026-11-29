@@ -812,6 +812,13 @@ describe("Code routes", () => {
         draft: "Fix the login redirect",
       },
       {
+        kind: "check-code-worktree-location",
+        location: "~/worktrees",
+      },
+      {
+        kind: "run-code-worktree-cleanup-sweep",
+      },
+      {
         kind: "move-code-thread-account",
         threadId,
         expectedVersion: 1,

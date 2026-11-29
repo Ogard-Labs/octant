@@ -82,6 +82,7 @@ export class WorktreeReclaimSweep {
   readonly #intervalMs: number;
   readonly #abort = new AbortController();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #activePass: Promise<WorktreeReclaimSweepSummary> | undefined;
   #running = false;
   #stopped = false;
   /**
@@ -109,6 +110,23 @@ export class WorktreeReclaimSweep {
     this.#abort.abort();
     if (this.#timer !== undefined) clearTimeout(this.#timer);
     this.#timer = undefined;
+  }
+
+  /**
+   * Runs one cleanup pass on demand (for Settings › Worktrees › Run cleanup
+   * now). Never overlaps with the periodic sweep: if a pass is already running,
+   * awaits that pass and returns its summary.
+   */
+  async runNow(): Promise<WorktreeReclaimSweepSummary> {
+    if (this.#stopped) return { reclaimed: [], abandoned: [], skipped: [] };
+    if (this.#activePass !== undefined) return this.#activePass;
+    this.#running = true;
+    const active = this.pass().finally(() => {
+      this.#running = false;
+      this.#activePass = undefined;
+    });
+    this.#activePass = active;
+    return active;
   }
 
   /** One pass. Exposed so a test can drive it without the timer. */
@@ -247,13 +265,10 @@ export class WorktreeReclaimSweep {
   }
 
   async #runThenSchedule(): Promise<void> {
-    this.#running = true;
     try {
-      await this.pass();
+      await this.runNow();
     } catch {
       // A pass that throws is dropped so the timer outlives one bad read.
-    } finally {
-      this.#running = false;
     }
     if (this.#stopped) return;
     this.#timer = setTimeout(() => {

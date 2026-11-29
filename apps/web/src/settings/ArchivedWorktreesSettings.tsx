@@ -13,6 +13,8 @@ export interface ArchivedWorktreesSettingsProps {
   readonly client: ArchivedWorktreesClient | undefined;
   readonly focusedSetting?: string | undefined;
   readonly projectNames: ReadonlyMap<string, string>;
+  /** Incremented by Settings › Worktrees when a manual cleanup pass reclaims worktrees. */
+  readonly refreshKey?: number | undefined;
 }
 
 /** What the section says archiving does, in the person's words. */
@@ -46,7 +48,7 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, props.refreshKey]);
 
   async function remove(worktree: ArchivedWorktree): Promise<void> {
     if (client === undefined) return;

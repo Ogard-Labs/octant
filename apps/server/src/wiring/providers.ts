@@ -1784,6 +1784,11 @@ export function wireProviders(deps: ProvidersDependencies) {
       isWorktreeSetReceipt: async (receiptId) =>
         (await managedWorktreeSetReceipts.findSetByMemberReceiptId(receiptId)) !== undefined,
     });
+    const worktreeBaseDirectory = (projectId: Parameters<typeof persistence.readProject>[0]) =>
+      resolveWorktreeSettingsForProject(
+        persistence.readCodeSettings()?.settings.worktrees,
+        projectId,
+      ).location;
     const managedWorktreeService = new ManagedWorktreeService({
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
@@ -1791,11 +1796,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
       isPullRequestMerged,
-      worktreeBaseDirectory: (projectId) =>
-        resolveWorktreeSettingsForProject(
-          persistence.readCodeSettings()?.settings.worktrees,
-          projectId,
-        ).location,
+      worktreeBaseDirectory,
       now: Date.now,
     });
     const managedWorktreeSetService = new ManagedWorktreeSetService({
@@ -1804,6 +1805,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       setReceipts: managedWorktreeSetReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      worktreeBaseDirectory,
       now: Date.now,
     });
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({

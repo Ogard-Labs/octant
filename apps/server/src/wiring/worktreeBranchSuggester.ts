@@ -10,6 +10,7 @@ import {
   type ProviderModel,
   type TurnUsage,
 } from "@octant/contracts";
+import { threadTitleEndpointSource } from "@octant/domain/automatic-model-policy";
 import type { CodeWorktreeBranchSuggestionPort } from "../code/codeService";
 import { suggestWorktreeBranchWords } from "../code/worktreeBranchSuggestion";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -134,15 +135,59 @@ export function createHostWorktreeBranchSuggester(deps: {
       };
     },
   };
+  const resolveSemanticTarget = (input: {
+    readonly projectId: ProjectId;
+    readonly providerInstanceId: ProviderInstance["id"];
+    readonly modelId: ProviderModel["id"];
+  }): Readonly<{
+    providerInstanceId: ProviderInstance["id"];
+    modelId: ProviderModel["id"];
+  }> => {
+    // Prefer the person's configured lightweight automatic model (threadTitles)
+    // for semantic branch naming when it is ready and allowed by this Project's
+    // provider policy, avoiding multi-second stalls on heavy reasoning models.
+    const titleSetting = persistence.readShellSettings?.()?.settings.threadTitles;
+    if (titleSetting !== undefined && titleSetting.source !== "first-message") {
+      const choice =
+        titleSetting.source === "api" ? titleSetting.apiModel : titleSetting.subscriptionModel;
+      if (choice !== undefined) {
+        const instance = persistence.readProviderInstance(choice.providerInstanceId);
+        const model = persistence
+          .readProviderCatalog?.(choice.providerInstanceId)
+          ?.models.find((candidate) => String(candidate.id) === String(choice.modelId));
+        const project = persistence.readProject(input.projectId);
+        if (
+          instance !== undefined &&
+          instance.enabled &&
+          model !== undefined &&
+          threadTitleEndpointSource(instance) === titleSetting.source &&
+          deps.providerRuntimeRegistry.observedState(choice.providerInstanceId)?.readiness ===
+            "ready" &&
+          project?.type === "code" &&
+          project.lifecycle === "active" &&
+          deps.isProjectPolicyTargetAllowed(project, instance.id, model.id)
+        ) {
+          return { providerInstanceId: instance.id, modelId: model.id };
+        }
+      }
+    }
+    return { providerInstanceId: input.providerInstanceId, modelId: input.modelId };
+  };
+
   return {
-    suggest: (input) =>
-      suggestWorktreeBranchWords(ports, {
+    suggest: (input) => {
+      const target =
+        input.semantic === true
+          ? resolveSemanticTarget(input)
+          : { providerInstanceId: input.providerInstanceId, modelId: input.modelId };
+      return suggestWorktreeBranchWords(ports, {
         projectId: input.projectId,
-        providerInstanceId: input.providerInstanceId,
-        modelId: input.modelId,
+        providerInstanceId: target.providerInstanceId,
+        modelId: target.modelId,
         draft: input.draft,
         ...(input.semantic === undefined ? {} : { semantic: input.semantic }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
-      }),
+      });
+    },
   };
 }

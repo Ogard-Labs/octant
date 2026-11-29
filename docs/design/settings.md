@@ -602,28 +602,38 @@ cannot authorize themselves. Backend coverage and rollout are owned by the
 **Worktrees** has its own page, Settings › Worktrees (split from Code when Code
 reached the page limit, with earlier `code` deep links still opening it;
 maintainer decision, 2026-11-29). It opens with a **Scope** section when Code
-Projects exist (**Applies to**: Every Project, or a single Code Project with
-**Use its own settings** and **Follow every-Project settings**), then
-**Creation** (**Worktree location**, a host-local directory path such as
-`/Volumes/Data/Worktrees` or `~/worktrees` where new worktrees are created
-while existing worktrees stay where they are; and **Start from remote**, a
-switch on by default), **Branches** (**Branch prefix**, `octant/` unless
-changed, checked on blur and refusing Windows-reserved segments; and **Branch
-name**: Prefix and short id, Prefix and words from the prompt leaving out
-secrets and paths, or opt-in Semantic prefix (model) choosing prefixes such as
-`feat/`, `fix/`, and `refactor/` from the same reduced words), and **Cleanup**
-(shown only when the host answers with a `cleanup` object): **Clean up when a
-thread is archived** (on), **Clean up merged worktrees** (off, recognizing
-pushed branches, merged branches, and squash/rebase-merged pull requests with
-no newer local commits), **Clean up after inactivity** (off, with **Days of
-inactivity** 1 to 365, default 30), and an **Advanced cleanup**
-`SettingsDisclosure` holding **Clean up settled worktrees** (off, with **Days
-after settling** 0 to 365, default 2, where 0 removes at the next pass),
-**Clean up unchanged worktrees** (off), and **Ignored files on automatic
-cleanup** (Keep worktrees with ignored files by default, or Remove ignored
-files while keeping uncommitted edits and untracked files, disclosing that
-`.env` and build caches such as `node_modules` are deleted). Each control saves
-as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
+Projects exist (**Applies to**: Every Project, with a summary count when any
+Project overrides the defaults, or a single Code Project labeled `(custom)` when
+overridden, with **Use its own settings** and **Follow every-Project
+settings**; per-Project overrides can explicitly disable globally-enabled
+inactivity/settled rules or reset a global custom location back to the default
+sibling folder via `null`), then **Creation** (**Worktree location**, a
+host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`
+with a desktop **Browse…** folder picker through a single-use brokered receipt
+and live status/path preview—missing folders are created automatically on first
+worktree when their parent/mount is present, and unmounted external drives are
+reported and refused—while existing worktrees stay where they are; and **Start
+from remote**, a switch on by default), **Branches** (**Branch prefix**,
+`octant/` unless changed, checked on blur and refusing Windows-reserved
+segments; and **Branch name**: Prefix and short id, Prefix and words from the
+prompt leaving out secrets and paths, or opt-in Semantic prefix (model)
+preferring the person's configured lightweight title model when ready and
+allowed by Project policy, otherwise the selected model, to choose prefixes
+such as `feat/`, `fix/`, and `refactor/` from the same reduced words), and
+**Cleanup** (shown only when the host answers with a `cleanup` object): **Clean
+up when a thread is archived** (on, following the ignored-files policy),
+**Clean up merged worktrees** (off, recognizing pushed branches, merged
+branches, and squash/rebase-merged pull requests verified by PR `headSha`
+commit ancestry so newer local commits are never discarded), **Clean up after
+inactivity** (off, with **Days of inactivity** 1 to 365, default 30), an
+**Advanced cleanup** `SettingsDisclosure` holding **Clean up settled
+worktrees** (off, with **Days after settling** 0 to 365, default 2, where 0
+removes at the next pass), **Clean up unchanged worktrees** (off), and
+**Ignored files on automatic cleanup** (Keep worktrees with ignored files by
+default, or Remove ignored files while keeping uncommitted edits and untracked
+files, disclosing that `.env` and build caches such as `node_modules` are
+deleted), and on local hosts a **Run cleanup now** action that runs a sweep
+immediately and refreshes the lists below. Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
 early), then the folder in mono. Each row's secondary **Remove** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel

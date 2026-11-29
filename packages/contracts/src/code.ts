@@ -769,6 +769,9 @@ export const CodeWorktreeLocation = Schema.Trimmed.check(
 );
 export type CodeWorktreeLocation = typeof CodeWorktreeLocation.Type;
 
+const WorktreeInactivityDays = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 }));
+const WorktreeSettledDays = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 365 }));
+
 /**
  * When the host removes a managed worktree folder. Every field is optional;
  * absent is what the host did before the setting existed.
@@ -786,13 +789,13 @@ export const CodeWorktreeCleanupSettings = Schema.Struct({
    * Remove a clean worktree nobody has worked in for this many days, from an
    * open or archived thread. The checkout can be restored. Absent is off.
    */
-  inactivityDays: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 }))),
+  inactivityDays: Schema.optional(WorktreeInactivityDays),
   /**
    * Remove a clean worktree this many days after its thread is settled. `0`
    * removes it on the next cleanup pass. The checkout can be restored. Absent
    * is off.
    */
-  settledDays: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 365 }))),
+  settledDays: Schema.optional(WorktreeSettledDays),
   /**
    * Remove a clean worktree with no commits beyond the commit it started from.
    * The checkout can be restored. Absent is off.
@@ -805,6 +808,21 @@ export const CodeWorktreeCleanupSettings = Schema.Struct({
   ignoredFiles: Schema.optional(CodeWorktreeIgnoredFilesPolicy),
 });
 export type CodeWorktreeCleanupSettings = typeof CodeWorktreeCleanupSettings.Type;
+
+/**
+ * Per-Project cleanup override. Setting `inactivityDays: null` or
+ * `settledDays: null` explicitly turns that rule off for this Project even
+ * when the every-Project policy enables it; omitting a key inherits global.
+ */
+export const CodeWorktreeProjectCleanupOverride = Schema.Struct({
+  onArchive: Schema.optional(Schema.Boolean),
+  whenMerged: Schema.optional(Schema.Boolean),
+  inactivityDays: Schema.optional(Schema.NullOr(WorktreeInactivityDays)),
+  settledDays: Schema.optional(Schema.NullOr(WorktreeSettledDays)),
+  whenUnchanged: Schema.optional(Schema.Boolean),
+  ignoredFiles: Schema.optional(CodeWorktreeIgnoredFilesPolicy),
+});
+export type CodeWorktreeProjectCleanupOverride = typeof CodeWorktreeProjectCleanupOverride.Type;
 
 export const CodeWorktreeNaming = Schema.Literals(["short-id", "prompt", "semantic-model"]);
 export type CodeWorktreeNaming = typeof CodeWorktreeNaming.Type;
@@ -821,7 +839,18 @@ const CodeWorktreePolicyFields = {
   cleanup: Schema.optional(CodeWorktreeCleanupSettings),
 };
 
-export const CodeWorktreeProjectOverride = Schema.Struct(CodeWorktreePolicyFields);
+/**
+ * Per-Project worktree override. Setting `location: null` explicitly selects
+ * the default sibling folder for this Project even when the every-Project
+ * policy sets a custom location; omitting a key inherits global.
+ */
+export const CodeWorktreeProjectOverride = Schema.Struct({
+  location: Schema.optional(Schema.NullOr(CodeWorktreeLocation)),
+  startFromOrigin: Schema.optional(Schema.Boolean),
+  branchPrefix: Schema.optional(CodeBranchPrefix),
+  branchNaming: Schema.optional(CodeWorktreeNaming),
+  cleanup: Schema.optional(CodeWorktreeProjectCleanupOverride),
+});
 export type CodeWorktreeProjectOverride = typeof CodeWorktreeProjectOverride.Type;
 
 /** At most this many Projects may carry their own worktree settings override. */
@@ -1215,6 +1244,13 @@ export const CodeCommand = Schema.Union([
     draft: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)),
     /** When true, ask the model for a semantic branch prefix (`feat/`, `fix/`, etc.) with the words. */
     semantic: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("check-code-worktree-location"),
+    location: CodeWorktreeLocation,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("run-code-worktree-cleanup-sweep"),
   }),
   Schema.Struct({
     kind: Schema.Literal("preview-code-worktree-source"),
@@ -1903,6 +1939,20 @@ export const CodeWorktreeBranchSuggestionDeclined = Schema.Struct({
   ]),
 });
 export type CodeWorktreeBranchSuggestionDeclined = typeof CodeWorktreeBranchSuggestionDeclined.Type;
+export const CodeWorktreeLocationChecked = Schema.Struct({
+  kind: Schema.Literal("worktree-location-checked"),
+  status: Schema.Literals(["ready", "will-create", "unmounted", "invalid"]),
+  resolvedPath: Schema.optional(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1_024)),
+  ),
+});
+export type CodeWorktreeLocationChecked = typeof CodeWorktreeLocationChecked.Type;
+export const CodeWorktreeCleanupSweepRan = Schema.Struct({
+  kind: Schema.Literal("worktree-cleanup-sweep-ran"),
+  reclaimedCount: NonNegativeInt,
+  skippedCount: NonNegativeInt,
+});
+export type CodeWorktreeCleanupSweepRan = typeof CodeWorktreeCleanupSweepRan.Type;
 export const CodeWorktreeRefsListed = Schema.Struct({
   kind: Schema.Literal("worktree-refs-listed"),
   projectId: ProjectId,
@@ -2142,6 +2192,8 @@ export const CodeCommandResult = Schema.Union([
   CodeWorktreeBranchNamesListed,
   CodeWorktreeBranchSuggested,
   CodeWorktreeBranchSuggestionDeclined,
+  CodeWorktreeLocationChecked,
+  CodeWorktreeCleanupSweepRan,
   CodeThreadCheckoutRebound,
   CodeThreadMovedToWorktreeResult,
   CodeThreadIssueLinksResult,

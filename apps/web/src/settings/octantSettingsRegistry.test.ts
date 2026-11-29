@@ -591,6 +591,7 @@ describe("octantSettingsRegistry", () => {
       "code-worktree-cleanup-settled-days",
       "code-worktree-cleanup-unchanged",
       "code-worktree-cleanup-ignored-files",
+      "code-worktree-cleanup-run-now",
       "archived-worktrees",
       "cleaned-up-worktrees",
       "host-worktrees",

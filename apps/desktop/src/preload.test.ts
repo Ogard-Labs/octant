@@ -313,6 +313,7 @@ describe("desktop preload bridge", () => {
       () => bridge.selectProjectRoot("work"),
       () => bridge.selectLocalPluginFolder(),
       () => bridge.selectSkillFolder(),
+      () => bridge.selectWorktreeFolder(),
       () => bridge.selectRuntimeBinary(),
       () => bridge.saveSupportBundle(),
       () =>
@@ -966,6 +967,7 @@ describe("desktop preload bridge", () => {
       "selectProjectRoot",
       "selectRuntimeBinary",
       "selectSkillFolder",
+      "selectWorktreeFolder",
       "sendCanvasPrototypeInput",
       "setActiveProviderApiKey",
       "setAppUpdateRing",
@@ -1092,6 +1094,7 @@ describe("desktop preload bridge", () => {
     await bridge.selectProjectRoot("code");
     await bridge.selectLocalPluginFolder();
     await bridge.selectSkillFolder();
+    await bridge.selectWorktreeFolder();
     await bridge.selectRuntimeBinary();
     await bridge.openCodeExternalEditor({
       threadId: "20000000-0000-4000-8000-000000000001",
@@ -1143,6 +1146,7 @@ describe("desktop preload bridge", () => {
       [IPC_CHANNELS.selectProjectRoot, "code"],
       [IPC_CHANNELS.selectLocalPluginFolder],
       [IPC_CHANNELS.selectSkillFolder],
+      [IPC_CHANNELS.selectWorktreeFolder],
       [IPC_CHANNELS.selectRuntimeBinary],
       [
         IPC_CHANNELS.openCodeExternalEditor,

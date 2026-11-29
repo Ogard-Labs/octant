@@ -129,4 +129,79 @@ describe("createHostWorktreeBranchSuggester", () => {
     request.abort();
     await expect(suggestion).resolves.toEqual({ status: "failed" });
   });
+
+  it("prefers the configured lightweight thread-title model for semantic naming when ready and allowed, and falls back otherwise", async () => {
+    const fastProvider = "00000000-0000-4000-8000-000000000099" as never;
+    const fastModel = "fast-mini" as never;
+    let allowFast = true;
+    const admit = vi.fn(() => ({ status: "admitted" as const }));
+    const port = createHostWorktreeBranchSuggester({
+      persistence: {
+        readShellSettings: () => ({
+          settings: {
+            threadTitles: {
+              source: "api",
+              apiModel: { providerInstanceId: fastProvider, modelId: fastModel },
+            },
+          },
+        }),
+        readProviderInstance: (id: unknown) =>
+          id === fastProvider
+            ? {
+                id: fastProvider,
+                enabled: true,
+                driverKind: "openai-compatible",
+                configuration: { kind: "openai-compatible", baseUrl: "https://api.example.com" },
+                displayName: "Fast API",
+              }
+            : {
+                id: provider,
+                enabled: true,
+                driverKind: "codex",
+                configuration: { kind: "codex-cli", binaryPath: "codex" },
+                displayName: "Account",
+              },
+        readProviderCatalog: (id: unknown) =>
+          id === fastProvider ? { models: [{ id: fastModel }] } : { models: [{ id: model }] },
+        readProject: () => ({ type: "code", lifecycle: "active" }),
+      } as never,
+      providerRuntimeRegistry: {
+        observedState: () => ({ readiness: "ready" }),
+      } as never,
+      isProjectPolicyTargetAllowed: (_project, id) => (id === fastProvider ? allowFast : true),
+      configuredDriverOptions: () => ({}) as never,
+      providerDataDirectory: "/data",
+      spendCeiling: { admit, settle: vi.fn(), abandon: vi.fn() } as never,
+    });
+
+    complete.mockImplementationOnce(
+      async ({ onSend }: { readonly onSend?: (sent: boolean) => void }) => {
+        onSend?.(true);
+        return { status: "completed", text: "fix/login-redirect" };
+      },
+    );
+    const semanticFast = await port.suggest({ ...input, semantic: true });
+    expect(semanticFast).toEqual({
+      status: "suggested",
+      words: "login-redirect",
+      semanticPrefix: "fix/",
+    });
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: fastModel }));
+
+    // When Project policy disallows the fast model, falls back to the selected model.
+    allowFast = false;
+    complete.mockImplementationOnce(
+      async ({ onSend }: { readonly onSend?: (sent: boolean) => void }) => {
+        onSend?.(true);
+        return { status: "completed", text: "feat/add-search" };
+      },
+    );
+    const semanticFallback = await port.suggest({ ...input, semantic: true });
+    expect(semanticFallback).toEqual({
+      status: "suggested",
+      words: "add-search",
+      semanticPrefix: "feat/",
+    });
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model }));
+  });
 });

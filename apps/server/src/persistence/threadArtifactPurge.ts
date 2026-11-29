@@ -40,6 +40,7 @@ export interface ThreadArtifactPurgeInput {
   readonly managedWorktreeSetRootPaths?: (
     projectMainRoot: string,
     projectId: string,
+    customWorktreeRoot?: string,
   ) => ReadonlyArray<string>;
   /**
    * Runs the purge while it holds each of the thread's worktree receipts, with
@@ -341,13 +342,18 @@ async function readWorktreeSetReceipts(
         typeof entry.parsed.layoutRoot === "string" && isAbsolute(entry.parsed.layoutRoot)
           ? entry.parsed.layoutRoot
           : undefined;
+      const customWorktreeRoot =
+        typeof entry.parsed.customWorktreeRoot === "string" &&
+        entry.parsed.customWorktreeRoot.length > 0
+          ? entry.parsed.customWorktreeRoot
+          : undefined;
       const target = layoutRoot === undefined ? undefined : resolve(layoutRoot);
       const inside =
         target !== undefined &&
         projectMainRoot !== undefined &&
         projectId !== undefined &&
         target !== resolve(input.dataDirectory) &&
-        setRootsOf(projectMainRoot, projectId).some((root) => {
+        setRootsOf(projectMainRoot, projectId, customWorktreeRoot).some((root) => {
           const within = relative(resolve(root), target);
           return within.length > 0 && !within.startsWith("..") && !isAbsolute(within);
         });

@@ -220,4 +220,187 @@ describe("CodeWorktreeSettingsSection", () => {
       "Ignored files on automatic cleanup",
     );
   });
+
+  it("writes explicit null in a Project override when disabling global inactivity, settled cleanup, or custom location", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const globalEnabled = {
+      ...settings,
+      worktrees: {
+        location: "/Volumes/Data/Worktrees",
+        cleanup: { inactivityDays: 14, settledDays: 3 },
+        byProject: {
+          [projects[0].id]: {
+            location: "/Volumes/Data/Worktrees",
+            cleanup: { inactivityDays: 14, settledDays: 3 },
+          },
+        },
+      },
+    };
+    const { rerender } = render(
+      <CodeWorktreeSettingsSection
+        codeProjects={projects}
+        onUpdate={update}
+        settings={globalEnabled as never}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByText("1 Project uses its own worktree settings.")).toBeVisible();
+
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Applies to" }),
+      "Octant (custom)",
+    );
+
+    const location = screen.getByRole("textbox", { name: "Worktree location" });
+    await user.clear(location);
+    await user.tab();
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: expect.objectContaining({
+          byProject: expect.objectContaining({
+            [projects[0].id]: expect.objectContaining({ location: null }),
+          }),
+        }),
+      }),
+    );
+
+    await user.click(screen.getByRole("switch", { name: "Clean up after inactivity" }));
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: expect.objectContaining({
+          byProject: expect.objectContaining({
+            [projects[0].id]: expect.objectContaining({
+              cleanup: expect.objectContaining({ inactivityDays: null }),
+            }),
+          }),
+        }),
+      }),
+    );
+
+    // Turning on an unrelated cleanup rule preserves explicit null overrides.
+    rerender(
+      <CodeWorktreeSettingsSection
+        codeProjects={projects}
+        onUpdate={update}
+        settings={
+          {
+            ...globalEnabled,
+            worktrees: {
+              ...globalEnabled.worktrees,
+              byProject: {
+                [projects[0].id]: {
+                  location: null,
+                  cleanup: { inactivityDays: null, settledDays: 3 },
+                },
+              },
+            },
+          } as never
+        }
+      />,
+    );
+    expect(screen.getByRole("switch", { name: "Clean up after inactivity" })).not.toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveValue("");
+
+    await user.click(screen.getByRole("switch", { name: "Clean up merged worktrees" }));
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: expect.objectContaining({
+          byProject: expect.objectContaining({
+            [projects[0].id]: expect.objectContaining({
+              location: null,
+              cleanup: expect.objectContaining({
+                inactivityDays: null,
+                settledDays: 3,
+                whenMerged: true,
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+
+    await user.click(screen.getByRole("switch", { name: "Clean up settled worktrees" }));
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: expect.objectContaining({
+          byProject: expect.objectContaining({
+            [projects[0].id]: expect.objectContaining({
+              cleanup: expect.objectContaining({
+                inactivityDays: null,
+                settledDays: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("supports Browse folder selection, live location status preview, and running cleanup now", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const pickLocation = vi.fn(async () => "/Volumes/FastSSD/Worktrees");
+    const checkLocation = vi.fn(async (path: string) => ({
+      kind: "worktree-location-checked" as const,
+      status: path.includes("Offline") ? ("unmounted" as const) : ("will-create" as const),
+      resolvedPath: path,
+    }));
+    const runCleanupNow = vi.fn(async () => ({
+      kind: "worktree-cleanup-sweep-ran" as const,
+      reclaimedCount: 2,
+      skippedCount: 1,
+    }));
+
+    const { rerender } = render(
+      <CodeWorktreeSettingsSection
+        checkLocation={checkLocation}
+        onUpdate={update}
+        pickLocation={pickLocation}
+        runCleanupNow={runCleanupNow}
+        settings={settings as never}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: "Run cleanup now" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Browse…" }));
+    expect(pickLocation).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: { location: "/Volumes/FastSSD/Worktrees", cleanup: {} },
+      }),
+    );
+
+    rerender(
+      <CodeWorktreeSettingsSection
+        checkLocation={checkLocation}
+        onUpdate={update}
+        pickLocation={pickLocation}
+        runCleanupNow={runCleanupNow}
+        settings={
+          {
+            ...settings,
+            worktrees: {
+              location: "/Volumes/FastSSD/Worktrees",
+              cleanup: { whenMerged: true },
+            },
+          } as never
+        }
+      />,
+    );
+
+    expect(
+      await screen.findByText(
+        "Will be created on first worktree inside /Volumes/FastSSD/Worktrees.",
+      ),
+    ).toBeVisible();
+
+    const runButton = screen.getByRole("button", { name: "Run cleanup now" });
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+    expect(runCleanupNow).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Cleaned up 2 worktrees. Skipped 1.")).toBeVisible();
+  });
 });

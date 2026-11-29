@@ -10,6 +10,8 @@ export interface CleanedUpWorktreesSettingsProps {
   readonly client: ArchivedWorktreesClient | undefined;
   readonly focusedSetting?: string | undefined;
   readonly projectNames: ReadonlyMap<string, string>;
+  /** Incremented by Settings › Worktrees when a manual cleanup pass reclaims worktrees. */
+  readonly refreshKey?: number | undefined;
 }
 
 export const CLEANED_UP_WORKTREES_FACT =
@@ -45,7 +47,7 @@ export function CleanedUpWorktreesSettings(props: CleanedUpWorktreesSettingsProp
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, props.refreshKey]);
 
   async function restore(worktree: CleanedUpWorktree): Promise<void> {
     if (client === undefined) return;

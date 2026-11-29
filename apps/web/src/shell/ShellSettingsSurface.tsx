@@ -67,6 +67,7 @@ const LazySettingsView = lazy(async () => {
 
 export interface ShellSettingsSurfaceProps {
   readonly pickSkillFolder?: () => Promise<string | undefined>;
+  readonly pickWorktreeFolder?: () => Promise<string | undefined>;
   readonly availableFonts?: ReadonlyArray<string>;
   readonly typography?: ThemeTypography;
   readonly theme?: ThemeController["draft"];
@@ -181,6 +182,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.pickSkillFolder === undefined
               ? {}
               : { pickSkillFolder: props.pickSkillFolder })}
+            {...(props.pickWorktreeFolder === undefined
+              ? {}
+              : { pickWorktreeFolder: props.pickWorktreeFolder })}
             {...(props.projectNames === undefined ? {} : { projectNames: props.projectNames })}
             {...(props.actProjectNames === undefined
               ? {}

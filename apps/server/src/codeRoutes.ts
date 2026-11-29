@@ -1123,6 +1123,21 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          if (
+            (command?.kind === "check-code-worktree-location" ||
+              command?.kind === "run-code-worktree-cleanup-sweep") &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Only you, from a window or a device you paired, can inspect worktree locations or run worktree cleanup.",
+              },
+              403,
+              origin,
+            );
+          }
           // A branch-name suggestion is a request to a model on the person's
           // own account, made by the person asking for one.
           if (

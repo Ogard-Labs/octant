@@ -424,4 +424,97 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     expect(onCloneFromThisComputer).toHaveBeenCalledTimes(1);
   });
+
+  it("uses semantic model branch naming for managed worktrees when enabled and falls back cleanly on decline", async () => {
+    const semanticSettings = {
+      ...settings,
+      worktrees: { branchPrefix: "henrik/", branchNaming: "semantic-model" as const },
+    };
+    const worktreeProject = decodeProjectSummary({
+      ...project,
+      newThreadWorkspace: "managed-worktree",
+    });
+    const runStart = async (suggestAnswer: unknown) => {
+      const sent: Array<CodeCommand> = [];
+      const execute = vi.fn(async (command: CodeCommand) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: "80000000-0000-4000-8000-000000000002",
+            checkout: {
+              id: "80000000-0000-4000-8000-000000000003",
+              repositoryId: `repo_${"a".repeat(64)}`,
+              head: { kind: "branch", name: "main" },
+            },
+          };
+        }
+        if (command.kind === "get-worktree-remote-facts") {
+          return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
+        }
+        if (command.kind === "list-code-worktree-branch-names") {
+          return { kind: "worktree-branch-names-listed", names: [] };
+        }
+        if (command.kind === "suggest-code-worktree-branch") {
+          expect(command.semantic).toBe(true);
+          return suggestAnswer;
+        }
+        sent.push(command);
+        return undefined;
+      });
+      const controller = {
+        bootstrap: { settings: semanticSettings },
+        execute,
+        lastExecuteError: { current: undefined },
+        startThreadTurn: vi.fn(async () => true),
+      } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+      const projectClient = {
+        bootstrap: async () => ({
+          active: [worktreeProject],
+          archived: [],
+          availability: [
+            {
+              projectId: worktreeProject.id,
+              status: "available",
+              observedAt: "2026-11-12T10:00:00.000Z",
+            },
+          ],
+          memory: [],
+        }),
+      } as unknown as ProjectClient;
+      const user = userEvent.setup();
+      const view = render(
+        <RemoteCodeThreadStart
+          codeClient={
+            { bootstrap: async () => ({ settings: semanticSettings }) } as unknown as Pick<
+              CodeClient,
+              "bootstrap"
+            >
+          }
+          connected
+          controller={controller}
+          onCreated={() => undefined}
+          projectClient={projectClient}
+          providerGroups={providerGroups}
+        />,
+      );
+      await user.type(
+        await screen.findByRole("textbox", { name: "First message" }),
+        "Fix login timeout",
+      );
+      await user.click(screen.getByRole("button", { name: "Start thread" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      view.unmount();
+      return sent[0];
+    };
+
+    const semantic = await runStart({
+      kind: "worktree-branch-suggested",
+      semanticPrefix: "fix/",
+      words: "login timeout",
+    });
+    expect(JSON.stringify(semantic)).toContain('"branchIntent":"fix/login-timeout"');
+
+    const fallback = await runStart(undefined);
+    expect(JSON.stringify(fallback)).toContain('"branchIntent":"henrik/fix-login-timeout"');
+  });
 });

@@ -114,13 +114,19 @@ import {
 } from "../code/pullRequestLinkService";
 import { createFileHelperProcessTransport } from "../code/fileHelperProcessTransport";
 import { FileOperationPort } from "../code/fileOperationPort";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import {
+  assessWorktreeLocation,
+  createManagedWorktreeNodePorts,
+} from "../code/managedWorktreeNodePorts";
 import {
   createImportedCodeThreadProvenance,
   createImportedCodeWorktreePort,
 } from "../code/importedCodeWorktree";
 import { readImportedWorktreeKeys } from "../code/importedWorktreeRecords";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import {
+  expandWorktreeLocation,
+  type ManagedWorktreeRepositoryPort,
+} from "../code/managedWorktreeService";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import {
   readyWorktreeSet,
@@ -1075,6 +1081,11 @@ export function wireCode(deps: CodeDependencies) {
           persistence.readCodeSettings()?.settings.worktrees,
           projectId,
         ).cleanup?.onArchive !== false,
+      ignoredFiles: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup?.ignoredFiles,
     });
     const cleanedUpWorktrees = createCleanedUpWorktrees({
       readCodeThreads: () => persistence.readCodeThreads(),
@@ -1443,6 +1454,18 @@ export function wireCode(deps: CodeDependencies) {
         options.codeService ??
         new CodeService({
           ...projectReportsReader(persistence.connection),
+          checkWorktreeLocation: async (location) => {
+            const expanded = expandWorktreeLocation(location, homedir());
+            if (expanded === undefined) return { status: "invalid" };
+            return assessWorktreeLocation(expanded);
+          },
+          runWorktreeCleanupSweep: async () => {
+            const summary = await worktreeReclaimSweep.runNow();
+            return {
+              reclaimedCount: summary.reclaimed.length,
+              skippedCount: summary.skipped.length,
+            };
+          },
           coordinatorsPerProject: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .coordinatorsPerProject,
@@ -1845,7 +1868,7 @@ export function wireCode(deps: CodeDependencies) {
         }),
     });
     onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithub());
-    bindPullRequestMergedPredicate(({ threadId, branch, headCommittedAtMs }) => {
+    bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
       const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
       if (thread === undefined) return false;
       const own = ownPullRequestsFromHistory(codeBoardEventStore.summaryForThread(thread.id));
@@ -1860,15 +1883,19 @@ export function wireCode(deps: CodeDependencies) {
               pullRequestLinkService.areSameRepository(projectId, left, right),
           }),
       );
-      return merged.some((record) => {
-        if (record.crossRepository || record.headBranch !== branch) return false;
-        // Require a verified commit timestamp at or before the PR merge update
-        // (with a 60s clock-skew tolerance) so post-merge local commits are
-        // never discarded as delivered.
-        if (headCommittedAtMs === undefined) return false;
-        const mergedUpdatedAt = Date.parse(record.updatedAt);
-        return Number.isFinite(mergedUpdatedAt) && headCommittedAtMs <= mergedUpdatedAt + 60_000;
-      });
+      const normalizedHead = head.toLowerCase();
+      for (const record of merged) {
+        if (record.crossRepository || record.headBranch !== branch) continue;
+        // Require verified commit-identity evidence against the merged PR's
+        // recorded head SHA (fail closed on older snapshots without `headSha`
+        // and refuse any post-merge local commits).
+        if (record.headSha === undefined) continue;
+        if (record.headSha.toLowerCase() === normalizedHead) return true;
+        if (isCommitIncludedIn !== undefined && (await isCommitIncludedIn(head, record.headSha))) {
+          return true;
+        }
+      }
+      return false;
     });
     // The cadence acts as the host, not as any renderer window. The window
     // identity below exists only to satisfy window-shaped observe signatures;

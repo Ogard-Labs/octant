@@ -543,9 +543,9 @@ export class CodeProjectPullRequestService {
 
   /**
    * Like `mergedPullRequestsForThread`, also returning the PR's head branch,
-   * fork flag, and last-updated timestamp so worktree cleanup can verify that
-   * a squash/rebase-merged PR belongs to this branch and has no newer local
-   * commits, without touching GitHub.
+   * recorded head commit SHA, and fork flag so worktree cleanup can verify
+   * delivery by commit identity for squash/rebase-merged pull requests without
+   * touching GitHub.
    */
   mergedPullRequestRecordsForThread(
     threadId: string,
@@ -559,7 +559,7 @@ export class CodeProjectPullRequestService {
     readonly baseRepository: string;
     readonly number: number;
     readonly headBranch: string;
-    readonly updatedAt: string;
+    readonly headSha?: string;
     readonly crossRepository: boolean;
   }> {
     if (this.#githubRevoked || this.#cache === undefined) return [];
@@ -575,7 +575,7 @@ export class CodeProjectPullRequestService {
         baseRepository: `${row.repositoryOwner}/${row.repositoryName}`,
         number: row.number,
         headBranch: row.headBranch,
-        updatedAt: row.updatedAt,
+        ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
         crossRepository: row.crossRepository === true,
       }));
   }
@@ -1829,6 +1829,7 @@ export class CodeProjectPullRequestService {
       author: row.author,
       baseBranch: row.baseBranch,
       headBranch: row.headBranch,
+      ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
       updatedAt: row.updatedAt,
       ...(row.createdAt === undefined ? {} : { createdAt: row.createdAt }),
       checks: row.checks,

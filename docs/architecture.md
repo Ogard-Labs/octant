@@ -2761,17 +2761,20 @@ checkout authority checks still precede both run and cancellation.
 
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are
-server-owned services; panes are their clients. Managed worktrees live under a
-sibling root by default—or under a host-configured custom worktree location
-(global or per Project, with Stable and Nightly still isolated by host folder
-name and existing worktrees staying where they were created, tracked by
-`customWorktreeRoot` on their host-owned receipt; maintainer decision,
-2026-11-29)—need their own confirmed grant, get an ownership receipt before
-use, and are never silently reset or reused. When starting from remote, the
-host fetches and resolves the base branch's tracked upstream branch even when
-its remote branch name differs from local, falling back to `<remote>/<branch>`.
-Operations use checkout-relative targets, symlink and identity checks, atomic
-writes, bounded output, and structured verdicts.
+server-owned services; panes are their clients. Managed worktrees (single-repo,
+multi-repo worktree sets, and delegated child worktrees) live under a sibling
+root by default—or under a host-configured custom worktree location (global or
+per Project, with `null` in a Project override resetting to the sibling root,
+Stable and Nightly isolated by host folder name, missing folders auto-created
+only when their parent/mount is present and unmounted drives refused with
+`location-unavailable`, and existing worktrees staying where they were created,
+tracked by `customWorktreeRoot` on their host-owned receipt; maintainer
+decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
+before use, and are never silently reset or reused. When starting from remote,
+the host fetches and resolves the base branch's tracked upstream branch even
+when its remote branch name differs from local, falling back to
+`<remote>/<branch>`. Operations use checkout-relative targets, symlink and
+identity checks, atomic writes, bounded output, and structured verdicts.
 
 A **project scaffold** is a curated catalog entry with a pinned generator, run
 as an ordinary approval-gated Code operation. A moving version fails to

@@ -1,7 +1,8 @@
 import type { ChildWorktreeSnapshotData } from "@octant/contracts";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
 import { branchNameTaken } from "@octant/domain/code-worktree-naming";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type {
   BindingRevisionId,
   CodeCheckoutId,
@@ -47,6 +48,15 @@ export interface ManagedWorktreeFileSystemPort {
     | Readonly<{ status: "available"; parent: ManagedRootParent }>
     | Readonly<{ status: "unavailable" | "failed" }>
   >;
+  /**
+   * Ensures a host-configured custom worktree parent directory exists when its
+   * mount/parent is available. Refuses unmounted external drives and invalid
+   * targets (roots, symlinks, files) as `"unavailable"`.
+   */
+  ensureParentDirectory?(
+    path: string,
+    signal: AbortSignal,
+  ): Promise<Readonly<{ status: "ready" | "unavailable" | "failed" }>>;
   pathExists(path: string, signal: AbortSignal): Promise<boolean>;
 }
 
@@ -138,16 +148,14 @@ export interface ManagedWorktreeGitPort {
     signal: AbortSignal,
   ): Promise<Readonly<{ status: "observed"; unchanged: boolean }> | Readonly<{ status: "failed" }>>;
   /**
-   * Committer timestamp (epoch milliseconds) of HEAD in `targetPath`. Used to
-   * verify that no new local commits were made after a linked pull request was
-   * squash- or rebase-merged.
+   * Whether `commit` is equal to or an ancestor of `descendant` in `targetPath`.
+   * Used to prove a worktree's HEAD is included in a squash/rebase-merged pull
+   * request's recorded head commit without relying on mutable timestamps.
    */
-  readHeadCommittedAtMs?(
-    targetPath: string,
+  isCommitIncludedIn?(
+    input: Readonly<{ targetPath: string; commit: string; descendant: string }>,
     signal: AbortSignal,
-  ): Promise<
-    Readonly<{ status: "observed"; committedAtMs: number }> | Readonly<{ status: "failed" }>
-  >;
+  ): Promise<Readonly<{ status: "observed"; included: boolean }> | Readonly<{ status: "failed" }>>;
   /**
    * Deletes one local branch by its exact name (`git branch -D`). Only a
    * discarding cleanup calls it; a port without it cannot discard.
@@ -329,6 +337,7 @@ export type ManagedWorktreeRefusalReason =
   | "invalid-grant"
   | "invalid-intent"
   | "inventory-ambiguous"
+  | "location-unavailable"
   | "mismatched"
   | "path-collision"
   | "ref-ambiguous"
@@ -450,16 +459,17 @@ export type ManagedWorktreeRollbackResult =
 /**
  * Checks whether a thread's own linked pull request is already merged on the
  * forge (handling squash/rebase merges whose original commit SHA is absent from
- * the default branch's ancestry) without allowing post-merge local commits.
+ * the default branch's ancestry) by comparing the worktree's commit identity
+ * against the merged pull request's recorded head SHA.
  */
 export type PullRequestMergedPredicate = (
   input: Readonly<{
     threadId: string;
     branch: string;
     head: string;
-    headCommittedAtMs?: number | undefined;
+    isCommitIncludedIn?: (commit: string, descendant: string) => Promise<boolean>;
   }>,
-) => boolean;
+) => Promise<boolean> | boolean;
 
 export interface ManagedWorktreeServiceOptions {
   readonly setupRecipe?: (projectId: ProjectId) => ProjectAction | undefined;
@@ -828,6 +838,14 @@ export class ManagedWorktreeService {
         }
       }
     }
+    const baseLookup = {
+      repositoryId: input.repositoryId,
+      threadId: input.threadId,
+      checkoutId: input.checkoutId,
+      canonicalRepositoryPath: input.repositoryRoot,
+      branchIntent: input.branchIntent,
+      refIntent: `refs/heads/${input.branchIntent}`,
+    };
     const canonicalWorktreePath = managedTargetPath(
       input.repositoryRoot,
       input.repositoryId,
@@ -837,18 +855,27 @@ export class ManagedWorktreeService {
     let receipt: ManagedWorktreeReceipt | undefined;
     try {
       receipt = await this.#receipts.findActive({
-        repositoryId: input.repositoryId,
-        threadId: input.threadId,
-        checkoutId: input.checkoutId,
-        canonicalRepositoryPath: input.repositoryRoot,
+        ...baseLookup,
         canonicalWorktreePath,
-        branchIntent: input.branchIntent,
-        refIntent: `refs/heads/${input.branchIntent}`,
       });
+      if (receipt === undefined && this.#worktreeBaseDirectory !== undefined) {
+        receipt = await this.#receipts.findActive(baseLookup);
+      }
     } catch {
       return { status: "interrupted" };
     }
     if (receipt === undefined) return undefined;
+    if (
+      !recognizedManagedTargetPath(
+        input.repositoryRoot,
+        input.repositoryId,
+        input.threadId,
+        receipt.canonicalWorktreePath,
+        receipt.customWorktreeRoot,
+      )
+    ) {
+      return { status: "refused", reason: "inventory-ambiguous" };
+    }
     if (receipt.state !== "creating" && receipt.state !== "ready") {
       return { status: "refused", reason: "inventory-ambiguous" };
     }
@@ -885,7 +912,7 @@ export class ManagedWorktreeService {
       return { status: "waiting", receipt };
     }
     if (receipt.state === "ready") {
-      return { status: "ready", targetPath: canonicalWorktreePath, receipt };
+      return { status: "ready", targetPath: receipt.canonicalWorktreePath, receipt };
     }
     try {
       receipt = await this.#receipts.transition(receipt.receiptId, "ready");
@@ -915,6 +942,8 @@ export class ManagedWorktreeService {
        * never discards anything.
        */
       onArchive?: true;
+      /** How archive cleanup handles ignored files (`.env`, `node_modules`). Absent is `"keep"`. */
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
       discardChanges?: Readonly<{ branch: string }>;
     }>,
     signal: AbortSignal,
@@ -1097,6 +1126,21 @@ export class ManagedWorktreeService {
       if (dirty.dirty) return { status: "refused", reason: "dirty" };
     }
     if (input.onArchive === true) {
+      // Honor the person's ignored-files policy on archive cleanup just as
+      // automatic sweep cleanup does: `"keep"` (default) preserves worktrees
+      // that contain ignored files such as `.env`.
+      if (input.ignoredFiles !== "remove" && this.#git.hasUnrecoverableFiles !== undefined) {
+        let extra: Awaited<
+          ReturnType<NonNullable<ManagedWorktreeGitPort["hasUnrecoverableFiles"]>>
+        >;
+        try {
+          extra = await this.#git.hasUnrecoverableFiles(receipt.canonicalWorktreePath, signal);
+        } catch {
+          return { status: "interrupted", receipt };
+        }
+        if (extra.status !== "observed") return { status: "waiting", receipt };
+        if (extra.found) return { status: "refused", reason: "unrecoverable-files" };
+      }
       const archiveBranch = receipt.currentBranch ?? receipt.branchIntent;
       let delivered: Awaited<ReturnType<NonNullable<ManagedWorktreeGitPort["isDelivered"]>>>;
       try {
@@ -1113,23 +1157,22 @@ export class ManagedWorktreeService {
       if (delivered.status !== "observed") return { status: "waiting", receipt };
       let isDelivered = delivered.delivered;
       if (!isDelivered && this.#isPullRequestMerged !== undefined) {
-        let headCommittedAtMs: number | undefined;
-        if (this.#git.readHeadCommittedAtMs !== undefined) {
-          let readTime: Awaited<
-            ReturnType<NonNullable<ManagedWorktreeGitPort["readHeadCommittedAtMs"]>>
-          >;
-          try {
-            readTime = await this.#git.readHeadCommittedAtMs(receipt.canonicalWorktreePath, signal);
-          } catch {
-            return { status: "interrupted", receipt };
-          }
-          if (readTime.status === "observed") headCommittedAtMs = readTime.committedAtMs;
-        }
-        isDelivered = this.#isPullRequestMerged({
+        const targetPath = receipt.canonicalWorktreePath;
+        isDelivered = await this.#isPullRequestMerged({
           threadId: receipt.threadId,
           branch: archiveBranch,
           head: target.head,
-          headCommittedAtMs,
+          ...(this.#git.isCommitIncludedIn === undefined
+            ? {}
+            : {
+                isCommitIncludedIn: async (commit: string, descendant: string) => {
+                  const included = await this.#git.isCommitIncludedIn?.(
+                    { targetPath, commit, descendant },
+                    signal,
+                  );
+                  return included?.status === "observed" && included.included;
+                },
+              }),
         });
       }
       if (!isDelivered) return { status: "refused", reason: "undelivered" };
@@ -1313,7 +1356,7 @@ export class ManagedWorktreeService {
     if (configuredLocation !== undefined) {
       const expanded = expandWorktreeLocation(configuredLocation, this.#homeDirectory());
       if (expanded === undefined || isFilesystemRoot(expanded)) {
-        return { status: "refused", reason: "invalid-intent" };
+        return { status: "refused", reason: "location-unavailable" };
       }
       parentPath = expanded;
     } else {
@@ -1325,6 +1368,28 @@ export class ManagedWorktreeService {
     } catch {
       return { status: "interrupted" };
     }
+    if (
+      configuredLocation !== undefined &&
+      parentObservation.status === "unavailable" &&
+      this.#filesystem.ensureParentDirectory !== undefined
+    ) {
+      let ensured: Awaited<
+        ReturnType<NonNullable<ManagedWorktreeFileSystemPort["ensureParentDirectory"]>>
+      >;
+      try {
+        ensured = await this.#filesystem.ensureParentDirectory(parentPath, signal);
+      } catch {
+        return { status: "interrupted" };
+      }
+      if (ensured.status === "failed") return { status: "waiting" };
+      if (ensured.status === "ready") {
+        try {
+          parentObservation = await this.#filesystem.observeParent(parentPath, signal);
+        } catch {
+          return { status: "interrupted" };
+        }
+      }
+    }
     if (parentObservation.status === "failed") return { status: "waiting" };
     if (configuredLocation !== undefined) {
       if (
@@ -1332,7 +1397,7 @@ export class ManagedWorktreeService {
         isFilesystemRoot(parentObservation.parent.canonicalPath) ||
         isInsidePath(parentObservation.parent.canonicalPath, observation.repositoryRoot)
       ) {
-        return { status: "refused", reason: "repository-mismatch" };
+        return { status: "refused", reason: "location-unavailable" };
       }
       customWorktreeRoot = parentObservation.parent.canonicalPath;
     } else if (
@@ -1587,6 +1652,38 @@ export function recognizedManagedTargetPath(
   return recognizedManagedWorktreeRoots(repositoryRoot, repositoryId, customWorktreeRoot).some(
     (root) => join(root, threadId) === path,
   );
+}
+
+/**
+ * Recognizes a verified child workspace path whether it lives in the default
+ * sibling worktree folder or in a host-configured custom worktree location
+ * outside `repositoryRoot`. Receipt verification still binds to the receipt's
+ * own recorded `customWorktreeRoot`; this helper only identifies which derived
+ * child thread id a verified workspace path belongs to.
+ */
+export function recognizedManagedChildWorkspacePath(
+  repositoryRoot: string,
+  repositoryId: string,
+  threadId: string,
+  path: string,
+): boolean {
+  if (recognizedManagedTargetPath(repositoryRoot, repositoryId, threadId, path)) {
+    return true;
+  }
+  if (!isAbsolute(path) || basename(path) !== threadId) return false;
+  const repoDir = dirname(path);
+  if (basename(repoDir) !== repositoryId) return false;
+  const hostDir = dirname(repoDir);
+  if (
+    !managedWorktreeHostScope().recognized.some((names) => names.folderName === basename(hostDir))
+  ) {
+    return false;
+  }
+  const customRoot = dirname(hostDir);
+  if (isFilesystemRoot(customRoot) || isInsidePath(customRoot, repositoryRoot)) {
+    return false;
+  }
+  return recognizedManagedTargetPath(repositoryRoot, repositoryId, threadId, path, customRoot);
 }
 
 export function branchRef(branchIntent: string): string {

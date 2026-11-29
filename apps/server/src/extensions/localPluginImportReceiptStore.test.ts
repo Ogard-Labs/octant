@@ -41,6 +41,35 @@ describe("LocalPluginImportReceiptStore", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("does not exchange a worktree-location purpose receipt for plugin import or skill folders", () => {
+    const store = new LocalPluginImportReceiptStore();
+    const issued = store.issue({
+      windowId: windowA,
+      absolutePath: "/Volumes/Data/Worktrees",
+      purpose: "worktree-location",
+      now: 100,
+    });
+    expect(
+      store.consume({ receiptId: issued.receiptId, windowId: windowA, now: 200 }),
+    ).toBeUndefined();
+    expect(
+      store.consume({
+        receiptId: issued.receiptId,
+        windowId: windowA,
+        purpose: "skill-folder",
+        now: 200,
+      }),
+    ).toBeUndefined();
+    expect(
+      store.consume({
+        receiptId: issued.receiptId,
+        windowId: windowA,
+        purpose: "worktree-location",
+        now: 200,
+      }),
+    ).toBe("/Volumes/Data/Worktrees");
+  });
   it("consumes a short-lived receipt once for the exact native window", () => {
     const store = new LocalPluginImportReceiptStore({
       randomBytes: () => Uint8Array.from({ length: 32 }, () => 7),

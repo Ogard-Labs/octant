@@ -10,10 +10,20 @@
 import type {
   CodeWorktreeCleanupSettings,
   CodeWorktreeIgnoredFilesPolicy,
-  CodeWorktreeProjectOverride,
+  CodeWorktreeLocation,
+  CodeWorktreeNaming,
+  CodeWorktreeProjectCleanupOverride,
   CodeWorktreeSettings,
 } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
+
+export interface ResolvedWorktreeSettings {
+  readonly location?: CodeWorktreeLocation | undefined;
+  readonly startFromOrigin?: boolean | undefined;
+  readonly branchPrefix?: CodeWorktreeSettings["branchPrefix"] | undefined;
+  readonly branchNaming?: CodeWorktreeNaming | undefined;
+  readonly cleanup?: CodeWorktreeCleanupSettings | undefined;
+}
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -45,19 +55,44 @@ export interface WorktreeCleanupChoices {
 
 export type WorktreeReclaimTrigger = "inactivity" | "settled" | "delivered" | "unchanged";
 
+function resolveCleanupOverride(
+  base: CodeWorktreeCleanupSettings | undefined,
+  override: CodeWorktreeProjectCleanupOverride | undefined,
+): CodeWorktreeCleanupSettings | undefined {
+  if (override === undefined) return base;
+  const onArchive = override.onArchive ?? base?.onArchive;
+  const whenMerged = override.whenMerged ?? base?.whenMerged;
+  const inactivityDays =
+    override.inactivityDays === null
+      ? undefined
+      : (override.inactivityDays ?? base?.inactivityDays);
+  const settledDays =
+    override.settledDays === null ? undefined : (override.settledDays ?? base?.settledDays);
+  const whenUnchanged = override.whenUnchanged ?? base?.whenUnchanged;
+  const ignoredFiles = override.ignoredFiles ?? base?.ignoredFiles;
+  return {
+    ...(onArchive === undefined ? {} : { onArchive }),
+    ...(whenMerged === undefined ? {} : { whenMerged }),
+    ...(inactivityDays === undefined ? {} : { inactivityDays }),
+    ...(settledDays === undefined ? {} : { settledDays }),
+    ...(whenUnchanged === undefined ? {} : { whenUnchanged }),
+    ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
+  };
+}
+
 /**
  * Resolves the effective worktree settings for a Project. When the Project
- * defines its own entry under `byProject`, that override governs the Project
- * (falling back to global values only for omitted keys inside the override,
- * with `cleanup` merged field-by-field when present). When no Project entry
- * exists, the global worktree settings apply unchanged.
+ * defines its own entry under `byProject`, that override governs the Project:
+ * omitted keys inherit global values, while explicit `null` on `location`,
+ * `cleanup.inactivityDays`, or `cleanup.settledDays` overrides global back to
+ * default/off. When no Project entry exists, global settings apply unchanged.
  */
 export function resolveWorktreeSettingsForProject(
   settings: CodeWorktreeSettings | undefined,
   projectId?: ProjectId | string | undefined,
-): CodeWorktreeProjectOverride {
+): ResolvedWorktreeSettings {
   if (settings === undefined) return {};
-  const base: CodeWorktreeProjectOverride = {
+  const base: ResolvedWorktreeSettings = {
     ...(settings.location === undefined ? {} : { location: settings.location }),
     ...(settings.startFromOrigin === undefined
       ? {}
@@ -69,12 +104,17 @@ export function resolveWorktreeSettingsForProject(
   if (projectId === undefined || settings.byProject === undefined) return base;
   const override = settings.byProject[String(projectId) as ProjectId];
   if (override === undefined) return base;
-  const mergedCleanup: CodeWorktreeCleanupSettings | undefined =
-    override.cleanup !== undefined ? { ...base.cleanup, ...override.cleanup } : base.cleanup;
+  const location = override.location === null ? undefined : (override.location ?? base.location);
+  const startFromOrigin = override.startFromOrigin ?? base.startFromOrigin;
+  const branchPrefix = override.branchPrefix ?? base.branchPrefix;
+  const branchNaming = override.branchNaming ?? base.branchNaming;
+  const cleanup = resolveCleanupOverride(base.cleanup, override.cleanup);
   return {
-    ...base,
-    ...override,
-    ...(mergedCleanup === undefined ? {} : { cleanup: mergedCleanup }),
+    ...(location === undefined ? {} : { location }),
+    ...(startFromOrigin === undefined ? {} : { startFromOrigin }),
+    ...(branchPrefix === undefined ? {} : { branchPrefix }),
+    ...(branchNaming === undefined ? {} : { branchNaming }),
+    ...(cleanup === undefined ? {} : { cleanup }),
   };
 }
 
@@ -82,15 +122,17 @@ export function resolveWorktreeSettingsForProject(
  * Whether any automatic restorable cleanup rule is enabled in the given
  * choices. Used by the sweep to decide whether to inspect threads at all.
  */
-export function hasAutomaticWorktreeCleanup(choices: WorktreeCleanupChoices | undefined): boolean {
+export function hasAutomaticWorktreeCleanup(
+  choices: WorktreeCleanupChoices | CodeWorktreeProjectCleanupOverride | undefined,
+): boolean {
   if (choices === undefined) return false;
   return (
     choices.whenMerged === true ||
     choices.whenUnchanged === true ||
-    (choices.inactivityDays !== undefined &&
+    (typeof choices.inactivityDays === "number" &&
       Number.isInteger(choices.inactivityDays) &&
       choices.inactivityDays >= 1) ||
-    (choices.settledDays !== undefined &&
+    (typeof choices.settledDays === "number" &&
       Number.isInteger(choices.settledDays) &&
       choices.settledDays >= 0)
   );

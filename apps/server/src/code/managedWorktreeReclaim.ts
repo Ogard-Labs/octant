@@ -1192,18 +1192,23 @@ export class ManagedWorktreeReclaimService {
               ? true
               : unchanged.status === "observed" && !unchanged.unchanged;
           if (hasOwnCommits) {
-            const readTime = await this.#git.readHeadCommittedAtMs?.(
-              receipt.canonicalWorktreePath,
-              signal,
-            );
-            const headCommittedAtMs =
-              readTime?.status === "observed" ? readTime.committedAtMs : undefined;
+            const targetPath = receipt.canonicalWorktreePath;
             if (
-              this.#isPullRequestMerged({
+              await this.#isPullRequestMerged({
                 threadId: receipt.threadId,
                 branch,
                 head,
-                headCommittedAtMs,
+                ...(this.#git.isCommitIncludedIn === undefined
+                  ? {}
+                  : {
+                      isCommitIncludedIn: async (commit: string, descendant: string) => {
+                        const included = await this.#git.isCommitIncludedIn?.(
+                          { targetPath, commit, descendant },
+                          signal,
+                        );
+                        return included?.status === "observed" && included.included;
+                      },
+                    }),
               })
             ) {
               return undefined;

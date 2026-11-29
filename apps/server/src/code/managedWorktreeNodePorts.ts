@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstat, open, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, realpath, stat } from "node:fs/promises";
 import { devNull } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
 import { readFolderAgainstCommit } from "./folderAgainstCommit";
 import { checkpointRefNamespace } from "./gitMutationPort";
@@ -35,6 +35,94 @@ const gitEnvironment = {
   GIT_TERMINAL_PROMPT: "0",
   GCM_INTERACTIVE: "Never",
 };
+
+export type WorktreeLocationAssessment =
+  | Readonly<{ status: "ready"; resolvedPath: string }>
+  | Readonly<{ status: "will-create"; resolvedPath: string }>
+  | Readonly<{ status: "unmounted" }>
+  | Readonly<{ status: "invalid" }>;
+
+function externalMountRoot(expandedPath: string, platform: NodeJS.Platform): string | undefined {
+  if (platform === "darwin") {
+    const match = /^\/Volumes\/([^/]+)(?:\/|$)/.exec(expandedPath);
+    return match === null ? undefined : `/Volumes/${match[1]}`;
+  }
+  if (platform === "linux") {
+    const runMedia = /^\/run\/media\/([^/]+)\/([^/]+)(?:\/|$)/.exec(expandedPath);
+    if (runMedia !== null) return `/run/media/${runMedia[1]}/${runMedia[2]}`;
+    const media = /^\/media\/([^/]+)\/([^/]+)(?:\/|$)/.exec(expandedPath);
+    if (media !== null) return `/media/${media[1]}/${media[2]}`;
+    const mnt = /^\/mnt\/([^/]+)(?:\/|$)/.exec(expandedPath);
+    if (mnt !== null) return `/mnt/${mnt[1]}`;
+    return undefined;
+  }
+  if (platform === "win32") {
+    const drive = /^([A-Za-z]:[\\/])/.exec(expandedPath);
+    return drive === null ? undefined : drive[1];
+  }
+  return undefined;
+}
+
+/**
+ * Inspects an expanded host worktree root path without mutating disk.
+ * Guards against creating fake folders under an unmounted external drive
+ * (`/Volumes/<vol>`, `/mnt/<vol>`, `/media/<user>/<vol>`, or missing Windows
+ * drive roots), and refuses filesystem roots, files, and symlinks.
+ */
+export async function assessWorktreeLocation(
+  expandedPath: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<WorktreeLocationAssessment> {
+  if (!isAbsolute(expandedPath)) return { status: "invalid" };
+  const resolved = resolve(expandedPath);
+  if (resolved === dirname(resolved)) return { status: "invalid" };
+
+  try {
+    const raw = await lstat(resolved);
+    if (raw.isSymbolicLink() || !raw.isDirectory()) return { status: "invalid" };
+    const canonicalPath = await realpath(resolved);
+    if (canonicalPath === dirname(canonicalPath)) return { status: "invalid" };
+    const canonicalMeta = await lstat(canonicalPath);
+    if (canonicalMeta.isSymbolicLink() || !canonicalMeta.isDirectory()) {
+      return { status: "invalid" };
+    }
+    return { status: "ready", resolvedPath: canonicalPath };
+  } catch (error) {
+    if (!isMissingError(error)) return { status: "invalid" };
+  }
+
+  const mount = externalMountRoot(resolved, platform);
+  if (mount !== undefined) {
+    try {
+      const mountMeta = await stat(mount);
+      if (!mountMeta.isDirectory()) return { status: "unmounted" };
+    } catch {
+      return { status: "unmounted" };
+    }
+  }
+
+  // Walk up to the nearest existing ancestor so we never create under a file,
+  // broken symlink, or missing root, and can preview the canonical path.
+  const missingSegments: string[] = [];
+  let cursor = resolved;
+  while (true) {
+    try {
+      const meta = await stat(cursor);
+      if (!meta.isDirectory()) return { status: "invalid" };
+      const canonicalAncestor = await realpath(cursor);
+      return {
+        status: "will-create",
+        resolvedPath: join(canonicalAncestor, ...missingSegments.reverse()),
+      };
+    } catch (error) {
+      if (!isMissingError(error)) return { status: "invalid" };
+      const parent = dirname(cursor);
+      if (parent === cursor) return { status: "unmounted" };
+      missingSegments.push(basename(cursor));
+      cursor = parent;
+    }
+  }
+}
 
 async function statIdentity(path: string): Promise<FileSystemIdentity> {
   const metadata = await lstat(path, { bigint: true });
@@ -166,6 +254,17 @@ export function createManagedWorktreeNodePorts(): {
         };
       } catch (error) {
         return isMissingError(error) ? { status: "unavailable" } : { status: "failed" };
+      }
+    },
+    ensureParentDirectory: async (path) => {
+      const assessment = await assessWorktreeLocation(path);
+      if (assessment.status === "ready") return { status: "ready" };
+      if (assessment.status !== "will-create") return { status: "unavailable" };
+      try {
+        await mkdir(assessment.resolvedPath, { recursive: true });
+        return { status: "ready" };
+      } catch {
+        return { status: "failed" };
       }
     },
     pathExists: async (path) => {
@@ -445,16 +544,30 @@ export function createManagedWorktreeNodePorts(): {
       if (!Number.isInteger(count) || count < 0) return { status: "failed" };
       return { status: "observed", unchanged: count === 0 };
     },
-    readHeadCommittedAtMs: async (targetPath, signal) => {
+    isCommitIncludedIn: async (input, signal) => {
+      if (input.commit.toLowerCase() === input.descendant.toLowerCase()) {
+        return { status: "observed", included: true };
+      }
       const result = await run(
         "git",
-        ["-C", targetPath, "show", "-s", "--format=%ct", "HEAD"],
+        [
+          "-C",
+          input.targetPath,
+          "merge-base",
+          "--is-ancestor",
+          "--end-of-options",
+          input.commit,
+          input.descendant,
+        ],
         signal,
       );
-      if (result.exitCode !== 0) return { status: "failed" };
-      const seconds = Number(result.stdout.trim());
-      if (!Number.isFinite(seconds) || seconds <= 0) return { status: "failed" };
-      return { status: "observed", committedAtMs: seconds * 1_000 };
+      if (result.exitCode === 0) return { status: "observed", included: true };
+      // Exit 1 means not an ancestor; exit 128 when descendant is unknown locally
+      // also proves we cannot verify inclusion, so fail closed as false.
+      if (result.exitCode === 1 || result.exitCode === 128) {
+        return { status: "observed", included: false };
+      }
+      return { status: "failed" };
     },
     fetchRemote: async (repositoryRoot, remoteName, branchName, signal) => {
       const result = await run(

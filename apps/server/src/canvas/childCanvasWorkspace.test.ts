@@ -55,6 +55,7 @@ const lookup = agentRunChildWorktreeLookup({
   repositoryId,
   repositoryRoot: checkoutRoot,
   childThreadId,
+  worktreeRoot,
 });
 
 function workRun(): AgentRun {

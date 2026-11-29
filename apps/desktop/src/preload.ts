@@ -417,6 +417,7 @@ export interface OctantHostBridge {
   readonly selectProjectRoot: (projectType: BoundProjectType) => Promise<ProjectRootPickerResult>;
   readonly selectLocalPluginFolder: () => Promise<PickerReceiptResult>;
   readonly selectSkillFolder: () => Promise<PickerReceiptResult>;
+  readonly selectWorktreeFolder: () => Promise<PickerReceiptResult>;
   /** Native file picker for a runtime's executable; returns an opaque receipt, never the path. */
   readonly selectRuntimeBinary: () => Promise<PickerReceiptResult>;
   /**
@@ -1219,6 +1220,11 @@ export function createHostBridge(
       decodePickerReceiptResult(
         await invokeBrokered(IPC_CHANNELS.selectSkillFolder),
         "skill folder",
+      ),
+    selectWorktreeFolder: async () =>
+      decodePickerReceiptResult(
+        await invokeBrokered(IPC_CHANNELS.selectWorktreeFolder),
+        "worktree folder",
       ),
     selectRuntimeBinary: async () =>
       decodePickerReceiptResult(await invokeBrokered(IPC_CHANNELS.selectRuntimeBinary), "binary"),
@@ -2695,7 +2701,7 @@ function decodeSupportBundleSaveResult(value: unknown): SupportBundleSaveResult 
 
 function decodePickerReceiptResult(
   value: unknown,
-  picker: "local plugin folder" | "skill folder" | "binary",
+  picker: "local plugin folder" | "skill folder" | "worktree folder" | "binary",
 ): PickerReceiptResult {
   if (!isRecord(value)) throw new TypeError(`Invalid ${picker} picker result.`);
   const keys = Object.keys(value).sort();

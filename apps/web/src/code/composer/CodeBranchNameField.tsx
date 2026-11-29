@@ -17,6 +17,8 @@ export interface CodeBranchNameFieldProps {
   readonly suggestion: BranchSuggestionStatus;
   /** The model a suggestion would be asked of, named so the person knows where the draft goes. */
   readonly modelLabel?: string;
+  /** True when Settings › Worktrees uses semantic model naming for new worktree branches. */
+  readonly semanticNaming?: boolean;
   readonly suggestDisabled: boolean;
   readonly disabled?: boolean;
 }
@@ -89,14 +91,31 @@ export function CodeBranchNameField(props: CodeBranchNameFieldProps) {
             {props.suggestion === "asking" ? "Asking…" : "Suggest name"}
           </OctantButton>
           <p className="code-where-dialog__lead" id={hintId}>
-            {props.modelLabel === undefined
-              ? "Asks the selected model for words from your message."
-              : `Sends words from your message to ${props.modelLabel} to name the branch.`}{" "}
-            Nothing after a password, token or key goes, and no path or address. Nothing is sent
-            unless you press the button.
+            {props.semanticNaming === true && !props.chosen ? (
+              <>
+                Semantic prefix (model) is on: sending asks your configured title model (or{" "}
+                {props.modelLabel ?? "the selected model"}) for a prefix such as feat/, fix/, or
+                refactor/ from redacted words in your message, or press Suggest name to preview it
+                now.
+              </>
+            ) : (
+              <>
+                {props.modelLabel === undefined
+                  ? "Asks the selected model for words from your message."
+                  : `Sends words from your message to ${props.modelLabel} to name the branch.`}{" "}
+                Nothing after a password, token or key goes, and no path or address. Nothing is sent
+                unless you press the button.
+              </>
+            )}
           </p>
         </div>
       )}
+      {props.onSuggest === undefined && props.semanticNaming === true && !props.chosen ? (
+        <p className="code-where-dialog__lead">
+          Semantic prefix (model) is on: a model chooses a prefix such as feat/ or fix/ when you
+          send.
+        </p>
+      ) : null}
       {status === undefined ? null : (
         <p aria-live="polite" className="code-where-dialog__lead">
           {status}

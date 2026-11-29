@@ -1469,6 +1469,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ? {}
               : { onSuggest: suggestBranchName })}
             {...(suggestModelLabel === undefined ? {} : { modelLabel: suggestModelLabel })}
+            {...(effectiveWorktreeSettings.branchNaming === "semantic-model"
+              ? { semanticNaming: true }
+              : {})}
             suggestDisabled={suggestDraft === ""}
             suggestion={branchSuggestion}
             value={worktreeBranch}

@@ -1,14 +1,21 @@
 import type {
   CodeSettings,
   CodeWorktreeCleanupSettings,
+  CodeWorktreeCleanupSweepRan,
   CodeWorktreeIgnoredFilesPolicy,
+  CodeWorktreeLocationChecked,
+  CodeWorktreeProjectCleanupOverride,
   CodeWorktreeProjectOverride,
   CodeWorktreeSettings,
 } from "@octant/contracts/code";
 import type { ProjectId, SettingsSettingId } from "@octant/contracts";
-import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import {
+  hasAutomaticWorktreeCleanup,
+  resolveWorktreeSettingsForProject,
+  type ResolvedWorktreeSettings,
+} from "@octant/domain/code-worktree-cleanup-policy";
 import { DEFAULT_BRANCH_PREFIX, isValidBranchPrefix } from "@octant/domain/code-worktree-naming";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
@@ -55,12 +62,147 @@ function isValidWorktreeLocation(value: string): boolean {
   );
 }
 
-function branchNamingOf(policy: CodeWorktreeProjectOverride | undefined) {
+function branchNamingOf(policy: ResolvedWorktreeSettings | undefined) {
   return policy?.branchNaming ?? "short-id";
 }
 
 function ignoredFilesOf(cleanup: CodeWorktreeCleanupSettings | undefined) {
   return cleanup?.ignoredFiles ?? "keep";
+}
+
+function mergeGlobalCleanup(
+  current: CodeWorktreeCleanupSettings | undefined,
+  change: Partial<CodeWorktreeProjectCleanupOverride>,
+  omitKeys: ReadonlyArray<keyof CodeWorktreeCleanupSettings>,
+): CodeWorktreeCleanupSettings {
+  const omitted = new Set(omitKeys);
+  const onArchive = omitted.has("onArchive") ? undefined : (change.onArchive ?? current?.onArchive);
+  const whenMerged = omitted.has("whenMerged")
+    ? undefined
+    : (change.whenMerged ?? current?.whenMerged);
+  const inactivityDays =
+    omitted.has("inactivityDays") || change.inactivityDays === null
+      ? undefined
+      : (change.inactivityDays ?? current?.inactivityDays);
+  const settledDays =
+    omitted.has("settledDays") || change.settledDays === null
+      ? undefined
+      : (change.settledDays ?? current?.settledDays);
+  const whenUnchanged = omitted.has("whenUnchanged")
+    ? undefined
+    : (change.whenUnchanged ?? current?.whenUnchanged);
+  const ignoredFiles = omitted.has("ignoredFiles")
+    ? undefined
+    : (change.ignoredFiles ?? current?.ignoredFiles);
+  return {
+    ...(onArchive === undefined ? {} : { onArchive }),
+    ...(whenMerged === undefined ? {} : { whenMerged }),
+    ...(inactivityDays === undefined ? {} : { inactivityDays }),
+    ...(settledDays === undefined ? {} : { settledDays }),
+    ...(whenUnchanged === undefined ? {} : { whenUnchanged }),
+    ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
+  };
+}
+
+function mergeProjectCleanup(
+  resolved: CodeWorktreeCleanupSettings | undefined,
+  rawOverride: CodeWorktreeProjectCleanupOverride | undefined,
+  change: Partial<CodeWorktreeProjectCleanupOverride>,
+  omitKeys: ReadonlyArray<keyof CodeWorktreeCleanupSettings>,
+): CodeWorktreeProjectCleanupOverride {
+  const omitted = new Set(omitKeys);
+  const pickBool = (key: "onArchive" | "whenMerged" | "whenUnchanged") =>
+    omitted.has(key) ? undefined : (change[key] ?? rawOverride?.[key] ?? resolved?.[key]);
+  const pickNullableDays = (key: "inactivityDays" | "settledDays"): number | null | undefined => {
+    if (omitted.has(key)) return undefined;
+    if (key in change) return change[key];
+    // Preserve explicit `null` (disabled) overrides when another cleanup toggle changes.
+    if (rawOverride !== undefined && key in rawOverride) return rawOverride[key];
+    return resolved?.[key];
+  };
+  const onArchive = pickBool("onArchive");
+  const whenMerged = pickBool("whenMerged");
+  const inactivityDays = pickNullableDays("inactivityDays");
+  const settledDays = pickNullableDays("settledDays");
+  const whenUnchanged = pickBool("whenUnchanged");
+  const ignoredFiles = omitted.has("ignoredFiles")
+    ? undefined
+    : (change.ignoredFiles ?? rawOverride?.ignoredFiles ?? resolved?.ignoredFiles);
+  return {
+    ...(onArchive === undefined ? {} : { onArchive }),
+    ...(whenMerged === undefined ? {} : { whenMerged }),
+    ...(inactivityDays === undefined ? {} : { inactivityDays }),
+    ...(settledDays === undefined ? {} : { settledDays }),
+    ...(whenUnchanged === undefined ? {} : { whenUnchanged }),
+    ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
+  };
+}
+
+function locationStatusCopy(checked: CodeWorktreeLocationChecked): Readonly<{
+  readonly text: string;
+  readonly tone: "neutral" | "warning" | "error";
+}> {
+  if (checked.status === "ready") {
+    return {
+      text:
+        checked.resolvedPath === undefined
+          ? "Folder exists and is ready for new worktrees."
+          : `Ready — new worktrees will be created inside ${checked.resolvedPath}.`,
+      tone: "neutral",
+    };
+  }
+  if (checked.status === "will-create") {
+    return {
+      text:
+        checked.resolvedPath === undefined
+          ? "Folder will be created automatically on first worktree."
+          : `Will be created on first worktree inside ${checked.resolvedPath}.`,
+      tone: "neutral",
+    };
+  }
+  if (checked.status === "unmounted") {
+    return {
+      text:
+        checked.resolvedPath === undefined
+          ? "That drive or parent folder is not mounted or available right now."
+          : `Unavailable right now — mount or create the parent of ${checked.resolvedPath} before creating worktrees.`,
+      tone: "warning",
+    };
+  }
+  return {
+    text: "That folder cannot be used as a worktree location.",
+    tone: "error",
+  };
+}
+
+function sweepSummaryCopy(ran: CodeWorktreeCleanupSweepRan): string {
+  if (ran.reclaimedCount === 0) {
+    return ran.skippedCount === 0
+      ? "No worktrees matched your cleanup rules."
+      : `No worktrees were cleaned up (${ran.skippedCount} skipped because they were active or had local changes).`;
+  }
+  const cleaned =
+    ran.reclaimedCount === 1
+      ? "Cleaned up 1 worktree."
+      : `Cleaned up ${ran.reclaimedCount} worktrees.`;
+  return ran.skippedCount === 0 ? cleaned : `${cleaned} Skipped ${ran.skippedCount}.`;
+}
+
+export interface CodeWorktreeSettingsSectionProps {
+  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
+  readonly focusedSetting?: SettingsSettingId | undefined;
+  readonly settings: CodeSettings;
+  readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
+  /** Local desktop only: opens a native directory picker and returns the chosen path. */
+  readonly pickLocation?: (() => Promise<string | undefined>) | undefined;
+  /** Local host only: checks whether a custom location exists, will be created, or is unmounted. */
+  readonly checkLocation?:
+    | ((location: string, signal: AbortSignal) => Promise<CodeWorktreeLocationChecked | undefined>)
+    | undefined;
+  /** Local host only: runs a worktree cleanup pass immediately. */
+  readonly runCleanupNow?:
+    | ((signal: AbortSignal) => Promise<CodeWorktreeCleanupSweepRan | undefined>)
+    | undefined;
 }
 
 /**
@@ -69,23 +211,16 @@ function ignoredFilesOf(cleanup: CodeWorktreeCleanupSettings | undefined) {
  * that omits `cleanup` shows only the Creation and Branches controls so a
  * window never offers cleanup switches that the host would reject.
  */
-export function CodeWorktreeSettingsSection(props: {
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
-  readonly focusedSetting?: SettingsSettingId | undefined;
-  readonly settings: CodeSettings;
-  readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
-}) {
+export function CodeWorktreeSettingsSection(props: CodeWorktreeSettingsSectionProps) {
   return <WorktreeSettingsControls {...props} worktrees={props.settings.worktrees ?? {}} />;
 }
 
-function WorktreeSettingsControls(props: {
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
-  readonly focusedSetting?: SettingsSettingId | undefined;
-  readonly settings: CodeSettings;
-  readonly worktrees: CodeWorktreeSettings;
-  readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
-}) {
-  const { worktrees } = props;
+function WorktreeSettingsControls(
+  props: CodeWorktreeSettingsSectionProps & {
+    readonly worktrees: CodeWorktreeSettings;
+  },
+) {
+  const { worktrees, checkLocation, pickLocation, runCleanupNow } = props;
   const projects = props.codeProjects ?? [];
   const [selectedScope, setSelectedScope] = useState<string>(EVERY_PROJECT);
   const activeProject =
@@ -95,9 +230,9 @@ function WorktreeSettingsControls(props: {
   const projectKey = activeProject?.id as ProjectId | undefined;
   const projectOverride = projectKey === undefined ? undefined : worktrees.byProject?.[projectKey];
   const hasOwnOverride = projectOverride !== undefined;
-  const policy: CodeWorktreeProjectOverride =
+  const policy: ResolvedWorktreeSettings =
     projectKey === undefined
-      ? worktrees
+      ? resolveWorktreeSettingsForProject(worktrees)
       : hasOwnOverride
         ? resolveWorktreeSettingsForProject(worktrees, projectKey)
         : resolveWorktreeSettingsForProject(worktrees);
@@ -112,6 +247,10 @@ function WorktreeSettingsControls(props: {
     String(policy.cleanup?.settledDays ?? DEFAULT_SETTLED_DAYS),
   );
   const [message, setMessage] = useState<string>();
+  const [pickingLocation, setPickingLocation] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<CodeWorktreeLocationChecked>();
+  const [runningCleanup, setRunningCleanup] = useState(false);
+  const [cleanupNotice, setCleanupNotice] = useState<string>();
 
   useEffect(() => {
     setLocation(policy.location ?? "");
@@ -128,10 +267,44 @@ function WorktreeSettingsControls(props: {
     policy.cleanup?.settledDays,
   ]);
 
+  const checkLocationRef = useRef(checkLocation);
+  checkLocationRef.current = checkLocation;
+  const hasCheckLocation = checkLocation !== undefined;
+
+  useEffect(() => {
+    const trimmed = location.trim();
+    if (!hasCheckLocation || trimmed === "" || !isValidWorktreeLocation(trimmed)) {
+      setLocationStatus(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const delayMs = trimmed === (policy.location ?? "") ? 0 : 250;
+    const timer = setTimeout(() => {
+      const check = checkLocationRef.current;
+      if (check === undefined) return;
+      void check(trimmed, controller.signal)
+        .then((checked) => {
+          if (!controller.signal.aborted) setLocationStatus(checked);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLocationStatus(undefined);
+        });
+    }, delayMs);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [hasCheckLocation, location, policy.location]);
+
   const cleanup = policy.cleanup;
   const inactivityOn = cleanup?.inactivityDays !== undefined;
   const settledOn = cleanup?.settledDays !== undefined;
   const hostHasCleanup = worktrees.cleanup !== undefined;
+  const anyAutomaticCleanup =
+    hasAutomaticWorktreeCleanup(worktrees.cleanup) ||
+    Object.values(worktrees.byProject ?? {}).some((override) =>
+      hasAutomaticWorktreeCleanup(override.cleanup),
+    );
   const advancedFocused =
     props.focusedSetting !== undefined &&
     ADVANCED_CLEANUP_SETTINGS.has(String(props.focusedSetting));
@@ -161,38 +334,41 @@ function WorktreeSettingsControls(props: {
     return saved;
   }
 
-  function applyPolicyChange(
-    updater: (current: CodeWorktreeProjectOverride) => CodeWorktreeProjectOverride,
+  function updateGlobalOrProject(
+    globalUpdater: (
+      current: Omit<CodeWorktreeSettings, "byProject">,
+    ) => Omit<CodeWorktreeSettings, "byProject">,
+    projectUpdater: (current: CodeWorktreeProjectOverride) => CodeWorktreeProjectOverride,
   ): CodeWorktreeSettings {
     if (projectKey === undefined) {
       const { byProject, ...globalPolicy } = worktrees;
-      const updated = updater(globalPolicy);
+      const updated = globalUpdater(globalPolicy);
       return byProject === undefined ? updated : { ...updated, byProject };
     }
     const existing = worktrees.byProject?.[projectKey] ?? {};
-    const updatedOverride = updater(existing);
     return {
       ...worktrees,
       byProject: {
         ...worktrees.byProject,
-        [projectKey]: updatedOverride,
+        [projectKey]: projectUpdater(existing),
       },
     };
   }
 
   function withCleanup(
-    change: Partial<CodeWorktreeCleanupSettings>,
+    change: Partial<CodeWorktreeProjectCleanupOverride>,
     omitKeys: ReadonlyArray<keyof CodeWorktreeCleanupSettings> = [],
   ): CodeWorktreeSettings {
-    return applyPolicyChange((current) => {
-      const base = { ...(projectKey === undefined ? current.cleanup : cleanup), ...change };
-      const nextCleanup: Record<string, unknown> = { ...base };
-      for (const key of omitKeys) delete nextCleanup[key];
-      return {
+    return updateGlobalOrProject(
+      (current) => ({
         ...current,
-        cleanup: nextCleanup as CodeWorktreeCleanupSettings,
-      };
-    });
+        cleanup: mergeGlobalCleanup(current.cleanup, change, omitKeys),
+      }),
+      (current) => ({
+        ...current,
+        cleanup: mergeProjectCleanup(cleanup, current.cleanup, change, omitKeys),
+      }),
+    );
   }
 
   function enableProjectOverride() {
@@ -227,16 +403,24 @@ function WorktreeSettingsControls(props: {
     void save(Object.keys(remaining).length === 0 ? rest : { ...rest, byProject: remaining });
   }
 
-  function commitLocation() {
+  function commitLocation(rawValue = location) {
     if (readOnlyInherited) return;
-    const trimmed = location.trim();
+    const trimmed = rawValue.trim();
     if (trimmed === (policy.location ?? "")) return;
     if (trimmed === "") {
       void save(
-        applyPolicyChange((current) => {
-          const { location: _cleared, ...rest } = current;
-          return rest;
-        }),
+        updateGlobalOrProject(
+          (current) => {
+            const { location: _cleared, ...rest } = current;
+            return rest;
+          },
+          (current) => {
+            const { location: _cleared, ...rest } = current;
+            // When a global custom location is set, store `null` so this Project
+            // explicitly resets to the default sibling folder instead of inheriting it back.
+            return worktrees.location !== undefined ? { ...rest, location: null } : rest;
+          },
+        ),
       );
       return;
     }
@@ -246,7 +430,47 @@ function WorktreeSettingsControls(props: {
       );
       return;
     }
-    void save(applyPolicyChange((current) => ({ ...current, location: trimmed })));
+    void save(
+      updateGlobalOrProject(
+        (current) => ({ ...current, location: trimmed }),
+        (current) => ({ ...current, location: trimmed }),
+      ),
+    );
+  }
+
+  async function browseLocation() {
+    if (readOnlyInherited || pickLocation === undefined || pickingLocation) return;
+    setPickingLocation(true);
+    setMessage(undefined);
+    try {
+      const selected = await pickLocation();
+      if (selected !== undefined) {
+        setLocation(selected);
+        commitLocation(selected);
+      }
+    } catch {
+      setMessage("The folder picker is unavailable. You can still type the path.");
+    } finally {
+      setPickingLocation(false);
+    }
+  }
+
+  async function triggerCleanupNow() {
+    if (runCleanupNow === undefined || runningCleanup) return;
+    setRunningCleanup(true);
+    setCleanupNotice(undefined);
+    try {
+      const ran = await runCleanupNow(AbortSignal.timeout(60_000));
+      setCleanupNotice(
+        ran === undefined
+          ? "Worktree cleanup could not be run on this host."
+          : sweepSummaryCopy(ran),
+      );
+    } catch {
+      setCleanupNotice("Worktree cleanup could not be run right now.");
+    } finally {
+      setRunningCleanup(false);
+    }
   }
 
   function commitPrefix() {
@@ -258,12 +482,13 @@ function WorktreeSettingsControls(props: {
       return;
     }
     void save(
-      applyPolicyChange((current) => {
-        const { branchPrefix: _previous, ...rest } = current;
-        return trimmed === DEFAULT_BRANCH_PREFIX && projectKey === undefined
-          ? rest
-          : { ...rest, branchPrefix: trimmed };
-      }),
+      updateGlobalOrProject(
+        (current) => {
+          const { branchPrefix: _previous, ...rest } = current;
+          return trimmed === DEFAULT_BRANCH_PREFIX ? rest : { ...rest, branchPrefix: trimmed };
+        },
+        (current) => ({ ...current, branchPrefix: trimmed }),
+      ),
     );
   }
 
@@ -289,10 +514,20 @@ function WorktreeSettingsControls(props: {
     void save(withCleanup({ settledDays: parsed }));
   }
 
+  const overriddenProjects = projects.filter(
+    (project) => worktrees.byProject?.[project.id as ProjectId] !== undefined,
+  );
   const scopeOptions = [
     { id: EVERY_PROJECT, label: "Every Project" },
-    ...projects.map((project) => ({ id: project.id, label: project.name })),
+    ...projects.map((project) => ({
+      id: project.id,
+      label:
+        worktrees.byProject?.[project.id as ProjectId] !== undefined
+          ? `${project.name} (custom)`
+          : project.name,
+    })),
   ];
+  const checkedCopy = locationStatus === undefined ? undefined : locationStatusCopy(locationStatus);
 
   return (
     <>
@@ -322,7 +557,17 @@ function WorktreeSettingsControls(props: {
                 value={selectedScope}
               />
             </SettingRow>
-            {activeProject === undefined ? null : (
+            {activeProject === undefined ? (
+              overriddenProjects.length === 0 ? null : (
+                <div className="safe-networks__status">
+                  <p>
+                    {overriddenProjects.length === 1
+                      ? "1 Project uses its own worktree settings."
+                      : `${overriddenProjects.length} Projects use their own worktree settings.`}
+                  </p>
+                </div>
+              )
+            ) : (
               <div className="safe-networks__status">
                 <p>
                   {hasOwnOverride
@@ -362,21 +607,50 @@ function WorktreeSettingsControls(props: {
             description="Folder on this computer where new worktrees are created, such as /Volumes/Data/Worktrees or ~/worktrees."
             focused={props.focusedSetting === "code-worktree-location"}
             label="Worktree location"
-            more="Existing worktrees stay where they are. Leave empty to create worktrees beside each repository in .octant-worktrees; Stable and Nightly keep separate folders inside the chosen directory."
+            more="Existing worktrees stay where they are. Missing folders are created on first worktree when their parent drive is mounted; leave empty to create worktrees beside each repository in .octant-worktrees."
             scope="host"
             settingId="code-worktree-location"
           >
-            <OctantInput
-              aria-label="Worktree location"
-              className="settings-view__text-input"
-              disabled={readOnlyInherited}
-              id="code-worktree-location"
-              onBlur={commitLocation}
-              onChange={(event) => setLocation(event.currentTarget.value)}
-              placeholder="Default (beside each repository)"
-              type="text"
-              value={location}
-            />
+            <div className="worktree-location__field">
+              <div className="worktree-location__control">
+                <OctantInput
+                  aria-label="Worktree location"
+                  className="settings-view__text-input"
+                  disabled={readOnlyInherited || pickingLocation}
+                  id="code-worktree-location"
+                  onBlur={() => commitLocation()}
+                  onChange={(event) => setLocation(event.currentTarget.value)}
+                  placeholder="Default (beside each repository)"
+                  type="text"
+                  value={location}
+                />
+                {pickLocation === undefined ? null : (
+                  <OctantButton
+                    disabled={readOnlyInherited || pickingLocation}
+                    onClick={() => void browseLocation()}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Browse…
+                  </OctantButton>
+                )}
+              </div>
+              {checkedCopy === undefined ? null : (
+                <p
+                  aria-live="polite"
+                  className={
+                    checkedCopy.tone === "warning"
+                      ? "worktree-location__status worktree-location__status--warning"
+                      : checkedCopy.tone === "error"
+                        ? "worktree-location__status worktree-location__status--error"
+                        : "worktree-location__status"
+                  }
+                >
+                  {checkedCopy.text}
+                </p>
+              )}
+            </div>
           </SettingRow>
           <SettingRow
             description="New worktrees fetch and start from the base branch's tracked remote branch when one exists."
@@ -392,12 +666,13 @@ function WorktreeSettingsControls(props: {
               label="Start from remote"
               onCheckedChange={(checked) =>
                 void save(
-                  applyPolicyChange((current) => {
-                    const { startFromOrigin: _previous, ...rest } = current;
-                    return checked && projectKey === undefined
-                      ? rest
-                      : { ...rest, startFromOrigin: checked };
-                  }),
+                  updateGlobalOrProject(
+                    (current) => {
+                      const { startFromOrigin: _previous, ...rest } = current;
+                      return checked ? rest : { ...rest, startFromOrigin: false };
+                    },
+                    (current) => ({ ...current, startFromOrigin: checked }),
+                  ),
                 )
               }
             />
@@ -430,7 +705,7 @@ function WorktreeSettingsControls(props: {
           </SettingRow>
           <SettingRow
             description="Choose how new worktree branches are named from your prompt."
-            more="Prompt words stay on this computer with secrets and file paths left out. Semantic prefix (model) sends only those reduced words to your selected model to pick prefixes such as feat/, fix/, or refactor/."
+            more="Prompt words stay on this computer with secrets and file paths left out. Semantic prefix (model) prefers your configured lightweight title model when available, otherwise your selected model, to pick prefixes such as feat/, fix/, or refactor/."
             focused={props.focusedSetting === "code-worktree-branch-naming"}
             label="Branch name"
             scope="app"
@@ -444,7 +719,10 @@ function WorktreeSettingsControls(props: {
                 const option = NAMING_OPTIONS.find((candidate) => candidate.id === value);
                 if (option === undefined || option.id === branchNamingOf(policy)) return;
                 void save(
-                  applyPolicyChange((current) => ({ ...current, branchNaming: option.id })),
+                  updateGlobalOrProject(
+                    (current) => ({ ...current, branchNaming: option.id }),
+                    (current) => ({ ...current, branchNaming: option.id }),
+                  ),
                 );
               }}
               options={NAMING_OPTIONS}
@@ -459,7 +737,7 @@ function WorktreeSettingsControls(props: {
           <div className="setgroup">
             <SettingRow
               description="When you archive a thread, remove its worktree folder if everything is committed and pushed or merged."
-              more="Recognizes pushed branches, merged branches, and merged pull requests (including squash and rebase merges when no newer local commits exist). The branch stays."
+              more="Recognizes pushed branches, merged branches, and merged pull requests (including squash and rebase merges when no newer local commits exist), and follows your ignored-files policy. The branch stays."
               label="Clean up when a thread is archived"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
@@ -504,6 +782,10 @@ function WorktreeSettingsControls(props: {
                     void save(
                       withCleanup({ inactivityDays: Number(days) || DEFAULT_INACTIVITY_DAYS }),
                     );
+                    return;
+                  }
+                  if (projectKey !== undefined && worktrees.cleanup?.inactivityDays !== undefined) {
+                    void save(withCleanup({ inactivityDays: null }));
                     return;
                   }
                   void save(withCleanup({}, ["inactivityDays"]));
@@ -567,6 +849,10 @@ function WorktreeSettingsControls(props: {
                       void save(withCleanup({ settledDays: initial }));
                       return;
                     }
+                    if (projectKey !== undefined && worktrees.cleanup?.settledDays !== undefined) {
+                      void save(withCleanup({ settledDays: null }));
+                      return;
+                    }
                     void save(withCleanup({}, ["settledDays"]));
                   }}
                 />
@@ -609,7 +895,7 @@ function WorktreeSettingsControls(props: {
               </SettingRow>
               <SettingRow
                 description="Keeps uncommitted edits and untracked files, while choosing whether ignored files are kept or removed."
-                more="Removing ignored files deletes .env and build caches such as node_modules during automatic cleanup while still refusing any uncommitted edit or untracked file."
+                more="Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
                 focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
                 label="Ignored files on automatic cleanup"
                 scope="app"
@@ -632,6 +918,34 @@ function WorktreeSettingsControls(props: {
               </SettingRow>
             </div>
           </SettingsDisclosure>
+
+          {runCleanupNow === undefined ? null : (
+            <div className="setgroup">
+              <SettingRow
+                description="Check all worktrees against your cleanup rules now instead of waiting for the next background pass."
+                more="Uses each Project's effective cleanup rules and updates the worktree lists below. Turn on at least one automatic cleanup rule above before running."
+                focused={props.focusedSetting === "code-worktree-cleanup-run-now"}
+                label="Run cleanup now"
+                scope="host"
+                settingId="code-worktree-cleanup-run-now"
+              >
+                <OctantButton
+                  disabled={runningCleanup || !anyAutomaticCleanup}
+                  onClick={() => void triggerCleanupNow()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {runningCleanup ? "Running…" : "Run cleanup now"}
+                </OctantButton>
+              </SettingRow>
+              {cleanupNotice === undefined ? null : (
+                <div className="safe-networks__status" aria-live="polite">
+                  <p>{cleanupNotice}</p>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="settings-feedback-slot" aria-live="polite">
             {message === undefined ? null : (

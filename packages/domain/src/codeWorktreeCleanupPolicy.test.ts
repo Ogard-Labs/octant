@@ -158,6 +158,27 @@ describe("resolveWorktreeSettingsForProject", () => {
       cleanup: { onArchive: true, whenMerged: true, ignoredFiles: "remove" },
     });
   });
+
+  it("honors explicit null overrides for location, inactivityDays, and settledDays without inheriting global values", () => {
+    const projectA = "10000000-0000-4000-8000-000000000001";
+    const settings = {
+      location: "/Volumes/Data/Worktrees",
+      cleanup: { onArchive: true, inactivityDays: 14, settledDays: 2 },
+      byProject: {
+        [projectA]: {
+          location: null,
+          cleanup: { inactivityDays: null, settledDays: null },
+        },
+      },
+    };
+    const resolved = resolveWorktreeSettingsForProject(settings, projectA);
+    expect(resolved).toEqual({
+      cleanup: { onArchive: true },
+    });
+    expect(resolved.location).toBeUndefined();
+    expect(hasAutomaticWorktreeCleanup(resolved.cleanup)).toBe(false);
+    expect(hasAutomaticWorktreeCleanup(settings.byProject[projectA].cleanup)).toBe(false);
+  });
 });
 
 describe("what a thread says while its worktree is gone", () => {

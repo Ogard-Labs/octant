@@ -903,6 +903,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "worktree cleanup ignored files local changes uncommitted untracked env node_modules build cache advanced",
         },
         {
+          id: settingId("code-worktree-cleanup-run-now"),
+          label: "Run cleanup now",
+          scope: "host",
+          nativeRequired: "worktreeListsAvailable",
+          keywords: "worktree cleanup run now sweep reclaim disk space manual immediate",
+        },
+        {
           id: settingId("archived-worktrees"),
           label: "Worktrees kept after archiving",
           scope: "host",

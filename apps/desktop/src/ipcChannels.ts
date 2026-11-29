@@ -103,6 +103,7 @@ export const DESKTOP_IPC_CHANNELS = {
   selectProjectRoot: "octant:project:select-root",
   selectLocalPluginFolder: "octant:extensions:select-local-plugin-folder",
   selectSkillFolder: "octant:extensions:select-skill-folder",
+  selectWorktreeFolder: "octant:code:select-worktree-folder",
   selectRuntimeBinary: "octant:providers:select-runtime-binary",
   saveSupportBundle: "octant:diagnostics:save-support-bundle",
   downloadThreadVideoArchive: "octant:thread-export:download-video-archive",

@@ -262,7 +262,11 @@ export function parseSemanticBranchSuggestion(
     .map((line) => line.trim())
     .find((line) => line.length > 0);
   if (firstLine === undefined) return undefined;
-  const cleaned = firstLine.replace(/^`+|`+$/g, "").trim();
+  let start = 0;
+  while (start < firstLine.length && firstLine[start] === "`") start += 1;
+  let end = firstLine.length;
+  while (end > start && firstLine[end - 1] === "`") end -= 1;
+  const cleaned = firstLine.slice(start, end).trim();
   const match = /^([a-z]+)(?:\/|:\s*|\s+)(.+)$/i.exec(cleaned);
   if (match === null) return undefined;
   const candidatePrefix = `${(match[1] ?? "").toLowerCase()}/`;

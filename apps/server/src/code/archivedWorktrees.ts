@@ -10,6 +10,7 @@ import type {
   ProjectId,
   RemoveArchivedWorktreeResult,
 } from "@octant/contracts";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 import type { ManagedWorktreeService } from "./managedWorktreeService";
 import type { LoadedManagedWorktreeSet } from "./managedWorktreeSetReceiptStore";
@@ -67,9 +68,14 @@ export interface ArchivedWorktreesDependencies {
   readonly workGoing?: (threadId: CodeThreadId) => boolean;
   /**
    * Whether archiving a thread removes its clean, delivered worktree. Absent is
-   * on: a person turns it off in Settings › Code › Worktrees (globally or per Project).
+   * on: a person turns it off in Settings › Worktrees (globally or per Project).
    */
   readonly cleanupOnArchive?: (projectId?: ProjectId) => boolean;
+  /**
+   * How archive cleanup handles ignored files (`.env`, `node_modules`). Absent
+   * is `"keep"`, matching automatic sweep cleanup.
+   */
+  readonly ignoredFiles?: (projectId?: ProjectId) => CodeWorktreeIgnoredFilesPolicy | undefined;
   /** Override for tests; production walks the folder. */
   readonly measure?: (path: string) => Promise<FolderSize | undefined>;
 }
@@ -221,9 +227,15 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
         return;
       const receipt = await ownedReceipt(thread);
       if (receipt?.state === "ready") {
+        const ignoredFiles = dependencies.ignoredFiles?.(thread.projectId);
         await dependencies
           .cleanup(
-            { receiptId: receipt.receiptId, confirmedByLocalUser: false, onArchive: true },
+            {
+              receiptId: receipt.receiptId,
+              confirmedByLocalUser: false,
+              onArchive: true,
+              ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
+            },
             new AbortController().signal,
             () =>
               !dependencies.turnInProgress(threadId) && dependencies.workGoing?.(threadId) !== true,

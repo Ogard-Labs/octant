@@ -228,6 +228,64 @@ describe("Code aggregate contracts", () => {
         decodeCodeSettings({ ...settings, worktrees: { cleanup: { settledDays } } }),
       ).toThrow();
     }
+    expect(
+      decodeCodeSettings({
+        ...settings,
+        worktrees: {
+          location: "/Volumes/Data/Worktrees",
+          cleanup: { inactivityDays: 14, settledDays: 2 },
+          byProject: {
+            [ids.project]: {
+              location: null,
+              cleanup: { inactivityDays: null, settledDays: null },
+            },
+          },
+        },
+      }),
+    ).toMatchObject({
+      worktrees: {
+        byProject: {
+          [ids.project]: {
+            location: null,
+            cleanup: { inactivityDays: null, settledDays: null },
+          },
+        },
+      },
+    });
+    expect(
+      decodeCodeCommand({
+        kind: "check-code-worktree-location",
+        location: "~/worktrees",
+      }),
+    ).toEqual({
+      kind: "check-code-worktree-location",
+      location: "~/worktrees",
+    });
+    expect(decodeCodeCommand({ kind: "run-code-worktree-cleanup-sweep" })).toEqual({
+      kind: "run-code-worktree-cleanup-sweep",
+    });
+    expect(
+      decodeCodeCommandResult({
+        kind: "worktree-location-checked",
+        status: "will-create",
+        resolvedPath: "/Users/me/worktrees",
+      }),
+    ).toEqual({
+      kind: "worktree-location-checked",
+      status: "will-create",
+      resolvedPath: "/Users/me/worktrees",
+    });
+    expect(
+      decodeCodeCommandResult({
+        kind: "worktree-cleanup-sweep-ran",
+        reclaimedCount: 2,
+        skippedCount: 1,
+      }),
+    ).toEqual({
+      kind: "worktree-cleanup-sweep-ran",
+      reclaimedCount: 2,
+      skippedCount: 1,
+    });
     for (const branchPrefix of [
       "",
       "/",

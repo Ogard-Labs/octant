@@ -360,4 +360,25 @@ describe("worktree reclaim sweep", () => {
       expect.any(AbortSignal),
     );
   });
+
+  it("runs on demand via runNow and shares an in-flight pass instead of overlapping", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { sweep, reclaim } = setup({
+      choices: { inactivityDays: 14 },
+      reclaim: async (threadId) => {
+        await gate;
+        return { status: "reclaimed", receipt: receipt(threadId) };
+      },
+    });
+    const first = sweep.runNow();
+    const second = sweep.runNow();
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toEqual(b);
+    expect(a.reclaimed.length).toBeGreaterThan(0);
+    expect(reclaim).toHaveBeenCalledTimes(a.reclaimed.length);
+  });
 });

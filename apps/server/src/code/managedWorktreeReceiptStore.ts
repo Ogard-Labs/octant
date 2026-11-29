@@ -62,7 +62,17 @@ export interface CreateManagedWorktreeReceiptInput {
   readonly seed?: ChildWorktreeSnapshotData;
 }
 
-export type ManagedWorktreeReceiptLookup = Omit<CreateManagedWorktreeReceiptInput, "expectedHead">;
+export type ManagedWorktreeReceiptLookup = Omit<
+  CreateManagedWorktreeReceiptInput,
+  "expectedHead" | "canonicalWorktreePath" | "customWorktreeRoot"
+> & {
+  /**
+   * Optional worktree path filter. Omit when looking up a receipt across
+   * possible host worktree locations; callers then verify the loaded receipt
+   * with `recognizedManagedTargetPath(..., receipt.customWorktreeRoot)`.
+   */
+  readonly canonicalWorktreePath?: string;
+};
 
 /**
  * What a restorable cleanup recorded before it removed the folder: the branch
@@ -412,13 +422,39 @@ export class ManagedWorktreeReceiptStore {
   async findActive(
     input: ManagedWorktreeReceiptLookup,
   ): Promise<ManagedWorktreeReceipt | undefined> {
-    const claimed = await this.#readReceipt(this.#claimPath(input));
-    if (claimed === undefined) return undefined;
-    const receipt = (await this.load(claimed.receiptId)) ?? claimed;
-    if (receipt !== undefined && !sameReceiptLookup(receipt, input)) {
-      throw new Error("conflicting managed worktree receipt");
+    if (input.canonicalWorktreePath !== undefined) {
+      const claimed = await this.#readReceipt(
+        this.#claimPath({
+          repositoryId: input.repositoryId,
+          canonicalWorktreePath: input.canonicalWorktreePath,
+        }),
+      );
+      if (claimed === undefined) return undefined;
+      const receipt = (await this.load(claimed.receiptId)) ?? claimed;
+      if (receipt !== undefined && !sameReceiptLookup(receipt, input)) {
+        throw new Error("conflicting managed worktree receipt");
+      }
+      return receipt.state === "removed" ? undefined : receipt;
     }
-    return receipt.state === "removed" ? undefined : receipt;
+    let entries: string[];
+    try {
+      entries = await readdir(this.#root);
+    } catch (error) {
+      if (hasErrorCode(error, "ENOENT")) return undefined;
+      throw error;
+    }
+    let match: ManagedWorktreeReceipt | undefined;
+    for (const entry of entries) {
+      if (!/^[0-9a-f-]{36}\.json$/i.test(entry)) continue;
+      const receipt = await this.#readReceipt(join(this.#root, entry)).catch(() => undefined);
+      if (receipt === undefined || receipt.state === "removed") continue;
+      if (!sameReceiptLookup(receipt, input)) continue;
+      if (match !== undefined) {
+        throw new Error("conflicting managed worktree receipt");
+      }
+      match = receipt;
+    }
+    return match;
   }
 
   async transition(
@@ -631,7 +667,8 @@ function sameReceiptLookup(
     receipt.threadId === input.threadId &&
     receipt.checkoutId === input.checkoutId &&
     receipt.canonicalRepositoryPath === input.canonicalRepositoryPath &&
-    receipt.canonicalWorktreePath === input.canonicalWorktreePath &&
+    (input.canonicalWorktreePath === undefined ||
+      receipt.canonicalWorktreePath === input.canonicalWorktreePath) &&
     receipt.branchIntent === input.branchIntent &&
     receipt.refIntent === input.refIntent
   );

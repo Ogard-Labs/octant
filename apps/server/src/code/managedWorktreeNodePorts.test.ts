@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
-import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
+import { assessWorktreeLocation, createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import { ManagedWorktreeReclaimService } from "./managedWorktreeReclaim";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
@@ -1019,22 +1019,22 @@ describe("managed worktree Node ports", () => {
       });
     });
 
-    it("reclaims a squash-merged worktree when the linked pull request is merged and refuses newer local commits", async () => {
+    it("reclaims a squash-merged worktree only when HEAD matches or precedes the merged PR head SHA, never for newer local commits", async () => {
       const w = await readyWorktree();
       await writeFile(join(w.created.targetPath, "feature.txt"), "hello");
       await w.git("-C", w.created.targetPath, "add", "feature.txt");
       await w.git("-C", w.created.targetPath, "commit", "-m", "squash me");
-      const headTime = await w.ports.git.readHeadCommittedAtMs?.(w.created.targetPath, signal);
-      expect(headTime?.status).toBe("observed");
-      const mergedAtMs = headTime?.status === "observed" ? headTime.committedAtMs + 5_000 : 0;
+      const mergedHeadSha = (
+        await execFileAsync("git", ["-C", w.created.targetPath, "rev-parse", "HEAD"])
+      ).stdout.trim();
 
-      let simulatePostMerge = false;
       const prReclaim = new ManagedWorktreeReclaimService({
         receipts: w.receipts,
         ...w.ports,
         authority: w.authority,
-        isPullRequestMerged: ({ headCommittedAtMs }) =>
-          !simulatePostMerge && headCommittedAtMs !== undefined && headCommittedAtMs <= mergedAtMs,
+        isPullRequestMerged: async ({ head, isCommitIncludedIn }) =>
+          head.toLowerCase() === mergedHeadSha.toLowerCase() ||
+          (isCommitIncludedIn !== undefined && (await isCommitIncludedIn(head, mergedHeadSha))),
       });
 
       // Without PR merge awareness, git ancestry says undelivered (not in development).
@@ -1043,31 +1043,103 @@ describe("managed worktree Node ports", () => {
         reason: "undelivered",
       });
 
-      // If a commit landed after merge, PR merge awareness refuses.
-      simulatePostMerge = true;
-      await expect(
-        prReclaim.reclaim(
-          { receiptId: w.receiptId, trigger: "delivered", isIdle: () => true },
-          signal,
-        ),
-      ).resolves.toMatchObject({ status: "refused", reason: "undelivered" });
-
-      // When the PR is merged at/after HEAD commit time, reclaim succeeds.
-      simulatePostMerge = false;
+      // Exact PR head SHA match allows reclaim.
       await expect(
         prReclaim.reclaim(
           { receiptId: w.receiptId, trigger: "delivered", isIdle: () => true },
           signal,
         ),
       ).resolves.toMatchObject({ status: "reclaimed" });
+
+      // Restore, then add a newer unpushed commit right away: commit-identity check MUST refuse.
+      await expect(w.restore()).resolves.toMatchObject({ status: "restored" });
+      await writeFile(join(w.created.targetPath, "after-merge.txt"), "unpushed");
+      await w.git("-C", w.created.targetPath, "add", "after-merge.txt");
+      await w.git("-C", w.created.targetPath, "commit", "-m", "post-merge local work");
+      await expect(
+        prReclaim.reclaim(
+          { receiptId: w.receiptId, trigger: "delivered", isIdle: () => true },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "refused", reason: "undelivered" });
+    });
+
+    it("honors ignoredFiles on archive cleanup: refuses ignored files by default and removes them only when configured to remove", async () => {
+      const w = await readyWorktree();
+      const archiveService = new ManagedWorktreeService({
+        grants: new ManagedRootGrantStore(),
+        receipts: w.receipts,
+        ...w.ports,
+        authority: {
+          observeCleanupEligibility: async () => ({
+            status: "eligible" as const,
+            active: false,
+            delivered: true,
+            checkoutId: decodeCheckoutId(w.created.receipt.checkoutId),
+            repositoryId: decodeCodeRepositoryId(w.created.receipt.repositoryId),
+          }),
+        },
+        now: () => 1_000,
+      });
+      await writeFile(join(w.created.targetPath, ".gitignore"), ".env\n");
+      await w.git("-C", w.created.targetPath, "add", ".gitignore");
+      await w.git("-C", w.created.targetPath, "commit", "-m", "ignore env");
+      await w.git("-C", w.created.targetPath, "branch", "delivered-archive-ref");
+      await writeFile(join(w.created.targetPath, ".env"), "LOCAL_SECRET=1\n");
+
+      // Default ("keep") refuses archive cleanup while an ignored file is present.
+      await expect(
+        archiveService.cleanup(
+          { receiptId: w.receiptId, confirmedByLocalUser: false, onArchive: true },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "refused", reason: "unrecoverable-files" });
+
+      // "remove" still refuses untracked files, then succeeds once only ignored files remain.
+      await writeFile(join(w.created.targetPath, "untracked.txt"), "draft");
+      await expect(
+        archiveService.cleanup(
+          {
+            receiptId: w.receiptId,
+            confirmedByLocalUser: false,
+            onArchive: true,
+            ignoredFiles: "remove",
+          },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "refused", reason: "dirty" });
+
+      await rm(join(w.created.targetPath, "untracked.txt"));
+      await expect(
+        archiveService.cleanup(
+          {
+            receiptId: w.receiptId,
+            confirmedByLocalUser: false,
+            onArchive: true,
+            ignoredFiles: "remove",
+          },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "removed" });
     });
   });
 
-  it("creates, reclaims, and restores a managed worktree in a custom location even after the location setting changes", async () => {
+  it("creates, reclaims, and restores a managed worktree in a custom location (auto-creating missing folders, refusing unmounted mounts and inside-repo)", async () => {
     const fixture = await createRepository();
-    const customBase = await mkdtemp(join(tmpdir(), "octant-custom-worktree-location-"));
-    directories.push(customBase);
-    const canonicalCustomBase = await realpath(customBase);
+    const customParent = await mkdtemp(join(tmpdir(), "octant-custom-worktree-location-"));
+    directories.push(customParent);
+    const customBase = join(customParent, "nested-worktrees");
+    expect(await assessWorktreeLocation(customBase)).toEqual({
+      status: "will-create",
+      resolvedPath: join(await realpath(customParent), "nested-worktrees"),
+    });
+    expect(
+      await assessWorktreeLocation("/Volumes/octant-missing-drive-99999/Worktrees", "darwin"),
+    ).toEqual({ status: "unmounted" });
+    expect(
+      await assessWorktreeLocation("/mnt/octant-missing-drive-99999/worktrees", "linux"),
+    ).toEqual({ status: "unmounted" });
+
     const ports = createManagedWorktreeNodePorts();
     const observed = await ports.repository.observe(fixture.repository, signal);
     if (observed.status !== "available") throw new Error("expected available repository");
@@ -1108,6 +1180,7 @@ describe("managed worktree Node ports", () => {
     } as const;
     const plan = await service.planCreation(input, signal);
     if (plan.status !== "planned") throw new Error(`expected planned, got ${plan.status}`);
+    const canonicalCustomBase = await realpath(customBase);
     expect(plan.targetPath).toBe(
       join(canonicalCustomBase, ".octant-worktrees", repositoryId, threadId),
     );
@@ -1132,7 +1205,7 @@ describe("managed worktree Node ports", () => {
       reclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
     ).resolves.toMatchObject({ status: "restored" });
 
-    // Refuses a location inside the repository itself.
+    // Refuses a location inside the repository itself with location-unavailable.
     configuredLocation = fixture.repository;
     const insidePlan = await service.planCreation(
       {
@@ -1146,7 +1219,7 @@ describe("managed worktree Node ports", () => {
       },
       signal,
     );
-    expect(insidePlan).toEqual({ status: "refused", reason: "repository-mismatch" });
+    expect(insidePlan).toEqual({ status: "refused", reason: "location-unavailable" });
   });
 
   it("fetches and resolves the tracked upstream remote branch even when its name differs from the local branch", async () => {
