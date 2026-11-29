@@ -137,12 +137,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     // The settled turn's steps, opened from their one summary line.
     open: ".turn-activity__disclosure--toolchain > summary",
+    // The reply's code takes the editor's colours once its engine loads.
+    waitFor: ".code-block__pre .mtk1",
   },
   {
     // The same transcript at its end: the finished receipt and the turn still running.
     id: "code-transcript-end",
     narrow: true,
     scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
+    waitFor: ".code-block__pre .mtk1",
   },
   { id: "terminal-pane", narrow: true },
   {

@@ -1058,15 +1058,15 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    reply and task list, drawn as a header line so it reads like one; the task
    card's own bottom margin spaces it, so it adds no rule here. It shrinks its
    step to an ellipsis instead of wrapping, and the clock keeps tabular digits
-   in a fixed minimum width so a tick never moves the words beside it. */
+   so a tick never moves the words beside it; the step moves only when the
+   clock gains a place (10s, 1m 00s). A fixed 8ch width for the longest form
+   left a wide blank before the step for a whole turn ("14s      · Read"). */
 .turn-header__status--live {
   flex: 0 1 auto;
   min-width: 0;
 }
 
 .turn-header__elapsed {
-  /* Wide enough for the longest form, "59m 59s" and "10h 05m". */
-  min-width: 8ch;
   font-variant-numeric: tabular-nums;
 }
 

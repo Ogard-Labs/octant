@@ -13,8 +13,10 @@ the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away
 with the top of a long turn. The clock counts from the turn's own start (not from when the row
-mounted) once a second in tabular digits with a fixed minimum width, so a tick
-moves nothing; the step is the title of the newest running tool, left out when
+mounted) once a second in tabular digits, so a tick moves nothing and the step
+moves only when the clock gains a place (10s, 1m 00s): a fixed width for the
+longest form left a wide blank before the step all turn ("14s · bun run
+test", 2026-11-29); the step is the title of the newest running tool, left out when
 none runs (a reply that spoke before a tool ran still names it), and clips to an ellipsis. The live
 region holds the step alone, so a change of step is announced politely and the
 clock is never read; the timer stops when the turn settles and when the row
@@ -192,15 +194,20 @@ reading background opaque: the plate's keep is 100% and it covers the whole
 pane there, and the pane's own fill stays under the thread.
 
 The follow-up composer has 24px of space above it outside the transcript
-scroll frame, so a reply never touches the input. Running text, tables and code
-blocks all run the column's width, which is the reading width the person chose,
+scroll frame, so a reply never touches the input. Running text, tables, code blocks and the cards a turn ends with (the files it
+changed, the finished receipt) all run the column's width, which is the reading
+width the person chose,
 and end on the same edge as the divider, the bubble and the composer (a 72ch cap
 on prose stopped paragraphs at about 635px at every width past Narrow, so the
 setting only ever moved tables); markdown headings inside it are headings on
 the type scale (20/17/15/14 at weight 600, 24px above and 12px below), lists
 sit 4px apart, and a fenced block is a
 `CodeBlock`: a 28px header strip naming the language with a ghost copy control,
-then detail-size mono on the application ground. Tool rows are 28px each, the
+then detail-size mono on the application ground, in the Files editor's syntax
+colours: the block draws plain, and colours once the editor's engine has
+loaded, which it does on the first fenced block with a language and never with
+the window; a language the editor does not know, or an engine that fails to
+load, stays plain. Tool rows are 28px each, the
 name at the body size and the state at the right as detail text with a 12px
 mark (spinner, check, cross), indented together and parted by their height
 alone, with no line between them (a hairline under every row made a turn's
@@ -212,7 +219,12 @@ answered is a 28px line among them, not a disclosure: a 14px shield mark
 allowed", "asked you", or "denied", the call in detail-size mono, the
 one-sentence reason in the muted ink, and the rule or model and the latency
 at the right as detail text. It always names Shield, never the provider, and
-does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
+does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. Counts are
+figures, in the interface face with tabular digits (only paths are mono), and a
+side with no lines is left out rather than shown as "−0", here, on the receipt
+and in Review. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card, inside the turn 12px
+under the files card and before the turn's actions (drawn after the turn's row
+it sat about 70px lower, past the hidden actions and the row gap), showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
 whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
 a header tile naming the subject, the question, the reason, the call in a quiet
 well, and the answers at the trailing edge. A provider approval reads as a plain

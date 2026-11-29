@@ -736,3 +736,30 @@ function setControlledValue(lease: ModelLease, value: string): void {
     lease.controlledUpdateDepth -= 1;
   }
 }
+
+/**
+ * A reply's fenced code in the editor's own syntax colours, as Monaco's
+ * tokenized HTML, or nothing when no editor language answers to the fence's
+ * tag. The tag matches a language's id, one of its names or one of its file
+ * extensions, so "tsx", "ts" and "TypeScript" all colour as TypeScript.
+ */
+export async function colorizeCode(
+  code: string,
+  tag: string,
+  colors: EditorColorProjection,
+): Promise<string | undefined> {
+  const wanted = tag.trim().toLowerCase();
+  if (wanted.length === 0) return undefined;
+  const language = monaco.languages
+    .getLanguages()
+    .find(
+      (entry) =>
+        entry.id === wanted ||
+        entry.aliases?.some((alias) => alias.toLowerCase() === wanted) === true ||
+        entry.extensions?.includes(`.${wanted}`) === true,
+    );
+  if (language === undefined) return undefined;
+  installMonacoEnvironment();
+  applyEditorColors(colors);
+  return monaco.editor.colorize(code, language.id, { tabSize: 2 });
+}
