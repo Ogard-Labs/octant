@@ -33,7 +33,7 @@ export type ThreadWorkingSubagentKind = typeof ThreadWorkingSubagentKind.Type;
 export const ThreadWorkingSubagentWait = Schema.Struct({
   kind: ThreadWorkingSubagentKind,
   /** Run id for managed runs, observation id for provider children, child thread id for side tasks. */
-  id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  id: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
   /** The child thread's mode for side-task children, so Open navigates straight there. */
   childMode: Schema.optional(OctantMode),
   task: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),

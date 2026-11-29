@@ -61,6 +61,14 @@ describe("thread waits contracts", () => {
           stoppable: true,
         },
         {
+          kind: "provider",
+          id: `obs-${"a".repeat(700)}`,
+          task: "Explore parser",
+          status: "running",
+          startedAt: "2026-11-26T09:58:30.000Z",
+          stoppable: false,
+        },
+        {
           kind: "side-task",
           id: "95000000-0000-4000-8000-000000000004",
           childMode: "work",
@@ -72,7 +80,8 @@ describe("thread waits contracts", () => {
       ],
     });
     expect(decoded.tasks[0]?.stoppable).toBe(true);
-    expect(decoded.subagents).toHaveLength(2);
+    expect(decoded.subagents).toHaveLength(3);
+    expect(decoded.subagents[1]?.id).toBe(`obs-${"a".repeat(700)}`);
     expect(decoded.wakeups).toHaveLength(1);
     expect(decoded.pullRequests).toHaveLength(1);
   });

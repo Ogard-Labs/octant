@@ -493,6 +493,7 @@ describe("the unified waiting row", () => {
     const openSubagent = vi.fn();
     const openSideTask = vi.fn();
     const openPullRequest = vi.fn();
+    const longObservationId = `provider-agent-${"x".repeat(600)}`;
     let current = unifiedWaits({
       mode: "code",
       tasks: [
@@ -537,7 +538,7 @@ describe("the unified waiting row", () => {
         },
         {
           kind: "provider",
-          id: "observation:provider-agent-1",
+          id: longObservationId,
           task: "Provider exploration",
           status: "running",
           startedAt: "2026-11-26T09:06:00.000Z",
@@ -614,8 +615,16 @@ describe("the unified waiting row", () => {
     ).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Stop agent: Side review" })).toBeNull();
 
+    // Opening a managed agent passes its raw run id.
+    await user.click(within(dialog).getByRole("button", { name: "Open agent: Managed audit" }));
+    expect(openSubagent).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333");
+    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    const dialogAfterManagedOpen = await screen.findByRole("dialog", { name: "Background work" });
+
     // Cancel pending wake-up, run missed wake-up, stop managed agent, and stop one live task.
-    await user.click(within(dialog).getByRole("button", { name: "Cancel the wake-up: Check CI" }));
+    await user.click(
+      within(dialogAfterManagedOpen).getByRole("button", { name: "Cancel the wake-up: Check CI" }),
+    );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "cancel-wakeup",
@@ -626,7 +635,9 @@ describe("the unified waiting row", () => {
     );
 
     await user.click(
-      within(dialog).getByRole("button", { name: "Run wake-up now: Retry staging check" }),
+      within(dialogAfterManagedOpen).getByRole("button", {
+        name: "Run wake-up now: Retry staging check",
+      }),
     );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -637,7 +648,9 @@ describe("the unified waiting row", () => {
       }),
     );
 
-    await user.click(within(dialog).getByRole("button", { name: "Stop agent: Managed audit" }));
+    await user.click(
+      within(dialogAfterManagedOpen).getByRole("button", { name: "Stop agent: Managed audit" }),
+    );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "stop-subagent",
@@ -647,7 +660,9 @@ describe("the unified waiting row", () => {
       }),
     );
 
-    await user.click(within(dialog).getByRole("button", { name: "Stop: bun run dev" }));
+    await user.click(
+      within(dialogAfterManagedOpen).getByRole("button", { name: "Stop: bun run dev" }),
+    );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "stop-live-task",
@@ -657,11 +672,15 @@ describe("the unified waiting row", () => {
       }),
     );
 
-    await waitFor(() => expect(within(dialog).queryByText("Managed audit")).toBeNull());
+    await waitFor(() =>
+      expect(within(dialogAfterManagedOpen).queryByText("Managed audit")).toBeNull(),
+    );
 
     // Open buttons close Details and call the respective opener.
     await user.click(
-      within(dialog).getByRole("button", { name: "Open: Watching pull request #372" }),
+      within(dialogAfterManagedOpen).getByRole("button", {
+        name: "Open: Watching pull request #372",
+      }),
     );
     expect(openPullRequest).toHaveBeenCalledWith(
       expect.objectContaining({ number: 372, repositoryOwner: "octant" }),
@@ -672,7 +691,7 @@ describe("the unified waiting row", () => {
     await user.click(
       within(dialog2).getByRole("button", { name: "Open agent: Provider exploration" }),
     );
-    expect(openSubagent).toHaveBeenCalledWith("observation:provider-agent-1");
+    expect(openSubagent).toHaveBeenCalledWith(`observation:${longObservationId}`);
 
     await user.click(screen.getByRole("button", { name: "Show background work details" }));
     const dialog3 = await screen.findByRole("dialog", { name: "Background work" });

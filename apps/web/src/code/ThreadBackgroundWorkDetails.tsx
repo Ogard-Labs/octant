@@ -5,6 +5,7 @@ import { useId, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { X } from "../ui/icons";
+import { observedChildSelectionId } from "../agents/ObservedChildActivity";
 import { firstLineText, waitDetail, waitKey, waitLabel, wakeupFireTime } from "./threadWaitCopy";
 import "./thread-background-work.css";
 
@@ -233,6 +234,10 @@ export function ThreadBackgroundWorkDetails(props: {
                             threadId: agent.id,
                             title,
                           });
+                        } else if (agent.kind === "provider") {
+                          props.onOpenSubagent?.(
+                            observedChildSelectionId({ observationId: agent.id }),
+                          );
                         } else {
                           props.onOpenSubagent?.(agent.id);
                         }

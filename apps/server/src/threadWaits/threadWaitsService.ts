@@ -375,7 +375,7 @@ export class ThreadWaitsService {
       if (startedAt === undefined) continue;
       items.push({
         kind: "provider",
-        id: child.observationId.slice(0, 512),
+        id: child.observationId,
         task: boundedTask(child.task ?? child.latestSummary ?? "Working agent", "Working agent"),
         status: child.lifecycleStatus,
         startedAt,
@@ -393,7 +393,7 @@ export class ThreadWaitsService {
       if (startedAt === undefined) continue;
       items.push({
         kind: "side-task",
-        id: sideTask.childThreadId.slice(0, 512),
+        id: sideTask.childThreadId,
         childMode: sideTask.offer.mode,
         task: boundedTask(sideTask.offer.title, "Side task"),
         status: "working",

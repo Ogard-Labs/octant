@@ -102,9 +102,11 @@ const sideTaskOffer = decodeSideTaskOffer({
   offeredAt: "2026-11-26T09:53:00.000Z",
 });
 
+const longObservationId = `obs-live-${"a".repeat(700)}`;
+
 const liveObservation: AgentObservedChild = {
   kind: "observed",
-  observationId: "obs-live",
+  observationId: longObservationId,
   providerInstanceId: "provider-1",
   sessionId: "session-1",
   childAgentId: "child-1",
@@ -315,7 +317,7 @@ describe("unified thread waits routes and service", () => {
     expect(codeBody.subagents.map((s) => [s.kind, s.id, s.stoppable])).toEqual([
       ["managed", String(runId), true],
       ["side-task", sideTaskThreadId, false],
-      ["provider", "obs-live", false],
+      ["provider", longObservationId, false],
     ]);
 
     const workRes = await handle(readReq("work", workThreadId));
