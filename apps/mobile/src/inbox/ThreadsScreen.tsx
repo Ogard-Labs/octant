@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, useTheme } from "../../design-system";
+import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -17,6 +18,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadUndo } from "./ThreadUndo";
 import { ThreadGroup } from "./ThreadGroup";
@@ -53,10 +55,9 @@ export function ThreadsScreen(props: {
   const { colors } = useTheme();
   const { transports, hosts, inboxHostFilter, setInboxHostFilter } = useMobileSession();
   const { rows, loading, refresh, projects, projectName } = useMobileThreads();
-  const [project, setProject] = useState<MobileThreadFilter["project"]>("all");
-  // Working is open and the shelves are folded until the person says otherwise.
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(["snoozed", "settled"]));
-  const [query, setQuery] = useState("");
+  // The place keeps these, so folding or unfolding the phone keeps them too.
+  const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
+  const keptScroll = useKeptScroll(livePlaceListState.threads);
   const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
   useFocusEffect(
     useCallback(() => {
@@ -88,9 +89,12 @@ export function ThreadsScreen(props: {
     };
   }, [query, transports]);
 
-  // Home can also narrow Threads to one computer.
+  // Home can also narrow Threads to one computer, and a Project leaves with
+  // the computer that holds it.
   const heldProject =
-    project !== "all" && inboxHostFilter !== "all" && project.hostId !== inboxHostFilter
+    project === "all" ||
+    (inboxHostFilter !== "all" && project.hostId !== inboxHostFilter) ||
+    !hosts.some((host) => host.hostId === project.hostId)
       ? "all"
       : project;
   const shown = useMemo(() => {
@@ -132,11 +136,15 @@ export function ThreadsScreen(props: {
   return (
     <View style={{ flex: 1 }} testID="mobile-threads">
       <ScreenHeader
-        search={{ placeholder: MOBILE_COPY.searchThreads, onChangeText: setQuery }}
+        search={{
+          placeholder: MOBILE_COPY.searchThreads,
+          onChangeText: (search) => keep({ search }),
+        }}
         place
         title={MOBILE_SCREEN_TITLES.threads}
       />
       <ScrollView
+        {...keptScroll}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -148,12 +156,19 @@ export function ThreadsScreen(props: {
           showsHorizontalScrollIndicator={false}
           style={styles.pillRow}
         >
+          {/* First, so a narrow list column shows what narrowed it. */}
+          <SearchPill
+            onClear={() => keep({ search: "" })}
+            search={query}
+            testID="mobile-threads-active-query"
+          />
           <ChoicePill
             neutral="all"
             onSelect={(hostId) => {
               setInboxHostFilter(hostId);
               // A Project leaves the filter with the computer that holds it.
-              setProject((held) => (held !== "all" && held.hostId !== hostId ? "all" : held));
+              const held = livePlaceListState.threads.read().project;
+              if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
             }}
             options={[
               { id: "all", label: MOBILE_COPY.allHosts },
@@ -169,11 +184,12 @@ export function ThreadsScreen(props: {
               const chosen = offeredProjects.find(
                 (entry) => `${entry.hostId}:${entry.projectId}` === id,
               );
-              setProject(
-                chosen === undefined
-                  ? "all"
-                  : { hostId: chosen.hostId, projectId: chosen.projectId },
-              );
+              keep({
+                project:
+                  chosen === undefined
+                    ? "all"
+                    : { hostId: chosen.hostId, projectId: chosen.projectId },
+              });
             }}
             options={[
               { id: "all", label: MOBILE_COPY.allProjects },
@@ -270,12 +286,11 @@ export function ThreadsScreen(props: {
                 onOpen={props.onOpenThread}
                 onToggle={
                   shelf
-                    ? () =>
-                        setFolded((current) => {
-                          const next = new Set(current);
-                          if (!next.delete(group.id)) next.add(group.id);
-                          return next;
-                        })
+                    ? () => {
+                        const next = new Set(livePlaceListState.threads.read().folded);
+                        if (!next.delete(group.id)) next.add(group.id);
+                        keep({ folded: next });
+                      }
                     : undefined
                 }
                 rows={group.rows}

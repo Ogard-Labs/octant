@@ -4,12 +4,12 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, typography, useTheme } from "../../design-system";
+import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { FilterChips } from "../ui/FilterChips";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
-import type { MobileInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreads } from "./MobileThreadsContext";
 import {
@@ -18,6 +18,7 @@ import {
   formatNotificationAge,
   type RecentNotificationHostInput,
 } from "./recentNotifications";
+import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 
@@ -26,8 +27,9 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
   const { rows, loading, refresh } = useMobileThreads();
-  const [filter, setFilter] = useState<MobileInboxFilter>("all");
-  const [query, setQuery] = useState("");
+  // The place keeps these, so folding or unfolding the phone keeps them too.
+  const [{ search: query, filter }, keep] = usePlaceList(livePlaceListState.inbox);
+  const keptScroll = useKeptScroll(livePlaceListState.inbox);
   const [recentHostInputs, setRecentHostInputs] = useState<
     ReadonlyArray<RecentNotificationHostInput>
   >([]);
@@ -82,6 +84,7 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
     () =>
       StyleSheet.create({
         content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        searchPill: { paddingHorizontal: space.md },
         recentHeading: {
           minHeight: 40,
           flexDirection: "row",
@@ -150,18 +153,22 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
   return (
     <View style={{ flex: 1 }} testID="mobile-inbox">
       <ScreenHeader
-        search={{ placeholder: MOBILE_COPY.searchInbox, onChangeText: setQuery }}
+        search={{
+          placeholder: MOBILE_COPY.searchInbox,
+          onChangeText: (search) => keep({ search }),
+        }}
         place
         title={MOBILE_SCREEN_TITLES.inbox}
       />
       <ScrollView
+        {...keptScroll}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
       >
         <ThreadListNotices />
         <FilterChips
-          onSelect={setFilter}
+          onSelect={(chosen) => keep({ filter: chosen })}
           options={MOBILE_INBOX_FILTERS.map((option) => ({
             id: option.id,
             label: option.label,
@@ -170,6 +177,13 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
           selected={filter}
           testID="mobile-inbox-filter"
         />
+        <View style={styles.searchPill}>
+          <SearchPill
+            onClear={() => keep({ search: "" })}
+            search={query}
+            testID="mobile-inbox-active-query"
+          />
+        </View>
         {loading && rows.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
         {shown.length > 0 ? (
           <ThreadGroup
