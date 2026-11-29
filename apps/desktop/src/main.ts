@@ -4554,7 +4554,9 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
     const sidebar =
-      typeof value === "object" && value !== null ? Reflect.get(value, "toggle-sidebar") : undefined;
+      typeof value === "object" && value !== null
+        ? Reflect.get(value, "toggle-sidebar")
+        : undefined;
     // A chord the menu cannot show leaves the item without one; nothing else is read.
     const next: ViewMenuShortcuts = {
       "toggle-sidebar": typeof sidebar === "string" && sidebar.length <= 64 ? sidebar : undefined,

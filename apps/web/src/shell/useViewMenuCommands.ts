@@ -19,7 +19,9 @@ export interface ViewMenuActions {
  * the sidebar's chord, so a person who rebound it sees their own in the menu.
  */
 export function useViewMenuCommands(
-  hostBridge: Pick<OctantHostBridge, "subscribeViewMenuCommand" | "setViewMenuShortcuts"> | undefined,
+  hostBridge:
+    | Pick<OctantHostBridge, "subscribeViewMenuCommand" | "setViewMenuShortcuts">
+    | undefined,
   actions: ViewMenuActions,
 ): void {
   const latest = useRef(actions);
