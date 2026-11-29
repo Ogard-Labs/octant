@@ -59,6 +59,8 @@ export function CanvasBlockRenderer({
   videoRuntime,
   documentEditRuntime,
   agentEditing,
+  inlineStudio,
+  compactStudio,
   previewStress,
   onAttachElement,
   onQuickExport,
@@ -90,6 +92,10 @@ export function CanvasBlockRenderer({
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively updating this Canvas. */
   readonly agentEditing?: boolean;
+  /** Renders static non-document designs inline as Design Studio artboards. */
+  readonly inlineStudio?: boolean;
+  /** Starts inline Design Studio sidebars collapsed for narrow dock panes. */
+  readonly compactStudio?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach a specific mockup node or design frame element into the thread composer. */
@@ -168,6 +174,8 @@ export function CanvasBlockRenderer({
           {...(designRunRuntime === undefined ? {} : { runRuntime: designRunRuntime })}
           {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
           {...(agentEditing === undefined ? {} : { agentEditing })}
+          {...(inlineStudio === undefined ? {} : { inlineStudio })}
+          {...(compactStudio === undefined ? {} : { compactStudio })}
           {...(previewStress === undefined ? {} : { previewStress })}
           {...(onAttachElement === undefined ? {} : { onAttachDesignElement: onAttachElement })}
           {...(onQuickExport === undefined ? {} : { onQuickExport })}

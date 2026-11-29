@@ -9,12 +9,35 @@
   overflow: hidden;
 }
 
+/* Inline Design Studio fills the Artifacts pane edge-to-edge with no document
+   padding or double scrollbars around the infinite pan/zoom artboard. */
+.canvas-workspace-tab--studio .canvas-tool-surface,
+.canvas-workspace-tab--studio .canvas-view--studio,
+.canvas-workspace-tab--studio .canvas-view--studio > .canvas-view__body,
+.canvas-workspace-tab--studio .canvas-view--studio > .canvas-view__body > .canvas-block {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.design-studio--inline {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
 .design-studio {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 540px;
+  min-height: 460px;
   background: var(--oct-bg);
   color: var(--oct-fg);
 }
@@ -50,6 +73,18 @@
 .design-studio__subtitle {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
+  white-space: nowrap;
+}
+
+.design-studio__readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-pill);
+  border: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
 
@@ -95,6 +130,7 @@
 }
 
 .design-studio__workspace {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -117,6 +153,25 @@
 .design-studio__panel--right {
   width: 288px;
   border-left: 1px solid var(--oct-border);
+}
+
+/* In narrow side-by-side docks, Layers and Inspector float as drawers over the
+   artboard edge so toggling either panel never squeezes the design preview. */
+.design-studio--compact .design-studio__panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 8;
+  width: min(268px, 84%);
+  box-shadow: var(--oct-shadow-float);
+}
+
+.design-studio--compact .design-studio__panel--left {
+  left: 0;
+}
+
+.design-studio--compact .design-studio__panel--right {
+  right: 0;
 }
 
 .design-studio__section {
@@ -216,6 +271,15 @@
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.design-studio__row:hover .design-studio__row-actions,
+.design-studio__row:focus-within .design-studio__row-actions,
+.design-studio__row--selected .design-studio__row-actions,
+.design-studio__section-header .design-studio__row-actions {
+  opacity: 1;
 }
 
 .design-studio__tag {
@@ -258,6 +322,10 @@
 
 .design-studio__viewport[data-panning="true"] {
   cursor: grab;
+}
+
+.design-studio__viewport[data-pan-active="true"] {
+  cursor: grabbing;
 }
 
 .design-studio__viewport[data-tool="box"],
@@ -349,6 +417,11 @@
   pointer-events: none;
   border: 1.5px solid var(--oct-accent);
   border-radius: 2px;
+}
+
+.design-studio__selection-box[data-dragging="true"] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--oct-accent) 8%, transparent);
 }
 
 .design-studio__size-pill {
@@ -515,8 +588,20 @@
 
 .design-studio__font-chips,
 .design-studio__preset-row,
-.design-studio__export-row {
+.design-studio__export-row,
+.design-studio__declared-fonts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
+}
+
+.design-studio__font-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-pill);
+  border: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
 }

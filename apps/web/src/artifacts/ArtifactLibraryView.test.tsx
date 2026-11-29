@@ -626,4 +626,17 @@ describe("Claude pages in the artifact library", () => {
       expect.objectContaining({ account: "claude-work" }),
     );
   });
+
+  it("offers a Design Studio launcher in the Artifacts header when available", async () => {
+    const user = userEvent.setup();
+    const onNewDesign = vi.fn();
+    view({ onNewDesign });
+
+    await user.click(screen.getByTestId("artifact-library-new-design"));
+    expect(onNewDesign).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    view();
+    expect(screen.queryByTestId("artifact-library-new-design")).toBeNull();
+  });
 });

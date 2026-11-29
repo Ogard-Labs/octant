@@ -121,6 +121,23 @@ describe("canvasRecipeStarterBlocks", () => {
     ]);
   });
 
+  it("opens a single visual design recipe as an editable Design Studio starter frame", () => {
+    const studio = decodeCanvasDocumentRecipe({
+      id: "design-studio",
+      title: "Design Studio",
+      whenToUse: "When someone opens a blank visual design artboard.",
+      skeleton: [{ kind: "design", size: "desktop", role: "Blank visual design artboard." }],
+    });
+    const [block] = canvasRecipeStarterBlocks(studio);
+    expect(block).toMatchObject({ kind: "design", size: "desktop", title: "Design Studio" });
+    if (block?.kind !== "design") throw new Error("Expected a design block.");
+    expect(block.frames).toHaveLength(1);
+    expect(block.frames[0]?.customSize).toEqual({ width: 1200, height: 900 });
+    expect(block.frames[0]?.html).toContain('data-octant-id="headline"');
+    expect(block.frames[0]?.html).toContain("Fraunces");
+    expect(() => validateCanvasDefinition(definitionWith([block]))).not.toThrow();
+  });
+
   it("is a valid document at the current Canvas schema", () => {
     expect(() =>
       decodeCanvasDefinition({

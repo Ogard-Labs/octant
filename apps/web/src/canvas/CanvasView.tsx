@@ -96,6 +96,10 @@ export interface CanvasViewProps {
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively revising this Canvas. */
   readonly agentEditing?: boolean;
+  /** Renders a single static visual design Artifact edge-to-edge in Design Studio. */
+  readonly inlineStudio?: boolean;
+  /** Starts inline Design Studio sidebars collapsed in narrow dock panes. */
+  readonly compactStudio?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach an element inside a mockup or static design into the thread composer. */
@@ -119,6 +123,8 @@ export function CanvasView({
   videoRuntime,
   documentEditRuntime,
   agentEditing,
+  inlineStudio,
+  compactStudio,
   previewStress,
   onAttachElement,
   onQuickExport,
@@ -158,6 +164,8 @@ export function CanvasView({
           {...(videoRuntime === undefined ? {} : { videoRuntime })}
           {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
           {...(agentEditing === undefined ? {} : { agentEditing })}
+          {...(inlineStudio === undefined ? {} : { inlineStudio })}
+          {...(compactStudio === undefined ? {} : { compactStudio })}
           {...(previewStress === undefined ? {} : { previewStress })}
           {...(onAttachElement === undefined ? {} : { onAttachElement })}
           {...(onQuickExport === undefined ? {} : { onQuickExport })}

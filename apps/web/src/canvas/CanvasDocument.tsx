@@ -57,6 +57,10 @@ export interface CanvasDocumentProps {
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
   /** True while an agent turn is actively revising this Canvas. */
   readonly agentEditing?: boolean;
+  /** Renders a single static visual design Artifact edge-to-edge in Design Studio. */
+  readonly inlineStudio?: boolean;
+  /** Starts inline Design Studio sidebars collapsed in narrow dock panes. */
+  readonly compactStudio?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach an element inside a mockup or static design into the thread composer. */
@@ -118,6 +122,8 @@ export function CanvasDocument({
   videoRuntime,
   documentEditRuntime,
   agentEditing,
+  inlineStudio = false,
+  compactStudio = false,
   previewStress,
   onAttachElement,
   onQuickExport,
@@ -167,6 +173,8 @@ export function CanvasDocument({
         {...(videoRuntime === undefined ? {} : { videoRuntime })}
         {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
         {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(inlineStudio ? { inlineStudio: true } : {})}
+        {...(compactStudio ? { compactStudio: true } : {})}
         {...(previewStress === undefined ? {} : { previewStress })}
         {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(onQuickExport === undefined ? {} : { onQuickExport })}
@@ -282,12 +290,18 @@ export function CanvasDocument({
     });
   return (
     <article
-      className={placement === "thread" ? "canvas-view canvas-view--thread" : "canvas-view"}
+      className={
+        inlineStudio
+          ? "canvas-view canvas-view--studio"
+          : placement === "thread"
+            ? "canvas-view canvas-view--thread"
+            : "canvas-view"
+      }
       aria-label={definition.title}
       data-design-system={definition.designSystem?.name}
       style={designSystemStyle}
     >
-      {placement === "thread" ? null : (
+      {placement === "thread" || inlineStudio ? null : (
         <header className="canvas-view__header">
           <h1>{definition.title}</h1>
         </header>

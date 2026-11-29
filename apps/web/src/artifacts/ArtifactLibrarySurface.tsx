@@ -44,6 +44,8 @@ export interface ArtifactLibrarySurfaceProps {
   readonly onCreate?: () => void;
   /** Opens the host-wide image generation studio directly from Artifacts. */
   readonly onOpenImageStudio?: () => void;
+  /** Opens a blank Design Studio artboard beside a new thread. */
+  readonly onNewDesign?: () => void;
   /** Injected in tests; the host's synced-artifact commands otherwise. */
   readonly execute?: typeof executeSyncedArtifactCommand;
   /** Injected in tests; the host's Claude page snapshot read otherwise. */
@@ -180,6 +182,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
         {...(props.onOpenImageStudio === undefined
           ? {}
           : { onOpenImageStudio: props.onOpenImageStudio })}
+        {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
         {...(exportClient?.exportOffers === undefined
           ? {}
           : { onExport: (entry) => void openExport(entry) })}

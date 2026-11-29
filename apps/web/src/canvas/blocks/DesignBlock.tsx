@@ -108,6 +108,8 @@ export function DesignBlock({
   runRuntime,
   editRuntime,
   agentEditing,
+  inlineStudio = false,
+  compactStudio = false,
   previewStress,
   onAttachDesignElement,
   onQuickExport,
@@ -123,6 +125,10 @@ export function DesignBlock({
   readonly editRuntime?: CanvasDocumentEditRuntime;
   /** Highlights the design while an agent turn is actively revising this Canvas. */
   readonly agentEditing?: boolean;
+  /** Renders the pan/zoom Design Studio artboard directly inline for design-only Artifacts. */
+  readonly inlineStudio?: boolean;
+  /** Starts Layers & Inspector collapsed for narrow dock panes. */
+  readonly compactStudio?: boolean;
   readonly previewStress?: CanvasPreviewStressState;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
@@ -151,6 +157,21 @@ export function DesignBlock({
       <RunningDesignBlock
         block={block}
         {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+      />
+    );
+  }
+  if (inlineStudio && block.size !== "document") {
+    return (
+      <StaticDesignBlock
+        block={block}
+        compactStudio={compactStudio}
+        inlineStudio
+        {...(assetRuntime === undefined ? {} : { assetRuntime })}
+        {...(fontRuntime === undefined ? {} : { fontRuntime })}
+        {...(editRuntime === undefined ? {} : { editRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
       />
     );
   }
@@ -209,6 +230,8 @@ function StaticDesignBlock({
   fontRuntime,
   editRuntime,
   agentEditing = false,
+  inlineStudio = false,
+  compactStudio = false,
   onAttachDesignElement,
   onQuickExport,
 }: {
@@ -217,6 +240,8 @@ function StaticDesignBlock({
   readonly fontRuntime?: DesignFontRuntime;
   readonly editRuntime?: CanvasDocumentEditRuntime;
   readonly agentEditing?: boolean;
+  readonly inlineStudio?: boolean;
+  readonly compactStudio?: boolean;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
     readonly blockId: string;
@@ -226,6 +251,7 @@ function StaticDesignBlock({
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
 }) {
   const [studioOpen, setStudioOpen] = useState(false);
+  const [playingInline, setPlayingInline] = useState<string | undefined>(undefined);
   const studioButton = useRef<HTMLButtonElement>(null);
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
   const assetUrls = useDesignAssetUrls(block, assetRuntime);
@@ -236,6 +262,97 @@ function StaticDesignBlock({
     ...(resolvedFonts === undefined ? {} : { resolvedFonts }),
   };
   const onOpenStudio = editRuntime === undefined ? undefined : () => setStudioOpen(true);
+
+  if (inlineStudio && block.size !== "document") {
+    const firstFrameId = String(block.frames[0]?.frameId ?? "");
+    return (
+      <>
+        <Suspense
+          fallback={
+            <p className="canvas-view__loading" role="status">
+              Opening Design Studio…
+            </p>
+          }
+        >
+          <LazyDesignStudio
+            agentEditing={agentEditing}
+            allowProjectFonts={editRuntime?.allowProjectFonts === true}
+            assetUrls={assetUrls}
+            block={block}
+            canRedo={editRuntime?.canRedo === true}
+            canUndo={editRuntime?.canUndo === true}
+            compact={compactStudio}
+            mode="inline"
+            onExpandDialog={() => setStudioOpen(true)}
+            onPlay={() => setPlayingInline(firstFrameId)}
+            onUpdateBlock={(next, coalesceKey) => editRuntime?.onUpdateBlock(next, coalesceKey)}
+            readOnly={editRuntime === undefined}
+            {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+            {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
+            {...(fontRuntime === undefined ? {} : { fontRuntime })}
+            {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+            {...(onQuickExport === undefined ? {} : { onQuickExport })}
+            {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+            {...(theme === undefined ? {} : { theme })}
+          />
+        </Suspense>
+        <OctantDialogPresence>
+          {playingInline === undefined ? null : (
+            <DesignPlayer
+              block={block}
+              frame={frame}
+              onClose={() => setPlayingInline(undefined)}
+              restoreFocus={studioButton}
+              size={block.size}
+              startFrameId={playingInline}
+            />
+          )}
+        </OctantDialogPresence>
+        <OctantDialogPresence>
+          {studioOpen ? (
+            <OctantDialog
+              className="design-studio-dialog"
+              label={`Design Studio: ${block.title}`}
+              onClose={() => setStudioOpen(false)}
+              open
+              restoreFocus={studioButton}
+            >
+              <Suspense
+                fallback={
+                  <p className="canvas-view__loading" role="status">
+                    Opening Design Studio…
+                  </p>
+                }
+              >
+                <LazyDesignStudio
+                  agentEditing={agentEditing}
+                  allowProjectFonts={editRuntime?.allowProjectFonts === true}
+                  assetUrls={assetUrls}
+                  block={block}
+                  canRedo={editRuntime?.canRedo === true}
+                  canUndo={editRuntime?.canUndo === true}
+                  mode="dialog"
+                  onClose={() => setStudioOpen(false)}
+                  onPlay={() => setPlayingInline(firstFrameId)}
+                  onUpdateBlock={(next, coalesceKey) =>
+                    editRuntime?.onUpdateBlock(next, coalesceKey)
+                  }
+                  readOnly={editRuntime === undefined}
+                  {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+                  {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
+                  {...(fontRuntime === undefined ? {} : { fontRuntime })}
+                  {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+                  {...(onQuickExport === undefined ? {} : { onQuickExport })}
+                  {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                  {...(theme === undefined ? {} : { theme })}
+                />
+              </Suspense>
+            </OctantDialog>
+          ) : null}
+        </OctantDialogPresence>
+      </>
+    );
+  }
 
   return (
     <>

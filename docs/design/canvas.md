@@ -2616,19 +2616,32 @@ agent co-editing cues without widening frame isolation.
      `POST /api/canvas/fonts/download` (host-person gated, strict HTTPS
      allowlist `fonts.googleapis.com` and `fonts.gstatic.com`, redirects
      refused, `wOF2` verified, cached under `<dataDir>/canvas-fonts/`).
-- **Direct Figma-like Design Studio for static `design` frames.** Editable head
-  static `design` blocks offer **Edit in Studio**, which lazy-loads an infinite
-  pan/zoom artboard, collapsible Frames & Layers tree, click/drill selection,
-  resize handles, Alt/Option distance guides, inline text editing, floating
-  tool bar (Select `V`, Hand `H`, Add Frame `F`, Box `R`, Text `T`, Comment
-  `C`, Undo/Redo), and a collapsible property inspector (Layout, Typography with
-  bundled/Project/Google Fonts picker, Fill & Brand swatches, Border & Radius,
-  Shadow, Frame presets and custom `W × H` via `frame.customSize`, and Quick
-  Export). Studio frames run with `sandbox="allow-same-origin"` only — never
-  combining `allow-scripts` and `allow-same-origin` — and running prototypes
-  (`runsScript: true`) never open in Studio. Every edit flows through
-  `applyDesignFrameLayerOps` into `useCanvasEditSession` undo/redo and
-  `manual-edit` checkpoints.
+- **Direct Figma-like Design Studio for static `design` frames.** Design Studio
+  is a specialized editing surface over Artifacts rather than a separate library
+  or store. When an Artifact's sole block is a static visual `design` block
+  (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
+  directly into the lazy-loaded inline Design Studio pan/zoom artboard
+  (auto-fitted, with Layers and Inspector starting collapsed as floating
+  drawers in narrow side docks and expandable to a full-viewport modal); mixed
+  Artifacts and `size: "document"` articles keep their document view and offer
+  **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
+  visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
+  addressable `data-octant-id` layers), reachable from **Design Studio** in the
+  Artifacts library header and Command Palette (which opens a new thread beside
+  the blank artboard) and **New design** in any thread's Artifacts dock. Studio
+  provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
+  click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
+  distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,
+  Add Frame preset `F`, Box `R`, Text `T`, Comment `C`, Undo/Redo), and a
+  collapsible property inspector (Layout, Typography with bundled/Project/Google
+  Fonts picker that injects newly downloaded `.woff2` faces live into the
+  artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
+  custom `W × H` via `frame.customSize`, and Quick Export). Studio frames run
+  with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
+  `allow-same-origin` — and running prototypes (`runsScript: true`) never open
+  in Studio. Every edit flows through `applyDesignFrameLayerOps` into
+  `useCanvasEditSession` undo/redo and `manual-edit` checkpoints; historical
+  versions remain pannable and inspectable in read-only mode.
 - **Atomic HTML layer patching and computed preview measurements.** Agents can
   revise static `design` frames incrementally through `designEdits.frameEdits`
   (`insert-html`, `set-text`, `set-style`, `set-attribute`, `duplicate`,

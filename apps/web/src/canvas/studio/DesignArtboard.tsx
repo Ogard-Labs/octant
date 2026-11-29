@@ -40,12 +40,15 @@ export interface DesignArtboardProps {
   readonly selection: StudioSelection;
   readonly hoveredLayerId?: string;
   readonly agentEditing?: boolean;
+  readonly readOnly?: boolean;
+  readonly onViewportSize?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onPanChange: (next: { readonly x: number; readonly y: number }) => void;
   readonly onZoomChange: (next: number) => void;
   readonly onSelect: (selection: StudioSelection) => void;
   readonly onHoverLayer: (layerId: string | undefined) => void;
   readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
   readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
   readonly onInsertElementAt: (
     frameId: string,
     parentId: string | undefined,
@@ -123,23 +126,44 @@ export function DesignArtboard({
   selection,
   hoveredLayerId,
   agentEditing = false,
+  readOnly = false,
+  onViewportSize,
   onPanChange,
   onZoomChange,
   onSelect,
   onHoverLayer,
   onCommitInlineText,
   onResizeLayer,
+  onMoveLayerPosition,
   onInsertElementAt,
   onCommentAt,
 }: DesignArtboardProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
   const [altPressed, setAltPressed] = useState(false);
+  const [isPanningDrag, setIsPanningDrag] = useState(false);
   const panDrag = useRef<{
     readonly startX: number;
     readonly startY: number;
     readonly originX: number;
     readonly originY: number;
   } | null>(null);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (element === null || onViewportSize === undefined) return;
+    const report = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        onViewportSize({ width: rect.width, height: rect.height });
+      }
+    };
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onViewportSize]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -170,6 +194,7 @@ export function DesignArtboard({
     if (!panningMode && event.button !== 1) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    setIsPanningDrag(true);
     panDrag.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -188,6 +213,7 @@ export function DesignArtboard({
 
   const handleViewportPointerUp = () => {
     panDrag.current = null;
+    setIsPanningDrag(false);
   };
 
   const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
@@ -207,13 +233,16 @@ export function DesignArtboard({
   return (
     <div
       className="design-studio__viewport"
+      data-pan-active={isPanningDrag ? "true" : "false"}
       data-panning={panningMode ? "true" : "false"}
       data-testid="design-studio-artboard"
       data-tool={tool}
+      onPointerCancel={handleViewportPointerUp}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={handleViewportPointerUp}
       onWheel={handleWheel}
+      ref={viewportRef}
     >
       <div
         className="design-studio__stage"
@@ -234,6 +263,7 @@ export function DesignArtboard({
               frame={frame}
               key={String(frame.frameId)}
               panningMode={panningMode}
+              readOnly={readOnly}
               selected={isSelectedFrame}
               tool={tool}
               zoom={zoom}
@@ -242,6 +272,7 @@ export function DesignArtboard({
               onInsertElementAt={onInsertElementAt}
               onResizeLayer={onResizeLayer}
               onSelect={onSelect}
+              {...(onMoveLayerPosition === undefined ? {} : { onMoveLayerPosition })}
               {...(frameHoveredLayerId === undefined
                 ? {}
                 : { hoveredLayerId: frameHoveredLayerId })}
@@ -268,6 +299,7 @@ function StudioFrameCanvas({
   tool,
   zoom,
   panningMode,
+  readOnly,
   altPressed,
   selected,
   selectedLayerId,
@@ -277,6 +309,7 @@ function StudioFrameCanvas({
   onHoverLayer,
   onCommitInlineText,
   onResizeLayer,
+  onMoveLayerPosition,
   onInsertElementAt,
   onCommentAt,
 }: {
@@ -288,6 +321,7 @@ function StudioFrameCanvas({
   readonly tool: StudioTool;
   readonly zoom: number;
   readonly panningMode: boolean;
+  readonly readOnly: boolean;
   readonly altPressed: boolean;
   readonly selected: boolean;
   readonly selectedLayerId?: string;
@@ -297,6 +331,7 @@ function StudioFrameCanvas({
   readonly onHoverLayer: (layerId: string | undefined) => void;
   readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
   readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
   readonly onInsertElementAt: (
     frameId: string,
     parentId: string | undefined,
@@ -315,6 +350,15 @@ function StudioFrameCanvas({
     | undefined
   >(undefined);
   const [resizeDraft, setResizeDraft] = useState<StudioElementRect | undefined>(undefined);
+  const [moveDraft, setMoveDraft] = useState<StudioElementRect | undefined>(undefined);
+  const suppressNextClickRef = useRef(false);
+  const moveState = useRef<{
+    readonly layerId: string;
+    readonly startX: number;
+    readonly startY: number;
+    readonly initial: StudioElementRect;
+    moved: boolean;
+  } | null>(null);
   const resizeState = useRef<{
     readonly handle: ResizeHandle;
     readonly startX: number;
@@ -390,18 +434,81 @@ function StudioFrameCanvas({
     return tagged?.getAttribute("data-octant-id") ?? undefined;
   };
 
+  const handleOverlayPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (
+      readOnly ||
+      panningMode ||
+      tool !== "select" ||
+      event.button !== 0 ||
+      inlineEdit !== undefined ||
+      onMoveLayerPosition === undefined
+    ) {
+      return;
+    }
+    const hitId = hitTestLayer(event.clientX, event.clientY);
+    if (hitId === undefined) return;
+    const rect = measureLayer(hitId);
+    if (rect === undefined) return;
+    moveState.current = {
+      layerId: hitId,
+      startX: event.clientX,
+      startY: event.clientY,
+      initial: rect,
+      moved: false,
+    };
+  };
+
+  const handleOverlayPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const active = moveState.current;
+    if (active === null) return;
+    const rawDx = event.clientX - active.startX;
+    const rawDy = event.clientY - active.startY;
+    if (!active.moved && Math.hypot(rawDx, rawDy) < 4) return;
+    if (!active.moved) {
+      active.moved = true;
+      onSelect({ frameId, layerId: active.layerId });
+      if (typeof event.currentTarget.setPointerCapture === "function") {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+    }
+    setMoveDraft({
+      left: active.initial.left + rawDx / zoom,
+      top: active.initial.top + rawDy / zoom,
+      width: active.initial.width,
+      height: active.initial.height,
+    });
+  };
+
+  const handleOverlayPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const active = moveState.current;
+    if (active === null) return;
+    moveState.current = null;
+    setMoveDraft(undefined);
+    if (!active.moved) return;
+    suppressNextClickRef.current = true;
+    const dx = Math.round((event.clientX - active.startX) / zoom);
+    const dy = Math.round((event.clientY - active.startY) / zoom);
+    if (dx !== 0 || dy !== 0) {
+      onMoveLayerPosition?.(frameId, active.layerId, dx, dy);
+    }
+  };
+
   const handleOverlayMove = (event: MouseEvent<HTMLDivElement>) => {
-    if (panningMode || resizeState.current !== null) return;
+    if (panningMode || resizeState.current !== null || moveState.current?.moved === true) return;
     const hitId = hitTestLayer(event.clientX, event.clientY);
     onHoverLayer(hitId);
     setHoveredRect(measureLayer(hitId));
   };
 
   const handleOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (panningMode) return;
     event.stopPropagation();
     const hitId = hitTestLayer(event.clientX, event.clientY);
-    if (tool === "box" || tool === "text") {
+    if (!readOnly && (tool === "box" || tool === "text")) {
       onInsertElementAt(frameId, hitId, tool);
       return;
     }
@@ -414,7 +521,7 @@ function StudioFrameCanvas({
   };
 
   const handleOverlayDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (panningMode || tool !== "select") return;
+    if (readOnly || panningMode || tool !== "select") return;
     const hitId = hitTestLayer(event.clientX, event.clientY);
     if (hitId === undefined) return;
     const doc = iframeRef.current?.contentDocument;
@@ -483,7 +590,7 @@ function StudioFrameCanvas({
     );
   };
 
-  const activeBox = resizeDraft ?? selectedRect;
+  const activeBox = resizeDraft ?? moveDraft ?? selectedRect;
   const distanceGuides =
     altPressed &&
     activeBox !== undefined &&
@@ -544,6 +651,13 @@ function StudioFrameCanvas({
             setHoveredRect(undefined);
           }}
           onMouseMove={handleOverlayMove}
+          onPointerCancel={() => {
+            moveState.current = null;
+            setMoveDraft(undefined);
+          }}
+          onPointerDown={handleOverlayPointerDown}
+          onPointerMove={handleOverlayPointerMove}
+          onPointerUp={handleOverlayPointerUp}
           ref={overlayRef}
         >
           {hoveredRect !== undefined && hoveredLayerId !== selectedLayerId ? (
@@ -561,6 +675,9 @@ function StudioFrameCanvas({
           {activeBox !== undefined && selectedLayerId !== undefined ? (
             <div
               className="design-studio__selection-box"
+              data-dragging={
+                resizeDraft !== undefined || moveDraft !== undefined ? "true" : "false"
+              }
               data-testid="design-studio-selection-box"
               style={{
                 left: activeBox.left,
@@ -572,19 +689,21 @@ function StudioFrameCanvas({
               <span className="design-studio__size-pill">
                 {`${String(Math.round(activeBox.width))} × ${String(Math.round(activeBox.height))}`}
               </span>
-              {RESIZE_HANDLES.map((handle) => (
-                <OctantButton
-                  aria-label={`Resize ${handle}`}
-                  className={`design-studio__handle design-studio__handle--${handle}`}
-                  key={handle}
-                  onPointerDown={(event) => beginResize(handle, event)}
-                  onPointerMove={moveResize}
-                  onPointerUp={endResize}
-                  size="icon-sm"
-                  type="button"
-                  variant="bare"
-                />
-              ))}
+              {readOnly
+                ? null
+                : RESIZE_HANDLES.map((handle) => (
+                    <OctantButton
+                      aria-label={`Resize ${handle}`}
+                      className={`design-studio__handle design-studio__handle--${handle}`}
+                      key={handle}
+                      onPointerDown={(event) => beginResize(handle, event)}
+                      onPointerMove={moveResize}
+                      onPointerUp={endResize}
+                      size="icon-sm"
+                      type="button"
+                      variant="bare"
+                    />
+                  ))}
             </div>
           ) : null}
           {distanceGuides.map((guide, index) => (

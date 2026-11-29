@@ -3,6 +3,7 @@ import type {
   CanvasDesignBlock,
   CanvasDesignFont,
   CanvasDesignFontCatalogEntry,
+  CanvasDesignFontFaceResolution,
   CanvasDesignFrame,
 } from "@octant/contracts/canvas";
 import {
@@ -35,7 +36,11 @@ export interface DesignInspectorPanelProps {
   readonly onDuplicateLayer: (layerId: string) => void;
   readonly onDeleteLayer: (layerId: string) => void;
   readonly onAttachLayer?: (frameId: string, layerId: string, label: string) => void;
-  readonly onAddDesignFont: (font: CanvasDesignFont, applyToLayerId?: string) => void;
+  readonly onAddDesignFont: (
+    font: CanvasDesignFont,
+    applyToLayerId?: string,
+    resolvedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  ) => void;
   readonly onUpdateFrameMeta: (
     frameId: string,
     patch: {
@@ -238,7 +243,7 @@ export function DesignInspectorPanel({
           weights: [400, 500, 600, 700],
         },
       };
-      onAddDesignFont(fontDecl, selectedLayer?.id);
+      onAddDesignFont(fontDecl, selectedLayer?.id, outcome.faces);
       setFontStatus(
         outcome.cached
           ? `${outcome.family} applied from local cache.`
@@ -657,6 +662,15 @@ export function DesignInspectorPanel({
             >
               {fontStatus}
             </p>
+          )}
+          {(block.fonts ?? []).length === 0 ? null : (
+            <div className="design-studio__declared-fonts" aria-label="Attached design fonts">
+              {(block.fonts ?? []).map((font) => (
+                <span className="design-studio__font-badge" key={font.family}>
+                  {font.family}
+                </span>
+              ))}
+            </div>
           )}
         </section>
       ) : null}

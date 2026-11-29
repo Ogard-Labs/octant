@@ -155,6 +155,7 @@ export interface WorkspaceRailLayersProps {
   readonly imageProfiles: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenImageSettings?: () => void;
   readonly onCreateArtifact: () => void;
+  readonly onNewDesign?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
   readonly serverUrl: string;
   readonly windowCapability?: string;
@@ -422,6 +423,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
             <ArtifactLibrarySurface
               onClose={props.onCloseArtifactLibrary}
               onCreate={props.onCreateArtifact}
+              {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
               onOpen={props.onOpenArtifact}
               serverUrl={props.serverUrl}
               {...(props.windowCapability === undefined

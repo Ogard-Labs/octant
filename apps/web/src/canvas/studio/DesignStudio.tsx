@@ -1,5 +1,5 @@
 import "../../styles/canvas-design-studio.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CanvasDesignFrameId,
   type CanvasDesignBlock,
@@ -16,11 +16,13 @@ import {
 } from "@octant/domain";
 import {
   Hand,
+  Maximize2,
   MessageSquare,
   Minus,
   MousePointer2,
   PanelLeft,
   PanelRight,
+  Play,
   Plus,
   Redo2,
   Square,
@@ -30,8 +32,13 @@ import {
   X,
 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantMenu } from "../../ui/base/OctantMenu";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
-import type { DesignFontRuntime, DesignFrameThemeValues } from "../blocks/designDocument";
+import {
+  designFrameDimensions,
+  type DesignFontRuntime,
+  type DesignFrameThemeValues,
+} from "../blocks/designDocument";
 import { DesignArtboard } from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
@@ -52,6 +59,12 @@ export interface DesignStudioProps {
   readonly fontRuntime?: DesignFontRuntime;
   readonly allowProjectFonts?: boolean;
   readonly agentEditing?: boolean;
+  /** `inline` fills the Artifacts pane directly; `dialog` renders inside the full-viewport modal. */
+  readonly mode?: "inline" | "dialog";
+  /** Starts Layers & Inspector collapsed so narrow side docks give the artboard maximum room. */
+  readonly compact?: boolean;
+  /** True on historical versions: pan/zoom & layer inspection stay active while edits stay closed. */
+  readonly readOnly?: boolean;
   readonly canUndo?: boolean;
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
@@ -64,7 +77,9 @@ export interface DesignStudioProps {
     readonly label: string;
   }) => void;
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
-  readonly onClose: () => void;
+  readonly onPlay?: () => void;
+  readonly onExpandDialog?: () => void;
+  readonly onClose?: () => void;
 }
 
 function isEditableFocus(target: EventTarget | null): boolean {
@@ -81,6 +96,42 @@ function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
   return `${base}-${String(index)}`;
 }
 
+function computeFitView(
+  viewport: { readonly width: number; readonly height: number } | undefined,
+  frameDims: { readonly width: number; readonly height: number },
+  frameOffsetX = 0,
+): { readonly zoom: number; readonly pan: { readonly x: number; readonly y: number } } {
+  if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) {
+    return { zoom: 0.6, pan: { x: 48, y: 36 } };
+  }
+  const padX = 56;
+  const padY = 84;
+  const availW = Math.max(120, viewport.width - padX * 2);
+  const availH = Math.max(120, viewport.height - padY * 2);
+  const rawZoom = Math.min(1, availW / frameDims.width, availH / frameDims.height);
+  const zoom = Math.max(0.15, Math.min(1, Math.round(rawZoom * 100) / 100));
+  const scaledW = frameDims.width * zoom;
+  const scaledH = frameDims.height * zoom;
+  const x = Math.round((viewport.width - scaledW) / 2 - frameOffsetX * zoom);
+  const y = Math.round(Math.max(24, (viewport.height - scaledH) / 2 - 12));
+  return { zoom, pan: { x, y } };
+}
+
+function fontFaceKey(face: CanvasDesignFontFaceResolution): string {
+  return face.status === "resolved"
+    ? `${face.family.toLowerCase()}|${face.weight}|${face.style}`
+    : `${face.family.toLowerCase()}|unavailable`;
+}
+
+function frameStageOffsetX(block: CanvasDesignBlock, targetFrameId: string): number {
+  let offset = 0;
+  for (const frame of block.frames) {
+    if (String(frame.frameId) === targetFrameId) return offset;
+    offset += designFrameDimensions(block, frame).width + 48;
+  }
+  return 0;
+}
+
 export function DesignStudio({
   block,
   theme,
@@ -89,6 +140,9 @@ export function DesignStudio({
   fontRuntime,
   allowProjectFonts = false,
   agentEditing = false,
+  mode = "dialog",
+  compact = false,
+  readOnly = false,
   canUndo = false,
   canRedo = false,
   onUndo,
@@ -96,6 +150,8 @@ export function DesignStudio({
   onUpdateBlock,
   onAttachDesignElement,
   onQuickExport,
+  onPlay,
+  onExpandDialog,
   onClose,
 }: DesignStudioProps) {
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
@@ -104,9 +160,32 @@ export function DesignStudio({
   const [tool, setTool] = useState<StudioTool>("select");
   const [zoom, setZoom] = useState(0.6);
   const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({ x: 48, y: 36 });
-  const [layersOpen, setLayersOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [layersOpen, setLayersOpen] = useState(!compact);
+  const [inspectorOpen, setInspectorOpen] = useState(!compact);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [sessionFonts, setSessionFonts] = useState<ReadonlyArray<CanvasDesignFontFaceResolution>>(
+    [],
+  );
+  const viewportSizeRef = useRef<{ readonly width: number; readonly height: number } | undefined>(
+    undefined,
+  );
+  const didAutoFitRef = useRef(false);
+
+  const effectiveResolvedFonts = useMemo<
+    ReadonlyArray<CanvasDesignFontFaceResolution> | undefined
+  >(() => {
+    const base = resolvedFonts ?? [];
+    if (base.length === 0 && sessionFonts.length === 0) return resolvedFonts;
+    const seen = new Set<string>();
+    const merged: Array<CanvasDesignFontFaceResolution> = [];
+    for (const face of [...sessionFonts, ...base]) {
+      const key = fontFaceKey(face);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(face);
+    }
+    return merged;
+  }, [resolvedFonts, sessionFonts]);
 
   const activeFrame = useMemo<CanvasDesignFrame | undefined>(
     () =>
@@ -115,6 +194,23 @@ export function DesignStudio({
   );
 
   const activeFrameId = activeFrame === undefined ? firstFrameId : String(activeFrame.frameId);
+  const activeFrameDims = useMemo(
+    () => designFrameDimensions(block, activeFrame),
+    [activeFrame, block],
+  );
+
+  const handleViewportSize = useCallback(
+    (size: { readonly width: number; readonly height: number }) => {
+      viewportSizeRef.current = size;
+      if (!didAutoFitRef.current) {
+        didAutoFitRef.current = true;
+        const fitted = computeFitView(size, activeFrameDims);
+        setZoom(fitted.zoom);
+        setPan(fitted.pan);
+      }
+    },
+    [activeFrameDims],
+  );
 
   const normalizedFrameHtml = useMemo(
     () => (activeFrame === undefined ? "" : ensureDesignLayerIds(activeFrame.html).html),
@@ -272,6 +368,34 @@ export function DesignStudio({
     [commitFrameOps],
   );
 
+  const handleMoveLayerPosition = useCallback(
+    (frameId: string, layerId: string, dx: number, dy: number) => {
+      const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (targetFrame === undefined) return;
+      const frameLayers = readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html);
+      const layer = frameLayers.find((entry) => entry.id === layerId);
+      const currentX = Number.parseInt(layer?.styles["margin-left"] ?? "0", 10);
+      const currentY = Number.parseInt(layer?.styles["margin-top"] ?? "0", 10);
+      const nextX = (Number.isFinite(currentX) ? currentX : 0) + dx;
+      const nextY = (Number.isFinite(currentY) ? currentY : 0) + dy;
+      commitFrameOps(
+        frameId,
+        [
+          {
+            op: "set-style",
+            targetId: layerId,
+            styles: {
+              "margin-left": `${String(nextX)}px`,
+              "margin-top": `${String(nextY)}px`,
+            },
+          },
+        ],
+        `move:${layerId}`,
+      );
+    },
+    [block.frames, commitFrameOps],
+  );
+
   const handleAddFrame = useCallback(
     (preset: StudioFramePreset) => {
       const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
@@ -348,7 +472,17 @@ export function DesignStudio({
   );
 
   const handleAddDesignFont = useCallback(
-    (font: CanvasDesignFont, applyToLayerId?: string) => {
+    (
+      font: CanvasDesignFont,
+      applyToLayerId?: string,
+      downloadedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+    ) => {
+      if (downloadedFaces !== undefined && downloadedFaces.length > 0) {
+        setSessionFonts((previous) => {
+          const seen = new Set(downloadedFaces.map(fontFaceKey));
+          return [...downloadedFaces, ...previous.filter((face) => !seen.has(fontFaceKey(face)))];
+        });
+      }
       const existing = block.fonts ?? [];
       const deduped = existing.filter(
         (entry) => entry.family.toLowerCase() !== font.family.toLowerCase(),
@@ -381,34 +515,81 @@ export function DesignStudio({
     [activeFrame, activeFrameId, block, onUpdateBlock],
   );
 
+  const focusFrame = useCallback(
+    (frameId: string) => {
+      setSelection({ frameId });
+      const target = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (target === undefined || viewportSizeRef.current === undefined) return;
+      const fitted = computeFitView(
+        viewportSizeRef.current,
+        designFrameDimensions(block, target),
+        frameStageOffsetX(block, frameId),
+      );
+      setZoom(fitted.zoom);
+      setPan(fitted.pan);
+    },
+    [block],
+  );
+
   const handleResetView = useCallback(() => {
-    setZoom(0.6);
-    setPan({ x: 48, y: 36 });
-  }, []);
+    const fitted = computeFitView(
+      viewportSizeRef.current,
+      activeFrameDims,
+      frameStageOffsetX(block, activeFrameId),
+    );
+    setZoom(fitted.zoom);
+    setPan(fitted.pan);
+  }, [activeFrameDims, activeFrameId, block]);
+
+  const toggleLayers = useCallback(() => {
+    setLayersOpen((open) => {
+      const next = !open;
+      if (compact && next) setInspectorOpen(false);
+      return next;
+    });
+  }, [compact]);
+
+  const toggleInspector = useCallback(() => {
+    setInspectorOpen((open) => {
+      const next = !open;
+      if (compact && next) setLayersOpen(false);
+      return next;
+    });
+  }, [compact]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableFocus(event.target)) return;
       const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "z") {
+      if (!readOnly && (event.metaKey || event.ctrlKey) && key === "z") {
         event.preventDefault();
         if (event.shiftKey) onRedo?.();
         else onUndo?.();
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && key === "d" && selectedLayer !== undefined) {
+      if (
+        !readOnly &&
+        (event.metaKey || event.ctrlKey) &&
+        key === "d" &&
+        selectedLayer !== undefined
+      ) {
         event.preventDefault();
         handleDuplicateLayer(selectedLayer.id);
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && selection.layerId !== undefined) {
+        event.preventDefault();
+        setSelection({ frameId: activeFrameId });
+        return;
+      }
       if (key === "v") setTool("select");
       else if (key === "h") setTool("hand");
-      else if (key === "f") {
+      else if (!readOnly && key === "f") {
         const preset = STUDIO_FRAME_PRESETS[0];
         if (preset !== undefined) handleAddFrame(preset);
-      } else if (key === "r") setTool("box");
-      else if (key === "t") setTool("text");
+      } else if (!readOnly && key === "r") setTool("box");
+      else if (!readOnly && key === "t") setTool("text");
       else if (key === "c") setTool("comment");
       else if (key === "0") handleResetView();
       else if (key === "=" || key === "+") {
@@ -416,12 +597,14 @@ export function DesignStudio({
       } else if (key === "-") {
         setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100));
       } else if (
+        !readOnly &&
         (event.key === "Backspace" || event.key === "Delete") &&
         selectedLayer !== undefined
       ) {
         event.preventDefault();
         handleDeleteLayer(selectedLayer.id);
       } else if (
+        !readOnly &&
         selectedLayer !== undefined &&
         (event.key === "ArrowUp" ||
           event.key === "ArrowDown" ||
@@ -445,6 +628,7 @@ export function DesignStudio({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    activeFrameId,
     handleAddFrame,
     handleDeleteLayer,
     handleDuplicateLayer,
@@ -452,27 +636,73 @@ export function DesignStudio({
     handleSetLayerStyle,
     onRedo,
     onUndo,
+    readOnly,
     selectedLayer,
+    selection.layerId,
   ]);
 
+  const framePresetItems = useMemo(
+    () =>
+      STUDIO_FRAME_PRESETS.map((preset) => ({
+        label: `${preset.label} (${String(preset.width)}×${String(preset.height)})`,
+        value: preset.id,
+      })),
+    [],
+  );
+
+  const framePickerItems = useMemo(
+    () =>
+      block.frames.map((frame) => ({
+        label: frame.title,
+        value: String(frame.frameId),
+      })),
+    [block.frames],
+  );
+
   return (
-    <div className="design-studio" data-testid="design-studio">
+    <div
+      className={[
+        "design-studio",
+        mode === "inline" ? "design-studio--inline" : "",
+        compact ? "design-studio--compact" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      data-mode={mode}
+      data-testid="design-studio"
+    >
       <header className="design-studio__topbar">
         <div className="design-studio__topbar-left">
-          <OctantButton
-            aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
-            aria-pressed={layersOpen}
-            onClick={() => setLayersOpen((open) => !open)}
-            size="icon-sm"
-            type="button"
-            variant={layersOpen ? "secondary" : "ghost"}
-          >
-            <PanelLeft aria-hidden="true" size={14} />
-          </OctantButton>
+          <OctantTooltip label={layersOpen ? "Hide layers" : "Show layers"} side="bottom">
+            <OctantButton
+              aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
+              aria-pressed={layersOpen}
+              onClick={toggleLayers}
+              size="icon-sm"
+              type="button"
+              variant={layersOpen ? "secondary" : "ghost"}
+            >
+              <PanelLeft aria-hidden="true" size={14} />
+            </OctantButton>
+          </OctantTooltip>
           <span className="design-studio__title">{block.title}</span>
-          {activeFrame === undefined ? null : (
+          {activeFrame === undefined ? null : block.frames.length > 1 ? (
+            <OctantMenu
+              items={framePickerItems}
+              onValueChange={focusFrame}
+              selectionMode="radio"
+              trigger={<span className="design-studio__subtitle">/ {activeFrame.title}</span>}
+              triggerLabel={`Active frame: ${activeFrame.title}`}
+              value={activeFrameId}
+            />
+          ) : (
             <span className="design-studio__subtitle">/ {activeFrame.title}</span>
           )}
+          {readOnly ? (
+            <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
+              History · read-only
+            </span>
+          ) : null}
           {agentEditing ? (
             <span
               className="design-studio__agent-pill"
@@ -494,15 +724,17 @@ export function DesignStudio({
           >
             <Minus aria-hidden="true" size={14} />
           </OctantButton>
-          <OctantButton
-            aria-label="Reset zoom"
-            onClick={handleResetView}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {`${String(Math.round(zoom * 100))}%`}
-          </OctantButton>
+          <OctantTooltip label="Fit frame to view (0)" side="bottom">
+            <OctantButton
+              aria-label="Reset zoom"
+              onClick={handleResetView}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {`${String(Math.round(zoom * 100))}%`}
+            </OctantButton>
+          </OctantTooltip>
           <OctantButton
             aria-label="Zoom in"
             onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
@@ -512,27 +744,66 @@ export function DesignStudio({
           >
             <Plus aria-hidden="true" size={14} />
           </OctantButton>
-          <OctantButton
-            aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-            aria-pressed={inspectorOpen}
-            onClick={() => setInspectorOpen((open) => !open)}
-            size="icon-sm"
-            type="button"
-            variant={inspectorOpen ? "secondary" : "ghost"}
-          >
-            <PanelRight aria-hidden="true" size={14} />
-          </OctantButton>
-          <OctantButton
-            aria-label="Close Design Studio"
-            data-testid="design-studio-close"
-            onClick={onClose}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            <X aria-hidden="true" size={14} />
-            Done
-          </OctantButton>
+          {onPlay === undefined ? null : (
+            <OctantTooltip
+              label={block.size === "slide" ? "Present slides" : "Play design"}
+              side="bottom"
+            >
+              <OctantButton
+                aria-label={block.size === "slide" ? "Present" : "Play"}
+                onClick={onPlay}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Play aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
+          {readOnly ? null : (
+            <OctantTooltip
+              label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+              side="bottom"
+            >
+              <OctantButton
+                aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+                aria-pressed={inspectorOpen}
+                onClick={toggleInspector}
+                size="icon-sm"
+                type="button"
+                variant={inspectorOpen ? "secondary" : "ghost"}
+              >
+                <PanelRight aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
+          {mode === "inline" && onExpandDialog !== undefined ? (
+            <OctantTooltip label="Expand Design Studio" side="bottom">
+              <OctantButton
+                aria-label="Expand Design Studio"
+                data-testid="design-studio-expand"
+                onClick={onExpandDialog}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Maximize2 aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          ) : null}
+          {mode === "dialog" && onClose !== undefined ? (
+            <OctantButton
+              aria-label="Close Design Studio"
+              data-testid="design-studio-close"
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <X aria-hidden="true" size={14} />
+              Done
+            </OctantButton>
+          ) : null}
         </div>
       </header>
 
@@ -554,11 +825,12 @@ export function DesignStudio({
             onDuplicateLayer={handleDuplicateLayer}
             onHoverLayer={setHoveredLayerId}
             onMoveLayer={handleMoveLayer}
-            onSelectFrame={(frameId) => setSelection({ frameId })}
+            onSelectFrame={focusFrame}
             onSelectLayer={(layerId) => setSelection({ frameId: activeFrameId, layerId })}
             onToggleLayerVisibility={(layerId, hidden) =>
               handleSetLayerStyle(layerId, { display: hidden ? "none" : null })
             }
+            readOnly={readOnly}
             selection={selection}
             {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
           />
@@ -572,11 +844,14 @@ export function DesignStudio({
             onCommitInlineText={handleSetLayerText}
             onHoverLayer={setHoveredLayerId}
             onInsertElementAt={handleInsertElementAt}
+            onMoveLayerPosition={handleMoveLayerPosition}
             onPanChange={setPan}
             onResizeLayer={handleResizeLayer}
             onSelect={setSelection}
+            onViewportSize={handleViewportSize}
             onZoomChange={setZoom}
             pan={pan}
+            readOnly={readOnly}
             selection={selection}
             tool={tool}
             zoom={zoom}
@@ -592,7 +867,9 @@ export function DesignStudio({
                       label,
                     }),
                 })}
-            {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+            {...(effectiveResolvedFonts === undefined
+              ? {}
+              : { resolvedFonts: effectiveResolvedFonts })}
             {...(theme === undefined ? {} : { theme })}
           />
 
@@ -626,46 +903,47 @@ export function DesignStudio({
                 <Hand aria-hidden="true" size={14} />
               </OctantButton>
             </OctantTooltip>
-            <OctantTooltip label="Add frame (F)" side="top">
-              <OctantButton
-                aria-label="Add frame tool"
-                onClick={() => {
-                  const preset = STUDIO_FRAME_PRESETS[0];
-                  if (preset !== undefined) handleAddFrame(preset);
-                }}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <SquareDashed aria-hidden="true" size={14} />
-              </OctantButton>
-            </OctantTooltip>
-            <OctantTooltip label="Insert box (R)" side="top">
-              <OctantButton
-                aria-label="Box tool"
-                aria-pressed={tool === "box"}
-                data-testid="design-studio-tool-box"
-                onClick={() => setTool("box")}
-                size="icon-sm"
-                type="button"
-                variant={tool === "box" ? "secondary" : "ghost"}
-              >
-                <Square aria-hidden="true" size={14} />
-              </OctantButton>
-            </OctantTooltip>
-            <OctantTooltip label="Insert text (T)" side="top">
-              <OctantButton
-                aria-label="Text tool"
-                aria-pressed={tool === "text"}
-                data-testid="design-studio-tool-text"
-                onClick={() => setTool("text")}
-                size="icon-sm"
-                type="button"
-                variant={tool === "text" ? "secondary" : "ghost"}
-              >
-                <Type aria-hidden="true" size={14} />
-              </OctantButton>
-            </OctantTooltip>
+            {readOnly ? null : (
+              <>
+                <OctantMenu
+                  items={framePresetItems}
+                  onValueChange={(presetId) => {
+                    const preset = STUDIO_FRAME_PRESETS.find((p) => p.id === presetId);
+                    if (preset !== undefined) handleAddFrame(preset);
+                  }}
+                  selectionMode="action"
+                  trigger={<SquareDashed aria-hidden="true" size={14} />}
+                  triggerLabel="Add frame preset (F)"
+                  value=""
+                />
+                <OctantTooltip label="Insert box (R)" side="top">
+                  <OctantButton
+                    aria-label="Box tool"
+                    aria-pressed={tool === "box"}
+                    data-testid="design-studio-tool-box"
+                    onClick={() => setTool("box")}
+                    size="icon-sm"
+                    type="button"
+                    variant={tool === "box" ? "secondary" : "ghost"}
+                  >
+                    <Square aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Insert text (T)" side="top">
+                  <OctantButton
+                    aria-label="Text tool"
+                    aria-pressed={tool === "text"}
+                    data-testid="design-studio-tool-text"
+                    onClick={() => setTool("text")}
+                    size="icon-sm"
+                    type="button"
+                    variant={tool === "text" ? "secondary" : "ghost"}
+                  >
+                    <Type aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+              </>
+            )}
             {onAttachDesignElement === undefined ? null : (
               <OctantTooltip label="Comment / attach element (C)" side="top">
                 <OctantButton
@@ -680,35 +958,39 @@ export function DesignStudio({
                 </OctantButton>
               </OctantTooltip>
             )}
-            <span aria-hidden="true" className="design-studio__toolbar-sep" />
-            <OctantTooltip label="Undo" side="top">
-              <OctantButton
-                aria-label="Undo"
-                disabled={!canUndo || onUndo === undefined}
-                onClick={() => onUndo?.()}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <Undo2 aria-hidden="true" size={14} />
-              </OctantButton>
-            </OctantTooltip>
-            <OctantTooltip label="Redo" side="top">
-              <OctantButton
-                aria-label="Redo"
-                disabled={!canRedo || onRedo === undefined}
-                onClick={() => onRedo?.()}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <Redo2 aria-hidden="true" size={14} />
-              </OctantButton>
-            </OctantTooltip>
+            {readOnly ? null : (
+              <>
+                <span aria-hidden="true" className="design-studio__toolbar-sep" />
+                <OctantTooltip label="Undo" side="top">
+                  <OctantButton
+                    aria-label="Undo"
+                    disabled={!canUndo || onUndo === undefined}
+                    onClick={() => onUndo?.()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Undo2 aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Redo" side="top">
+                  <OctantButton
+                    aria-label="Redo"
+                    disabled={!canRedo || onRedo === undefined}
+                    onClick={() => onRedo?.()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Redo2 aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+              </>
+            )}
           </div>
         </div>
 
-        {inspectorOpen && activeFrame !== undefined ? (
+        {inspectorOpen && activeFrame !== undefined && !readOnly ? (
           <DesignInspectorPanel
             activeFrame={activeFrame}
             allowProjectFonts={allowProjectFonts}

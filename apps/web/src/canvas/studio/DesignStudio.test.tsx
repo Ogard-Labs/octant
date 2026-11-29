@@ -194,4 +194,48 @@ describe("DesignStudio", () => {
     rerender(<DesignBlock block={runningBlock} editRuntime={{ onUpdateBlock: vi.fn() }} />);
     expect(screen.queryByTestId("design-open-studio")).toBeNull();
   });
+
+  it("renders inline compact studio with collapsed floating panels, Expand action, and read-only history guard", () => {
+    const block = studioFixture();
+    const onExpandDialog = vi.fn();
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        compact
+        mode="inline"
+        onExpandDialog={onExpandDialog}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("design-studio").getAttribute("data-mode")).toBe("inline");
+    expect(screen.queryByTestId("design-studio-close")).toBeNull();
+    expect(screen.queryByTestId("design-studio-layers")).toBeNull();
+    expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
+
+    // Toggling Layers then Inspector in compact mode keeps one floating drawer open at a time.
+    fireEvent.click(screen.getByRole("button", { name: "Show layers panel" }));
+    expect(screen.getByTestId("design-studio-layers")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show inspector" }));
+    expect(screen.getByTestId("design-studio-inspector")).toBeTruthy();
+    expect(screen.queryByTestId("design-studio-layers")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("design-studio-expand"));
+    expect(onExpandDialog).toHaveBeenCalledTimes(1);
+
+    // Historical versions stay pannable/inspectable while hiding mutation controls.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        mode="inline"
+        onUpdateBlock={vi.fn()}
+        readOnly
+      />,
+    );
+    expect(screen.getByTestId("design-studio-readonly")).toHaveTextContent("History · read-only");
+    expect(screen.queryByTestId("design-studio-tool-box")).toBeNull();
+    expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
+  });
 });

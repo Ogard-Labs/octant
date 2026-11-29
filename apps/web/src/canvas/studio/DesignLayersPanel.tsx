@@ -11,6 +11,7 @@ export interface DesignLayersPanelProps {
   readonly selection: StudioSelection;
   readonly hoveredLayerId?: string;
   readonly layers: ReadonlyArray<DesignLayerSummary>;
+  readonly readOnly?: boolean;
   readonly onSelectFrame: (frameId: string) => void;
   readonly onSelectLayer: (layerId: string) => void;
   readonly onHoverLayer: (layerId: string | undefined) => void;
@@ -28,6 +29,7 @@ export function DesignLayersPanel({
   selection,
   hoveredLayerId,
   layers,
+  readOnly = false,
   onSelectFrame,
   onSelectLayer,
   onHoverLayer,
@@ -49,7 +51,7 @@ export function DesignLayersPanel({
       <section className="design-studio__section">
         <header className="design-studio__section-header">
           <span className="design-studio__section-title">Frames</span>
-          {defaultPreset === undefined ? null : (
+          {readOnly || defaultPreset === undefined ? null : (
             <OctantTooltip label="Add frame" side="top">
               <OctantButton
                 aria-label="Add frame"
@@ -88,32 +90,34 @@ export function DesignLayersPanel({
                     {`${String(dims.width)}×${String(dims.height)}`}
                   </span>
                 </OctantButton>
-                <span className="design-studio__row-actions">
-                  <OctantTooltip label={`Duplicate ${frame.title}`} side="top">
-                    <OctantButton
-                      aria-label={`Duplicate ${frame.title}`}
-                      onClick={() => onDuplicateFrame(id)}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Copy aria-hidden="true" size={12} />
-                    </OctantButton>
-                  </OctantTooltip>
-                  {block.frames.length > 1 ? (
-                    <OctantTooltip label={`Delete ${frame.title}`} side="top">
+                {readOnly ? null : (
+                  <span className="design-studio__row-actions">
+                    <OctantTooltip label={`Duplicate ${frame.title}`} side="top">
                       <OctantButton
-                        aria-label={`Delete ${frame.title}`}
-                        onClick={() => onDeleteFrame(id)}
+                        aria-label={`Duplicate ${frame.title}`}
+                        onClick={() => onDuplicateFrame(id)}
                         size="icon-sm"
                         type="button"
                         variant="ghost"
                       >
-                        <Trash2 aria-hidden="true" size={12} />
+                        <Copy aria-hidden="true" size={12} />
                       </OctantButton>
                     </OctantTooltip>
-                  ) : null}
-                </span>
+                    {block.frames.length > 1 ? (
+                      <OctantTooltip label={`Delete ${frame.title}`} side="top">
+                        <OctantButton
+                          aria-label={`Delete ${frame.title}`}
+                          onClick={() => onDeleteFrame(id)}
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <Trash2 aria-hidden="true" size={12} />
+                        </OctantButton>
+                      </OctantTooltip>
+                    ) : null}
+                  </span>
+                )}
               </li>
             );
           })}
@@ -168,57 +172,59 @@ export function DesignLayersPanel({
                       {layer.textPreview ?? layer.label}
                     </span>
                   </OctantButton>
-                  <span className="design-studio__row-actions">
-                    <OctantButton
-                      aria-label={layer.hidden ? `Show ${layer.label}` : `Hide ${layer.label}`}
-                      onClick={() => onToggleLayerVisibility(layer.id, !layer.hidden)}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      {layer.hidden ? (
-                        <EyeOff aria-hidden="true" size={12} />
-                      ) : (
-                        <Eye aria-hidden="true" size={12} />
-                      )}
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Move ${layer.label} up`}
-                      onClick={() => onMoveLayer(layer.id, "up")}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <ArrowUp aria-hidden="true" size={12} />
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Move ${layer.label} down`}
-                      onClick={() => onMoveLayer(layer.id, "down")}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <ArrowDown aria-hidden="true" size={12} />
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Duplicate ${layer.label}`}
-                      onClick={() => onDuplicateLayer(layer.id)}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Copy aria-hidden="true" size={12} />
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Delete ${layer.label}`}
-                      onClick={() => onDeleteLayer(layer.id)}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Trash2 aria-hidden="true" size={12} />
-                    </OctantButton>
-                  </span>
+                  {readOnly ? null : (
+                    <span className="design-studio__row-actions">
+                      <OctantButton
+                        aria-label={layer.hidden ? `Show ${layer.label}` : `Hide ${layer.label}`}
+                        onClick={() => onToggleLayerVisibility(layer.id, !layer.hidden)}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {layer.hidden ? (
+                          <EyeOff aria-hidden="true" size={12} />
+                        ) : (
+                          <Eye aria-hidden="true" size={12} />
+                        )}
+                      </OctantButton>
+                      <OctantButton
+                        aria-label={`Move ${layer.label} up`}
+                        onClick={() => onMoveLayer(layer.id, "up")}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ArrowUp aria-hidden="true" size={12} />
+                      </OctantButton>
+                      <OctantButton
+                        aria-label={`Move ${layer.label} down`}
+                        onClick={() => onMoveLayer(layer.id, "down")}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ArrowDown aria-hidden="true" size={12} />
+                      </OctantButton>
+                      <OctantButton
+                        aria-label={`Duplicate ${layer.label}`}
+                        onClick={() => onDuplicateLayer(layer.id)}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Copy aria-hidden="true" size={12} />
+                      </OctantButton>
+                      <OctantButton
+                        aria-label={`Delete ${layer.label}`}
+                        onClick={() => onDeleteLayer(layer.id)}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Trash2 aria-hidden="true" size={12} />
+                      </OctantButton>
+                    </span>
+                  )}
                 </li>
               );
             })}

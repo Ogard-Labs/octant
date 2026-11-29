@@ -56,6 +56,7 @@ export interface ReaderPagesContainerProps {
     | "openCanvas"
     | "openChatThread"
     | "openCodeThread"
+    | "openDesignStudio"
     | "openDraftInActiveProject"
     | "openLinkedProjectPullRequestThread"
     | "openProjectPullRequestChat"
@@ -824,6 +825,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           // thread is what "new artifact" means here.
           actions.setArtifactLibraryOpen(false);
           actions.createChat();
+        }}
+        onNewDesign={() => {
+          void actions.openDesignStudio();
         }}
         onOpenArtifact={(entry) => {
           actions.setArtifactLibraryOpen(false);

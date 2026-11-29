@@ -415,6 +415,20 @@ const inTreeCanvasDocumentRecipeDocuments = [
       },
     ],
   },
+  {
+    id: "design-studio",
+    title: "Design Studio",
+    summary: "A blank pan/zoom artboard for UI, layouts, and editorial visuals.",
+    whenToUse:
+      "When someone opens Design Studio or wants a blank visual design, mockup, or layout artboard to build with an agent.",
+    skeleton: [
+      {
+        kind: "design",
+        size: "desktop",
+        role: "Blank visual design artboard frames edited directly or refined incrementally with layer ops.",
+      },
+    ],
+  },
 ] as const;
 
 const inTreeRecipes = inTreeCanvasDocumentRecipeDocuments.map((recipe) =>

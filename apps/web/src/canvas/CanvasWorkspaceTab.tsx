@@ -1181,6 +1181,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // preserve any dirty head draft in `editSession` for when the person jumps
   // back to the current version.
   const displayedDefinition = isHeadSelected ? (editSession.draft ?? definition) : definition;
+  // A Canvas whose sole content is a visual static `design` block opens
+  // straight into the inline Design Studio pan/zoom artboard rather than
+  // making the person click through a modal first.
+  const soleBlock =
+    displayedDefinition.blocks.length === 1 ? displayedDefinition.blocks[0] : undefined;
+  const isStudioDocument =
+    soleBlock !== undefined &&
+    soleBlock.kind === "design" &&
+    soleBlock.runsScript !== true &&
+    soleBlock.size !== "document";
 
   const selectedEntry = history.find(
     (entry) => String(entry.versionId) === String(selectedVersionId),
@@ -1880,7 +1890,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   );
 
   return (
-    <div className="canvas-workspace-tab">
+    <div
+      className={
+        isStudioDocument
+          ? "canvas-workspace-tab canvas-workspace-tab--studio"
+          : "canvas-workspace-tab"
+      }
+      data-studio={isStudioDocument ? "true" : undefined}
+    >
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"
@@ -1942,7 +1959,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             </OctantButton>
           </div>
         ) : null}
-        {displayedDefinition.blocks.some(
+        {!isStudioDocument &&
+        displayedDefinition.blocks.some(
           (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
         ) ? (
           <div
@@ -2197,6 +2215,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(videoRuntime === undefined ? {} : { videoRuntime })}
             {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
             agentEditing={isAgentEditing}
+            {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
             {...(htmlFile === undefined
               ? {}
               : {

@@ -1,5 +1,5 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
+import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
@@ -2362,5 +2362,43 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
       "Agent editing",
     );
+  });
+
+  it("opens a single visual static design Artifact directly inline in Design Studio", async () => {
+    const visualDesignVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const client = createCanvasClient(visualDesignVersion);
+    const { container } = render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+
+    const studio = await screen.findByTestId("design-studio");
+    expect(studio.getAttribute("data-mode")).toBe("inline");
+    expect(container.querySelector(".canvas-workspace-tab")?.getAttribute("data-studio")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("design-studio-expand")).toBeInTheDocument();
   });
 });

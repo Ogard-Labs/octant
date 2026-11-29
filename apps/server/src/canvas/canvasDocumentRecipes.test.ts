@@ -106,6 +106,19 @@ describe("in-tree Canvas document recipes", () => {
     expect(frame.frames[0]?.html).toContain("<h2>");
   });
 
+  it("offers a blank Design Studio recipe that opens straight into an editable visual design frame", () => {
+    const studio = inTreeCanvasDocumentRecipes().find(
+      (recipe) => String(recipe.id) === "design-studio",
+    );
+    if (studio === undefined) throw new Error("The design-studio recipe is not offered.");
+    const [block] = canvasRecipeStarterBlocks(studio);
+    expect(block).toMatchObject({ kind: "design", size: "desktop" });
+    if (block?.kind !== "design")
+      throw new Error("The design-studio recipe did not open as a design.");
+    expect(block.frames[0]?.html).toContain('data-octant-id="root"');
+    expect(block.frames[0]?.customSize).toEqual({ width: 1200, height: 900 });
+  });
+
   it("weighs an architecture review's options in a comparison matrix", () => {
     const review = inTreeCanvasDocumentRecipes().find(
       (recipe) => String(recipe.id) === "architecture-review",
