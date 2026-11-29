@@ -1493,6 +1493,25 @@ html[data-octant-native-host="true"] .sidebar__chrome {
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
+  .sidebar-navigation__thread-state[data-display="with-label"] {
+  inline-size: auto;
+  min-inline-size: 50px;
+}
+
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
+  .sidebar-navigation__thread-copy[data-custom-layout="true"]
+  :is(
+    .sidebar-navigation__thread-line:not([data-line="top"])
+      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+    .sidebar-navigation__thread-main
+      > :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state):not(:last-child)
+  ) {
+  inline-size: auto;
+  min-inline-size: 0;
+  justify-content: flex-start;
+}
+
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
   .sidebar-navigation__thread-main:not(
     :has(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state)
   )::after {
@@ -1524,14 +1543,15 @@ html[data-octant-native-host="true"] .sidebar__chrome {
       .sidebar-navigation__thread-context
     ):not(:has(.sidebar-navigation__thread-lineage))
     .sidebar-navigation__thread-context
-    > .sidebar-navigation__thread-provider {
+    > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
     justify-content: flex-end;
     margin-inline-start: 0;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-context
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+      :has(.sidebar-navigation__thread-context),
+      :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
     ):not(:has(.sidebar-navigation__thread-lineage))
     .sidebar-navigation__thread-actions {
     right: var(--oct-nav-inset);
@@ -1546,7 +1566,7 @@ html[data-octant-native-host="true"] .sidebar__chrome {
       :has([data-popup-open])
     )
     .sidebar-navigation__thread-context
-    > .sidebar-navigation__thread-provider {
+    > .sidebar-navigation__thread-provider:last-child {
     opacity: 0;
   }
 }
@@ -2091,15 +2111,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 /* The age and the status give their place to the actions, so neither is ever
-   drawn over the other. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):hover
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has([aria-expanded="true"])
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has([data-popup-open])
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
+   drawn over the other. On custom layouts, only the trailing item on the top
+   line shares the hover-action slot so time/status moved left or onto another
+   line stays visible. */
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+    :hover,
+    :focus-within,
+    :has([aria-expanded="true"]),
+    :has([data-popup-open])
+  )
+  :is(
+    .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
+      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+    .sidebar-navigation__thread-copy[data-custom-layout="true"]
+      .sidebar-navigation__thread-main
+      > :is(
+        .sidebar-navigation__thread-when,
+        .sidebar-navigation__thread-state,
+        .sidebar-navigation__thread-pinned-status
+      ):last-child
+  ) {
   opacity: 0;
 }
 

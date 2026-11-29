@@ -1965,6 +1965,32 @@ export class CodeOperationService {
     return false;
   }
 
+  /**
+   * Live count of starting or running terminals per Code thread, queried from
+   * active owners and the terminal port so shells that exit on their own drop
+   * out immediately without waiting for another terminal command.
+   */
+  runningTerminalCounts(): ReadonlyMap<string, number> {
+    const counts = new Map<string, number>();
+    for (const [threadId, startingCount] of this.#startingTerminals) {
+      if (startingCount > 0) counts.set(threadId, startingCount);
+    }
+    for (const [terminalId, owner] of this.#terminalOwners) {
+      let active = owner.starting !== undefined;
+      if (!active) {
+        try {
+          active = this.#options.terminals.attach(terminalId).status === "running";
+        } catch {
+          active = false;
+        }
+      }
+      if (active) {
+        counts.set(owner.threadId, (counts.get(owner.threadId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
   async #executeAs(
     windowId: WindowId,
     command: CodeOperationCommand,

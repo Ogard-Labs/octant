@@ -22,7 +22,15 @@ import type { CodeReadCursorStore } from "../code/useCodeController";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions } from "./threadRestRowActions";
 import { mergeThreadRowActions } from "../projects/mergeThreadRowActions";
-import { sidebarRowLayoutHasField, sidebarRowPropertiesFromLayouts } from "@octant/domain";
+import {
+  resolveSidebarRowLayouts,
+  sidebarRowLayoutHasField,
+  sidebarRowPropertiesFromLayouts,
+} from "@octant/domain";
+import {
+  SidebarRowLayoutContext,
+  SidebarRowPropertiesContext,
+} from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
@@ -788,147 +796,142 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 </OctantButton>
               </OctantAlert>
             ) : (
-              <>
-                <ProjectSidebarSection
-                  projectViewsEnabled
-                  projectViewsMode={activeMode === "code" ? "code" : "work"}
-                  projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
-                  onProjectViewSwitcherPresentationChange={(presentation) =>
-                    void updateSettings({
-                      projectViewSwitcherPresentation: presentation,
-                    })
-                  }
-                  projectViewEnvironmentOptions={projectViewEnvironmentOptionsFromHosts(hosts)}
-                  activityMode={activeMode === "code" ? "code" : "work"}
-                  {...(sidebarFilterQuery === "" ? {} : { searchQuery: sidebarFilterQuery })}
-                  {...(sidebarListRequest === undefined ? {} : { listRequest: sidebarListRequest })}
-                  railPins={{
-                    pinnedIds: new Set(railPinnedProjects.map((project) => String(project.id))),
-                    onChange: setRailPin,
-                  }}
-                  rowProperties={settings.sidebarRowProperties}
-                  onRowPropertiesChange={(sidebarRowProperties) => {
-                    void updateSettings({ sidebarRowProperties });
-                  }}
-                  {...(settings.sidebarRowLayouts === undefined
-                    ? {}
-                    : { rowLayouts: settings.sidebarRowLayouts })}
-                  showThreadProviderIcons={settings.showThreadProviderIcons}
-                  onRowLayoutsChange={(sidebarRowLayouts) => {
-                    void updateSettings({
-                      sidebarRowLayouts,
-                      sidebarRowProperties: sidebarRowPropertiesFromLayouts(sidebarRowLayouts),
-                      showThreadProviderIcons:
-                        sidebarRowLayoutHasField(sidebarRowLayouts.projects, "provider") ||
-                        sidebarRowLayoutHasField(sidebarRowLayouts.activity, "provider"),
-                    });
-                  }}
-                  {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                  {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined
-                    ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
-                    : {})}
-                  {...(activeSidebarDestination === undefined &&
-                  ((activeMode === "chat" &&
-                    chatStatus === "ready" &&
-                    activeChatThreadId !== undefined) ||
-                    (activeMode === "code" &&
-                      codeStatus === "ready" &&
-                      activeCodeThreadId !== undefined) ||
-                    (activeMode === "work" &&
-                      workStatus === "ready" &&
-                      activeWorkThreadId !== undefined))
-                    ? {
-                        activeThreadId:
-                          activeMode === "code"
-                            ? String(activeCodeThreadId)
-                            : activeMode === "work"
-                              ? String(activeWorkThreadId)
-                              : String(activeChatThreadId),
-                      }
-                    : {})}
-                  {...(openSidebarThreadIds === undefined || openSidebarThreadIds.length === 0
-                    ? {}
-                    : { openThreadIds: openSidebarThreadIds })}
-                  {...(activeMode === "code"
-                    ? { hiddenProjectWorkers: props.navigation.hiddenProjectWorkers }
-                    : {})}
-                  archivedProjects={workSide ? workSideArchivedProjects : archivedProjects}
-                  availabilityByProject={availabilityByProject}
-                  contextHealthByProject={contextHealthByProject}
-                  onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
-                  {...(activeMode === "chat" && chatStatus === "ready"
-                    ? {
-                        addProjectLabel: "chat-project" as const,
-                        onAddProject: () => openProjectCreate(),
-                        unfiledLabel: "No Project" as const,
-                      }
-                    : {
-                        onAddProject: () => openProjectCreate(),
-                        unfiledLabel: "No Project" as const,
-                      })}
-                  onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
-                  onColorChange={(projectId, color) => {
-                    void actions.setProjectColor(projectId, color);
-                  }}
-                  onMove={(projectId, pinned) => void actions.moveProject(projectId, pinned)}
-                  {...(activeMode === "chat"
-                    ? {
-                        newThreadVerb: "chat" as const,
-                        onNewThreadInProject: (projectId) => void openDraftInProject(projectId),
-                      }
-                    : activeMode === "code"
+              <SidebarRowLayoutContext.Provider
+                value={
+                  resolveSidebarRowLayouts({
+                    sidebarRowLayouts: settings.sidebarRowLayouts,
+                    sidebarRowProperties: settings.sidebarRowProperties,
+                    showThreadProviderIcons: settings.showThreadProviderIcons,
+                  }).projects
+                }
+              >
+                <SidebarRowPropertiesContext.Provider
+                  value={settings.sidebarRowProperties.projects}
+                >
+                  <ProjectSidebarSection
+                    projectViewsEnabled
+                    projectViewsMode={activeMode === "code" ? "code" : "work"}
+                    projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
+                    onProjectViewSwitcherPresentationChange={(presentation) =>
+                      void updateSettings({
+                        projectViewSwitcherPresentation: presentation,
+                      })
+                    }
+                    projectViewEnvironmentOptions={projectViewEnvironmentOptionsFromHosts(hosts)}
+                    activityMode={activeMode === "code" ? "code" : "work"}
+                    {...(sidebarFilterQuery === "" ? {} : { searchQuery: sidebarFilterQuery })}
+                    {...(sidebarListRequest === undefined
+                      ? {}
+                      : { listRequest: sidebarListRequest })}
+                    railPins={{
+                      pinnedIds: new Set(railPinnedProjects.map((project) => String(project.id))),
+                      onChange: setRailPin,
+                    }}
+                    rowProperties={settings.sidebarRowProperties}
+                    onRowPropertiesChange={(sidebarRowProperties) => {
+                      void updateSettings({ sidebarRowProperties });
+                    }}
+                    {...(settings.sidebarRowLayouts === undefined
+                      ? {}
+                      : { rowLayouts: settings.sidebarRowLayouts })}
+                    showThreadProviderIcons={settings.showThreadProviderIcons}
+                    onRowLayoutsChange={(sidebarRowLayouts) => {
+                      void updateSettings({
+                        sidebarRowLayouts,
+                        sidebarRowProperties: sidebarRowPropertiesFromLayouts(sidebarRowLayouts),
+                        showThreadProviderIcons:
+                          sidebarRowLayoutHasField(sidebarRowLayouts.projects, "provider") ||
+                          sidebarRowLayoutHasField(sidebarRowLayouts.activity, "provider"),
+                      });
+                    }}
+                    {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                    {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined
+                      ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
+                      : {})}
+                    {...(activeSidebarDestination === undefined &&
+                    ((activeMode === "chat" &&
+                      chatStatus === "ready" &&
+                      activeChatThreadId !== undefined) ||
+                      (activeMode === "code" &&
+                        codeStatus === "ready" &&
+                        activeCodeThreadId !== undefined) ||
+                      (activeMode === "work" &&
+                        workStatus === "ready" &&
+                        activeWorkThreadId !== undefined))
                       ? {
-                          newThreadVerb: "thread" as const,
-                          onNewThreadInProject: (projectId) => void openDraftInProject(projectId),
-                          onNewCoordinatorInProject: (projectId) =>
-                            void actions.openCoordinatorDraftInProject(projectId),
+                          activeThreadId:
+                            activeMode === "code"
+                              ? String(activeCodeThreadId)
+                              : activeMode === "work"
+                                ? String(activeWorkThreadId)
+                                : String(activeChatThreadId),
                         }
-                      : activeMode === "work"
+                      : {})}
+                    {...(openSidebarThreadIds === undefined || openSidebarThreadIds.length === 0
+                      ? {}
+                      : { openThreadIds: openSidebarThreadIds })}
+                    {...(activeMode === "code"
+                      ? { hiddenProjectWorkers: props.navigation.hiddenProjectWorkers }
+                      : {})}
+                    archivedProjects={workSide ? workSideArchivedProjects : archivedProjects}
+                    availabilityByProject={availabilityByProject}
+                    contextHealthByProject={contextHealthByProject}
+                    onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
+                    {...(activeMode === "chat" && chatStatus === "ready"
+                      ? {
+                          addProjectLabel: "chat-project" as const,
+                          onAddProject: () => openProjectCreate(),
+                          unfiledLabel: "No Project" as const,
+                        }
+                      : {
+                          onAddProject: () => openProjectCreate(),
+                          unfiledLabel: "No Project" as const,
+                        })}
+                    onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
+                    onColorChange={(projectId, color) => {
+                      void actions.setProjectColor(projectId, color);
+                    }}
+                    onMove={(projectId, pinned) => void actions.moveProject(projectId, pinned)}
+                    {...(activeMode === "chat"
+                      ? {
+                          newThreadVerb: "chat" as const,
+                          onNewThreadInProject: (projectId) => void openDraftInProject(projectId),
+                        }
+                      : activeMode === "code"
                         ? {
                             newThreadVerb: "thread" as const,
                             onNewThreadInProject: (projectId) => void openDraftInProject(projectId),
+                            onNewCoordinatorInProject: (projectId) =>
+                              void actions.openCoordinatorDraftInProject(projectId),
                           }
-                        : {})}
-                  onReorder={(projectId, pinned, beforeProjectId, afterProjectId) =>
-                    void actions.moveProject(projectId, pinned, beforeProjectId, afterProjectId)
-                  }
-                  onRestore={(projectId) => void actions.setProjectArchived(projectId, false)}
-                  onProjectOpen={openSelectedProject}
-                  {...(workSide
-                    ? {
-                        onSelectThread: selectWorkSideThread,
-                        threadActions: workSideRowActions,
-                        threads: workSideThreads,
-                      }
-                    : activeMode === "code"
+                        : activeMode === "work"
+                          ? {
+                              newThreadVerb: "thread" as const,
+                              onNewThreadInProject: (projectId) =>
+                                void openDraftInProject(projectId),
+                            }
+                          : {})}
+                    onReorder={(projectId, pinned, beforeProjectId, afterProjectId) =>
+                      void actions.moveProject(projectId, pinned, beforeProjectId, afterProjectId)
+                    }
+                    onRestore={(projectId) => void actions.setProjectArchived(projectId, false)}
+                    onProjectOpen={openSelectedProject}
+                    {...(workSide
                       ? {
-                          onSelectThread: selectCodeThread,
-                          threadActions: codeThreadRowActions,
-                          onRenameThread: renameCodeThread,
-                          ...(markedThreadGroups === undefined
-                            ? codeStatus === "ready"
-                              ? {
-                                  threads:
-                                    outsideServerProjects(codeSidebarThreads).map(withProviderMark),
-                                }
-                              : {}
-                            : {
-                                threadGroups: {
-                                  recents: outsideServerProjects(markedThreadGroups.recents),
-                                  all: outsideServerProjects(markedThreadGroups.all),
-                                  unfiled: outsideServerProjects(markedThreadGroups.unfiled),
-                                },
-                              }),
+                          onSelectThread: selectWorkSideThread,
+                          threadActions: workSideRowActions,
+                          threads: workSideThreads,
                         }
-                      : activeMode === "work"
+                      : activeMode === "code"
                         ? {
-                            onSelectThread: selectWorkThread,
-                            threadActions: workThreadRowActions,
+                            onSelectThread: selectCodeThread,
+                            threadActions: codeThreadRowActions,
+                            onRenameThread: renameCodeThread,
                             ...(markedThreadGroups === undefined
-                              ? workStatus === "ready"
+                              ? codeStatus === "ready"
                                 ? {
                                     threads:
-                                      outsideServerProjects(workProjectThreads).map(
+                                      outsideServerProjects(codeSidebarThreads).map(
                                         withProviderMark,
                                       ),
                                   }
@@ -941,73 +944,97 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                                   },
                                 }),
                           }
+                        : activeMode === "work"
+                          ? {
+                              onSelectThread: selectWorkThread,
+                              threadActions: workThreadRowActions,
+                              ...(markedThreadGroups === undefined
+                                ? workStatus === "ready"
+                                  ? {
+                                      threads:
+                                        outsideServerProjects(workProjectThreads).map(
+                                          withProviderMark,
+                                        ),
+                                    }
+                                  : {}
+                                : {
+                                    threadGroups: {
+                                      recents: outsideServerProjects(markedThreadGroups.recents),
+                                      all: outsideServerProjects(markedThreadGroups.all),
+                                      unfiled: outsideServerProjects(markedThreadGroups.unfiled),
+                                    },
+                                  }),
+                            }
+                          : {})}
+                    {...(activeMode === "chat"
+                      ? {}
+                      : {
+                          threadStatus: threadStatus,
+                          ...(threadErrorMessage === undefined
+                            ? {}
+                            : { threadErrorMessage: threadErrorMessage }),
+                          onRetryThreads: retryActiveModeThreads,
+                        })}
+                    projects={workSide ? workSideProjects : projects}
+                    {...(workSide &&
+                    workSideProjects.length === 0 &&
+                    allProjects.some(
+                      (project) => project.type === "code" && project.lifecycle === "active",
+                    )
+                      ? {
+                          otherModeProjectsHint: {
+                            message: "Your Projects are in Code.",
+                            actionLabel: "Switch to Code",
+                            onSwitch: () => selectMode("code"),
+                          },
+                        }
+                      : {})}
+                  />
+                  {activeMode === "code" && codeStatus === "ready" ? (
+                    <ServerProjectsSidebarGroup
+                      actions={codeThreadRowActions}
+                      {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                      {...(activeSidebarDestination === undefined &&
+                      activeCodeThreadId !== undefined
+                        ? { activeThreadId: String(activeCodeThreadId) }
                         : {})}
-                  {...(activeMode === "chat"
-                    ? {}
-                    : {
-                        threadStatus: threadStatus,
-                        ...(threadErrorMessage === undefined
-                          ? {}
-                          : { threadErrorMessage: threadErrorMessage }),
-                        onRetryThreads: retryActiveModeThreads,
-                      })}
-                  projects={workSide ? workSideProjects : projects}
-                  {...(workSide &&
-                  workSideProjects.length === 0 &&
-                  allProjects.some(
-                    (project) => project.type === "code" && project.lifecycle === "active",
-                  )
-                    ? {
-                        otherModeProjectsHint: {
-                          message: "Your Projects are in Code.",
-                          actionLabel: "Switch to Code",
-                          onSwitch: () => selectMode("code"),
-                        },
-                      }
-                    : {})}
-                />
-                {activeMode === "code" && codeStatus === "ready" ? (
-                  <ServerProjectsSidebarGroup
-                    actions={codeThreadRowActions}
-                    {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                    {...(activeSidebarDestination === undefined && activeCodeThreadId !== undefined
-                      ? { activeThreadId: String(activeCodeThreadId) }
-                      : {})}
-                    {...(openSidebarThreadIds === undefined
-                      ? {}
-                      : { openThreadIds: openSidebarThreadIds })}
-                    onOpenProject={(projectId) => void openDraftInProject(projectId)}
-                    onSelectThread={selectCodeThread}
-                    projects={serverCodeProjects}
-                    threads={codeSidebarThreads.map(withProviderMark)}
-                  />
-                ) : null}
-                {activeMode === "code" &&
-                pairedComputerThreads !== undefined &&
-                onOpenPairedComputerThread !== undefined ? (
-                  <PairedComputersSidebarGroup
-                    onOpenThread={onOpenPairedComputerThread}
-                    selection={environmentSelection}
-                    threads={pairedComputerThreads}
-                  />
-                ) : null}
-                {activeMode === "work" && workStatus === "ready" ? (
-                  <ServerProjectsSidebarGroup
-                    actions={workThreadRowActions}
-                    {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                    {...(activeSidebarDestination === undefined && activeWorkThreadId !== undefined
-                      ? { activeThreadId: String(activeWorkThreadId) }
-                      : {})}
-                    {...(openSidebarThreadIds === undefined
-                      ? {}
-                      : { openThreadIds: openSidebarThreadIds })}
-                    onOpenProject={(projectId) => void openDraftInProject(projectId)}
-                    onSelectThread={selectWorkThread}
-                    projects={serverWorkProjects}
-                    threads={workProjectThreads.map(withProviderMark)}
-                  />
-                ) : null}
-              </>
+                      {...(openSidebarThreadIds === undefined
+                        ? {}
+                        : { openThreadIds: openSidebarThreadIds })}
+                      onOpenProject={(projectId) => void openDraftInProject(projectId)}
+                      onSelectThread={selectCodeThread}
+                      projects={serverCodeProjects}
+                      threads={codeSidebarThreads.map(withProviderMark)}
+                    />
+                  ) : null}
+                  {activeMode === "code" &&
+                  pairedComputerThreads !== undefined &&
+                  onOpenPairedComputerThread !== undefined ? (
+                    <PairedComputersSidebarGroup
+                      onOpenThread={onOpenPairedComputerThread}
+                      selection={environmentSelection}
+                      threads={pairedComputerThreads}
+                    />
+                  ) : null}
+                  {activeMode === "work" && workStatus === "ready" ? (
+                    <ServerProjectsSidebarGroup
+                      actions={workThreadRowActions}
+                      {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                      {...(activeSidebarDestination === undefined &&
+                      activeWorkThreadId !== undefined
+                        ? { activeThreadId: String(activeWorkThreadId) }
+                        : {})}
+                      {...(openSidebarThreadIds === undefined
+                        ? {}
+                        : { openThreadIds: openSidebarThreadIds })}
+                      onOpenProject={(projectId) => void openDraftInProject(projectId)}
+                      onSelectThread={selectWorkThread}
+                      projects={serverWorkProjects}
+                      threads={workProjectThreads.map(withProviderMark)}
+                    />
+                  ) : null}
+                </SidebarRowPropertiesContext.Provider>
+              </SidebarRowLayoutContext.Provider>
             )}
           </>
         }

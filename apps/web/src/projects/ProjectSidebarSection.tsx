@@ -2039,6 +2039,7 @@ function ActivityThreadButton(props: {
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...lastLine}
+        {...(ask === undefined ? {} : { approvalPrompt: ask.text })}
         threadId={props.thread.threadId}
         unread={rowState.unread}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined

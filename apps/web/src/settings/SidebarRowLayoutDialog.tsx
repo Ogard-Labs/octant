@@ -13,6 +13,7 @@ import type {
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import {
+  SIDEBAR_ROW_FIELDS_FOR_VIEW,
   SIDEBAR_ROW_LAYOUT_PRESET_IDS,
   addSidebarRowSpacer,
   copySidebarRowLayout,
@@ -28,12 +29,13 @@ import {
   setSidebarRowTimeDisplay,
   setSidebarRowTitleDisplay,
   shiftSidebarRowItemInLine,
+  sidebarRowLayoutHasField,
   sidebarRowLayoutPreset,
   type SidebarRowItemSource,
   type SidebarRowLayoutPresetId,
   type SidebarRowLayoutView,
 } from "@octant/domain";
-import { useId, useState, type DragEvent, type RefObject } from "react";
+import { useEffect, useId, useState, type DragEvent, type RefObject } from "react";
 import {
   Activity,
   Bot,
@@ -200,7 +202,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     projectName: "octant",
     environment: { label: "Studio Mac", kind: "local" },
     pullRequest: samplePullRequest(18630, "merged", "unknown"),
-    issueKey: { reference: "OCT-41", name: "Linear issue OCT-41" },
+    issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "12m", title: "12 minutes ago" },
     unread: true,
@@ -236,6 +238,7 @@ export function SidebarRowPreviewList(props: {
     props.threads !== undefined && props.threads.length > 0
       ? props.threads
       : SAMPLE_SIDEBAR_PREVIEW_THREADS;
+  const showsTimeAndStatus = sidebarRowLayoutHasField(props.layout, "time-and-status");
   const rows = props.count === undefined ? source : source.slice(0, props.count);
   return (
     <>
@@ -270,7 +273,7 @@ export function SidebarRowPreviewList(props: {
               ? {}
               : { runningSubagentCount: sample.runningSubagentCount })}
             {...(sample.provider === undefined ? {} : { provider: sample.provider })}
-            {...(sample.age === undefined ? {} : { age: sample.age })}
+            {...(showsTimeAndStatus && sample.age !== undefined ? { age: sample.age } : {})}
             {...(sample.state === undefined ? {} : { state: sample.state })}
             {...(sample.unread === true ? { unread: true } : {})}
             {...(sample.activity === undefined ? {} : { activity: sample.activity })}
@@ -455,6 +458,11 @@ export interface SidebarRowLayoutDialogProps {
 export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
   const titleId = useId();
   const [view, setView] = useState<SidebarRowLayoutView>(props.initialView ?? "activity");
+  useEffect(() => {
+    if (props.open && props.initialView !== undefined) {
+      setView(props.initialView);
+    }
+  }, [props.open, props.initialView]);
   const [previewSource, setPreviewSource] = useState<PreviewSourceMode>("sample");
   const [dragging, setDragging] = useState<SidebarRowItemSource | undefined>();
   const [dragOverZone, setDragOverZone] = useState<SidebarRowLineKey | "hidden" | undefined>();
@@ -555,8 +563,24 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
     if (raw === "") return undefined;
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (typeof parsed !== "object" || parsed === null || !("zone" in parsed)) return undefined;
-      return parsed as SidebarRowItemSource;
+      if (typeof parsed !== "object" || parsed === null) return undefined;
+      const zone = Reflect.get(parsed, "zone");
+      if (zone === "new-spacer") return { zone: "new-spacer" };
+      if (zone === "top" || zone === "middle" || zone === "bottom") {
+        const index = Reflect.get(parsed, "index");
+        if (typeof index === "number" && Number.isInteger(index) && index >= 0) {
+          return { zone, index };
+        }
+        return undefined;
+      }
+      if (zone === "hidden") {
+        const field = Reflect.get(parsed, "field");
+        const allowed = SIDEBAR_ROW_FIELDS_FOR_VIEW[view];
+        if (typeof field === "string" && allowed.includes(field as SidebarRowFieldId)) {
+          return { zone: "hidden", field: field as SidebarRowFieldId };
+        }
+      }
+      return undefined;
     } catch {
       return undefined;
     }
@@ -790,6 +814,30 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
                 variant="bare"
               >
                 <span aria-hidden="true">→</span>
+              </OctantButton>
+            ) : null}
+            {line !== "top" ? (
+              <OctantButton
+                aria-label={`Move spacer on ${line} line up a line`}
+                onClick={() => cycleLine(line, index, "prev")}
+                size="icon-xs"
+                title="Move up a line"
+                type="button"
+                variant="bare"
+              >
+                <span aria-hidden="true">↑</span>
+              </OctantButton>
+            ) : null}
+            {line !== "bottom" ? (
+              <OctantButton
+                aria-label={`Move spacer on ${line} line down a line`}
+                onClick={() => cycleLine(line, index, "next")}
+                size="icon-xs"
+                title="Move down a line"
+                type="button"
+                variant="bare"
+              >
+                <span aria-hidden="true">↓</span>
               </OctantButton>
             ) : null}
             <OctantButton

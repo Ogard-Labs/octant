@@ -458,4 +458,39 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr).toHaveAttribute("data-display", "icon-only");
     expect(iconOnlyPr.textContent).toBe("");
   });
+
+  it("keeps approval prompts, snooze wake times, and unread dots visible when live-step and time-and-status are hidden", () => {
+    const compactNoTimeLayout = {
+      lines: {
+        top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
+        middle: [],
+        bottom: [],
+      },
+      rowHeight: "fit" as const,
+    };
+
+    const { rerender } = render(
+      <SidebarThreadRowContent
+        activity="Run rm -rf dist"
+        approvalPrompt="Run rm -rf dist"
+        layout={compactNoTimeLayout}
+        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        title="Release cleanup"
+      />,
+    );
+
+    expect(screen.getByText("Run rm -rf dist")).toBeInTheDocument();
+
+    rerender(
+      <SidebarThreadRowContent
+        age={{ label: "in 2h", title: "Wakes later" }}
+        layout={compactNoTimeLayout}
+        title="Snoozed review"
+        unread
+      />,
+    );
+
+    expect(screen.getByText("in 2h")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "New activity" })).toBeInTheDocument();
+  });
 });

@@ -648,8 +648,14 @@ export class WorkThreadService {
         );
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+      const runningSubagents = this.#runningSubagentCounts?.();
       const runtime = [];
-      if (this.#observeRuntime !== undefined || reminders.size > 0 || (waits?.size ?? 0) > 0) {
+      if (
+        this.#observeRuntime !== undefined ||
+        reminders.size > 0 ||
+        (waits?.size ?? 0) > 0 ||
+        (runningSubagents?.size ?? 0) > 0
+      ) {
         for (const thread of threads) {
           if (thread.lifecycle === "archived" || thread.lifecycle === "deleted") continue;
           const activity =
@@ -659,6 +665,7 @@ export class WorkThreadService {
           const due = reminders.get(String(thread.id));
           const waitingFacts = this.#waitingFacts(thread, activity);
           const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
+          const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
           runtime.push({
             threadId: thread.id,
             executing: activity.executing,
@@ -666,6 +673,7 @@ export class WorkThreadService {
             ...liveTurnFacts(activity),
             ...(due === undefined ? {} : { followUpDue: due }),
             ...(waitingSince === undefined ? {} : { waitingSince }),
+            ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           });
         }
       }

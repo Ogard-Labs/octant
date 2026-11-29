@@ -628,3 +628,53 @@ export function setSidebarRowHeightMode(
 ): SidebarRowLayout {
   return { ...layout, rowHeight };
 }
+
+function toggleProviderInLayout(layout: SidebarRowLayout, visible: boolean): SidebarRowLayout {
+  const hasProvider = sidebarRowLayoutHasField(layout, "provider");
+  if (visible === hasProvider) return layout;
+  if (!visible) {
+    const strip = (line: ReadonlyArray<SidebarRowSlotItem>): ReadonlyArray<SidebarRowSlotItem> => {
+      const next = line.filter((item) => item.kind === "spacer" || item.field !== "provider");
+      return next.length === line.length ? next : collapseLineSpacers(next);
+    };
+    return {
+      ...layout,
+      lines: {
+        top: strip(layout.lines.top),
+        middle: strip(layout.lines.middle),
+        bottom: strip(layout.lines.bottom),
+      },
+    };
+  }
+  const middle = layout.lines.middle;
+  if (middle.length >= MAX_SIDEBAR_ROW_ITEMS_PER_LINE) return layout;
+  const needsSpacer =
+    middle.length > 0 &&
+    !middle.some((item) => item.kind === "spacer") &&
+    middle.length + 2 <= MAX_SIDEBAR_ROW_ITEMS_PER_LINE;
+  return {
+    ...layout,
+    lines: {
+      ...layout.lines,
+      middle: [
+        ...middle.map((item) => ({ ...item })),
+        ...(needsSpacer ? ([{ kind: "spacer" }] as const) : []),
+        { kind: "field", field: "provider" },
+      ],
+    },
+  };
+}
+
+/**
+ * Aligns both sidebar row layouts with the top-level "Provider icons in thread
+ * list" switch so the switch and the slot customizer never disagree.
+ */
+export function setSidebarRowProviderVisibility(
+  layouts: SidebarRowLayouts,
+  visible: boolean,
+): SidebarRowLayouts {
+  return {
+    projects: toggleProviderInLayout(layouts.projects, visible),
+    activity: toggleProviderInLayout(layouts.activity, visible),
+  };
+}

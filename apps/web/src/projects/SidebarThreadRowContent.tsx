@@ -222,6 +222,12 @@ export function SidebarThreadRowContent(props: {
   readonly state?: SidebarThreadRowState;
   /** What a running turn is doing, in plain words, on the row's last line. */
   readonly activity?: string;
+  /**
+   * Plain-words description of a pending inline approval/input prompt shown
+   * alongside Allow once / Deny buttons. Always rendered even when `live-step`
+   * is hidden so approval actions are never shown blind.
+   */
+  readonly approvalPrompt?: string;
   /** The server a server Project's running turn is on, named beside its activity. */
   readonly host?: string;
   /** New activity: a dot with its own name beside the age. */
@@ -665,10 +671,16 @@ export function SidebarThreadRowContent(props: {
       middlePopulatedFields[0]?.field === "provider" &&
       prunedTop.some((item) => item.kind === "field" && item.field === "title");
 
-    // Guardrail: when Time and status is hidden, an active status (Working,
-    // Needs you, Input, Limited, Waiting, Woke) still stays at the end of the
-    // top line so urgent work is never silently invisible.
-    const pinnedStatusOnTop = !showsTimeAndStatus && stateNode !== null;
+    // Guardrail: when Time and status is hidden, active statuses (Working,
+    // Needs you, Input, Limited, Waiting, Woke), snooze wake times, and unread
+    // dots still stay pinned at the end of the top line so urgent or rested
+    // work is never silently invisible.
+    const pinnedStatusOnTop = !showsTimeAndStatus && trailing !== null;
+    // Guardrail: when a Needs-you row offers inline approval actions, always
+    // show what is being approved even if `live-step` is omitted from the layout.
+    const showsLiveStep = sidebarRowLayoutHasField(layout, "live-step");
+    const pinnedApprovalPrompt =
+      !showsLiveStep && props.approvalPrompt !== undefined ? props.approvalPrompt : undefined;
 
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
@@ -715,12 +727,22 @@ export function SidebarThreadRowContent(props: {
             >
               {items.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`))}
               {hasPinnedStatus ? (
-                <span className="sidebar-navigation__thread-pinned-status">{stateNode}</span>
+                <span className="sidebar-navigation__thread-pinned-status">{trailing}</span>
               ) : null}
               {hasFoldedProvider ? provider : null}
             </span>
           );
         })}
+        {pinnedApprovalPrompt === undefined ? null : (
+          <span
+            className="sidebar-navigation__thread-detail sidebar-navigation__thread-line"
+            data-line="bottom"
+          >
+            <span className="sidebar-navigation__thread-activity" title={pinnedApprovalPrompt}>
+              {pinnedApprovalPrompt}
+            </span>
+          </span>
+        )}
       </span>
     );
   }

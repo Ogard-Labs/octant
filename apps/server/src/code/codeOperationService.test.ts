@@ -4645,6 +4645,7 @@ describe("CodeOperationService terminal readers", () => {
     });
     const { service, terminals } = readerFixture({}, { access });
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBeUndefined();
     const starting = service.execute(ids.window, {
       kind: "start-terminal",
       operationId: ids.operation,
@@ -4655,10 +4656,12 @@ describe("CodeOperationService terminal readers", () => {
     });
     // Still resolving the thread's access: no owner exists yet.
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(true);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBe(1);
     expect(service.threadTerminalRunning("12121212-1212-4212-8212-121212121212")).toBe(false);
     letThrough();
     await starting;
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(true);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBe(1);
     terminals.attach.mockReturnValue({
       terminalId: ids.terminal,
       status: "exited",
@@ -4666,6 +4669,7 @@ describe("CodeOperationService terminal readers", () => {
       transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
     } as never);
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBeUndefined();
   });
 
   it("keeps sending a terminal's output to the reader that was already following it", async () => {

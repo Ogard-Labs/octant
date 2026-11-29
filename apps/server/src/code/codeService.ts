@@ -896,6 +896,8 @@ export interface CodeServiceOptions {
   readonly liveTurns?: LiveTurnRegistry;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
   readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
+  /** Live running terminal counts keyed by Code thread id, for sidebar rows. */
+  readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /**
    * Whether the agent's own harness approval is waiting on a person in this
    * thread. Its turn is parked then, not executing, so the navigation row says
@@ -1425,6 +1427,7 @@ export class CodeService {
   readonly #openFollowUps: CodeServiceOptions["openFollowUps"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
+  readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -1504,6 +1507,7 @@ export class CodeService {
     this.#linkedIssues = options.linkedIssues;
     this.#liveTurns = options.liveTurns;
     this.#runningSubagentCounts = options.runningSubagentCounts;
+    this.#runningTerminalCounts = options.runningTerminalCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
@@ -1949,13 +1953,15 @@ export class CodeService {
   ): ReadonlyArray<CodeNavigationRuntime> {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     const runningSubagents = this.#runningSubagentCounts?.();
+    const liveTerminals = this.#runningTerminalCounts?.();
     return threads.map((thread) => {
       // Read once per row: each read decodes the thread's whole work list.
       const works = this.#persistence.readCodeRuntimeWorks(thread.id);
       const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
-      const runningTerminalCount = works.filter(
-        ({ work }) => work.kind === "terminal" && work.state === "running",
-      ).length;
+      const runningTerminalCount =
+        liveTerminals !== undefined
+          ? (liveTerminals.get(String(thread.id)) ?? 0)
+          : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
       const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
       const checkout = this.#persistence.readCodeCheckout(thread.checkoutId);
       const checkoutChip = codeNavigationCheckoutChip(checkout);

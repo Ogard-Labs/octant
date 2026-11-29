@@ -15,6 +15,7 @@ import {
   resolveSidebarRowLayouts,
   setSidebarRowHeightMode,
   setSidebarRowItemDisplay,
+  setSidebarRowProviderVisibility,
   setSidebarRowPullRequestDisplay,
   setSidebarRowTimeDisplay,
   setSidebarRowTitleDisplay,
@@ -184,5 +185,16 @@ describe("sidebarRowLayoutPolicy", () => {
       field: "pull-request",
       display: "icon-only",
     });
+
+    const compactLayouts = {
+      projects: sidebarRowLayoutPreset("projects", "compact"),
+      activity: sidebarRowLayoutPreset("activity", "compact"),
+    };
+    const withProviderRestored = setSidebarRowProviderVisibility(compactLayouts, true);
+    expect(sidebarRowLayoutHasField(withProviderRestored.projects, "provider")).toBe(true);
+    expect(sidebarRowLayoutHasField(withProviderRestored.activity, "provider")).toBe(true);
+    const withProviderRemoved = setSidebarRowProviderVisibility(withProviderRestored, false);
+    expect(sidebarRowLayoutHasField(withProviderRemoved.projects, "provider")).toBe(false);
+    expect(sidebarRowLayoutHasField(withProviderRemoved.activity, "provider")).toBe(false);
   });
 });

@@ -206,6 +206,7 @@ import {
 } from "../settings/primitives";
 import {
   resolveSidebarRowLayouts,
+  setSidebarRowProviderVisibility,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
 } from "@octant/domain";
@@ -3568,9 +3569,19 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               <OctantSwitch
                 checked={props.settings.showThreadProviderIcons}
                 label="Provider icons in thread list"
-                onCheckedChange={(showThreadProviderIcons) =>
-                  props.onSettingsChange({ showThreadProviderIcons })
-                }
+                onCheckedChange={(showThreadProviderIcons) => {
+                  const nextLayouts =
+                    props.settings.sidebarRowLayouts === undefined
+                      ? undefined
+                      : setSidebarRowProviderVisibility(
+                          props.settings.sidebarRowLayouts,
+                          showThreadProviderIcons,
+                        );
+                  props.onSettingsChange({
+                    showThreadProviderIcons,
+                    ...(nextLayouts === undefined ? {} : { sidebarRowLayouts: nextLayouts }),
+                  });
+                }}
               />
             </SettingRow>
           ) : null}
