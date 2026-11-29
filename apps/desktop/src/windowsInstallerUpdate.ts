@@ -15,7 +15,7 @@ import { join, win32 } from "node:path";
  * whose subject differs fails the release instead of shipping an installer
  * every install refuses.
  */
-export const OCTANT_WINDOWS_PUBLISHER = "Ogard Labs";
+export const OCTANT_WINDOWS_PUBLISHER = "Henrik Øgård";
 
 /** The arguments an update starts the installer with: silent, then start Octant again. */
 export const WINDOWS_UPDATE_INSTALLER_ARGUMENTS: ReadonlyArray<string> = ["/S", "/relaunch"];
@@ -233,6 +233,8 @@ const AUTHENTICODE_SCRIPT = [
   "$s = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $env:OCTANT_AUTHENTICODE_TARGET",
   "$p = $null",
   "if ($s.SignerCertificate) { $p = $s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) }",
+  // Node decodes stdout as UTF-8, including the certificate’s non-ASCII common name.
+  "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
   "[Console]::Out.Write((ConvertTo-Json -Compress -InputObject ([ordered]@{ status = [string]$s.Status; publisher = $p })))",
 ].join("\n");
 
