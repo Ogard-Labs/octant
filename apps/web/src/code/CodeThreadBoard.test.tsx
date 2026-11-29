@@ -703,7 +703,7 @@ describe("CodeThreadBoard", () => {
     );
   });
 
-  it("keeps every column on an empty board with a quiet line instead of a raised card", async () => {
+  it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
@@ -715,12 +715,14 @@ describe("CodeThreadBoard", () => {
     expect(empty).not.toHaveTextContent("adjust the filters");
 
     // An empty board still shows its workflow, the same four columns the Work
-    // board shows, each saying quietly that it holds nothing.
+    // board shows. The board's line already says it is empty, so no column
+    // repeats "No threads" under it.
     for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)", "Done (0)"]) {
       const region = screen.getByRole("region", { name: column });
       expect(region).toBeVisible();
-      expect(within(region).getByRole("status")).toHaveClass("surface-empty");
+      expect(within(region).queryByRole("status")).toBeNull();
     }
+    expect(screen.queryByText("No threads")).toBeNull();
   });
 
   it("keeps a recovering thread in Waiting with its specific reason visible", async () => {
