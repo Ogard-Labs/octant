@@ -1,3 +1,4 @@
+import { Plug } from "../ui/icons";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionToolApproval } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
@@ -129,15 +130,12 @@ export function ExtensionToolApprovalPrompt(props: {
         <>
           <OctantButton
             disabled={busy}
-            onClick={() => void decide("approved")}
+            onClick={() => void decide("denied")}
             size="sm"
             type="button"
+            variant="secondary"
           >
-            {covers === "server"
-              ? "Allow all tools of this server"
-              : covers === "server-on-thread"
-                ? "Allow this server in this thread"
-                : "Approve once"}
+            Deny
           </OctantButton>
           {canNarrow ? (
             <OctantButton
@@ -152,12 +150,15 @@ export function ExtensionToolApprovalPrompt(props: {
           ) : null}
           <OctantButton
             disabled={busy}
-            onClick={() => void decide("denied")}
+            onClick={() => void decide("approved")}
             size="sm"
             type="button"
-            variant="ghost"
           >
-            Deny
+            {covers === "server"
+              ? "Allow all tools of this server"
+              : covers === "server-on-thread"
+                ? "Allow this server in this thread"
+                : "Approve once"}
           </OctantButton>
         </>
       }
@@ -175,6 +176,7 @@ export function ExtensionToolApprovalPrompt(props: {
             : server
       }
       error={message}
+      icon={Plug}
       label="Extension tool approval"
       summary={`Allow ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}?`}
     >
