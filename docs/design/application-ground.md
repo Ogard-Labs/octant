@@ -191,8 +191,13 @@ Background. The phone shares the same pictures and print effect under
 Appearance › Background.
 When the ground runs behind everything, a start screen's reading column
 carries a soft wash of the page colour that fades out before the edges (under
-Glass the wash is the window coat's own colour, and the question and its hint
-also carry a thin glow in the page colour; until v7 the ground stepped down to
-half instead, maintainer decision 2026-11-28), and a
+Glass the wash is the window coat's own colour; until v7 the ground stepped down to
+half instead, maintainer decision 2026-11-28). Every line of text the start
+screen sets straight on the ground (the question, its hint, the Project and
+branch tray above the composer, and the list's section headers) also carries a
+thin glow in the page colour, in either material: under Glass Strong, Ridges'
+full-strength dither ran under "Needs you", and at a 900px window the
+characters ran behind the hint and the tray (maintainer request, 2026-11-29).
+The glow covers, blurs and recolours nothing else. A
 conversation pane's title rail shares the conversation's reading surface, so
 no text sits straight on a busy photo.

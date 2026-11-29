@@ -2146,8 +2146,9 @@ application ground; every other page covers it with the reading veil.
   hidden or it is off screen, caps its backing store at twice the display ratio
   and 5 million pixels, waits for idle time and fades in over
   `--oct-motion-ground-in`. Text never sits on it bare: the composer box is
-  opaque on an opaque window, Home masks or dims behind its text and holds its
-  list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
+  opaque on an opaque window, Home masks or dims behind its text, lifts the
+  lines it sets on the ground (question, hint, context tray, list headers) with
+  a stroke-wide glow in the page colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
   a ground is on, the Environment section keeps the sidebar's 94%, a thread
   reads on its plate, every other
   page lies under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
