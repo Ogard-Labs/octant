@@ -122,24 +122,31 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           onValueChange={props.onWorkspaceChange}
           value={props.workspace}
         >
-          {CHOICES.map((candidate) => (
-            <OctantRadioGroupItem
-              className="code-where__row code-where__row--radio"
-              key={candidate.id}
-              {...(candidate.id === "current-checkout" && props.projectRoot !== undefined
-                ? { title: props.projectRoot }
-                : {})}
-              value={candidate.id}
-            >
-              <span className="code-where__row-name">
-                <span aria-hidden="true" className="code-where__dot" />
-                {candidate.label}
-              </span>
-              <span className="code-where__row-value">
-                {candidate.id === "current-checkout" ? `on ${props.branch}` : "own branch"}
-              </span>
-            </OctantRadioGroupItem>
-          ))}
+          {CHOICES.map((candidate) => {
+            const value = candidate.id === "current-checkout" ? `on ${props.branch}` : "own branch";
+            return (
+              <OctantRadioGroupItem
+                className="code-where__row code-where__row--radio"
+                key={candidate.id}
+                {...(candidate.id === "current-checkout" && props.projectRoot !== undefined
+                  ? { title: props.projectRoot }
+                  : {})}
+                value={candidate.id}
+              >
+                <span className="code-where__row-name">
+                  <span aria-hidden="true" className="code-where__dot" />
+                  {candidate.label}
+                </span>
+                {/* A long branch ends in an ellipsis; the whole of it stays in
+                    the row's accessible name and the value's tooltip. */}
+                <span className="code-where__row-value">
+                  <span className="code-where__row-value-text" title={value}>
+                    {value}
+                  </span>
+                </span>
+              </OctantRadioGroupItem>
+            );
+          })}
         </OctantRadioGroup>
         <div aria-hidden="true" className="code-where__separator" />
         {/* The branch row is the same row in both states: a new worktree
@@ -151,7 +158,11 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         ) : (
           <div className="code-where__row code-where__row--fact">
             <span className="code-where__row-name">Branch</span>
-            <span className="code-where__row-value">{props.branch}</span>
+            <span className="code-where__row-value">
+              <span className="code-where__row-value-text" title={props.branch}>
+                {props.branch}
+              </span>
+            </span>
           </div>
         )}
         {props.subfolder === undefined ? null : (

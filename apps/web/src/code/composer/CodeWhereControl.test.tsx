@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -74,6 +76,26 @@ describe("CodeWhereControl", () => {
     expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveAttribute(
       "title",
       "~/Dev/auroradocs",
+    );
+  });
+
+  it("keeps a long branch whole in the row's name and tooltip while its text ends in an ellipsis beside a name that never shrinks", async () => {
+    const user = userEvent.setup();
+    const branch = "feature/settings-setup-guides-with-a-very-long-name";
+    render(<Harness branch={branch} />);
+    await user.click(chip());
+    const menu = within(panel());
+    const checkout = menu.getByRole("radio", { name: new RegExp(`This checkout.*on ${branch}`) });
+    const value = checkout.querySelector(".code-where__row-value-text");
+    expect(value).toHaveTextContent(`on ${branch}`);
+    expect(value).toHaveAttribute("title", `on ${branch}`);
+    expect(menu.getByTitle(branch)).toHaveClass("code-where__row-value-text");
+    // The ellipsis lives on the value's text; the name keeps its width, or it
+    // was drawn over the branch beside it.
+    const css = readFileSync(join(process.cwd(), "src/styles/code.css"), "utf8");
+    expect(/\.code-where__row-name \{([^}]*)\}/.exec(css)?.[1]).toContain("flex: none;");
+    expect(/\.code-where__row-value-text \{([^}]*)\}/.exec(css)?.[1]).toContain(
+      "text-overflow: ellipsis;",
     );
   });
 
