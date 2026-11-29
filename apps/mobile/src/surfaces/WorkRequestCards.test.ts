@@ -276,13 +276,15 @@ describe("a provider question on the phone", () => {
     ]);
   });
 
-  it("sends the person's own answer from the field that is always under the question", async () => {
+  it("sends the person's own answer from the field Other… opens under the options", async () => {
     const { transport, commands } = hostWith({
       kind: "user-input",
       prompt: "Which venue?",
       options: ["Hall A"],
     });
     const container = await render(transport, authenticator());
+    expect(container.querySelector('[aria-label="Your own answer"]')).toBeNull();
+    await press(byText(container, "button", "Other…"));
     await type(container, "Your own answer", "The rooftop");
     await press(byLabel(container, "button", "Send answer"));
     expect(commands).toEqual([
@@ -367,22 +369,27 @@ describe("a provider questionnaire on the phone", () => {
     ]);
   });
 
-  it("shows every question under its header on one card and answers them all with one Send", async () => {
+  it("shows the set one question at a time on one card and answers them all with one Send", async () => {
     const { transport, commands } = hostWith(several);
     const container = await render(transport, authenticator());
     expect(container.querySelectorAll('[data-testid="mobile-work-questionnaire"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-testid="mobile-questionnaire-submit"]')).toHaveLength(
-      1,
-    );
+    // The first step leads on; Send waits on the last.
+    expect(container.querySelector('[data-testid="mobile-questionnaire-submit"]')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="mobile-questionnaire-next"]')).toHaveLength(1);
     expect(container.textContent).toContain("Waiting for 2 answers");
+    expect(container.textContent).toContain("2 questions");
     expect(container.textContent).toContain("Venue");
-    expect(container.textContent).toContain("Extras");
+    expect(container.textContent).toContain("1 of 2");
     expect(container.textContent).toContain("Seats forty");
     expect(container.textContent).toContain("Recommended");
+    expect(container.textContent).not.toContain("Which extras?");
     // No comment field where the provider cannot take one.
     expect(container.querySelector('[aria-label="Anything to add?"]')).toBeNull();
-    await press(byLabel(container, "checkbox", "Lunch"));
+    await press(byText(container, "button", "Other…"));
     await type(container, "Your own answer for Venue", "The rooftop");
+    await press(byLabel(container, "button", "Next"));
+    expect(container.textContent).toContain("Extras");
+    await press(byLabel(container, "checkbox", "Lunch"));
     await press(byLabel(container, "button", "Send answers"));
     expect(commands).toEqual([
       expect.objectContaining({
@@ -404,6 +411,8 @@ describe("a provider questionnaire on the phone", () => {
     const { transport, commands } = hostWith(several);
     const first = await render(transport, authenticator());
     await press(byLabel(first, "radio", "Hall A"));
+    await press(byLabel(first, "button", "Next"));
+    await press(byText(first, "button", "Other…"));
     await type(first, "Your own answer for Extras", "Cake");
     const root = roots.pop();
     act(() => {
@@ -412,6 +421,7 @@ describe("a provider questionnaire on the phone", () => {
 
     const again = await render(transport, authenticator());
     expect(byLabel(again, "radio", "Hall A").getAttribute("aria-checked")).toBe("true");
+    await press(byLabel(again, "button", "Next"));
     const field = again.querySelector('[aria-label="Your own answer for Extras"]');
     expect(field instanceof HTMLTextAreaElement ? field.value : undefined).toBe("Cake");
     await press(byLabel(again, "button", "Send answers"));

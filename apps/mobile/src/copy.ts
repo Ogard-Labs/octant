@@ -361,6 +361,19 @@ export const MOBILE_COPY = {
   questionRecommended: "Recommended",
   questionRecommendedOption: (label: string) => `${label}, recommended`,
   questionSendAnswer: "Send answer",
+  /** A set's title when the agent's own title only lists the questions' headers. */
+  questionCount: (questions: number) => `${questions} questions`,
+  questionLayoutLabel: "Show questions",
+  questionLayoutPaged: "One at a time",
+  questionLayoutAll: "All at once",
+  questionStep: (step: number, of: number) => `${step} of ${of}`,
+  questionStepSpoken: (step: number, of: number) => `Question ${step} of ${of}`,
+  questionStepLabel: (step: number, of: number, name: string, answered: boolean) =>
+    `Question ${step} of ${of}, ${name}, ${answered ? "answered" : "not answered"}`,
+  questionSteps: "Questions",
+  questionNext: "Next",
+  questionBack: "Back",
+  questionOther: "Other…",
   /** A thread row whose agent waits on a question. */
   rowWaitingInput: "Input",
   rowWaitingInputSpoken: "Waiting for your input",
