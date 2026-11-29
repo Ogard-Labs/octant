@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   LANGUAGE_SERVER_FRAME_CAP_BYTES,
   LanguageServerConnection,
+  MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH,
+  type LanguageServerLogEntry,
   type LanguageServerViolation,
 } from "./languageServerConnection";
 
@@ -31,13 +33,15 @@ function harness(requestDeadlineMs = 1_000) {
     }
   });
   const violations: LanguageServerViolation[] = [];
+  const logs: LanguageServerLogEntry[] = [];
   const connection = new LanguageServerConnection({
     input: fromServer,
     output: toServer,
     requestDeadlineMs,
     onViolation: (violation) => violations.push(violation),
+    onLogMessage: (entry) => logs.push(entry),
   });
-  return { connection, fromServer, sent, violations };
+  return { connection, fromServer, sent, violations, logs };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -278,5 +282,36 @@ describe("language server connection", () => {
       }),
     ).toBe("too-large");
     expect(sent).toEqual([]);
+  });
+
+  it("forwards bounded single-line window/logMessage entries and drops telemetry/event", async () => {
+    const { fromServer, logs, violations } = harness();
+    fromServer.write(
+      frame({
+        jsonrpc: "2.0",
+        method: "window/logMessage",
+        params: { type: 1, message: "fatal\nerror\u0007here" },
+      }),
+    );
+    fromServer.write(
+      frame({
+        jsonrpc: "2.0",
+        method: "window/logMessage",
+        params: { type: 2, message: "a".repeat(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH + 80) },
+      }),
+    );
+    fromServer.write(
+      frame({
+        jsonrpc: "2.0",
+        method: "telemetry/event",
+        params: { secret: "should-never-appear" },
+      }),
+    );
+    await settle();
+    expect(violations).toEqual([]);
+    expect(logs).toHaveLength(2);
+    expect(logs[0]).toEqual({ level: "error", message: "fatal errorhere" });
+    expect(logs[1]?.level).toBe("warning");
+    expect(logs[1]?.message.length).toBe(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH);
   });
 });

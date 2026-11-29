@@ -284,6 +284,45 @@ describe("exportSupportBundle", () => {
     expect(text).toContain("~/Dev/private-plan/notes.md");
   });
 
+  it("includes language-server lifecycle counts and redacted window/logMessage entries in Diagnostics", async () => {
+    const base = store();
+    const outcome = await exportSupportBundle(
+      { destinationCategory: "downloads" },
+      sources(base, {
+        languageServerDiagnostics: () => ({
+          running: 1,
+          starts: 3,
+          crashes: 1,
+          refusals: [{ reason: "approval-required", count: 2 }],
+          logs: [
+            {
+              timestamp: NOW,
+              level: "warning",
+              launchClass: "static",
+              message: `indexer warned near ${HOME}/secret-repo with ${SEEDED_KEY}`,
+            },
+          ],
+        }),
+      }),
+    );
+    const files = filesOf(outcome);
+    const byPath = (path: string) =>
+      JSON.parse(files.find((file) => file.path === path)!.contents) as Record<string, any>;
+    expect(byPath("process.json").languageServers).toEqual({
+      running: 1,
+      starts: 3,
+      crashes: 1,
+      refusals: { "approval-required": 2 },
+    });
+    const lsLog = byPath("host-log.json").lines.find(
+      (line: { event?: string }) => line.event === "language-server.static.log",
+    );
+    expect(lsLog).toBeDefined();
+    expect(lsLog.level).toBe("warning");
+    expect(lsLog.message).not.toContain(HOME);
+    expect(lsLog.message).not.toContain(SEEDED_KEY);
+  });
+
   it("leaves a section that cannot be read marked not available and still saves the rest", async () => {
     const base = store();
     const outcome = await exportSupportBundle(

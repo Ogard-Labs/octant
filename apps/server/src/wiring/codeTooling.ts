@@ -887,6 +887,18 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     // whose trust or switch was withdrawn stops at once rather than at the
     // next timed sweep.
     const unsubscribeLanguageServerAuthority = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events) {
+        if (event.eventName === "code.checkout-removed@1") {
+          void languageService.removeCheckoutCache(event.aggregateId).catch(() => undefined);
+        } else if (
+          event.aggregateType === EXTENSION_AGGREGATE_TYPE &&
+          typeof event.payload === "object" &&
+          event.payload !== null &&
+          (event.payload as { readonly kind?: unknown }).kind === "package-uninstalled"
+        ) {
+          void languageService.removeComponentCache(event.aggregateId).catch(() => undefined);
+        }
+      }
       if (
         append.events.some(
           (event) =>

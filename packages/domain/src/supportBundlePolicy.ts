@@ -108,6 +108,13 @@ export interface SupportBundleFacts {
     readonly storeState: string;
     readonly storeIntegrity: string;
     readonly databaseBytes?: number;
+    /** Language-server lifecycle counts since this host started; counts only, no paths. */
+    readonly languageServers?: {
+      readonly running: number;
+      readonly starts: number;
+      readonly crashes: number;
+      readonly refusals: Readonly<Record<string, number>>;
+    };
   };
 }
 

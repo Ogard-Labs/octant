@@ -69,6 +69,7 @@ import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import {
   decodeThreadMessageQueueScope,
+  type DiagnosticLanguageServers,
   type PublishedSnapshotRunRequest,
   type WindowId,
 } from "@octant/contracts";
@@ -503,6 +504,14 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
     });
+    // Language-server tooling is wired later in this scope; both Diagnostics
+    // exports and managed-worktree removals reach it through these slots once ready.
+    const languageServerCountsSlot: {
+      current?: () => DiagnosticLanguageServers | undefined;
+    } = {};
+    const languageServerCheckoutRemovedSlot: {
+      current?: (checkoutId: string) => void;
+    } = {};
     const {
       diagnosticsExportRoutes,
       spendCeilingRoutes,
@@ -513,6 +522,7 @@ export function startOctantServer(
     } = wireUsage({
       cacheStats,
       hostHealth,
+      languageServers: () => languageServerCountsSlot.current?.(),
       latencyStats,
       persistence,
       spendCeilingHolder,
@@ -948,6 +958,7 @@ export function startOctantServer(
       providerFolderDiscoveryPorts,
       refreshStandaloneSkills,
       onGithubPullRequestsUnreadable,
+      onCheckoutRemoved: (checkoutId) => languageServerCheckoutRemovedSlot.current?.(checkoutId),
       onWindowRevoked,
       finishedReceipts,
       threadAwaitsHarnessApproval,
@@ -1364,6 +1375,10 @@ export function startOctantServer(
       version,
       windowAuthorityStore,
     });
+    languageServerCountsSlot.current = () => languageService.diagnosticsCounts();
+    languageServerCheckoutRemovedSlot.current = (checkoutId) => {
+      void languageService.removeCheckoutCache(checkoutId).catch(() => undefined);
+    };
     const {
       chatAttemptsCutOffByRestart,
       chatHiddenThreadIds,
@@ -2593,6 +2608,7 @@ export function startOctantServer(
       debugService,
       hostMemoryGuard,
       languageServerApprovals,
+      languageService,
       nativeHarnessSessions,
       serverAttachmentCleanup,
       onWorkTurnCancelled,

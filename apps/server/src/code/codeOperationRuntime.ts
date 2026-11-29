@@ -1959,13 +1959,27 @@ export function createCodeOperationRuntime(
    * refuse: the same provider, checkout, and model (or one the provider can
    * carry the session on to), and a cursor to resume from.
    */
-  const compactableSession = (threadId: CodeThreadId) => {
+  const compactableSession = (threadId: CodeThreadId, allowRemoteRoot = false) => {
     const thread = options.persistence.readCodeThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
-    // Compaction opens its own runtime here, which a server thread's session
-    // cannot run on, so the action is not offered for one.
-    if (options.persistence.readCodeCheckout(thread.checkoutId)?.kind === "remote-root")
-      return undefined;
+    const checkout = options.persistence.readCodeCheckout(thread.checkoutId);
+    if (checkout?.kind === "remote-root") {
+      // Only compaction opens a server Project thread's session (provider file
+      // review stays local-only), and only when this host holds the thread as
+      // a live server Project whose provider posture admits it.
+      if (
+        !allowRemoteRoot ||
+        options.holdsServerThread?.(thread) !== true ||
+        options.serverCodeTurn === undefined
+      ) {
+        return undefined;
+      }
+      const placesOnServer =
+        options.resolveProviderCapabilities?.(thread)?.serverPlacement === "supported";
+      if (placesOnServer && (options.resolveStrict?.(thread.id) ?? true)) {
+        return undefined;
+      }
+    }
     const recovered = events.providerSessionForThread(thread.id, NO_OPERATION);
     if (recovered.status !== "ok") return undefined;
     const session = recovered.session;
@@ -2636,9 +2650,9 @@ export function createCodeOperationRuntime(
       startingTurns.has(threadId) || turns.holdsTurn(threadId) || fileReviewLeases.has(threadId),
     terminalRunning: (threadId) => service.threadTerminalRunning(threadId),
     compactionSessions: {
-      exists: (threadId) => compactableSession(decodeCodeThreadId(threadId)) !== undefined,
+      exists: (threadId) => compactableSession(decodeCodeThreadId(threadId), true) !== undefined,
       occupancy: (threadId) => {
-        const found = compactableSession(decodeCodeThreadId(threadId));
+        const found = compactableSession(decodeCodeThreadId(threadId), true);
         return found === undefined
           ? undefined
           : events.latestWindowOccupancy(found.thread.id, found.sessionId);
@@ -2646,15 +2660,20 @@ export function createCodeOperationRuntime(
       open: async (threadId, windowId) => {
         if (fileReviewLeases.has(threadId)) return undefined;
         if (windowId === undefined) return undefined;
-        const found = compactableSession(decodeCodeThreadId(threadId));
+        const found = compactableSession(decodeCodeThreadId(threadId), true);
         if (found === undefined) return undefined;
         const stored = found.thread;
         if (!(await options.windowAccess.canAccessProject(windowId, stored.projectId)))
           return undefined;
         const checkout = options.persistence.readCodeCheckout(stored.checkoutId);
-        // A remote root names a folder on another machine, so a runtime
-        // started here would run against that path on this host.
-        if (checkout === undefined || checkout.kind === "remote-root") return undefined;
+        if (checkout === undefined) return undefined;
+        const isRemoteRoot = checkout.kind === "remote-root";
+        if (
+          isRemoteRoot &&
+          (options.holdsServerThread?.(stored) !== true || options.serverCodeTurn === undefined)
+        ) {
+          return undefined;
+        }
         const root = await options.resolveCheckoutRoot(windowId, stored, checkout);
         if (root === undefined || root === null) return undefined;
         // The compaction resumes this native session on a connection of its
@@ -2664,9 +2683,28 @@ export function createCodeOperationRuntime(
         // what the compaction left rather than a handle from before it.
         const key = String(stored.id);
         if (startingTurns.has(key) || turns.holdsTurn(key)) return undefined;
+        const thread = options.sessionAuthority?.effectiveThread(windowId, stored) ?? stored;
+        let serverPlacement: ProviderServerPlacement | undefined;
+        if (isRemoteRoot) {
+          const bound = options.serverCodeTurn?.({
+            thread,
+            windowId,
+            secrets: [],
+            placesOnServer:
+              options.resolveProviderCapabilities?.(thread)?.serverPlacement === "supported",
+            strict: options.resolveStrict?.(thread.id) ?? true,
+          });
+          if (bound === undefined || bound.status === "refused") return undefined;
+          if (bound.status === "bound") {
+            // Compaction offers no tools; release the server tool handles immediately
+            // while keeping the local harness transcript root matched to the server folder.
+            await bound.tools.close?.().catch(() => undefined);
+          } else {
+            serverPlacement = bound.placement;
+          }
+        }
         await options.outlivingSessions?.stopThread(codeSessionKey(stored.id));
         if (startingTurns.has(key) || turns.holdsTurn(key)) return undefined;
-        const thread = options.sessionAuthority?.effectiveThread(windowId, stored) ?? stored;
         return {
           acquire: {
             instanceId: thread.providerInstanceId,
@@ -2676,6 +2714,7 @@ export function createCodeOperationRuntime(
                 ? root.checkoutRoot
                 : (root.workingDirectory ?? root.checkoutRoot),
             permissionPersistence: thread.permissionPersistence,
+            ...(serverPlacement === undefined ? {} : { serverPlacement }),
           },
           resume: {
             sessionId: found.sessionId,

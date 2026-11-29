@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { MAX_LANGUAGE_SERVER_LOG_ENTRIES } from "./codeLanguageService";
 import { codeLanguageReferencesFixture as fixture } from "./codeLanguageReferencesTestFixtures";
 describe("current document references through real companion and controlled stdio", () => {
   it("serves project intelligence on the acknowledged draft and rejects changed document revisions", async () => {
@@ -532,5 +533,97 @@ describe("current document references through real companion and controlled stdi
     expect(
       unsupported.received.some((message) => message.method === "textDocument/references"),
     ).toBe(false);
+  });
+
+  it("keeps a bounded redacted window/logMessage ring buffer and lifecycle counts for Diagnostics", async () => {
+    const f = fixture();
+    expect(f.service.diagnosticsCounts()).toBeUndefined();
+    const opened = await f.open();
+    expect(opened.status).toBe("synced");
+
+    for (let index = 0; index < MAX_LANGUAGE_SERVER_LOG_ENTRIES + 15; index += 1) {
+      f.notify("window/logMessage", {
+        type: index === MAX_LANGUAGE_SERVER_LOG_ENTRIES + 14 ? 1 : 3,
+        message: `msg-${index} in ${f.checkout}/a.ts with Bearer sk-secret-token-value-123456`,
+      });
+    }
+    await vi.waitFor(() =>
+      expect(f.service.diagnostics().logs).toHaveLength(MAX_LANGUAGE_SERVER_LOG_ENTRIES),
+    );
+    const afterLogs = f.service.diagnostics();
+    expect(afterLogs.running).toBe(1);
+    expect(afterLogs.starts).toBe(1);
+    expect(afterLogs.crashes).toBe(0);
+    expect(afterLogs.logs[0]?.message).toContain("msg-15");
+    expect(afterLogs.logs.at(-1)?.level).toBe("error");
+    expect(afterLogs.logs.at(-1)?.launchClass).toBe("static");
+    expect(afterLogs.logs.at(-1)?.message).toContain("<checkout>/a.ts");
+    expect(afterLogs.logs.at(-1)?.message).not.toContain(f.checkout);
+    expect(afterLogs.logs.at(-1)?.message).not.toContain("sk-secret-token-value-123456");
+
+    f.disconnect();
+    await vi.waitFor(() => expect(f.service.diagnostics().crashes).toBe(1));
+
+    f.state.reach = false;
+    const refused = await f.service.read(f.caller, {
+      kind: "capabilities",
+      threadId: f.state.thread.id,
+      checkoutId: f.state.checkout.id,
+      fileId: f.fileId,
+    });
+    expect(refused).toEqual({ status: "refused", reason: "no-reach" });
+    expect(f.service.diagnosticsCounts()).toEqual({
+      starts: 2,
+      crashes: 1,
+      refusals: [{ reason: "no-reach", count: 1 }],
+    });
+  });
+
+  it("removes a server's private cache directory when its checkout is removed or its component is uninstalled", async () => {
+    const f = fixture();
+    expect((await f.open()).status).toBe("synced");
+    const indexPath = join(f.root, "cache", "cache-index.json");
+    await vi.waitFor(() => expect(existsSync(indexPath)).toBe(true));
+    const initialIndex = JSON.parse(readFileSync(indexPath, "utf8")) as Record<
+      string,
+      { checkoutId: string; componentKey: string }
+    >;
+    const [cacheKey] = Object.keys(initialIndex);
+    expect(cacheKey).toBeDefined();
+    const cacheDir = join(f.root, "cache", cacheKey ?? "");
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(join(cacheDir, "index.db"), "cached");
+
+    expect(await f.service.removeCheckoutCache(f.state.checkout.id)).toBe(1);
+    expect(existsSync(cacheDir)).toBe(false);
+    expect(f.service.diagnostics().running).toBe(0);
+
+    // Reopen under a package-prefixed componentKey and prove component uninstall removes its cache too.
+    f.state.controls.componentKey = "ext.ts:tsserver";
+    expect((await f.open()).status).toBe("synced");
+    await vi.waitFor(() => {
+      const updated = JSON.parse(readFileSync(indexPath, "utf8")) as Record<
+        string,
+        { componentKey: string }
+      >;
+      expect(Object.values(updated).some((entry) => entry.componentKey === "ext.ts:tsserver")).toBe(
+        true,
+      );
+    });
+    const secondIndex = JSON.parse(readFileSync(indexPath, "utf8")) as Record<
+      string,
+      { componentKey: string }
+    >;
+    const secondKey = Object.entries(secondIndex).find(
+      ([, entry]) => entry.componentKey === "ext.ts:tsserver",
+    )?.[0];
+    expect(secondKey).toBeDefined();
+    const secondCacheDir = join(f.root, "cache", secondKey ?? "");
+    mkdirSync(secondCacheDir, { recursive: true });
+    writeFileSync(join(secondCacheDir, "index.db"), "cached");
+
+    expect(await f.service.removeComponentCache("ext.ts")).toBe(1);
+    expect(existsSync(secondCacheDir)).toBe(false);
+    expect(f.service.diagnostics().running).toBe(0);
   });
 });

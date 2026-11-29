@@ -932,6 +932,8 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     readonly threadMoveHolds: ThreadMoveHolds;
     /** The member's Act item, which bounds the Code Projects a hub-introduced device reads. */
     readonly hubActScopeSlot: HubActScopeSlot;
+    /** Notified after a managed worktree checkout is removed or reclaimed so its caches go too. */
+    readonly onCheckoutRemoved?: (checkoutId: string) => void;
   };
 
 export function wireCode(deps: CodeDependencies) {
@@ -966,6 +968,7 @@ export function wireCode(deps: CodeDependencies) {
     managedWorktreeSetService,
     managedWorktreeSourcePreview,
     onGithubPullRequestsUnreadable,
+    onCheckoutRemoved,
     isPairedDeviceScope,
     onWindowRevoked,
     options,
@@ -1016,28 +1019,43 @@ export function wireCode(deps: CodeDependencies) {
       workGoing: (threadId) => threadHasWork(threadId, { ignoreProjectTerminals: true }),
       // One receipt changes one step at a time: a restore waits for this.
       cleanup: (input, signal, stillIdle) =>
-        managedWorktreeReclaim.exclusive(input.receiptId, async () =>
+        managedWorktreeReclaim.exclusive(input.receiptId, async () => {
           // Asked again here, after the wait: a restore or another cleanup held
           // the receipt, and work may have started meanwhile.
-          stillIdle?.() === false
-            ? ({ status: "refused", reason: "working" } as const)
-            : managedWorktreeService.cleanup(input, signal),
-        ),
+          if (stillIdle?.() === false) return { status: "refused", reason: "working" } as const;
+          const result = await managedWorktreeService.cleanup(input, signal);
+          if (result.status === "removed") {
+            onCheckoutRemoved?.(result.receipt.checkoutId);
+          }
+          return result;
+        }),
       // Worktree sets lock all member receipts in deterministic receipt order
       // (matching threadArtifactPurge) before checking or removing anything.
       cleanupSet: (input, signal, stillIdle) =>
-        lockReceiptsInOrder(input.memberReceiptIds, async () =>
-          stillIdle?.() === false
-            ? ({ status: "refused", reason: "working" } as const)
-            : managedWorktreeSetService.cleanupSet(
-                {
-                  setId: input.setId,
-                  confirmedByLocalUser: input.confirmedByLocalUser,
-                  ...(input.onArchive === true ? { onArchive: true as const } : {}),
-                },
-                signal,
-              ),
-        ),
+        lockReceiptsInOrder(input.memberReceiptIds, async () => {
+          if (stillIdle?.() === false) return { status: "refused", reason: "working" } as const;
+          const memberReceipts = await Promise.all(
+            input.memberReceiptIds.map((id) =>
+              managedWorktreeReceipts.load(id).catch(() => undefined),
+            ),
+          );
+          const result = await managedWorktreeSetService.cleanupSet(
+            {
+              setId: input.setId,
+              confirmedByLocalUser: input.confirmedByLocalUser,
+              ...(input.onArchive === true ? { onArchive: true as const } : {}),
+            },
+            signal,
+          );
+          if (result.status === "removed") {
+            for (const checkoutId of new Set(
+              memberReceipts.flatMap((receipt) => (receipt ? [receipt.checkoutId] : [])),
+            )) {
+              onCheckoutRemoved?.(checkoutId);
+            }
+          }
+          return result;
+        }),
       cleanupOnArchive: () =>
         persistence.readCodeSettings()?.settings.worktrees?.cleanup?.onArchive !== false,
     });
@@ -1084,7 +1102,13 @@ export function wireCode(deps: CodeDependencies) {
         return typeof row?.occurred_at === "string" ? Date.parse(row.occurred_at) : undefined;
       },
       threadHasWork: (threadId) => threadHasWork(threadId),
-      reclaim: (input, signal) => managedWorktreeReclaim.reclaim(input, signal),
+      reclaim: async (input, signal) => {
+        const result = await managedWorktreeReclaim.reclaim(input, signal);
+        if (result.status === "reclaimed") {
+          onCheckoutRemoved?.(result.receipt.checkoutId);
+        }
+        return result;
+      },
       abandon: (receiptId, signal) => managedWorktreeReclaim.abandon({ receiptId }, signal),
     });
     const archivedWorktreeRoutes = createArchivedWorktreeRouteHandler({

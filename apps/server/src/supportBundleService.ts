@@ -24,6 +24,7 @@ import {
   type SupportBundleProviderFact,
 } from "@octant/domain";
 import { redactHostRuntimeText, type HostRuntimeDiagnostics } from "@octant/host-runtime";
+import type { LanguageServerDiagnosticsSnapshot } from "./code/codeLanguageService";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
@@ -57,6 +58,8 @@ export interface SupportBundleSources {
   readonly platformCapabilities: ReadonlyArray<string>;
   readonly hostDiagnostics: () => HostRuntimeDiagnostics;
   readonly hostHealth: () => DiagnosticHostHealth;
+  /** In-memory language-server lifecycle counts and bounded `window/logMessage` ring buffer. */
+  readonly languageServerDiagnostics?: () => LanguageServerDiagnosticsSnapshot | undefined;
   /** Folders to show as `~`; defaults to the account's home folder. */
   readonly homeDirectories?: ReadonlyArray<string>;
   readonly clock?: () => string;
@@ -132,10 +135,13 @@ function readProviders(sources: SupportBundleSources): SupportBundleFacts["provi
 }
 
 async function readHostLog(sources: SupportBundleSources): Promise<SupportBundleFacts["hostLog"]> {
-  if (sources.readHostLog === undefined) return undefined;
-  const lines = await sources.readHostLog();
-  return {
-    lines: lines.slice(-SUPPORT_BUNDLE_LOG_LINE_LIMIT).map((line) => ({
+  const hostLines = sources.readHostLog === undefined ? undefined : await sources.readHostLog();
+  const lspLogs = attempt(() => sources.languageServerDiagnostics?.()?.logs);
+  if (hostLines === undefined && (lspLogs === undefined || lspLogs.length === 0)) {
+    return undefined;
+  }
+  const combined = [
+    ...(hostLines ?? []).map((line) => ({
       timestamp: line.timestamp,
       level: line.level,
       event: line.event,
@@ -143,6 +149,15 @@ async function readHostLog(sources: SupportBundleSources): Promise<SupportBundle
       // and covers a line written by an older build.
       message: redactHostRuntimeText(line.message),
     })),
+    ...(lspLogs ?? []).map((entry) => ({
+      timestamp: entry.timestamp,
+      level: entry.level,
+      event: `language-server.${entry.launchClass}.log`,
+      message: redactHostRuntimeText(entry.message),
+    })),
+  ];
+  return {
+    lines: combined.slice(-SUPPORT_BUNDLE_LOG_LINE_LIMIT),
   };
 }
 
@@ -200,6 +215,26 @@ function readProcess(sources: SupportBundleSources): SupportBundleFacts["process
         )
         .get() as { readonly bytes: number },
   );
+  const languageServers = attempt(() => {
+    const snapshot = sources.languageServerDiagnostics?.();
+    if (snapshot === undefined) return undefined;
+    if (
+      snapshot.running === 0 &&
+      snapshot.starts === 0 &&
+      snapshot.crashes === 0 &&
+      snapshot.refusals.length === 0
+    ) {
+      return undefined;
+    }
+    const refusals: Record<string, number> = {};
+    for (const entry of snapshot.refusals) refusals[entry.reason] = entry.count;
+    return {
+      running: snapshot.running,
+      starts: snapshot.starts,
+      crashes: snapshot.crashes,
+      refusals,
+    };
+  });
   return {
     uptimeSeconds: diagnostics.uptimeSeconds ?? Math.floor(process.uptime()),
     memoryMb: {
@@ -218,6 +253,7 @@ function readProcess(sources: SupportBundleSources): SupportBundleFacts["process
     storeState: diagnostics.store.state,
     storeIntegrity: diagnostics.store.integrity,
     ...(database === undefined ? {} : { databaseBytes: database.bytes }),
+    ...(languageServers === undefined ? {} : { languageServers }),
   };
 }
 

@@ -99,6 +99,18 @@ export type LanguageServerSend = "sent" | "too-large" | "closed";
 
 export type LanguageServerViolation = ContentLengthFrameViolation;
 
+/** Severity level of a `window/logMessage` notification, normalized from LSP MessageType. */
+export type LanguageServerLogLevel = "error" | "warning" | "info" | "log" | "debug";
+
+/** One bounded `window/logMessage` notification announced by a language server. */
+export interface LanguageServerLogEntry {
+  readonly level: LanguageServerLogLevel;
+  readonly message: string;
+}
+
+/** Upper bound for one raw `window/logMessage` text before the service stores it. */
+export const MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH = 512;
+
 export interface LanguageServerConnectionOptions {
   /** The child's stdout. */
   readonly input: Readable;
@@ -112,6 +124,8 @@ export interface LanguageServerConnectionOptions {
     diagnostics: ReadonlyArray<unknown>,
     version?: number,
   ) => void;
+  /** A bounded `window/logMessage` notification for the host's in-memory diagnostics log. */
+  readonly onLogMessage?: (entry: LanguageServerLogEntry) => void;
 }
 
 interface PendingRequest {
@@ -126,6 +140,7 @@ export class LanguageServerConnection {
   readonly #onPublishedDiagnostics:
     | ((uri: string, diagnostics: ReadonlyArray<unknown>, version?: number) => void)
     | undefined;
+  readonly #onLogMessage: ((entry: LanguageServerLogEntry) => void) | undefined;
   readonly #pending = new Map<number, PendingRequest>();
   readonly #registrations = new Map<
     string,
@@ -140,6 +155,7 @@ export class LanguageServerConnection {
     this.#requestDeadlineMs = options.requestDeadlineMs;
     this.#onViolation = options.onViolation;
     this.#onPublishedDiagnostics = options.onPublishedDiagnostics;
+    this.#onLogMessage = options.onLogMessage;
     this.#frames = new ContentLengthFrames(
       LANGUAGE_SERVER_FRAME_CAP_BYTES,
       (body) => this.#body(body),
@@ -275,9 +291,20 @@ export class LanguageServerConnection {
             typeof version === "number" && Number.isInteger(version) ? version : undefined,
           );
         }
+      } else if (method === "window/logMessage" && isRecord(message.params)) {
+        const rawMessage = message.params.message;
+        if (typeof rawMessage === "string") {
+          const sanitized = sanitizeLogMessage(rawMessage);
+          if (sanitized.length > 0) {
+            this.#onLogMessage?.({
+              level: logLevelOf(message.params.type),
+              message: sanitized,
+            });
+          }
+        }
       }
-      // `window/logMessage`, `telemetry/event`, progress, and anything else
-      // the server announces carry nothing Octant acts on.
+      // `telemetry/event`, progress, and anything else the server announces
+      // carry nothing Octant acts on.
       return;
     }
     if (typeof message.id !== "number") return;
@@ -378,6 +405,35 @@ export class LanguageServerConnection {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Maps LSP `MessageType` (1=Error, 2=Warning, 3=Info, 4=Log, 5=Debug) to a closed level. */
+function logLevelOf(type: unknown): LanguageServerLogLevel {
+  switch (type) {
+    case 1:
+      return "error";
+    case 2:
+      return "warning";
+    case 3:
+      return "info";
+    case 5:
+      return "debug";
+    default:
+      return "log";
+  }
+}
+
+/** Strips control characters, collapses newlines, and bounds one server log line. */
+function sanitizeLogMessage(raw: string): string {
+  const collapsed = raw
+    .replace(/[\r\n]+/g, " ")
+    // Strip ASCII control characters other than space/tab.
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .trim();
+  return collapsed.length <= MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH
+    ? collapsed
+    : `${collapsed.slice(0, MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH - 1)}…`;
 }
 
 function referenceSelectorSupport(

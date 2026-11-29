@@ -381,6 +381,7 @@ export type RemoteDependencies = {
     | "debugConfigurationApprovals"
     | "debugService"
     | "languageServerApprovals"
+    | "languageService"
     | "pairedMergeUnlockSlot"
     | "remoteServerGrants"
   > & {
@@ -513,6 +514,7 @@ export function wireRemote(deps: RemoteDependencies) {
     heldSecretValues,
     hostMemoryGuard,
     languageServerApprovals,
+    languageService,
     onWorkTurnCancelled,
     options,
     persistence,
@@ -3317,12 +3319,17 @@ export function wireRemote(deps: RemoteDependencies) {
       browserFlowService.forget(decodeProjectId(projectId));
       toolEgressRules.forgetProject(projectId);
       languageServerApprovals.forgetProject(decodeProjectId(projectId));
+      void languageService.sweep().catch(() => undefined);
       // The erase removed this Project's confirmations and session records;
       // its running sessions end now rather than at the next sweep.
       debugConfigurationApprovals.forgetProject(decodeProjectId(projectId));
       void debugService.endProject(decodeProjectId(projectId)).catch(() => undefined);
     },
     purgeThreadArtifacts: async ({ mode, threadId }) => {
+      const purgedCheckoutId =
+        mode === "code"
+          ? persistence.readCodeThread(decodeCodeThreadId(String(threadId)))?.checkoutId
+          : undefined;
       // Nothing is deleted or stopped until the thread's worktree receipts are
       // held (see `whileReceiptIdle`), so a wait that gives up leaves the thread
       // whole: its queue, its debug session and its remote children included.
@@ -3407,6 +3414,12 @@ export function wireRemote(deps: RemoteDependencies) {
         },
         purgeAgentMessages: (id) => agentMessageService.purgeThread(id),
       });
+      if (
+        purgedCheckoutId !== undefined &&
+        persistence.readCodeCheckout(purgedCheckoutId) === undefined
+      ) {
+        await languageService.removeCheckoutCache(purgedCheckoutId).catch(() => undefined);
+      }
     },
   });
   const hostRuntimePlatform =
@@ -3469,6 +3482,7 @@ export function wireRemote(deps: RemoteDependencies) {
           eventLoopLagWorstMs: lag.worstMs,
         };
       },
+      languageServerDiagnostics: () => languageService.diagnostics(),
     }),
   };
   const supportBundleDeviceRoutes = createSupportBundleRouteHandler(supportBundleDependencies);
