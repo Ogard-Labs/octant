@@ -67,6 +67,8 @@ export interface MobileSessionContextValue {
         readonly scenarioId: MobileMockScenario["id"];
         readonly label: string;
         readonly offlineDemo: boolean;
+        /** Leaves the offline demo for the entry choice, as its banner's Leave demo does. */
+        readonly leaveDemo?: () => void;
       };
   readonly registry: MobileHostRegistry;
   /** The hub this phone joined as a guest, if any. */
@@ -308,6 +310,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
 function MockMobileSessionProvider(props: {
   readonly children: ReactNode;
   readonly scenario: MobileMockScenario;
+  readonly onLeaveDemo?: (() => void) | undefined;
 }) {
   const storage = useMemo(() => createInMemoryExpoSecureStringStorage(), []);
   const deviceKeyStore = useMemo(() => createExpoSecureDeviceKeyStore({ storage }), [storage]);
@@ -365,6 +368,7 @@ function MockMobileSessionProvider(props: {
       scenarioId: props.scenario.id,
       label: props.scenario.label,
       offlineDemo: props.scenario.offlineDemo === true,
+      ...(props.onLeaveDemo === undefined ? {} : { leaveDemo: props.onLeaveDemo }),
     },
     registry,
     guestHubStore,
@@ -397,10 +401,11 @@ function MockMobileSessionProvider(props: {
 export function MobileSessionProvider(props: {
   readonly children: ReactNode;
   readonly mockScenario?: MobileMockScenario | undefined;
+  readonly onLeaveDemo?: (() => void) | undefined;
 }) {
   if (props.mockScenario !== undefined) {
     return (
-      <MockMobileSessionProvider scenario={props.mockScenario}>
+      <MockMobileSessionProvider scenario={props.mockScenario} onLeaveDemo={props.onLeaveDemo}>
         {props.children}
       </MockMobileSessionProvider>
     );

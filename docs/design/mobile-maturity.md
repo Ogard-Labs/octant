@@ -769,7 +769,15 @@ submission keep their own gates; submission remains a separate maintainer action
   check of the host catalogue preserves the usual vault flow for an already
   paired phone; an unavailable catalogue leaves the entry choice available.
   Entering the demo creates a fresh in-memory scenario and appearance store.
-  Its create/reply interactions use only the mock transport. The shared composer
+  The sample is placed at the device's time, so its threads and pull requests
+  read as recent and a sent message carries the time it was sent. It reads as
+  a real, current workspace: a sent message lists after the conversation before
+  it, a Work thread waits on the person in Inbox and Home's Needs you, each
+  computer reports sample plan usage, each sample Code thread links the pull
+  request the Pull requests list shows with the same number and state, and the
+  sample account offers a choice of models. Sample text is product content: it
+  names no real third-party product or person and no part of the sample's own
+  machinery. Its create/reply interactions use only the mock transport. The shared composer
   keeps its input and Send control above the onscreen keyboard, including with
   larger system text. Its Project/conversation and chosen-host context items
   wrap within the sheet; long labels can ellipsize without losing their full
@@ -778,7 +786,8 @@ submission keep their own gates; submission remains a separate maintainer action
   reachable without shrinking its text. Device recording,
   attachments, pairing, owner recovery and native settings are unavailable.
   Leave demo returns to the entry choice and discards the sample workspace;
-  Connect a computer explicitly enters the normal vault and pairing flow.
+  the demo's Add computer page offers Leave demo and connect, which does the
+  same. Connect a computer explicitly enters the normal vault and pairing flow.
   While the phone has no paired computer, the vault's Unlock screen and the
   first-run Pair your first computer card offer Back to start, which returns
   to the entry choice; a phone with no passcode otherwise stopped at an Unlock

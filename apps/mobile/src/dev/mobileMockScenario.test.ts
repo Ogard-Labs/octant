@@ -1,20 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeChatBootstrap,
+  decodeCodeBoardView,
   decodeCodeBootstrap,
   decodeCodeDeliveryTarget,
+  decodeProviderRegistrySnapshot,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
 import {
   createMobileChatWithFirstTurn,
   createMobileCodeFromPrompt,
   createMobileWorkFromPrompt,
+  dismissMobileWorkQuestion,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
   listAllHostsMobileInbox,
+  listMobilePullRequests,
+  listMobileWorkRequests,
   loadMobileChatThread,
   loadMobileCodeConversation,
+  mobileChatMessages,
+  mobileUsageAccounts,
+  readMobileProviderUsageLimits,
+  resolveMobileWorkApproval,
   searchMobileTranscripts,
+  sendMobileChatTurn,
   sendMobileCodeTurn,
 } from "@octant/client-runtime";
 import {
@@ -150,7 +160,10 @@ describe("mobile mock scenarios", () => {
       thread: { id: first.threadId },
       contents: expect.arrayContaining([
         expect.objectContaining({ role: "user", body: "First mock turn" }),
-        expect.objectContaining({ role: "assistant", body: "Mock reply to: First mock turn" }),
+        expect.objectContaining({
+          role: "assistant",
+          body: 'This is a sample reply to "First mock turn". Connect your own computer and its agent answers here.',
+        }),
       ]),
     });
     await expect(loadMobileChatThread(transport, second.threadId)).resolves.toMatchObject({
@@ -171,7 +184,7 @@ describe("mobile mock scenarios", () => {
       prompt: "Prepare release notes",
       projectId: projects[0]!.projectId,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
-      modelId: "gpt-5.6",
+      modelId: "balanced",
       bindingRevisionId: projects[0]!.bindingRevisionId,
     });
     const response = await transport.authenticatedFetch({
@@ -207,13 +220,13 @@ describe("mobile mock scenarios", () => {
       prompt: "Polish the phone Code flow",
       project: projects[0]!,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
-      modelId: "gpt-5.6",
+      modelId: "balanced",
       threadId: "60000000-0000-4000-8000-000000000099",
       confirmDeliveryTarget: async (proposal) =>
         decodeCodeDeliveryTarget({
           branchIntent: proposal.branchIntent,
           remoteName: proposal.remoteName,
-          proposedBaseRepository: "octocat/octant",
+          proposedBaseRepository: "acme/octant",
           proposedBaseBranch: proposal.proposedBaseBranch,
           outcomeKind: proposal.suggestedOutcomeKind,
           confirmedAt: "2026-08-10T09:30:00.000Z",
@@ -245,13 +258,13 @@ describe("mobile mock scenarios", () => {
       prompt: "Polish the phone Code flow",
       project: projects[0]!,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
-      modelId: "gpt-5.6",
+      modelId: "balanced",
       threadId,
       confirmDeliveryTarget: async (proposal) =>
         decodeCodeDeliveryTarget({
           branchIntent: proposal.branchIntent,
           remoteName: proposal.remoteName,
-          proposedBaseRepository: "octocat/octant",
+          proposedBaseRepository: "acme/octant",
           proposedBaseBranch: proposal.proposedBaseBranch,
           outcomeKind: proposal.suggestedOutcomeKind,
           confirmedAt: "2026-08-10T09:30:00.000Z",
@@ -267,15 +280,216 @@ describe("mobile mock scenarios", () => {
       turns: [
         expect.objectContaining({
           prompt: "Polish the phone Code flow",
-          assistant: ["Mock reply to: Polish the phone Code flow"],
+          assistant: [
+            'This is a sample reply to "Polish the phone Code flow". Connect your own computer and its agent answers here.',
+          ],
         }),
         expect.objectContaining({
           prompt: "Also lint the new screen",
-          assistant: ["Mock reply to: Also lint the new screen"],
+          assistant: [
+            'This is a sample reply to "Also lint the new screen". Connect your own computer and its agent answers here.',
+          ],
         }),
       ],
       hasEarlier: false,
       hasLater: false,
     });
+  });
+});
+
+describe("the sample workspace a store reviewer browses", () => {
+  const SAMPLE_CHAT_ID = "40000000-0000-4000-8000-000000000001";
+  const DAY = 86_400_000;
+
+  it("shows a message sent in a seeded Chat after the conversation before it", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const before = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+    const seeded = mobileChatMessages(before).map((message) => message.content.body);
+    expect(seeded.length).toBeGreaterThan(0);
+
+    await sendMobileChatTurn({
+      transport,
+      threadId: SAMPLE_CHAT_ID,
+      expectedVersion: before.thread.version,
+      prompt: "What is left before Friday?",
+    });
+    const after = mobileChatMessages(await loadMobileChatThread(transport, SAMPLE_CHAT_ID)).map(
+      (message) => message.content.body,
+    );
+
+    expect(after.slice(0, seeded.length)).toEqual(seeded);
+    expect(after.at(-2)).toBe("What is left before Friday?");
+    expect(after.at(-1)).toContain("What is left before Friday?");
+  });
+
+  it("dates every seeded thread and pull request from the clock it is given", async () => {
+    const now = new Date("2026-11-29T12:00:00.000Z");
+    const scenario = createMobileMockScenario("full", { clock: () => now });
+    const transport = scenario.transports[0]!;
+    const age = (at: string) => now.getTime() - Date.parse(at);
+
+    const inbox = await listAllHostsMobileInbox(scenario.transports);
+    for (const row of inbox.rows) {
+      expect(age(row.freshness)).toBeGreaterThanOrEqual(0);
+      expect(age(row.freshness)).toBeLessThan(30 * DAY);
+    }
+    const code = decodeCodeBootstrap(
+      await (
+        await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" })
+      ).json(),
+    );
+    for (const thread of code.threads) expect(age(thread.createdAt)).toBeLessThan(30 * DAY);
+    const pulls = await Promise.all(
+      scenario.transports.map((each) => listMobilePullRequests(each)),
+    );
+    const rows = pulls.flatMap((list) => (list.status === "ready" ? list.rows : []));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(age(String(row.updatedAt))).toBeGreaterThanOrEqual(0);
+      expect(age(String(row.updatedAt))).toBeLessThan(3 * DAY);
+    }
+  });
+
+  it("stamps a sent message with the clock's time when it is sent, and keeps a fixed sample fixed", async () => {
+    let now = new Date("2026-11-29T12:00:00.000Z");
+    const live = createMobileMockScenario("full", { clock: () => now }).transports[0]!;
+    now = new Date("2026-11-29T12:20:00.000Z");
+    const view = await loadMobileChatThread(live, SAMPLE_CHAT_ID);
+    await sendMobileChatTurn({
+      transport: live,
+      threadId: SAMPLE_CHAT_ID,
+      expectedVersion: view.thread.version,
+      prompt: "Sent twenty minutes in",
+    });
+    const sent = await loadMobileChatThread(live, SAMPLE_CHAT_ID);
+    expect(sent.turns.at(-1)?.createdAt).toBe("2026-11-29T12:20:00.000Z");
+    expect(sent.thread.updatedAt).toBe("2026-11-29T12:20:00.000Z");
+
+    const fixed = createMobileMockScenario("full").transports[0]!;
+    const fixedView = await loadMobileChatThread(fixed, SAMPLE_CHAT_ID);
+    await sendMobileChatTurn({
+      transport: fixed,
+      threadId: SAMPLE_CHAT_ID,
+      expectedVersion: fixedView.thread.version,
+      prompt: "Sent on the fixed clock",
+    });
+    expect((await loadMobileChatThread(fixed, SAMPLE_CHAT_ID)).turns.at(-1)?.createdAt).toBe(
+      "2026-08-10T09:30:00.000Z",
+    );
+  });
+
+  it("reports sample plan usage for each sample computer", async () => {
+    const scenario = createMobileMockScenario("full");
+    for (const transport of scenario.transports) {
+      for (const refresh of [false, true]) {
+        const read = await readMobileProviderUsageLimits(transport, { refresh });
+        expect(read.status).toBe("read");
+        if (read.status !== "read") continue;
+        const accounts = mobileUsageAccounts(read.snapshot, Date.parse(read.snapshot.refreshedAt));
+        expect(accounts).toEqual([
+          expect.objectContaining({
+            state: "windows",
+            rows: expect.arrayContaining([
+              expect.objectContaining({ usedPercent: expect.any(Number) }),
+            ]),
+          }),
+        ]);
+      }
+    }
+  });
+
+  it("lists a thread waiting on the person in the Inbox, and only the sample changes when it is answered", async () => {
+    const scenario = createMobileMockScenario("full");
+    const transport = scenario.transports[0]!;
+    const waiting = (await listAllHostsMobileInbox(scenario.transports)).rows.filter(
+      (row) => row.live === "needs-input",
+    );
+    expect(waiting).toEqual([
+      expect.objectContaining({
+        mode: "work",
+        title: "Travel launch checklist",
+        waitingAsk: expect.objectContaining({ label: "Approval" }),
+      }),
+    ]);
+
+    const thread = { threadId: waiting[0]!.threadId, projectId: String(waiting[0]!.projectId) };
+    for (const request of await listMobileWorkRequests(transport, thread)) {
+      const answer =
+        request.detail.kind === "approval"
+          ? await resolveMobileWorkApproval({ transport, request, approved: true })
+          : await dismissMobileWorkQuestion({ transport, request });
+      expect(answer.status).toBe("answered");
+    }
+    const answered = await listAllHostsMobileInbox(scenario.transports);
+    expect(answered.rows.filter((row) => row.live === "needs-input")).toEqual([]);
+    expect(
+      (await listAllHostsMobileInbox(createMobileMockScenario("full").transports)).rows.some(
+        (row) => row.live === "needs-input",
+      ),
+    ).toBe(true);
+  });
+
+  it("gives each Code thread the pull request the Pull requests list links to it", async () => {
+    const scenario = createMobileMockScenario("full");
+    const transport = scenario.transports[0]!;
+    const board = decodeCodeBoardView(
+      await (
+        await transport.authenticatedFetch({ method: "POST", path: "/api/code/board", body: "{}" })
+      ).json(),
+    );
+    const pulls = await listMobilePullRequests(transport);
+    if (pulls.status !== "ready") throw new Error("Expected the sample pull requests.");
+
+    expect(board.cards.length).toBeGreaterThan(1);
+    const numbers = new Set<number>();
+    for (const card of board.cards) {
+      const linked = card.linkedPullRequest;
+      if (linked.kind !== "linked") throw new Error("Expected a linked pull request.");
+      numbers.add(linked.number);
+      const row = pulls.rows.find((entry) => entry.number === linked.number);
+      expect(row?.linkedThreads.map((link) => String(link.threadId))).toContain(
+        String(card.threadId),
+      );
+      expect(
+        row?.linkedThreads.find((link) => String(link.threadId) === String(card.threadId))?.title,
+      ).toBe(card.title);
+      expect(card.reviewState.state).toBe(row?.review);
+      expect(card.checks.state).toBe(row?.checks);
+    }
+    expect(numbers.size).toBe(board.cards.length);
+  });
+
+  it("offers more than one sample model to choose from", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const snapshot = decodeProviderRegistrySnapshot(
+      await (
+        await transport.authenticatedFetch({ method: "GET", path: "/api/providers/bootstrap" })
+      ).json(),
+    );
+    const models = snapshot.observedStates.flatMap((state) => state.models);
+    expect(models.length).toBeGreaterThanOrEqual(2);
+    expect(models.length).toBeLessThanOrEqual(3);
+  });
+
+  it("reads as product content, naming no sample machinery", async () => {
+    const scenario = createMobileMockScenario("full");
+    const transport = scenario.transports[0]!;
+    const chat = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+    const code = await loadMobileCodeConversation(
+      transport,
+      "60000000-0000-4000-8000-000000000001",
+    );
+    const created = await createMobileChatWithFirstTurn({ transport, prompt: "Plan the launch" });
+    const reply = await loadMobileChatThread(transport, created.threadId);
+    const text = JSON.stringify([
+      scenario.health,
+      chat,
+      code,
+      reply.contents,
+      (await listAllHostsMobileInbox(scenario.transports)).rows.map((row) => row.title),
+    ]);
+    for (const word of [/mock/i, /listener/i, /host-authoritative/i, /\bhost\b/i]) {
+      expect(text).not.toMatch(word);
+    }
   });
 });

@@ -24,11 +24,14 @@ legal assessment still owns their final store presentation.
 1. Use a fresh install with no saved computer. Choose **Explore offline demo**
    before device authentication or pairing. The **Offline demo · sample data**
    banner remains visible while browsing.
-2. Browse the Inbox and the sample Chat, Work and Code threads. Create a sample
-   conversation or send a sample reply: only the in-memory fixture changes.
+2. Browse the Inbox, where a sample Work thread waits on an approval, and the
+   sample Chat, Work and Code threads. Create a sample conversation or send a
+   sample reply: only the in-memory fixture changes, and the sample answers
+   with a reply that says it is a sample.
 3. Device recording, file capture, pairing, owner recovery and device settings
    are not offered in the demo. No real model call, host or account is involved.
-4. Choose **Leave demo**. Re-entering starts with the original sample data.
+4. Choose **Leave demo** in the banner, or **Leave demo and connect** on the
+   demo's Add computer page. Re-entering starts with the original sample data.
    **Connect a computer** leaves the demo route and uses the normal vault and
    pairing requirements. A phone with saved computers keeps its normal vault
    startup rather than silently switching to sample data.
