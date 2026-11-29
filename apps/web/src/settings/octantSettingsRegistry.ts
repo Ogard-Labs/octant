@@ -837,7 +837,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("archived-worktrees"),
-          label: "Worktrees",
+          label: "Worktrees kept after archiving",
           scope: "host",
           nativeRequired: "worktreeListsAvailable",
           keywords:
