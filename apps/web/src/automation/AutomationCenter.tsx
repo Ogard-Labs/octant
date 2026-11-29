@@ -94,6 +94,7 @@ import {
   type AutomationCenterFilter,
 } from "./useAutomationCenterController";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 
 /**
  * The shared Automation Center: one host-owned surface for Work and Code
@@ -428,7 +429,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
               </SurfaceSection>
             ) : null}
             {controller.list.status === "ready" && controller.list.items.length === 0 ? null : (
-              <div aria-label="Automation controls" className="surface-toolbar" role="group">
+              <div
+                aria-label="Automation controls"
+                className="surface-toolbar surface-toolbar--table"
+                role="group"
+              >
                 <label className="surface-toolbar__search automation-center__search">
                   <span className="sr-only">Search automations</span>
                   <Search aria-hidden="true" size={14} />
@@ -691,7 +696,7 @@ function AutomationListBody(props: {
           same things in its own accessible name, so this line is for the eye. */}
       <div aria-hidden="true" className="surface-table__head automation-table__head">
         <span>Automation</span>
-        <span>Last 7 runs</span>
+        <span>Recent runs</span>
         <span>Next run</span>
         <span>On</span>
         <span />
@@ -757,33 +762,42 @@ function AutomationListBody(props: {
                         </span>
                       </span>
                     </span>
-                    <span
-                      aria-label={runStripSummary(summary.recentRuns)}
-                      className="automation-row__runs"
-                      id={`${rowId}-runs`}
-                      role="img"
-                    >
-                      {cells.map((cell, index) => (
-                        <span
-                          className="automation-row__run"
-                          data-tone={cell.tone}
-                          // The cells have no identity beyond their place.
-                          // oxlint-disable-next-line react/no-array-index-key
-                          key={index}
-                          {...(cell.lifecycle === undefined || cell.at === undefined
-                            ? {}
-                            : {
-                                title: `${automationRunStatusLabel(cell.lifecycle)} · ${formatAutomationInstant(cell.at, props.format)}`,
-                              })}
-                        />
-                      ))}
-                    </span>
+                    {cells.length === 0 ? (
+                      <span className="oct-meta automation-row__no-runs" id={`${rowId}-runs`}>
+                        No runs yet
+                      </span>
+                    ) : (
+                      <span
+                        aria-label={runStripSummary(summary.recentRuns)}
+                        className="automation-row__runs"
+                        id={`${rowId}-runs`}
+                        role="img"
+                      >
+                        {cells.map((cell, index) => (
+                          <span
+                            className="automation-row__run"
+                            data-tone={cell.tone}
+                            // The cells have no identity beyond their place.
+                            // oxlint-disable-next-line react/no-array-index-key
+                            key={index}
+                            {...(cell.lifecycle === undefined || cell.at === undefined
+                              ? {}
+                              : {
+                                  title: `${automationRunStatusLabel(cell.lifecycle)} · ${formatAutomationInstant(cell.at, props.format)}`,
+                                })}
+                          />
+                        ))}
+                      </span>
+                    )}
                     <span
                       className="automation-row__next"
                       data-tone={next.tone}
                       id={`${rowId}-next`}
                     >
-                      <span className="automation-row__next-primary">{next.primary}</span>
+                      <span className="automation-row__next-primary">
+                        {next.tone === "paused" ? <OctantStatusDot small /> : null}
+                        {next.primary}
+                      </span>
                       <span className="automation-row__next-secondary">{next.secondary ?? ""}</span>
                     </span>
                   </OctantButton>

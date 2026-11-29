@@ -115,10 +115,19 @@ describe("the artifact gallery", () => {
     ).toBeInTheDocument();
   });
 
-  it("asks the host for the tab the user picked rather than filtering what it has", () => {
+  it("asks the host for the arrangement the user picked rather than filtering what it has", async () => {
+    const user = userEvent.setup();
     const { onFiltersChange } = view();
 
-    screen.getByRole("tab", { name: "Shared" }).click();
+    // Show rides in the Filter menu: a row of tabs of its own put the table a
+    // row lower than on Agents and Automations.
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(
+      within(await screen.findByRole("group", { name: "Show" })).getByRole("menuitemradio", {
+        name: "Shared",
+      }),
+    );
 
     expect(onFiltersChange).toHaveBeenCalledWith({ tab: "shared", query: "" });
   });
@@ -325,7 +334,7 @@ describe("choosing how the page reads", () => {
     const user = userEvent.setup();
     const { onViewChange } = renderView("gallery", { tab: "all", query: "" });
 
-    await user.click(screen.getByRole("button", { name: "List view" }));
+    await user.click(screen.getByRole("button", { name: "List" }));
 
     expect(onViewChange).toHaveBeenCalledWith("list");
     expect(document.querySelector(".artifact-table-row")).not.toBeNull();
@@ -355,7 +364,7 @@ describe("choosing how the page reads", () => {
   it("keeps grouped sections in the list view too", async () => {
     const user = userEvent.setup();
     renderView("gallery", { tab: "by-project", query: "" });
-    await user.click(screen.getByRole("button", { name: "List view" }));
+    await user.click(screen.getByRole("button", { name: "List" }));
 
     const group = screen.getByRole("region", { name: "Storefront" });
     expect(within(group).getByRole("button", { name: /Launch plan/ })).toBeInTheDocument();
@@ -365,7 +374,7 @@ describe("choosing how the page reads", () => {
     const user = userEvent.setup();
     const { onViewChange } = renderView("list", { tab: "all", query: "" });
 
-    await user.click(screen.getByRole("button", { name: "Gallery view" }));
+    await user.click(screen.getByRole("button", { name: "Grid" }));
 
     expect(onViewChange).toHaveBeenCalledWith("gallery");
     expect(document.querySelector(".artifact-card")).not.toBeNull();

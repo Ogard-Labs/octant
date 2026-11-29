@@ -1928,6 +1928,10 @@ Surface (measure 880px, or wide)
   - A card's label, its rows' glyphs and text, and its notes stand on one inset
     (16px), and its trailing items (counts, statuses, times, menus) end on the
     inset's other side, 16px in.
+  - The page tables (Agents, Artifacts, Automations) share one toolbar: the
+    search field 20rem wide on the left edge and the rest ending on the right
+    edge, so the search ends at one x on all three, and each view switch is in
+    words.
   - Sibling destinations end their content on the same right edge, so the
     Inbox and To-dos open to the same width, and a list page whose header holds
     an icon cluster ends it on the search field's right edge (Issues as Pull
