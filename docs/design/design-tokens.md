@@ -244,8 +244,10 @@ its own colour.
   behind toward a pale grey. In the Mac window under Glass with no ground
   showing, `--octant-float-blur` is the SVG frost `url(#octant-float-frost)`
   (`-light` in light), the same blur and dimming over a solid flood of the
-  window colour, and the fill is 82% (dark) or 84% (light), the least that holds
-  the muted ink at 4.5:1. Everywhere else in the desktop app (Glass off, a
+  window colour, and the fill is the browser's 66% (dark) or 78% (light)
+  (`--octant-float-frosted`); a frosted float restates `--octant-text-muted`,
+  `--oct-meta` and `--muted-foreground` as the secondary ink, which holds 4.5:1
+  there where the muted ink does not. Everywhere else in the desktop app (Glass off, a
   ground showing, full screen, Mica) the fill is 96% and the blur is `none`
   ([Translucency](../../DESIGN.md#translucency)). A float takes a backdrop
   filter only through `--octant-float-blur` (`bun run ui:check`). The pop shadow draws one outer hairline and the

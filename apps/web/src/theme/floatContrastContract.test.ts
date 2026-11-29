@@ -324,9 +324,24 @@ function root(scheme: Scheme, surface: Surface = "dense"): Box {
   return new Box(own);
 }
 
+/**
+ * The rule that lifts a float's meta ink under the frost: the one whose
+ * selector is the frost's own condition followed by the floats it covers.
+ */
+function frostedMeta(): ReadonlyMap<string, string> {
+  const selector = [...components.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((rule) => normalize(rule[1] ?? ""))
+    .find((candidate) => candidate.startsWith(normalize(FROSTED)) && candidate.includes(FLOAT));
+  if (selector === undefined) throw new Error("No rule lifts a frosted float's meta ink.");
+  return declarations(components, selector);
+}
+
 /** A float in the desktop app: the shared float roles and its fill. */
 function floatOf(scheme: Scheme, surface: Surface): Box {
-  return root(scheme, surface).child(declarations(components, FLOAT));
+  const own = declarations(components, FLOAT);
+  return surface === "dense"
+    ? root(scheme, surface).child(own)
+    : root(scheme, surface).child(own, frostedMeta());
 }
 
 /** The frost filter a scheme's float names, read from the shipped rule. */
@@ -364,26 +379,30 @@ describe("the frosted desktop float", () => {
   });
 
   it.each(["dark", "light"] as const)(
-    "fills the float with the least share that holds every ink in %s",
+    "keeps the browser's fill and lifts meta to the secondary ink, which that fill needs, in %s",
     (scheme) => {
-      const share = (fill: string) =>
-        Number(/var\(--octant-float\) (\d+)%, transparent/.exec(fill)?.[1]);
-      const rule =
+      const browser =
         scheme === "light"
           ? declarations(styles, LIGHT)
           : declarations(styles, ":root", { first: true });
-      const shipped = share(rule.get("--octant-float-frosted") ?? "");
-      const muted = (percent: number) => {
+      expect(browser.get("--octant-float-frosted")).toBe(browser.get("--octant-float-glass"));
+      const share = Number(
+        /var\(--octant-float\) (\d+)%, transparent/.exec(
+          browser.get("--octant-float-frosted") ?? "",
+        )?.[1],
+      );
+      const ink = (percent: number, color: string) => {
         const menu = floatOf(scheme, "frosted").child(
           new Map([
             ["background", `color-mix(in srgb, var(--octant-float) ${percent}%, transparent)`],
           ]),
         );
-        const ink = menu.child(new Map([["color", "var(--octant-text-muted)"]]));
-        return score(ink, [menu], backdrops(scheme, "frosted"));
+        return score(menu.child(new Map([["color", color]])), [menu], backdrops(scheme, "frosted"));
       };
-      expect(muted(shipped)).toBeGreaterThanOrEqual(TEXT);
-      expect(muted(shipped - 1)).toBeLessThan(TEXT);
+      // The lifted meta holds at the shipped fill; the theme's own muted ink
+      // would not, so the lift is what lets the float stay this clear.
+      expect(ink(share, "var(--octant-text-muted)")).toBeGreaterThanOrEqual(TEXT);
+      expect(ink(share, root(scheme).get("--octant-text-muted"))).toBeLessThan(TEXT);
     },
   );
 
@@ -470,6 +489,20 @@ describe.each([
       const detail = row.child(metaRun(css, meta));
       expect(score(detail, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     }
+  });
+
+  it("keeps a resting search placeholder, a group label and a shortcut readable", () => {
+    const menu = float();
+    const field = menu.child(declarations(components, ".octant-popover-search"));
+    const input = field.child(declarations(components, ".octant-popover-search input"));
+    const placeholder = input.child(
+      declarations(components, ".octant-popover-search input::placeholder"),
+    );
+    expect(score(placeholder, [input, field, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const group = menu.child(metaRun(components, ".octant-popover-group"));
+    expect(score(group, [menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const shortcut = menu.child(declarations(octant, ".octant-kbd"));
+    expect(score(shortcut, [menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
   it("keeps the search field's placeholder readable while the field has focus", () => {
