@@ -120,7 +120,7 @@ describe("first-run handoff readiness", () => {
     expect(handoff.facts.map((fact) => [fact.id, fact.detail])).toEqual([
       ["provider", "1 provider is ready"],
       ["project", "Ada's notes"],
-      ["model", "Llama Test on Ollama"],
+      ["model", "Llama Test on Ollama, for new Code threads"],
     ]);
     expect(handoff.primary).toEqual({
       kind: "start-thread",

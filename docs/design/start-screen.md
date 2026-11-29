@@ -965,9 +965,13 @@ vocabulary), and two steps named "Mode" meant two things (maintainer request,
 the empty Work and Code pages, so making the folder a Git repository stays an
 explicit choice there, and a folder created that way becomes the first task's
 Project. The Model step writes to what a new task in that mode already starts
-from: Work's default model in Work settings, and the composer's remembered
-model for Code. The readiness view reports provider, Project, and model
-separately; a missing fact opens its exact setup surface, and Start a task
+from: Work's default model in Work settings, and Code's default model for
+Code, read from Code's settings whatever mode the window shows. Chat keeps its
+own default, so the readiness view's model line names the mode it sets ("Opus
+5.5 on Claude Code, for new Code threads"); a bare model name read as the
+composer's, and Chat's composer showed a different one straight after
+(maintainer request, 2026-11-29). The readiness view reports provider, Project,
+and model separately; a missing fact opens its exact setup surface, and Start a task
 appears only when all three hold. Its heading reads Ready to start only then and
 otherwise names what is missing (Needs a provider and a model). Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
