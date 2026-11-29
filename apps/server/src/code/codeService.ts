@@ -891,7 +891,7 @@ export interface CodeServiceOptions {
    * a separable integration, so the composition root binds this; absent, no
    * row says so.
    */
-  readonly threadsWaitingSince?: () => ReadonlyMap<string, string>;
+  readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
   /**
@@ -1410,7 +1410,9 @@ export class CodeService {
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
   readonly #liveTurns: LiveTurnRegistry | undefined;
-  readonly #threadsWaitingSince: (() => ReadonlyMap<string, string>) | undefined;
+  readonly #threadsWaitingSince:
+    | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
+    | undefined;
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CodeServiceOptions["turnAwaiting"];
   readonly #issueContext?: GithubIssueContextPort;
@@ -1928,7 +1930,7 @@ export class CodeService {
     threads: ReadonlyArray<CodeThread>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
   ): ReadonlyArray<CodeNavigationRuntime> {
-    const waits = this.#threadsWaitingSince?.();
+    const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     return threads.map((thread) => {
       // Read once per row: each read decodes the thread's whole work list.
       const works = this.#persistence.readCodeRuntimeWorks(thread.id);

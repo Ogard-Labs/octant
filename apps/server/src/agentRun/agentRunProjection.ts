@@ -417,6 +417,30 @@ export class AgentRunProjection implements Projection {
     return runId === undefined ? undefined : this.#byId.get(runId);
   }
 
+  /**
+   * Earliest start time of any working managed subagent (`queued`, `starting`,
+   * or `running`) per parent thread for the given mode. One in-memory pass.
+   */
+  workingChildrenSinceByParent(mode: OctantMode): ReadonlyMap<string, string> {
+    const earliest = new Map<string, string>();
+    for (const run of this.#byId.values()) {
+      if (run.workspaceReceipt.mode !== mode) continue;
+      if (
+        run.lifecycleStatus !== "queued" &&
+        run.lifecycleStatus !== "starting" &&
+        run.lifecycleStatus !== "running"
+      ) {
+        continue;
+      }
+      const parentId = String(run.parentThreadId);
+      const held = earliest.get(parentId);
+      if (held === undefined || Date.parse(run.createdAt) < Date.parse(held)) {
+        earliest.set(parentId, run.createdAt);
+      }
+    }
+    return earliest;
+  }
+
   parentSummary(parentThreadId: AgentRunParentThreadId): ReadonlyArray<AgentRunParentSummaryEntry> {
     const parent = decodeAgentRunParentThreadId(parentThreadId);
     const ids = this.#byParent.get(parent);

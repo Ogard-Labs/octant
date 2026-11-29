@@ -9,13 +9,14 @@ import {
 } from "./ComposerNotice";
 import { ComposerNoticeCard, noticeCardId } from "./ComposerNoticeCard";
 import { useFrozenBar } from "./frozenBarScope";
-import { ComposerSubagents } from "./ComposerSubagents";
+import { ComposerSubagents, ComposerWaitingRowContext } from "./ComposerSubagents";
 import { useReportOutsideContentBusy } from "./OutsideContentNotice";
 import {
   Fragment,
   useCallback,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -520,12 +521,19 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         {body}
       </section>
     );
+  const [waitingRowVisible, setWaitingRowVisible] = useState(false);
+  const waitingRow = useMemo(
+    () => ({ visible: waitingRowVisible, setVisible: setWaitingRowVisible }),
+    [waitingRowVisible],
+  );
   return (
-    <ComposerNoticeSinkProvider set={publish}>
-      <ComposerMenuActionProvider offered={!props.held && props.row.attach !== undefined}>
-        {frame}
-      </ComposerMenuActionProvider>
-    </ComposerNoticeSinkProvider>
+    <ComposerWaitingRowContext value={waitingRow}>
+      <ComposerNoticeSinkProvider set={publish}>
+        <ComposerMenuActionProvider offered={!props.held && props.row.attach !== undefined}>
+          {frame}
+        </ComposerMenuActionProvider>
+      </ComposerNoticeSinkProvider>
+    </ComposerWaitingRowContext>
   );
 }
 

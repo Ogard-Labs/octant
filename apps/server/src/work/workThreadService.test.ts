@@ -2397,6 +2397,44 @@ describe("WorkThreadService", () => {
     expect(failed.projection.read(ids.thread)).not.toHaveProperty("snooze");
   });
 
+  it("reports waitingSince on idle active Work threads and omits it while executing, awaiting input, or settled", async () => {
+    const waitingAt = "2026-11-26T09:50:00.000Z";
+    const idleThread = thread();
+    const busyThread = thread({
+      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000022"),
+    });
+    const settledThread = thread({
+      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000023"),
+      completedAt: decodeUtcTimestamp(now),
+    });
+    const fixture = serviceFixture({
+      threads: [idleThread, busyThread, settledThread],
+      observeRuntime: (id) => ({ executing: String(id) === String(busyThread.id) }),
+      threadsWaitingSince: () =>
+        new Map([
+          [String(idleThread.id), waitingAt],
+          [String(busyThread.id), waitingAt],
+          [String(settledThread.id), waitingAt],
+        ]),
+    });
+
+    const nav = await fixture.service.navigation(ids.window);
+    expect(nav.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
+      waitingSince: waitingAt,
+    });
+    expect(
+      nav.runtime.find((r) => String(r.threadId) === String(busyThread.id)),
+    ).not.toHaveProperty("waitingSince");
+    expect(
+      nav.runtime.find((r) => String(r.threadId) === String(settledThread.id)),
+    ).not.toHaveProperty("waitingSince");
+
+    const boot = await fixture.service.bootstrap(ids.window);
+    expect(boot.runtime.find((r) => String(r.threadId) === String(idleThread.id))).toMatchObject({
+      waitingSince: waitingAt,
+    });
+  });
+
   it("keeps an evidence note an older client sends with the mark", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
@@ -2932,6 +2970,7 @@ function serviceFixture(
     readonly readLatestFinishedReceipt?: WorkThreadServiceDependencies["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: WorkThreadServiceDependencies["putAwayWhenDone"];
     readonly unfinishedWork?: WorkThreadServiceDependencies["unfinishedWork"];
+    readonly threadsWaitingSince?: WorkThreadServiceDependencies["threadsWaitingSince"];
     readonly uuid?: () => string;
     readonly serverProjects?: WorkThreadServiceDependencies["serverProjects"];
   } = {},
@@ -3033,6 +3072,9 @@ function serviceFixture(
     ...(options.observeRuntime === undefined ? {} : { observeRuntime: options.observeRuntime }),
     ...(options.putAwayWhenDone === undefined ? {} : { putAwayWhenDone: options.putAwayWhenDone }),
     ...(options.unfinishedWork === undefined ? {} : { unfinishedWork: options.unfinishedWork }),
+    ...(options.threadsWaitingSince === undefined
+      ? {}
+      : { threadsWaitingSince: options.threadsWaitingSince }),
     ...(options.projectDueReminder === undefined
       ? {}
       : { projectDueReminder: options.projectDueReminder }),

@@ -25,6 +25,7 @@ export function buildWorkThreadNavigation(
     readonly turnStartedAt?: string | undefined;
     readonly liveStep?: ThreadLiveStep | undefined;
     readonly limited?: ThreadUsageLimited | undefined;
+    readonly waitingSince?: string | undefined;
   }> = [],
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
@@ -47,6 +48,7 @@ export function buildWorkThreadNavigation(
         ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
         ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
         ...(live?.limited === undefined ? {} : { limited: live.limited }),
+        ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
         projectId: String(thread.projectId),
         providerInstanceId: String(thread.providerInstanceId),
         updatedAt: thread.updatedAt,

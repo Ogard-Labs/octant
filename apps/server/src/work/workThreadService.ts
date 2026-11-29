@@ -296,6 +296,11 @@ export interface WorkThreadServiceDependencies {
   readonly putAwayWhenDone?: () => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
+  /**
+   * Earliest time each Work thread began waiting between turns (live tasks,
+   * wake-ups, or working subagents), for the sidebar Waiting status.
+   */
+  readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
 }
 
 /**
@@ -368,12 +373,14 @@ export class WorkThreadService {
     | undefined;
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: WorkThreadServiceDependencies["unfinishedWork"];
+  readonly #threadsWaitingSince: WorkThreadServiceDependencies["threadsWaitingSince"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
     this.#moveHold = dependencies.moveHold;
     this.#readLatestFinishedReceipt = dependencies.readLatestFinishedReceipt;
     this.#putAwayWhenDone = dependencies.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = dependencies.unfinishedWork;
+    this.#threadsWaitingSince = dependencies.threadsWaitingSince;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
     this.#projection = dependencies.projection;
@@ -629,8 +636,9 @@ export class WorkThreadService {
             this.#serverProjects?.holdsThread(thread) === true,
         );
       const reminders = await this.#dueRemindersByThread(threads);
+      const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runtime = [];
-      if (this.#observeRuntime !== undefined || reminders.size > 0) {
+      if (this.#observeRuntime !== undefined || reminders.size > 0 || (waits?.size ?? 0) > 0) {
         for (const thread of threads) {
           if (thread.lifecycle === "archived" || thread.lifecycle === "deleted") continue;
           const activity =
@@ -638,12 +646,15 @@ export class WorkThreadService {
               ? { executing: false }
               : await this.#observeRuntime(thread.id);
           const due = reminders.get(String(thread.id));
+          const waitingFacts = this.#waitingFacts(thread, activity);
+          const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
           runtime.push({
             threadId: thread.id,
             executing: activity.executing,
-            ...this.#waitingFacts(thread, activity),
+            ...waitingFacts,
             ...liveTurnFacts(activity),
             ...(due === undefined ? {} : { followUpDue: due }),
+            ...(waitingSince === undefined ? {} : { waitingSince }),
           });
         }
       }
@@ -681,6 +692,30 @@ export class WorkThreadService {
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
     };
+  }
+
+  #waitingSinceFor(
+    thread: WorkThread,
+    activity: WorkThreadRuntimeActivity,
+    waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited">,
+    waits: ReadonlyMap<string, string> | undefined,
+  ): UtcTimestamp | undefined {
+    if (
+      activity.executing ||
+      activity.turnStartedAt !== undefined ||
+      waitingFacts.awaitingInput === true ||
+      thread.lifecycle !== "active" ||
+      thread.completedAt !== undefined
+    ) {
+      return undefined;
+    }
+    const since = waits?.get(String(thread.id));
+    if (since === undefined) return undefined;
+    try {
+      return decodeTimestamp(since);
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -721,6 +756,7 @@ export class WorkThreadService {
         return project?.type === "work" && project.lifecycle === "active";
       });
       const reminders = await this.#dueRemindersByThread(threads);
+      const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runtime = [];
       for (const thread of threads) {
         const activity =
@@ -728,12 +764,15 @@ export class WorkThreadService {
             ? { executing: false }
             : await this.#observeRuntime(thread.id);
         const due = reminders.get(String(thread.id));
+        const waitingFacts = this.#waitingFacts(thread, activity);
+        const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
         runtime.push({
           threadId: thread.id,
           executing: activity.executing,
-          ...this.#waitingFacts(thread, activity),
+          ...waitingFacts,
           ...liveTurnFacts(activity),
           ...(due === undefined ? {} : { followUpDue: due }),
+          ...(waitingSince === undefined ? {} : { waitingSince }),
         });
       }
       return decodeWorkThreadNavigation({ threads, runtime });

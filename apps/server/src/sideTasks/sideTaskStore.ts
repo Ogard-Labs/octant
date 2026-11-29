@@ -77,7 +77,7 @@ export class SideTaskStore {
    */
   readonly #startedOffers = new Map<
     string,
-    { readonly parentThreadId: string; readonly offer: SideTaskOffer }
+    { readonly parentThreadId: string; readonly offer: SideTaskOffer; readonly startedAt: string }
   >();
 
   constructor(options: {
@@ -119,12 +119,33 @@ export class SideTaskStore {
   }
 
   /** Every child this thread's offers started, receipts that aged out included. */
-  startedChildrenOf(
-    parentThreadId: string,
-  ): ReadonlyArray<{ readonly childThreadId: string; readonly offer: SideTaskOffer }> {
+  startedChildrenOf(parentThreadId: string): ReadonlyArray<{
+    readonly childThreadId: string;
+    readonly offer: SideTaskOffer;
+    readonly startedAt: string;
+  }> {
     return [...this.#startedOffers]
       .filter(([, entry]) => entry.parentThreadId === parentThreadId)
-      .map(([childThreadId, entry]) => ({ childThreadId, offer: entry.offer }));
+      .map(([childThreadId, entry]) => ({
+        childThreadId,
+        offer: entry.offer,
+        startedAt: entry.startedAt,
+      }));
+  }
+
+  /** Every started side-task child across all parents, for sidebar Waiting status. */
+  allStartedChildren(): ReadonlyArray<{
+    readonly parentThreadId: string;
+    readonly childThreadId: string;
+    readonly offer: SideTaskOffer;
+    readonly startedAt: string;
+  }> {
+    return [...this.#startedOffers].map(([childThreadId, entry]) => ({
+      parentThreadId: entry.parentThreadId,
+      childThreadId,
+      offer: entry.offer,
+      startedAt: entry.startedAt,
+    }));
   }
 
   /** The child an offer of this thread started, even after its receipt aged out. */
@@ -235,6 +256,7 @@ export class SideTaskStore {
       this.#startedOffers.set(String(settlement.payload.startedThreadId), {
         parentThreadId: String(task.offer.threadId),
         offer: task.offer,
+        startedAt: settlement.payload.startedAt,
       });
     }
     record.tasks[index] = settledTask(task, settlement);

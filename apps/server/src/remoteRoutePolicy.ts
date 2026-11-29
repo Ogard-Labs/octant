@@ -1866,6 +1866,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   ...[
     "/api/code-live-tasks",
     "/api/code-thread-waits",
+    "/api/thread-waits",
     "/api/code-native-sessions",
     "/api/work-live-tasks",
     "/api/work-native-sessions",
@@ -1879,6 +1880,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   ...[
     "/api/code-live-tasks/stop",
     "/api/code-thread-waits/stop",
+    "/api/thread-waits/commands",
     "/api/code-native-sessions/adopt",
     "/api/work-live-tasks/stop",
     "/api/work-native-sessions/adopt",

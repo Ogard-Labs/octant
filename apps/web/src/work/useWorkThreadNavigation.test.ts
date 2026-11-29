@@ -371,4 +371,18 @@ describe("a Work thread stopped on a usage limit", () => {
     expect(row?.limited).toEqual({});
     expect(row?.activity).toBeUndefined();
   });
+
+  it("carries waitingSince onto an idle Work sidebar row so it shows Waiting", async () => {
+    const { resolveSidebarThreadStatus } =
+      await import("@octant/domain/sidebar-thread-status-policy");
+    const { threadRowStatusInput } = await import("../shell/navigationModel");
+    const waitingSince = "2026-11-26T09:50:00.000Z";
+    const [row] = buildWorkThreadNavigation(
+      [workThread()],
+      [{ threadId, executing: false, waitingSince }],
+    );
+    expect(row?.waitingSince).toBe(waitingSince);
+    if (row === undefined) throw new Error("Expected a Work navigation row.");
+    expect(resolveSidebarThreadStatus(threadRowStatusInput(row))).toBe("waiting");
+  });
 });

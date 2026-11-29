@@ -22,6 +22,7 @@ function unfinished(input: {
           ? Object.keys(children).map((childThreadId) => ({
               childThreadId,
               offer: { title: `Task ${childThreadId}`, mode: "code" } as SideTaskOffer,
+              startedAt: "2026-11-26T09:00:00.000Z",
             }))
           : [],
     },

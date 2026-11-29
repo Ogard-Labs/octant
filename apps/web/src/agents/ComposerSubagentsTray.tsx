@@ -30,6 +30,7 @@ import "./agent-hierarchy.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
+import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 
 /**
  * One thread's subagents, read for the composer of the pane that shows it.
@@ -127,6 +128,8 @@ export interface SubagentsTrayProps {
   readonly errorMessage?: string;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
+  /** When the unified waiting row is showing, yield the "Waiting on…" head line to counts. */
+  readonly waitingRowVisible?: boolean;
 }
 
 const OPEN_KEY = "octant.composer-subagents.open";
@@ -173,7 +176,10 @@ export function SubagentsTray(props: SubagentsTrayProps) {
     writeOpen(storage, next);
   };
   const count = trayStatus(props.entries, observations, props.observationsTruncated === true);
-  const waitingOn = open ? undefined : waitingRows(props.entries, observations, rows);
+  const waitingRow = useContext(ComposerWaitingRowContext);
+  const quietWaitingHead = props.waitingRowVisible === true || waitingRow?.visible === true;
+  const waitingOn =
+    open || quietWaitingHead ? undefined : waitingRows(props.entries, observations, rows);
 
   return (
     <div

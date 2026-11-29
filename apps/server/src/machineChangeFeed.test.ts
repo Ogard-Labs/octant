@@ -260,7 +260,15 @@ describe("MachineChangeFeed", () => {
     ]) {
       feed.publishCommitted({ events: [event] });
     }
-    for (const sequence of [1, 2, 3, 4]) {
+    for (const sequence of [1, 2]) {
+      await expect(stream.next()).resolves.toMatchObject({
+        value: {
+          sequence,
+          topics: ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"],
+        },
+      });
+    }
+    for (const sequence of [3, 4]) {
       await expect(stream.next()).resolves.toMatchObject({
         value: {
           sequence,
@@ -427,6 +435,8 @@ describe("MachineChangeFeed", () => {
         topics: [
           "browser-captures",
           "thread-follow-ups",
+          "work-navigation",
+          "code-navigation",
           "thread-message-queue",
           "todos",
           "canvas-choice-answers",
@@ -513,7 +523,10 @@ describe("MachineChangeFeed", () => {
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
     feed.publishCommitted({ events: [{ aggregateType: "thread-wakeup" }] });
     await expect(stream.next()).resolves.toMatchObject({
-      value: { kind: "changed", topics: ["thread-follow-ups"] },
+      value: {
+        kind: "changed",
+        topics: ["thread-follow-ups", "work-navigation", "code-navigation"],
+      },
     });
     controller.abort();
   });

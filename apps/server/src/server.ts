@@ -57,6 +57,12 @@ import { Effect, Scope } from "effect";
 import { WorkFileListingService } from "./work/workFileListingService";
 import { WorkThreadService } from "./work/workThreadService";
 import { WorkTurnService } from "./work/workTurnService";
+import { workSessionKey } from "./work/workTurnRuntime";
+import { CodeService } from "./code/codeService";
+import { codeSessionKey } from "./code/codeOperationRuntime";
+import { isRoutineHostScope } from "./routineHostScope";
+import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
+import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
@@ -405,6 +411,7 @@ export function startOctantServer(
       sideTaskReportAdmission,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
+      hostStartedAt,
       finishedReceipts,
       spendCeiling,
       spendCeilingHolder,
@@ -1115,12 +1122,15 @@ export function startOctantServer(
       simulatorInputGrants,
       windowAuthorityStore,
     });
+    let threadWaitsService: ThreadWaitsService | undefined;
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCodeService,
+      codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,
+      outlivingCodeSessions,
       pullRequestReviewRoutes,
       codeCompletedThreadSource,
       codeOperationRuntime,
@@ -1147,6 +1157,8 @@ export function startOctantServer(
       resolveThreadStrict,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
+      threadsWaitingSince: (threadIds) =>
+        threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
       threadWakeups,
       turnMetrics,
@@ -1443,10 +1455,12 @@ export function startOctantServer(
       windowCurrent: threadSecretScopeCurrent,
     };
     const {
+      canOpenWorkOrCodeThread,
       fileMentionRoutes,
       fileMentionService,
       goalLoopRoutes,
       goalLoopService,
+      outlivingWorkSessions,
       threadExportRoutes,
       threadExportService,
       threadHandOffProvider,
@@ -1576,6 +1590,115 @@ export function startOctantServer(
       serverConnection,
       serverProjectStore,
       shieldServerStore,
+      threadsWaitingSince: (threadIds) =>
+        threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
+    });
+    threadWaitsService = new ThreadWaitsService({
+      hostStartedAt,
+      isThreadActive: (mode, threadId) => {
+        try {
+          if (mode === "code") {
+            const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            return thread?.lifecycle === "active" && thread.completedAt === undefined;
+          }
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return thread?.lifecycle === "active" && thread.completedAt === undefined;
+        } catch {
+          return false;
+        }
+      },
+      isTurnRunning: (mode, threadId) => {
+        try {
+          if (mode === "code") {
+            if (liveTurns.read(threadId) !== undefined) return true;
+            return codeService instanceof CodeService
+              ? codeService.threadActivity(decodeCodeThreadId(threadId)).executing === true
+              : false;
+          }
+          return workTurnService.isTurnActive(decodeWorkThreadId(threadId));
+        } catch {
+          return false;
+        }
+      },
+      liveTasks: {
+        read: (mode, threadId) => {
+          try {
+            return mode === "code"
+              ? outlivingCodeSessions.liveTasks(codeSessionKey(decodeCodeThreadId(threadId)))
+              : outlivingWorkSessions.liveTasks(workSessionKey(decodeWorkThreadId(threadId)));
+          } catch {
+            return undefined;
+          }
+        },
+        stopAll: async (mode, threadId) => {
+          try {
+            return mode === "code"
+              ? await outlivingCodeSessions.stopThread(codeSessionKey(decodeCodeThreadId(threadId)))
+              : await outlivingWorkSessions.stopThread(
+                  workSessionKey(decodeWorkThreadId(threadId)),
+                );
+          } catch {
+            return false;
+          }
+        },
+        stopOne: async (mode, threadId, taskId) => {
+          try {
+            return mode === "code"
+              ? await outlivingCodeSessions.stopTask(
+                  codeSessionKey(decodeCodeThreadId(threadId)),
+                  taskId,
+                )
+              : await outlivingWorkSessions.stopTask(
+                  workSessionKey(decodeWorkThreadId(threadId)),
+                  taskId,
+                );
+          } catch {
+            return "not-found";
+          }
+        },
+        threadsWaitingSince: (mode) =>
+          mode === "code"
+            ? outlivingCodeSessions.threadsWaitingSince("code:")
+            : outlivingWorkSessions.threadsWaitingSince("work:"),
+      },
+      pullRequests: codePullRequestWaitPort,
+      wakeups: () => threadWakeups.service,
+      subagents: {
+        managedSummary: (threadId) => {
+          const parent = safeParentThreadId(threadId);
+          return parent === undefined ? [] : persistence.agentRunProjection.parentSummary(parent);
+        },
+        getRun: (runId) => agentRunPersistence.getById(runId),
+        canStopRun: (windowId, run) =>
+          agentRunRouteDependencies.authorizeCancellation({ run, windowId: String(windowId) }),
+        stopRun: async (runId) => {
+          const results = await agentRunOrchestration.cancelLeafFirst({ runId, scope: "subtree" });
+          const failed = results.find((result) => result.kind === "run-command-failed");
+          return failed === undefined
+            ? { status: "stopped" }
+            : { status: "refused", message: failed.reason };
+        },
+        workingManagedSinceByParent: (mode) =>
+          persistence.agentRunProjection.workingChildrenSinceByParent(mode),
+        readObservations: (threadId) => {
+          const parent = safeParentThreadId(threadId);
+          return parent === undefined
+            ? []
+            : (agentRunRouteDependencies.readObservations?.({
+                parentThreadId: parent,
+                windowId: "",
+              }).observations ?? []);
+        },
+        startedSideTasksOf: (parentThreadId) => sideTasks.startedChildrenOf(parentThreadId),
+        allStartedSideTasks: () => sideTasks.allStartedChildren(),
+        sideTaskStanding: (child) => threadUnfinishedWorkHost.childStanding?.(child) ?? "quiet",
+      },
+    });
+    const threadWaitsRoutes = createThreadWaitsRouteHandler({
+      windowAuthorityStore,
+      service: () => threadWaitsService,
+      canOpenThread: canOpenWorkOrCodeThread,
+      isPerson: (windowId) => !isRoutineHostScope(windowId) && !isRestrictedDeviceScope(windowId),
     });
     // A Work thread's agent shell ends with the thread.
     onThreadArchived((threadId) => {
@@ -2350,6 +2473,7 @@ export function startOctantServer(
       threadNotesRoutes,
       threadMessageQueueRoutes,
       threadWakeupRoutes,
+      threadWaitsRoutes,
       workSessionRoutes,
       usageDashboardRoutes,
       usageRoutes,

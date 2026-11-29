@@ -343,6 +343,10 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   > & {
     /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
     readonly threadMoveHolds: ThreadMoveHolds;
+    /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
+    readonly threadsWaitingSince?: (
+      threadIds?: ReadonlyArray<string>,
+    ) => ReadonlyMap<string, string>;
   };
 
 export function wireWork(deps: WorkDependencies) {
@@ -494,7 +498,7 @@ export function wireWork(deps: WorkDependencies) {
         }
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
-      onChanged: () => machineChangeFeed.publish(["thread-follow-ups"]),
+      onChanged: () => machineChangeFeed.publish(["thread-follow-ups", "work-navigation"]),
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
     // Every change to a Work thread or its Project passes through the journal
@@ -633,6 +637,9 @@ export function wireWork(deps: WorkDependencies) {
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
           .putAwayThreadsWhenDone,
       unfinishedWork: threadUnfinishedWork,
+      ...(deps.threadsWaitingSince === undefined
+        ? {}
+        : { threadsWaitingSince: deps.threadsWaitingSince }),
       persistence,
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       projects: projectService,
@@ -2736,34 +2743,41 @@ export function wireWork(deps: WorkDependencies) {
     // window holding the Work Project, or reaching the Code Project. A device
     // the host's own person paired holds no workspace and reaches a thread as
     // its own send would: any Work Project's, any active Code Project's.
+    const canOpenWorkOrCodeThread = (
+      windowId: WindowId,
+      mode: "work" | "code",
+      threadId: string,
+    ): boolean => {
+      const device = isPairedDeviceScope(windowId);
+      if (device && isRestrictedDeviceScope(windowId)) return false;
+      try {
+        if (mode === "work") {
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          if (thread === undefined) return false;
+          return device
+            ? persistence.readProject(thread.projectId)?.type === "work"
+            : windowHoldsProject(windowId, thread.projectId, "work");
+        }
+        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        if (thread === undefined) return false;
+        return device
+          ? codeProjectAccess.hasActiveCodeProject(thread.projectId)
+          : canAccessCodeProject(windowId, thread.projectId);
+      } catch {
+        return false;
+      }
+    };
     const threadWakeupRoutes = createThreadWakeupRouteHandler({
       service: () => threadWakeups.service,
       windowAuthorityStore,
-      canOpenThread: (windowId, mode, threadId) => {
-        const device = isPairedDeviceScope(windowId);
-        if (device && isRestrictedDeviceScope(windowId)) return false;
-        try {
-          if (mode === "work") {
-            const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-            if (thread === undefined) return false;
-            return device
-              ? persistence.readProject(thread.projectId)?.type === "work"
-              : windowHoldsProject(windowId, thread.projectId, "work");
-          }
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-          if (thread === undefined) return false;
-          return device
-            ? codeProjectAccess.hasActiveCodeProject(thread.projectId)
-            : canAccessCodeProject(windowId, thread.projectId);
-        } catch {
-          return false;
-        }
-      },
+      canOpenThread: canOpenWorkOrCodeThread,
     });
     return {
+      canOpenWorkOrCodeThread,
       fileMentionRoutes,
       fileMentionService,
       goalLoopRoutes,
+      outlivingWorkSessions,
       goalLoopService,
       threadExportRoutes,
       threadExportService,

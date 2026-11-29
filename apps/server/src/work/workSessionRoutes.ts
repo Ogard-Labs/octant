@@ -122,6 +122,7 @@ export function createWorkSessionRouteHandler(deps: WorkSessionRouteDependencies
           ...(task.description === undefined
             ? {}
             : { description: task.description.slice(0, 512) }),
+          ...(task.stoppable === true ? { stoppable: true } : {}),
         })),
         turnRunning: live?.turnRunning ?? false,
       };

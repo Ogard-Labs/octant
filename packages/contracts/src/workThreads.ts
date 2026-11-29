@@ -652,6 +652,12 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /**
+   * Earliest time the thread began waiting between turns (a live task, a
+   * wake-up, or a working child). Absent while a turn runs or waits on the
+   * person, and for a settled or archived thread.
+   */
+  waitingSince: Schema.optional(UtcTimestamp),
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
 
