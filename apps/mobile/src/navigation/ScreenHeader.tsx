@@ -25,6 +25,14 @@ const BAR_TEXT_SCALE = 1.15;
 const BACK_ROOM = 104;
 const ITEM_ROOM = 50;
 const LEAST_TITLE_ROOM = 110;
+// On an iPad the system's tab bar stands in the middle of a wide bar, so a
+// title beside Back has only the room left of it. A title wider than that went
+// into the bar's overflow menu, out of sight: on an iPad mini (iOS 27.2) the
+// tab bar is 302 points wide, the title starts 66 points in, and a title 147
+// points wide was moved while one 141 wide stayed.
+const TOP_TABS_ROOM = 310;
+const TOP_TABS_LEAST_BAR = 640;
+const BESIDE_BACK = 82;
 
 export interface ScreenHeaderAction {
   readonly label: string;
@@ -53,8 +61,14 @@ export function barActions(
   return { buttons: actions.slice(0, 1), menu: actions.slice(1) };
 }
 
-/** How wide a title may be beside Back and the bar's items, on a bar this wide. */
-export function titleRoom(barWidth: number, items: number): number {
+/**
+ * How wide a title may be beside Back and the bar's items, on a bar this wide,
+ * and on an iPad, where the tab bar can take the bar's middle.
+ */
+export function titleRoom(barWidth: number, items: number, pad: boolean): number {
+  if (pad && barWidth >= TOP_TABS_LEAST_BAR) {
+    return Math.max(LEAST_TITLE_ROOM, Math.floor((barWidth - TOP_TABS_ROOM) / 2) - BESIDE_BACK);
+  }
   return Math.max(LEAST_TITLE_ROOM, barWidth - BACK_ROOM - items * ITEM_ROOM);
 }
 
@@ -89,8 +103,8 @@ export function ScreenHeader(props: {
   // Beside Back, where a long title keeps its room as actions join the bar. On
   // an iPad the tab bar stands in the bar's centre, where it covered the
   // title of a thread pushed from Home, so every title stands there.
-  const leadingTitles =
-    hasLiquidGlass() && (subtitle !== undefined || (Platform.OS === "ios" && Platform.isPad));
+  const pad = Platform.OS === "ios" && Platform.isPad;
+  const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
   const { buttons, menu } = barActions(actions ?? [], props.place === true);
   const items = ios ? buttons.length + (menu.length === 0 ? 0 : 1) : (actions?.length ?? 0);
   // The bar is as wide as the stack it belongs to, which in a split layout is a
@@ -98,7 +112,7 @@ export function ScreenHeader(props: {
   // column's bar. The stack measures itself; no view is added to the screen,
   // whose first view the system follows to find the list under the bar.
   const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
-  const room = titleRoom(barWidth, items);
+  const room = titleRoom(barWidth, items, pad);
   const styles = useMemo(
     () =>
       StyleSheet.create({
