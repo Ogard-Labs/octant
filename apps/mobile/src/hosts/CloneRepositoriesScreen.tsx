@@ -55,6 +55,7 @@ import {
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 export interface CloneRepositoriesScreenProps {
   readonly initialHostId?: string | undefined;
@@ -1206,7 +1207,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     queue.length > 0 && collisions.size === 0 && !hasInvalidSubfolder && !hasSpentFolder;
 
   return (
-    <View style={styles.fill} testID="mobile-clone-repos-screen">
+    <ScreenBody style={styles.fill} testID="mobile-clone-repos-screen">
       <ScreenHeader
         {...(step.kind === "pick" && transport !== undefined
           ? {
@@ -1933,7 +1934,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           visible={folderPickerTarget !== undefined}
         />
       )}
-    </View>
+    </ScreenBody>
   );
 }
 

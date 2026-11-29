@@ -91,6 +91,11 @@ export function androidTabBarAppearance(
 /** The system's own tab bar: icons only, each with a spoken label. */
 export function PlaceTabs(props: PlaceTabsProps) {
   const { colors, scheme } = useTheme();
+  // An iPad's floating bar speaks a tab's title and never its item's label: a
+  // place with no title was read as a blank, its symbol's name ("tray") left
+  // on the image inside (iPad mini, iOS 27.2). There each place is named in
+  // the bar, as the system's own iPad apps are; a phone's bar keeps icons.
+  const pad = Platform.OS === "ios" && Platform.isPad;
   const androidIcons = useAndroidIcons(colors.ink);
   const androidAppearance = androidTabBarAppearance(colors, scheme);
   // The native bar holds the selection; a request names the state it was
@@ -171,6 +176,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
               }
               key={place.id}
               screenKey={place.id}
+              {...(pad ? { title: place.label } : {})}
               tabBarItemAccessibilityLabel={place.label}
               tabBarItemTestID={`mobile-tab-${place.id}`}
             >

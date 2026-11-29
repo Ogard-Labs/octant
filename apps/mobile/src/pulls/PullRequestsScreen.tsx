@@ -56,6 +56,7 @@ import {
   type PullRequestViewFilter,
   type SavedPullRequestView,
 } from "./savedPullRequestViews";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
   { id: "status", label: MOBILE_COPY.pullRequestsGroupStatus },
@@ -484,7 +485,7 @@ export function PullRequestsScreen(props: {
   const viewsButtonLabel = activeView?.name ?? MOBILE_COPY.pullRequestsViews;
 
   return (
-    <View style={{ flex: 1 }} testID="mobile-pull-requests">
+    <ScreenBody style={{ flex: 1 }} testID="mobile-pull-requests">
       {embedded ? null : (
         <ScreenHeader
           place
@@ -797,6 +798,6 @@ export function PullRequestsScreen(props: {
           </View>
         </ListSection>
       </BottomSheet>
-    </View>
+    </ScreenBody>
   );
 }

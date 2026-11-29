@@ -26,6 +26,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -189,7 +190,7 @@ export function HomeScreen(props: HomeScreenProps) {
   );
 
   return (
-    <View style={{ flex: 1 }} testID="mobile-inbox-home">
+    <ScreenBody style={{ flex: 1 }} testID="mobile-inbox-home">
       {embedded ? null : (
         <ScreenHeader
           actions={[
@@ -371,6 +372,6 @@ export function HomeScreen(props: HomeScreenProps) {
           )}
         </View>
       </ScrollView>
-    </View>
+    </ScreenBody>
   );
 }

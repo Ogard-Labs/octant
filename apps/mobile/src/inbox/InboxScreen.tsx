@@ -22,6 +22,7 @@ import {
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
 export function InboxScreen(props: {
@@ -162,7 +163,7 @@ export function InboxScreen(props: {
   const showRecentSection =
     environment.kind === "live" && (recent.rows.length > 0 || recent.notices.length > 0);
   return (
-    <View style={{ flex: 1 }} testID="mobile-inbox">
+    <ScreenBody style={{ flex: 1 }} testID="mobile-inbox">
       {embedded ? null : (
         <ScreenHeader
           search={{
@@ -286,6 +287,6 @@ export function InboxScreen(props: {
           </View>
         ) : null}
       </ScrollView>
-    </View>
+    </ScreenBody>
   );
 }
