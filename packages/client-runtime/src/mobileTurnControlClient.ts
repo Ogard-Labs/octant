@@ -229,6 +229,7 @@ export async function queueMobileMessage(input: {
   readonly messageId: string;
   readonly prompt: string;
   readonly attachmentIds?: ReadonlyArray<string>;
+  readonly fileMentionPaths?: ReadonlyArray<string>;
   /** The person typed these words on this phone. */
   readonly typedByPerson?: boolean;
   /** Asked each time just before the message leaves. */
@@ -240,6 +241,11 @@ export async function queueMobileMessage(input: {
     ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
       ? {}
       : { attachmentIds: input.attachmentIds }),
+    ...((input.scope.mode === "work" || input.scope.mode === "code") &&
+    input.fileMentionPaths !== undefined &&
+    input.fileMentionPaths.length > 0
+      ? { fileMentionPaths: [...input.fileMentionPaths] }
+      : {}),
     ...(input.typedByPerson === true ? { typedByPerson: true } : {}),
   };
   try {

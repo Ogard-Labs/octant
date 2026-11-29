@@ -3,13 +3,23 @@ import {
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputKeyPressEvent,
+} from "react-native";
 import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
+import { classifyComposerKeyPress } from "../ui/composerKeyInput";
 import { ComposerSurface } from "../ui/ComposerSurface";
+import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { SlashCommandSuggestions } from "../ui/SlashCommandSuggestions";
 import type { ProviderSlashCommand } from "@octant/contracts";
 import { hapticSend } from "../ui/haptics";
@@ -323,20 +333,54 @@ export function HomeComposerSheet(props: {
         providerLabel={props.slashProviderLabel ?? ""}
       />
       <ComposerSurface contentStyle={styles.composer}>
-        <TextInput
-          autoFocus
-          editable={editable}
-          multiline
-          onChangeText={(value) => {
-            noteTypedComposerText(props.typedScope, value);
-            props.onChangePrompt(value);
+        <NativeKeyboardScope
+          onShortcut={(id) => {
+            if ((id === "return" || id === "send") && canSubmit) {
+              hapticSend();
+              props.onSubmit();
+            }
           }}
-          placeholder={placeholderFor(props.mode)}
-          placeholderTextColor={colors.textTertiary}
-          style={[styles.input, !editable ? styles.disabled : null]}
-          testID="mobile-home-composer-input"
-          value={props.prompt}
-        />
+          returnToSend={canSubmit}
+          style={{ flex: 1 }}
+        >
+          <TextInput
+            autoFocus
+            editable={editable}
+            multiline
+            onChangeText={(value) => {
+              noteTypedComposerText(props.typedScope, value);
+              props.onChangePrompt(value);
+            }}
+            onKeyPress={(event: TextInputKeyPressEvent) => {
+              const native = event.nativeEvent as TextInputKeyPressEvent["nativeEvent"] & {
+                readonly shiftKey?: boolean;
+                readonly metaKey?: boolean;
+                readonly ctrlKey?: boolean;
+                readonly altKey?: boolean;
+              };
+              if (
+                classifyComposerKeyPress({
+                  key: native.key,
+                  shiftKey: native.shiftKey,
+                  metaKey: native.metaKey,
+                  ctrlKey: native.ctrlKey,
+                  altKey: native.altKey,
+                  canSend: canSubmit,
+                  hardwareKeyboard: Platform.OS === "web",
+                }) === "send"
+              ) {
+                event.preventDefault();
+                hapticSend();
+                props.onSubmit();
+              }
+            }}
+            placeholder={placeholderFor(props.mode)}
+            placeholderTextColor={colors.textTertiary}
+            style={[styles.input, !editable ? styles.disabled : null]}
+            testID="mobile-home-composer-input"
+            value={props.prompt}
+          />
+        </NativeKeyboardScope>
         <Pressable
           accessibilityLabel={`Choose model, ${props.modelLabel}`}
           accessibilityRole="button"

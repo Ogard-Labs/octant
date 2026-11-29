@@ -7,6 +7,8 @@ export interface UnansweredMessage {
 export interface ThreadDrafts {
   readonly read: (thread: string) => string;
   readonly keep: (thread: string, text: string) => void;
+  readonly readFileMentions: (thread: string) => ReadonlyArray<string>;
+  readonly keepFileMentions: (thread: string, paths: ReadonlyArray<string>) => void;
   /** The words were sent; what was written since stays. */
   readonly sent: (thread: string, text: string) => void;
   readonly onSent: (listener: (thread: string, text: string) => void) => () => void;
@@ -19,20 +21,35 @@ export interface ThreadDrafts {
   readonly keepOnly: (held: (thread: string) => boolean) => void;
 }
 
+const EMPTY_MENTIONS: ReadonlyArray<string> = [];
+
 /** In memory alone: an unsent message is not written to the phone's storage. */
 export function createThreadDrafts(): ThreadDrafts {
   const held = new Map<string, string>();
+  const mentions = new Map<string, ReadonlyArray<string>>();
   const unanswered = new Map<string, UnansweredMessage>();
   const unclear = new Map<string, string>();
   const listeners = new Set<(thread: string, text: string) => void>();
   return {
     read: (thread) => held.get(thread) ?? "",
     keep: (thread, text) => {
-      if (text.trim().length === 0) held.delete(thread);
-      else held.set(thread, text);
+      if (text.trim().length === 0) {
+        held.delete(thread);
+        mentions.delete(thread);
+      } else {
+        held.set(thread, text);
+      }
+    },
+    readFileMentions: (thread) => mentions.get(thread) ?? EMPTY_MENTIONS,
+    keepFileMentions: (thread, paths) => {
+      if (paths.length === 0) mentions.delete(thread);
+      else mentions.set(thread, paths);
     },
     sent: (thread, text) => {
-      if (held.get(thread) === text) held.delete(thread);
+      if (held.get(thread) === text) {
+        held.delete(thread);
+        mentions.delete(thread);
+      }
       if (unclear.get(thread) === text.trim()) unclear.delete(thread);
       for (const listener of listeners) listener(thread, text);
     },
@@ -51,7 +68,7 @@ export function createThreadDrafts(): ThreadDrafts {
       else unclear.set(thread, text.trim());
     },
     keepOnly: (kept) => {
-      for (const map of [held, unanswered, unclear])
+      for (const map of [held, mentions, unanswered, unclear])
         for (const thread of map.keys()) if (!kept(thread)) map.delete(thread);
     },
   };

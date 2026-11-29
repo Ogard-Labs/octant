@@ -7,7 +7,7 @@ import type {
 import type { CodeBoardCard, LocalServerListener } from "@octant/contracts";
 import { formatExactCount, formatTokenCount } from "@octant/domain";
 
-export type MobileThreadPaneId = "environment" | "review" | "context" | "agents";
+export type MobileThreadPaneId = "environment" | "review" | "files" | "context" | "agents";
 
 export interface MobileThreadPaneOption {
   readonly id: MobileThreadPaneId;
@@ -16,9 +16,8 @@ export interface MobileThreadPaneOption {
 
 /**
  * The thread's side panes the phone offers, read-only, in the desktop dock's
- * order. Environment and Review describe a Code checkout, so only a Code
- * thread has them; every mode has Context & usage and Agents, as the desktop
- * Thread info and Agents tool do.
+ * order. Environment and Review describe a Code checkout; Files lists a Work
+ * folder or Code checkout; every mode has Context & usage and Agents.
  */
 export function listMobileThreadPanes(
   mode: MobileInboxMode,
@@ -27,10 +26,16 @@ export function listMobileThreadPanes(
     { id: "context", label: "Context" },
     { id: "agents", label: "Agents" },
   ];
+  if (mode === "work") return [{ id: "files", label: "Files" }, ...every];
   if (mode !== "code") return every;
-  // "Environment" does not fit a quarter of a phone's width; the sheet's
-  // title names the pane in full.
-  return [{ id: "environment", label: "Env" }, { id: "review", label: "Review" }, ...every];
+  // Short labels fit a five-segment bar on a phone; the sheet's title names
+  // each pane in full.
+  return [
+    { id: "environment", label: "Env" },
+    { id: "review", label: "Review" },
+    { id: "files", label: "Files" },
+    ...every,
+  ];
 }
 
 /**

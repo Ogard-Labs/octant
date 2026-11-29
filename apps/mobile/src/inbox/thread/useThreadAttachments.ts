@@ -8,7 +8,12 @@ import type {
 import { MOBILE_COPY } from "../../copy";
 import { readUriBytes } from "./imageBytes";
 import { pendingAttachmentsReducer, type PendingAttachment } from "./pendingAttachments";
-import { discardPickedCopy, pickAttachment, type PickedAttachment } from "./pickAttachment";
+import {
+  discardPickedCopy,
+  pasteClipboardImage,
+  pickAttachment,
+  type PickedAttachment,
+} from "./pickAttachment";
 import { runMutation } from "./runMutation";
 import type { ThreadHookInput } from "./threadTypes";
 import {
@@ -128,9 +133,49 @@ export function useThreadAttachments(
     return true;
   };
 
+  /** Pastes an image from the system clipboard on explicit user tap. */
+  const pasteImage = async (offer: MobileAttachmentOffer) => {
+    if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
+      return;
+    }
+    if (!offer.sources.includes("library")) return;
+    if (!gate.allowProductMutations) {
+      ui.setError(gate.message);
+      return;
+    }
+    if (pending.length >= TURN_ATTACHMENT_LIMITS[mode]) {
+      ui.setError(MOBILE_COPY.attachLimit(TURN_ATTACHMENT_LIMITS[mode]));
+      return;
+    }
+    const pasted = await guard.guarded(identity, () => pasteClipboardImage());
+    if (pasted.status === "stale") return;
+    if (pasted.status === "failed" || pasted.value.status === "empty") {
+      ui.setError(MOBILE_COPY.attachClipboardEmpty);
+      return;
+    }
+    const image = pasted.value;
+    await runMutation({
+      guard,
+      identity,
+      gate,
+      ui,
+      failure: MOBILE_COPY.attachFailed,
+      run: () =>
+        uploadStagedThreadAttachment(mode, transport, threadId, {
+          displayName: image.displayName,
+          mediaType: image.mediaType,
+          bytes: image.bytes,
+        }),
+      onDone: (uploaded) => {
+        dispatch({ type: "uploaded", attachment: uploaded });
+      },
+    });
+  };
+
   return {
     pending,
     attach,
+    pasteImage,
     attachStaged,
     receiveStaged,
     sent: () => dispatch({ type: "sent" }),

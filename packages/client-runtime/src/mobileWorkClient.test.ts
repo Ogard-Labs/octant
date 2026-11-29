@@ -381,6 +381,26 @@ describe("mobile work follow-through", () => {
     });
     expect(started[0]).toMatchObject({ attachmentIds: [photoId] });
   });
+
+  it("sends picked @file mention paths with the Work follow-up and omits empty lists", async () => {
+    const started: Array<Record<string, unknown>> = [];
+    const port = transport([], started);
+    const loaded = await loadMobileWorkThread(port, threadId);
+    await sendMobileWorkTurn({
+      transport: port,
+      thread: loaded,
+      prompt: "Check @notes.md and @docs/plan.md",
+      fileMentionPaths: ["notes.md", "docs/plan.md"],
+    });
+    await sendMobileWorkTurn({
+      transport: port,
+      thread: loaded,
+      prompt: "No file mentions here",
+      fileMentionPaths: [],
+    });
+    expect(started[0]).toMatchObject({ fileMentionPaths: ["notes.md", "docs/plan.md"] });
+    expect(started[1]).not.toHaveProperty("fileMentionPaths");
+  });
 });
 
 describe("mobile Work level-change asks", () => {

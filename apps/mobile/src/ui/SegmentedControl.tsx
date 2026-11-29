@@ -25,10 +25,11 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
         },
         segment: {
           flex: 1,
-          height: 30,
+          minHeight: 30,
           alignItems: "center",
           justifyContent: "center",
           paddingHorizontal: space.sm,
+          paddingVertical: 4,
           borderRadius: 7,
         },
         // In dark the raised fill matched the track, so the thumb takes the

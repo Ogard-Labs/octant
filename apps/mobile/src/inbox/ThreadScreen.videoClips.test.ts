@@ -129,7 +129,10 @@ vi.mock("../ui/NativeChrome", () => ({
 }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: nothing }));
 vi.mock("../ui/RewindSheet", () => ({ RewindSheet: nothing }));
-vi.mock("../panes/ThreadPanesSheet", () => ({ ThreadPanesSheet: nothing }));
+vi.mock("../panes/ThreadPanesSheet", () => ({
+  ThreadPanesContent: nothing,
+  ThreadPanesSheet: nothing,
+}));
 vi.mock("../surfaces/CanvasHtmlImportSheet", () => ({ CanvasHtmlImportSheet: nothing }));
 vi.mock("../surfaces/ProjectToolSheets", () => ({
   ProjectPageSheet: nothing,

@@ -1,14 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import {
+  listMobileThreadDirectory,
   loadMobileCodeBoardCard,
   loadMobileCodeEnvironment,
+  loadMobileCodeFilePreview,
   loadMobileContextMeter,
   loadMobileGitHistory,
   loadMobileLocalServers,
   loadMobileThreadTurnMetrics,
+  loadMobileWorkFilePreview,
   loadMobileWorkingTreeReview,
+  type MobileDiffFile,
+  type MobileFilePreviewRead,
   type MobileInboxMode,
+  type MobileMentionFileCandidate,
   type MobilePaneRead,
   type MobilePullRequestSwitchTarget,
   type MobileRemoteTransport,
@@ -17,12 +32,20 @@ import type { CodeThread } from "@octant/contracts";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
+import {
+  bytesFromImageDataUrl,
+  imageDataUriFromBytes,
+  isPreviewImage,
+  writeFilePreviewCache,
+} from "../surfaces/filePreviewCache";
 import { threadStats, threadStatsInputOf } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import type { MobileIconName } from "../ui/IconButton";
+import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { presentNativeFilePreview } from "../ui/octantNativeUi";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import {
@@ -36,15 +59,20 @@ import {
   type MobileThreadPaneId,
 } from "./threadPanesPresentation";
 
-export interface ThreadPanesSheetProps {
+export interface ThreadPanesContentProps {
+  /** Whether the panes are currently visible (sheet open or inspector column shown). */
   readonly visible: boolean;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
-  readonly onClose: () => void;
+  /** Optional controlled pane selection, preserved across sheet/inspector transitions. */
+  readonly activePane?: MobileThreadPaneId | undefined;
+  readonly onSelectPane?: ((pane: MobileThreadPaneId) => void) | undefined;
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
-  /** The Code thread once loaded; Environment and Review need its Project and checkout. */
+  /** The Project id for Work threads, used to list the bound folder in Files. */
+  readonly workProjectId?: string | undefined;
+  /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
   readonly codeThread: CodeThread | undefined;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
@@ -58,6 +86,10 @@ export interface ThreadPanesSheetProps {
   readonly onOpenTool: (tool: ThreadTool) => void;
   /** Opens a Code thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
+}
+
+export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
+  readonly onClose: () => void;
 }
 
 export type ThreadTool = "terminal" | "page" | "import-html";
@@ -75,18 +107,25 @@ const TOOL_ROWS: Readonly<
 };
 
 /**
- * The desktop thread's side panes at phone scale, read-only: one sheet, one
- * segmented control to move between them. Every row comes from a read the
- * host forwards to a paired device; acting on what a pane shows stays on the
- * Mac, so nothing here commits, stops, or steers. The tool rows above them
- * open the device's own tools in sheets of their own.
+ * Shared thread panes body rendered either inside `ThreadPanesSheet` (compact
+ * width) or directly inside a wide-screen inspector column.
  */
-export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
+export function ThreadPanesContent(props: ThreadPanesContentProps) {
   const panes = useMemo(() => listMobileThreadPanes(props.mode), [props.mode]);
-  const [pane, setPane] = useState<MobileThreadPaneId>(panes[0]?.id ?? "context");
+  const [uncontrolledPane, setUncontrolledPane] = useState<MobileThreadPaneId>(
+    panes[0]?.id ?? "context",
+  );
+  const pane = props.activePane ?? uncontrolledPane;
+  const setPane = (next: MobileThreadPaneId) => {
+    setUncontrolledPane(next);
+    props.onSelectPane?.(next);
+  };
   const { initialPane, visible } = props;
   useEffect(() => {
-    if (visible && initialPane !== undefined) setPane(initialPane);
+    if (visible && initialPane !== undefined) {
+      setUncontrolledPane(initialPane);
+      props.onSelectPane?.(initialPane);
+    }
   }, [initialPane, visible]);
   const active = panes.some((entry) => entry.id === pane) ? pane : (panes[0]?.id ?? "context");
   const scope =
@@ -99,17 +138,7 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
         };
 
   return (
-    <BottomSheet
-      onClose={props.onClose}
-      size="full"
-      testID="mobile-thread-panes"
-      title={
-        props.views.length > 0 || props.tools.length > 0
-          ? MOBILE_COPY.threadViewsAndPanes
-          : PANE_TITLES[active]
-      }
-      visible={props.visible}
-    >
+    <View style={styles.fill}>
       {props.views.length === 0 ? null : (
         <View style={styles.views}>
           <ListSection title={MOBILE_COPY.threadViews}>
@@ -175,6 +204,14 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
             )
           ) : active === "review" ? (
             <Loading />
+          ) : active === "files" ? (
+            <FilesPane
+              codeScope={scope}
+              mode={props.mode}
+              threadId={props.threadId}
+              transport={props.transport}
+              workProjectId={props.workProjectId}
+            />
           ) : active === "context" ? (
             <ContextPane mode={props.mode} threadId={props.threadId} transport={props.transport} />
           ) : (
@@ -182,6 +219,37 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
           )}
         </ScrollView>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The desktop thread's side panes at phone scale, read-only: one sheet, one
+ * segmented control to move between them. Every row comes from a read the
+ * host forwards to a paired device; acting on what a pane shows stays on the
+ * Mac, so nothing here commits, stops, or steers. The tool rows above them
+ * open the device's own tools in sheets of their own.
+ */
+export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
+  const panes = useMemo(() => listMobileThreadPanes(props.mode), [props.mode]);
+  const active =
+    props.activePane !== undefined && panes.some((entry) => entry.id === props.activePane)
+      ? props.activePane
+      : (panes[0]?.id ?? "context");
+
+  return (
+    <BottomSheet
+      onClose={props.onClose}
+      size="full"
+      testID="mobile-thread-panes"
+      title={
+        props.views.length > 0 || props.tools.length > 0
+          ? MOBILE_COPY.threadViewsAndPanes
+          : PANE_TITLES[active]
+      }
+      visible={props.visible}
+    >
+      <ThreadPanesContent {...props} />
     </BottomSheet>
   );
 }
@@ -190,6 +258,7 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
 const PANE_TITLES: Readonly<Record<MobileThreadPaneId, string>> = {
   environment: "Environment",
   review: "Review",
+  files: MOBILE_COPY.filesPaneTitle,
   context: "Context & usage",
   agents: "Agents",
 };
@@ -432,6 +501,17 @@ function ReviewPane(props: {
     `history:${key}`,
   );
   const [open, setOpen] = useState<string | undefined>();
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | undefined>();
+  const [imageModal, setImageModal] = useState<
+    | {
+        readonly title: string;
+        readonly uri: string;
+        readonly mediaType: string;
+        readonly bytes: Uint8Array;
+      }
+    | undefined
+  >();
   if (changes === undefined) {
     return (
       <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
@@ -441,6 +521,22 @@ function ReviewPane(props: {
   }
   const files = changes.status === "ready" ? changes.value.files : [];
   const opened = files.find((file) => file.path === open);
+  const previewCodeFile = async (path: string) => {
+    if (previewBusy) return;
+    setPreviewBusy(true);
+    setPreviewError(undefined);
+    const read = await loadMobileCodeFilePreview({
+      transport: props.transport,
+      threadId: props.scope.threadId,
+      checkoutId: props.scope.checkoutId,
+      path,
+    });
+    setPreviewBusy(false);
+    await handleFilePreviewRead(read, {
+      onImage: setImageModal,
+      onError: setPreviewError,
+    });
+  };
   if (opened !== undefined) {
     return (
       <View style={styles.fill} testID="mobile-pane-review-file">
@@ -449,15 +545,39 @@ function ReviewPane(props: {
             accessibilityLabel="Back to all changes"
             icon="chevron-back"
             label="All changes"
-            last
-            onPress={() => setOpen(undefined)}
+            onPress={() => {
+              setOpen(undefined);
+              setPreviewError(undefined);
+            }}
             testID="mobile-pane-review-back"
             accessory="none"
           />
+          <ListRow
+            accessibilityLabel={MOBILE_COPY.filePreviewOpen}
+            icon="open-outline"
+            label={previewBusy ? MOBILE_COPY.filePreviewLoading : MOBILE_COPY.filePreviewOpen}
+            last={previewError === undefined}
+            onPress={previewBusy ? undefined : () => void previewCodeFile(opened.path)}
+            testID="mobile-pane-review-preview"
+          />
+          {previewError === undefined ? null : (
+            <ListNote last text={previewError} tone={colors.danger} />
+          )}
         </ListSection>
         <UnifiedDiff
           file={opened}
           truncated={changes.status === "ready" && changes.value.truncated}
+        />
+        <ImagePreviewModal
+          onClose={() => setImageModal(undefined)}
+          onOpenNativeViewer={
+            imageModal === undefined
+              ? undefined
+              : () => void openCachedNativePreview(imageModal, setPreviewError)
+          }
+          title={imageModal?.title ?? ""}
+          uri={imageModal?.uri}
+          visible={imageModal !== undefined}
         />
       </View>
     );
@@ -704,6 +824,241 @@ function CodeAgentsPane(props: {
           </>
         )}
       </ListSection>
+    </View>
+  );
+}
+
+interface ImagePreviewModalState {
+  readonly title: string;
+  readonly uri: string;
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+
+async function openCachedNativePreview(
+  input: {
+    readonly title: string;
+    readonly mediaType: string;
+    readonly bytes: Uint8Array;
+  },
+  onError: (message: string) => void,
+): Promise<void> {
+  const cached = writeFilePreviewCache({ fileName: input.title, bytes: input.bytes });
+  const outcome = await presentNativeFilePreview({
+    fileUri: cached.uri,
+    title: input.title,
+    mimeType: input.mediaType,
+  });
+  if (Platform.OS === "ios") cached.cleanup();
+  if (outcome === "unsupported") onError(MOBILE_COPY.filePreviewUnsupported);
+  else if (outcome !== "presented") onError(MOBILE_COPY.filePreviewUnavailable);
+}
+
+async function handleFilePreviewRead(
+  read: MobileFilePreviewRead,
+  callbacks: {
+    readonly onImage: (image: ImagePreviewModalState) => void;
+    readonly onError: (message: string) => void;
+  },
+): Promise<void> {
+  if (read.status === "refused" || read.status === "unavailable") {
+    callbacks.onError(read.message);
+    return;
+  }
+  if (read.status === "ready-image-data-url") {
+    const bytes = bytesFromImageDataUrl(read.dataUrl);
+    callbacks.onImage({
+      title: read.fileName,
+      uri: read.dataUrl,
+      mediaType: read.mediaType,
+      bytes: bytes ?? new Uint8Array(),
+    });
+    return;
+  }
+  if (isPreviewImage(read.fileName, read.mediaType)) {
+    callbacks.onImage({
+      title: read.fileName,
+      uri: imageDataUriFromBytes(read.bytes, read.mediaType),
+      mediaType: read.mediaType,
+      bytes: read.bytes,
+    });
+    return;
+  }
+  await openCachedNativePreview(
+    { title: read.fileName, mediaType: read.mediaType, bytes: read.bytes },
+    callbacks.onError,
+  );
+}
+
+function parentDirectoryOf(directory: string): string | undefined {
+  const parts = directory.split("/").filter((part) => part.length > 0);
+  if (parts.length <= 1) return undefined;
+  return parts.slice(0, -1).join("/");
+}
+
+function FilesPane(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly mode: MobileInboxMode;
+  readonly threadId: string;
+  readonly workProjectId: string | undefined;
+  readonly codeScope: PaneScope | undefined;
+}) {
+  const { colors } = useTheme();
+  const [directory, setDirectory] = useState<string | undefined>();
+  const [openingPath, setOpeningPath] = useState<string | undefined>();
+  const [previewError, setPreviewError] = useState<string | undefined>();
+  const [imageModal, setImageModal] = useState<ImagePreviewModalState | undefined>();
+
+  const scope =
+    props.mode === "code"
+      ? props.codeScope === undefined
+        ? undefined
+        : ({
+            mode: "code",
+            threadId: props.codeScope.threadId,
+            checkoutId: props.codeScope.checkoutId,
+          } as const)
+      : props.mode === "work" && props.workProjectId !== undefined
+        ? ({
+            mode: "work",
+            threadId: props.threadId,
+            projectId: props.workProjectId,
+          } as const)
+        : undefined;
+
+  const key =
+    scope === undefined
+      ? "none"
+      : `${props.transport.hostId}:${scope.mode}:${scope.threadId}:${directory ?? ""}`;
+  const listing = usePaneRead(
+    async (): Promise<
+      MobilePaneRead<{
+        readonly files: ReadonlyArray<MobileMentionFileCandidate>;
+        readonly truncated: boolean;
+      }>
+    > => {
+      if (scope === undefined) {
+        return { status: "unavailable", message: "Files are not ready yet." };
+      }
+      const read = await listMobileThreadDirectory({
+        transport: props.transport,
+        scope,
+        directory,
+      });
+      if (read.status !== "ready") return read;
+      return { status: "ready", value: { files: read.files, truncated: read.truncated } };
+    },
+    key,
+  );
+
+  if (scope === undefined || listing === undefined) return <Loading />;
+
+  const openFile = async (entry: MobileMentionFileCandidate) => {
+    if (entry.kind === "directory") {
+      setPreviewError(undefined);
+      setDirectory(entry.path);
+      return;
+    }
+    if (openingPath !== undefined) return;
+    setOpeningPath(entry.path);
+    setPreviewError(undefined);
+    let read: MobileFilePreviewRead;
+    if (scope.mode === "code") {
+      read = await loadMobileCodeFilePreview({
+        transport: props.transport,
+        threadId: scope.threadId,
+        checkoutId: scope.checkoutId,
+        path: entry.path,
+      });
+    } else if (entry.preview !== undefined) {
+      read = await loadMobileWorkFilePreview({
+        transport: props.transport,
+        projectId: scope.projectId,
+        path: entry.path,
+        preview: entry.preview,
+      });
+    } else {
+      read = { status: "unavailable", message: MOBILE_COPY.filePreviewUnavailable };
+    }
+    setOpeningPath(undefined);
+    await handleFilePreviewRead(read, {
+      onImage: setImageModal,
+      onError: setPreviewError,
+    });
+  };
+
+  return (
+    <View testID="mobile-pane-files">
+      <ListSection
+        footer={
+          listing.status === "ready" && listing.value.truncated
+            ? MOBILE_COPY.filesPaneTruncated
+            : undefined
+        }
+        title={
+          directory === undefined
+            ? MOBILE_COPY.filesPaneTitle
+            : formatScreenshotSafeLabel(directory)
+        }
+      >
+        {directory === undefined ? null : (
+          <ListRow
+            accessory="none"
+            icon="chevron-back"
+            label={MOBILE_COPY.filesPaneParent}
+            last={listing.status === "ready" && listing.value.files.length === 0}
+            onPress={() => {
+              setPreviewError(undefined);
+              setDirectory(parentDirectoryOf(directory));
+            }}
+            testID="mobile-pane-files-up"
+          />
+        )}
+        {previewError === undefined ? null : <ListNote text={previewError} tone={colors.danger} />}
+        {listing.status !== "ready" ? (
+          <ReadNote read={listing} />
+        ) : listing.value.files.length === 0 ? (
+          <ListNote last text={MOBILE_COPY.filesPaneEmpty} tone={colors.textSecondary} />
+        ) : (
+          listing.value.files.map((entry, index) => {
+            const label = formatScreenshotSafeLabel(
+              entry.path
+                .split("/")
+                .filter((part) => part.length > 0)
+                .at(-1) ?? entry.path,
+            );
+            const busy = openingPath === entry.path;
+            return (
+              <ListRow
+                detail={busy ? MOBILE_COPY.filePreviewLoading : undefined}
+                icon={
+                  entry.kind === "directory"
+                    ? "folder-outline"
+                    : isPreviewImage(entry.path)
+                      ? "image-outline"
+                      : "document-text-outline"
+                }
+                key={entry.path}
+                label={label}
+                last={index === listing.value.files.length - 1}
+                onPress={busy ? undefined : () => void openFile(entry)}
+                testID={`mobile-pane-files-entry-${index}`}
+              />
+            );
+          })
+        )}
+      </ListSection>
+      <ImagePreviewModal
+        onClose={() => setImageModal(undefined)}
+        onOpenNativeViewer={
+          imageModal === undefined
+            ? undefined
+            : () => void openCachedNativePreview(imageModal, setPreviewError)
+        }
+        title={imageModal?.title ?? ""}
+        uri={imageModal?.uri}
+        visible={imageModal !== undefined}
+      />
     </View>
   );
 }

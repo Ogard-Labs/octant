@@ -688,6 +688,8 @@ export async function sendMobileCodeTurn(input: {
   readonly prompt: string;
   /** Images already staged for this thread with `uploadMobileCodeAttachment`. */
   readonly attachmentIds?: ReadonlyArray<string>;
+  /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
+  readonly fileMentionPaths?: ReadonlyArray<string>;
 }): Promise<Extract<CodeOperationResult, { readonly kind: "provider-turn-state" }>> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -727,6 +729,9 @@ export async function sendMobileCodeTurn(input: {
       : {
           attachmentIds: stagedCodeAttachmentIds(input.attachmentIds),
         }),
+    ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+      ? {}
+      : { fileMentionPaths: [...input.fileMentionPaths] }),
   });
   if (started.kind !== "provider-turn-state") {
     throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");

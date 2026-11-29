@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import Constants from "expo-constants";
+import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { colorsForScheme, resolveThemeScheme, useTheme } from "../design-system";
@@ -28,6 +29,7 @@ import { AppVaultGate } from "./security/AppVaultGate";
 import { mobileScreenshotPrivacy } from "./security/deviceProtection";
 import { createExpoBiometricAuthenticator } from "./security/expoBiometricAuthenticator";
 import { MobileSessionProvider } from "./session/MobileSessionContext";
+import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
 
 function AppShell(props: {
@@ -41,6 +43,11 @@ function AppShell(props: {
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
   const { colors, scheme } = useTheme();
+  // Keep the Android edge-to-edge window background aligned with the active
+  // light/dark theme so system bars and predictive back reveals never flash.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.canvas).catch(() => undefined);
+  }, [colors.canvas]);
 
   const styles = useMemo(
     () =>
@@ -152,6 +159,7 @@ export default function App() {
   // first foreground signal still protects the window before any thread
   // renders behind the vault.
   useEffect(() => {
+    reclaimFilePreviewCache();
     void mobileScreenshotPrivacy.getMode().then((mode) => mobileScreenshotPrivacy.apply(mode));
   }, []);
 

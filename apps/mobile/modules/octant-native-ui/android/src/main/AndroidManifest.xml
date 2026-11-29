@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <provider
+      android:name=".OctantFilePreviewProvider"
+      android:authorities="${applicationId}.octant.filepreview"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/octant_preview_paths" />
+    </provider>
+  </application>
+</manifest>

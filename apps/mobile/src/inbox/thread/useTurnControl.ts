@@ -53,6 +53,7 @@ export function useTurnControl(
       readonly id: string;
       readonly text: string;
       readonly typedByPerson: boolean;
+      readonly fileMentionPaths?: ReadonlyArray<string>;
     }) => boolean;
     readonly onStopped: () => void;
   },
@@ -132,7 +133,16 @@ export function useTurnControl(
       if (transport === undefined || prompt.length === 0) return;
       // The same words and files again are the same message until the computer
       // has answered for it.
-      const words = JSON.stringify([prompt, input.attachmentIds]);
+      const mentionPaths =
+        (mode === "work" || mode === "code") &&
+        input.fileMentionPaths !== undefined &&
+        input.fileMentionPaths.length > 0
+          ? input.fileMentionPaths
+          : undefined;
+      const words =
+        mentionPaths === undefined
+          ? JSON.stringify([prompt, input.attachmentIds])
+          : JSON.stringify([prompt, input.attachmentIds, mentionPaths]);
       const messageId =
         input.unanswered?.words === words ? input.unanswered.id : globalThis.crypto.randomUUID();
       // Noted before it leaves: the screen may be gone when the answer comes, and
@@ -146,6 +156,7 @@ export function useTurnControl(
             messageId,
             prompt,
             attachmentIds: input.attachmentIds,
+            ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
             typedByPerson,
           }),
         "The message could not be queued.",
@@ -158,7 +169,12 @@ export function useTurnControl(
             // Files do not wait on the phone, so a message with them stays here.
             const held =
               input.attachmentIds.length === 0 &&
-              input.onUnanswered({ id: messageId, text: prompt, typedByPerson });
+              input.onUnanswered({
+                id: messageId,
+                text: prompt,
+                typedByPerson,
+                ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
+              });
             if (!held) {
               ui.setError("No answer came. Your draft stays here; send it again.");
               return;

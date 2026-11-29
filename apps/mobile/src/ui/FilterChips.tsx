@@ -22,11 +22,12 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
         row: { flexGrow: 0 },
         content: { gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
         chip: {
-          height: 34,
+          minHeight: 34,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
           paddingHorizontal: 13,
+          paddingVertical: 5,
           borderRadius: radii.pill,
           backgroundColor: colors.control,
         },

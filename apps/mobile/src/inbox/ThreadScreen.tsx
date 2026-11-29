@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,13 +24,17 @@ import {
   stopMobileWorkTurn,
   type MobileAttachmentSource,
   type MobileInboxRow,
+  type MobileMentionFileScope,
   type RemoteSessionStanding,
   stopMobileLiveTasks,
   stopMobileSubagent,
 } from "@octant/client-runtime";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
+import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
+import { IconButton } from "../ui/IconButton";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
 import { presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
@@ -41,6 +46,7 @@ import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
+import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
@@ -62,11 +68,12 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
+import { pruneFileMentionPaths, recordFileMentionPath } from "../ui/fileMentions";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
-import { ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
+import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
@@ -109,14 +116,25 @@ import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 // chat event stream noticed first.
 const RECONNECTING_COPY = "Reconnecting to the host…";
 
+/** Allows a surrounding split host to render the thread's inspector in its own column. */
+export interface ThreadInspectorHost {
+  readonly open: boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly setContent: (node: ReactNode | null) => void;
+}
+
 export interface ThreadScreenProps {
   readonly selected: MobileInboxRow | undefined;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Opens the thread's linked pull request on the same PR page as the PRs tab. */
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
-  /** A Chat turn a message search matched; the thread opens scrolled to it. */
+  /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
+  /** Incremented on each tap in a column so tapping the same hit or row again still scrolls. */
+  readonly focusNonce?: number | undefined;
+  /** When inside a wide split host, thread panes render in its inspector column. */
+  readonly inspectorHost?: ThreadInspectorHost | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -153,6 +171,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? ""
       : `${selectedHost?.hostKeyFingerprint ?? ""}:${selected.hostId}:${selected.mode}:${selected.threadId}`;
   const [prompt, setPrompt] = useState(() => drafts.read(draftKey));
+  const [selectedFileMentions, setSelectedFileMentions] = useState<ReadonlyArray<string>>(() =>
+    pruneFileMentionPaths(drafts.read(draftKey), drafts.readFileMentions(draftKey)),
+  );
+  const fileMentionPaths = useMemo(
+    () => pruneFileMentionPaths(prompt, selectedFileMentions),
+    [prompt, selectedFileMentions],
+  );
+  useEffect(() => {
+    if (fileMentionPaths !== selectedFileMentions) setSelectedFileMentions(fileMentionPaths);
+  }, [fileMentionPaths, selectedFileMentions]);
   const { handoffVersion, takeThreadHandoff, completeStagedShare, releaseStagedShare } =
     useMobileShare();
   const activeShareIdRef = useRef<string | undefined>(undefined);
@@ -170,6 +198,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const sentPrompt = (next: string) => {
     if (next === "") {
       drafts.sent(draftKey, prompt);
+      setSelectedFileMentions([]);
       const completedShareId = activeShareIdRef.current;
       if (completedShareId !== undefined) {
         activeShareIdRef.current = undefined;
@@ -182,21 +211,55 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(
     () =>
       drafts.onSent((thread, text) => {
-        if (thread === draftKey) setPrompt((current) => (current === text ? "" : current));
+        if (thread === draftKey) {
+          setPrompt((current) => {
+            if (current === text) {
+              setSelectedFileMentions([]);
+              return "";
+            }
+            return current;
+          });
+        }
       }),
     [draftKey, drafts],
   );
   useEffect(() => drafts.keep(draftKey, prompt), [draftKey, drafts, prompt]);
+  useEffect(
+    () => drafts.keepFileMentions(draftKey, fileMentionPaths),
+    [draftKey, drafts, fileMentionPaths],
+  );
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [panesOpen, setPanesOpen] = useState(false);
+  const { width: windowWidth } = useWindowDimensions();
+  const usesInspectorColumn = showsInspectorColumn(windowWidth);
+  const [localPanesOpen, setLocalPanesOpen] = useState(false);
+  const inspectorHost = props.inspectorHost;
+  const panesOpen = inspectorHost !== undefined ? inspectorHost.open : localPanesOpen;
+  const setPanesOpen = useCallback(
+    (next: boolean) => {
+      setLocalPanesOpen(next);
+      inspectorHost?.setOpen(next);
+    },
+    [inspectorHost],
+  );
+  // Keep open state aligned when resizing across the inspector width threshold.
+  useEffect(() => {
+    if (inspectorHost !== undefined && localPanesOpen && !inspectorHost.open) {
+      inspectorHost.setOpen(true);
+    }
+  }, [inspectorHost, localPanesOpen]);
   const [initialPane, setInitialPane] = useState<MobileThreadPaneId | undefined>();
-  const openPanes = (pane: MobileThreadPaneId | undefined) => {
-    setInitialPane(pane);
-    setPanesOpen(true);
-  };
+  const [activePane, setActivePane] = useState<MobileThreadPaneId | undefined>();
+  const openPanes = useCallback(
+    (pane: MobileThreadPaneId | undefined) => {
+      setInitialPane(pane);
+      if (pane !== undefined) setActivePane(pane);
+      setPanesOpen(true);
+    },
+    [setPanesOpen],
+  );
   const [detailsOpen, setDetailsOpen] = useState(false);
   const listRef = useRef<LegendListRef>(null);
   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");
@@ -213,8 +276,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const standing = useRemoteSessionStanding(transport, offlineDemo, 0, noteAnswered);
   const watchingOnly = standing.accessLevel === "read-only";
   const surfaces = useMemo(
-    () => listMobileThreadSurfaces({ mode: selected?.mode ?? "chat", session: standing }),
-    [selected?.mode, standing],
+    () =>
+      listMobileThreadSurfaces({
+        mode: selected?.mode ?? "chat",
+        session: standing,
+      }),
+    [selected?.mode, standing.accessLevel, standing.actsAsHostPerson],
   );
   const activeSurface = surfaces.some((entry) => entry.id === surface) ? surface : "chat";
   // A view can shrink to a small card over the conversation, so the person can
@@ -246,13 +313,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ui,
     gate: staleGate,
     prompt,
+    ...(fileMentionPaths.length === 0 ? {} : { fileMentionPaths }),
     typedScope,
     setPrompt: sentPrompt,
   });
 
   const chat = useChatThread({ ...shared(targetFor("chat")), modelOptions: models.options });
   const work = useWorkThread(shared(targetFor("work")));
-  const code = useCodeThread(shared(targetFor("code")), props.focusTurnId);
+  const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
   // The Project the selected Work or Code thread belongs to, once it has loaded.
   const routinesProjectId =
     mode === "work"
@@ -273,11 +341,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
-  const threadTools = listMobileThreadTools({
-    mode: mode ?? "chat",
-    actsAsHostPerson: standing.actsAsHostPerson,
-    projectId: routinesProjectId,
-  });
+  const threadTools = useMemo(
+    () =>
+      listMobileThreadTools({
+        mode: mode ?? "chat",
+        actsAsHostPerson: standing.actsAsHostPerson,
+        projectId: routinesProjectId,
+      }),
+    [mode, standing.actsAsHostPerson, routinesProjectId],
+  );
 
   useEffect(() => {
     setError(undefined);
@@ -401,6 +473,29 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setAttachOpen(false);
     void threadAttachments.attach(source, attachmentOffer);
   };
+  const pasteImageFromClipboard = () => {
+    if (offlineDemo || !composerAccess.editable) return;
+    setAttachOpen(false);
+    void threadAttachments.pasteImage(attachmentOffer);
+  };
+  const fileMentionScope: MobileMentionFileScope | undefined = useMemo(() => {
+    if (offlineDemo || transport === undefined) return undefined;
+    if (selected?.mode === "code" && code.thread !== undefined) {
+      return {
+        mode: "code",
+        threadId: String(code.thread.id),
+        checkoutId: String(code.thread.checkoutId),
+      };
+    }
+    if (selected?.mode === "work" && work.thread !== undefined) {
+      return {
+        mode: "work",
+        threadId: String(work.thread.id),
+        projectId: String(work.thread.projectId),
+      };
+    }
+    return undefined;
+  }, [code.thread, offlineDemo, selected?.mode, transport, work.thread]);
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = conversationComposerAccess(surfaces);
   const attachProps =
@@ -429,8 +524,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
           mode: selected.mode,
           threadId: selected.threadId,
         });
-  const keepForLater = (text: string, typedByPerson: boolean, unansweredId?: string): boolean => {
+  const keepForLater = (
+    text: string,
+    typedByPerson: boolean,
+    unansweredId?: string,
+    mentionPaths?: ReadonlyArray<string>,
+  ): boolean => {
     if (selected === undefined) return false;
+    const keptMentions =
+      (selected.mode === "work" || selected.mode === "code") &&
+      mentionPaths !== undefined &&
+      mentionPaths.length > 0
+        ? mentionPaths
+        : undefined;
     const refused = outbox.keep({
       id: unansweredId ?? globalThis.crypto.randomUUID(),
       hostId: selected.hostId,
@@ -440,6 +546,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       writtenAt: new Date().toISOString(),
       ...(unansweredId === undefined ? {} : { attempted: true }),
       ...(typedByPerson ? { typedByPerson: true } : {}),
+      ...(keptMentions === undefined ? {} : { fileMentionPaths: keptMentions }),
     });
     if (refused !== undefined && refused !== "") ui.setError(refused);
     return refused === undefined;
@@ -448,7 +555,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const sendLater = () => {
     const keepIt = () => {
       const typed = typedClaimFor(typedScope, prompt).typedByPerson === true;
-      if (keepForLater(prompt.trim(), typed, isUnanswered ? unanswered?.id : undefined)) {
+      if (
+        keepForLater(
+          prompt.trim(),
+          typed,
+          isUnanswered ? unanswered?.id : undefined,
+          fileMentionPaths,
+        )
+      ) {
         drafts.noteUnanswered(draftKey, undefined);
         drafts.noteMayBeSent(draftKey, undefined);
         sentPrompt("");
@@ -482,9 +596,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Words whose answer is still out are the same message, so they go the same
   // way, under the same id, whether or not a turn runs now.
   const unanswered = drafts.unanswered(draftKey);
+  const unansweredMentions =
+    (mode === "work" || mode === "code") && fileMentionPaths.length > 0
+      ? fileMentionPaths
+      : undefined;
   const isUnanswered =
     unanswered?.words ===
-    JSON.stringify([prompt.trim(), pendingAttachments.map((attachment) => attachment.id)]);
+    (unansweredMentions === undefined
+      ? JSON.stringify([prompt.trim(), pendingAttachments.map((attachment) => attachment.id)])
+      : JSON.stringify([
+          prompt.trim(),
+          pendingAttachments.map((attachment) => attachment.id),
+          unansweredMentions,
+        ]));
   const queueNow = () => {
     // A queued Chat message runs on the thread's model as it is then; a model
     // or setting chosen since goes only with a message sent once the turn ends.
@@ -546,7 +670,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       drafts.noteUnanswered(draftKey, message);
       drafts.noteMayBeSent(draftKey, message === undefined ? undefined : prompt);
     },
-    onUnanswered: ({ id, text, typedByPerson }) => keepForLater(text, typedByPerson, id),
+    onUnanswered: ({ id, text, typedByPerson, fileMentionPaths: mentionPaths }) =>
+      keepForLater(text, typedByPerson, id, mentionPaths),
   });
   // Where the queue cannot be read, a running turn still closes the composer.
   const queues = mayAct && turnLive && turnControl.queue !== undefined;
@@ -693,42 +818,89 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
+  const focusToken =
+    props.focusTurnId === undefined
+      ? undefined
+      : `${props.focusTurnId}:${String(props.focusNonce ?? 0)}`;
   const landed = useRef<string | undefined>(undefined);
-  // The thread opened again from its row after a search hit, in the same
-  // screen (an iPad's column): once the newest page is in, the reader is
-  // taken to its end, as a freshly opened thread starts there.
+  // The thread opened again from its row after a search hit (or tapped again
+  // in an iPad column): once the newest page is in, the reader is taken to its
+  // end, as a freshly opened thread starts there.
   const lastFocus = useRef(props.focusTurnId);
+  const lastFocusNonce = useRef(props.focusNonce);
   const toNewest = useRef(false);
+  const shownPage = code.conversation;
   useEffect(() => {
-    const reopened = lastFocus.current !== undefined && props.focusTurnId === undefined;
+    const focusCleared = lastFocus.current !== undefined && props.focusTurnId === undefined;
+    const rowRetapped =
+      props.focusTurnId === undefined &&
+      props.focusNonce !== undefined &&
+      props.focusNonce !== lastFocusNonce.current;
     lastFocus.current = props.focusTurnId;
-    if (!reopened) return;
+    lastFocusNonce.current = props.focusNonce;
+    if (!focusCleared && !rowRetapped) return;
     // The same hit tapped again later jumps to it again.
     landed.current = undefined;
     // Chat and Work show their whole conversation, so they go to its end at
-    // once; a Code thread waits for its newest page below.
-    if (mode === "code") toNewest.current = true;
-    else void listRef.current?.scrollToEnd({ animated: false });
-  }, [mode, props.focusTurnId]);
-  const shownPage = code.conversation;
+    // once; a Code thread waits for its newest page unless already on it.
+    if (mode === "code") {
+      if (shownPage !== undefined && !shownPage.hasLater) {
+        toNewest.current = false;
+        void listRef.current?.scrollToEnd({ animated: false });
+      } else {
+        toNewest.current = true;
+      }
+    } else {
+      void listRef.current?.scrollToEnd({ animated: false });
+    }
+  }, [mode, props.focusNonce, props.focusTurnId, shownPage]);
   useEffect(() => {
     if (!toNewest.current || shownPage === undefined || shownPage.hasLater) return;
     toNewest.current = false;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [shownPage]);
   // A search hit opened in this screen is in the conversation, so a full
-  // view (the Browser) gives way to it.
+  // view (the Browser) gives way to it — even if it is the same hit tapped again.
   useEffect(() => {
     if (props.focusTurnId === undefined) return;
     setViewFloating(false);
     setSurface("chat");
-  }, [props.focusTurnId]);
+  }, [props.focusNonce, props.focusTurnId]);
   useEffect(() => {
-    if (focusIndex < 0 || props.focusTurnId === undefined) return;
-    if (landed.current === props.focusTurnId) return;
-    landed.current = props.focusTurnId;
+    if (focusIndex < 0 || focusToken === undefined) return;
+    if (landed.current === focusToken) return;
+    landed.current = focusToken;
     void listRef.current?.scrollToIndex({ index: focusIndex, viewOffset: 12, animated: true });
-  }, [focusIndex, props.focusTurnId]);
+  }, [focusIndex, focusToken]);
+
+  const canSubmitPrompt = !turnControl.pending && composerEditable && prompt.trim().length > 0;
+  const triggerSubmit = () => {
+    if (!canSubmitPrompt || selected === undefined) return;
+    if (selected.mode === "chat") {
+      if (unreached) sendLater();
+      else if (mayQueue) queueNow();
+      else void sendNow(chat.send);
+    } else if (unreached) {
+      sendLater();
+    } else if (mayQueue) {
+      queueNow();
+    } else {
+      sendFollowUp();
+    }
+  };
+  const triggerStop = () => {
+    if (selected?.mode === "chat") {
+      if (chat.activeAttempt !== undefined && staleGate.allowProductMutations) void chat.stop();
+    } else if (turnControl.stop !== undefined) {
+      void turnControl.stop();
+    }
+  };
+  useThreadKeyboardShortcuts({
+    toggleInspector:
+      offlineDemo || transport === undefined ? undefined : () => setPanesOpen(!panesOpen),
+    stopTurn: triggerStop,
+    send: triggerSubmit,
+  });
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -825,6 +997,94 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [colors],
   );
 
+  const inspectorPanel =
+    offlineDemo || transport === undefined || selected === undefined ? null : (
+      <View
+        style={{ flex: 1, backgroundColor: colors.canvas }}
+        testID="mobile-thread-inspector-panel"
+      >
+        <View
+          style={{
+            minHeight: 48,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: mobileSpacing.md,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: colors.hairline,
+          }}
+        >
+          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "600" }}>
+            {MOBILE_COPY.threadViewsAndPanes}
+          </Text>
+          <IconButton
+            accessibilityLabel={MOBILE_COPY.threadInspectorClose}
+            iconSize={17}
+            name="close"
+            onPress={() => setPanesOpen(false)}
+            size={32}
+            testID="mobile-thread-inspector-close"
+          />
+        </View>
+        <ThreadPanesContent
+          activePane={activePane}
+          codeThread={selected.mode === "code" ? code.thread : undefined}
+          initialPane={initialPane}
+          mode={selected.mode}
+          onOpenPullRequest={
+            props.onOpenPullRequest === undefined
+              ? undefined
+              : (target) => {
+                  props.onOpenPullRequest?.({ hostId: selected.hostId, target });
+                }
+          }
+          onOpenTool={(tool) => {
+            setOpenTool(tool);
+          }}
+          onOpenView={(view) => {
+            openSurface(view);
+          }}
+          onSelectPane={setActivePane}
+          threadId={selected.threadId}
+          tools={threadTools}
+          transport={transport}
+          views={surfaces.filter((entry) => entry.id !== "chat")}
+          visible={panesOpen}
+          workProjectId={routinesProjectId}
+        />
+      </View>
+    );
+
+  useEffect(() => {
+    if (inspectorHost === undefined) return;
+    return () => {
+      inspectorHost.setContent(null);
+    };
+  }, [inspectorHost]);
+
+  useEffect(() => {
+    if (inspectorHost === undefined) return;
+    if (usesInspectorColumn && panesOpen && inspectorPanel !== null) {
+      inspectorHost.setContent(inspectorPanel);
+    } else {
+      inspectorHost.setContent(null);
+    }
+  }, [
+    activePane,
+    code.thread,
+    initialPane,
+    inspectorHost,
+    offlineDemo,
+    panesOpen,
+    routinesProjectId,
+    selected?.mode,
+    selected?.threadId,
+    surfaces,
+    threadTools,
+    transport,
+    usesInspectorColumn,
+  ]);
+
   if (selected === undefined) {
     return (
       <View style={styles.shell}>
@@ -860,192 +1120,330 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? undefined
       : MOBILE_THREAD_LEVEL_LABELS[mobileThreadLevel(levelSubject)];
 
+  const standaloneInspector =
+    usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
+
   return (
-    <KeyboardRoom leaves={insets.bottom} style={styles.shell} testID="mobile-thread-screen">
-      <ScreenHeader
-        actions={
-          offlineDemo || transport === undefined
-            ? []
-            : [
-                ...(threadTools.includes("terminal")
-                  ? [
-                      {
-                        label: MOBILE_COPY.projectTerminalTitle,
-                        icon: "terminal-outline" as const,
-                        onPress: () => setOpenTool("terminal"),
-                        testID: "mobile-thread-terminal-open",
-                      },
-                    ]
-                  : []),
-                ...(selected.mode === "code" && selected.pullRequests !== undefined
-                  ? [
-                      {
-                        label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
-                        icon: "git-pull-request-outline" as const,
-                        onPress: () => {
-                          const linked = selected.pullRequests;
-                          if (linked === undefined || props.onOpenPullRequest === undefined) {
-                            setDetailsOpen(true);
-                            return;
-                          }
-                          if (
-                            linked.projectId !== undefined &&
-                            linked.repositoryOwner !== undefined &&
-                            linked.repositoryName !== undefined
-                          ) {
-                            props.onOpenPullRequest({
-                              hostId: selected.hostId,
-                              target: {
-                                projectId: linked.projectId,
-                                repositoryOwner: linked.repositoryOwner,
-                                repositoryName: linked.repositoryName,
-                                number: linked.number,
-                              },
-                            });
-                            return;
-                          }
-                          void listMobilePullRequests(transport).then((list) => {
-                            const matched =
-                              list.status === "ready"
-                                ? list.rows.find(
-                                    (entry) =>
-                                      entry.number === linked.number &&
-                                      (selected.projectId === undefined ||
-                                        String(entry.projectId) === selected.projectId),
-                                  )
-                                : undefined;
-                            if (matched !== undefined) {
-                              props.onOpenPullRequest?.({
+    <View style={{ flex: 1, flexDirection: "row" }}>
+      <KeyboardRoom leaves={insets.bottom} style={styles.shell} testID="mobile-thread-screen">
+        <ScreenHeader
+          actions={
+            offlineDemo || transport === undefined
+              ? []
+              : [
+                  ...(threadTools.includes("terminal")
+                    ? [
+                        {
+                          label: MOBILE_COPY.projectTerminalTitle,
+                          icon: "terminal-outline" as const,
+                          onPress: () => setOpenTool("terminal"),
+                          testID: "mobile-thread-terminal-open",
+                        },
+                      ]
+                    : []),
+                  ...(selected.mode === "code" && selected.pullRequests !== undefined
+                    ? [
+                        {
+                          label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
+                          icon: "git-pull-request-outline" as const,
+                          onPress: () => {
+                            const linked = selected.pullRequests;
+                            if (linked === undefined || props.onOpenPullRequest === undefined) {
+                              setDetailsOpen(true);
+                              return;
+                            }
+                            if (
+                              linked.projectId !== undefined &&
+                              linked.repositoryOwner !== undefined &&
+                              linked.repositoryName !== undefined
+                            ) {
+                              props.onOpenPullRequest({
                                 hostId: selected.hostId,
                                 target: {
-                                  projectId: String(matched.projectId),
-                                  repositoryOwner: matched.repositoryOwner,
-                                  repositoryName: matched.repositoryName,
-                                  number: matched.number,
+                                  projectId: linked.projectId,
+                                  repositoryOwner: linked.repositoryOwner,
+                                  repositoryName: linked.repositoryName,
+                                  number: linked.number,
                                 },
-                                row: matched,
-                                siblingRows: list.status === "ready" ? list.rows : undefined,
                               });
-                            } else {
-                              setDetailsOpen(true);
+                              return;
                             }
-                          });
+                            void listMobilePullRequests(transport).then((list) => {
+                              const matched =
+                                list.status === "ready"
+                                  ? list.rows.find(
+                                      (entry) =>
+                                        entry.number === linked.number &&
+                                        (selected.projectId === undefined ||
+                                          String(entry.projectId) === selected.projectId),
+                                    )
+                                  : undefined;
+                              if (matched !== undefined) {
+                                props.onOpenPullRequest?.({
+                                  hostId: selected.hostId,
+                                  target: {
+                                    projectId: String(matched.projectId),
+                                    repositoryOwner: matched.repositoryOwner,
+                                    repositoryName: matched.repositoryName,
+                                    number: matched.number,
+                                  },
+                                  row: matched,
+                                  siblingRows: list.status === "ready" ? list.rows : undefined,
+                                });
+                              } else {
+                                setDetailsOpen(true);
+                              }
+                            });
+                          },
+                          testID: "mobile-thread-pull-request-open",
                         },
-                        testID: "mobile-thread-pull-request-open",
-                      },
-                    ]
-                  : []),
-                ...(selected.mode === "code"
-                  ? [
-                      {
-                        label: MOBILE_COPY.threadChanges,
-                        icon: "git-branch-outline" as const,
-                        onPress: () => openPanes("review"),
-                        testID: "mobile-thread-changes-open",
-                      },
-                    ]
-                  : []),
-                {
-                  label: MOBILE_COPY.threadDetails,
-                  icon: "ellipsis-horizontal",
-                  onPress: () => setDetailsOpen(true),
-                  testID: "mobile-thread-details-open",
-                },
-              ]
-        }
-        subtitle={[
-          project,
-          hostLabel,
-          selected.pullRequests === undefined
-            ? undefined
-            : threadPullRequestStatus(selected.pullRequests),
-        ]
-          .filter((part) => part !== undefined)
-          .join(" · ")}
-        title={title}
-      />
+                      ]
+                    : []),
+                  ...(selected.mode === "code"
+                    ? [
+                        {
+                          label: MOBILE_COPY.threadChanges,
+                          icon: "git-branch-outline" as const,
+                          onPress: () => openPanes("review"),
+                          testID: "mobile-thread-changes-open",
+                        },
+                      ]
+                    : []),
+                  ...(usesInspectorColumn
+                    ? [
+                        {
+                          label: MOBILE_COPY.threadViewsAndPanes,
+                          icon: "grid-outline" as const,
+                          onPress: () => setPanesOpen(!panesOpen),
+                          testID: "mobile-thread-inspector-toggle",
+                        },
+                      ]
+                    : []),
+                  {
+                    label: MOBILE_COPY.threadDetails,
+                    icon: "ellipsis-horizontal",
+                    onPress: () => setDetailsOpen(true),
+                    testID: "mobile-thread-details-open",
+                  },
+                ]
+          }
+          subtitle={[
+            project,
+            hostLabel,
+            selected.pullRequests === undefined
+              ? undefined
+              : threadPullRequestStatus(selected.pullRequests),
+          ]
+            .filter((part) => part !== undefined)
+            .join(" · ")}
+          title={title}
+        />
 
-      {/* A view replaces the transcript, so while one is open a single chip
+        {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes
           sheet rather than from a tab row every thread would pay for. */}
-      {!fullView ? null : (
-        <View style={styles.viewBar} testID="mobile-thread-view-bar">
-          <Pressable
-            accessibilityLabel="Back to the conversation"
-            accessibilityRole="button"
-            onPress={() => openSurface("chat")}
-            style={({ pressed }) => [styles.viewReturn, pressed ? { opacity: 0.6 } : null]}
-            testID="mobile-thread-view-return"
-          >
-            <Icon color={colors.accent} name="chevron-back" size={15} />
-            <Text style={styles.viewReturnLabel}>{MOBILE_COPY.threadViewReturn}</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={styles.viewName}>
-            {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
-          </Text>
-          <Pressable
-            accessibilityLabel="Keep it small over the conversation"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => setViewFloating(true)}
-            style={({ pressed }) => [styles.viewFloat, pressed ? { opacity: 0.6 } : null]}
-            testID="mobile-thread-view-float"
-          >
-            <Icon color={colors.accent} name="contract-outline" size={17} />
-          </Pressable>
-        </View>
-      )}
+        {!fullView ? null : (
+          <View style={styles.viewBar} testID="mobile-thread-view-bar">
+            <Pressable
+              accessibilityLabel="Back to the conversation"
+              accessibilityRole="button"
+              onPress={() => openSurface("chat")}
+              style={({ pressed }) => [styles.viewReturn, pressed ? { opacity: 0.6 } : null]}
+              testID="mobile-thread-view-return"
+            >
+              <Icon color={colors.accent} name="chevron-back" size={15} />
+              <Text style={styles.viewReturnLabel}>{MOBILE_COPY.threadViewReturn}</Text>
+            </Pressable>
+            <Text numberOfLines={1} style={styles.viewName}>
+              {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+            </Text>
+            <Pressable
+              accessibilityLabel="Keep it small over the conversation"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setViewFloating(true)}
+              style={({ pressed }) => [styles.viewFloat, pressed ? { opacity: 0.6 } : null]}
+              testID="mobile-thread-view-float"
+            >
+              <Icon color={colors.accent} name="contract-outline" size={17} />
+            </Pressable>
+          </View>
+        )}
 
-      <View style={styles.stage}>
-        <LegendList
-          ref={listRef}
-          contentContainerStyle={styles.content}
-          data={fullView ? [] : transcriptRows}
-          estimatedItemSize={160}
-          // A thread opens on its newest turn and stays there as it grows,
-          // until the person scrolls up to read or a search names a turn.
-          initialScrollAtEnd={props.focusTurnId === undefined}
-          keyExtractor={(row) => row.key}
-          ListFooterComponent={
-            fullView ? null : (
-              <View style={styles.listEnds}>
-                <WaitingMessages
-                  unsaved={outbox.unsaved}
-                  messages={waiting}
-                  onDelete={(message) =>
-                    message.attempted === true
-                      ? Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [
-                          { text: "Cancel", style: "cancel" },
-                          {
-                            text: MOBILE_COPY.outboxDelete,
-                            style: "destructive",
-                            onPress: whileHere(() => outbox.remove(message.id)),
-                          },
-                        ])
-                      : outbox.remove(message.id)
-                  }
-                  onEdit={(message) => {
-                    outbox.remove(message.id);
-                    setPrompt((draft) =>
-                      draft.trim().length === 0 ? message.text : `${message.text}\n\n${draft}`,
-                    );
-                  }}
-                  onTryAgain={outbox.tryAgain}
-                />
-                {!offlineDemo &&
-                Platform.OS !== "web" &&
-                selectedHost !== undefined &&
-                hostHealth !== "unauthorized" ? (
-                  <ThreadVideoClips
-                    key={`${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
-                    hostId={selected.hostId}
-                    threadId={selected.threadId}
-                    threadKind={`${selected.mode}-thread`}
-                    transport={hostHealth === "ready" ? transport : undefined}
+        <View style={styles.stage}>
+          <LegendList
+            ref={listRef}
+            contentContainerStyle={styles.content}
+            data={fullView ? [] : transcriptRows}
+            estimatedItemSize={160}
+            // A thread opens on its newest turn and stays there as it grows,
+            // until the person scrolls up to read or a search names a turn.
+            initialScrollAtEnd={props.focusTurnId === undefined}
+            keyExtractor={(row) => row.key}
+            ListFooterComponent={
+              fullView ? null : (
+                <View style={styles.listEnds}>
+                  <WaitingMessages
+                    unsaved={outbox.unsaved}
+                    messages={waiting}
+                    onDelete={(message) =>
+                      message.attempted === true
+                        ? Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: MOBILE_COPY.outboxDelete,
+                              style: "destructive",
+                              onPress: whileHere(() => outbox.remove(message.id)),
+                            },
+                          ])
+                        : outbox.remove(message.id)
+                    }
+                    onEdit={(message) => {
+                      outbox.remove(message.id);
+                      setPrompt((draft) =>
+                        draft.trim().length === 0 ? message.text : `${message.text}\n\n${draft}`,
+                      );
+                    }}
+                    onTryAgain={outbox.tryAgain}
                   />
+                  {!offlineDemo &&
+                  Platform.OS !== "web" &&
+                  selectedHost !== undefined &&
+                  hostHealth !== "unauthorized" ? (
+                    <>
+                      <ThreadImageArtifacts
+                        key={`images:${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
+                        threadId={selected.threadId}
+                        threadKind={`${selected.mode}-thread`}
+                        transport={hostHealth === "ready" ? transport : undefined}
+                      />
+                      <ThreadVideoClips
+                        key={`${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
+                        hostId={selected.hostId}
+                        threadId={selected.threadId}
+                        threadKind={`${selected.mode}-thread`}
+                        transport={hostHealth === "ready" ? transport : undefined}
+                      />
+                    </>
+                  ) : null}
+                  {/* What waits on the person comes last, beside the composer. */}
+                  {offlineDemo || transport === undefined ? null : (
+                    <BrowserApprovalCard
+                      actsAsHostPerson={standing.actsAsHostPerson}
+                      threadId={selected.threadId}
+                      threadTitle={title}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {offlineDemo || transport === undefined ? null : (
+                    <ExtensionToolApprovalCard
+                      actsAsHostPerson={standing.actsAsHostPerson}
+                      threadId={selected.threadId}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {offlineDemo ||
+                  transport === undefined ||
+                  !standing.actsAsHostPerson ||
+                  selected.mode === "chat" ? null : (
+                    <ThreadSecretCards
+                      key={`secrets:${selected.hostId}:${selected.threadId}`}
+                      threadId={selected.threadId}
+                      transport={transport}
+                    />
+                  )}
+                  {offlineDemo || transport === undefined ? null : (
+                    <>
+                      <MemoryProposalCard
+                        key={`memory:${selected.hostId}:${selected.threadId}`}
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        threadId={selected.threadId}
+                        transport={transport}
+                      />
+                      <RoutineProposalCard
+                        key={`routine:${selected.hostId}:${selected.threadId}`}
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        threadId={selected.threadId}
+                        transport={transport}
+                      />
+                    </>
+                  )}
+                  {offlineDemo || transport === undefined ? null : (
+                    <NativeHarnessSessionPanel
+                      mode={selected.mode}
+                      threadId={selected.threadId}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {offlineDemo || transport === undefined || !standing.actsAsHostPerson ? null : (
+                    <ServiceOfferCard
+                      key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                      inProject={selected.projectId !== undefined}
+                      threadId={selected.threadId}
+                      threadKind={`${selected.mode}-thread`}
+                      transport={transport}
+                    />
+                  )}
+                  {offlineDemo ||
+                  transport === undefined ||
+                  selected.mode !== "work" ||
+                  work.thread === undefined ? null : (
+                    <WorkRequestCards
+                      projectId={String(work.thread.projectId)}
+                      threadId={String(work.thread.id)}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {offlineDemo ||
+                  transport === undefined ||
+                  (selected.mode !== "chat" && selected.mode !== "code") ? null : (
+                    <PendingQuestionCards
+                      key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                      mode={selected.mode}
+                      threadId={selected.threadId}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {!offlineDemo &&
+                  selected.mode === "code" &&
+                  transport !== undefined &&
+                  code.thread !== undefined ? (
+                    <CoordinatorProposalsPanel
+                      actsAsHostPerson={standing.actsAsHostPerson}
+                      thread={code.thread}
+                      transport={transport}
+                    />
+                  ) : null}
+                  {busy && chat.activeAttempt === undefined ? (
+                    <ActivityIndicator color={colors.accent} />
+                  ) : null}
+                  {error !== undefined ? <Text style={styles.error}>{error}</Text> : null}
+                  {turnActions.notice !== undefined ? (
+                    <Text style={styles.connectionStatus} testID="mobile-thread-notice">
+                      {turnActions.notice}
+                    </Text>
+                  ) : null}
+                </View>
+              )
+            }
+            ListHeaderComponent={
+              <View style={styles.listEnds}>
+                {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
+                  <Text style={styles.connectionStatus}>{RECONNECTING_COPY}</Text>
+                ) : connectionStatus.kind === "offline" ? (
+                  <Text style={styles.connectionStatus}>Waiting for the network.</Text>
                 ) : null}
-                {/* What waits on the person comes last, beside the composer. */}
-                {offlineDemo || transport === undefined ? null : (
+                {/* Above the full Browser view too: handing a page back there
+                  answers no prompt, so its Continue has to be in reach. */}
+                {!offlineDemo &&
+                fullView &&
+                activeSurface === "browser" &&
+                transport !== undefined ? (
                   <BrowserApprovalCard
                     actsAsHostPerson={standing.actsAsHostPerson}
                     threadId={selected.threadId}
@@ -1053,484 +1451,393 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     transport={transport}
                     watchingOnly={watchingOnly}
                   />
-                )}
-                {offlineDemo || transport === undefined ? null : (
-                  <ExtensionToolApprovalCard
-                    actsAsHostPerson={standing.actsAsHostPerson}
-                    threadId={selected.threadId}
-                    transport={transport}
-                    watchingOnly={watchingOnly}
-                  />
-                )}
-                {offlineDemo ||
-                transport === undefined ||
-                !standing.actsAsHostPerson ||
-                selected.mode === "chat" ? null : (
-                  <ThreadSecretCards
-                    key={`secrets:${selected.hostId}:${selected.threadId}`}
-                    threadId={selected.threadId}
-                    transport={transport}
-                  />
-                )}
-                {offlineDemo || transport === undefined ? null : (
-                  <>
-                    <MemoryProposalCard
-                      key={`memory:${selected.hostId}:${selected.threadId}`}
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      threadId={selected.threadId}
-                      transport={transport}
-                    />
-                    <RoutineProposalCard
-                      key={`routine:${selected.hostId}:${selected.threadId}`}
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      threadId={selected.threadId}
-                      transport={transport}
-                    />
-                  </>
-                )}
-                {offlineDemo || transport === undefined ? null : (
-                  <NativeHarnessSessionPanel
-                    mode={selected.mode}
-                    threadId={selected.threadId}
-                    transport={transport}
-                    watchingOnly={watchingOnly}
-                  />
-                )}
-                {offlineDemo || transport === undefined || !standing.actsAsHostPerson ? null : (
-                  <ServiceOfferCard
-                    key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                    inProject={selected.projectId !== undefined}
-                    threadId={selected.threadId}
-                    threadKind={`${selected.mode}-thread`}
-                    transport={transport}
-                  />
-                )}
-                {offlineDemo ||
-                transport === undefined ||
-                selected.mode !== "work" ||
-                work.thread === undefined ? null : (
-                  <WorkRequestCards
-                    projectId={String(work.thread.projectId)}
-                    threadId={String(work.thread.id)}
-                    transport={transport}
-                    watchingOnly={watchingOnly}
-                  />
-                )}
-                {offlineDemo ||
-                transport === undefined ||
-                (selected.mode !== "chat" && selected.mode !== "code") ? null : (
-                  <PendingQuestionCards
-                    key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                    mode={selected.mode}
-                    threadId={selected.threadId}
-                    transport={transport}
-                    watchingOnly={watchingOnly}
-                  />
-                )}
+                ) : null}
                 {!offlineDemo &&
-                selected.mode === "code" &&
-                transport !== undefined &&
-                code.thread !== undefined ? (
-                  <CoordinatorProposalsPanel
+                fullView &&
+                activeSurface === "browser" &&
+                transport !== undefined ? (
+                  <BrowserSurfacePanel
                     actsAsHostPerson={standing.actsAsHostPerson}
-                    thread={code.thread}
+                    mode={selected.mode}
+                    reach={browserReach}
+                    threadId={selected.threadId}
                     transport={transport}
                   />
-                ) : null}
-                {busy && chat.activeAttempt === undefined ? (
-                  <ActivityIndicator color={colors.accent} />
-                ) : null}
-                {error !== undefined ? <Text style={styles.error}>{error}</Text> : null}
-                {turnActions.notice !== undefined ? (
-                  <Text style={styles.connectionStatus} testID="mobile-thread-notice">
-                    {turnActions.notice}
-                  </Text>
                 ) : null}
               </View>
-            )
-          }
-          ListHeaderComponent={
-            <View style={styles.listEnds}>
-              {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
-                <Text style={styles.connectionStatus}>{RECONNECTING_COPY}</Text>
-              ) : connectionStatus.kind === "offline" ? (
-                <Text style={styles.connectionStatus}>Waiting for the network.</Text>
-              ) : null}
-              {/* Above the full Browser view too: handing a page back there
-                  answers no prompt, so its Continue has to be in reach. */}
-              {!offlineDemo &&
-              fullView &&
-              activeSurface === "browser" &&
-              transport !== undefined ? (
-                <BrowserApprovalCard
-                  actsAsHostPerson={standing.actsAsHostPerson}
-                  threadId={selected.threadId}
-                  threadTitle={title}
-                  transport={transport}
-                  watchingOnly={watchingOnly}
-                />
-              ) : null}
-              {!offlineDemo &&
-              fullView &&
-              activeSurface === "browser" &&
-              transport !== undefined ? (
-                <BrowserSurfacePanel
-                  actsAsHostPerson={standing.actsAsHostPerson}
-                  mode={selected.mode}
-                  reach={browserReach}
-                  threadId={selected.threadId}
-                  transport={transport}
-                />
-              ) : null}
+            }
+            maintainScrollAtEnd={props.focusTurnId === undefined}
+            recycleItems={false}
+            renderItem={({ item }) => item.node}
+            style={styles.scroll}
+            {...(Platform.OS === "web"
+              ? {}
+              : { keyboardShouldPersistTaps: "handled", testID: "mobile-thread-transcript" })}
+          />
+          {viewFloating &&
+          activeSurface === "browser" &&
+          !offlineDemo &&
+          transport !== undefined ? (
+            <View style={styles.floatingView} testID="mobile-thread-view-floating">
+              <View style={styles.floatingHeader}>
+                <Text style={styles.floatingLabel}>
+                  {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+                </Text>
+                <Pressable
+                  accessibilityLabel="Close the browser"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => openSurface("chat")}
+                  testID="mobile-thread-view-floating-close"
+                >
+                  <Icon color={colors.textSecondary} name="close" size={15} />
+                </Pressable>
+              </View>
+              <BrowserSurfacePanel
+                actsAsHostPerson={standing.actsAsHostPerson}
+                compact={{ onExpand: () => setViewFloating(false) }}
+                mode={selected.mode}
+                reach={browserReach}
+                threadId={selected.threadId}
+                transport={transport}
+              />
             </View>
-          }
-          maintainScrollAtEnd={props.focusTurnId === undefined}
-          recycleItems={false}
-          renderItem={({ item }) => item.node}
-          style={styles.scroll}
-          {...(Platform.OS === "web"
-            ? {}
-            : { keyboardShouldPersistTaps: "handled", testID: "mobile-thread-transcript" })}
-        />
-        {viewFloating && activeSurface === "browser" && !offlineDemo && transport !== undefined ? (
-          <View style={styles.floatingView} testID="mobile-thread-view-floating">
-            <View style={styles.floatingHeader}>
-              <Text style={styles.floatingLabel}>
-                {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+          ) : null}
+        </View>
+
+        {pendingAttachments.length > 0 ? (
+          <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
+            {pendingAttachments.map((attachment) => (
+              <Text key={attachment.id} style={styles.pendingChip}>
+                {MOBILE_COPY.attachPending}: {attachment.displayName}
               </Text>
-              <Pressable
-                accessibilityLabel="Close the browser"
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => openSurface("chat")}
-                testID="mobile-thread-view-floating-close"
-              >
-                <Icon color={colors.textSecondary} name="close" size={15} />
-              </Pressable>
-            </View>
-            <BrowserSurfacePanel
-              actsAsHostPerson={standing.actsAsHostPerson}
-              compact={{ onExpand: () => setViewFloating(false) }}
-              mode={selected.mode}
-              reach={browserReach}
-              threadId={selected.threadId}
-              transport={transport}
-            />
+            ))}
           </View>
         ) : null}
-      </View>
-
-      {pendingAttachments.length > 0 ? (
-        <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
-          {pendingAttachments.map((attachment) => (
-            <Text key={attachment.id} style={styles.pendingChip}>
-              {MOBILE_COPY.attachPending}: {attachment.displayName}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      {selected.mode === "code" && code.conversation?.hasLater === true ? (
-        <ResumeBar
-          busy={false}
-          offer={{
-            label: MOBILE_COPY.threadEarlierPage,
-            actionLabel: MOBILE_COPY.threadJumpToLatest,
-            onPress: () => void code.jumpToLatest(),
-          }}
-        />
-      ) : null}
-      {turnControl.queue === undefined ? null : (
-        <QueuedMessages
-          actions={threadQueueActions(
-            {
-              offlineDemo,
-              composerEditable: composerAccess.editable,
-              allowProductMutations: staleGate.allowProductMutations,
-            },
-            {
-              onEdit: turnControl.editQueued,
-              onRemove: (messageId) => void turnControl.removeQueued(messageId),
-              onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
-            },
-          )}
-          changing={turnControl.pending}
-          queue={turnControl.queue}
-        />
-      )}
-      {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
-      <SubagentsPill
-        liveTasks={threadAgents.liveTasks}
-        onPress={() => setAgentsOpen(true)}
-        subagents={threadAgents.subagents}
-      />
-      <SubagentsSheet
-        liveTasks={threadAgents.liveTasks}
-        onClose={() => setAgentsOpen(false)}
-        providerDirectory={models.providerDirectory}
-        subagents={threadAgents.subagents}
-        truncated={threadAgents.truncated}
-        visible={agentsOpen}
-        {...(mayAct && transport !== undefined
-          ? {
-              onStop: async (subagent) => {
-                const stop = await stopMobileSubagent({
-                  transport,
-                  threadId: selected.threadId,
-                  subagent,
-                });
-                threadAgents.refresh();
-                return stop.status === "refused" ? stop.message : undefined;
+        {selected.mode === "code" && code.conversation?.hasLater === true ? (
+          <ResumeBar
+            busy={false}
+            offer={{
+              label: MOBILE_COPY.threadEarlierPage,
+              actionLabel: MOBILE_COPY.threadJumpToLatest,
+              onPress: () => void code.jumpToLatest(),
+            }}
+          />
+        ) : null}
+        {turnControl.queue === undefined ? null : (
+          <QueuedMessages
+            actions={threadQueueActions(
+              {
+                offlineDemo,
+                composerEditable: composerAccess.editable,
+                allowProductMutations: staleGate.allowProductMutations,
               },
-              ...(selected.mode === "chat"
-                ? {}
-                : {
-                    onStopLiveTasks: async () => {
-                      const stop = await stopMobileLiveTasks({
-                        transport,
-                        mode: selected.mode === "code" ? "code" : "work",
-                        threadId: selected.threadId,
-                      });
-                      threadAgents.refresh();
-                      return stop.status === "refused" ? stop.message : undefined;
-                    },
-                  }),
-            }
-          : {})}
-      />
-      {selected.mode === "chat" ? (
-        <>
+              {
+                onEdit: turnControl.editQueued,
+                onRemove: (messageId) => void turnControl.removeQueued(messageId),
+                onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
+              },
+            )}
+            changing={turnControl.pending}
+            queue={turnControl.queue}
+          />
+        )}
+        {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
+        <SubagentsPill
+          liveTasks={threadAgents.liveTasks}
+          onPress={() => setAgentsOpen(true)}
+          subagents={threadAgents.subagents}
+        />
+        <SubagentsSheet
+          liveTasks={threadAgents.liveTasks}
+          onClose={() => setAgentsOpen(false)}
+          providerDirectory={models.providerDirectory}
+          subagents={threadAgents.subagents}
+          truncated={threadAgents.truncated}
+          visible={agentsOpen}
+          {...(mayAct && transport !== undefined
+            ? {
+                onStop: async (subagent) => {
+                  const stop = await stopMobileSubagent({
+                    transport,
+                    threadId: selected.threadId,
+                    subagent,
+                  });
+                  threadAgents.refresh();
+                  return stop.status === "refused" ? stop.message : undefined;
+                },
+                ...(selected.mode === "chat"
+                  ? {}
+                  : {
+                      onStopLiveTasks: async () => {
+                        const stop = await stopMobileLiveTasks({
+                          transport,
+                          mode: selected.mode === "code" ? "code" : "work",
+                          threadId: selected.threadId,
+                        });
+                        threadAgents.refresh();
+                        return stop.status === "refused" ? stop.message : undefined;
+                      },
+                    }),
+              }
+            : {})}
+        />
+        {selected.mode === "chat" ? (
+          <>
+            <FloatingComposer
+              busy={!unreached && liveBusy}
+              busyLabel={
+                chat.activeAttempt !== undefined
+                  ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
+                  : MOBILE_COPY.working
+              }
+              busySince={chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt}
+              editable={composerEditable}
+              footerHint={unreached ? undefined : composerAccess.reason}
+              modelDriverKind={selectedModel?.driverKind}
+              modelLabel={modelLabel}
+              onChangeText={setPrompt}
+              onPressModel={() => setModelOpen(true)}
+              slashCommands={attachmentModel?.commands}
+              slashProviderLabel={attachmentModel?.detail}
+              onSubmit={() =>
+                unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
+              }
+              queues={queues}
+              sending={turnControl.pending}
+              {...(chat.activeAttempt === undefined ? attachProps : {})}
+              {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
+                ? { onStop: () => void chat.stop() }
+                : {})}
+              placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
+              testID="mobile-thread-composer"
+              typedScope={typedScope}
+              value={prompt}
+              voice={voice}
+            />
+          </>
+        ) : (
           <FloatingComposer
-            busy={!unreached && liveBusy}
+            busy={!unreached && (busy || workTurnLive || codeTurnLive)}
             busyLabel={
-              chat.activeAttempt !== undefined
-                ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
-                : MOBILE_COPY.working
+              !busy && latestTurnAtUsageLimit
+                ? MOBILE_COPY.turnWaitingOnUsageLimit
+                : subagentsWorking > 0
+                  ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
+                  : MOBILE_COPY.working
             }
-            busySince={chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt}
+            busySince={runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt}
             editable={composerEditable}
             footerHint={unreached ? undefined : composerAccess.reason}
-            modelDriverKind={selectedModel?.driverKind}
-            modelLabel={modelLabel}
+            {...(levelLabel === undefined
+              ? {}
+              : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
             onChangeText={setPrompt}
-            onPressModel={() => setModelOpen(true)}
+            onChooseFileMention={(relativePath) =>
+              setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
+            }
+            fileMentionScope={unreached ? undefined : fileMentionScope}
+            fileMentionTransport={unreached ? undefined : transport}
             slashCommands={attachmentModel?.commands}
             slashProviderLabel={attachmentModel?.detail}
-            onSubmit={() =>
-              unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
-            }
+            onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
             queues={queues}
             sending={turnControl.pending}
-            {...(chat.activeAttempt === undefined ? attachProps : {})}
-            {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
-              ? { onStop: () => void chat.stop() }
-              : {})}
+            {...(turnControl.stop === undefined ? {} : { onStop: () => void turnControl.stop?.() })}
+            {...(workTurnLive || codeTurnLive ? {} : attachProps)}
             placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
             testID="mobile-thread-composer"
             typedScope={typedScope}
             value={prompt}
             voice={voice}
           />
-        </>
-      ) : (
-        <FloatingComposer
-          busy={!unreached && (busy || workTurnLive || codeTurnLive)}
-          busyLabel={
-            !busy && latestTurnAtUsageLimit
-              ? MOBILE_COPY.turnWaitingOnUsageLimit
-              : subagentsWorking > 0
-                ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
-                : MOBILE_COPY.working
-          }
-          busySince={runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt}
-          editable={composerEditable}
-          footerHint={unreached ? undefined : composerAccess.reason}
-          {...(levelLabel === undefined
-            ? {}
-            : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
-          onChangeText={setPrompt}
-          slashCommands={attachmentModel?.commands}
-          slashProviderLabel={attachmentModel?.detail}
-          onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
-          queues={queues}
-          sending={turnControl.pending}
-          {...(turnControl.stop === undefined ? {} : { onStop: () => void turnControl.stop?.() })}
-          {...(workTurnLive || codeTurnLive ? {} : attachProps)}
-          placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
-          testID="mobile-thread-composer"
-          typedScope={typedScope}
-          value={prompt}
-          voice={voice}
-        />
-      )}
-      <BottomSheet
-        onClose={() => setDetailsOpen(false)}
-        testID="mobile-thread-details"
-        title={MOBILE_COPY.threadDetails}
-        visible={detailsOpen}
-      >
-        <ScrollView contentContainerStyle={styles.details}>
-          {offlineDemo || transport === undefined ? null : (
-            <ListSection>
-              <ListRow
-                accessory="chevron"
-                icon="grid-outline"
-                label={MOBILE_COPY.threadViewsAndPanes}
-                last
-                onPress={() => {
-                  setDetailsOpen(false);
-                  openPanes(undefined);
-                }}
-                testID="mobile-thread-panes-open"
+        )}
+        <BottomSheet
+          onClose={() => setDetailsOpen(false)}
+          testID="mobile-thread-details"
+          title={MOBILE_COPY.threadDetails}
+          visible={detailsOpen}
+        >
+          <ScrollView contentContainerStyle={styles.details}>
+            {offlineDemo || transport === undefined ? null : (
+              <ListSection>
+                <ListRow
+                  accessory="chevron"
+                  icon="grid-outline"
+                  label={MOBILE_COPY.threadViewsAndPanes}
+                  last
+                  onPress={() => {
+                    setDetailsOpen(false);
+                    openPanes(undefined);
+                  }}
+                  testID="mobile-thread-panes-open"
+                />
+              </ListSection>
+            )}
+            {threadHint === undefined ? null : (
+              <Text style={styles.connectionStatus}>{threadHint}</Text>
+            )}
+            {offlineDemo || transport === undefined ? null : selected.mode === "code" &&
+              code.thread !== undefined ? (
+              <ThreadLevelPanel
+                actsAsHostPerson={standing.actsAsHostPerson}
+                warnings={fullAccessWarnings}
+                onChanged={() => void code.refresh({ quiet: true })}
+                subject={{ mode: "code", thread: code.thread }}
+                transport={transport}
               />
-            </ListSection>
-          )}
-          {threadHint === undefined ? null : (
-            <Text style={styles.connectionStatus}>{threadHint}</Text>
-          )}
-          {offlineDemo || transport === undefined ? null : selected.mode === "code" &&
-            code.thread !== undefined ? (
-            <ThreadLevelPanel
-              actsAsHostPerson={standing.actsAsHostPerson}
-              warnings={fullAccessWarnings}
-              onChanged={() => void code.refresh({ quiet: true })}
-              subject={{ mode: "code", thread: code.thread }}
-              transport={transport}
-            />
-          ) : selected.mode === "work" && work.thread !== undefined ? (
-            <ThreadLevelPanel
-              actsAsHostPerson={standing.actsAsHostPerson}
-              warnings={fullAccessWarnings}
-              onChanged={() => void work.refresh({ quiet: true })}
-              subject={{ mode: "work", thread: work.thread }}
-              transport={transport}
-            />
-          ) : null}
-          {!offlineDemo &&
-          transport !== undefined &&
-          (selected.mode === "work" || selected.mode === "code") &&
-          routinesProjectId !== undefined ? (
-            <DefaultLevelsPanel
-              actsAsHostPerson={standing.actsAsHostPerson}
-              warnings={fullAccessWarnings}
-              mode={selected.mode}
+            ) : selected.mode === "work" && work.thread !== undefined ? (
+              <ThreadLevelPanel
+                actsAsHostPerson={standing.actsAsHostPerson}
+                warnings={fullAccessWarnings}
+                onChanged={() => void work.refresh({ quiet: true })}
+                subject={{ mode: "work", thread: work.thread }}
+                transport={transport}
+              />
+            ) : null}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") &&
+            routinesProjectId !== undefined ? (
+              <DefaultLevelsPanel
+                actsAsHostPerson={standing.actsAsHostPerson}
+                warnings={fullAccessWarnings}
+                mode={selected.mode}
+                projectId={routinesProjectId}
+                transport={transport}
+              />
+            ) : null}
+            {!offlineDemo &&
+            selected.mode === "code" &&
+            (codePolicy === "approval-gated" || codePolicy === "auto-accept-edits") ? (
+              <ApprovalDeferralSheet
+                executionPolicy={codePolicy}
+                mode="code"
+                operationSummary="Approval-gated Code operations"
+                threadTitle={title}
+                {...(hostLabel === undefined ? {} : { hostLabel })}
+              />
+            ) : null}
+            {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
+              <PullRequestReviewPanel threadId={selected.threadId} transport={transport} />
+            ) : null}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") &&
+            routinesProjectId !== undefined ? (
+              <ThreadRoutinesPanel
+                mode={selected.mode}
+                projectId={routinesProjectId}
+                threadId={selected.threadId}
+                transport={transport}
+              />
+            ) : null}
+          </ScrollView>
+        </BottomSheet>
+        {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
+          <ThreadPanesSheet
+            activePane={activePane}
+            codeThread={selected.mode === "code" ? code.thread : undefined}
+            initialPane={initialPane}
+            mode={selected.mode}
+            onClose={() => setPanesOpen(false)}
+            onOpenView={(view) => {
+              openSurface(view);
+              setPanesOpen(false);
+            }}
+            onOpenPullRequest={
+              props.onOpenPullRequest === undefined
+                ? undefined
+                : (target) => {
+                    setPanesOpen(false);
+                    props.onOpenPullRequest?.({ hostId: selected.hostId, target });
+                  }
+            }
+            onOpenTool={(tool) => {
+              setPanesOpen(false);
+              setOpenTool(tool);
+            }}
+            onSelectPane={setActivePane}
+            tools={threadTools}
+            views={surfaces.filter((entry) => entry.id !== "chat")}
+            threadId={selected.threadId}
+            transport={transport}
+            visible={panesOpen}
+            workProjectId={routinesProjectId}
+          />
+        )}
+        {offlineDemo || transport === undefined ? null : selected.mode === "chat" ? (
+          <CanvasHtmlImportSheet
+            onClose={() => setOpenTool(undefined)}
+            projectId={
+              chat.view?.thread.projectId === undefined
+                ? undefined
+                : String(chat.view.thread.projectId)
+            }
+            threadId={selected.threadId}
+            transport={transport}
+            visible={openTool === "import-html"}
+          />
+        ) : routinesProjectId === undefined ? null : (
+          <>
+            <ProjectTerminalSheet
+              onClose={() => setOpenTool(undefined)}
               projectId={routinesProjectId}
               transport={transport}
+              visible={openTool === "terminal"}
             />
-          ) : null}
-          {!offlineDemo &&
-          selected.mode === "code" &&
-          (codePolicy === "approval-gated" || codePolicy === "auto-accept-edits") ? (
-            <ApprovalDeferralSheet
-              executionPolicy={codePolicy}
-              mode="code"
-              operationSummary="Approval-gated Code operations"
-              threadTitle={title}
-              {...(hostLabel === undefined ? {} : { hostLabel })}
-            />
-          ) : null}
-          {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
-            <PullRequestReviewPanel threadId={selected.threadId} transport={transport} />
-          ) : null}
-          {!offlineDemo &&
-          transport !== undefined &&
-          (selected.mode === "work" || selected.mode === "code") &&
-          routinesProjectId !== undefined ? (
-            <ThreadRoutinesPanel
-              mode={selected.mode}
+            <ProjectPageSheet
+              onClose={() => setOpenTool(undefined)}
               projectId={routinesProjectId}
-              threadId={selected.threadId}
               transport={transport}
+              visible={openTool === "page"}
             />
-          ) : null}
-        </ScrollView>
-      </BottomSheet>
-      {offlineDemo || transport === undefined ? null : (
-        <ThreadPanesSheet
-          codeThread={selected.mode === "code" ? code.thread : undefined}
-          initialPane={initialPane}
-          mode={selected.mode}
-          onClose={() => setPanesOpen(false)}
-          onOpenView={(view) => {
-            openSurface(view);
-            setPanesOpen(false);
-          }}
-          onOpenPullRequest={
-            props.onOpenPullRequest === undefined
-              ? undefined
-              : (target) => {
-                  setPanesOpen(false);
-                  props.onOpenPullRequest?.({ hostId: selected.hostId, target });
-                }
-          }
-          onOpenTool={(tool) => {
-            setPanesOpen(false);
-            setOpenTool(tool);
-          }}
-          tools={threadTools}
-          views={surfaces.filter((entry) => entry.id !== "chat")}
-          threadId={selected.threadId}
-          transport={transport}
-          visible={panesOpen}
+          </>
+        )}
+        <RewindSheet {...turnActions.sheet} />
+        <AttachSourceSheet
+          onClose={() => setAttachOpen(false)}
+          onPasteImage={pasteImageFromClipboard}
+          onSelect={attachFrom}
+          sources={attachmentOffer.sources}
+          visible={attachOpen}
         />
-      )}
-      {offlineDemo || transport === undefined ? null : selected.mode === "chat" ? (
-        <CanvasHtmlImportSheet
-          onClose={() => setOpenTool(undefined)}
-          projectId={
-            chat.view?.thread.projectId === undefined
-              ? undefined
-              : String(chat.view.thread.projectId)
-          }
-          threadId={selected.threadId}
-          transport={transport}
-          visible={openTool === "import-html"}
+        <ModelPickerSheet
+          onClose={() => setModelOpen(false)}
+          onChangeValue={chat.setModelOptionValue}
+          onSelect={(id) => {
+            chat.setModelOptionId(id);
+            // A model with settings keeps the sheet open so they can be set.
+            if (
+              selectableModelSettings(models.options.find((option) => option.id === id)?.settings)
+                .length === 0
+            ) {
+              setModelOpen(false);
+            }
+          }}
+          options={models.options.map((option) => ({
+            id: option.id,
+            label: option.label,
+            detail: option.detail,
+          }))}
+          selectedId={chat.modelOptionId}
+          settings={models.options.find((option) => option.id === chat.modelOptionId)?.settings}
+          values={chat.modelOptionValues}
+          visible={modelOpen}
         />
-      ) : routinesProjectId === undefined ? null : (
-        <>
-          <ProjectTerminalSheet
-            onClose={() => setOpenTool(undefined)}
-            projectId={routinesProjectId}
-            transport={transport}
-            visible={openTool === "terminal"}
-          />
-          <ProjectPageSheet
-            onClose={() => setOpenTool(undefined)}
-            projectId={routinesProjectId}
-            transport={transport}
-            visible={openTool === "page"}
-          />
-        </>
-      )}
-      <RewindSheet {...turnActions.sheet} />
-      <AttachSourceSheet
-        onClose={() => setAttachOpen(false)}
-        onSelect={attachFrom}
-        sources={attachmentOffer.sources}
-        visible={attachOpen}
-      />
-      <ModelPickerSheet
-        onClose={() => setModelOpen(false)}
-        onChangeValue={chat.setModelOptionValue}
-        onSelect={(id) => {
-          chat.setModelOptionId(id);
-          // A model with settings keeps the sheet open so they can be set.
-          if (
-            selectableModelSettings(models.options.find((option) => option.id === id)?.settings)
-              .length === 0
-          ) {
-            setModelOpen(false);
-          }
-        }}
-        options={models.options.map((option) => ({
-          id: option.id,
-          label: option.label,
-          detail: option.detail,
-        }))}
-        selectedId={chat.modelOptionId}
-        settings={models.options.find((option) => option.id === chat.modelOptionId)?.settings}
-        values={chat.modelOptionValues}
-        visible={modelOpen}
-      />
-    </KeyboardRoom>
+      </KeyboardRoom>
+      {standaloneInspector ? (
+        <View
+          style={{
+            width: inspectorColumnWidth(windowWidth),
+            borderLeftWidth: StyleSheet.hairlineWidth,
+            borderLeftColor: colors.hairline,
+          }}
+          testID="mobile-thread-inspector-column"
+        >
+          {inspectorPanel}
+        </View>
+      ) : null}
+    </View>
   );
 }

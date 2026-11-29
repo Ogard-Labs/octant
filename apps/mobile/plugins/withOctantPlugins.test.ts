@@ -13,6 +13,7 @@ import withOctantPush, {
   statusAppGroup,
 } from "./withOctantPush";
 import withOctantShare from "./withOctantShare";
+import withOctantAndroidMaterial, { MATERIAL3_APP_THEME_PARENT } from "./withOctantAndroidMaterial";
 import { androidShortcutStringsXml, androidShortcutsXml } from "./withOctantQuickActions";
 
 const MINIMAL_PBXPROJ = `// !$*UTF8*$!
@@ -183,8 +184,10 @@ describe("mobile native extension targets and quick actions", () => {
   it("keeps iOS extension target names distinct from every CocoaPods module name", () => {
     const podModuleNames = new Set([
       "OctantDeviceProtection",
+      "OctantNativeUi",
       "OctantPinnedTls",
       "OctantPush",
+      "OctantShare",
       "OctantVideoSave",
     ]);
     expect(podModuleNames.has(NOTIFICATION_SERVICE_TARGET)).toBe(false);
@@ -345,9 +348,11 @@ describe("mobile native extension targets and quick actions", () => {
         writeFileSync(join(tempProject, file), readFileSync(join(mobileRoot, file), "utf8"));
       }
 
-      const configured = withOctantShare(
-        withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true }),
+      const configured = withOctantAndroidMaterial(
+        withOctantShare(withOctantPush({ ...appConfig } as ExpoConfig, { enabled: true })),
       );
+      expect(configured.android?.predictiveBackGestureEnabled).toBe(true);
+      expect(MATERIAL3_APP_THEME_PARENT).toBe("Theme.Material3.DayNight.NoActionBar");
       await compileModsAsync(configured, {
         projectRoot: tempProject,
         platforms: ["ios"],
@@ -428,6 +433,52 @@ describe("mobile native extension targets and quick actions", () => {
           `PBXBuildFile ${buildFileId} (${label}) must not be shared across multiple PBXSourcesBuildPhase entries`,
         ).toBeLessThanOrEqual(1);
       }
+    } finally {
+      rmSync(tempProject, { recursive: true, force: true });
+    }
+  });
+
+  it("configures Android Material 3 DayNight theme and predictive back", async () => {
+    expect(appConfig.android?.predictiveBackGestureEnabled).toBe(true);
+    expect(appConfig.android?.softwareKeyboardLayoutMode).toBe("resize");
+    expect(appConfig.plugins).toContain("./plugins/withOctantAndroidMaterial");
+
+    const tempProject = mkdtempSync(join(tmpdir(), "octant-android-material-"));
+    try {
+      const mainResValues = join(tempProject, "android", "app", "src", "main", "res", "values");
+      mkdirSync(mainResValues, { recursive: true });
+      writeFileSync(
+        join(tempProject, "android", "app", "src", "main", "AndroidManifest.xml"),
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.octant.mobile">
+  <application android:name=".MainApplication" android:theme="@style/AppTheme" />
+</manifest>\n`,
+        "utf8",
+      );
+      writeFileSync(
+        join(mainResValues, "styles.xml"),
+        `<resources>
+  <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="colorPrimary">@color/colorPrimary</item>
+  </style>
+</resources>\n`,
+        "utf8",
+      );
+
+      let config: ExpoConfig = {
+        name: "Octant",
+        slug: "octant",
+        android: { package: "app.octant.mobile" },
+      };
+      config = withOctantAndroidMaterial(config);
+      await compileModsAsync(config, { projectRoot: tempProject });
+
+      const manifest = readFileSync(
+        join(tempProject, "android", "app", "src", "main", "AndroidManifest.xml"),
+        "utf8",
+      );
+      const styles = readFileSync(join(mainResValues, "styles.xml"), "utf8");
+      expect(manifest).toContain('android:enableOnBackInvokedCallback="true"');
+      expect(styles).toContain(`parent="${MATERIAL3_APP_THEME_PARENT}"`);
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

@@ -9,15 +9,20 @@ import {
 } from "./threadPanesPresentation";
 
 describe("the thread panes on the phone", () => {
-  it("offers Environment and Review only on a Code thread", () => {
+  it("offers Environment and Review only on Code, and Files on Work and Code", () => {
     expect(listMobileThreadPanes("code").map((pane) => pane.id)).toEqual([
       "environment",
       "review",
+      "files",
       "context",
       "agents",
     ]);
     expect(listMobileThreadPanes("chat").map((pane) => pane.id)).toEqual(["context", "agents"]);
-    expect(listMobileThreadPanes("work").map((pane) => pane.id)).toEqual(["context", "agents"]);
+    expect(listMobileThreadPanes("work").map((pane) => pane.id)).toEqual([
+      "files",
+      "context",
+      "agents",
+    ]);
   });
 
   it("states a measured context fill and never draws a bar for an unreported one", () => {

@@ -76,6 +76,9 @@ const config: ExpoConfig = {
   },
   android: {
     package: "app.octant.mobile",
+    // Android 13+ predictive back gesture + edge-to-edge IME resizing.
+    predictiveBackGestureEnabled: true,
+    softwareKeyboardLayoutMode: "resize",
     // Android backup would copy the app's data off the phone; the keystore
     // key that encrypts secure storage never leaves it, so a restored copy
     // is unreadable at best. Nothing is backed up.
@@ -110,6 +113,7 @@ const config: ExpoConfig = {
     ["./plugins/withOctantPush", { enabled: process.env.OCTANT_MOBILE_PUSH === "1" }],
     "./plugins/withOctantQuickActions",
     "./plugins/withOctantShare",
+    "./plugins/withOctantAndroidMaterial",
     "expo-secure-store",
     "expo-local-authentication",
     "expo-font",
