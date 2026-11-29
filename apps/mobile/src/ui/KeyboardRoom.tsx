@@ -9,7 +9,10 @@ export interface KeyboardRoomProps {
   readonly testID?: string;
 }
 
-/** A browser makes room for its keyboard itself. */
+/**
+ * The foot of a screen (its composer and what stands over it), kept above the
+ * keyboard. A browser makes room for its keyboard itself.
+ */
 export function KeyboardRoom(props: KeyboardRoomProps) {
   return (
     <View style={props.style} testID={props.testID}>
