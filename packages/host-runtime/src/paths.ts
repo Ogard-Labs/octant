@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, realpathSync, type Stats } from "node:fs";
-import { lstat, mkdir } from "node:fs/promises";
+import { constants, lstatSync, mkdirSync, realpathSync, type Stats } from "node:fs";
+import { lstat, mkdir, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve, sep } from "node:path";
 
@@ -330,6 +330,56 @@ async function ensurePrivateDirectory(path: string, uid: number): Promise<void> 
   }
   await assertNoSymlinkComponents(path);
   await assertPrivateDirectory(path, uid, true);
+}
+
+export type HostRuntimeDirectoryPrivacy =
+  | { readonly status: "made-private"; readonly path: string }
+  | {
+      readonly status: "refused";
+      readonly reason: "not-a-directory" | "symbolic-link" | "not-yours" | "unavailable";
+      readonly path: string;
+    };
+
+/**
+ * Takes group and other access away from a runtime directory the person owns,
+ * which is the one repair an `unsafe-mode` refusal allows. A data folder made
+ * with the system's default permissions (0755) stopped the app with only
+ * Quit. The startup check is not loosened: this sets 0700 only after
+ * re-checking, on the opened directory itself, that it is a real directory
+ * owned by `uid` with no symbolic link on its path, and the next start checks
+ * it again from scratch.
+ */
+export async function makeHostRuntimeDirectoryPrivate(
+  path: string,
+  uid: number,
+): Promise<HostRuntimeDirectoryPrivacy> {
+  try {
+    await assertNoSymlinkComponents(path);
+  } catch {
+    return { status: "refused", reason: "symbolic-link", path };
+  }
+  let handle;
+  try {
+    // O_NOFOLLOW and O_DIRECTORY make the checks below apply to the directory
+    // the chmod changes, not to whatever the path names a moment later.
+    handle = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ELOOP") return { status: "refused", reason: "symbolic-link", path };
+    if (code === "ENOTDIR") return { status: "refused", reason: "not-a-directory", path };
+    return { status: "refused", reason: "unavailable", path };
+  }
+  try {
+    const metadata = await handle.stat();
+    if (!metadata.isDirectory()) return { status: "refused", reason: "not-a-directory", path };
+    if (metadata.uid !== uid) return { status: "refused", reason: "not-yours", path };
+    await handle.chmod(0o700);
+    return { status: "made-private", path };
+  } catch {
+    return { status: "refused", reason: "unavailable", path };
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }
 
 async function assertPrivateDirectory(

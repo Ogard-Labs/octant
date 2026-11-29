@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import {
   HostRuntimePathError,
+  makeHostRuntimeDirectoryPrivate,
   prepareHostRuntimePaths,
   resolveHostRuntimePaths,
 } from "@octant/host-runtime";
@@ -19,6 +20,7 @@ import {
   assertAutomaticHostStartupEnabled,
   formatDesktopStartupFailure,
   ManagedServerCleanupFailed,
+  startupFailureRepair,
   createSingleFlight,
   managedServerNeedsStart,
   probeHostInfoReceipt,
@@ -1115,7 +1117,7 @@ describe("waitForStorageReady", () => {
 
 describe("desktop startup failure copy", () => {
   it("reports an unsafe data-directory mode instead of a storage-ready timeout", async () => {
-    const temporaryRoot = await mkdtemp(join(await realpath(tmpdir()), "octant-unsafe-mode-"));
+    const temporaryRoot = await mkdtemp(join(await realpath(tmpdir()), "octant-open-folder-"));
     const directory = join(temporaryRoot, "data");
     try {
       const paths = resolveHostRuntimePaths({
@@ -1141,15 +1143,66 @@ describe("desktop startup failure copy", () => {
         path: paths.dataDirectory,
       });
 
-      const message = formatDesktopStartupFailure(thrown);
-      expect(message).toContain("unsafe-mode");
+      const message = formatDesktopStartupFailure(thrown, "darwin");
       expect(message).toContain(paths.dataDirectory);
-      expect(message).toContain("0700");
-      expect(message).toMatch(/group or other/i);
-      expect(message).not.toMatch(/did not become ready|15000ms|request-failed/i);
+      expect(message).toContain("chmod 700");
+      expect(message).toContain("other accounts on this Mac");
+      expect(message).not.toMatch(/unsafe-mode|validation|did not become ready|request-failed/i);
+
+      // The window's second button makes the person's own folder private, starts
+      // Octant again, and the unchanged check then passes.
+      const relaunch = vi.fn();
+      const quit = vi.fn();
+      const repair = startupFailureRepair(thrown, {
+        makePrivate: (path) => makeHostRuntimeDirectoryPrivate(path, process.getuid?.() ?? 0),
+        relaunch,
+        quit,
+        log: vi.fn(),
+      });
+      expect(repair?.label).toBe("Make it private");
+      repair?.run();
+      await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
+      expect(relaunch).toHaveBeenCalledOnce();
+      expect((await stat(paths.dataDirectory)).mode & 0o777).toBe(0o700);
+      await expect(prepareHostRuntimePaths(paths)).resolves.toBeUndefined();
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }
+  });
+
+  it("keeps the window and changes nothing when the folder is not the person's own", async () => {
+    const relaunch = vi.fn();
+    const quit = vi.fn();
+    const log = vi.fn();
+    const repair = startupFailureRepair(
+      new HostRuntimePathError("unsafe-mode", "too open", "/Users/someone/data"),
+      {
+        makePrivate: async (path) => ({ status: "refused", reason: "not-yours", path }),
+        relaunch,
+        quit,
+        log,
+      },
+    );
+    repair?.run();
+    await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+    expect(relaunch).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+  });
+
+  it("offers only Quit, with instructions and the path, for a folder owned by another account", () => {
+    const refusal = new HostRuntimePathError("unsafe-owner", "not yours", "/srv/octant-data");
+    const message = formatDesktopStartupFailure(refusal, "linux");
+    expect(message).toContain("/srv/octant-data");
+    expect(message).toContain("another account on this computer");
+    expect(message).toMatch(/open Octant again/);
+    expect(
+      startupFailureRepair(refusal, {
+        makePrivate: vi.fn(),
+        relaunch: vi.fn(),
+        quit: vi.fn(),
+        log: vi.fn(),
+      }),
+    ).toBeUndefined();
   });
 
   it("keeps an unrelated startup error as its original message", () => {

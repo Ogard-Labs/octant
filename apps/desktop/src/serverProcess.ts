@@ -10,6 +10,7 @@ import {
   acceptedReportedHostVersion,
   HostRuntimePathError,
   redactHostRuntimeText,
+  type HostRuntimeDirectoryPrivacy,
   type HostInfoReceipt,
   type ServicePolicyStore,
 } from "@octant/host-runtime";
@@ -355,22 +356,84 @@ export class ServerExitedBeforeReady extends Error {
   }
 }
 
-export function formatDesktopStartupFailure(error: unknown): string {
+/**
+ * Why Octant did not start, in words a person can act on. Every path refusal
+ * names the folder and what to change; until 2026-11-29 a data folder made
+ * with default permissions read "Octant host path validation failed
+ * (unsafe-mode)" with only Quit.
+ */
+export function formatDesktopStartupFailure(
+  error: unknown,
+  platform: NodeJS.Platform = process.platform,
+): string {
   if (error instanceof HostRuntimePathError) {
-    if (error.code === "unsafe-mode") {
-      const directory = error.path ?? "The Octant data directory";
-      return (
-        `Octant host path validation failed (unsafe-mode). ` +
-        `${directory} must have mode 0700 and must not be accessible to group or other users.`
-      );
+    const folder = error.path ?? "Octant's data folder";
+    const computer = platform === "darwin" ? "this Mac" : "this computer";
+    switch (error.code) {
+      case "unsafe-mode":
+        return (
+          `Octant keeps your data in ${folder} and starts only when that folder is yours ` +
+          `alone, with permissions 700. Its permissions are different now, so other accounts ` +
+          `on ${computer} may be able to open it. Make it private sets them to 700, or run ` +
+          `chmod 700 on the folder yourself and open Octant again.`
+        );
+      case "unsafe-owner":
+        return (
+          `${folder} belongs to another account on ${computer}. Octant keeps your data only ` +
+          `in a folder you own. Give the folder to your account, or move it aside so Octant ` +
+          `makes a new one, then open Octant again.`
+        );
+      case "unsafe-symlink":
+        return (
+          `${folder} is a symbolic link. Octant keeps your data only in a real folder. ` +
+          `Replace the link with the folder it points to, then open Octant again.`
+        );
+      default:
+        return `Octant could not use ${folder}. ${error.message}`;
     }
-    if (error.path === undefined) {
-      return `Octant host path validation failed (${error.code}). ${error.message}`;
-    }
-    return `Octant host path validation failed (${error.code}): ${error.path}. ${error.message}`;
   }
   if (error instanceof Error) return error.message;
   return "Octant could not start its local server.";
+}
+
+/**
+ * The failure window's second button for the one refusal it can repair: a
+ * folder that is the person's own and only too open. The owner and symlink
+ * checks ran before the mode check, so `unsafe-mode` already means the folder
+ * is theirs; the repair checks again before it changes anything, and any other
+ * refusal keeps only Quit and the instructions.
+ */
+export function startupFailureRepair(
+  error: unknown,
+  repair: {
+    /** Re-checks the folder and sets 0700 (`makeHostRuntimeDirectoryPrivate`). */
+    readonly makePrivate: (path: string) => Promise<HostRuntimeDirectoryPrivacy>;
+    /** Starts Octant again after this run ends, so the full check runs afresh. */
+    readonly relaunch: () => void;
+    readonly quit: () => void;
+    readonly log: (message: string) => void;
+  },
+): { readonly label: string; readonly run: () => void } | undefined {
+  if (!(error instanceof HostRuntimePathError)) return undefined;
+  if (error.code !== "unsafe-mode" || error.path === undefined) return undefined;
+  const path = error.path;
+  return {
+    label: "Make it private",
+    run: () => {
+      void repair.makePrivate(path).then(
+        (outcome) => {
+          if (outcome.status === "made-private") {
+            repair.relaunch();
+            repair.quit();
+            return;
+          }
+          // The window stays with its instructions and Quit; nothing changed.
+          repair.log(`Octant did not change ${path}: ${outcome.reason}.`);
+        },
+        () => repair.log(`Octant could not change ${path}.`),
+      );
+    },
+  };
 }
 
 export type StorageReadyProbeOutcome =
