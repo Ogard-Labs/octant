@@ -273,19 +273,26 @@ export function RemoteAccessSettingsSection({
     }
   }, [bridge]);
 
+  // Only the latest read is shown: a refresh that started before an approval
+  // would otherwise put the approved request back. A failure stays shown until
+  // a read succeeds, so the refresh while a code is up does not make it blink.
+  const inventoryRead = useRef(0);
   const refreshInventory = useCallback(async () => {
-    setInventoryMessage(undefined);
+    const read = ++inventoryRead.current;
     try {
       const [requests, inventory] = await Promise.all([
         bridge.listRemotePairingRequests(),
         bridge.getRemoteDeviceInventory(),
       ]);
+      if (read !== inventoryRead.current) return;
+      setInventoryMessage(undefined);
       setPending(requests);
       setDevices(inventory);
       if (bridge.getRemoteAccessPaused !== undefined) {
         setPaused(await bridge.getRemoteAccessPaused());
       }
     } catch (error) {
+      if (read !== inventoryRead.current) return;
       setInventoryMessage(failureMessage(error, "Paired devices could not be read."));
     }
   }, [bridge]);
@@ -534,16 +541,24 @@ export function RemoteAccessSettingsSection({
 
   // `octant listener` can move or turn off the listener behind this page, so
   // while a code is shown the status is re-read on focus and every few seconds.
+  // A phone asks to pair only after it scans the code, so the requests are
+  // re-read with it, and while one waits: reading them only on opening the page
+  // left the request unseen until the person left Settings and came back.
+  const codeShown = mintedCode !== undefined;
+  const awaitingRequests = codeShown || pending.length > 0;
   useEffect(() => {
-    if (mintedCode === undefined) return;
-    const refresh = () => void refreshListener();
+    if (!awaitingRequests) return;
+    const refresh = () => {
+      if (codeShown) void refreshListener();
+      void refreshInventory();
+    };
     window.addEventListener("focus", refresh);
     const stopRefresh = scheduleVisibleInterval(refresh, PAIRING_CODE_STATUS_REFRESH_MS);
     return () => {
       window.removeEventListener("focus", refresh);
       stopRefresh();
     };
-  }, [mintedCode, refreshListener]);
+  }, [awaitingRequests, codeShown, refreshListener, refreshInventory]);
 
   // A code names one origin and key pin; once the listener differs it would
   // send a device to the wrong place or fail its pin check, so it is dropped.
