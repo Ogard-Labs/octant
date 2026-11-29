@@ -1357,6 +1357,11 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   line-height: 1.45;
 }
 
+/* A card that follows a line between two cards keeps the line's own gap. */
+.settings-card-section--open > .settings-section-line + .setgroup {
+  margin-top: var(--oct-space-3);
+}
+
 .settings-view__content-inner .provider-settings__intro h2,
 .settings-card-section > h2,
 .settings-card-section > .settings-section-head > h2,
