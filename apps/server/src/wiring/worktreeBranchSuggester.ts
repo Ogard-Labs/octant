@@ -141,6 +141,7 @@ export function createHostWorktreeBranchSuggester(deps: {
         providerInstanceId: input.providerInstanceId,
         modelId: input.modelId,
         draft: input.draft,
+        ...(input.semantic === undefined ? {} : { semantic: input.semantic }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       }),
   };

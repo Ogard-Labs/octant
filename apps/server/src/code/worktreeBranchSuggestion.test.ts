@@ -213,4 +213,26 @@ describe("suggestWorktreeBranchWords", () => {
     });
     expect(complete).not.toHaveBeenCalled();
   });
+
+  it("returns a validated semantic prefix and slug when semantic naming is requested", async () => {
+    const { value } = ports({
+      complete: answering({ status: "completed", text: "fix/login-timeout" }),
+    });
+    await expect(
+      suggestWorktreeBranchWords(value, { ...request, semantic: true }),
+    ).resolves.toEqual({
+      status: "suggested",
+      semanticPrefix: "fix/",
+      words: "login-timeout",
+    });
+    const fallback = ports({
+      complete: answering({ status: "completed", text: "plain words without prefix" }),
+    });
+    await expect(
+      suggestWorktreeBranchWords(fallback.value, { ...request, semantic: true }),
+    ).resolves.toEqual({
+      status: "suggested",
+      words: "plain-words-without-prefix",
+    });
+  });
 });

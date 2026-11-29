@@ -542,6 +542,45 @@ export class CodeProjectPullRequestService {
   }
 
   /**
+   * Like `mergedPullRequestsForThread`, also returning the PR's head branch,
+   * fork flag, and last-updated timestamp so worktree cleanup can verify that
+   * a squash/rebase-merged PR belongs to this branch and has no newer local
+   * commits, without touching GitHub.
+   */
+  mergedPullRequestRecordsForThread(
+    threadId: string,
+    delivers: (
+      row: Pick<
+        CodeProjectPullRequestRow,
+        "repositoryOwner" | "repositoryName" | "number" | "headBranch"
+      >,
+    ) => boolean,
+  ): ReadonlyArray<{
+    readonly baseRepository: string;
+    readonly number: number;
+    readonly headBranch: string;
+    readonly updatedAt: string;
+    readonly crossRepository: boolean;
+  }> {
+    if (this.#githubRevoked || this.#cache === undefined) return [];
+    return this.#cache.rows
+      .filter(
+        (row) =>
+          row.state === "merged" &&
+          row.linkedThreads.some((thread) => String(thread.threadId) === threadId) &&
+          delivers(row),
+      )
+      .map((row) => this.#canonicalizeRow(row))
+      .map((row) => ({
+        baseRepository: `${row.repositoryOwner}/${row.repositoryName}`,
+        number: row.number,
+        headBranch: row.headBranch,
+        updatedAt: row.updatedAt,
+        crossRepository: row.crossRepository === true,
+      }));
+  }
+
+  /**
    * The board join for a sidebar navigation read. Same rows and authority as
    * `boardSnapshot`, reused for a bounded time so the two-second navigation
    * tick does not pay the full join each time. A snapshot that failed to

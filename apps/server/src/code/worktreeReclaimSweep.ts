@@ -3,9 +3,12 @@ import type {
   CodeCheckoutIdentity,
   CodeThread,
   CodeThreadId,
+  ProjectId,
 } from "@octant/contracts";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
 import {
-  worktreeReclaimTrigger,
+  hasAutomaticWorktreeCleanup,
+  worktreeReclaimTriggers,
   type WorktreeCleanupChoices,
   type WorktreeReclaimTrigger,
 } from "@octant/domain/code-worktree-cleanup-policy";
@@ -18,8 +21,10 @@ export const WORKTREE_RECLAIM_SWEEP_INTERVAL_MS = 60 * 60 * 1_000;
 const BATCH = 10;
 
 export interface WorktreeReclaimSweepOptions {
-  /** The person's cleanup choices; absent or empty means the sweep removes nothing. */
-  readonly cleanup: () => WorktreeCleanupChoices | undefined;
+  /** The person's cleanup choices for a Project (or global when omitted); absent or empty means the sweep removes nothing. */
+  readonly cleanup: (projectId?: ProjectId) => WorktreeCleanupChoices | undefined;
+  /** Optional quick check across every Project override when global cleanup is off. */
+  readonly hasAnyCleanup?: () => boolean;
   readonly threads: () => ReadonlyArray<CodeThread>;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
@@ -37,6 +42,8 @@ export interface WorktreeReclaimSweepOptions {
     input: Readonly<{
       receiptId: string;
       trigger: WorktreeReclaimTrigger;
+      triggers?: ReadonlyArray<WorktreeReclaimTrigger> | undefined;
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
       isIdle: () => boolean;
     }>,
     signal: AbortSignal,
@@ -136,7 +143,8 @@ export class WorktreeReclaimSweep {
         if (receipt === undefined || (receipt.state !== "ready" && !resuming)) continue;
         // The choices are read for each thread, not once for the pass: one turned
         // off while an earlier folder was being removed stops the rest.
-        const trigger = this.#triggerNow(thread, receipt);
+        const triggers = this.#triggersNow(thread, receipt);
+        const trigger = triggers[0];
         if (trigger === undefined) {
           if (!resuming) continue;
           // A cleanup was under way, and the person has since turned it off or
@@ -155,15 +163,19 @@ export class WorktreeReclaimSweep {
           skipped.push({ threadId: thread.id, reason: "working" });
           continue;
         }
+        const ignoredFiles = this.#options.cleanup(thread.projectId)?.ignoredFiles ?? "keep";
         const result = await this.#options.reclaim(
           {
             receiptId: receipt.receiptId,
             trigger,
+            triggers,
+            ignoredFiles,
             // Asked again right before the removal begins: quiet, and the
-            // choice that qualified the folder still on.
+            // choice and ignored-files policy that qualified the folder still hold.
             isIdle: () =>
               !this.#options.threadHasWork(thread.id) &&
-              this.#triggerNow(thread, receipt) === trigger,
+              this.#triggersNow(thread, receipt).includes(trigger) &&
+              (this.#options.cleanup(thread.projectId)?.ignoredFiles ?? "keep") === ignoredFiles,
           },
           this.#abort.signal,
         );
@@ -195,22 +207,25 @@ export class WorktreeReclaimSweep {
     return { reclaimed, abandoned, skipped };
   }
 
-  /** Whether any cleanup choice is on, read now. */
+  /** Whether any cleanup choice is on (globally or on a Project override), read now. */
   #chosen(): boolean {
-    const choices = this.#options.cleanup();
-    return choices?.whenMerged === true || (choices?.inactivityDays ?? 0) >= 1;
+    if (this.#options.hasAnyCleanup !== undefined) return this.#options.hasAnyCleanup();
+    return hasAutomaticWorktreeCleanup(this.#options.cleanup());
   }
 
   /** What qualifies the thread's folder under the choices as they stand now, if anything. */
-  #triggerNow(
+  #triggersNow(
     thread: CodeThread,
     receipt: ManagedWorktreeReceipt,
-  ): WorktreeReclaimTrigger | undefined {
-    // With no choice on, no thread's activity is worth reading.
-    if (!this.#chosen()) return undefined;
-    return worktreeReclaimTrigger({
-      choices: this.#options.cleanup(),
+  ): ReadonlyArray<WorktreeReclaimTrigger> {
+    const choices = this.#options.cleanup(thread.projectId);
+    // With no choice on for this thread, its activity is not worth reading.
+    if (!hasAutomaticWorktreeCleanup(choices)) return [];
+    const settledAt = thread.completedAt === undefined ? undefined : Date.parse(thread.completedAt);
+    return worktreeReclaimTriggers({
+      choices,
       lastActivityAt: this.#lastActivityAt(thread, receipt),
+      ...(settledAt !== undefined && Number.isFinite(settledAt) ? { settledAt } : {}),
       now: this.#clock(),
     });
   }

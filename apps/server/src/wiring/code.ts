@@ -7,6 +7,12 @@ import { createDiskCleanupRouteHandler } from "../diskCleanupRoutes";
 import { createArchivedWorktreeRouteHandler } from "../archivedWorktreeRoutes";
 import { createArchivedWorktrees } from "../code/archivedWorktrees";
 import { cleanedUpWorktreeOf, createCleanedUpWorktrees } from "../code/cleanedUpWorktrees";
+import {
+  hasAutomaticWorktreeCleanup,
+  resolveWorktreeSettingsForProject,
+} from "@octant/domain/code-worktree-cleanup-policy";
+import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
+import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
 import {
@@ -927,6 +933,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "managedWorktreeRefsList"
     | "managedWorktreeBranchNames"
     | "managedWorktreeReclaim"
+    | "bindPullRequestMergedPredicate"
     | "managedWorktreeSourcePreview"
     | "probeProviderForThreads"
     | "providerFolderDiscoveryPorts"
@@ -972,6 +979,7 @@ export function wireCode(deps: CodeDependencies) {
     managedWorktreeReclaim,
     managedWorktreeService,
     managedWorktreeSetService,
+    bindPullRequestMergedPredicate,
     managedWorktreeSourcePreview,
     onGithubPullRequestsUnreadable,
     onCheckoutRemoved,
@@ -1062,8 +1070,11 @@ export function wireCode(deps: CodeDependencies) {
           }
           return result;
         }),
-      cleanupOnArchive: () =>
-        persistence.readCodeSettings()?.settings.worktrees?.cleanup?.onArchive !== false,
+      cleanupOnArchive: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup?.onArchive !== false,
     });
     const cleanedUpWorktrees = createCleanedUpWorktrees({
       readCodeThreads: () => persistence.readCodeThreads(),
@@ -1082,7 +1093,19 @@ export function wireCode(deps: CodeDependencies) {
       | { readonly at: number; readonly sequences: ReadonlyMap<string, number> }
       | undefined;
     const worktreeReclaimSweep = new WorktreeReclaimSweep({
-      cleanup: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
+      cleanup: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup,
+      hasAnyCleanup: () => {
+        const worktrees = persistence.readCodeSettings()?.settings.worktrees;
+        if (hasAutomaticWorktreeCleanup(worktrees?.cleanup)) return true;
+        if (worktrees?.byProject === undefined) return false;
+        return Object.values(worktrees.byProject).some((override) =>
+          hasAutomaticWorktreeCleanup(override.cleanup),
+        );
+      },
       threads: () => persistence.readCodeThreads(),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
@@ -1822,6 +1845,31 @@ export function wireCode(deps: CodeDependencies) {
         }),
     });
     onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithub());
+    bindPullRequestMergedPredicate(({ threadId, branch, headCommittedAtMs }) => {
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      if (thread === undefined) return false;
+      const own = ownPullRequestsFromHistory(codeBoardEventStore.summaryForThread(thread.id));
+      const merged = projectPullRequestService.mergedPullRequestRecordsForThread(
+        threadId,
+        (pullRequest) =>
+          threadDeliversPullRequest({
+            thread,
+            own,
+            pullRequest,
+            sameRepository: (projectId, left, right) =>
+              pullRequestLinkService.areSameRepository(projectId, left, right),
+          }),
+      );
+      return merged.some((record) => {
+        if (record.crossRepository || record.headBranch !== branch) return false;
+        // Require a verified commit timestamp at or before the PR merge update
+        // (with a 60s clock-skew tolerance) so post-merge local commits are
+        // never discarded as delivered.
+        if (headCommittedAtMs === undefined) return false;
+        const mergedUpdatedAt = Date.parse(record.updatedAt);
+        return Number.isFinite(mergedUpdatedAt) && headCommittedAtMs <= mergedUpdatedAt + 60_000;
+      });
+    });
     // The cadence acts as the host, not as any renderer window. The window
     // identity below exists only to satisfy window-shaped observe signatures;
     // on this host `projectService.bootstrap` and Code Project access checks

@@ -31,6 +31,7 @@ export interface ThreadArtifactPurgeInput {
   readonly managedWorktreeRootPaths: (
     repositoryRoot: string,
     repositoryId: string,
+    customWorktreeRoot?: string,
   ) => ReadonlyArray<string>;
   /**
    * Directories holding multi-repository worktree-set folders for one Code
@@ -500,11 +501,17 @@ function worktreeReceiptEvidence(
   ) {
     return { ...(threadId === undefined ? {} : { threadId }), deletable: false };
   }
+  const customWorktreeRoot =
+    typeof parsed.customWorktreeRoot === "string" && parsed.customWorktreeRoot.length > 0
+      ? parsed.customWorktreeRoot
+      : undefined;
   const target = resolve(path);
-  const inside = input.managedWorktreeRootPaths(repositoryRoot, repositoryId).some((root) => {
-    const within = relative(resolve(root), target);
-    return within.length > 0 && !within.startsWith("..") && !isAbsolute(within);
-  });
+  const inside = input
+    .managedWorktreeRootPaths(repositoryRoot, repositoryId, customWorktreeRoot)
+    .some((root) => {
+      const within = relative(resolve(root), target);
+      return within.length > 0 && !within.startsWith("..") && !isAbsolute(within);
+    });
   if (!inside || target === resolve(input.dataDirectory)) {
     return { threadId, deletable: false };
   }

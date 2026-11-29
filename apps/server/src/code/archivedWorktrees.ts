@@ -7,6 +7,7 @@ import type {
   CodeCheckoutIdentity,
   CodeThread,
   CodeThreadId,
+  ProjectId,
   RemoveArchivedWorktreeResult,
 } from "@octant/contracts";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
@@ -66,9 +67,9 @@ export interface ArchivedWorktreesDependencies {
   readonly workGoing?: (threadId: CodeThreadId) => boolean;
   /**
    * Whether archiving a thread removes its clean, delivered worktree. Absent is
-   * on: a person turns it off in Settings › Code › Worktrees.
+   * on: a person turns it off in Settings › Code › Worktrees (globally or per Project).
    */
-  readonly cleanupOnArchive?: () => boolean;
+  readonly cleanupOnArchive?: (projectId?: ProjectId) => boolean;
   /** Override for tests; production walks the folder. */
   readonly measure?: (path: string) => Promise<FolderSize | undefined>;
 }
@@ -214,7 +215,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     async reclaimOnArchive(threadId: CodeThreadId): Promise<void> {
       const thread = dependencies.readCodeThread(threadId);
       if (thread?.lifecycle !== "archived") return;
-      if (dependencies.cleanupOnArchive?.() === false) return;
+      if (dependencies.cleanupOnArchive?.(thread.projectId) === false) return;
       // A turn still running keeps its worktree; it stays listed in Settings.
       if (dependencies.turnInProgress(threadId) || dependencies.workGoing?.(threadId) === true)
         return;

@@ -153,9 +153,16 @@ export function createManagedWorktreeNodePorts(): {
     observeParent: async (path) => {
       try {
         const canonicalPath = await realpath(path);
+        const metadata = await lstat(canonicalPath, { bigint: true });
+        if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+          return { status: "unavailable" };
+        }
         return {
           status: "available",
-          parent: { canonicalPath, identity: await statIdentity(canonicalPath) },
+          parent: {
+            canonicalPath,
+            identity: { device: metadata.dev.toString(10), inode: metadata.ino.toString(10) },
+          },
         };
       } catch (error) {
         return isMissingError(error) ? { status: "unavailable" } : { status: "failed" };
@@ -420,6 +427,35 @@ export function createManagedWorktreeNodePorts(): {
           .some((name) => name.length > 0 && name !== own),
       };
     },
+    isUnchanged: async (input, signal) => {
+      const ahead = await run(
+        "git",
+        [
+          "-C",
+          input.targetPath,
+          "rev-list",
+          "--count",
+          "--end-of-options",
+          `${input.startPoint}..HEAD`,
+        ],
+        signal,
+      );
+      if (ahead.exitCode !== 0) return { status: "failed" };
+      const count = Number(ahead.stdout.trim());
+      if (!Number.isInteger(count) || count < 0) return { status: "failed" };
+      return { status: "observed", unchanged: count === 0 };
+    },
+    readHeadCommittedAtMs: async (targetPath, signal) => {
+      const result = await run(
+        "git",
+        ["-C", targetPath, "show", "-s", "--format=%ct", "HEAD"],
+        signal,
+      );
+      if (result.exitCode !== 0) return { status: "failed" };
+      const seconds = Number(result.stdout.trim());
+      if (!Number.isFinite(seconds) || seconds <= 0) return { status: "failed" };
+      return { status: "observed", committedAtMs: seconds * 1_000 };
+    },
     fetchRemote: async (repositoryRoot, remoteName, branchName, signal) => {
       const result = await run(
         "git",
@@ -430,10 +466,25 @@ export function createManagedWorktreeNodePorts(): {
       if (result.exitCode !== 0) {
         return result.exitCode === 128 ? { status: "interrupted" } : { status: "failed" };
       }
+      const shortBranch = branchName.replace(/^refs\/heads\//, "");
+      // Prefer the base branch's tracked upstream ref when it points at the
+      // selected remote (even if the remote branch's name differs from local).
+      let remoteRef = `refs/remotes/${remoteName}/${shortBranch}`;
+      const upstream = await run(
+        "git",
+        ["-C", repositoryRoot, "rev-parse", "--symbolic-full-name", `${shortBranch}@{upstream}`],
+        signal,
+      );
+      if (upstream.exitCode === 0) {
+        const tracked = upstream.stdout.trim();
+        if (tracked.startsWith(`refs/remotes/${remoteName}/`)) {
+          remoteRef = tracked;
+        }
+      }
       // Resolve the selected remote-tracking branch to the exact fetched commit.
       const headResult = await run(
         "git",
-        ["-C", repositoryRoot, "rev-parse", "--verify", `refs/remotes/${remoteName}/${branchName}`],
+        ["-C", repositoryRoot, "rev-parse", "--verify", remoteRef],
         signal,
       );
       if (headResult.exitCode !== 0) {

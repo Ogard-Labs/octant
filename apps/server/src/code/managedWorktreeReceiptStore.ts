@@ -48,6 +48,12 @@ export interface CreateManagedWorktreeReceiptInput {
   readonly checkoutId: string;
   readonly canonicalRepositoryPath: string;
   readonly canonicalWorktreePath: string;
+  /**
+   * Canonical custom directory configured on this host when this worktree was
+   * created outside the default sibling folder. Absent for default sibling
+   * worktrees so older receipts stay byte-for-byte identical.
+   */
+  readonly customWorktreeRoot?: string;
   readonly branchIntent: string;
   readonly refIntent: string;
   readonly expectedHead: string;
@@ -206,11 +212,12 @@ function decodeReceipt(value: unknown): ManagedWorktreeReceipt {
   if (
     !isRecord(value) ||
     Object.keys(value).length < requiredReceiptFields.length ||
-    Object.keys(value).length > requiredReceiptFields.length + 8 ||
+    Object.keys(value).length > requiredReceiptFields.length + 9 ||
     requiredReceiptFields.some((field) => !(field in value)) ||
     Object.keys(value).some(
       (field) =>
         !requiredReceiptFields.includes(field as (typeof requiredReceiptFields)[number]) &&
+        field !== "customWorktreeRoot" &&
         field !== "source" &&
         field !== "setupRecipe" &&
         field !== "seed" &&
@@ -228,6 +235,7 @@ function decodeReceipt(value: unknown): ManagedWorktreeReceipt {
     !isUuid(value.checkoutId) ||
     !isCanonicalPath(value.canonicalRepositoryPath) ||
     !isCanonicalPath(value.canonicalWorktreePath) ||
+    (value.customWorktreeRoot !== undefined && !isCanonicalPath(value.customWorktreeRoot)) ||
     !isIntent(value.branchIntent, 255) ||
     !isIntent(value.refIntent, 512) ||
     typeof value.expectedHead !== "string" ||
@@ -255,6 +263,9 @@ function decodeReceipt(value: unknown): ManagedWorktreeReceipt {
     checkoutId: value.checkoutId,
     canonicalRepositoryPath: value.canonicalRepositoryPath,
     canonicalWorktreePath: value.canonicalWorktreePath,
+    ...(value.customWorktreeRoot === undefined
+      ? {}
+      : { customWorktreeRoot: value.customWorktreeRoot as string }),
     branchIntent: value.branchIntent,
     refIntent: value.refIntent,
     expectedHead: value.expectedHead,

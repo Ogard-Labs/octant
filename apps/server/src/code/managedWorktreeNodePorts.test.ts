@@ -382,10 +382,25 @@ describe("managed worktree Node ports", () => {
         git,
         checkoutId,
         receipts,
+        authority,
         receiptId: created.receipt.receiptId,
-        reclaim: (trigger: "inactivity" | "delivered" = "inactivity") =>
+        reclaim: (
+          trigger: "inactivity" | "settled" | "delivered" | "unchanged" = "inactivity",
+          options?: {
+            readonly ignoredFiles?: "keep" | "remove";
+            readonly triggers?: ReadonlyArray<"inactivity" | "settled" | "delivered" | "unchanged">;
+          },
+        ) =>
           reclaimService.reclaim(
-            { receiptId: created.receipt.receiptId, trigger, isIdle: () => true },
+            {
+              receiptId: created.receipt.receiptId,
+              trigger,
+              ...(options?.triggers === undefined ? {} : { triggers: options.triggers }),
+              ...(options?.ignoredFiles === undefined
+                ? {}
+                : { ignoredFiles: options.ignoredFiles }),
+              isIdle: () => true,
+            },
             signal,
           ),
         restore: () => reclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
@@ -957,6 +972,208 @@ describe("managed worktree Node ports", () => {
         expect(await listed(extra)).not.toContain("prunable");
       }
     });
+
+    it("reclaims a worktree with ignored files when ignoredFiles is remove, while still refusing untracked files", async () => {
+      const w = await readyWorktree();
+      await writeFile(join(w.created.targetPath, ".gitignore"), ".env\nnode_modules/\n");
+      await w.git("-C", w.created.targetPath, "add", ".gitignore");
+      await w.git("-C", w.created.targetPath, "commit", "-m", "ignore env and deps");
+      await writeFile(join(w.created.targetPath, ".env"), "LOCAL=1");
+      await mkdir(join(w.created.targetPath, "node_modules"), { recursive: true });
+      await writeFile(join(w.created.targetPath, "node_modules", "pkg.js"), "module.exports = 1;");
+
+      // Default keep policy refuses because of ignored files.
+      await expect(w.reclaim("inactivity", { ignoredFiles: "keep" })).resolves.toMatchObject({
+        status: "refused",
+        reason: "unrecoverable-files",
+      });
+
+      // Adding an untracked file is still refused even when ignoredFiles is remove.
+      await writeFile(join(w.created.targetPath, "untracked.txt"), "keep me");
+      await expect(w.reclaim("inactivity", { ignoredFiles: "remove" })).resolves.toMatchObject({
+        status: "refused",
+        reason: "dirty",
+      });
+      await rm(join(w.created.targetPath, "untracked.txt"));
+
+      // With only ignored files present, remove policy reclaims cleanly and restores cleanly.
+      await expect(w.reclaim("inactivity", { ignoredFiles: "remove" })).resolves.toMatchObject({
+        status: "reclaimed",
+      });
+      await expect(w.restore()).resolves.toMatchObject({ status: "restored" });
+    });
+
+    it("reclaims an unchanged worktree when unchanged trigger applies and refuses once a commit exists", async () => {
+      const w = await readyWorktree();
+      await expect(
+        w.reclaim("delivered", { triggers: ["delivered", "unchanged"] }),
+      ).resolves.toMatchObject({ status: "reclaimed" });
+      await expect(w.restore()).resolves.toMatchObject({ status: "restored" });
+
+      await writeFile(join(w.created.targetPath, "change.txt"), "hello");
+      await w.git("-C", w.created.targetPath, "add", "change.txt");
+      await w.git("-C", w.created.targetPath, "commit", "-m", "local work");
+      await expect(w.reclaim("unchanged")).resolves.toMatchObject({
+        status: "refused",
+        reason: "undelivered",
+      });
+    });
+
+    it("reclaims a squash-merged worktree when the linked pull request is merged and refuses newer local commits", async () => {
+      const w = await readyWorktree();
+      await writeFile(join(w.created.targetPath, "feature.txt"), "hello");
+      await w.git("-C", w.created.targetPath, "add", "feature.txt");
+      await w.git("-C", w.created.targetPath, "commit", "-m", "squash me");
+      const headTime = await w.ports.git.readHeadCommittedAtMs?.(w.created.targetPath, signal);
+      expect(headTime?.status).toBe("observed");
+      const mergedAtMs = headTime?.status === "observed" ? headTime.committedAtMs + 5_000 : 0;
+
+      let simulatePostMerge = false;
+      const prReclaim = new ManagedWorktreeReclaimService({
+        receipts: w.receipts,
+        ...w.ports,
+        authority: w.authority,
+        isPullRequestMerged: ({ headCommittedAtMs }) =>
+          !simulatePostMerge && headCommittedAtMs !== undefined && headCommittedAtMs <= mergedAtMs,
+      });
+
+      // Without PR merge awareness, git ancestry says undelivered (not in development).
+      await expect(w.reclaim("delivered")).resolves.toMatchObject({
+        status: "refused",
+        reason: "undelivered",
+      });
+
+      // If a commit landed after merge, PR merge awareness refuses.
+      simulatePostMerge = true;
+      await expect(
+        prReclaim.reclaim(
+          { receiptId: w.receiptId, trigger: "delivered", isIdle: () => true },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "refused", reason: "undelivered" });
+
+      // When the PR is merged at/after HEAD commit time, reclaim succeeds.
+      simulatePostMerge = false;
+      await expect(
+        prReclaim.reclaim(
+          { receiptId: w.receiptId, trigger: "delivered", isIdle: () => true },
+          signal,
+        ),
+      ).resolves.toMatchObject({ status: "reclaimed" });
+    });
+  });
+
+  it("creates, reclaims, and restores a managed worktree in a custom location even after the location setting changes", async () => {
+    const fixture = await createRepository();
+    const customBase = await mkdtemp(join(tmpdir(), "octant-custom-worktree-location-"));
+    directories.push(customBase);
+    const canonicalCustomBase = await realpath(customBase);
+    const ports = createManagedWorktreeNodePorts();
+    const observed = await ports.repository.observe(fixture.repository, signal);
+    if (observed.status !== "available") throw new Error("expected available repository");
+    const receipts = new ManagedWorktreeReceiptStore({ dataDirectory: fixture.data });
+    const threadId = decodeCodeThreadId("82000000-0000-4000-8000-000000000001");
+    const repositoryId = decodeCodeRepositoryId(observed.repositoryId);
+    const checkoutId = deriveManagedWorktreeCheckoutId({ repositoryId, threadId });
+    const authority = {
+      observeCleanupEligibility: async () => ({
+        status: "eligible" as const,
+        active: true,
+        delivered: true,
+        checkoutId,
+        repositoryId,
+      }),
+    };
+    let configuredLocation: string | undefined = customBase;
+    const service = new ManagedWorktreeService({
+      grants: new ManagedRootGrantStore(() => "82000000-0000-4000-8000-000000000003"),
+      receipts,
+      ...ports,
+      authority,
+      worktreeBaseDirectory: () => configuredLocation,
+      now: () => 1_000,
+    });
+    const input = {
+      authenticatedWindowId: decodeWindowId("82000000-0000-4000-8000-000000000005"),
+      projectId: decodeProjectId("82000000-0000-4000-8000-000000000006"),
+      bindingRevisionId: decodeBindingRevisionId("82000000-0000-4000-8000-000000000007"),
+      repositoryId,
+      repositoryRoot: await realpath(fixture.repository),
+      threadId,
+      checkoutId,
+      branchIntent: "feature/custom-location",
+      startPoint: observed.checkout.head,
+      sourceBranch: "development",
+      sourceMode: "local" as const,
+    } as const;
+    const plan = await service.planCreation(input, signal);
+    if (plan.status !== "planned") throw new Error(`expected planned, got ${plan.status}`);
+    expect(plan.targetPath).toBe(
+      join(canonicalCustomBase, ".octant-worktrees", repositoryId, threadId),
+    );
+    const created = await service.create({ ...input, grantId: plan.grant.grantId }, signal);
+    if (created.status !== "ready") throw new Error("expected ready worktree");
+    expect(created.receipt.customWorktreeRoot).toBe(canonicalCustomBase);
+
+    // Clearing the setting leaves the existing worktree in place and keeps it reclaimable/restorable.
+    configuredLocation = undefined;
+    const reclaimService = new ManagedWorktreeReclaimService({
+      receipts,
+      ...ports,
+      authority,
+    });
+    await expect(
+      reclaimService.reclaim(
+        { receiptId: created.receipt.receiptId, trigger: "inactivity", isIdle: () => true },
+        signal,
+      ),
+    ).resolves.toMatchObject({ status: "reclaimed" });
+    await expect(
+      reclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
+    ).resolves.toMatchObject({ status: "restored" });
+
+    // Refuses a location inside the repository itself.
+    configuredLocation = fixture.repository;
+    const insidePlan = await service.planCreation(
+      {
+        ...input,
+        threadId: decodeCodeThreadId("82000000-0000-4000-8000-000000000099"),
+        checkoutId: deriveManagedWorktreeCheckoutId({
+          repositoryId,
+          threadId: decodeCodeThreadId("82000000-0000-4000-8000-000000000099"),
+        }),
+        branchIntent: "feature/inside-repo",
+      },
+      signal,
+    );
+    expect(insidePlan).toEqual({ status: "refused", reason: "repository-mismatch" });
+  });
+
+  it("fetches and resolves the tracked upstream remote branch even when its name differs from the local branch", async () => {
+    const fixture = await createRepository();
+    const remoteRepo = await mkdtemp(join(tmpdir(), "octant-remote-upstream-"));
+    directories.push(remoteRepo);
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1" };
+    await execFileAsync("git", ["init", "--bare", "-b", "main", remoteRepo], { env });
+    await execFileAsync("git", ["-C", fixture.repository, "remote", "add", "origin", remoteRepo], {
+      env,
+    });
+    await execFileAsync(
+      "git",
+      ["-C", fixture.repository, "push", "-u", "origin", "development:refs/heads/main"],
+      { env },
+    );
+    const expectedHead = (
+      await execFileAsync("git", ["-C", fixture.repository, "rev-parse", "HEAD"], { env })
+    ).stdout.trim();
+    const ports = createManagedWorktreeNodePorts();
+    const fetched = await ports.git.fetchRemote(
+      fixture.repository,
+      "origin",
+      "development",
+      signal,
+    );
+    expect(fetched).toEqual({ status: "fetched", remoteHead: expectedHead });
   });
 
   it("rejects invalid branch names before invoking worktree mutation", async () => {

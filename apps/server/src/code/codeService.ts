@@ -176,6 +176,7 @@ import {
   type ProfileThreadContextSnapshot,
 } from "@octant/domain/agent-profile-policy";
 import { ACCESS_POSTURE_RANK, authorizeCodeOperation } from "@octant/domain/code-policy";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
 import { evaluateCodeDeliveryOutcomeProposal } from "@octant/domain/delivery-target-policy";
@@ -334,14 +335,32 @@ function answeredSettings(settings: CodeSettings): CodeSettings {
   };
 }
 
+function compactWorktreePolicy(
+  policy: import("@octant/contracts/code").CodeWorktreeProjectOverride,
+): import("@octant/contracts/code").CodeWorktreeProjectOverride {
+  const { cleanup, ...rest } = policy;
+  return cleanup === undefined || Object.keys(cleanup).length === 0 ? rest : { ...rest, cleanup };
+}
+
 /** An empty choice is the defaults, so it is stored as none. */
 function worktreeSettingsField(worktrees: CodeWorktreeSettings | undefined): {
   readonly worktrees?: CodeWorktreeSettings;
 } {
   if (worktrees === undefined) return {};
-  const { cleanup, ...naming } = worktrees;
+  const { byProject, ...globalPolicy } = worktrees;
+  const keptGlobal = compactWorktreePolicy(globalPolicy);
+  const keptByProject =
+    byProject === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(byProject)
+            .map(([projectId, override]) => [projectId, compactWorktreePolicy(override)] as const)
+            .filter(([, override]) => Object.keys(override).length > 0),
+        );
   const kept: CodeWorktreeSettings =
-    cleanup === undefined || Object.keys(cleanup).length === 0 ? naming : { ...naming, cleanup };
+    keptByProject === undefined || Object.keys(keptByProject).length === 0
+      ? keptGlobal
+      : { ...keptGlobal, byProject: keptByProject };
   return Object.keys(kept).length === 0 ? {} : { worktrees: kept };
 }
 
@@ -614,6 +633,7 @@ export interface CodeWorktreeBranchSuggestionPort {
       providerInstanceId: ProviderInstanceId;
       modelId: ProviderModelId;
       draft: string;
+      semantic?: boolean;
       signal?: AbortSignal;
     }>,
   ) => Promise<WorktreeBranchSuggestion>;
@@ -2926,6 +2946,12 @@ export class CodeService {
         const windowKey = String(authenticatedWindowId);
         if (this.#suggestingWindows.has(windowKey)) return declined("busy");
         this.#suggestingWindows.add(windowKey);
+        const projectWorktreeSettings = resolveWorktreeSettingsForProject(
+          this.#persistence.readCodeSettings()?.settings.worktrees,
+          command.projectId,
+        );
+        const semantic =
+          command.semantic ?? projectWorktreeSettings.branchNaming === "semantic-model";
         let suggestion: WorktreeBranchSuggestion;
         try {
           suggestion = await this.#worktreeBranchSuggestion.suggest({
@@ -2933,6 +2959,7 @@ export class CodeService {
             providerInstanceId: command.providerInstanceId,
             modelId: command.modelId,
             draft: command.draft,
+            ...(semantic ? { semantic: true } : {}),
             ...(signal === undefined ? {} : { signal }),
           });
         } catch {
@@ -2945,6 +2972,9 @@ export class CodeService {
             kind: "worktree-branch-suggested",
             projectId: command.projectId,
             words: suggestion.words,
+            ...(suggestion.semanticPrefix === undefined
+              ? {}
+              : { semanticPrefix: suggestion.semanticPrefix }),
           };
         }
         return declined(suggestion.status === "refused" ? suggestion.reason : "failed");
@@ -6026,7 +6056,10 @@ export class CodeService {
       deriveDeliveryBranch({
         baseBranch: current.deliveryTarget.branchIntent,
         shortId: String(current.id).replace(/-/g, "").slice(0, 12),
-        prefix: this.#persistence.readCodeSettings()?.settings.worktrees?.branchPrefix,
+        prefix: resolveWorktreeSettingsForProject(
+          this.#persistence.readCodeSettings()?.settings.worktrees,
+          current.projectId,
+        ).branchPrefix,
       });
     const input: ManagedCodeThreadCreationInput = {
       authenticatedWindowId: windowId,
@@ -7047,7 +7080,10 @@ export class CodeService {
           branchIntent: deriveDeliveryBranch({
             baseBranch: deliveryTarget.branchIntent,
             shortId: String(command.threadId).replace(/-/g, "").slice(0, 12),
-            prefix: this.#persistence.readCodeSettings()?.settings.worktrees?.branchPrefix,
+            prefix: resolveWorktreeSettingsForProject(
+              this.#persistence.readCodeSettings()?.settings.worktrees,
+              source.projectId,
+            ).branchPrefix,
           }),
         },
         sourceBranch: deliveryTarget.branchIntent,

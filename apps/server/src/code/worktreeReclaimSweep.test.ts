@@ -322,4 +322,42 @@ describe("worktree reclaim sweep", () => {
     await expect(sweep.pass()).resolves.toEqual({ reclaimed: [], abandoned: [], skipped: [] });
     expect(reclaim).not.toHaveBeenCalled();
   });
+
+  it("reclaims settled threads after settledDays (including 0) and passes per-Project ignoredFiles policy", async () => {
+    const settledThread = {
+      id: ids.recent,
+      projectId: "10000000-0000-4000-8000-000000000099",
+      checkoutId: ids.recent,
+      title: "recent",
+      lifecycle: "active",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      completedAt: new Date(now - 60_000).toISOString(),
+    };
+    const reclaim = vi.fn(async () => ({
+      status: "reclaimed" as const,
+      receipt: receipt(ids.recent),
+    }));
+    const sweep = new WorktreeReclaimSweep({
+      cleanup: () => ({ settledDays: 0, ignoredFiles: "remove" }),
+      threads: () => [settledThread] as never,
+      readCheckout: () =>
+        ({ kind: "managed-worktree", ownershipReceiptId: `receipt-${ids.recent}` }) as never,
+      loadReceipt: async () => receipt(ids.recent),
+      lastActivityAt: () => now,
+      threadHasWork: () => false,
+      reclaim,
+      abandon: vi.fn(async () => ({ status: "restored" as const, receipt: receipt(ids.recent) })),
+      clock: () => now,
+    });
+    const summary = await sweep.pass();
+    expect(summary.reclaimed).toEqual([ids.recent]);
+    expect(reclaim).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger: "settled",
+        triggers: ["settled"],
+        ignoredFiles: "remove",
+      }),
+      expect.any(AbortSignal),
+    );
+  });
 });
