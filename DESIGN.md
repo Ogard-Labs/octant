@@ -2066,7 +2066,8 @@ the earlier note that the approval card's buttons and copy stay unchanged.
   tool kind's glyph, a question mark for a question, the tone's icon for a
   notice, whose tile takes the tone at 16%); then the title in the primary
   ink at 500 and one line under it in the secondary ink at the detail size
-  (why the thread asks; "Your input · 3 questions"). No accent-coloured text.
+  (why the thread asks; a question set's progress, "1 of 3"). No
+  accent-coloured text.
 - **Well.** What the person answers about (a command, a path, a plan) sits in
   a wash of the ink at 6% (`--oct-fill-3`) on `--oct-radius-sm`, 8 by 12px,
   in the mono face at the detail size, wrapped rather than cut. The tray well
@@ -2078,6 +2079,27 @@ the earlier note that the approval card's buttons and copy stay unchanged.
   answer that proceeds last as the default button. Every answer is a real
   small button, secondary or default; none is bare text. A question's options
   keep their 1–9 number keys; no card adds another shortcut.
+- **Question card** (maintainer request, 2026-11-29). Compact, so a set of
+  questions does not fill the window. A question's short header and a limit
+  on its choices are the UI face at the detail size in the secondary ink,
+  never the code face; its prompt is the primary ink at 500. Each option is one
+  row on `--oct-radius-sm`, 4px by 8px: a 14px mark (`OctantCheckbox`, or a
+  ring drawn to the same recipe for one choice), the words at the regular
+  weight, the description in the secondary ink at the detail size on the same
+  line when it fits whole and under the words when not, and the number key's
+  quiet cap at the trailing edge. Rows sit 2px apart with no border; under the
+  pointer `--oct-wash-hover`, pressed `--oct-wash-pressed`, chosen
+  `--oct-fill-2` with the mark in the accent. Recommended is the secondary badge at
+  the regular weight. The written answer and the comment wait behind a quieter
+  row (**Other…**, **Anything to add?**) that opens a field on the words'
+  edge, one line growing to about three. The header ends in a 28px segmented
+  switch of two icon segments (**One at a time**, **All at once**). One at a
+  time keeps the step dots (6px, filled once answered, a ring while not, the
+  shown one 14px wide) at the leading edge of the answers row, then
+  Dismiss, Back and Next or Send answers. A step does not animate, and the
+  stacked list fades over 24px at the edge it continues past. Increased
+  contrast draws the strong hairline round a chosen row; forced colours draw
+  it in `Highlight`.
 - **States.** Increased contrast and reduced transparency make the fill
   opaque and draw the strong border; forced colours draw a `CanvasText` edge.
 

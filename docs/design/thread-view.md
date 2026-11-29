@@ -1558,12 +1558,20 @@ Every other request a Work agent waits on draws on the same screen, oldest
 first, with the desktop's words: a tool call as **Provider approval** (the
 action and what it does, **Approve** and **Deny**), and a question or a whole
 question set on one question card shared with native-harness, Chat and Code
-threads: each question's header and prompt with its limits (**Choose one**,
-**Select 1–n options**), each choice as a card with its description and a
-quiet **Recommended** pill, an always-visible written-answer field, the
-optional **Anything to add?**, one **Send answers** (**Send answer** for a
-single question) and, in Work, **Dismiss**, which ends the question unanswered
-as the desktop's does. Its unsent draft is kept in memory per request, so it
+threads: each question's header and prompt with a limit on several choices
+(**Choose 1–n**), each choice as a quiet 44pt row (the radio or check mark,
+its words, its description under them, a quiet **Recommended** tag; a chosen
+row takes a light ink fill), an **Other…** row that opens the written-answer
+field (always open for a question with no choices), the optional **Anything
+to add?**, one **Send answers** (**Send answer** for a single question) and,
+in Work, **Dismiss**, which ends the question unanswered as the desktop's
+does. A set of several shows one question at a time by default, with its
+header and "1 of 3", **Back** and **Next** (**Send answers** on the last),
+step dots that mark each question answered or not and step to it, a selection
+tick of the phone's haptics on a step, and a spoken "Question 2 of 3"; a
+segmented control under the title switches to **All at once**, and the phone
+remembers that choice in its own preference storage (maintainer request,
+2026-11-29). Answers are kept across steps and a change of layout. Its unsent draft is kept in memory per request, so it
 survives leaving the thread. In Chat and Code the card reads the thread's own
 waiting requests, narrowed by the host before its cap, so many requests on
 other threads never hide them (a host from before that read is asked for its

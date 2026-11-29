@@ -3107,19 +3107,46 @@ field stay text. It creates no Canvas.
 More than four decisions belong in a Canvas [choice block](canvas.md#choice-block),
 which has no question limit; the tool's description tells agents so.
 The card is one of the [cards above the composer](../../DESIGN.md#cards-above-the-composer):
-its header is a question-mark tile, its title, and what it needs on the line
-under the title ("Your input", with the count of questions when there are
-several), and its answers sit at the trailing edge, **Dismiss** before
-**Send answers** (maintainer request, 2026-11-29). Each question shows its short header above
-its prompt, and its choices as cards, each with its description; a chosen card
-takes the accent. Each question offers one choice or several choices, and an
-always-visible field for a written answer where the question takes one;
-writing there stands in for the question's choices, and choosing a card
-clears what was written. Recommendations are a quiet Recommended pill and
-never preselected. A person can add a comment alongside their choices by
-default. The questions scroll inside the card, so its Send stays in view. No
-question path cuts choices: every one shares a ceiling of twenty, and a
-provider that offers more is refused.
+its header is a question-mark tile, its title, and its progress on the line
+under the title, and its answers sit at the trailing edge, **Dismiss** before
+**Send answers** (maintainer request, 2026-11-29). The title names the set: the
+agent's own prompt, or "3 questions" when the prompt only lists the questions'
+headers, since each question shows its own. A lone question's line says "Your
+input". The card is compact (maintainer request, 2026-11-29). Each question
+shows its short header above its prompt, then its options as one quiet row
+each: the radio or check mark, the words, the description in the secondary
+ink beside them when it fits and under them when it does not, and its number
+key at the trailing edge. A chosen row takes a light ink fill and its mark; no
+row takes an accent block. Each question offers one choice or several choices;
+a limit on several is said under the prompt. Where the question takes a written
+answer, a last **Other…** row opens a field in its place, one line that grows to
+about three, which closes again when left empty. Writing there stands in for
+the question's choices, and choosing an option clears what was written.
+Recommendations are a quiet Recommended tag and never preselected. A person
+can add a comment alongside their choices by default, from an **Anything to
+add?** row that opens the same way.
+
+A set of several questions is answered **one at a time** or **all at once**
+(maintainer request, 2026-11-29). One at a time shows a single question with
+"1 of 3" as the progress, **Back** from the second question on, and **Next**,
+which on the last question is **Send answers**. All at once stacks every
+question, says how many are answered, and ends with **Send answers**; the
+questions scroll inside the card and fade at the edge they continue past, so
+Send stays in view. A quiet switch in the card's header changes between the
+two, and the choice is remembered on the device. Until the person chooses, the
+card shows one at a time for more than two questions, in a phone-width window,
+or when the stacked card would pass 45% of the window's height, and all at
+once otherwise. A row of step dots beside the answers marks each question
+answered (filled) or not (a ring), the shown one drawn wider; each dot steps
+to its question, and all at once scrolls to it. Answers are kept across Back,
+Next and a change of layout, and Send answers is enabled only when every
+required question is answered. Back and Next move focus to the new question's
+first option and announce "Question 2 of 3" politely. They have no keys of
+their own: the number keys answer the shown question wherever in the card
+focus is, a key never sends, and Enter on a field never sends. A step
+changes without motion. A Canvas form is a page and always shows every
+question. No question path cuts choices: every one shares a ceiling of twenty,
+and a provider that offers more is refused.
 A provider-native form can explicitly omit this field when its protocol cannot
 return a comment; the host refuses a supplied comment for that exact ask.
 
@@ -3199,7 +3226,10 @@ own card; a Work agent's own set and a subagent's set are counted the same way. 
 approval keeps **Needs you**. The phone shows the same one card in Work,
 native-harness, Chat and Code threads, keeps its unsent draft in memory per
 request while the person leaves the thread and comes back, and its rows say
-**Input** for a waiting question.
+**Input** for a waiting question. On the phone a set of several is one at a
+time until the person chooses **All at once** in the card's segmented control,
+which the phone remembers (maintainer request, 2026-11-29; detail in
+[Thread view](thread-view.md)).
 
 A Code task's **Worktrees** control (an entry of Environment's Branch row, and
 an entry of the header's More menu when the Project has saved actions) opens its Setup tab beside
