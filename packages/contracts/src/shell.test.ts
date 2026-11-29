@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DefaultFolder,
   MAX_SIDEBAR_WIDTH,
   MAX_SPLIT_RATIO,
@@ -1500,6 +1501,62 @@ describe("environment presentation contracts", () => {
       },
     };
     expect(() => decodeShellSettings(withNonBoolean)).toThrow();
+  });
+
+  it("round-trips sidebarRowLayouts and rejects missing title or duplicate fields", () => {
+    const withLayouts = {
+      ...settings,
+      sidebarRowLayouts: {
+        ...DEFAULT_SIDEBAR_ROW_LAYOUTS,
+        activity: {
+          lines: {
+            top: [
+              { kind: "field", field: "title", display: "two-lines" },
+              { kind: "spacer" },
+              { kind: "field", field: "time-and-status", display: "with-label" },
+            ],
+            middle: [{ kind: "field", field: "pull-request", display: "with-checks" }],
+            bottom: [],
+          },
+          rowHeight: "uniform",
+        },
+      },
+    };
+    expect(decodeShellSettings(withLayouts).sidebarRowLayouts).toEqual(
+      withLayouts.sidebarRowLayouts,
+    );
+
+    const missingTitle = {
+      ...settings,
+      sidebarRowLayouts: {
+        ...DEFAULT_SIDEBAR_ROW_LAYOUTS,
+        activity: {
+          ...DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
+          lines: {
+            top: [{ kind: "field", field: "time-and-status" }],
+            middle: [],
+            bottom: [],
+          },
+        },
+      },
+    };
+    expect(() => decodeShellSettings(missingTitle)).toThrow();
+
+    const duplicateField = {
+      ...settings,
+      sidebarRowLayouts: {
+        ...DEFAULT_SIDEBAR_ROW_LAYOUTS,
+        activity: {
+          ...DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
+          lines: {
+            top: [{ kind: "field", field: "title", display: "one-line" }],
+            middle: [{ kind: "field", field: "provider" }],
+            bottom: [{ kind: "field", field: "provider" }],
+          },
+        },
+      },
+    };
+    expect(() => decodeShellSettings(duplicateField)).toThrow();
   });
 
   it("decodes a set-environment-presentation command", () => {
