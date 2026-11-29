@@ -123,6 +123,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   { id: "questionnaire-card", narrow: true },
+  { id: "questionnaire-card-paged", narrow: true },
 ];
 
 /** The two window sizes a scene is drawn at. */
