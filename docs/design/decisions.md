@@ -1498,7 +1498,7 @@ After a crash or reboot the host repairs what it safely can and says what is wro
 
 - Projection-only damage over a sound journal rebuilds at startup, at most once per start. Journal damage refuses the start and leaves the journal unchanged.
 - The desktop recovery screen offers only what the refusal allows; restoring a backup needs a separate confirmation.
-- Running in the background and opening at login are off by default and change only from Octant's desktop windows.
+- The installed desktop can start the host at sign-in with just its menu bar or tray icon and keep it serving paired devices after the last window closes. Desktop background startup and the separate macOS open-window login item are off by default and change only from Octant's local windows. Headless hosts use the CLI service controls.
 - A process a restart ended offers a one-click restart, an ordinary start checked against current authority, with no grant the old process held. Extensions get no restart button. (maintainer decision, 2026-11-25)
 - Crash records are local and redacted, and leave only in a support bundle the person saves; native crash dumps are never collected.
 - A real Mac install and uninstall is a maintainer check still owed.

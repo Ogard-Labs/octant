@@ -784,23 +784,33 @@ kill by signal. The Windows logon entry does not restart a crashed host
 ([Windows CLI](#current-release-boundary)). A start that failed on configuration does not loop. No telemetry
 is involved at any step.
 
-**Background host and recovery screen.** Settings > General offers "Keep
-Octant running in the background" and, on macOS, "Open Octant at login". Both
-are off by default (maintainer decision, 2026-11-12). The first installs the
-same per-user LaunchAgent or systemd user unit `octant` manages, pointed at the
-installed app's own windowless host (`--octant-host-only
---octant-background-service`) with no inherited environment, so the host starts
-at login and the service manager restarts it after an unexpected exit while a
-deliberate Quit stays quit. The second switch marks the launch as the service's:
-unlike a Nightly client's host-only launch, it never arms the first-window
-grace that stops a host no client joined, so it runs until an explicit quit. The second is the
-operating system's login item for the app. Each switch shows what the
-operating system reports after a change, so a service `octant` installed shows
-as on. Only Octant's own top-level desktop windows reach these switches
-through the main process: a paired device talks to the host over the network
-and a Nightly client's bridge omits them, so neither can change them. A
-development run and Windows offer neither. When the managed host refuses to
-start and prints its refusal record, the desktop opens a recovery window
+**Background host and recovery screen.** In the installed Octant desktop app,
+Settings > General > “Keep Octant running in the background” starts the host at
+sign-in with no ordinary window. Its Octant icon appears in the macOS menu bar,
+Windows notification area or Linux system tray. Closing the last window keeps
+the host serving work and its already paired devices. Open Octant shows the
+window on the running host, and Quit Octant uses the usual quit checks.
+On macOS, “Open Octant at login” separately requests a visible window. Both
+switches default to off and report the operating system's state. Only Octant's
+own local windows offer them.
+
+The desktop registers its installed executable with `--octant-host-only
+--octant-background-service`. This launch skips the first-Nightly-window grace.
+macOS uses the per-user LaunchAgent, Linux uses the installed AppImage or
+executable in a systemd user unit wanted by the graphical session, and Windows
+uses the current user's Octant logon entry. Launchd and systemd restart the
+desktop host after an unexpected exit. Windows starts it at the next sign-in.
+Turning off desktop startup takes effect at the next login.
+
+Headless installations use `octant server enable` and `octant server disable`.
+The Linux headless unit starts with the user's default target, including at
+boot when the account has lingering enabled. A macOS headless login agent
+starts at login and the hub's launch daemon can start before login. Headless
+services run without a desktop window or tray. Startup reuses the host's
+existing listener, pairing and thread recovery rules.
+
+When the managed host refuses to start and prints its refusal record, the
+desktop opens a recovery window
 instead of an error dialog and quit. The window is a static page with no
 script that explains the refusal in plain words and offers only the actions
 that refusal allows: for a damaged store, rebuilding from the journal and
@@ -24220,14 +24230,14 @@ refuse by name on Windows.
   with no user info. `cmd /c start` would read `&`, `^` and `%` in the link
   as command syntax, and Explorer splits its argument at commas.
 - **Service.** The service is a `REG_SZ` value named `Octant` under
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` holding the CLI's
-  own `server start`, each argument quoted for Windows' standard argument
-  parsing and written by `reg.exe` with an exact argument list. Install and
-  enable write it, disable removes it, and uninstall stops the host and
-  removes it. That value is the one record of automatic startup on Windows.
-  The host reads it for Settings, so Settings and `octant server status`
-  always agree; the host never writes it (only the CLI knows the command it
-  records), so Settings' enable and disable report unavailable there and name
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The desktop registers
+  its windowless launch from General. The CLI writes its own `server start`
+  command with `reg.exe`, quoting each argument for Windows' standard
+  argument parsing. CLI install and enable write the entry, disable removes
+  it, and uninstall stops the host and removes it. The server reads the entry
+  for lifecycle Settings and `octant server status`. The desktop switch also
+  checks whether Windows Startup Apps allows its registered executable and
+  arguments to launch. The server lifecycle controls direct the person to
   `octant server enable` and `octant server disable`. Settings' restart is
   unavailable too and names `octant server restart`: a drain would leave the
   host down until sign-in, since the value restarts nothing. The host's

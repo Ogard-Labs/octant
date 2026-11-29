@@ -13,6 +13,7 @@ import { showHostRecovery } from "./hostRecoveryWindow";
 import {
   attachWindowsDesktopHost,
   resolveWindowsDesktopHost,
+  windowsBackgroundService,
   requestWindowsDesktopHostStop,
 } from "./windowsDesktopHost";
 import {
@@ -20,11 +21,12 @@ import {
   DESKTOP_HOST_ONLY_SWITCH,
   resolvePackagedDesktopLaunch,
 } from "./desktopLaunch";
-import { createUserServiceManager } from "@octant/cli/service-manager";
+import { createUserServiceManager, userServiceStartup } from "@octant/cli/service-manager";
 import {
   createBackgroundHostSettings,
   decodeBackgroundHostChange,
   type BackgroundHostSettings,
+  type BackgroundHostState,
 } from "./backgroundHost";
 import { KeepAwakeController, readDesktopAgentWork } from "./keepAwakeController";
 import {
@@ -3563,16 +3565,22 @@ function updateHostTray(): void {
   const template = items.map(toTemplate);
   hostTray.setContextMenu(Menu.buildFromTemplate(template));
   hostTray.setToolTip(`Octant — ${hostStatusLabel()}`);
-  hostTray.setTitle?.(menuBarTitle(snapshot, fleet, shutdownProgress));
+  if (process.platform === "darwin")
+    hostTray.setTitle(menuBarTitle(snapshot, fleet, shutdownProgress));
 }
 
 function ensureHostTray(): void {
   const snapshot = hostLifecycle.snapshot();
   if (!shouldPresentHostTray(process.platform, snapshot.state)) return;
   if (hostTray === undefined) {
-    const iconPath = resolve(repositoryRoot(), "apps/desktop/resources/menuBarTemplate.png");
+    const icon = process.platform === "darwin" ? "menuBarTemplate.png" : "icon.png";
+    const iconPath = resolve(repositoryRoot(), "apps/desktop/resources", icon);
     hostTray = new Tray(createHostTrayImage(nativeImage, iconPath, process.platform));
-    hostTray.on("click", () => hostTray?.popUpContextMenu());
+    if (process.platform === "win32") {
+      hostTray.on("click", () => void runMenuBarAction("open-app"));
+    } else {
+      hostTray.on("click", () => hostTray?.popUpContextMenu());
+    }
   }
   updateHostTray();
   if (hostStatusPoll === undefined) {
@@ -4578,13 +4586,13 @@ function installIpcHandlers(): void {
   // the host over the network and a Nightly client's bridge omits them.
   ipcMain.handle(IPC_CHANNELS.backgroundHostState, (event) => {
     ownedTopLevelWindowContext(event);
-    return backgroundHost().read();
+    return backgroundHost().read().then(rememberBackgroundHost);
   });
   ipcMain.handle(IPC_CHANNELS.backgroundHostChange, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
     const change = decodeBackgroundHostChange(value);
     if (change === undefined) throw new Error("Octant rejected an invalid background setting.");
-    return backgroundHost().change(change);
+    return backgroundHost().change(change).then(rememberBackgroundHost);
   });
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
@@ -5713,24 +5721,37 @@ function disposeDesktopRemoteUpdate(): void {
   controller?.dispose();
 }
 
+let keepHostAfterWindowClose = false;
+function rememberBackgroundHost(state: BackgroundHostState): BackgroundHostState {
+  if (state.status === "available" && state.failure !== "background-service") {
+    keepHostAfterWindowClose = state.backgroundService;
+  }
+  return state;
+}
+
 let backgroundHostSettings: BackgroundHostSettings | undefined;
 function backgroundHost(): BackgroundHostSettings {
-  // The service starts this app's windowless host, so it exists only for an
-  // installed app on a system with a per-user service manager; a development
-  // run has no stable executable to point a login service at.
-  const serviceSupported =
-    app.isPackaged &&
-    desktopWindowsHost === undefined &&
-    (process.platform === "darwin" || process.platform === "linux");
-  backgroundHostSettings ??= createBackgroundHostSettings({
-    service: serviceSupported
-      ? createUserServiceManager({
-          paths: desktopPosixHostPaths(),
-          uid: process.getuid?.() ?? 0,
-          executable: process.execPath,
-          hostArguments: [DESKTOP_HOST_ONLY_SWITCH, DESKTOP_BACKGROUND_SERVICE_SWITCH],
-        })
-      : undefined,
+  if (backgroundHostSettings !== undefined) return backgroundHostSettings;
+  const supported = app.isPackaged && applicationIdentity.flavor === "stable";
+  let service;
+  if (supported && process.platform === "win32") {
+    service = windowsBackgroundService(app, process.execPath);
+  } else if (supported && (process.platform === "darwin" || process.platform === "linux")) {
+    service = userServiceStartup(
+      createUserServiceManager({
+        paths: desktopPosixHostPaths(),
+        uid: process.getuid?.() ?? 0,
+        // An AppImage unmounts its internal executable when the app exits.
+        executable:
+          process.platform === "linux"
+            ? (process.env.APPIMAGE ?? process.execPath)
+            : process.execPath,
+        hostArguments: [DESKTOP_HOST_ONLY_SWITCH, DESKTOP_BACKGROUND_SERVICE_SWITCH],
+      }),
+    );
+  }
+  backgroundHostSettings = createBackgroundHostSettings({
+    service,
     loginItem:
       process.platform === "darwin"
         ? {
@@ -6034,7 +6055,11 @@ async function prepareLinuxPeerEndpoint(): Promise<void> {
 }
 
 function startDesktopInstance(): void {
-  const hasSingleInstanceLock = app.requestSingleInstanceLock();
+  const launch = app.isPackaged
+    ? resolvePackagedDesktopLaunch(applicationIdentity, process.argv.slice(1))
+    : undefined;
+  const withoutWindow = launch?.kind === "host-only";
+  const hasSingleInstanceLock = app.requestSingleInstanceLock({ withoutWindow });
   if (!hasSingleInstanceLock) {
     app.quit();
     return;
@@ -6045,15 +6070,16 @@ function startDesktopInstance(): void {
     acceptCodeDeepLink(url);
     requestActiveWindow();
   });
-  const hostOnly = (args: ReadonlyArray<string>) =>
-    app.isPackaged &&
-    (process.platform === "darwin" ||
-      process.platform === "linux" ||
-      process.platform === "win32") &&
-    resolvePackagedDesktopLaunch(applicationIdentity, args).kind === "host-only";
-  app.on("second-instance", (_event, commandLine) => {
+  app.on("second-instance", (_event, commandLine, _directory, data) => {
     // A concurrent Nightly launch joins this owner without opening its shell.
-    if (hostOnly(commandLine.slice(1))) return;
+    // Chromium may add its own arguments before delivering commandLine.
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "withoutWindow" in data &&
+      data.withoutWindow === true
+    )
+      return;
     for (const argument of commandLine)
       if (argument.startsWith(`${applicationIdentity.scheme}://`)) acceptCodeDeepLink(argument);
     requestActiveWindow();
@@ -6079,14 +6105,21 @@ function startDesktopInstance(): void {
           filesClose.releaseAll();
         });
       }
-      const withoutWindow = hostOnly(process.argv.slice(1));
+      if (launch?.kind === "host-only" && launch.backgroundService) {
+        keepHostAfterWindowClose = true;
+      } else if (!withoutWindow && process.platform !== "darwin") {
+        try {
+          rememberBackgroundHost(await backgroundHost().read());
+        } catch (error) {
+          logQuitProblem(`Octant could not read its startup setting: ${String(error)}`);
+        }
+      }
       if (withoutWindow) {
         // The background service's host has no Nightly client to wait for: it
         // runs until an explicit quit. Only a Nightly-owned launch arms the
         // first-window grace that stops the host when no client arrives.
-        const launch = resolvePackagedDesktopLaunch(applicationIdentity, process.argv.slice(1));
         const waitForFirstNightlyWindow =
-          launch.kind === "host-only" && launch.backgroundService === true
+          launch.backgroundService === true
             ? () => {}
             : desktopClientLifetime.firstNightlyWindowWait();
         await startHostFromMenu();
@@ -6139,6 +6172,9 @@ function startDesktopInstance(): void {
         }
       }
       installApplicationMenu();
+      // macOS can emit activate during the initial launch. Once the host is
+      // ready, a Dock reopen is an explicit request for a window.
+      app.on("activate", requestActiveWindow);
       if (!withoutWindow) await requestActiveWindow();
     })
     .catch(handleFatalStartup);
@@ -6166,6 +6202,7 @@ else {
 app.on("window-all-closed", () => {
   if (
     process.platform !== "darwin" &&
+    !keepHostAfterWindowClose &&
     !noticeWindowIsClosing() &&
     pendingRendererRecoveries === 0 &&
     browserSurfaceHost?.persistentOwner?.retainsProcess() !== true
@@ -6174,7 +6211,6 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
-app.on("activate", requestActiveWindow);
 refuseClientCertificatesWithoutPage(app);
 app.on("before-quit", (event) => {
   if (quitPrepared) return;

@@ -18,7 +18,7 @@ export function shouldPresentHostTray(
   platform: NodeJS.Platform,
   _state: "attention-required" | "running" | "starting" | "stopped",
 ): boolean {
-  return platform === "darwin" || platform === "linux";
+  return platform === "darwin" || platform === "linux" || platform === "win32";
 }
 
 /**

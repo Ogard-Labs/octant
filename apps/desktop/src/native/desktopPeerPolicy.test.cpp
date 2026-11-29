@@ -25,7 +25,13 @@ int main(int argc, char **argv) {
                                                    "--inspect"};
   const std::array<std::string_view, 2> terminal = {"--octant-terminal-cli",
                                                     "--help"};
-  if (!octant::desktop_peer::ordinary_desktop_arguments(true, host_only) ||
+  const std::array<std::string_view, 2> background = {"--octant-host-only",
+                                                     "--octant-background-service"};
+  const std::array<std::string_view, 1> marker = {"--octant-background-service"};
+  if (!octant::desktop_peer::ordinary_desktop_arguments(true, background) ||
+      octant::desktop_peer::ordinary_desktop_arguments(false, background) ||
+      octant::desktop_peer::ordinary_desktop_arguments(true, marker) ||
+      !octant::desktop_peer::ordinary_desktop_arguments(true, host_only) ||
       octant::desktop_peer::ordinary_desktop_arguments(false, host_only) ||
       octant::desktop_peer::ordinary_desktop_arguments(true, mixed) ||
       octant::desktop_peer::ordinary_desktop_arguments(true, duplicate_role) ||

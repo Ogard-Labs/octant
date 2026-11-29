@@ -15,6 +15,7 @@ import {
 } from "@octant/host-runtime";
 import {
   createUserServiceManager,
+  userServiceStartup,
   ServiceManagerError,
   type UserServiceManager,
   type UserServiceStatus,
@@ -128,8 +129,7 @@ async function executeServerLifecycleCommand(input: {
   }
 
   if (dependencies.action === "enable") {
-    await serviceManager.install();
-    await serviceManager.enable();
+    await userServiceStartup(serviceManager).write(true);
     const nextPolicy = await policyStore.setEnabled(true);
     const report = await buildReport({ policy: nextPolicy, serviceManager, control });
     return writeReport(report, dependencies.stdout);

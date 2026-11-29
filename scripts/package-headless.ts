@@ -273,7 +273,6 @@ export function renderHeadlessServiceTemplate(platform: "darwin" | "linux"): str
     return [
       "[Unit]",
       "Description=Octant per-user host service",
-      "After=default.target",
       "StartLimitIntervalSec=60s",
       "StartLimitBurst=5",
       "",
