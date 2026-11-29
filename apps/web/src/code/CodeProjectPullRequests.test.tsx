@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import type { CodeClient } from "@octant/client-runtime";
 import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
-import { CodeProjectPullRequests } from "./CodeProjectPullRequests";
+import { CodeProjectPullRequests, createFirstVisitFetch } from "./CodeProjectPullRequests";
 
 const projectA = "10000000-0000-4000-8000-000000000001";
 const projectB = "10000000-0000-4000-8000-000000000002";
@@ -1205,6 +1205,173 @@ describe("CodeProjectPullRequests", () => {
     expect(document.querySelector(".pr-page")).not.toHaveAttribute("data-empty");
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
     expect(document.querySelector(".code-project-pull-requests__status")).not.toBeNull();
+  });
+
+  describe("first visit", () => {
+    const unchecked = () =>
+      view({
+        rows: [],
+        freshness: { status: "empty" },
+        projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+      });
+
+    function visit(
+      options: {
+        readonly cached?: CodeProjectPullRequestView;
+        readonly viewerLogin?: string | undefined;
+        readonly session?: ReturnType<typeof createFirstVisitFetch>;
+        readonly refresh?: (
+          command: CodeProjectPullRequestRefreshCommand,
+        ) => Promise<CodeProjectPullRequestView>;
+      } = {},
+    ) {
+      const cached = options.cached ?? unchecked();
+      const load = vi.fn(async () => cached);
+      const refresh = vi.fn(options.refresh ?? (async () => view()));
+      const viewerLogin = "viewerLogin" in options ? options.viewerLogin : "octocat";
+      const element = (
+        <CodeProjectPullRequests
+          firstVisitFetch={options.session ?? createFirstVisitFetch()}
+          load={load}
+          refresh={refresh}
+          storage={memoryStorage()}
+          {...(viewerLogin === undefined ? {} : { viewerLogin })}
+        />
+      );
+      return { ...render(element), element, load, refresh };
+    }
+
+    it("fetches from GitHub once when nothing has been checked yet", async () => {
+      const { element, refresh, rerender } = visit();
+
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      rerender(element);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all" });
+    });
+
+    it("shows the refreshing state while that first fetch runs", async () => {
+      visit({ refresh: () => new Promise(() => {}) });
+
+      expect(await screen.findByRole("button", { name: "Refreshing…" })).toBeDisabled();
+      expect(screen.getByText("Loading pull requests")).toBeVisible();
+    });
+
+    it("fetches once GitHub access is known, when it is read after the page opens", async () => {
+      const session = createFirstVisitFetch();
+      const cached = unchecked();
+      const load = async () => cached;
+      const refresh = vi.fn(async () => view());
+      const { rerender } = render(
+        <CodeProjectPullRequests firstVisitFetch={session} load={load} refresh={refresh} />,
+      );
+      await screen.findByText("Pull requests have not been checked yet");
+      expect(refresh).not.toHaveBeenCalled();
+
+      rerender(
+        <CodeProjectPullRequests
+          firstVisitFetch={session}
+          load={load}
+          refresh={refresh}
+          viewerLogin="octocat"
+        />,
+      );
+
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not fetch when a check is already cached", async () => {
+      const { refresh } = visit({ cached: view() });
+
+      await screen.findByText("List active pull requests");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch when only some Projects have never been checked", async () => {
+      const { refresh } = visit({
+        cached: view({
+          projects: [projectAId, projectBId].map((projectId, index) => ({
+            kind: "connected",
+            projectId,
+            projectName: index === 0 ? "Octant" : "Aurora",
+            repositoryOwner: "octant",
+            repositoryName: index === 0 ? "octant" : "aurora",
+          })),
+          projectFreshness: [
+            {
+              projectId: projectA,
+              freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+            },
+            { projectId: projectB, freshness: { status: "empty" } },
+          ],
+        }),
+      });
+
+      await screen.findByText("List active pull requests");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch again when the page is reopened in the same window session", async () => {
+      const session = createFirstVisitFetch();
+      const first = visit({ session, refresh: async () => unchecked() });
+      await waitFor(() => expect(first.refresh).toHaveBeenCalledTimes(1));
+      first.unmount();
+
+      const second = visit({ session });
+
+      expect(await screen.findByText("Pull requests have not been checked yet")).toBeVisible();
+      expect(second.refresh).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch while GitHub is not connected", async () => {
+      const { refresh } = visit({ viewerLogin: undefined });
+
+      await screen.findByText("Pull requests have not been checked yet");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("does not fetch when no Project is on GitHub", async () => {
+      const { refresh } = visit({
+        cached: view({
+          projects: [{ kind: "unconnected", projectId: projectB, projectName: "Local notes" }],
+          rows: [],
+          freshness: { status: "empty" },
+        }),
+      });
+
+      await screen.findByText("None of your Code Projects is on GitHub");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("shows a refused first fetch as a refused Refresh is shown", async () => {
+      const refused = view({
+        rows: [],
+        freshness: { status: "stale", staleReason: "rate-limited" },
+        projectFreshness: [
+          { projectId: projectA, freshness: { status: "stale", staleReason: "rate-limited" } },
+        ],
+      });
+      const { refresh } = visit({ refresh: async () => refused });
+
+      expect(await screen.findByText(/GitHub rate-limited the last refresh/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why when the first fetch cannot be made, and leaves Refresh in reach", async () => {
+      const { refresh } = visit({
+        refresh: async () => {
+          throw new PullRequestControlsUnavailableError();
+        },
+      });
+
+      expect(
+        await screen.findByText(new PullRequestControlsUnavailableError().message),
+      ).toBeVisible();
+      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("selects a pull request row without refreshing GitHub", async () => {

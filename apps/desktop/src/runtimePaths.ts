@@ -6,8 +6,12 @@ import {
   desktopWindowStorageDirectory,
   type DesktopIdentity,
 } from "@octant/host-runtime/desktop-identity";
-import { resolveHostRuntimePaths, type HostRuntimePaths } from "@octant/host-runtime/paths";
-import { resolveHostOwningStartup } from "./nightlyTestData";
+import {
+  HostRuntimePathError,
+  resolveHostRuntimePaths,
+  type HostRuntimePaths,
+} from "@octant/host-runtime/paths";
+import { resolveHostOwningStartup, type HostOwningStartup } from "./nightlyTestData";
 
 export const BROWSER_EDITABLE_PRELOAD_FILENAME = "browserEditablePreload.cjs" as const;
 export const DESKTOP_PRELOAD_FILENAME = "preload.cjs" as const;
@@ -156,6 +160,42 @@ export function resolveDesktopHostRuntimePaths(
     },
     options,
   );
+}
+
+/**
+ * The host paths the host-owning desktop starts on, creating the data folder.
+ * The entry checks them and `main.ts` uses them, so both ask the same question.
+ */
+export function resolveStartingHostRuntimePaths(
+  startup: Extract<HostOwningStartup, { readonly kind: "start" }>,
+  appDataDirectory: string,
+  platform: NodeJS.Platform,
+  env: Readonly<Record<string, string | undefined>>,
+): HostRuntimePaths {
+  return resolveDesktopHostRuntimePaths(
+    startup.configuredDataDirectory,
+    appDataDirectory,
+    platform,
+    startup.logsDirectory === undefined ? env : { ...env, OCTANT_LOGS_DIR: startup.logsDirectory },
+  );
+}
+
+/**
+ * Why the host paths cannot be used, if they are refused. The entry asks before
+ * it loads `main.mjs`, which resolves them while it is still being evaluated: a
+ * packaged app on 2026-11-29, given a data folder behind a symbolic link, quit
+ * with an uncaught exception and no window.
+ */
+export function refusedStartingHostRuntimePaths(
+  ...input: Parameters<typeof resolveStartingHostRuntimePaths>
+): HostRuntimePathError | undefined {
+  try {
+    resolveStartingHostRuntimePaths(...input);
+    return undefined;
+  } catch (error) {
+    if (error instanceof HostRuntimePathError) return error;
+    throw error;
+  }
 }
 
 /**

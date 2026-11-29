@@ -8,8 +8,9 @@ import {
 import { app } from "electron";
 import { writeDiagnostic } from "./diagnosticLog";
 import { showStartupFailureAndQuit } from "./startupFailureElectron";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { enableCompileCache } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   desktopIdentity,
@@ -33,11 +34,17 @@ import {
 } from "./desktopPeerStatus";
 import {
   desktopUserDataDirectory,
+  refusedStartingHostRuntimePaths,
   resolveDesktopHostRuntimePaths,
   WINDOWS_HOST_OWNER_FILENAME,
 } from "./runtimePaths";
-import { resolveStartupHostRole, storeDesktopDataChoice } from "./nightlyTestData";
+import {
+  resolveHostOwningStartup,
+  resolveStartupHostRole,
+  storeDesktopDataChoice,
+} from "./nightlyTestData";
 import { createNightlyLaunchLinks } from "./nightlyLaunchLinks";
+import { formatDesktopStartupFailure } from "./startupFailureCopy";
 
 // Install the process error net before role checks or runtime imports so any
 // unhandled exception or rejection logs a redacted cause and exits non-zero
@@ -175,6 +182,7 @@ async function launchDesktop(): Promise<void> {
       env: process.env,
     });
     if (role.kind === "test-host") {
+      if (showRefusedHostPaths()) return;
       // Nightly's own host's main claims its links.
       launchLinks.stop();
       try {
@@ -217,6 +225,8 @@ async function launchDesktop(): Promise<void> {
           ...(windows === undefined ? {} : { windows: windows.endpoint }),
         })
       : undefined;
+  // Octant always owns its host; a Nightly that reaches here is only a client.
+  if (identity.mayStartHost && showRefusedHostPaths()) return;
   const outcome = await launchDesktopApplication(
     identity,
     async () => {
@@ -270,6 +280,59 @@ async function launchDesktop(): Promise<void> {
       ...(ownData === undefined ? {} : { alternative: ownData }),
     });
   }
+}
+
+/**
+ * Shows the startup failure window when the host-owning desktop's paths are
+ * refused, and says whether it did; `main.mjs` must then stay unloaded. Nothing
+ * has been started or claimed yet, so Quit has nothing to release. The window
+ * is not awaited: Electron becomes ready only after this module is evaluated.
+ */
+function showRefusedHostPaths(): boolean {
+  // Windows resolves its paths through the native profile instead.
+  if (process.platform !== "darwin" && process.platform !== "linux") return false;
+  const appDataDirectory = app.getPath("appData");
+  const startup = resolveHostOwningStartup({
+    identity,
+    role: resolveStartupHostRole({
+      identity,
+      windowStorageDirectory: desktopWindowStorageDirectory(identity, "", appDataDirectory),
+      appDataDirectory,
+      platform: process.platform,
+      env: process.env,
+    }),
+    platform: process.platform,
+    appDataDirectory,
+    env: process.env,
+  });
+  // `main.mjs` reports its own refusal to start a host.
+  if (startup.kind === "refused") return false;
+  const refusal = refusedStartingHostRuntimePaths(
+    startup,
+    appDataDirectory,
+    process.platform,
+    process.env,
+  );
+  if (refusal === undefined) return false;
+  const message = formatDesktopStartupFailure(refusal);
+  writeDiagnostic(`${identity.productName}: ${message}`);
+  // Nightly already keeps its window storage apart from its data.
+  if (identity.flavor === "stable") useTemporaryWindowStorage();
+  void showStartupFailureAndQuit({ title: `${identity.productName} could not start`, message });
+  return true;
+}
+
+/**
+ * Electron's default `userData` is Octant's own data folder, which is either the
+ * refused folder or another running Octant's. The failure window's browser
+ * files go to a folder of their own instead. It is left to the system's
+ * temporary cleanup: Chromium rewrote it while quitting, after the app's own
+ * quit and exit handlers had removed it (observed 2026-11-29).
+ */
+function useTemporaryWindowStorage(): void {
+  const storage = mkdtempSync(join(tmpdir(), "octant-startup-failure-"));
+  app.setPath("userData", storage);
+  app.setPath("sessionData", storage);
 }
 
 /**
