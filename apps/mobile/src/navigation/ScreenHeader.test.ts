@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { StyleSheet, type ViewStyle } from "react-native";
+import type {
+  NativeStackHeaderItem,
+  NativeStackNavigationOptions,
+} from "@react-navigation/native-stack";
+import { afterEach, expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../design-system/theme";
+import type { ScreenHeaderAction } from "./ScreenHeader";
+
+const native = vi.hoisted(() => {
+  Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
+  return {
+    platform: { OS: "ios", Version: "26.1", isPad: false },
+    frameWidth: 402,
+    options: {} as NativeStackNavigationOptions,
+  };
+});
+
+vi.mock("react-native", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+  Platform: native.platform,
+}));
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({
+    setOptions: (options: NativeStackNavigationOptions) => {
+      native.options = options;
+    },
+  }),
+}));
+vi.mock("@react-navigation/elements", () => ({
+  useFrameSize: <T>(select: (frame: { width: number; height: number }) => T) =>
+    select({ width: native.frameWidth, height: 800 }),
+}));
+vi.mock("../ui/NativeChrome", () => ({ ToolbarButton: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+}));
+
+const pressed: string[] = [];
+const action = (label: string): ScreenHeaderAction => ({
+  label,
+  icon: "ellipsis-horizontal",
+  onPress: () => pressed.push(label),
+});
+const THREAD_ACTIONS = [
+  action("Terminal"),
+  action("Pull request: #812 open"),
+  action("Changes"),
+  action("Thread details"),
+];
+
+let root: Root | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+  pressed.length = 0;
+  native.platform.isPad = false;
+  native.frameWidth = 402;
+});
+
+async function render(props: {
+  readonly title: string;
+  readonly place?: boolean;
+  readonly subtitle?: string;
+  readonly actions?: ReadonlyArray<ScreenHeaderAction>;
+}): Promise<NativeStackNavigationOptions> {
+  const { ScreenHeader } = await import("./ScreenHeader");
+  root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root?.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(ScreenHeader, props),
+      }),
+    ),
+  );
+  return native.options;
+}
+
+const BAR = { canGoBack: true };
+
+function barItems(options: NativeStackNavigationOptions): NativeStackHeaderItem[] {
+  return options.unstable_headerRightItems?.(BAR) ?? [];
+}
+
+function titleWidth(options: NativeStackNavigationOptions): ViewStyle["maxWidth"] {
+  const [item] = options.unstable_headerLeftItems?.(BAR) ?? [];
+  if (item?.type !== "custom") return undefined;
+  const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
+  return StyleSheet.flatten(element.props.style)?.maxWidth;
+}
+
+it("folds a thread's actions after the first into one system menu that reaches each of them", async () => {
+  const options = await render({
+    title: "Polish the mobile review loop",
+    subtitle: "Octant",
+    actions: THREAD_ACTIONS,
+  });
+  const items = barItems(options);
+
+  expect(items.map((item) => item.type)).toEqual(["button", "menu"]);
+  const [first, menu] = items;
+  expect(first?.type === "button" ? first.label : undefined).toBe("Terminal");
+  if (menu?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(menu.accessibilityLabel).toBe("More");
+  expect(menu.menu.items.map((entry) => entry.label)).toEqual([
+    "Pull request: #812 open",
+    "Changes",
+    "Thread details",
+  ]);
+  for (const entry of menu.menu.items) if (entry.type === "action") entry.onPress();
+  if (first?.type === "button") first.onPress();
+  expect(pressed).toEqual(["Pull request: #812 open", "Changes", "Thread details", "Terminal"]);
+});
+
+it("keeps a place's actions and a pair of actions as buttons, since a menu would save no room", async () => {
+  const home = await render({ title: "Octant", place: true, actions: THREAD_ACTIONS.slice(0, 3) });
+  expect(barItems(home).map((item) => item.type)).toEqual(["button", "button", "button"]);
+  act(() => root?.unmount());
+
+  const pair = await render({
+    title: "Speed up the sync worker",
+    actions: THREAD_ACTIONS.slice(2),
+  });
+  expect(barItems(pair).map((item) => item.type)).toEqual(["button", "button"]);
+});
+
+it("sizes a title to the bar of the column it heads, not the window", async () => {
+  native.frameWidth = 320;
+  const column = await render({
+    title: "Polish the mobile review loop",
+    subtitle: "Octant",
+    actions: THREAD_ACTIONS,
+  });
+  // Back, then the title, then Terminal and More.
+  expect(titleWidth(column)).toBe(320 - 104 - 2 * 50);
+  act(() => root?.unmount());
+
+  native.frameWidth = 402;
+  const phone = await render({
+    title: "Polish the mobile review loop",
+    subtitle: "Octant",
+    actions: THREAD_ACTIONS,
+  });
+  expect(titleWidth(phone)).toBe(402 - 104 - 2 * 50);
+});
+
+it("puts a pushed screen's title beside Back on an iPad, where the tab bar takes the bar's centre", async () => {
+  native.platform.isPad = true;
+  native.frameWidth = 744;
+  const options = await render({ title: "Speed up the sync worker" });
+  expect(options.headerTitle).toBe("");
+  expect(titleWidth(options)).toBe(744 - 104);
+
+  act(() => root?.unmount());
+  native.platform.isPad = false;
+  const phone = await render({ title: "Speed up the sync worker" });
+  expect(phone.unstable_headerLeftItems).toBeUndefined();
+});

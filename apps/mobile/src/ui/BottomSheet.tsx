@@ -7,9 +7,19 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { BottomSheet as SystemSheet } from "@expo/ui/community/bottom-sheet";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { space, typography, useTheme } from "../../design-system";
+import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { sheetsClosing } from "./sheetsClosing";
 
@@ -38,6 +48,8 @@ export interface BottomSheetProps {
   readonly onGone?: () => void;
 }
 
+const CLOSE_SIZE = 44;
+
 const HEIGHTS: Record<SheetSize, { snapPoints?: string[]; enableDynamicSizing: boolean }> = {
   fitted: { enableDynamicSizing: true },
   half: { snapPoints: ["50%", "100%"], enableDynamicSizing: false },
@@ -49,7 +61,7 @@ const HEIGHTS: Record<SheetSize, { snapPoints?: string[]; enableDynamicSizing: b
  * and swipe; on Android the Material bottom sheet.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [sheet] = useState(() => Symbol("sheet"));
   const othersLeaving = useSyncExternalStore(
     sheetsClosing.subscribe,
@@ -83,6 +95,10 @@ export function BottomSheet(props: BottomSheetProps) {
   }, [phase, selfLeaving]);
   useEffect(() => () => sheetsClosing.gone(sheet), [sheet]);
 
+  // On Liquid Glass the close button is the system's: a 44-point round glass
+  // button that answers the touch. Elsewhere it is drawn smaller, and its
+  // touch area still reaches 44 points.
+  const glass = isLiquidGlassAvailable();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -94,7 +110,15 @@ export function BottomSheet(props: BottomSheetProps) {
           paddingHorizontal: space.sm,
           marginBottom: space.xs,
         },
-        headerSpacer: { width: 34 },
+        headerSpacer: { width: glass ? CLOSE_SIZE : 34 },
+        close: { width: CLOSE_SIZE, height: CLOSE_SIZE },
+        closeGlass: {
+          width: CLOSE_SIZE,
+          height: CLOSE_SIZE,
+          borderRadius: CLOSE_SIZE / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        },
         content: { flex: 1 },
         fitted: { paddingBottom: space.lg },
         title: {
@@ -106,7 +130,7 @@ export function BottomSheet(props: BottomSheetProps) {
           letterSpacing: typography.pageTitle.letterSpacing,
         },
       }),
-    [colors],
+    [colors, glass],
   );
 
   // Drawn until the system says it has gone, so it leaves with the system's
@@ -121,7 +145,24 @@ export function BottomSheet(props: BottomSheetProps) {
   const header =
     props.headerVisible === false ? null : (
       <View style={styles.header}>
-        {dismissible ? (
+        {dismissible && glass ? (
+          <Pressable
+            accessibilityLabel="Close"
+            accessibilityRole="button"
+            onPress={close}
+            style={styles.close}
+            testID="mobile-sheet-close"
+          >
+            <GlassView
+              colorScheme={scheme}
+              glassEffectStyle="regular"
+              isInteractive
+              style={styles.closeGlass}
+            >
+              <Icon color={colors.textPrimary} name="close" size={19} />
+            </GlassView>
+          </Pressable>
+        ) : dismissible ? (
           <IconButton
             accessibilityLabel="Close"
             iconSize={17}
