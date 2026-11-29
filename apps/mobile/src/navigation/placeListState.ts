@@ -87,9 +87,34 @@ export function usePlaceList<State>(
 }
 
 /**
+ * How long a list may still grow into its kept offset. Search results and
+ * recent notifications are read again after the replacing screen opens, so its
+ * first layout can be shorter than where the person was.
+ */
+export const KEPT_SCROLL_CONTENT_WAIT_MS = 4000;
+
+/**
+ * Where a kept offset puts the list now, and whether it is settled: a list too
+ * short to reach it goes as deep as it can and waits for its rows, until the
+ * wait runs out.
+ */
+export function keptScrollStep(input: {
+  readonly target: number;
+  readonly viewport: number;
+  readonly content: number;
+  readonly waitedMs: number;
+}): { readonly y: number; readonly settled: boolean } {
+  const deepest = Math.max(0, input.content - input.viewport);
+  return {
+    y: Math.min(input.target, deepest),
+    settled: deepest >= input.target || input.waitedMs >= KEPT_SCROLL_CONTENT_WAIT_MS,
+  };
+}
+
+/**
  * Puts a list's ScrollView back where the person left it and keeps where it
- * is now. It moves once, when the rows are laid out, and never after the
- * person starts scrolling. The offset is the view's own, so on iOS releases
+ * is now. It moves when the rows are laid out, again as late rows make the
+ * list tall enough, and never after the person starts scrolling. The offset is the view's own, so on iOS releases
  * before Liquid Glass, whose one-column list sits under a large title the
  * column's list lacks, it lands a title's height off.
  */
@@ -102,13 +127,19 @@ export function useKeptScroll(list: PlaceList<{ readonly scrollOffset: number }>
   );
   const viewport = useRef<number | undefined>(undefined);
   const content = useRef<number | undefined>(undefined);
+  const opened = useRef(Date.now());
   const restore = useCallback(() => {
     const target = pending.current;
     if (target === undefined || viewport.current === undefined || content.current === undefined)
       return;
-    pending.current = undefined;
-    const deepest = Math.max(0, content.current - viewport.current);
-    ref.current?.scrollTo({ y: Math.min(target, deepest), animated: false });
+    const step = keptScrollStep({
+      target,
+      viewport: viewport.current,
+      content: content.current,
+      waitedMs: Date.now() - opened.current,
+    });
+    if (step.settled) pending.current = undefined;
+    ref.current?.scrollTo({ y: step.y, animated: false });
   }, []);
   return {
     ref,

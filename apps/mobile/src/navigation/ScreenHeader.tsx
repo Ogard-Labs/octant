@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import type { SearchBarCommands } from "react-native-screens";
 import type {
   NativeStackNavigationOptions,
   NativeStackNavigationProp,
@@ -39,6 +40,12 @@ export function ScreenHeader(props: {
   readonly search?: {
     readonly placeholder: string;
     readonly onChangeText: (text: string) => void;
+    /**
+     * What the field shows when the screen sets it: a search cleared from a
+     * pill below, or one a replaced screen kept. Typing still flows out
+     * through `onChangeText`.
+     */
+    readonly text?: string;
   };
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -71,6 +78,18 @@ export function ScreenHeader(props: {
   // handlers are read when they run.
   const handlers = useRef({ actions, search });
   handlers.current = { actions, search };
+  // The native field keeps its own text. Clearing a search from its pill left
+  // the old words in the field, and the next keystroke brought them back, so
+  // a text the screen sets is handed to the field through its commands.
+  const searchBar = useRef<SearchBarCommands>(null);
+  const fieldText = useRef("");
+  const wantedText = search?.text;
+  useEffect(() => {
+    if (wantedText === undefined || wantedText === fieldText.current) return;
+    if (searchBar.current === null) return;
+    fieldText.current = wantedText;
+    searchBar.current.setText(wantedText);
+  }, [wantedText]);
   const shown = JSON.stringify({
     title,
     subtitle,
@@ -188,9 +207,15 @@ export function ScreenHeader(props: {
               ...(leading
                 ? { placement: "integratedButton" as const, allowToolbarIntegration: false }
                 : {}),
-              onChangeText: (event) =>
-                handlers.current.search?.onChangeText(event.nativeEvent.text),
-              onCancelButtonPress: () => handlers.current.search?.onChangeText(""),
+              ref: searchBar,
+              onChangeText: (event) => {
+                fieldText.current = event.nativeEvent.text;
+                handlers.current.search?.onChangeText(event.nativeEvent.text);
+              },
+              onCancelButtonPress: () => {
+                fieldText.current = "";
+                handlers.current.search?.onChangeText("");
+              },
             },
           }),
     };

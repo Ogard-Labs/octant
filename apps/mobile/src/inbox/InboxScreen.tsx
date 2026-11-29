@@ -156,6 +156,7 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
         search={{
           placeholder: MOBILE_COPY.searchInbox,
           onChangeText: (search) => keep({ search }),
+          text: query,
         }}
         place
         title={MOBILE_SCREEN_TITLES.inbox}

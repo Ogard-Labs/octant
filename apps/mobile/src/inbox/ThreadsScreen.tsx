@@ -139,6 +139,7 @@ export function ThreadsScreen(props: {
         search={{
           placeholder: MOBILE_COPY.searchThreads,
           onChangeText: (search) => keep({ search }),
+          text: query,
         }}
         place
         title={MOBILE_SCREEN_TITLES.threads}

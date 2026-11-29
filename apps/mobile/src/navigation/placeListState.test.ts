@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createPlaceListState } from "./placeListState";
+import {
+  createPlaceListState,
+  KEPT_SCROLL_CONTENT_WAIT_MS,
+  keptScrollStep,
+} from "./placeListState";
 
 describe("what a list place keeps while its screen is replaced", () => {
   it("opens Threads with Working open and the shelves folded, and Inbox on All", () => {
@@ -38,5 +42,21 @@ describe("what a list place keeps while its screen is replaced", () => {
   it("starts each new set of lists at its defaults", () => {
     createPlaceListState().threads.keep({ search: "deploy" });
     expect(createPlaceListState().threads.read().search).toBe("");
+  });
+
+  it("waits for late rows before giving up on the kept scroll offset", () => {
+    // Search results and recent notifications load after the replacing screen
+    // first lays out, so its list starts shorter than where the person was.
+    const short = keptScrollStep({ target: 900, viewport: 600, content: 700, waitedMs: 50 });
+    expect(short).toEqual({ y: 100, settled: false });
+    const grown = keptScrollStep({ target: 900, viewport: 600, content: 2400, waitedMs: 400 });
+    expect(grown).toEqual({ y: 900, settled: true });
+    const tooLate = keptScrollStep({
+      target: 900,
+      viewport: 600,
+      content: 700,
+      waitedMs: KEPT_SCROLL_CONTENT_WAIT_MS,
+    });
+    expect(tooLate).toEqual({ y: 100, settled: true });
   });
 });
