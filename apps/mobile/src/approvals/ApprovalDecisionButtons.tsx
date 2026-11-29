@@ -9,8 +9,10 @@ export interface ApprovalDecisionButtonsProps {
   readonly onAllow: () => void;
   readonly allowDisabled?: boolean;
   readonly onDeny: () => void;
-  /** Absent when the host would ignore a session-wide choice. */
+  /** Absent when the host would ignore a session-wide or remembered choice. */
   readonly onAllowSession?: (() => void) | undefined;
+  /** Label for the broader approval button; "Allow this session" when absent. */
+  readonly allowSessionLabel?: string | undefined;
   /** What Allow covers when it is more than this one request; "Allow" when absent. */
   readonly allowLabel?: string | undefined;
   /** What declining keeps, such as "Keep planning"; "Deny" when absent. */
@@ -69,7 +71,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
       </Pressable>
       {props.onAllowSession === undefined ? null : (
         <Pressable
-          accessibilityLabel={MOBILE_COPY.approvalAllowSession}
+          accessibilityLabel={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
           accessibilityRole="button"
           accessibilityState={state}
           disabled={props.busy}
@@ -78,7 +80,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           style={[styles.button, styles.secondary, props.busy ? styles.busy : null]}
         >
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            {MOBILE_COPY.approvalAllowSession}
+            {props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
           </Text>
         </Pressable>
       )}

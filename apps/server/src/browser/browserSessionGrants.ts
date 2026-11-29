@@ -7,6 +7,7 @@ import {
 import {
   decodeUtcTimestamp,
   sameToolActionAuthority,
+  type EventActor,
   type StoredBrowserProfile,
   type WindowId,
 } from "@octant/contracts";
@@ -52,11 +53,14 @@ interface BrowserSessionGrantsOptions {
   readonly targets: () => ReadonlyArray<CurrentBrowserSessionTarget>;
   readonly current: (grantee: BrowserSessionGrantee) => CurrentBrowserSessionTarget | undefined;
   readonly profileLabel: (profile: StoredBrowserProfile) => Promise<string | undefined>;
-  readonly record: (event: {
-    readonly kind: "granted" | "revoked" | "expired" | "changed" | "held" | "resumed";
-    readonly grant: BrowserSessionGrant;
-    readonly windowId?: WindowId;
-  }) => void;
+  readonly record: (
+    event: {
+      readonly kind: "granted" | "revoked" | "expired" | "changed" | "held" | "resumed";
+      readonly grant: BrowserSessionGrant;
+      readonly windowId?: WindowId;
+    },
+    actor?: EventActor,
+  ) => void;
   /**
    * Grants the journal proves were live at the last clean close. Absent, or
    * throwing, restores nothing.
@@ -135,6 +139,7 @@ export class BrowserSessionGrants {
   async execute(
     windowId: WindowId,
     command: BrowserSessionGrantsCommand,
+    actor?: EventActor,
   ): Promise<BrowserSessionGrantsResult> {
     if (!this.#options.isLocalWindow(windowId))
       return refused("not-local", "Session permissions are reviewed only on the execution host.");
@@ -159,7 +164,7 @@ export class BrowserSessionGrants {
       const row = this.#grants.get(command.grantId);
       if (row === undefined || !this.#options.canReview(windowId, row.grant.target))
         return refused("stale", "That session permission is no longer available.");
-      const recorded = this.#remove(row, "revoked", windowId);
+      const recorded = this.#remove(row, "revoked", windowId, actor);
       return recorded
         ? { kind: "browser-session-revoked", grantId: command.grantId }
         : refused(
@@ -268,7 +273,9 @@ export class BrowserSessionGrants {
     if (this.#grants.size >= MAX_PERMISSIONS)
       return refused("limit", "Revoke an existing session permission first.");
     try {
-      this.#options.record({ kind: "granted", grant: review.grant, windowId });
+      const event = { kind: "granted" as const, grant: review.grant, windowId };
+      if (actor === undefined) this.#options.record(event);
+      else this.#options.record(event, actor);
     } catch {
       return refused("record-failed", "The permission could not be recorded. Nothing was granted.");
     }
@@ -397,6 +404,14 @@ export class BrowserSessionGrants {
       } catch {
         label = undefined;
       }
+      let nativeOwner: PersistentBrowserOwnerStatus | undefined;
+      if (grant.continuesWithoutWindow === true) {
+        try {
+          nativeOwner = await this.#options.persistentOwnerStatus?.();
+        } catch {
+          nativeOwner = undefined;
+        }
+      }
       if (this.#closed || this.#grants.size >= MAX_PERMISSIONS) return;
       if (this.#grants.has(grant.grantId)) continue;
       const now = this.#options.now();
@@ -411,16 +426,34 @@ export class BrowserSessionGrants {
               (current.notAfter !== undefined && current.notAfter <= now)
             ? "changed"
             : undefined;
+      // Only a grant the person already reviewed for background ownership can
+      // bind the restarted host's ready native owner; a window-only grant is
+      // never upgraded, and if the background owner is off or unavailable now
+      // the restored grant stays window-owned.
+      const executionOwnerId =
+        grant.continuesWithoutWindow === true && nativeOwner?.status === "ready"
+          ? nativeOwner.ownerId
+          : undefined;
+      const { continuesWithoutWindow: _reviewedOwner, ...windowOwned } = grant;
+      const restoredGrant: BrowserSessionGrant =
+        executionOwnerId === undefined
+          ? windowOwned
+          : { ...windowOwned, continuesWithoutWindow: true };
       try {
-        this.#options.record({ kind: lapse ?? "resumed", grant });
+        this.#options.record({
+          kind: lapse ?? "resumed",
+          grant: lapse === undefined ? restoredGrant : grant,
+        });
       } catch {
         continue;
       }
       if (lapse !== undefined || current === undefined) continue;
-      // The native owner the person reviewed ended with the earlier host, and
-      // a new owner never upgrades an earlier permission.
-      const { continuesWithoutWindow: _reviewedOwner, ...windowOwned } = grant;
-      const row: SavedPermission = { grant: windowOwned, revision: current.revision, windowId };
+      const row: SavedPermission = {
+        grant: restoredGrant,
+        revision: current.revision,
+        windowId,
+        ...(executionOwnerId === undefined ? {} : { executionOwnerId }),
+      };
       this.#grants.set(grant.grantId, row);
       this.#scheduleExpiry(row);
     }
@@ -491,17 +524,20 @@ export class BrowserSessionGrants {
     row: SavedPermission,
     kind: "revoked" | "expired" | "changed",
     windowId?: WindowId,
+    actor?: EventActor,
   ): boolean {
     this.#grants.delete(row.grant.grantId);
     clearTimeout(this.#timers.get(row.grant.grantId));
     this.#timers.delete(row.grant.grantId);
     this.#options.onRevoked(row.grant.grantId);
     try {
-      this.#options.record({
+      const event = {
         kind,
         grant: row.grant,
         ...(windowId === undefined ? {} : { windowId }),
-      });
+      };
+      if (actor === undefined) this.#options.record(event);
+      else this.#options.record(event, actor);
       return true;
     } catch {
       return false;

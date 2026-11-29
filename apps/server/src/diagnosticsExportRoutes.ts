@@ -1,6 +1,7 @@
 import {
   decodeDiagnosticsExportRequest,
   type DiagnosticHostHealth,
+  type DiagnosticLanguageServers,
   type DiagnosticsExportOutcome,
 } from "@octant/contracts";
 import { authorizeDiagnosticsExportActor, type DiagnosticsExportActorKind } from "@octant/domain";
@@ -89,6 +90,7 @@ export interface DiagnosticsExportRouteDependencies {
   readonly journal: Pick<Journal, "append">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly octantVersion?: string;
+  readonly languageServers?: () => DiagnosticLanguageServers | undefined;
   readonly now?: () => number;
   readonly clock?: () => string;
 }
@@ -180,6 +182,9 @@ export function createDiagnosticsExportRouteHandler(
       journal: dependencies.journal,
       octantVersion: dependencies.octantVersion ?? resolveReportedHostVersion(process.env),
       hostHealth: readHostHealth,
+      ...(dependencies.languageServers === undefined
+        ? {}
+        : { languageServers: dependencies.languageServers }),
       clock,
       actor: caller.actor,
     });

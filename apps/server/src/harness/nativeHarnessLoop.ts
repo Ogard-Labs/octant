@@ -2191,6 +2191,8 @@ const FALLBACK_REFUSAL_TEXT = {
   "slot-empty": "No fallback model is configured.",
   "no-eligible-candidate": "No fallback model is ready.",
   "circuit-open": "Fallback is paused after repeated failures.",
+  "approval-required": "Continuing on this role requires approval first.",
+  "fallback-disabled": "Continuing on a fallback model is turned off for this role.",
   "no-other-model": "No other model is configured to continue on.",
   "not-routed": "No fallback model was available.",
   refused: "The fallback model cannot take this turn.",

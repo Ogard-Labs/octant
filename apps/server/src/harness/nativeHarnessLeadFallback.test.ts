@@ -238,4 +238,26 @@ describe("the lead's fallback", () => {
 
     expect(await ask(service)).toEqual({ status: "none", reason: "not-routed" });
   });
+
+  it("refuses to continue on a fallback when continueOnFallback is off or askBeforeUsing is on", async () => {
+    const noFallback = fixture({
+      host: {
+        slots: [{ id: "default" as never, candidates: [lead, backup], continueOnFallback: false }],
+        jobSlots: [],
+      },
+    });
+    noFallback.service.turnStarted(scopeOf());
+    expect(await ask(noFallback.service)).toEqual({ status: "none", reason: "fallback-disabled" });
+    expect(noFallback.opened).toEqual([]);
+
+    const askFirst = fixture({
+      host: {
+        slots: [{ id: "default" as never, candidates: [lead, backup], askBeforeUsing: true }],
+        jobSlots: [],
+      },
+    });
+    askFirst.service.turnStarted(scopeOf());
+    expect(await ask(askFirst.service)).toEqual({ status: "none", reason: "approval-required" });
+    expect(askFirst.opened).toEqual([]);
+  });
 });

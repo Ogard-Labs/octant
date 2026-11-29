@@ -1,9 +1,15 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { useTheme } from "../../design-system";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "../../design-system/theme";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
-import { readNewDevicesAcross, type NewDevicesReading } from "./newDevices";
+import {
+  dismissMobileNewDeviceAlert,
+  readNewDevicesAcross,
+  revokeMobilePairedDevice,
+  type NewDeviceRow,
+  type NewDevicesReading,
+} from "./newDevices";
 
 export interface NewDevicesPanelProps {
   readonly hostIds: ReadonlyArray<string>;
@@ -15,14 +21,19 @@ export interface NewDevicesPanelProps {
 
 /**
  * Every paired computer's new devices, which a new-device notification opens.
- * The phone shows them; Remove stays with a window on that computer or an
- * owner device (maintainer decision, 2026-11-19).
+ * A phone paired at Full by the host's person can remove a directly paired
+ * device or dismiss its alert here; restricted and hub-introduced sessions
+ * stay read-only.
  */
 export function NewDevicesPanel(props: NewDevicesPanelProps) {
   const { colors } = useTheme();
   const { hostIds, refreshKey, transports, computerName } = props;
   const [reading, setReading] = useState<NewDevicesReading>();
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{
+    readonly tone: "info" | "problem";
+    readonly message: string;
+  }>();
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -48,6 +59,56 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
     return () => controller.abort();
   }, [load, refreshKey]);
 
+  const removeDevice = useCallback(
+    async (row: NewDeviceRow) => {
+      if (!row.removesHere || row.deviceId === undefined) return;
+      const transport = transports.find((candidate) => candidate.hostId === row.hostId);
+      if (transport === undefined) {
+        setNotice({ tone: "problem", message: "That computer is not reachable right now." });
+        return;
+      }
+      setBusy(true);
+      setNotice(undefined);
+      try {
+        const result = await revokeMobilePairedDevice({ transport, deviceId: row.deviceId });
+        if (result.status === "ok") {
+          setNotice({ tone: "info", message: `Removed from ${row.computer}.` });
+          await load();
+        } else {
+          setNotice({ tone: "problem", message: result.message });
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load, transports],
+  );
+
+  const dismissAlert = useCallback(
+    async (row: NewDeviceRow) => {
+      if (!row.removesHere) return;
+      const transport = transports.find((candidate) => candidate.hostId === row.hostId);
+      if (transport === undefined) {
+        setNotice({ tone: "problem", message: "That computer is not reachable right now." });
+        return;
+      }
+      setBusy(true);
+      setNotice(undefined);
+      try {
+        const result = await dismissMobileNewDeviceAlert({ transport, alertId: row.alertId });
+        if (result.status === "ok") {
+          setNotice({ tone: "info", message: "Dismissed." });
+          await load();
+        } else {
+          setNotice({ tone: "problem", message: result.message });
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load, transports],
+  );
+
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -58,6 +119,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
           fontWeight: mobileTypography.title.fontWeight,
         },
         help: { color: colors.textSecondary, fontSize: mobileTypography.caption.fontSize },
+        problem: { color: colors.danger, fontSize: mobileTypography.caption.fontSize },
         box: {
           gap: mobileSpacing.sm,
           padding: mobileSpacing.md,
@@ -67,6 +129,25 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
         boxTitle: { color: colors.textPrimary, fontWeight: "500" },
         body: { color: colors.textSecondary },
         mono: { color: colors.textSecondary, fontFamily: "Menlo", fontSize: 11 },
+        actions: { flexDirection: "row", gap: mobileSpacing.sm, flexWrap: "wrap" },
+        button: {
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.accent,
+          paddingVertical: mobileSpacing.sm,
+          paddingHorizontal: mobileSpacing.md,
+          alignItems: "center",
+          borderRadius: mobileRadii.pill,
+        },
+        removeButton: {
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.danger,
+          paddingVertical: mobileSpacing.sm,
+          paddingHorizontal: mobileSpacing.md,
+          alignItems: "center",
+          borderRadius: mobileRadii.pill,
+        },
+        buttonLabel: { color: colors.accent, fontWeight: "500" },
+        removeLabel: { color: colors.danger, fontWeight: "500" },
       }),
     [colors],
   );
@@ -76,13 +157,22 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
     return null;
   }
 
+  const canRemoveAny = reading?.rows.some((row) => row.removesHere) === true;
+
   return (
     <View style={styles.panel} testID="mobile-new-devices">
       <Text style={styles.title}>New devices</Text>
       <Text style={styles.help}>
-        If you did not add a device, remove it from a window on that computer or an owner device.
+        {canRemoveAny
+          ? "If you did not add a device, remove it here or from a window on that computer."
+          : "If you did not add a device, remove it from a window on that computer or an owner device."}
       </Text>
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
+      {notice === undefined ? null : (
+        <Text style={notice.tone === "problem" ? styles.problem : styles.help}>
+          {notice.message}
+        </Text>
+      )}
       {reading?.unanswered.length ? (
         <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
       ) : null}
@@ -93,6 +183,28 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
           <Text style={styles.mono} selectable>
             {row.fingerprint}
           </Text>
+          {row.removesHere && row.deviceId !== undefined ? (
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void removeDevice(row)}
+                style={styles.removeButton}
+                testID={`mobile-new-device-remove-${row.deviceId}`}
+              >
+                <Text style={styles.removeLabel}>Remove</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void dismissAlert(row)}
+                style={styles.button}
+                testID={`mobile-new-device-dismiss-${row.alertId}`}
+              >
+                <Text style={styles.buttonLabel}>Dismiss</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       ))}
     </View>

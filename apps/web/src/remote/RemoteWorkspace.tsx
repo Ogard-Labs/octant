@@ -100,9 +100,13 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
   const clients = useMemo(() => {
     const { browserAutomation, ...rest } = rawProps.clients;
     const person = rawProps.actsAsHostPerson === true;
+    const baseCanvas = canvasClientFor(rawProps.clients, person);
+    const canvas = person
+      ? { ...baseCanvas, importHtml: baseCanvas.importHtml ?? rawProps.clients.canvasImportHtml }
+      : baseCanvas;
     return {
       ...rest,
-      canvas: canvasClientFor(rawProps.clients, person),
+      canvas,
       // Captures and Browser prompts are the host's own person's to read and
       // answer; the host refuses the routes to anyone else.
       ...(person && browserAutomation !== undefined ? { browserAutomation } : {}),
@@ -503,6 +507,16 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
         ? "loading"
         : "ready";
 
+  const canvasClient = useMemo(
+    () =>
+      props.actsAsHostPerson
+        ? {
+            ...props.clients.canvas,
+            importHtml: props.clients.canvas.importHtml ?? props.clients.canvasImportHtml,
+          }
+        : props.clients.canvas,
+    [props.actsAsHostPerson, props.clients.canvas, props.clients.canvasImportHtml],
+  );
   return (
     <RemoteThreadPane
       mode="work"
@@ -546,7 +560,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
             title={activeThread.title}
             threadId={activeThread.id}
             initialThread={activeThread}
-            canvasClient={props.clients.canvas}
+            canvasClient={canvasClient}
             {...(props.clients.browserAutomation === undefined
               ? {}
               : { browserAutomationClient: props.clients.browserAutomation })}
@@ -575,6 +589,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
     readonly desktop?: RemoteProductClients["desktop"];
     readonly canvas?: RemoteProductClients["canvas"];
+    readonly canvasImportHtml?: RemoteProductClients["canvasImportHtml"];
     readonly serviceOffers?: RemoteProductClients["serviceOffers"];
     readonly imageResults?: RemoteProductClients["imageResults"];
     readonly folderBrowse?: RemoteProductClients["folderBrowse"];
@@ -692,6 +707,14 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     !props.actsAsHostPerson &&
     !activeThreadInAct;
   const threadReadOnly = props.readOnly === true || watchingActiveThread;
+  const codeCanvasClient = useMemo(() => {
+    if (props.clients.canvas === undefined) return undefined;
+    if (!props.actsAsHostPerson) return props.clients.canvas;
+    const importHtml = props.clients.canvas.importHtml ?? props.clients.canvasImportHtml;
+    return importHtml === undefined
+      ? props.clients.canvas
+      : { ...props.clients.canvas, importHtml };
+  }, [props.actsAsHostPerson, props.clients.canvas, props.clients.canvasImportHtml]);
   return (
     <RemoteThreadPane
       mode="code"
@@ -787,7 +810,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
           )}
           <CodeThreadWorkspace
             actsAsHostPerson={props.actsAsHostPerson}
-            {...(props.clients.canvas === undefined ? {} : { canvasClient: props.clients.canvas })}
+            {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
             {...(props.clients.browserAutomation === undefined
               ? {}
               : { browserAutomationClient: props.clients.browserAutomation })}

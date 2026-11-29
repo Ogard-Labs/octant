@@ -1337,6 +1337,8 @@ export type CodeTurnPendingRequest = {
       readonly approves: PendingApprovalSubject;
       /** Set only when a Browser call is waiting on this site. */
       readonly browserOrigin?: string;
+      /** Set when the ask may also be answered with `rememberForProject: true`. */
+      readonly canRememberForProject?: true;
     }
   | {
       readonly kind: "question";
@@ -3283,6 +3285,7 @@ export class CodeOperationService {
               ...(request.browserOrigin === undefined
                 ? {}
                 : { browserOrigin: request.browserOrigin }),
+              ...(request.canRememberForProject === true ? { canRememberForProject: true } : {}),
               answer: {
                 threadId: scope.thread.id,
                 checkoutId: scope.checkout.id,

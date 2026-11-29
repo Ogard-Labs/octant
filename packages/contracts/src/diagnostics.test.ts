@@ -3,6 +3,7 @@ import {
   DIAGNOSTICS_PACKET_VERSION,
   DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS,
   DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
+  DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
   decodeDiagnosticEvidencePacket,
   decodeDiagnosticFailureCode,
   decodeDiagnosticFailureDomain,
@@ -234,6 +235,61 @@ describe("DiagnosticEvidencePacket", () => {
           ...validPacket,
           packetVersion: DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS,
           debugSessions: changed,
+        }),
+      ).toThrow();
+    }
+  });
+
+  it("carries language-server lifecycle counts only in a version 4 packet", () => {
+    const languageServers = {
+      starts: 3,
+      crashes: 1,
+      refusals: [
+        { reason: "approval-required", count: 2 },
+        { reason: "turned-off", count: 1 },
+      ],
+    } as const;
+    const decoded = decodeDiagnosticEvidencePacket({
+      ...validPacket,
+      packetVersion: DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
+      languageServers,
+    });
+    expect(decoded.languageServers).toEqual(languageServers);
+    for (const packetVersion of [
+      DIAGNOSTICS_PACKET_VERSION,
+      DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
+      DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS,
+    ] as const) {
+      expect(() =>
+        decodeDiagnosticEvidencePacket({ ...validPacket, packetVersion, languageServers }),
+      ).toThrow();
+    }
+    expect(() =>
+      decodeDiagnosticEvidencePacket({
+        ...validPacket,
+        packetVersion: DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
+      }),
+    ).toThrow();
+    for (const changed of [
+      {
+        ...languageServers,
+        refusals: [{ reason: "approval-required", count: 1, checkoutId: "c" }],
+      },
+      { ...languageServers, refusals: [{ reason: "free-text-reason", count: 1 }] },
+      {
+        ...languageServers,
+        refusals: [
+          { reason: "approval-required", count: 1 },
+          { reason: "approval-required", count: 2 },
+        ],
+      },
+      { ...languageServers, logs: [] },
+    ]) {
+      expect(() =>
+        decodeDiagnosticEvidencePacket({
+          ...validPacket,
+          packetVersion: DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
+          languageServers: changed,
         }),
       ).toThrow();
     }

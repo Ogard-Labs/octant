@@ -30,6 +30,8 @@ export interface ArtifactLibraryFilters {
 export interface ArtifactLibraryOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
+  readonly fetch?: typeof globalThis.fetch;
   /** Injected in tests and on hosts that build the client elsewhere. */
   readonly load?: typeof loadArtifactLibrary;
 }
@@ -62,6 +64,7 @@ export const INITIAL_ARTIFACT_FILTERS: ArtifactLibraryFilters = {
  */
 export function useArtifactLibrary(options: ArtifactLibraryOptions): ArtifactLibrary {
   const { serverUrl, windowCapability } = options;
+  const transportFetch = options.fetch ?? globalThis.fetch;
   const load = options.load ?? loadArtifactLibrary;
   const [filters, setFilters] = useState<ArtifactLibraryFilters>(INITIAL_ARTIFACT_FILTERS);
   const [listing, setListing] = useState<ArtifactLibraryListing>();
@@ -97,7 +100,7 @@ export function useArtifactLibrary(options: ArtifactLibraryOptions): ArtifactLib
     void (async () => {
       try {
         const next = await load(
-          { baseUrl: serverUrl, fetch, windowCapability },
+          { baseUrl: serverUrl, fetch: transportFetch, windowCapability },
           query,
           controller.signal,
         );
@@ -118,7 +121,7 @@ export function useArtifactLibrary(options: ArtifactLibraryOptions): ArtifactLib
       }
     })();
     return () => controller.abort();
-  }, [load, query, reloads, serverUrl, windowCapability]);
+  }, [load, query, reloads, serverUrl, transportFetch, windowCapability]);
 
   return {
     listing,

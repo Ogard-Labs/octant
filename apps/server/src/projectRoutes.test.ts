@@ -627,6 +627,33 @@ describe("Project routes", () => {
       expect.objectContaining({ kind: "change-code-project-desktop-recipe" }),
       localUser,
     );
+
+    const pairedDeviceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const hostPersonPaired = new Request("http://127.0.0.1/api/projects/commands", {
+      method: "POST",
+      headers,
+      body: command,
+    });
+    bindPrincipalRouteContext(hostPersonPaired, {
+      principal: {
+        kind: "remote-device",
+        hostId: "11111111-1111-4111-8111-111111111111",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-0000000000bb",
+        admittedBy: "host-person",
+      } as never,
+      scopeId: windowId,
+    });
+    expect((await route(hostPersonPaired))?.status).toBe(200);
+    expect(executeProject).toHaveBeenLastCalledWith(
+      windowId,
+      expect.objectContaining({ kind: "change-code-project-desktop-recipe" }),
+      { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+    );
   });
 
   it("refuses a paired device setting a Work Project's Developer tools or actions while a local window keeps both", async () => {

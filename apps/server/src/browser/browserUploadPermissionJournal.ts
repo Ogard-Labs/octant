@@ -31,7 +31,7 @@ export function browserUploadPermissionJournal(options: {
   /** The paired device a reviewing scope is, when it is one; its record names the device. */
   readonly deviceActor?: (scopeId: WindowId) => EventActor | undefined;
 }) {
-  return (event: BrowserUploadPermissionChanged): void => {
+  return (event: BrowserUploadPermissionChanged, actor?: EventActor): void => {
     const aggregateType = "browser-upload-permission";
     const aggregateId = decodeAggregateId(event.permission.permissionId);
     options.journal.append({
@@ -46,9 +46,10 @@ export function browserUploadPermissionJournal(options: {
           eventVersion: 1,
           correlationId: decodeCorrelationId(event.permission.permissionId),
           actor:
-            event.windowId === undefined
+            actor ??
+            (event.windowId === undefined
               ? options.hostActor
-              : (options.deviceActor?.(event.windowId) ?? options.personActor),
+              : (options.deviceActor?.(event.windowId) ?? options.personActor)),
           occurredAt: decodeUtcTimestamp(new Date(options.now()).toISOString()),
           payload: event,
         },

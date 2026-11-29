@@ -35,14 +35,17 @@ const phoneAlert: PairedDeviceAlert = Schema.decodeUnknownSync(PairedDeviceAlert
   privateAddress: "192.168.1.20",
 });
 
-function route(options?: { readonly dismissed?: string[]; readonly paired?: boolean }) {
+function route(options?: {
+  readonly dismissed?: Array<{ readonly alertId: string; readonly actor?: unknown }>;
+  readonly paired?: boolean;
+}) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   return createNewDeviceAlertRouteHandler({
     memberAlerts: () => [tabletAlert],
     ...(options?.paired === true ? { pairedAlerts: () => [phoneAlert] } : {}),
-    dismissPaired: (alertId) => {
-      options?.dismissed?.push(alertId);
+    dismissPaired: (alertId, actor) => {
+      options?.dismissed?.push({ alertId, actor });
       return { status: "dismissed" };
     },
     windowAuthorityStore: store,
@@ -52,6 +55,7 @@ function route(options?: { readonly dismissed?: string[]; readonly paired?: bool
 
 function fromDevice(input: {
   readonly admittedBy?: "host-person" | "hub-roster";
+  readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
   readonly origin?: string;
   readonly dismiss?: string;
 }) {
@@ -73,6 +77,7 @@ function fromDevice(input: {
       capabilityDigest: "b".repeat(64),
       sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
       ...(input.admittedBy === undefined ? {} : { admittedBy: input.admittedBy }),
+      ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
     }),
     scopeId: decodeWindowId("22222222-2222-4222-8222-222222222222"),
   });
@@ -103,17 +108,27 @@ describe("new-device alerts for every connected device", () => {
     });
   });
 
-  it("shows the same alert to a paired device and to a hub guest, which remove it elsewhere", async () => {
-    for (const admittedBy of ["host-person", "hub-roster"] as const) {
-      const response = await route()(fromDevice({ admittedBy }));
+  it("marks removesHere true for a Full host-person paired device and false for restricted or hub-introduced devices", async () => {
+    const full = await route()(fromDevice({ admittedBy: "host-person" }));
+    expect(full?.status).toBe(200);
+    const fullBody = await full?.json();
+    expect(
+      fullBody.alerts.map((alert: { name: string; privateAddress: string }) => [
+        alert.name,
+        alert.privateAddress,
+      ]),
+    ).toEqual([["Tablet", "100.101.102.106"]]);
+    expect(fullBody.removesHere).toBe(true);
+
+    for (const restricted of [
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      {},
+    ]) {
+      const response = await route()(fromDevice(restricted));
       expect(response?.status).toBe(200);
       const body = await response?.json();
-      expect(
-        body.alerts.map((alert: { name: string; privateAddress: string }) => [
-          alert.name,
-          alert.privateAddress,
-        ]),
-      ).toEqual([["Tablet", "100.101.102.106"]]);
       expect(body.removesHere).toBe(false);
     }
   });
@@ -121,6 +136,10 @@ describe("new-device alerts for every connected device", () => {
   it("refuses an agent grant, which is no device", async () => {
     const response = await route()(fromDevice({ origin: AGENT_ACCESS_ORIGIN }));
     expect(response?.status).toBe(403);
+    const dismiss = await route()(
+      fromDevice({ origin: AGENT_ACCESS_ORIGIN, dismiss: String(phoneAlert.alertId) }),
+    );
+    expect(dismiss?.status).toBe(403);
   });
 
   it("tells every device about a phone that paired directly with this host, by name and private address", async () => {
@@ -132,8 +151,8 @@ describe("new-device alerts for every connected device", () => {
     });
   });
 
-  it("clears a paired device's alert only from a window on this host", async () => {
-    const dismissed: string[] = [];
+  it("lets a local window or Full host-person paired device dismiss a paired-device alert, while refusing restricted, hub-introduced, and agent-grant devices", async () => {
+    const dismissed: Array<{ readonly alertId: string; readonly actor?: unknown }> = [];
     const handler = route({ dismissed, paired: true });
     const fromWindow = await handler(
       new Request(`http://127.0.0.1${NEW_DEVICE_ALERTS_PATH}/dismiss`, {
@@ -143,12 +162,38 @@ describe("new-device alerts for every connected device", () => {
       }),
     );
     expect(fromWindow?.status).toBe(200);
-    // Even a device the host's own person paired clears nothing from here.
-    const fromPhone = await handler(
+    const fromFullPhone = await handler(
       fromDevice({ admittedBy: "host-person", dismiss: String(phoneAlert.alertId) }),
     );
-    expect(fromPhone?.status).toBe(403);
-    expect(dismissed).toEqual([String(phoneAlert.alertId)]);
+    expect(fromFullPhone?.status).toBe(200);
+
+    for (const restricted of [
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { origin: AGENT_ACCESS_ORIGIN },
+      {},
+    ]) {
+      const denied = await handler(
+        fromDevice({ ...restricted, dismiss: String(phoneAlert.alertId) }),
+      );
+      expect(denied?.status).toBe(403);
+    }
+
+    expect(dismissed).toEqual([
+      {
+        alertId: String(phoneAlert.alertId),
+        actor: expect.objectContaining({ kind: "local-user" }),
+      },
+      {
+        alertId: String(phoneAlert.alertId),
+        actor: {
+          kind: "remote-device",
+          actorId: "22222222-2222-4222-8222-222222222222",
+          deviceId: "22222222-2222-4222-8222-222222222222",
+        },
+      },
+    ]);
   });
 
   it("answers a hub guest through the paired-device chain the private listener dispatches to", async () => {

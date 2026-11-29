@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 export interface ArtifactMirrorOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
+  readonly fetch?: typeof globalThis.fetch;
   /** Injected in tests and on hosts that build the client elsewhere. */
   readonly client?: ArtifactMirrorClient;
 }
@@ -44,16 +46,21 @@ export interface ArtifactMirror {
  */
 export function useArtifactMirror(options: ArtifactMirrorOptions): ArtifactMirror {
   const { serverUrl, windowCapability } = options;
+  const transportFetch = options.fetch ?? globalThis.fetch;
   const injected = options.client;
   const client = useMemo(() => {
     if (injected !== undefined) return injected;
     if (serverUrl === undefined || windowCapability === undefined) return undefined;
     try {
-      return createArtifactMirrorClient({ baseUrl: serverUrl, fetch, windowCapability });
+      return createArtifactMirrorClient({
+        baseUrl: serverUrl,
+        fetch: transportFetch,
+        windowCapability,
+      });
     } catch {
       return undefined;
     }
-  }, [injected, serverUrl, windowCapability]);
+  }, [injected, serverUrl, transportFetch, windowCapability]);
 
   const [settings, setSettings] = useState<ArtifactMirrorSettings>();
   const [projects, setProjects] = useState<ReadonlyArray<ArtifactMirrorProjectStatus>>([]);

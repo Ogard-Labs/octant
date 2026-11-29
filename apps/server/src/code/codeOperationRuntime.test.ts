@@ -2686,6 +2686,101 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("opens compaction sessions for a remote-root server Project thread and fails closed when posture refuses", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const placement = {
+      serverName: "build-box",
+      start: () => ({ status: "unreachable" as const, message: "unused in test" }),
+      run: async () => ({ status: "unreachable" as const, message: "unused in test" }),
+    };
+    const closeTools = vi.fn(async () => undefined);
+    let placesOnServer = true;
+    let strict = false;
+    let binding: "placed" | "bound" | "refused" = "placed";
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      holdsServerThread: () => true,
+      resolveStrict: () => strict,
+      resolveProviderCapabilities: () =>
+        (placesOnServer
+          ? { serverPlacement: "supported" }
+          : { serverPlacement: "unsupported" }) as never,
+      serverCodeTurn: () =>
+        binding === "refused"
+          ? { status: "refused", message: "Server is suspended." }
+          : binding === "placed"
+            ? { status: "placed", placement }
+            : {
+                status: "bound",
+                tools: {
+                  definitions: [],
+                  execute: async () => ({ result: {} }),
+                  close: closeTools,
+                },
+              },
+    });
+    const sessions = fixture.runtime.compactionSessions;
+    if (sessions === undefined) throw new Error("The runtime offers compaction sessions");
+    try {
+      fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1455),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "usage",
+            inputTokens: 18_000,
+            outputTokens: 200,
+            contextTokens: 12_400,
+          }),
+        ),
+      );
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+      );
+
+      // Server-placed provider opens with its serverPlacement handle when Strict is off.
+      expect(sessions.exists(String(threadId))).toBe(true);
+      expect(sessions.occupancy(String(threadId))).toEqual({ tokens: 12_400, observedAt: now });
+      const placedOpen = await sessions.open(String(threadId), windowId);
+      expect(placedOpen?.acquire.serverPlacement).toBe(placement);
+      expect(placedOpen?.resume.tools).toEqual([]);
+
+      // Strict refuses server placement for both inspection and open.
+      strict = true;
+      expect(sessions.exists(String(threadId))).toBe(false);
+      expect(await sessions.open(String(threadId), windowId)).toBeUndefined();
+
+      // A suspended/refused server binding also fails closed.
+      strict = false;
+      binding = "refused";
+      expect(await sessions.open(String(threadId), windowId)).toBeUndefined();
+
+      // Octant Harness (local transcript bound to the server folder) compacts without
+      // serverPlacement and releases the unused server tool handles immediately.
+      placesOnServer = false;
+      strict = true;
+      binding = "bound";
+      expect(sessions.exists(String(threadId))).toBe(true);
+      const boundOpen = await sessions.open(String(threadId), windowId);
+      expect(boundOpen?.acquire.serverPlacement).toBeUndefined();
+      expect(boundOpen?.acquire.projectRoot).toBe("/private/exact");
+      expect(closeTools).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("runs a server Project's turn with the server's tools as its whole tool set, and refuses one that cannot bind", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const starts: Array<ProviderSessionStart> = [];

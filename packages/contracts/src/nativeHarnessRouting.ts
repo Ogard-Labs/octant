@@ -110,12 +110,10 @@ function uniqueCandidates(candidates: ReadonlyArray<NativeHarnessSlotCandidate>)
  * the failure chain, because same-sized siblings fail an overflow identically.
  *
  * Two person-set flags ride with the role. `askBeforeUsing` (absent = off)
- * turns a start in this role into a proposal the person approves.
- * `continueOnFallback` (absent = on) lets a thread with this role carry on
- * with the next model when its own stops. A coordinator worker's start reads
- * `askBeforeUsing`, and a running worker whose model stops reads
- * `continueOnFallback`; the harness resolver reads neither. Absent means the
- * default, so settings
+ * requires confirmation before starting or routing into this role.
+ * `continueOnFallback` (absent = on) lets a thread or harness route carry on
+ * with the next model when its own stops. Coordinator workers and the harness
+ * resolver both read these flags. Absent means the default, so settings
  * stored before the flags existed decode unchanged.
  */
 export const NativeHarnessSlot = Schema.Struct({
@@ -390,7 +388,13 @@ export const NativeHarnessRouteDecision = Schema.Union([
     ...RouteDecisionFields,
     kind: Schema.Literal("unroutable"),
     slotId: NativeHarnessSlotId,
-    reason: Schema.Literals(["no-eligible-candidate", "slot-empty", "circuit-open"]),
+    reason: Schema.Literals([
+      "no-eligible-candidate",
+      "slot-empty",
+      "circuit-open",
+      "approval-required",
+      "fallback-disabled",
+    ]),
   })
     // "No eligible candidate" is a claim about candidates that were seen.
     .check(

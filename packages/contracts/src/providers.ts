@@ -1937,6 +1937,14 @@ export const ProviderCapabilities = Schema.Struct({
    */
   appManagedToolsOutsideStrict: Schema.optional(Schema.Literal("mixed")),
   /**
+   * Reported by a runtime whose Work and Code launches in a Project trusted
+   * for this provider load that Project's own configuration and admit Octant's
+   * tools beside it even under Strict: such a thread below Full access and
+   * outside Plan is offered them labelled as mixed, matching launch admission.
+   * Absent means Project trust changes nothing for this runtime's tools.
+   */
+  appManagedToolsInTrustedProject: Schema.optional(Schema.Literal("mixed")),
+  /**
    * The driver natively serves ACP client filesystem and terminal methods
    * (`fs/read_text_file`, `fs/write_text_file`, `terminal/*`) over its own
    * connection, independently of the app-managed tool bridge.

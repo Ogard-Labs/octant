@@ -268,6 +268,10 @@ import "../styles/extension-library.css";
 // view's own parts, and a second lazy entry over the same parts splits them
 // into more chunks and grows the first load.
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
+export {
+  RemoteHostAutomaticModels,
+  RemoteHostSyncAndMirror,
+} from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
 
 // The public entrance's page and its screens load only when it is opened.

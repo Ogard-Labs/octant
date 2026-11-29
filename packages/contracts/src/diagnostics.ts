@@ -6,6 +6,7 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { CodeDebugSessionEndReason } from "./codeDebug";
+import { CodeLanguageRefusalReason } from "./codeLanguage";
 import { CorrelationId, UtcTimestamp } from "./events";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -30,6 +31,12 @@ export const DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH = 2 as const;
  * decoder rejects. It may carry the version 2 sections too.
  */
 export const DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS = 3 as const;
+
+/**
+ * Version of a packet that carries `languageServers`, which a version 1, 2, or
+ * 3 decoder rejects. It may carry the version 2 and 3 sections too.
+ */
+export const DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS = 4 as const;
 
 /** Upper bounds keep a packet reviewable and deny unbounded store dumps. */
 export const MAX_DIAGNOSTIC_VERSIONS = 32;
@@ -254,6 +261,31 @@ export const DiagnosticDebugSessions = Schema.Struct({
 });
 export type DiagnosticDebugSessions = typeof DiagnosticDebugSessions.Type;
 
+/** How many language-server requests were refused for one closed reason. */
+export const DiagnosticLanguageServerRefusal = Schema.Struct({
+  reason: CodeLanguageRefusalReason,
+  count: PositiveInt,
+});
+export type DiagnosticLanguageServerRefusal = typeof DiagnosticLanguageServerRefusal.Type;
+
+/**
+ * Language-server lifecycle counts since this host started: starts, crashes,
+ * and refusals by closed reason. Counts only: no paths, file content, or
+ * component names. Canonical: docs/design/language-services.md § Data and privacy.
+ */
+export const DiagnosticLanguageServers = Schema.Struct({
+  starts: NonNegativeInt,
+  crashes: NonNegativeInt,
+  refusals: Schema.Array(DiagnosticLanguageServerRefusal).check(
+    Schema.isMaxLength(CodeLanguageRefusalReason.literals.length),
+    Schema.makeFilter(
+      (refusals) => new Set(refusals.map((entry) => entry.reason)).size === refusals.length,
+      { message: "Each language-server refusal reason is counted once." },
+    ),
+  ),
+});
+export type DiagnosticLanguageServers = typeof DiagnosticLanguageServers.Type;
+
 /**
  * A supported, fully redacted diagnostics evidence packet. `redacted` is a
  * literal `true` so a packet can never claim it skipped redaction, and no field
@@ -265,6 +297,7 @@ export const DiagnosticEvidencePacket = Schema.Struct({
     DIAGNOSTICS_PACKET_VERSION,
     DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
     DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS,
+    DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
   ]),
   packetId: DiagnosticPacketId,
   domain: DiagnosticFailureDomain,
@@ -296,21 +329,30 @@ export const DiagnosticEvidencePacket = Schema.Struct({
   /** Version 2 or later; absent when the host could not read the journal. */
   journalGrowth: Schema.optional(JournalGrowth),
   /**
-   * Required in a version 3 packet and refused in any other. Absent, so the
-   * packet stays version 1 or 2, when no session started or ended in the window.
+   * Required in a version 3 packet, optional in a version 4 packet, and refused
+   * in versions 1 and 2.
    */
   debugSessions: Schema.optional(DiagnosticDebugSessions),
+  /**
+   * Required in a version 4 packet and refused in any earlier version. Absent,
+   * so the packet stays version 1, 2, or 3, when no language server started,
+   * crashed, or was refused.
+   */
+  languageServers: Schema.optional(DiagnosticLanguageServers),
 }).check(
   Schema.makeFilter(
     (packet) =>
-      packet.packetVersion === DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS
-        ? packet.debugSessions !== undefined
-        : packet.debugSessions === undefined &&
-          (packet.packetVersion === DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH ||
-            (packet.journalGrowth === undefined && packet.hostHealth === undefined)),
+      packet.packetVersion === DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS
+        ? packet.languageServers !== undefined
+        : packet.languageServers === undefined &&
+          (packet.packetVersion === DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS
+            ? packet.debugSessions !== undefined
+            : packet.debugSessions === undefined &&
+              (packet.packetVersion === DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH ||
+                (packet.journalGrowth === undefined && packet.hostHealth === undefined))),
     {
       message:
-        "Only a version 2 or 3 packet carries journal growth or host health, and only a version 3 packet carries debug sessions.",
+        "Only a version 2, 3, or 4 packet carries journal growth or host health, only version 3 or 4 carries debug sessions, and only version 4 carries language servers.",
     },
   ),
 );

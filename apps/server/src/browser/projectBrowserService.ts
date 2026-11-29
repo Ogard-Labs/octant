@@ -15,6 +15,7 @@ import {
   type BrowserProfileChoice,
   type StoredBrowserProfile,
   type BrowserThreadId,
+  type EventActor,
   type Project,
   type ProjectBrowserCommand,
   type ProjectBrowserMode,
@@ -181,6 +182,7 @@ export class ProjectBrowserService {
     windowId: WindowId,
     caller: ProjectBrowserCaller,
     command: ProjectBrowserCommand,
+    _actor?: EventActor,
   ): Promise<ProjectBrowserResult> {
     // Only the person opens or drives a Project page: at a window here, or on
     // a device they paired, which the route passes as the person and whose

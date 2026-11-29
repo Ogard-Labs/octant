@@ -160,7 +160,7 @@ export function codeLanguageReferencesFixture(
           const body = Buffer.from(
             JSON.stringify({
               jsonrpc: "2.0",
-              ...(method === "textDocument/publishDiagnostics"
+              ...(method === "textDocument/publishDiagnostics" || method === "window/logMessage"
                 ? {}
                 : { id: "server-registration" }),
               method,

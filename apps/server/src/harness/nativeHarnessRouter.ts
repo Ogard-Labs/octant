@@ -52,6 +52,10 @@ export class NativeHarnessRouter {
     readonly isEligible?: (candidate: NativeHarnessSlotCandidate) => boolean;
     /** Current authorized parent, used only when neither role nor default slot exists. */
     readonly inheritParent?: NativeHarnessSlotCandidate;
+    /** Whether the person confirmed using a role whose `askBeforeUsing` flag is on. */
+    readonly approved?: boolean;
+    /** True when resolving a fallback for a model that stopped mid-run. */
+    readonly fallbackOnly?: boolean;
   }): NativeHarnessRouteDecision {
     const nowMs = this.#now();
     const override =
@@ -81,6 +85,8 @@ export class NativeHarnessRouter {
       job: input.job,
       host: this.#options.store.host().configuration,
       ...(override === undefined ? {} : { project: override.configuration }),
+      ...(input.approved === undefined ? {} : { approved: input.approved }),
+      ...(input.fallbackOnly === undefined ? {} : { fallbackOnly: input.fallbackOnly }),
       facts,
       circuitOpen,
       now,

@@ -1,11 +1,13 @@
 import {
   NEW_DEVICE_ALERTS_PATH,
   decodeNewDeviceAlertList,
+  type EventActor,
   type NewDeviceAlertList,
   type NewMemberAlert,
   type PairedDeviceAlert,
 } from "@octant/contracts";
-import { isAgentGrantSession } from "../clientPrincipal";
+import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -17,8 +19,11 @@ export interface NewDeviceAlertRouteDependencies {
   readonly memberAlerts: () => ReadonlyArray<NewMemberAlert>;
   /** The alerts this host raised for devices that paired directly with it. */
   readonly pairedAlerts?: () => ReadonlyArray<PairedDeviceAlert>;
-  /** Clears one of those alerts; asked only from a window on this host. */
-  readonly dismissPaired?: (alertId: string) => { readonly status: "dismissed" | "refused" };
+  /** Clears one of those alerts; asked from a local window or Full host-person paired device. */
+  readonly dismissPaired?: (
+    alertId: string,
+    actor?: EventActor,
+  ) => { readonly status: "dismissed" | "refused" };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }
@@ -60,7 +65,7 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
       if (isAgentGrantSession(principal)) {
         return refuse(403, "New-device alerts are for devices, not agent grants.", origin);
       }
-      removesHere = principal.kind === "local-window";
+      removesHere = principalActsAsHostPerson(principal);
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return refuse(401, "New-device alert read is unauthorized.", origin);
@@ -83,9 +88,9 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
     return Response.json(list, { status: 200, headers: corsHeaders(origin) });
   };
 
-  // Clearing an alert for a device that paired here is the host's own act, so
-  // only a window on this host may do it; the private listener never forwards
-  // this path.
+  // Clearing an alert for a device that paired here is the host person's own
+  // act: a window on this host or a Full host-person paired device may do it,
+  // while restricted, hub-introduced, and agent-grant devices are refused.
   async function dismiss(request: Request, url: URL): Promise<Response> {
     const origin = request.headers.get("origin");
     if (
@@ -102,15 +107,21 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
     if (request.method !== "POST") {
       return refuse(405, "Dismiss an alert with a POST from a window on this host.", origin);
     }
+    let actor: EventActor;
     try {
       const { principal } = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
-      if (principal.kind !== "local-window") {
-        return refuse(403, "Alerts are cleared from a window on this host.", origin);
+      if (isAgentGrantSession(principal) || !principalActsAsHostPerson(principal)) {
+        return refuse(
+          403,
+          "Alerts are cleared from a window on this host or a Full paired device.",
+          origin,
+        );
       }
+      actor = eventActorForPrincipal(principal);
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return refuse(401, "New-device alert dismissal is unauthorized.", origin);
@@ -123,7 +134,7 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
     if (typeof alertId !== "string" || dependencies.dismissPaired === undefined) {
       return refuse(400, "Name the alert to dismiss.", origin);
     }
-    const result = dependencies.dismissPaired(alertId);
+    const result = dependencies.dismissPaired(alertId, actor);
     return Response.json(result, {
       status: result.status === "dismissed" ? 200 : 404,
       headers: corsHeaders(origin),

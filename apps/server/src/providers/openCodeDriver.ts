@@ -688,6 +688,7 @@ function openCodeChatCapabilities(
       ? {
           appManagedToolsAtFullAccess: "mixed" as const,
           appManagedToolsOutsideStrict: "mixed" as const,
+          appManagedToolsInTrustedProject: "mixed" as const,
         }
       : {}),
   };

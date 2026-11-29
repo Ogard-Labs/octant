@@ -259,6 +259,38 @@ describe("exportDiagnosticsEvidence", () => {
     }
   });
 
+  it("carries language-server lifecycle counts in a version 4 packet", () => {
+    const store = setup();
+    try {
+      recordFailure(store, "00000000-0000-4000-8000-000000000001", "provider");
+      const languageServers = {
+        starts: 4,
+        crashes: 1,
+        refusals: [
+          { reason: "approval-required" as const, count: 2 },
+          { reason: "turned-off" as const, count: 1 },
+        ],
+      };
+      const outcome = exportDiagnosticsEvidence(
+        request({
+          correlationId: "00000000-0000-4000-8000-000000000001",
+          domain: "provider",
+          summary: "Provider stopped responding after retrying twice.",
+        }),
+        { ...deps(store), languageServers: () => languageServers },
+      );
+      if (outcome.kind !== "exported") throw new Error("expected exported outcome");
+      expect(outcome.packet.packetVersion).toBe(4);
+      expect(outcome.packet.languageServers).toEqual(languageServers);
+      const serialized = serializeDiagnosticsEvidencePacket(outcome.packet);
+      expect(outcome.receipt.contentDigest).toBe(
+        createHash("sha256").update(serialized).digest("hex"),
+      );
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("redacts a secret embedded in the user-supplied summary before sealing", () => {
     const store = setup();
     try {

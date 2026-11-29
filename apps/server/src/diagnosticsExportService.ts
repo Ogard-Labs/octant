@@ -7,6 +7,7 @@ import {
   type DiagnosticFailureCode,
   type DiagnosticFailureDomain,
   type CorrelationId,
+  type DiagnosticLanguageServers,
   type DiagnosticsExportOutcome,
   type DiagnosticsExportRequest,
   type DiagnosticHostHealth,
@@ -51,6 +52,8 @@ export interface DiagnosticsExportServiceDeps {
   readonly octantVersion: string;
   /** Process counters to include in the packet; omitted by callers outside the host process. */
   readonly hostHealth?: () => DiagnosticHostHealth;
+  /** Language-server lifecycle counts (starts, crashes, refusals by reason); counts only. */
+  readonly languageServers?: () => DiagnosticLanguageServers | undefined;
   /** ISO-8601 UTC clock; defaults to the real wall clock. */
   readonly clock?: () => string;
   /** UUID generator for the packet id; defaults to `randomUUID`. */
@@ -197,6 +200,12 @@ export function exportDiagnosticsEvidence(
   // Counts and end reasons only (docs/design/language-services.md § Debugger
   // data and privacy), and context too, so an unreadable journal leaves it out.
   const debugSessions = readDebugSessionCountsOrUndefined(deps.connection, generatedAt);
+  let languageServers: DiagnosticLanguageServers | undefined;
+  try {
+    languageServers = deps.languageServers?.();
+  } catch {
+    languageServers = undefined;
+  }
 
   const built = buildDiagnosticsPacket({
     packetId,
@@ -211,6 +220,7 @@ export function exportDiagnosticsEvidence(
     generatedAt,
     ...(journalGrowth === undefined ? {} : { journalGrowth }),
     ...(debugSessions === undefined ? {} : { debugSessions }),
+    ...(languageServers === undefined ? {} : { languageServers }),
   });
 
   if (built.kind === "failed") {

@@ -38,11 +38,11 @@ import { IconButton } from "../ui/IconButton";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
 import { presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
-import { ApprovalDeferralSheet } from "../approvals/ApprovalDeferralSheet";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
+import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
@@ -1106,7 +1106,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : effortLabel === undefined
         ? selectedModel.label
         : `${selectedModel.label} · ${effortLabel}`;
-  const codePolicy = code.policy;
   // The mode the next turn runs under, named where the turn is written. A
   // restricted session is shown no mode, as the panel itself shows it none.
   const levelSubject =
@@ -1394,6 +1393,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     <WorkRequestCards
                       projectId={String(work.thread.projectId)}
                       threadId={String(work.thread.id)}
+                      transport={transport}
+                      watchingOnly={watchingOnly}
+                    />
+                  )}
+                  {offlineDemo || transport === undefined || selected.mode !== "code" ? null : (
+                    <CodeApprovalCards
+                      actsAsHostPerson={standing.actsAsHostPerson}
+                      key={`approvals:${selected.hostId}:${selected.threadId}`}
+                      threadId={selected.threadId}
                       transport={transport}
                       watchingOnly={watchingOnly}
                     />
@@ -1707,15 +1715,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 transport={transport}
               />
             ) : null}
-            {!offlineDemo &&
-            selected.mode === "code" &&
-            (codePolicy === "approval-gated" || codePolicy === "auto-accept-edits") ? (
-              <ApprovalDeferralSheet
-                executionPolicy={codePolicy}
-                mode="code"
-                operationSummary="Approval-gated Code operations"
-                threadTitle={title}
-                {...(hostLabel === undefined ? {} : { hostLabel })}
+            {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
+              <CodeApprovalCards
+                actsAsHostPerson={standing.actsAsHostPerson}
+                threadId={selected.threadId}
+                transport={transport}
+                watchingOnly={watchingOnly}
               />
             ) : null}
             {!offlineDemo && selected.mode === "code" && transport !== undefined ? (

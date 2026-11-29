@@ -1,9 +1,16 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { readMobileNewDeviceAlerts } from "@octant/client-runtime/new-device-alerts-client";
-import type { NewDeviceAlertView } from "@octant/contracts";
+import { NEW_DEVICE_ALERTS_PATH, type NewDeviceAlertView } from "@octant/contracts";
 
 export interface NewDeviceRow {
   readonly key: string;
+  readonly hostId: string;
+  readonly alertId: string;
+  readonly kind: NewDeviceAlertView["kind"];
+  /** Present for directly paired devices; used by Remove when the host lets this phone remove here. */
+  readonly deviceId?: string;
+  /** True when the host admits this phone to remove directly paired devices and dismiss their alerts. */
+  readonly removesHere: boolean;
   /** The computer that raised the alert, as this phone paired it. */
   readonly computer: string;
   readonly title: string;
@@ -18,10 +25,15 @@ export interface NewDevicesReading {
   readonly unanswered: ReadonlyArray<string>;
 }
 
+export type MobileNewDeviceActionResult =
+  | { readonly status: "ok" }
+  | { readonly status: "refused"; readonly message: string };
+
 /**
  * Every paired computer's new-device alerts, newest first (maintainer
- * decision, 2026-11-19). The phone only reads them: Remove stays with a window
- * on that computer or an owner device, so each row says where to go.
+ * decision, 2026-11-19). A phone paired at Full by the host's person receives
+ * `removesHere: true` and may remove a directly paired device or dismiss its
+ * alert; restricted and hub-introduced sessions read only.
  */
 export async function readNewDevicesAcross(input: {
   /** Every paired computer, so one without a usable connection is named, not dropped. */
@@ -51,7 +63,8 @@ export async function readNewDevicesAcross(input: {
         unanswered.push(computer);
         return;
       }
-      for (const alert of list.alerts) rows.push(newDeviceRow(transport.hostId, computer, alert));
+      for (const alert of list.alerts)
+        rows.push(newDeviceRow(transport.hostId, computer, alert, list.removesHere));
     }),
   );
   rows.sort((left, right) => right.raisedAt.localeCompare(left.raisedAt));
@@ -59,12 +72,60 @@ export async function readNewDevicesAcross(input: {
   return { rows, unanswered };
 }
 
-function newDeviceRow(hostId: string, computer: string, alert: NewDeviceAlertView): NewDeviceRow {
+/** Revokes a directly paired device on one host over this phone's authenticated session. */
+export async function revokeMobilePairedDevice(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly deviceId: string;
+}): Promise<MobileNewDeviceActionResult> {
+  try {
+    const response = await input.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/remote/devices/revoke",
+      body: JSON.stringify({ deviceId: input.deviceId }),
+      headers: { "content-type": "application/json" },
+    });
+    if (response.ok) return { status: "ok" };
+    return { status: "refused", message: "Couldn't remove that device. Try again." };
+  } catch {
+    return { status: "refused", message: "Couldn't reach that computer. Try again." };
+  }
+}
+
+/** Dismisses a directly paired device's alert on one host over this phone's authenticated session. */
+export async function dismissMobileNewDeviceAlert(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly alertId: string;
+}): Promise<MobileNewDeviceActionResult> {
+  try {
+    const response = await input.transport.authenticatedFetch({
+      method: "POST",
+      path: `${NEW_DEVICE_ALERTS_PATH}/dismiss`,
+      body: JSON.stringify({ alertId: input.alertId }),
+      headers: { "content-type": "application/json" },
+    });
+    if (response.ok) return { status: "ok" };
+    return { status: "refused", message: "Couldn't dismiss that alert. Try again." };
+  } catch {
+    return { status: "refused", message: "Couldn't reach that computer. Try again." };
+  }
+}
+
+function newDeviceRow(
+  hostId: string,
+  computer: string,
+  alert: NewDeviceAlertView,
+  removesHere: boolean,
+): NewDeviceRow {
   // Each computer on a hub reports the same join, so say which one this is.
   const where =
     alert.kind === "hub-member" ? `joined the hub, seen by ${computer}` : `paired with ${computer}`;
   return {
     key: `${hostId}:${String(alert.alertId)}`,
+    hostId,
+    alertId: String(alert.alertId),
+    kind: alert.kind,
+    ...(alert.kind === "paired-device" ? { deviceId: alert.deviceId } : {}),
+    removesHere: removesHere && alert.kind === "paired-device",
     computer,
     title: `${alert.name} ${where}`,
     detail: [alert.privateAddress, alert.kind === "hub-member" ? alert.role : "paired device"]

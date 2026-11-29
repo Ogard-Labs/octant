@@ -444,6 +444,12 @@ export const CodeDebugConfigurationsResult = Schema.Union([
     ),
     launchFile: CodeDebugLaunchFileReading,
     /**
+     * Whether the thread may start an unconfirmed configuration now (at Full
+     * access on a host where debug sessions can run). Advisory for the Run and
+     * debug panel; the host checks start authority again on every Start.
+     */
+    canStartUnconfirmed: Schema.optional(Schema.Boolean),
+    /**
      * The thread's running session, whoever started it, so a window that did
      * not press Start (the thread's agent did, or another window) shows it and
      * can stop it.

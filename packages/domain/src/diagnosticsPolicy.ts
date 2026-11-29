@@ -4,6 +4,7 @@ import type {
   DiagnosticDebugSessions,
   DiagnosticEvidencePacket,
   DiagnosticFailureDomain,
+  DiagnosticLanguageServers,
   DiagnosticRecoveryFact,
   DiagnosticRedactionTag,
   DiagnosticsExportFailure,
@@ -17,6 +18,7 @@ import {
   DIAGNOSTICS_PACKET_VERSION,
   DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS,
   DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
+  DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS,
   decodeDiagnosticEvidencePacket,
   decodeDiagnosticSafeText,
 } from "@octant/contracts";
@@ -171,6 +173,7 @@ export function serializeDiagnosticsEvidencePacket(packet: DiagnosticEvidencePac
     generatedAt: packet.generatedAt,
     ...(packet.journalGrowth === undefined ? {} : { journalGrowth: packet.journalGrowth }),
     ...(packet.debugSessions === undefined ? {} : { debugSessions: packet.debugSessions }),
+    ...(packet.languageServers === undefined ? {} : { languageServers: packet.languageServers }),
   });
 }
 
@@ -234,6 +237,8 @@ export interface RawDiagnosticInput {
   readonly journalGrowth?: JournalGrowth;
   /** Counts by closed end reason only; the contract schema admits nothing else. */
   readonly debugSessions?: DiagnosticDebugSessions;
+  /** Counts by closed refusal reason only; the contract schema admits nothing else. */
+  readonly languageServers?: DiagnosticLanguageServers;
   /** When the underlying operation actually succeeded, no failure packet exists. */
   readonly succeeded?: boolean;
 }
@@ -377,11 +382,13 @@ export function buildDiagnosticsPacket(input: RawDiagnosticInput): DiagnosticsPa
 
   const candidate = {
     packetVersion:
-      input.debugSessions !== undefined
-        ? DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS
-        : input.journalGrowth === undefined && input.hostHealth === undefined
-          ? DIAGNOSTICS_PACKET_VERSION
-          : DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
+      input.languageServers !== undefined
+        ? DIAGNOSTICS_PACKET_VERSION_WITH_LANGUAGE_SERVERS
+        : input.debugSessions !== undefined
+          ? DIAGNOSTICS_PACKET_VERSION_WITH_DEBUG_SESSIONS
+          : input.journalGrowth === undefined && input.hostHealth === undefined
+            ? DIAGNOSTICS_PACKET_VERSION
+            : DIAGNOSTICS_PACKET_VERSION_WITH_JOURNAL_GROWTH,
     packetId: input.packetId,
     domain: input.domain,
     failureCode: input.failureCode,
@@ -400,6 +407,7 @@ export function buildDiagnosticsPacket(input: RawDiagnosticInput): DiagnosticsPa
     generatedAt: input.generatedAt,
     ...(input.journalGrowth === undefined ? {} : { journalGrowth: input.journalGrowth }),
     ...(input.debugSessions === undefined ? {} : { debugSessions: input.debugSessions }),
+    ...(input.languageServers === undefined ? {} : { languageServers: input.languageServers }),
   };
 
   try {

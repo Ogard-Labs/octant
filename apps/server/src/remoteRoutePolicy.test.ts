@@ -1359,6 +1359,24 @@ describe("remote route policy", () => {
     expect(
       classifyProductAction(new Request(`${origin}/api/new-device-alerts`, { method: "POST" })),
     ).toBeUndefined();
+    expect(
+      routePolicy.inspect(
+        request("/api/new-device-alerts/dismiss", {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ alertId: "00000000-0000-4000-8000-000000000b01" }),
+        }),
+      ),
+    ).toMatchObject({ kind: "allow", surface: "authenticated-product" });
+    expect(
+      classifyProductAction(
+        new Request(`${origin}/api/new-device-alerts/dismiss`, { method: "POST" }),
+      ),
+    ).toBeUndefined();
   });
 
   it("lets a paired device send the query an exact route declares, and refuses a query on an exact route that declares none", () => {

@@ -1,0 +1,109 @@
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
+import type { ProjectSummary } from "@octant/contracts/projects";
+import { useCallback, useEffect, useState } from "react";
+import { ProjectDesktopRecipeSection } from "../projects/ProjectDesktopRecipeSection";
+import { SettingsSection } from "../settings/primitives";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+
+type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+
+export interface RemoteHostDesktopRecipesProps {
+  readonly projectClient: Pick<ProjectClient, "bootstrap" | "executeProject">;
+  readonly desktopClient?: Pick<DesktopPaneClient, "request">;
+}
+
+/**
+ * Code Project disposable desktop recipes on a browser the host's own person
+ * paired at Full. The host accepts recipe changes from a local window or a
+ * Full host-person paired device and journals the device as the actor.
+ */
+export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
+  const { projectClient, desktopClient } = props;
+  const [projects, setProjects] = useState<ReadonlyArray<CodeProjectSummary>>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
+
+  const reload = useCallback(async () => {
+    try {
+      const bootstrap = await projectClient.bootstrap();
+      const codeProjects = bootstrap.active.filter(
+        (project): project is CodeProjectSummary =>
+          project.type === "code" && project.lifecycle === "active",
+      );
+      setProjects(codeProjects);
+    } catch {
+      // Leave the previous project list if bootstrap fails.
+    } finally {
+      setLoaded(true);
+    }
+  }, [projectClient]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const activeProject =
+    projects.find((project) => String(project.id) === selectedId) ?? projects[0];
+
+  const handleChange = useCallback(
+    async (recipe: DesktopRecipe | null, key?: DesktopRecipeKeyChange): Promise<boolean> => {
+      if (activeProject === undefined) return false;
+      const result = await projectClient.executeProject({
+        kind: "change-code-project-desktop-recipe",
+        projectId: activeProject.id,
+        expectedVersion: activeProject.version,
+        recipe,
+        ...(key === undefined ? {} : { key }),
+      });
+      if (result.kind !== "code-project-desktop-recipe-changed") return false;
+      await reload();
+      return true;
+    },
+    [activeProject, projectClient, reload],
+  );
+
+  if (!loaded) {
+    return (
+      <SettingsSection title="Desktop recipes">
+        <p className="text-xs text-muted-foreground">Loading Code Projects…</p>
+      </SettingsSection>
+    );
+  }
+
+  if (activeProject === undefined) {
+    return (
+      <SettingsSection title="Desktop recipes">
+        <p className="text-xs text-muted-foreground">No Code Projects on this computer yet.</p>
+      </SettingsSection>
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3" id="settings-remote-desktop-recipes">
+      <SettingsSection
+        description="Choose the disposable desktop provider, screen size, and lease limits each Code Project uses."
+        title="Desktop recipes"
+      >
+        {projects.length > 1 ? (
+          <OctantSelectField
+            aria-label="Code Project"
+            onValueChange={setSelectedId}
+            options={projects.map((project) => ({
+              id: String(project.id),
+              label: project.name,
+            }))}
+            value={String(activeProject.id)}
+          />
+        ) : null}
+        <ProjectDesktopRecipeSection
+          {...(desktopClient === undefined ? {} : { client: desktopClient })}
+          key={String(activeProject.id)}
+          onChange={handleChange}
+          project={activeProject}
+        />
+      </SettingsSection>
+    </div>
+  );
+}

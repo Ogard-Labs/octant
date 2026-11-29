@@ -1,3 +1,5 @@
+import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -33,10 +35,18 @@ const LazyProviderTooling = lazy(async () => ({
 const LazyRemoteHostPermissions = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostPermissions,
 }));
+const LazyRemoteHostAutomaticModels = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHostAutomaticModels,
+}));
+const LazyRemoteHostDesktopRecipes = lazy(async () => ({
+  default: (await import("./RemoteHostDesktopRecipes")).RemoteHostDesktopRecipes,
+}));
 
 type HostSettingsSection =
   | "extensions"
   | "providers"
+  | "automatic-models"
+  | "desktop-recipes"
   | "devices"
   | "agents"
   | "permissions"
@@ -53,6 +63,8 @@ const SECTIONS: ReadonlyArray<{
 }> = [
   { id: "extensions", label: "Extensions", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
+  { id: "automatic-models", label: "Automatic models" },
+  { id: "desktop-recipes", label: "Desktop recipes" },
   { id: "devices", label: "Paired devices", surface: "device-management" },
   // Every session that may revoke sees the grants; making and changing them
   // needs the agent-access surface as well.
@@ -73,8 +85,13 @@ export interface RemoteHostSettingsProps {
   readonly agentGrants: AgentGrantClient;
   /** The diagnostics bundle, failure report and journal growth over the session. */
   readonly diagnosticsClient: DiagnosticsExportClient;
-  /** The host's Projects, which a grant names. */
-  readonly projectClient: Pick<ProjectClient, "bootstrap">;
+  /** The host's Projects, which grants, ceilings, and desktop recipes name. */
+  readonly projectClient: Pick<ProjectClient, "bootstrap"> &
+    Partial<Pick<ProjectClient, "executeProject">>;
+  /** Code settings for Automatic models on a host-person paired browser. */
+  readonly codeClient?: Pick<CodeClient, "bootstrap" | "execute">;
+  /** Disposable desktop provider catalog for Code Project desktop recipes. */
+  readonly desktopClient?: Pick<DesktopPaneClient, "request">;
   /** This device was paired Read only, so it may revoke a grant but not stop running turns. */
   readonly readOnly?: boolean;
   /** The host's address as this browser reached it. */
@@ -106,11 +123,16 @@ export interface RemoteHostSettingsProps {
  * the host's credential store and is never read back.
  */
 export function RemoteHostSettings(props: RemoteHostSettingsProps) {
-  const sections = SECTIONS.filter((section) =>
-    section.id === "permissions"
-      ? props.personPort !== undefined
-      : section.surface !== undefined && props.reachable.has(section.surface),
-  );
+  const sections = SECTIONS.filter((section) => {
+    if (section.id === "permissions") return props.personPort !== undefined;
+    if (section.id === "automatic-models") {
+      return props.personPort !== undefined && props.codeClient !== undefined;
+    }
+    if (section.id === "desktop-recipes") {
+      return props.personPort !== undefined && props.projectClient.executeProject !== undefined;
+    }
+    return section.surface !== undefined && props.reachable.has(section.surface);
+  });
   const [open, setOpen] = useState<HostSettingsSection>();
   if (sections.length === 0) return null;
   return (
@@ -160,6 +182,31 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       {open === "permissions" && props.personPort !== undefined ? (
         <Suspense fallback={null}>
           <LazyRemoteHostPermissions port={props.personPort} projectClient={props.projectClient} />
+        </Suspense>
+      ) : null}
+      {open === "automatic-models" &&
+      props.personPort !== undefined &&
+      props.codeClient !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteHostAutomaticModels
+            codeClient={props.codeClient}
+            onOpenProviders={() => setOpen("providers")}
+            port={props.personPort}
+            providerClient={props.providerClient}
+          />
+        </Suspense>
+      ) : null}
+      {open === "desktop-recipes" &&
+      props.personPort !== undefined &&
+      props.projectClient.executeProject !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteHostDesktopRecipes
+            {...(props.desktopClient === undefined ? {} : { desktopClient: props.desktopClient })}
+            projectClient={{
+              bootstrap: props.projectClient.bootstrap,
+              executeProject: props.projectClient.executeProject,
+            }}
+          />
         </Suspense>
       ) : null}
       {open === "providers" ? (

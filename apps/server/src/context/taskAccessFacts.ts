@@ -34,6 +34,8 @@ export interface TaskAccessFactsDependencies {
   readonly observed: (id: ProviderInstanceId) => ProviderObservedState | undefined;
   /** Strict for the subject's thread now; absent reads as Strict. */
   readonly strict?: (subject: ContextSubjectRef) => boolean;
+  /** Whether the subject's thread loads its Project's own provider configuration. */
+  readonly projectCodeTrusted?: (subject: ContextSubjectRef) => boolean;
   readonly reviewer: HostShield["describe"];
   readonly clock: () => string;
   readonly browser?: (
@@ -240,6 +242,7 @@ export function createTaskAccessFacts(deps: TaskAccessFactsDependencies) {
                         executionPolicy: (facts.effective ?? facts.selected).executionPolicy,
                         fullAccessSandbox: facts.selected.fullAccessSandbox,
                         strict: deps.strict?.(subject),
+                        projectCodeTrusted: deps.projectCodeTrusted?.(subject),
                       })
                     : observed.capabilities[id];
                 return support === undefined ? [] : [{ id, support }];

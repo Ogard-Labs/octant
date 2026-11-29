@@ -27,6 +27,7 @@ import {
   decodeCodeThreadId,
   LOCAL_HOST_ID,
   type CodeThreadId,
+  type EventActor,
   type ProjectId,
   type RememberedBrowserTransfer,
   type StoredBrowserProfile,
@@ -200,17 +201,18 @@ export function wireBrowser(deps: BrowserDependencies) {
           browserAuthority.canAccessWindow(windowId, decodedThreadId, authority.mode)
         );
       },
-      rememberOrigin: (origin, windowId, profile) =>
+      rememberOrigin: (origin, windowId, profile, actor) =>
         profile === undefined
-          ? rememberBrowserOrigin(windowId, origin)
-          : rememberBrowserProfileSite(windowId, origin, profile),
+          ? rememberBrowserOrigin(windowId, origin, actor)
+          : rememberBrowserProfileSite(windowId, origin, profile, actor),
       // A remembered Private origin never covers a profile page, and a pair for
       // one profile never covers another, so each branch reads only its own set.
       isOriginRemembered: (origin, profile) =>
         profile === undefined
           ? rememberedBrowserOrigins().includes(origin)
           : isBrowserProfileSiteRemembered(rememberedProfileSites(), origin, profile),
-      rememberTransfer: (transfer, windowId) => rememberBrowserTransfer(windowId, transfer),
+      rememberTransfer: (transfer, windowId, actor) =>
+        rememberBrowserTransfer(windowId, transfer, actor),
       isTransferRemembered: (transfer) =>
         browserTransferRemembered(
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
@@ -422,10 +424,18 @@ export function wireBrowser(deps: BrowserDependencies) {
     };
     let delegatedChildren: BrowserDelegatedChildren | undefined;
     const browserSessionGrants = new BrowserSessionGrants({
-      persistentOwnerStatus: async () =>
-        persistentOwnerEnabled()
-          ? ((await browserRuntime.persistentOwner?.status()) ?? { status: "unavailable" })
-          : { status: "disabled" },
+      persistentOwnerStatus: async () => {
+        await ownerConfiguration;
+        if (!persistentOwnerEnabled()) return { status: "disabled" };
+        const current = (await browserRuntime.persistentOwner?.status()) ?? {
+          status: "unavailable",
+        };
+        if (current.status === "disabled") {
+          await configurePersistentOwner();
+          return (await browserRuntime.persistentOwner?.status()) ?? { status: "unavailable" };
+        }
+        return current;
+      },
       now: processAuthorityTime,
       uuid: randomUUID,
       isLocalWindow: hostPersonScopes.actsAsHostPerson,
@@ -1153,16 +1163,19 @@ export function createBrowserRememberCallbacks(input: {
   >;
   readonly hostPersonScopes: ReturnType<typeof createHostPersonScopes>;
 }) {
-  const resolvePersonDeviceActor = (windowId: WindowId) => {
+  const resolvePersonDeviceActor = (windowId: WindowId, actor?: EventActor) => {
     if (!input.hostPersonScopes.actsAsHostPerson(windowId)) return { allowed: false as const };
+    const scopeDeviceActor = input.hostPersonScopes.deviceActor(windowId);
+    const deviceActor =
+      actor?.kind === "remote-device" && scopeDeviceActor !== undefined ? actor : scopeDeviceActor;
     return {
       allowed: true as const,
-      deviceActor: input.hostPersonScopes.deviceActor(windowId),
+      deviceActor,
     };
   };
 
-  const rememberBrowserOrigin = (windowId: WindowId, origin: string) => {
-    const scope = resolvePersonDeviceActor(windowId);
+  const rememberBrowserOrigin = (windowId: WindowId, origin: string, actor?: EventActor) => {
+    const scope = resolvePersonDeviceActor(windowId, actor);
     if (!scope.allowed) return;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const stored = input.persistence.readShellSettings();
@@ -1193,8 +1206,9 @@ export function createBrowserRememberCallbacks(input: {
     windowId: WindowId,
     origin: string,
     profile: StoredBrowserProfile,
+    actor?: EventActor,
   ) => {
-    const scope = resolvePersonDeviceActor(windowId);
+    const scope = resolvePersonDeviceActor(windowId, actor);
     if (!scope.allowed) return;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const stored = input.persistence.readShellSettings();
@@ -1223,8 +1237,12 @@ export function createBrowserRememberCallbacks(input: {
     }
   };
 
-  const rememberBrowserTransfer = (windowId: WindowId, transfer: RememberedBrowserTransfer) => {
-    const scope = resolvePersonDeviceActor(windowId);
+  const rememberBrowserTransfer = (
+    windowId: WindowId,
+    transfer: RememberedBrowserTransfer,
+    actor?: EventActor,
+  ) => {
+    const scope = resolvePersonDeviceActor(windowId, actor);
     if (!scope.allowed) return;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const stored = input.persistence.readShellSettings();
