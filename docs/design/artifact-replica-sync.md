@@ -603,12 +603,12 @@ them in.
 
 Settings › Sync chooses this host's
 store: a synced folder, an S3-compatible bucket, or none, with a sync switch
-that starts off. A local window or a paired device reads and changes it
-(maintainer decision, 2026-11-12). Not built yet: today it is served on the
-host-only `/api/replica-store` routes,
-which answer only a loopback host name and a local window, sit on the
-loopback chain outside the shared product dispatch, and are a remote
-local-only prefix, so a paired client can neither read nor change them. A
+that starts off. A local window or a Full host-person paired device reads and
+changes it (maintainer decision, 2026-11-12): `/api/replica-store` and
+`/api/replica-membership` run on the shared authenticated product chain and
+refuse restricted, hub-introduced, and agent-grant devices, and the paired
+browser's Settings › Sync mounts store and membership setup for Full
+host-person sessions. A
 folder arrives as a candidate from the host's folder browser, which the host
 resolves and judges inside home, never as a path. A bucket's settings carry
 no secret: the access key and secret travel once, in the command that saves

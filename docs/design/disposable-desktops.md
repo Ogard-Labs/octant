@@ -1233,19 +1233,15 @@ Rules this delivery resolved:
   leasing is delivered. A Chat Project never does.
 - **Set by the person; read anywhere the Project is.** Setting or removing a
   recipe chooses what this host runs, so only the person may, at a local window
-  or a paired device (maintainer decision, 2026-11-12). Not built yet: today the
-  Project route refuses the command from a paired device, which the remote route
-  policy already denies a Project command; a paired device may read the recipe
-  with the Project, and still watches and operates its
-  desktops ([decision 3](#maintainer-decisions)). An agent has no command
-  that reaches it.
-- **The editor is a local window's today.** Not built yet: a paired client
-  mounts it too. Today none does: the paired
-  browser (`RemoteWorkspace`) serves thread lists and threads but no Project
-  settings, and the phone shows none. A paired surface that later shows a
-  Project's settings renders the recipe read-only, with no Save or Remove
-  controls, and says changes are made on the computer running Octant,
-  because the route would refuse every change it sent.
+  or a Full host-person paired device (maintainer decision, 2026-11-12). The
+  Project route admits Full host-person paired devices (recording the device as
+  `EventActor`) and refuses restricted, hub-introduced, and agent-grant
+  sessions; other devices may read the recipe with the Project and watch or
+  operate its desktops ([decision 3](#maintainer-decisions)). An agent has no
+  command that reaches it.
+- **The editor is in the local window and paired browser.** A paired browser
+  with Full host-person standing mounts the desktop recipe editor in Settings;
+  the phone has no Project settings screen yet.
 - **The host validates every save.** The command decodes against
   `DesktopRecipe`, so the screen, lease limits, and provider id are bounded
   and a lease cannot start longer than its maximum. The recipe must name a

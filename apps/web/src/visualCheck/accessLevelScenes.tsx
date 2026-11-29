@@ -1,4 +1,4 @@
-// Temporary rendered-QA scenes for the device access level controls. Not committed.
+// Rendered-QA scenes for the device access level controls.
 import type { PairedDeviceAdministrationClient } from "@octant/client-runtime/paired-device-administration-client";
 import type { RemoteConnection, RemoteSessionBridge } from "@octant/client-runtime";
 import type { ReactNode } from "react";

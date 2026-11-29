@@ -44,13 +44,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
-| [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 5       | 3            | 0                   |
+| [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 4       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
-| [Context and usage](#context-and-usage)                                               | 11        | 10      | 1            | 0                   |
-| [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
+| [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
+| [Native harness](#native-harness)                                                     | 7         | 7       | 0            | 0                   |
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
@@ -62,18 +62,18 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Workspace](#workspace)                                                               | 21        | 17      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
-| [Artifact sync](#artifact-sync)                                                       | 5         | 3       | 2            | 0                   |
-| [Browser](#browser)                                                                   | 10        | 5       | 5            | 0                   |
+| [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
+| [Browser](#browser)                                                                   | 10        | 6       | 4            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 2       | 2            | 0                   |
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
-| [Code tooling](#code-tooling)                                                         | 2         | 0       | 2            | 0                   |
+| [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **327**   | **219** | **104**      | **4**               |
+| **All areas**                                                                         | **327**   | **226** | **97**       | **4**               |
 
 ## Principles and hard lines
 
@@ -273,7 +273,7 @@ Octant Shield is Octant's own automatic approval reviewer for every runtime that
 Not built yet:
 
 - The false-allow rate of a real model: not yet measured.
-- Automatic model calls on a paired client: the server admits a person-paired device; the paired UI is a follow-up.
+- Automatic model calls on the phone: the paired browser offers them; the phone has no screen for it.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Octant Shield](../architecture.md#octant-shield).
 
@@ -438,7 +438,6 @@ Octant runs OpenCode 2 from 2.0.22 as it runs on its own: its skills, the person
 Not built yet:
 
 - A notice when a launch withholds Octant's tools: the provider contract has no runtime event for it.
-- Octant's tools for a Strict thread in a Project trusted for OpenCode: the launch admits them, but the host still reads `unsupported`.
 - A level change in place on the person's own configuration, and warm server reuse between turns: OpenCode starts a new server for every turn.
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: OpenCode](provider-runtimes.md#opencode), [OpenCode 2 on the person's own configuration](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) and [Octant's tools outside Strict](provider-runtimes.md#octants-tools-outside-strict).
@@ -746,8 +745,6 @@ Code editor language services and the debugger run as confined children the serv
 Not built yet:
 
 - The external editor from a paired device: `code.open-external-editor` is still local-host only.
-- The bounded `window/logMessage` log, lifecycle counts under Diagnostics, and removing a cache with its checkout or component: not started.
-- Starting from the Run and debug panel at Full access without one confirmation: the panel still needs a confirmed configuration.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Architecture: Process topology](../architecture.md#process-topology) and [Language services](language-services.md#debugger-session-rules).
 
@@ -1291,12 +1288,9 @@ A person merges an open pull request from its review. A Code thread's agent merg
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
 - An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. (maintainer decision, 2026-11-12)
 - An agent never merges on its own initiative. No plugin, hub or peer host merges.
+- **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
-Not built yet:
-
-- Owner unlock (a host switch, off by default): decided, no code yet. When on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
-
-Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
+Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
 ### Merge when ready and Auto-fix
 
@@ -1816,11 +1810,7 @@ Compact session replaces what the model sees with a summary and a recent tail, w
 - A compaction never clears taint, counts against the Project's ceilings, and never starts a replacement session behind the person's back.
 - A compaction against a real runtime is a live check still owed.
 
-Not built yet:
-
-- Compacting a server thread's conversation: the Code runtime opens no compaction session for a `remote-root` checkout.
-
-Status: Partly built. Detail: [Architecture: Context and usage accounting](../architecture.md#context-and-usage-accounting).
+Status: Built. Detail: [Architecture: Context and usage accounting](../architecture.md#context-and-usage-accounting).
 
 ### Automatic compaction rules
 
@@ -1916,12 +1906,9 @@ Direct-endpoint requests follow one retry policy, and models are chosen by routi
 - A role may hold any enabled provider's model; one the harness cannot run is skipped (maintainer decision, 2026-11-15).
 - Suggestions never change a role without a person's acceptance, and only a person changes a role or its per-Project override, journaled (maintainer decisions, 2026-11-15 and 2026-11-19).
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
+- The native harness resolver honors **Ask before using** (skipping models whose role requires asking) and **Continue on the fallback if the model stops** (stopping on the primary model when off).
 
-Not built yet:
-
-- The harness resolver reading **Ask before using** and **Continue on the fallback if the model stops**: they are stored values only, and harness helper runs keep their own fallback.
-
-Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](../architecture.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
+Status: Built. Since: 2026-11-15. Detail: [Architecture: Native harness](../architecture.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
 ### Sees images
 
@@ -3348,7 +3335,7 @@ Diagram and flow boards are editable by a local person, and comments are journal
 
 Not built yet:
 
-- Board editing in the paired browser and phone: the server admits it, the paired screens are a UI follow-up.
+- Board editing on the phone: the paired browser offers it; the phone screen is a UI follow-up.
 
 Status: Partly built. Detail: [Canvas: Diagram boards and comments](canvas.md#diagram-boards-and-comments).
 
@@ -3395,7 +3382,7 @@ The Artifacts library is host-wide across Projects: the deliberate exception to 
 
 Not built yet:
 
-- Tag changes, snapshot reads and Copy into Canvas in the paired browser and phone: the server admits them, the paired screens are a UI follow-up.
+- Tag changes, snapshot reads and Copy into Canvas on the phone: the paired browser offers them; the phone screen is a UI follow-up.
 
 Status: Partly built. Detail: [Canvas: Artifact library and tags](canvas.md#artifact-library-and-tags).
 
@@ -3465,11 +3452,7 @@ Membership is a pure function of the pinned founder and the valid signed members
 - Only a strict ancestor can revoke a computer; a revoked computer's entries count up to its cut.
 - A Full device may manage membership as a local window does ([Paired devices act as the person](#paired-devices-act-as-the-person)).
 
-Not built yet:
-
-- The membership route refuses a request whose host is not loopback before it authenticates, so a paired device does not reach it yet (`replicaMembershipRoutes.ts`): a follow-up.
-
-Status: Partly built. Detail: [Artifact replica sync: Membership, as wired today](artifact-replica-sync.md#membership-as-wired-today).
+Status: Built. Detail: [Artifact replica sync: Membership, as wired today](artifact-replica-sync.md#membership-as-wired-today).
 
 ### Leaving a replica
 
@@ -3497,11 +3480,7 @@ Choosing the sync store is the person's act, at a local window or a Full device 
 - Choosing or changing the store turns sync off. A member of a replica cannot change the store's kind or location.
 - Bucket keys live in the credential store and are never journaled.
 
-Not built yet:
-
-- A paired device does not reach the store yet: the `/api/replica-store` routes answer only a loopback host name before authenticating (`replicaStoreSettingsRoutes.ts`), and there is no paired screen: a follow-up.
-
-Status: Partly built. Detail: [Artifact replica sync: Store selection](artifact-replica-sync.md#store-selection).
+Status: Built. Detail: [Artifact replica sync: Store selection](artifact-replica-sync.md#store-selection).
 
 ## Browser
 
@@ -3587,11 +3566,7 @@ Browser pages may keep sign-in in a Project or Personal profile. Private is the 
 - Background native ownership is a default-off host preference and lends no other authority. Idle execution pages hibernate (maintainer request, 2026-11-14); packaged acceptance in the native test Space is a check still owed.
 - A selected-item permission lets the host fill one reviewed item; each fill needs a fresh review and approval, and values never reach the agent.
 
-Not built yet:
-
-- A restored persistent grant takes no lease on the background native owner, so it runs only while a window holding its Project is open: not wired yet.
-
-Status: Partly built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Profiles](browser-profiles.md#profiles), [Delegated sessions](browser-profiles.md#delegated-sessions) and [The agent on a signed-in page](browser-profiles.md#the-agent-on-a-signed-in-page).
+Status: Built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Profiles](browser-profiles.md#profiles), [Delegated sessions](browser-profiles.md#delegated-sessions) and [The agent on a signed-in page](browser-profiles.md#the-agent-on-a-signed-in-page).
 
 ### Terminal Browser grant
 
@@ -4118,11 +4093,7 @@ A Code thread's editor gets diagnostics and go-to-definition from separately lau
 - Octant Harness edit results attach bounded language-server errors and never block for approval (maintainer decision, 2026-11-19).
 - On Windows a server runs as [Windows below Full access](#windows-below-full-access) says.
 
-Not built yet:
-
-- The bounded `window/logMessage` log and lifecycle counts under Diagnostics, and removing a cache when its checkout is removed or its component uninstalled: not built.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Language services: launch classes](language-services.md#launch-classes), [authority](language-services.md#authority) and [maintainer decisions](language-services.md#maintainer-decisions).
+Status: Built. Since: 2026-10-26. Detail: [Language services: launch classes](language-services.md#launch-classes), [authority](language-services.md#authority) and [maintainer decisions](language-services.md#maintainer-decisions).
 
 ### Debugger
 
@@ -4137,7 +4108,6 @@ A person, at a local window or on a device they paired, picks a debug configurat
 Not built yet:
 
 - Attach: the tool offers no attach yet.
-- An unconfirmed start from the Run and debug panel at Full access: the panel still offers Start only on a confirmed configuration.
 - The macOS confined-program smoke: needs a Mac.
 
 Status: Partly built. Since: 2026-10-27. Detail: [Language services: debugger authority](language-services.md#debugger-authority), [agent debug tool rules](language-services.md#agent-debug-tool-rules) and [approval and starting](language-services.md#approval-and-starting).
@@ -4156,7 +4126,7 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 Not built yet:
 
 - Work-mode leasing: only Code turns carry a desktop destination today.
-- Setting or removing a recipe from a paired device, and the recipe editor on a paired client: the Project route still refuses the command from a paired device, and no paired surface shows Project settings.
+- The recipe editor on the phone: the Project route and paired browser support setting and removing recipes for a Full host-person paired device; the phone has no Project settings screen.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 
