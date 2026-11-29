@@ -31,7 +31,8 @@ export type StylesheetRule =
   | "radius-token"
   | "control-height-scale"
   | "undefined-token"
-  | "spring-scope";
+  | "spring-scope"
+  | "float-blur";
 
 export interface StylesheetFinding {
   readonly rule: StylesheetRule;
@@ -462,6 +463,17 @@ function resolvedSelector(headers: ReadonlyArray<string>): string {
 const FLOAT_SUBJECT =
   /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:window-chrome__disclosure|workspace-disclosure)(?![\w-])/;
 const FLOAT_RADIUS = /^var\(\s*--oct-radius-lg\s*\)$/;
+// A float takes its backdrop filter only through the token, or none. The
+// token is what each window gets right: the browser's blur over its opaque
+// page, the frost with its flood under desktop Glass, and none wherever the
+// frost is not drawn. A plain blur written on a float left the thread's sharp
+// text showing through it in the transparent desktop window.
+const BACKDROP_PROPERTY = /^(?:-webkit-)?backdrop-filter$/;
+// Every surface that takes the float fill, the list the float recipe in
+// components.css names, not only the menus that share the large corner.
+const FLOAT_BLUR_SUBJECT =
+  /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:window-chrome__disclosure|workspace-disclosure|octant-dialog__popup|octant-sheet__popup|project-dialog|folder-picker|octant-preview-card|guided-tour__card|thread-info__panel|palette|toast)(?![\w-])/;
+const FLOAT_BLUR = /^(?:var\(\s*--octant-float-blur\s*\)|none)$/;
 
 /** Every selector of the rule ends on one of the spring's three surfaces. */
 function isSpringSubject(header: string): boolean {
@@ -501,14 +513,14 @@ function springScopeProblem(
   return undefined;
 }
 
-function isFloatSubject(header: string): boolean {
+function isFloatSubject(header: string, subject: RegExp = FLOAT_SUBJECT): boolean {
   return header.split(",").some((selector) => {
     const compound =
       selector
         .trim()
         .split(/[\s>+~]+/)
         .pop() ?? "";
-    return FLOAT_SUBJECT.test(compound);
+    return subject.test(compound);
   });
 }
 
@@ -586,7 +598,7 @@ function readDeclarations(source: string): ReadonlyArray<Declaration> {
       const colon = segment.indexOf(":");
       if (colon > 0 && headers.length > 0) {
         const property = segment.slice(0, colon).trim();
-        if (/^(?:--)?[a-zA-Z][\w-]*$/.test(property)) {
+        if (/^(?:--|-)?[a-zA-Z][\w-]*$/.test(property)) {
           declarations.push({
             property,
             value: segment
@@ -693,6 +705,14 @@ export function findStylesheetFindings(
         isFloatSubject(resolvedSelector(headers))
       ) {
         push("radius-token", `${property} ${value} on a floating surface is not --oct-radius-lg`);
+      }
+      if (
+        !isToken &&
+        BACKDROP_PROPERTY.test(name) &&
+        !FLOAT_BLUR.test(value.trim()) &&
+        isFloatSubject(resolvedSelector(headers), FLOAT_BLUR_SUBJECT)
+      ) {
+        push("float-blur", `${property} ${value} on a floating surface is not --octant-float-blur`);
       }
       if (!isToken && !exempt && SPACING_PROPERTY.test(name) && !spacingOnScale(value)) {
         push("spacing-scale", `${property} ${value} is off the 4px spacing scale`);
@@ -828,6 +848,7 @@ export function countFindings(
     "control-height-scale": {},
     "undefined-token": {},
     "spring-scope": {},
+    "float-blur": {},
   };
   for (const finding of findings) {
     const byFile = counts[finding.rule];
@@ -863,7 +884,7 @@ export function compareWithBaseline(
   const counts = countFindings(findings);
   const problems: BaselineProblem[] = [];
   // Never baselined: the renderer holds none of these, so one is always new.
-  for (const rule of ["color-literal", "undefined-token", "spring-scope"] as const) {
+  for (const rule of ["color-literal", "undefined-token", "spring-scope", "float-blur"] as const) {
     for (const file of Object.keys(counts[rule]).sort()) {
       const current = counts[rule][file] ?? 0;
       problems.push({ kind: "exceeded", rule, file, recorded: 0, current });

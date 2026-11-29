@@ -237,13 +237,20 @@ its own colour.
   inner shadow.
 - **A card is for one object a person acts on as a whole**, not for a plain list,
   an empty state or a header.
-- **Floating surfaces are frosted on an opaque window and dense on glass.** In
-  dark the fill is the float colour at 66% over a blur that also lifts saturation
-  to 180% and dims what is behind it (`--octant-float-blur`); in light the fill is
-  78% and the blur draws what is behind toward a pale grey. Under window glass
-  (`html[data-octant-host-vibrancy="active"]`) the fill is 96% and the blur is
-  `none`: the packaged window's material is not re-blurred, so a blur cannot hide
-  sharp text behind a translucent float. The pop shadow draws one outer hairline and the
+- **Floating surfaces are frosted wherever their frost is drawn, and dense
+  elsewhere.** In a browser, in dark, the fill is the float colour at 66% over a
+  blur that also lifts saturation to 180% and dims what is behind it
+  (`--octant-float-blur`); in light the fill is 78% and the blur draws what is
+  behind toward a pale grey. In the Mac window under Glass with no ground
+  showing, `--octant-float-blur` is the SVG frost `url(#octant-float-frost)`
+  (`-light` in light), the same blur and dimming over a solid flood of the
+  window colour, and the fill is the browser's 66% (dark) or 78% (light)
+  (`--octant-float-frosted`); a frosted float restates `--octant-text-muted`,
+  `--oct-meta` and `--muted-foreground` as the secondary ink, which holds 4.5:1
+  there where the muted ink does not. Everywhere else in the desktop app (Glass off, a
+  ground showing, full screen, Mica) the fill is 96% and the blur is `none`
+  ([Translucency](../../DESIGN.md#translucency)). A float takes a backdrop
+  filter only through `--octant-float-blur` (`bun run ui:check`). The pop shadow draws one outer hairline and the
   lift, so a floating surface sets no border. A reduced-transparency or
   increased-contrast preference puts the opaque `--octant-float` back. What sits
   on a floating surface steps up from it (`--octant-float-control`, `-hover`,

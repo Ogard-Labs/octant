@@ -593,6 +593,31 @@ describe("UI stylesheet check", () => {
     ).toEqual([]);
   });
 
+  it("flags a floating surface that blurs what is behind it other than through its token", () => {
+    const blurs = (css: string) =>
+      findStylesheetFindings({ [CSS]: css }).map((finding) => finding.rule);
+    expect(blurs('[data-slot="popover-content"] { backdrop-filter: blur(12px); }')).toEqual([
+      "float-blur",
+    ]);
+    expect(
+      blurs('[data-slot="select-content"] { backdrop-filter: url(#octant-float-frost); }'),
+    ).toEqual(["float-blur"]);
+    expect(
+      blurs('[data-slot="popover-content"] { backdrop-filter: var(--octant-float-blur); }'),
+    ).toEqual([]);
+    expect(blurs('[data-slot="combobox-content"] { backdrop-filter: none; }')).toEqual([]);
+    expect(blurs('[data-slot="popover-content"] { -webkit-backdrop-filter: blur(12px); }')).toEqual(
+      ["float-blur"],
+    );
+    // A dialog, the palette and a toast take the float fill, so the same rule holds.
+    expect(blurs(".octant-dialog__popup { backdrop-filter: blur(28px); }")).toEqual(["float-blur"]);
+    expect(blurs(".palette { backdrop-filter: blur(4px); }")).toEqual(["float-blur"]);
+    expect(blurs(".toast { -webkit-backdrop-filter: var(--octant-float-blur); }")).toEqual([]);
+    // A descendant of a float, and a surface that is not one, keep their own.
+    expect(blurs('[data-slot="popover-content"] .row { backdrop-filter: blur(4px); }')).toEqual([]);
+    expect(blurs(".composer { backdrop-filter: blur(4px); }")).toEqual([]);
+  });
+
   it("flags a corner that is not a radius token, and keeps the allowed shapes", () => {
     const findings = findStylesheetFindings({
       [CSS]: [

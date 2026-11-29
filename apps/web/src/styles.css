@@ -125,6 +125,9 @@
      float. */
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 66%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
+  /* The desktop app's frosted float under Glass (rule below the light block). */
+  --octant-float-frosted: color-mix(in srgb, var(--octant-float) 66%, transparent);
+  --octant-float-frost: url(#octant-float-frost);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
   --octant-glass-saturate: 150%;
@@ -243,6 +246,8 @@ html[data-octant-theme-mode="light"] {
      behind a white menu cannot be dimmed out of the way. */
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
+  --octant-float-frosted: color-mix(in srgb, var(--octant-float) 78%, transparent);
+  --octant-float-frost: url(#octant-float-frost-light);
   /* The theme's own ink, so a tinted preset's tray is not a bluish grey. */
   --octant-well: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
@@ -254,16 +259,27 @@ html[data-octant-theme-mode="light"] {
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
 }
 
-/* Floats are dense in the desktop app, whether Glass is on or off. The
-   packaged window is transparent, and its renderer does not draw a backdrop
-   filter there, so a menu, a sheet or a notice at 66% showed the thread's sharp
-   text through a third of it and a blur could not hide that. Text never sits on
-   a fill that only a blur makes readable. The host's word that glass is on
-   already folds in system reduced transparency, high contrast and thermals, so
-   that branch keeps its exclusions; the native host branch does not, because a
-   denser float is always allowed. A browser keeps the frosted float, which works
-   over its opaque page. Declared after the dark and light blocks so it wins in
-   both. */
+/* In the desktop app a float is frosted glass only where its frost is drawn:
+   the Mac window under Glass, with no application ground showing. There it is
+   the float at 66% (dark) or 78% (light), the browser's own fills
+   (`--octant-float-frosted`), over `--octant-float-frost`,
+   `url(#octant-float-frost)` (theme/floatFrost.ts): the browser's own blur,
+   saturation and dimming, laid over a solid flood of the window colour. The
+   flood is what makes it draw: the packaged window is transparent, and a
+   plain backdrop blur there showed the thread's sharp text through the float.
+   Meta text inside a frosted float takes the secondary ink (components.css):
+   the muted ink read 3.8 (dark) and 4.1 (light) over a white or a black page
+   under the frost, the secondary ink holds 4.5 (floatContrastContract).
+   Maintainer decision, 2026-11-29: "strong glass please". Everywhere the
+   frost is not drawn the float is dense, 96% with no blur, because text never sits on a see-through fill without the
+   frost under it: Glass off, macOS full screen, Mica on Windows (its packaged
+   check is not done), an engine without SVG backdrop filters, and wherever a
+   ground is drawn, since the ground is never blurred (maintainer decision,
+   2026-11-28). The host's word that glass is on already folds in system
+   reduced transparency, high contrast and thermals, so the Glass rules keep
+   their exclusions; the native host rule does not, because a denser float is
+   always allowed. A browser keeps the frosted float over its opaque page.
+   Declared after the dark and light blocks so they win in both. */
 html[data-octant-host-vibrancy="active"]:not(
   [data-octant-reduced-transparency="true"],
   [data-octant-increased-contrast="true"]
@@ -276,6 +292,23 @@ html[data-octant-host-vibrancy="active"]:not(
 html[data-octant-native-host="true"]:not([data-octant-host-vibrancy="active"]) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
+}
+
+@supports (backdrop-filter: url(#octant-float-frost)) {
+  html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"],
+    :has(.app-backdrop)
+  ) {
+    --octant-float-glass: var(--octant-float-frosted);
+    --octant-float-blur: var(--octant-float-frost);
+  }
+}
+
+/* The frost's flood: the window colour, so the frosted backdrop is the page a
+   browser float frosts, opaque. */
+.octant-float-frost__ground {
+  flood-color: var(--octant-workspace);
 }
 
 /* Every Octant-owned scroll surface inherits one quiet, visible scrollbar.

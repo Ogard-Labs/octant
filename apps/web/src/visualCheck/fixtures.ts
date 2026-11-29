@@ -9,6 +9,7 @@ import {
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
   decodeProviderInstance,
+  decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
   decodeUtcTimestamp,
   decodeWorkspaceTab,
@@ -25,6 +26,7 @@ import {
   type WorkspaceTab,
 } from "@octant/contracts";
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import { buildModelPickerGroups } from "@octant/domain";
 import {
   AUTOMATION_UI_TEST_IDS,
   automationSummaryFixture,
@@ -954,3 +956,68 @@ export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
     } as unknown as DiscoverySnapshot,
   },
 });
+
+// --- Model picker ----------------------------------------------------------
+
+const PICKER_CAPABILITIES = {
+  streaming: "supported",
+  resume: "unavailable",
+  interruption: "supported",
+  approvals: "supported",
+  userQuestions: "supported",
+  reasoning: "unavailable",
+  usage: "supported",
+  toolActivity: "supported",
+  fileChanges: "unavailable",
+  diffs: "unavailable",
+  taskProgress: "supported",
+  nativeChildAgents: "unavailable",
+  harnessAutoReview: "unsupported",
+  nativeAttachments: "unavailable",
+  nativeWebResearch: "unavailable",
+  appManagedTools: "supported",
+  citations: "unavailable",
+} as const;
+
+function pickerModel(id: string, displayName: string) {
+  return {
+    id,
+    displayName,
+    source: "discovered",
+    verification: "verified",
+    reasoning: "unavailable",
+    inputModalities: ["text"],
+    options: [],
+  };
+}
+
+/** Two ready providers with a few models each, as the composer's model picker lists them. */
+export function modelPickerGroups() {
+  const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
+  const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
+  const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
+    [
+      instance.id,
+      decodeProviderObservedState({
+        instanceId: instance.id,
+        readiness: "ready",
+        processState: "running",
+        models,
+        capabilities: PICKER_CAPABILITIES,
+        observedAt: VISUAL_NOW,
+        lastSuccessfulProbeAt: VISUAL_NOW,
+      }),
+    ] as const;
+  return buildModelPickerGroups({
+    instances: [claude, codex],
+    observedByInstance: new Map([
+      observed(claude, [
+        pickerModel("claude-opus-4", "Claude Opus 4"),
+        pickerModel("claude-sonnet-4", "Claude Sonnet 4"),
+        pickerModel("claude-haiku-4", "Claude Haiku 4"),
+      ]),
+      observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
+    ]),
+    mode: "code",
+  });
+}

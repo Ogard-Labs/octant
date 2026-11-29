@@ -78,6 +78,8 @@ interface Ground {
   readonly column: "start" | "page" | "thread";
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
+  /** The thread's composer also carries the model picker, for a scene that opens it. */
+  readonly modelPicker?: boolean;
   readonly reducedTransparency?: boolean;
   readonly increasedContrast?: boolean;
 }
@@ -258,6 +260,29 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "subtle",
     column: "thread",
     environment: true,
+  },
+  // A float over a thread in the desktop app under Glass: with no ground it
+  // is frosted glass, the model picker and the mode menu alike; with a ground
+  // showing it stays the dense float, so the ground is never blurred.
+  {
+    id: "float-ground-none-glass-model-picker",
+    background: { kind: "none" },
+    glass: "strong",
+    column: "thread",
+    modelPicker: true,
+  },
+  {
+    id: "float-ground-none-glass-menu",
+    background: { kind: "none" },
+    glass: "strong",
+    column: "thread",
+  },
+  {
+    id: "float-ground-characters-glass-model-picker",
+    background: { kind: "characters", ...everywhere },
+    glass: "strong",
+    column: "thread",
+    modelPicker: true,
   },
   // The fallbacks a person or the system can ask for.
   {
@@ -559,7 +584,7 @@ export interface GroundRenderer {
 /** What a ground scene draws in its workspace column, by what the column shows. */
 export interface GroundColumns {
   readonly start: () => ReactNode;
-  readonly thread: () => ReactNode;
+  readonly thread: (options: { readonly modelPicker: boolean }) => ReactNode;
   readonly environment: () => ReactNode;
 }
 
@@ -572,7 +597,11 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         environment={ground.environment === true ? columns.environment() : null}
         ground={ground}
         start={ground.column === "thread" ? null : columns.start()}
-        thread={ground.column === "thread" ? columns.thread() : null}
+        thread={
+          ground.column === "thread"
+            ? columns.thread({ modelPicker: ground.modelPicker === true })
+            : null
+        }
       />
     ),
     theme: (plain) => groundTheme(ground, plain),

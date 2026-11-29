@@ -15,12 +15,44 @@ describe("window glass", () => {
     }
   });
 
-  it("draws a float on host glass dense and without a backdrop filter", () => {
+  it("draws a float on host glass dense and without a backdrop filter wherever the frost is not drawn", () => {
+    // Mica on Windows, macOS full screen (no native host mark) and a ground
+    // showing all fall back to this rule.
     const css = read("styles.css");
     const rule =
       /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("var(--octant-float) 96%, transparent");
     expect(rule).toContain("--octant-float-blur: none;");
+  });
+
+  it("frosts a float only in the Mac window under Glass, with no ground showing and nothing asking for less transparency", () => {
+    const css = read("styles.css");
+    const block =
+      /@supports \(backdrop-filter: url\(#octant-float-frost\)\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ??
+      "";
+    const rules = [...block.matchAll(/(html[^{]*)\{([^}]*)\}/g)];
+    expect(rules).toHaveLength(1);
+    const [, selector = "", body = ""] = rules[0] ?? [];
+    expect(selector).toContain(
+      'html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]',
+    );
+    for (const excluded of [
+      '[data-octant-reduced-transparency="true"]',
+      '[data-octant-increased-contrast="true"]',
+      ":has(.app-backdrop)",
+    ]) {
+      expect(selector).toContain(excluded);
+    }
+    expect(body).toContain("--octant-float-glass: var(--octant-float-frosted);");
+    expect(body).toContain("--octant-float-blur: var(--octant-float-frost);");
+    // The frost is an SVG filter per scheme, never a plain CSS blur: over the
+    // transparent window that left the thread's sharp text in the float.
+    const frost = [...css.matchAll(/--octant-float-frost:\s*([^;]*);/g)].map((match) => match[1]);
+    expect(frost).toEqual(["url(#octant-float-frost)", "url(#octant-float-frost-light)"]);
+    // The flood under the blur is the window colour.
+    expect(css).toMatch(
+      /\.octant-float-frost__ground \{\s*flood-color: var\(--octant-workspace\);/,
+    );
   });
 
   it("lights every float's top edge under Glass only, and never under reduced transparency or increased contrast", () => {
