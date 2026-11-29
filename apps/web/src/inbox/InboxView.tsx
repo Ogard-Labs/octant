@@ -296,7 +296,12 @@ export function InboxView(props: InboxViewProps) {
             <div className="inbox-card__empty" role="status">
               <p className="oct-row-detail">{activeFilter?.empty}</p>
               {props.onStartThread !== undefined ? (
-                <OctantButton onClick={props.onStartThread} size="sm" type="button" variant="ghost">
+                <OctantButton
+                  onClick={props.onStartThread}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
                   Start a thread
                 </OctantButton>
               ) : null}

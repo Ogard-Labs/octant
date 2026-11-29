@@ -943,16 +943,21 @@ task. Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step's body is the one scroller; Back, Skip setup and Continue stand
-below it, outside, so a long step never carries them out of view. A group of
+below it, outside, so a long step never carries them out of view. Back, Skip
+setup, Check this Mac again and Scan again are `secondary` buttons with their
+fill at rest, never bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
 step's choices are left-aligned rows that each lead with a radio mark. A
 check means the person moved forward from that step and the host holds its
 answer. A step nobody has reached stays pending even when its answer already
 exists, such as a Project made earlier, and so does a step walked past without
 one. The
-Project step chooses the first task's mode (Work or Code; Code alone when Work
-is off; Chat Projects have no folder and are not offered) and its folder with
-`OctantToggleGroup`; Choose a folder… opens the same Project create surface as
+Project step chooses the first thread's **Workspace** (Work or Code; Code alone
+when Work is off; Chat Projects have no folder and are not offered) and its
+folder with `OctantToggleGroup`. The choice is never labelled "Mode": that word
+is the fourth step's (Auto, Ask first and the rest, as in the design system's
+vocabulary), and two steps named "Mode" meant two things (maintainer request,
+2026-11-29); Choose a folder… opens the same Project create surface as
 the empty Work and Code pages, so making the folder a Git repository stays an
 explicit choice there, and a folder created that way becomes the first task's
 Project. The Model step writes to what a new task in that mode already starts

@@ -575,7 +575,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 if (back !== undefined) goTo(back);
               }}
               type="button"
-              variant="ghost"
+              variant="secondary"
             >
               Back
             </OctantButton>
@@ -585,7 +585,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>
