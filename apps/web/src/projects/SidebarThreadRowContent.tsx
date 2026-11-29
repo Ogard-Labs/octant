@@ -71,7 +71,7 @@ function terminalCountWords(count: number): string {
 }
 
 function subagentCountWords(count: number): string {
-  return `${String(count)} running ${count === 1 ? "subagent" : "subagents"}`;
+  return `${String(count)} running ${count === 1 ? "agent" : "agents"}`;
 }
 
 /** The longest branch a row writes out before it folds the middle away. */
@@ -355,11 +355,11 @@ export function SidebarThreadRowContent(props: {
                 data-checks={props.pullRequest.checks}
               >
                 {props.pullRequest.checks === "passing" ? (
-                  <Check size={10} />
+                  <Check size={12} />
                 ) : props.pullRequest.checks === "failing" ? (
-                  <X size={10} />
+                  <X size={12} />
                 ) : (
-                  <Clock3 size={10} />
+                  <Clock3 size={12} />
                 )}
               </span>
             ) : null}

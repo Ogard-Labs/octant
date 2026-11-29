@@ -3426,7 +3426,7 @@ and a live preview that switches between curated samples and the current
 sidebar's real threads. Available tokens cover Thread title (required on one
 line), Time and status, Project icon and Project name (Activity & Status only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
-terminals, Running subagents, Provider, and Live step. A hidden item is omitted
+terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
 keeping any active status mark pinned at the end of the top line. Every view
 starts with the default three-line arrangement and last-updated age shown (a

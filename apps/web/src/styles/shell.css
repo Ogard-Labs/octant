@@ -1631,13 +1631,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* The Project's mark on a row is 12px, the size of the line's other glyphs, so
    the quiet line reads as one run of small marks and words under the title.
    Its two letters are decoration beside the name that follows them. */
-.sidebar-navigation__thread-context :is(.project-mark, .project-icon) {
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
+  :is(.project-mark, .project-icon) {
   width: 12px;
   height: 12px;
   border-radius: 3px;
 }
 
-.sidebar-navigation__thread-context .project-mark__letters {
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) .project-mark__letters {
   scale: 0.66;
 }
 
@@ -1690,16 +1691,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-start: calc(var(--oct-space-1) - var(--oct-space-2));
 }
 
-.sidebar-navigation__thread-line :is(.project-mark, .project-icon) {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-
-.sidebar-navigation__thread-line .project-mark__letters {
-  scale: 0.66;
-}
-
 .sidebar-navigation__thread-checkout {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
@@ -1724,6 +1715,15 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .sidebar-navigation__thread-spacer {
   flex: 1 1 0;
   min-width: 0;
+  /* A spacer sits inside a flex line that already applies gap: var(--oct-space-2)
+     between siblings; pulling its leading edge back by one gap keeps the minimum
+     separation between flanking fields equal to a single gap when text truncates. */
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
+.sidebar-navigation__thread-spacer:first-child {
+  margin-inline-start: 0;
+  margin-inline-end: calc(-1 * var(--oct-space-2));
 }
 
 .sidebar-navigation__thread-live-group {
@@ -1753,6 +1753,13 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     .sidebar-navigation__thread-provider
   ) {
   margin-inline-start: 0;
+}
+
+.sidebar-navigation__thread-copy[data-custom-layout="true"]
+  .sidebar-navigation__thread-main
+  > :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when)
+  + .sidebar-navigation__thread-provider {
+  margin-inline-start: var(--oct-space-1);
 }
 
 .sidebar-navigation__thread-title[data-title-lines="two-lines"] {

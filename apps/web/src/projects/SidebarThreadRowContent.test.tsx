@@ -385,7 +385,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(container.querySelector('[data-row-height="uniform"]')).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Studio Mac" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "1 running terminal" })).toHaveTextContent("1");
-    expect(screen.getByRole("img", { name: "2 running subagents" })).toHaveTextContent("2");
+    expect(screen.getByRole("img", { name: "2 running agents" })).toHaveTextContent("2");
     expect(
       container.querySelector(
         ".sidebar-navigation__thread-main .sidebar-navigation__thread-pinned-status",

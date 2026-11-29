@@ -32,6 +32,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".device-pick__radio",
   ".code-where__dot",
   ".first-run__mode-mark",
+  ".sidebar-row-layout-height__dot",
   // A question card's one-choice mark and its chosen dot.
   ".questionnaire__mark",
   '[data-checked] > .questionnaire__mark::after, .questionnaire__mark[data-checked]:not([data-shape="check"])::after',

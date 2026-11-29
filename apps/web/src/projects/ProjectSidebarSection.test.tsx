@@ -2306,7 +2306,8 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await screen.findByRole("menuitem", { name: "Lifecycle" });
+    const lifecycle = await screen.findByRole("menuitem", { name: "Lifecycle" });
+    await waitFor(() => expect(lifecycle).toHaveFocus());
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await waitFor(() =>
       expect(screen.getByRole("menuitemradio", { name: "Project" })).toHaveFocus(),

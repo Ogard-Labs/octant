@@ -95,7 +95,7 @@ const FIELD_META: Readonly<
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
   "linked-issues": { label: "Linked issues", Icon: CircleDot },
   "running-terminals": { label: "Running terminals", Icon: Terminal },
-  "running-subagents": { label: "Running subagents", Icon: Bot },
+  "running-subagents": { label: "Running agents", Icon: Bot },
   provider: { label: "Provider", Icon: Cpu },
   "live-step": { label: "Live step", Icon: Activity },
 };
