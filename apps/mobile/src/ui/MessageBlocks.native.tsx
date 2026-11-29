@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { Alert, Linking, StyleSheet, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
-import { fonts, radii, space, typography, useTheme } from "../../design-system";
+import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
 import { PlainBlocks, ReplyCode, type MessageBlocksProps } from "./PlainBlocks";
 import { replySegments } from "./replyMarkdown";
 import { useWhileHere } from "./useWhileHere";
@@ -32,70 +32,81 @@ export function MessageBlocks(props: MessageBlocksProps) {
   return props.tone === "user" ? <PlainBlocks {...props} /> : <Reply {...props} />;
 }
 
+/** A reply's markdown in theme colours; the library's own defaults are light-mode ink. */
+export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
+  const body = { color: colors.textPrimary, fontSize: typography.body.fontSize };
+  // A heading inside a reply is a label, not a page's title.
+  const label = { ...body, fontWeight: "600", marginTop: 10, marginBottom: 4 } as const;
+  return {
+    paragraph: { ...body, lineHeight: 23, marginTop: 0, marginBottom: 10 },
+    h1: { ...label, fontSize: 19 },
+    h2: { ...label, fontSize: 18 },
+    h3: { ...label, fontSize: 17 },
+    h4: label,
+    h5: label,
+    h6: label,
+    list: {
+      ...body,
+      lineHeight: 23,
+      bulletColor: colors.textTertiary,
+      markerColor: colors.textSecondary,
+      itemSpacing: 4,
+      marginBottom: 10,
+    },
+    strong: { color: colors.textPrimary },
+    link: { color: colors.accent, underline: false },
+    code: {
+      fontFamily: fonts.mono,
+      fontSize: typography.body.fontSize - 1,
+      color: colors.textSecondary,
+      backgroundColor: "transparent",
+      borderColor: "transparent",
+    },
+    blockquote: {
+      ...body,
+      color: colors.textSecondary,
+      borderColor: colors.hairlineStrong,
+      borderWidth: 2,
+      gapWidth: 12,
+      backgroundColor: "transparent",
+      marginBottom: 10,
+    },
+    thematicBreak: {
+      color: colors.hairlineStrong,
+      height: StyleSheet.hairlineWidth,
+      marginTop: 8,
+      marginBottom: 16,
+    },
+    table: {
+      fontSize: typography.detail.fontSize + 1,
+      color: colors.textPrimary,
+      headerTextColor: colors.textPrimary,
+      headerBackgroundColor: colors.control,
+      rowEvenBackgroundColor: "transparent",
+      rowOddBackgroundColor: "transparent",
+      borderColor: colors.hairline,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.sm,
+      cellPaddingHorizontal: 12,
+      cellPaddingVertical: 8,
+      marginBottom: 10,
+    },
+    // Unchecked items take the list's colour above. The library's own checked
+    // text is black, which a dark card hid.
+    taskList: {
+      checkedColor: colors.accent,
+      checkmarkColor: colors.sendLabel,
+      borderColor: colors.textTertiary,
+      checkedTextColor: colors.textSecondary,
+    },
+  };
+}
+
 function Reply(props: MessageBlocksProps) {
   const { colors } = useTheme();
   const whileHere = useWhileHere();
   const segments = useMemo(() => replySegments(props.text), [props.text]);
-  const markdownStyle = useMemo<MarkdownStyle>(() => {
-    const body = { color: colors.textPrimary, fontSize: typography.body.fontSize };
-    // A heading inside a reply is a label, not a page's title.
-    const label = { ...body, fontWeight: "600", marginTop: 10, marginBottom: 4 } as const;
-    return {
-      paragraph: { ...body, lineHeight: 23, marginTop: 0, marginBottom: 10 },
-      h1: { ...label, fontSize: 19 },
-      h2: { ...label, fontSize: 18 },
-      h3: { ...label, fontSize: 17 },
-      h4: label,
-      h5: label,
-      h6: label,
-      list: {
-        ...body,
-        lineHeight: 23,
-        bulletColor: colors.textTertiary,
-        markerColor: colors.textSecondary,
-        itemSpacing: 4,
-        marginBottom: 10,
-      },
-      strong: { color: colors.textPrimary },
-      link: { color: colors.accent, underline: false },
-      code: {
-        fontFamily: fonts.mono,
-        fontSize: typography.body.fontSize - 1,
-        color: colors.textSecondary,
-        backgroundColor: "transparent",
-        borderColor: "transparent",
-      },
-      blockquote: {
-        ...body,
-        color: colors.textSecondary,
-        borderColor: colors.hairlineStrong,
-        borderWidth: 2,
-        gapWidth: 12,
-        backgroundColor: "transparent",
-        marginBottom: 10,
-      },
-      thematicBreak: {
-        color: colors.hairlineStrong,
-        height: StyleSheet.hairlineWidth,
-        marginTop: 8,
-        marginBottom: 16,
-      },
-      table: {
-        fontSize: typography.detail.fontSize + 1,
-        color: colors.textPrimary,
-        headerTextColor: colors.textPrimary,
-        headerBackgroundColor: colors.control,
-        rowEvenBackgroundColor: "transparent",
-        rowOddBackgroundColor: "transparent",
-        borderColor: colors.hairline,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: radii.sm,
-        cellPaddingHorizontal: 12,
-        cellPaddingVertical: 8,
-        marginBottom: 10,
-      },
-    };
-  }, [colors]);
+  const markdownStyle = useMemo(() => replyMarkdownStyle(colors), [colors]);
   return (
     <View style={{ gap: space.xs }} testID={props.testID ?? "mobile-message-blocks"}>
       {segments.map((segment, index) =>
