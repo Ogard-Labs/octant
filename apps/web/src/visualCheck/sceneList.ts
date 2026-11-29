@@ -10,11 +10,18 @@ export interface SceneMeta {
   /** A selector for the part of a long scene the picture should show, scrolled into view. */
   readonly scrollTo?: string;
   /**
-   * A selector the scene waits for before its picture: a part that loads on
-   * its own, after the first frames. The rail's usage rings load that way,
-   * and the rail's picture was taken with and without them on alternate runs.
+   * A selector the scene waits for before its picture, after any `open`
+   * click: a part that loads on its own, after the first frames. The rail's
+   * usage rings load that way, and the rail's picture was taken with and
+   * without them on alternate runs; a file opened from the Files tree loads
+   * its editor that way too.
    */
   readonly waitFor?: string;
+  /**
+   * A selector for the control the pointer rests on once the scene has drawn,
+   * held past the tooltip's delay, so the picture shows the tooltip it opens.
+   */
+  readonly hover?: string;
   /** The scene is also drawn at 760 wide, where its table or panel reflows. */
   readonly narrow?: boolean;
   /**
@@ -124,6 +131,29 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
+  // The surfaces a Code thread works in; see surfaceScenes.tsx.
+  {
+    id: "code-transcript",
+    narrow: true,
+    // The settled turn's steps, opened from their one summary line.
+    open: ".turn-activity__disclosure--toolchain > summary",
+  },
+  {
+    // The same transcript at its end: the finished receipt and the turn still running.
+    id: "code-transcript-end",
+    narrow: true,
+    scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
+  },
+  { id: "terminal-pane", narrow: true },
+  {
+    id: "files-pane",
+    narrow: true,
+    open: "button[aria-label^='package.json']",
+    waitFor: ".code-editor-pane .monaco-editor .view-line",
+  },
+  { id: "review-pane", narrow: true },
+  { id: "browser-pane", narrow: true },
+  { id: "tooltip-rail", hover: "button[aria-label^='Search']", waitFor: ".rail-usage-ring" },
 ];
 
 /** The two window sizes a scene is drawn at. */

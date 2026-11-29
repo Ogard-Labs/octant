@@ -101,16 +101,6 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
       }
       // StrictMode runs this effect twice; only the live run may click.
       if (cancelled) return;
-      if (scene?.waitFor !== undefined) {
-        const waitFor = scene.waitFor;
-        const deadline = performance.now() + 10_000;
-        while (document.querySelector(waitFor) === null) {
-          if (performance.now() > deadline)
-            throw new Error(`Scene ${props.id} never drew ${waitFor}.`);
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        }
-        if (cancelled) return;
-      }
       if (scene?.scrollTo !== undefined) {
         const target = document.querySelector<HTMLElement>(scene.scrollTo);
         if (target === null) throw new Error(`Scene ${props.id} has no ${scene.scrollTo}.`);
@@ -128,6 +118,39 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
         for (let frame = 0; frame < 4; frame += 1) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         }
+      }
+      if (scene?.waitFor !== undefined) {
+        const waitFor = scene.waitFor;
+        const deadline = performance.now() + 10_000;
+        while (document.querySelector(waitFor) === null) {
+          if (performance.now() > deadline)
+            throw new Error(`Scene ${props.id} never drew ${waitFor}.`);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        if (cancelled) return;
+      }
+      if (scene?.hover !== undefined) {
+        const target = document.querySelector<HTMLElement>(scene.hover);
+        if (target === null) throw new Error(`Scene ${props.id} has no ${scene.hover} to hover.`);
+        // The events a mouse arriving over the control sends, in order, at its
+        // centre: the tooltip opens on them after its delay, as it would under
+        // a real pointer, with no focus ring drawn.
+        const box = target.getBoundingClientRect();
+        const at = {
+          bubbles: true,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        };
+        for (const type of ["pointerover", "pointerenter", "pointermove"])
+          target.dispatchEvent(new PointerEvent(type, { ...at, pointerType: "mouse" }));
+        for (const type of ["mouseover", "mouseenter", "mousemove"])
+          target.dispatchEvent(new MouseEvent(type, at));
+        // Past the tooltip's half-second delay, and a few frames to place it.
+        await new Promise<void>((resolve) => setTimeout(resolve, 700));
+        for (let frame = 0; frame < 4; frame += 1) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        if (cancelled) return;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
       if (!cancelled) document.documentElement.dataset.visualReady = "true";

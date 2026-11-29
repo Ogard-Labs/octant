@@ -72,6 +72,7 @@ import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -779,6 +780,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   }),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
+  ...SURFACE_RENDERERS,
+  // The rail with the pointer resting on Search: the compact tooltip beside
+  // the face, with its shortcut.
+  { id: "tooltip-rail", render: () => <RailScene /> },
 ];
 
 const SCENE_QUESTIONNAIRE = {
