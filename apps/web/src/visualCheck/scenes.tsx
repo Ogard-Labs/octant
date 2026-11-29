@@ -3,7 +3,7 @@ import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/th
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWindowId } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
 import { SubagentsTray } from "../agents/ComposerSubagentsTray";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
@@ -58,6 +58,14 @@ import {
   VISUAL_NOW,
 } from "./fixtures";
 import { ComposerInput } from "../composer/ComposerInput";
+import {
+  ComposerSlashTypeahead,
+  useComposerSlashCommands,
+} from "../composer/useComposerSlashCommands";
+import type { OctantCommand } from "../palette/commandModel";
+import { GitBranch } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { approvalReason } from "../transcript/approvalReason";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
@@ -159,52 +167,115 @@ function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
 }
 
+/** The commands the `/` scene lists: two groups, so each shows its label. */
+const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
+  { id: "mode:plan", title: "Plan", group: "Modes", action: { kind: "run", run: noop } },
+  { id: "mode:auto", title: "Auto", group: "Modes", action: { kind: "run", run: noop } },
+  { id: "go:inbox", title: "Inbox", group: "Go to", action: { kind: "run", run: noop } },
+  {
+    id: "go:settings",
+    title: "Settings",
+    group: "Go to",
+    detail: "General",
+    action: { kind: "run", run: noop },
+  },
+];
+
 /**
- * The start screen: the question, the composer with its Project row, and the
- * approval control. A start screen is a draft-thread surface of the whole app
- * shell, so this draws its heading and the shared composer frame the same way
- * the shell does, with a plain text message field and no host behind it. The
- * model picker is left out because it reads the provider registry.
+ * The start screen: the question, the box, and under it the one row of
+ * controls: the Project, its branch and "Create from…" leading, the model and
+ * the access control at its end, with the plan usage line above the box. A
+ * start screen is a draft-thread surface of the whole app shell, so this draws
+ * its heading and the shared composer frame the same way the shell does, with
+ * a plain text message field and no host behind it. With `commands`, a "/" is
+ * typed and the command menu is open over the page.
  */
-function HomeScene() {
+function HomeScene(props: { readonly commands?: boolean }) {
+  const groups = modelPickerGroups();
+  const chosen = groups[0];
+  const [draft, setDraft] = useState(props.commands === true ? "/" : "");
+  const slash = useComposerSlashCommands({ draft, onDraftChange: setDraft });
+  // The "/" is typed once, when the scene first draws.
+  const typed = useRef(false);
+  useEffect(() => {
+    if (props.commands !== true || typed.current) return;
+    typed.current = true;
+    slash.sync("/", 1);
+  });
   return (
-    <section aria-label="New code thread" className="draft-thread">
-      <div className="welcome">
-        <div className="welcome__heading">
-          <WelcomeHeading projectChosen projectName="Octant" />
-        </div>
-        <div className="composer-stack">
-          <ThreadComposer
-            input={
-              <ComposerInput
-                aria-label="First message"
-                className="composer-input"
-                onChange={noop}
-                placeholder="Describe what to build"
-                value=""
-              />
-            }
-            notices={[]}
-            row={{
-              actions: { kind: "send", send: { ariaLabel: "Start", disabled: true } },
-              approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-            }}
-            startContext={
-              <ComposerStartTray
-                project={
-                  <ComposerProjectSelector
-                    entries={PROJECT_ENTRIES}
-                    onAddFolder={noop}
+    <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
+      <section aria-label="New code thread" className="draft-thread">
+        <div className="welcome">
+          <div className="welcome__heading">
+            <WelcomeHeading projectChosen projectName="Octant" />
+          </div>
+          <div className="composer-stack">
+            <ThreadComposer
+              input={
+                <ComposerInput
+                  aria-label="First message"
+                  className="composer-input"
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="Describe what to build"
+                  value={draft}
+                />
+              }
+              notices={[]}
+              planUsage={{ providerInstanceId: String(RAIL_ACCOUNTS[0]?.id) }}
+              row={{
+                actions: { kind: "send", send: { ariaLabel: "Start", disabled: true } },
+                approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+                trailing: (
+                  <ComposerModelPicker
+                    ariaLabel="Provider and model"
+                    groups={groups}
+                    menuSide="bottom"
+                    modelOptions={[
+                      {
+                        id: "effort",
+                        displayName: "Effort",
+                        values: ["low", "medium", "high", "xhigh", "max"],
+                        value: "high",
+                      },
+                    ]}
+                    onModelOptionChange={noop}
                     onSelect={noop}
-                    selection={PROJECT_SELECTION}
+                    selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
+                    selectedProviderInstanceId={chosen?.instance.id}
                   />
-                }
-              />
-            }
-          />
+                ),
+              }}
+              startContext={
+                <ComposerStartTray
+                  branch={
+                    <OctantButton className="composer-tray__item" type="button" variant="bare">
+                      <GitBranch aria-hidden="true" size={12} />
+                      <span>feature/settings-setup-guides</span>
+                    </OctantButton>
+                  }
+                  createFrom={
+                    <OctantButton className="composer-tray__item" type="button" variant="bare">
+                      Create from…
+                    </OctantButton>
+                  }
+                  project={
+                    <ComposerProjectSelector
+                      entries={PROJECT_ENTRIES}
+                      onAddFolder={noop}
+                      onSelect={noop}
+                      selection={PROJECT_SELECTION}
+                    />
+                  }
+                />
+              }
+              {...(props.commands === true
+                ? { typeahead: <ComposerSlashTypeahead controller={slash} /> }
+                : {})}
+            />
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </PlanUsageProvider>
   );
 }
 
@@ -435,6 +506,15 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "home", render: () => <HomeScene /> },
+  { id: "home-model-picker", render: () => <HomeScene /> },
+  {
+    id: "home-commands",
+    render: () => (
+      <OctantCommandProvider commands={SLASH_COMMANDS}>
+        <HomeScene commands />
+      </OctantCommandProvider>
+    ),
+  },
   {
     // The first-run dialog on its Providers step, with more providers than
     // show before the fold.
