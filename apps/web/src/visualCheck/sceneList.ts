@@ -103,6 +103,21 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-none", tolerance: GROUND_TOLERANCE },
   { id: "ground-none-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-none-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
+  {
+    id: "float-ground-none-glass-model-picker",
+    open: ".composer-model-picker__trigger",
+    tolerance: GROUND_TOLERANCE,
+  },
+  {
+    id: "float-ground-none-glass-menu",
+    open: "button[aria-label^='Mode:']",
+    tolerance: GROUND_TOLERANCE,
+  },
+  {
+    id: "float-ground-characters-glass-model-picker",
+    open: ".composer-model-picker__trigger",
+    tolerance: GROUND_TOLERANCE,
+  },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   { id: "questionnaire-card", narrow: true },

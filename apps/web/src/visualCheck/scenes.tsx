@@ -40,6 +40,7 @@ import {
   FIRST_RUN_READINESS,
   codeProjectClient,
   localUsageHistoryFixture,
+  modelPickerGroups,
   planUsageClient,
   RAIL_ACCOUNTS,
   SIDEBAR_THREADS,
@@ -57,6 +58,7 @@ import {
   VISUAL_NOW,
 } from "./fixtures";
 import { ComposerInput } from "../composer/ComposerInput";
+import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { approvalReason } from "../transcript/approvalReason";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
@@ -241,7 +243,8 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  * behind it, so the picture shows the plate behind the column and the ground
  * beside it rather than a live conversation.
  */
-function ThreadScene() {
+/** A thread; with `modelPicker`, its composer row also carries the model picker. */
+function ThreadScene(props: { readonly modelPicker?: boolean }) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -285,9 +288,23 @@ function ThreadScene() {
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+          ...(props.modelPicker === true ? { trailing: <ThreadModelPicker /> } : {}),
         }}
       />
     </section>
+  );
+}
+
+function ThreadModelPicker() {
+  const groups = modelPickerGroups();
+  const chosen = groups[0];
+  return (
+    <ComposerModelPicker
+      groups={groups}
+      onSelect={noop}
+      selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
+      selectedProviderInstanceId={chosen?.instance.id}
+    />
   );
 }
 
@@ -674,7 +691,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
     start: () => <HomeScene />,
-    thread: () => <ThreadScene />,
+    thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
