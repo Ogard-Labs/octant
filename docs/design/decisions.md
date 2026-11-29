@@ -3068,7 +3068,7 @@ A thread can be settled (completed) or snoozed; both are overlays, not lifecycle
 
 - Settling is refused, in every mode and by every path, while a turn runs, the thread waits on the person, or its side tasks or child runs still work or owe a report (maintainer decision, 2026-11-25).
 - Under **Settle threads when they're done** (on by default; maintainer request, 2026-11-24), a person's Mark done settles, and the host settles only after a passing finished report or a merged delivering pull request, read from cached evidence; Un-settle sticks.
-- The host does not settle a thread by itself while it holds a follow-up suggestion the person has neither acted on nor dismissed; closing the last one has it look again, and a person's Mark done settles at once (maintainer request, 2026-11-29).
+- The host does not settle a thread by itself while it holds a follow-up suggestion the person has neither acted on nor dismissed; dismissing the set or starting the last one as a thread of its own has it look again, using one in the thread itself (Use prompt) does not, and a person's Mark done settles at once (maintainer request, 2026-11-29).
 - Nothing else settles a thread, nothing settles a coordinator or a thread with a decision left for the person, and the host never marks a thread Done.
 - A host sweep archives only settled threads, after a configurable delay.
 - A thread waiting on the person cannot be snoozed; a snooze wakes early when the agent needs the person (maintainer decision, 2026-11-25).

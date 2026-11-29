@@ -468,7 +468,7 @@ describe("thread follow-up suggestions", () => {
     expect(storeOn(connection).holdsSettle(threadId)).toBe(true);
   });
 
-  it("says a thread's suggestions are closed once the last one is taken or the set is dismissed", () => {
+  it("says a thread's suggestions are closed once the last one starts elsewhere or the set is dismissed, never when one is used in the thread itself", () => {
     const store = storeOn(openConnection());
     const closed: string[] = [];
     store.subscribeClosed((id) => closed.push(id));
@@ -483,9 +483,21 @@ describe("thread follow-up suggestions", () => {
     const reply = { threadId, mode: "code", suggestedBy: claude, followUps: two } as const;
     store.recordReply(reply);
 
+    // Use prompt puts the suggestion in this thread's composer: the work goes
+    // on here, so taking the last one must not let the host settle it.
     store.activate(threadId, suggestionId as never, { kind: "same-thread", threadId } as never);
-    expect(closed).toEqual([]);
     store.activate(threadId, second as never, { kind: "same-thread", threadId } as never);
+    expect(closed).toEqual([]);
+    expect(store.holdsSettle(threadId)).toBe(false);
+
+    // Started as a thread of its own, the last suggestion leaves this one done.
+    store.recordReply(reply);
+    store.activate(threadId, suggestionId as never, { kind: "same-thread", threadId } as never);
+    store.activate(
+      threadId,
+      second as never,
+      { kind: "new-thread", mode: "code", title: "Add docs", threadId: second } as never,
+    );
     expect(closed).toEqual([threadId]);
 
     store.recordReply(reply);

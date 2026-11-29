@@ -153,9 +153,10 @@ export class ThreadFollowUpSuggestionStore {
   }
 
   /**
-   * Hears when a person acts on or dismisses the last open suggestion on a
-   * thread, after it is journaled. A later reply replacing the set says
-   * nothing: that turn's own completion decides what happens next.
+   * Hears when a person starts the last open suggestion as a thread of its own
+   * or dismisses the set, after it is journaled. Using one in the thread
+   * itself says nothing, since the work goes on there, and neither does a
+   * later reply replacing the set: that turn's own completion decides.
    */
   subscribeClosed(listener: (threadId: string) => void): () => void {
     this.#closedListeners.add(listener);
@@ -283,7 +284,11 @@ export class ThreadFollowUpSuggestionStore {
     record.activated.push(suggestion.id);
     record.created.set(String(suggestion.id), created);
     this.#rememberParent(threadId, created);
-    if (held && !holdsHostSettle(offerOf(record))) this.#announceClosed(threadId);
+    // Use prompt continues the work in this very thread, so it never invites
+    // the host to settle it; a suggestion started as a thread of its own does.
+    if (held && !holdsHostSettle(offerOf(record)) && created.kind !== "same-thread") {
+      this.#announceClosed(threadId);
+    }
     return "activated";
   }
 

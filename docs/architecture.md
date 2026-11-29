@@ -4206,7 +4206,9 @@ settles a Code thread once a pull request it delivers merged, read from
 cached evidence only; none of them settles a thread whose side tasks or child
 runs are not done, none marks a thread Done, and Un-settle brings it
 back. Neither of the host's own two settles a thread that holds an open
-follow-up suggestion, and closing the last one has the host look again, while
+follow-up suggestion; dismissing the set, or starting the last one as a thread
+of its own, has the host look again (using one in the thread itself does not),
+while
 Mark done still settles at once (maintainer request, 2026-11-29)
 ([Workspace: thread visibility and completion](design/workspace.md#thread-visibility-and-completion)).
 

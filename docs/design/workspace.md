@@ -882,12 +882,14 @@ the set; the predicted next message is not a suggestion, and a later reply
 replaces the set. This holds both of the host's own passes, finished report and
 merged pull request, and no other way of settling: a person's Settle and **Mark
 done** settle at once. Dismissing is journaled on the thread, so it reaches
-every window and survives a restart. When the person acts on or dismisses the
-last open suggestion, the host looks again at once through the same settle path
-and rules: a merge the thread has not accounted for settles it, and so does a
+every window and survives a restart. When the person dismisses the set, or
+starts the last open suggestion as a thread of its own, the host looks again at
+once through the same settle path and rules: a merge the thread has not accounted for settles it, and so does a
 fresh finished report whose turn is still the latest one and completed, unless
 the thread has been settled since that report, which means the person brought it
-back.
+back. **Use prompt** puts a suggestion in this thread's composer, so the work
+goes on here: it closes the suggestion but never has the host look again, and
+the thread stays out until the next turn's own evidence settles it.
 
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner
