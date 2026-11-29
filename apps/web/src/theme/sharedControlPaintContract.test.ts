@@ -47,7 +47,9 @@ describe("shared control paint ownership", () => {
     // and one hairline, with no shadow.
     const card = settingsStyles
       .replace(/\s+/g, " ")
-      .match(/\.settings-view \.settings-card-section--open > :is\([^)]*\) \{([^}]*)\}/)?.[1];
+      .match(
+        /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\([^)]*\) \{([^}]*)\}/,
+      )?.[1];
     expect(card).not.toMatch(/box-shadow/);
     expect(card).toMatch(/outline:\s*1px solid var\(--oct-hairline\)/);
     expect(card).not.toMatch(/rgb\(/);

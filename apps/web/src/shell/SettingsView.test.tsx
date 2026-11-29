@@ -1563,13 +1563,14 @@ describe("SettingsView", () => {
       /\.settings-view\s*\{[\s\S]*background:\s*var\(--octant-app-background\)/,
     );
     // A section owns its label and its card. The section itself stays on the
-    // page ground; the group inside it is the raised card (the base group rule
-    // stays transparent for first run, which shares it outside Settings).
+    // page ground; the group inside it is the raised card, in Settings and in
+    // first run, which shares the blocks outside Settings (the base group
+    // rule stays transparent everywhere else).
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*border:\s*0/);
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(styles).toMatch(/\.settings-card-section--open\s*\{[\s\S]*box-shadow:\s*none/);
     expect(styles.replace(/\s+/g, " ")).toMatch(
-      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
+      /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
     );
     expect(styles).toContain("border-radius: var(--oct-radius-md)");
     // Code defaults are SettingRows in the shared open sections; there is no

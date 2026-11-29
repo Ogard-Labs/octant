@@ -558,64 +558,65 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             does.
           </OctantAlert>
         )}
-
-        <footer className="first-run__actions">
-          <div className="first-run__buttons">
-            {handoffOpen || back !== undefined ? (
-              <OctantButton
-                disabled={importingProjects}
-                onClick={() => {
-                  if (importingProjects) return;
-                  if (handoffOpen) {
-                    setHandoffOpen(false);
-                    return;
-                  }
-                  if (back !== undefined) goTo(back);
-                }}
-                type="button"
-                variant="ghost"
-              >
-                Back
-              </OctantButton>
-            ) : null}
+      </div>
+      {/* Outside the scroller, so Back, Skip setup and Continue stay in view
+          on a step taller than the dialog. */}
+      <footer className="first-run__actions">
+        <div className="first-run__buttons">
+          {handoffOpen || back !== undefined ? (
             <OctantButton
-              data-launch-control="setup"
-              disabled={busy || blocked || importingProjects}
-              onClick={skip}
+              disabled={importingProjects}
+              onClick={() => {
+                if (importingProjects) return;
+                if (handoffOpen) {
+                  setHandoffOpen(false);
+                  return;
+                }
+                if (back !== undefined) goTo(back);
+              }}
               type="button"
               variant="ghost"
             >
-              {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
+              Back
             </OctantButton>
-            {handoffOpen ? (
-              <OctantButton
-                disabled={busy || blocked || importingProjects}
-                onClick={finish}
-                type="button"
-              >
-                {controller.submitting === "completed" ? "Saving…" : handoff.primary.label}
-              </OctantButton>
-            ) : (
-              <OctantButton
-                disabled={importingProjects}
-                onClick={() => {
-                  if (importingProjects) return;
-                  if (forward !== undefined) {
-                    goTo(forward);
-                    return;
-                  }
-                  if (step === "mode" && !modeRecorded) recordMode(permissionMode);
-                  markPassed(step);
-                  setHandoffOpen(true);
-                }}
-                type="button"
-              >
-                Continue
-              </OctantButton>
-            )}
-          </div>
-        </footer>
-      </div>
+          ) : null}
+          <OctantButton
+            data-launch-control="setup"
+            disabled={busy || blocked || importingProjects}
+            onClick={skip}
+            type="button"
+            variant="ghost"
+          >
+            {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
+          </OctantButton>
+          {handoffOpen ? (
+            <OctantButton
+              disabled={busy || blocked || importingProjects}
+              onClick={finish}
+              type="button"
+            >
+              {controller.submitting === "completed" ? "Saving…" : handoff.primary.label}
+            </OctantButton>
+          ) : (
+            <OctantButton
+              disabled={importingProjects}
+              onClick={() => {
+                if (importingProjects) return;
+                if (forward !== undefined) {
+                  goTo(forward);
+                  return;
+                }
+                if (step === "mode" && !modeRecorded) recordMode(permissionMode);
+                markPassed(step);
+                setHandoffOpen(true);
+              }}
+              type="button"
+            >
+              Continue
+            </OctantButton>
+          )}
+        </div>
+      </footer>
     </OctantDialog>
   );
 }

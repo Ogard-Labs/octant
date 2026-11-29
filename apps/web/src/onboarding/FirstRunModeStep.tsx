@@ -46,6 +46,7 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
               key={option.id}
               value={option.id}
             >
+              <span aria-hidden="true" className="first-run__mode-mark" />
               <span className="first-run__mode-text">
                 <span className="first-run__mode-label" id={`${id}-label`}>
                   {option.label}

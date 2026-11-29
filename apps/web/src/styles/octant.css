@@ -618,6 +618,15 @@ svg :focus-visible {
   outline: none;
 }
 
+/* A heading that takes focus only from script (tabindex -1), so a screen
+   reader starts there when a step or page opens, is never reached by Tab.
+   Before any key or press the browser counted that focus as keyboard focus
+   and drew the edge on first run's step heading, which nobody had moved to;
+   it shows only while a person moves by keyboard. */
+html:not([data-octant-input="keyboard"]) :is(h1, h2, h3)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Browsers call a focus restored by script, and any focused text field,
    keyboard focus. So a closed dialog left a ring on the button that opened it
    and every field wore one the moment it opened, under a person who had only

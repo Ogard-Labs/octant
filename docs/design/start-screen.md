@@ -926,7 +926,11 @@ First run is a four-step wizard with a progress rail: Providers, Project, Model,
 and Mode, in that order, followed by an uncounted readiness view titled Your first
 task. Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
-step shows its number in a hairline ring, and a completed step shows a check. A
+step shows its number in a hairline ring, and a completed step shows a check.
+The step's body is the one scroller; Back, Skip setup and Continue stand
+below it, outside, so a long step never carries them out of view. A group of
+answers is drawn as a Settings group (inset rows, rounded card), and the Mode
+step's choices are left-aligned rows that each lead with a radio mark. A
 check means the person moved forward from that step and the host holds its
 answer. A step nobody has reached stays pending even when its answer already
 exists, such as a Project made earlier, and so does a step walked past without
