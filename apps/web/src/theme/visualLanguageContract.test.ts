@@ -576,32 +576,60 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("lays an approval card out as a question: the ask, its reason, the call in a well, then the answers from the leading edge", () => {
+  it("lays the cards above the composer out as one family: a header with its tile, the call in a quiet well, then the answers at the trailing edge", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const block = (selector: string) =>
-      system.match(
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    const block = (css: string, selector: string) =>
+      css.match(
         new RegExp(
           `^${selector.replace(/[.*+?^${}()|[\]\\>:-]/g, "\\$&")} \\{\\n(?:.*\\n)*?\\}`,
           "m",
         ),
       )?.[0] ?? "";
-    const card = block(".approval-card");
+    const card = block(system, ".composer-card");
     expect(card).toMatch(/display:\s*grid/);
-    expect(card).toMatch(/grid-template-columns:\s*auto minmax\(0, 1fr\)/);
-    // Everything after the icon reads down one column, beside the icon.
-    expect(block(".approval-card > :not(svg)")).toMatch(/grid-column:\s*2/);
-    expect(block(".approval-card .approval-row__text")).toMatch(
-      /font-weight:\s*var\(--oct-weight-medium\)/,
+    expect(card).toMatch(/padding:\s*var\(--oct-space-3\) var\(--oct-space-4\)/);
+    // The header: a 28px tile on the small radius and an ink wash, then the title.
+    expect(block(system, ".composer-card__header")).toMatch(
+      /grid-template-columns:\s*auto minmax\(0, 1fr\)/,
     );
-    const actions = block(".approval-card .approval-row__actions");
-    expect(actions).toMatch(/justify-content:\s*flex-start/);
-    expect(actions).toMatch(/margin-inline-start:\s*0/);
-    // The call sits in the system's well: its fill, the small radius, mono.
-    const well = block(".approval-row__well");
-    expect(well).toContain("background: var(--octant-well)");
+    const tile = block(system, ".composer-card__tile");
+    expect(tile).toMatch(/width:\s*28px/);
+    expect(tile).toMatch(/height:\s*28px/);
+    expect(tile).toContain("border-radius: var(--oct-radius-sm)");
+    expect(tile).toContain("background: var(--oct-fill-2)");
+    expect(block(system, ".composer-card__title")).toContain("color: var(--oct-fg)");
+    expect(block(system, ".composer-card__detail")).toContain("color: var(--oct-fg-2)");
+    // The answers: one row from the trailing edge.
+    const actions = system.match(
+      /\.composer-card \.approval-row__actions,\s*\.composer-card \.provider-question-card__actions\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(actions).toMatch(/justify-content:\s*flex-end/);
+    // The call sits in a quiet ink wash, not the dark well a tray uses: the
+    // small radius, mono, wrapped, and three lines before Show all.
+    const well = block(system, ".approval-row__well");
+    expect(well).toContain("background: var(--oct-fill-3)");
+    expect(well).not.toContain("--octant-well");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
-    expect(well).toContain("font-family: var(--oct-font-mono)");
-    expect(well).toMatch(/overflow-wrap:\s*anywhere/);
+    const code = block(system, ".approval-row__well > code");
+    expect(code).toContain("font-family: var(--oct-font-mono)");
+    expect(code).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(code).toMatch(/-webkit-line-clamp:\s*3/);
+    // The material: the float's fill and backdrop token, the large corner, a
+    // faint outline, the rim slot before the soft float shadow, and a short rise.
+    const shell = components.match(/\n\.composer-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
+    expect(shell).toContain("background: var(--octant-float-glass)");
+    expect(shell).toContain("backdrop-filter: var(--octant-float-blur)");
+    expect(shell).toContain("border-radius: var(--oct-radius-lg)");
+    expect(shell).toContain("outline: 1px solid var(--oct-border-faint)");
+    expect(shell).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float)");
+    expect(shell).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    expect(components).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.composer-card\s*\{\s*animation:\s*none/,
+    );
+    expect(components).toMatch(
+      /html\[data-octant-reduced-motion="true"\] \.composer-card\s*\{\s*animation:\s*none/,
+    );
   });
 
   it("keeps the composer prompt frameless so the shadcn textarea cannot paint a second field", () => {
@@ -634,7 +662,7 @@ describe("the public-block visual language", () => {
     expect(rule).not.toMatch(/overflow-x:\s*auto/);
   });
 
-  it("draws a composer's notices as small floating glass cards above the box, with the tone only in the icon", () => {
+  it("draws a composer's notices as floating glass cards as wide as the box, with the tone only in the icon's tile", () => {
     const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const group = /\.composer-notices\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     const card = /\n\.callout\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
@@ -642,9 +670,10 @@ describe("the public-block visual language", () => {
       /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";
 
-    // One group of cards, with a gap from the box and no room when empty.
+    // One group of cards, 8px from the box as every card above it is, and no
+    // room when empty.
     expect(group).toMatch(/display:\s*grid/);
-    expect(group).toMatch(/margin-bottom:\s*var\(--oct-space-1\)/);
+    expect(group).toMatch(/margin-bottom:\s*var\(--oct-space-2\)/);
     expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);
     // The float's fill and blur, its corner, a faint hairline and compact padding.
     expect(card).toMatch(/background:\s*var\(--octant-float-glass\)/);
@@ -659,9 +688,16 @@ describe("the public-block visual language", () => {
     );
     // One soft float shadow after the float's rim slot (lit only under Glass),
     // and a short rise on entry (200ms), none under reduced motion.
-    expect(group).toMatch(/justify-items:\s*start/);
-    expect(floating).toMatch(/width:\s*fit-content/);
-    expect(floating).toMatch(/max-width:\s*min\(480px, 100%\)/);
+    // As wide as the box, at the family's inset, the tone's icon on its tile.
+    expect(group).toMatch(/justify-items:\s*stretch/);
+    expect(floating).not.toMatch(/fit-content|480px/);
+    expect(floating).toMatch(/padding:\s*var\(--oct-space-3\) var\(--oct-space-4\)/);
+    const tile =
+      /\.callout\.composer-notice > svg,\s*\.thread-column > \.callout > svg\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(tile).toContain("color-mix(in oklab, var(--callout-tone) 16%, transparent)");
+    expect(tile).toContain("box-shadow: 0 0 0 2px var(--composer-card-tile)");
     expect(floating).toMatch(/box-shadow:\s*var\(--octant-float-rim\), var\(--oct-shadow-float\)/);
     expect(floating).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);

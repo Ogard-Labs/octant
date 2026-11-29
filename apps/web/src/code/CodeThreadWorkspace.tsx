@@ -216,7 +216,8 @@ import { FinishedReceiptInline } from "../finishedReceipts/FinishedReceiptCard";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { approvalCallPreview } from "./codeControllerState";
+import { approvalCallKind, approvalCallPreview } from "./codeControllerState";
+import type { ToolKind } from "../transcript/toolKinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
@@ -3076,6 +3077,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   reason={approvalReason(permissionModeOf(thread))}
                   {...gatedCall(
                     approvalCallPreview(props.controller.turnActivity, request.toolCallId),
+                    approvalCallKind(props.controller.turnActivity, request.toolCallId),
                   )}
                 />
               ) : (
@@ -3877,8 +3879,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
  * focus back to the menu that opened it rather than to the page body.
  */
 /** The gated call's line for an approval card, when the call drew a row to read it from. */
-function gatedCall(command: string | undefined): { readonly command?: string } {
-  return command === undefined ? {} : { command };
+function gatedCall(
+  command: string | undefined,
+  kind: ToolKind | undefined,
+): { readonly command?: string; readonly kind?: ToolKind } {
+  return {
+    ...(command === undefined ? {} : { command }),
+    ...(kind === undefined ? {} : { kind }),
+  };
 }
 
 function RestoreFilesConfirm(props: {

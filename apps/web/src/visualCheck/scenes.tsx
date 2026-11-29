@@ -338,6 +338,7 @@ function ThreadScene(props: { readonly modelPicker?: boolean }) {
       <div aria-label="Pending provider requests" className="thread-pending-requests thread-column">
         <ProviderApprovalPrompt
           command="bun test apps/web/src/composer"
+          kind="command"
           onAnswer={noop}
           onRememberForProject={noop}
           reason={approvalReason("ask-first")}

@@ -105,12 +105,12 @@
   line-height: 1.4;
 }
 
-/* Placement only: the recipe is the system's `.approval-row`, the measure
-   the shared `.thread-column`. It sits between the transcript and the
-   composer, so it keeps the composer's distance from what is above it. */
+/* Placement only: the recipe is the system's card above the composer, the
+   measure the shared `.thread-column`. It sits 8px above the composer, as
+   every card in that family does. */
 .chat-workspace__tool-approval {
   flex: 0 0 auto;
-  margin: 0 auto 12px;
+  margin: 0 auto 8px;
 }
 
 .chat-workspace__conversation {
