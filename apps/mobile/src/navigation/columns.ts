@@ -49,11 +49,24 @@ export function inspectorColumnWidth(width: number): number {
  * when a foldable is folded or opened or an iPad window is resized: the thread
  * open in the second column moves onto the stack, and a thread pushed onto the
  * stack moves back into the column, carrying any focused search hit with it.
- * Anything else on the stack stays.
+ * The thread always sits straight above the list, and what the person opened
+ * from it (a pull request, a linked thread) stays on top: `keptOnTop` counts
+ * those screens. Folding pushed the thread over a pull request opened from the
+ * thread column, which hid the page the person was reading.
  */
 export type ColumnsChange<Row> =
-  | { readonly kind: "push-thread"; readonly row: Row; readonly focusTurnId?: string | undefined }
-  | { readonly kind: "take-thread"; readonly row: Row; readonly focusTurnId?: string | undefined }
+  | {
+      readonly kind: "push-thread";
+      readonly row: Row;
+      readonly focusTurnId?: string | undefined;
+      readonly keptOnTop: number;
+    }
+  | {
+      readonly kind: "take-thread";
+      readonly row: Row;
+      readonly focusTurnId?: string | undefined;
+      readonly keptOnTop: number;
+    }
   | { readonly kind: "none" };
 
 export function columnsChange<Row>(input: {
@@ -74,16 +87,18 @@ export function columnsChange<Row>(input: {
           kind: "push-thread",
           row: input.openInColumn,
           ...(input.openFocusTurnId === undefined ? {} : { focusTurnId: input.openFocusTurnId }),
+          keptOnTop: input.pushed.length,
         };
   }
-  const [only] = input.pushed;
-  // Only a thread straight above the list moves; a deeper stack was the
-  // person's own path and is left as it is.
-  if (input.pushed.length === 1 && only?.name === "thread" && only.row !== undefined) {
+  const [first] = input.pushed;
+  // Only a thread straight above the list moves; a path that starts anywhere
+  // else was the person's own and is left as it is.
+  if (first?.name === "thread" && first.row !== undefined) {
     return {
       kind: "take-thread",
-      row: only.row,
-      ...(only.focusTurnId === undefined ? {} : { focusTurnId: only.focusTurnId }),
+      row: first.row,
+      ...(first.focusTurnId === undefined ? {} : { focusTurnId: first.focusTurnId }),
+      keptOnTop: input.pushed.length - 1,
     };
   }
   return { kind: "none" };

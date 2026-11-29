@@ -59,6 +59,8 @@ function rowKey(row: MobileInboxRow): string {
  * with an inspector column for thread panes; earlier iOS and Android fall back
  * cleanly to drawn columns. Crossing width thresholds (folding/unfolding or
  * resizing on iPad) keeps the person's open thread and focused search hit.
+ * The list is a new screen on each side of the crossing, so what the person
+ * set on it lives in the place's store (`placeListState`).
  */
 export function PlaceColumns(props: {
   readonly navigation: NativeStackNavigationProp<MobileStackParams, "threadsRoot" | "inboxRoot">;
@@ -105,7 +107,24 @@ export function PlaceColumns(props: {
       setOpen(undefined);
       setInspectorOpen(false);
       setInspectorNode(null);
-      navigation.push("thread", { row: change.row, focusTurnId: change.focusTurnId });
+      const params = { row: change.row, focusTurnId: change.focusTurnId };
+      if (change.keptOnTop === 0) {
+        navigation.push("thread", params);
+      } else {
+        // Under what the person opened from the thread, which stays on screen.
+        const state = navigation.getState();
+        const [list, ...above] = state.routes;
+        const thread = {
+          key: `thread-${rowKey(change.row)}-${Date.now()}`,
+          name: "thread" as const,
+          params,
+        };
+        navigation.reset({
+          ...state,
+          index: above.length + 1,
+          routes: [...(list === undefined ? [] : [list]), thread, ...above],
+        });
+      }
     } else if (change.kind === "take-thread") {
       openNonce.current += 1;
       setOpen({
@@ -113,7 +132,18 @@ export function PlaceColumns(props: {
         focusTurnId: change.focusTurnId,
         focusNonce: openNonce.current,
       });
-      navigation.popToTop();
+      if (change.keptOnTop === 0) {
+        navigation.popToTop();
+      } else {
+        // Out from under what the person opened from it, which stays on screen.
+        const state = navigation.getState();
+        const [list, , ...above] = state.routes;
+        navigation.reset({
+          ...state,
+          index: above.length,
+          routes: [...(list === undefined ? [] : [list]), ...above],
+        });
+      }
     }
   }, [columns, navigation]);
 
