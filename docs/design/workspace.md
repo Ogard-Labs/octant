@@ -877,8 +877,8 @@ for it.
 **The host does not settle a thread that holds an open follow-up suggestion**
 (maintainer request, 2026-11-29), because a thread left the list as soon as its
 work merged while its next step still waited. A suggestion is open while it is
-in the latest reply's set and the person has neither acted on it nor dismissed
-the set; the predicted next message is not a suggestion, and a later reply
+in the latest reply's set and the person has neither started it as a thread of
+its own nor dismissed the set; the predicted next message is not a suggestion, and a later reply
 replaces the set. This holds both of the host's own passes, finished report and
 merged pull request, and no other way of settling: a person's Settle and **Mark
 done** settle at once. Dismissing is journaled on the thread, so it reaches
@@ -888,8 +888,9 @@ once through the same settle path and rules: a merge the thread has not accounte
 fresh finished report whose turn is still the latest one and completed, unless
 the thread has been settled since that report, which means the person brought it
 back. **Use prompt** puts a suggestion in this thread's composer, so the work
-goes on here: it closes the suggestion but never has the host look again, and
-the thread stays out until the next turn's own evidence settles it.
+goes on here: the suggestion stays open, and keeps holding the host's own
+settle, merge pass included, until the next reply replaces the set; the host
+does not look again for it.
 
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner

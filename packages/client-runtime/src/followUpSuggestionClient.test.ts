@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createFollowUpSuggestionClient,
+  FollowUpSuggestionClientFailure,
+} from "./followUpSuggestionClient";
+
+const threadId = "00000000-0000-4000-8000-000000000031";
+const turnId = "00000000-0000-4000-8000-000000000032";
+
+function clientAnswering(status: number, body: unknown) {
+  const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  return createFollowUpSuggestionClient({
+    baseUrl: "http://127.0.0.1:1",
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    windowCapability: "capability",
+  });
+}
+
+describe("follow-up suggestion client: dismissing a set", () => {
+  it("says the set is dismissed when the host records it", async () => {
+    await expect(
+      clientAnswering(200, { dismissed: true }).dismiss(threadId, { turnId } as never),
+    ).resolves.toBe("dismissed");
+  });
+
+  it("says the set is no longer offered when a newer reply replaced it or the host predates dismissing", async () => {
+    // A host from before dismissing reads the body as an activation with no
+    // suggestion and refuses it as unknown, the same answer a newer host gives
+    // for a set a later reply replaced.
+    await expect(
+      clientAnswering(404, {
+        kind: "follow-up-refused",
+        reason: "suggestion-not-found",
+        message: "The follow-up was refused: suggestion-not-found.",
+      }).dismiss(threadId, { turnId } as never),
+    ).resolves.toBe("not-offered");
+  });
+
+  it("still fails when the window may not act on the thread", async () => {
+    await expect(
+      clientAnswering(403, { error: "Not allowed." }).dismiss(threadId, { turnId } as never),
+    ).rejects.toBeInstanceOf(FollowUpSuggestionClientFailure);
+  });
+});

@@ -284,11 +284,7 @@ export class ThreadFollowUpSuggestionStore {
     record.activated.push(suggestion.id);
     record.created.set(String(suggestion.id), created);
     this.#rememberParent(threadId, created);
-    // Use prompt continues the work in this very thread, so it never invites
-    // the host to settle it; a suggestion started as a thread of its own does.
-    if (held && !holdsHostSettle(offerOf(record)) && created.kind !== "same-thread") {
-      this.#announceClosed(threadId);
-    }
+    if (held && !holdsHostSettle(offerOf(record))) this.#announceClosed(threadId);
     return "activated";
   }
 
@@ -441,7 +437,12 @@ function offerOf(record: SuggestionRecord | undefined): ThreadFollowUpOffer | un
     ? undefined
     : {
         followUps: record.current.followUps,
-        activatedFollowUpIds: record.activated,
+        // Use prompt puts a suggestion in this thread's own composer, so the
+        // work goes on here: only one started as a thread of its own is done
+        // with, and the hold lasts until the next reply replaces the set.
+        activatedFollowUpIds: record.activated.filter(
+          (id) => record.created.get(String(id))?.kind !== "same-thread",
+        ),
         dismissed: record.dismissed,
       };
 }

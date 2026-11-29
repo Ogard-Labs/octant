@@ -488,11 +488,18 @@ describe("thread follow-up suggestions", () => {
     store.activate(threadId, suggestionId as never, { kind: "same-thread", threadId } as never);
     store.activate(threadId, second as never, { kind: "same-thread", threadId } as never);
     expect(closed).toEqual([]);
-    expect(store.holdsSettle(threadId)).toBe(false);
+    // The hold stays until the next reply: the merge pass runs on a timer and
+    // would otherwise put the thread away with the prompt still unsent.
+    expect(store.holdsSettle(threadId)).toBe(true);
 
-    // Started as a thread of its own, the last suggestion leaves this one done.
+    // Started as threads of their own, the suggestions leave this one done.
     store.recordReply(reply);
-    store.activate(threadId, suggestionId as never, { kind: "same-thread", threadId } as never);
+    store.activate(
+      threadId,
+      suggestionId as never,
+      { kind: "new-thread", mode: "code", title: "Fix it", threadId: suggestionId } as never,
+    );
+    expect(closed).toEqual([]);
     store.activate(
       threadId,
       second as never,

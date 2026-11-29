@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadFollowUpSuggestions } from "@octant/contracts";
@@ -223,13 +223,25 @@ describe("FollowUpSuggestionChips", () => {
 
   it("shows no cards for a set the host says was dismissed", async () => {
     const otherThread = "00000000-0000-4000-8000-000000000023";
-    const client = {
-      suggestions: vi.fn(async () => ({
-        ...suggestions(),
-        threadId: otherThread,
-        dismissed: true,
-      })),
+    const offered = { ...suggestions(), threadId: otherThread };
+    const shown = {
+      suggestions: vi.fn(async () => offered),
+      preview: vi.fn(),
+      activate: vi.fn(),
     };
+    const first = render(
+      <FollowUpSuggestionChips
+        client={shown as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+    // The same set, not dismissed, does draw a card.
+    expect(await screen.findByRole("article", { name: "Add tests" })).toBeVisible();
+    first.unmount();
+
+    const client = { suggestions: vi.fn(async () => ({ ...offered, dismissed: true })) };
     const { container } = render(
       <FollowUpSuggestionChips
         client={client as never}
@@ -239,7 +251,34 @@ describe("FollowUpSuggestionChips", () => {
       />,
     );
     await waitFor(() => expect(client.suggestions).toHaveBeenCalled());
+    await act(async () => {
+      await client.suggestions.mock.results[0]?.value;
+    });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the set hidden here, without an error, when the host no longer offers it", async () => {
+    // An older host answers dismiss as it would an unknown suggestion and
+    // goes on offering the same set: the window's own hide stands.
+    const otherThread = "00000000-0000-4000-8000-000000000024";
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(),
+      dismiss: vi.fn(async () => "not-offered" as const),
+    };
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Add tests" }));
+    await waitFor(() => expect(client.suggestions.mock.calls.length).toBeGreaterThan(1));
+    expect(screen.queryByRole("article", { name: "Add tests" })).not.toBeInTheDocument();
+    expect(screen.queryByText("These suggestions could not be dismissed.")).not.toBeInTheDocument();
   });
 
   it("stays out of the composer when the latest reply suggested nothing", async () => {

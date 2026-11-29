@@ -420,6 +420,9 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
     setError(undefined);
     hideFollowUps(threadId, String(turnId));
     try {
+      // Either answer keeps this window's hide of the set: `not-offered` means
+      // a newer reply replaced it, which the reload shows, or the host
+      // predates dismissing, where the window's own hide is all there is.
       await client.dismiss(threadId, { turnId });
       await load();
     } catch (failure) {

@@ -171,6 +171,7 @@ export function unfinishedWorkRefusal(work: ThreadUnfinishedWork): string {
 /** A thread's latest follow-up suggestions, as far as settling it asks. */
 export interface ThreadFollowUpOffer {
   readonly followUps: { readonly suggestions: ReadonlyArray<{ readonly id: string }> };
+  /** Suggestions started as a thread of their own; one used in this thread is still open. */
   readonly activatedFollowUpIds: ReadonlyArray<string>;
   /** The person dismissed the whole set. */
   readonly dismissed?: boolean | undefined;
@@ -178,8 +179,9 @@ export interface ThreadFollowUpOffer {
 
 /**
  * Whether the host leaves a thread unsettled for its follow-up suggestions:
- * while one of the latest set is neither acted on nor dismissed, settling by
- * itself would hide a next step the person has not looked at. A person's own
+ * while one of the latest set is neither started as a thread of its own nor
+ * dismissed, settling by itself would hide a next step the person has not
+ * looked at, or one they are about to send here. A person's own
  * Settle or Mark done never asks this.
  */
 export function holdsHostSettle(offer: ThreadFollowUpOffer | undefined): boolean {
