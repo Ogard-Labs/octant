@@ -35,6 +35,10 @@ public enum PinnedTlsRead {
 public final class PinnedTlsExchange {
   /// A listener has this long to finish the handshake, as on the desktop.
   public static let handshakeTimeout: TimeInterval = 10
+  /// A connection the system holds back has this long to become ready. iOS
+  /// holds a fresh install's first local connection while it asks for Local
+  /// Network access, and lets it go once the person allows it.
+  public static let localNetworkWait: TimeInterval = 15
   /// The most one read hands back.
   public static let maxReadBytes = 64 * 1024
 
@@ -46,6 +50,7 @@ public final class PinnedTlsExchange {
   private var isOpen = false
   private var closed = false
   private var handshakeTimer: DispatchWorkItem?
+  private var heldBack = false
 
   /// The handshake's one trust decision and what it saw, read again before the first write.
   private final class PinCheck {
@@ -149,6 +154,10 @@ public final class PinnedTlsExchange {
           self.isOpen = true
           self.settle(.opened(servedPin: servedPin))
         })
+    case .waiting where pinCheck.servedPin == nil:
+      // Settling here at once failed every first pairing as unreachable
+      // while the Local Network prompt was still on screen.
+      waitWhileHeldBack()
     case .failed, .waiting:
       if let servedPin = pinCheck.servedPin, !pinCheck.accepted {
         settle(.refused(servedPin: servedPin))
@@ -160,6 +169,22 @@ public final class PinnedTlsExchange {
     default:
       break
     }
+  }
+
+  /// Replaces the handshake deadline, once, with the longer wait for the
+  /// system to let the connection go. `.ready` and `settle` cancel it as
+  /// they cancel the handshake deadline.
+  private func waitWhileHeldBack() {
+    guard !heldBack else { return }
+    heldBack = true
+    handshakeTimer?.cancel()
+    let timer = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      self.settle(
+        .failed(reason: self.pinCheck.servedPin == nil ? "unreachable" : "handshake-failed"))
+    }
+    handshakeTimer = timer
+    queue.asyncAfter(deadline: .now() + PinnedTlsExchange.localNetworkWait, execute: timer)
   }
 
   /// Reports how opening went, once; anything but opened also closes the connection.

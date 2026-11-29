@@ -21197,7 +21197,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
       a data URL inside a response), so no native image loader reaches a
       pinned host. iOS asks once before the app reaches a private LAN
       address, with the reason "Octant connects to computers you pair with on
-      your local network."; no Bonjour service is declared. Android needs no
+      your local network."; no Bonjour service is declared. While it asks,
+      iOS holds the connection back, so the module waits up to 15 seconds for
+      it to become ready before it calls the computer unreachable, and the
+      phone's unreachable pairing message says to allow local network access
+      and try again. Android needs no
       permission beyond network access for a private address.
 - **Adding a computer in one step.** Partly built: the host certificate,
   pairing code, client trust rule, desktop and phone pinning above, and the
