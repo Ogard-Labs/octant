@@ -575,7 +575,7 @@ Google Antigravity runs the official `agy` CLI unmodified as `agy acp`, under th
 
 - Outside Strict, Work and Code start it unsandboxed at every level; Chat, Plan, Strict and an explicit sandbox stay sandboxed.
 - Octant never spoofs identity, reads the CLI's credentials, rotates accounts or runs `agy -p`. On the personal sign-in, account windows come only from a reversible bridge on `agy`'s documented status-line hook that the person opts into.
-- On the personal Google sign-in it stays inside Google's consumer-plan line, interactive use by one person (maintainer decision, 2026-11-25). Routines wait for the person's confirmation, every other turn no person sent is refused, and background model calls skip it.
+- On the personal Google sign-in it stays inside Google's consumer-plan line, direct interactive use by one person on a single Google account (maintainer decision, 2026-11-25, tightened 2026-11-29). Routines wait for the person's confirmation, every other turn no person sent is refused (and coordinator worker selection skips it up front), background model calls and automatic cross-model routing skip it, and helper runs in either direction are refused. Every limit is an independent optional field on `ACP_AGENT_PROFILES.antigravity.personalSignIn` so loosening any single boundary when Google updates its terms is a one-line edit.
 - Those limits lift only for an instance configured with a Gemini API key or Agent Platform (maintainer decision, 2026-11-22).
 - Its signed-in live probe is a maintainer check still owed.
 

@@ -33,7 +33,7 @@ describe("personal sign-in limits", () => {
         expect(profile.personalSignIn?.refusesBackgroundModelCalls).toBeTruthy();
         expect(profile.personalSignIn?.refusesOutsideAgents).toBeTruthy();
         expect(profile.personalSignIn?.refusesAutomaticCrossModelRouting).toBeTruthy();
-        expect(profile.personalSignIn?.refusesHelperRuns).toBeUndefined();
+        expect(profile.personalSignIn?.refusesHelperRuns).toBeTruthy();
         expect(profile.personalSignIn?.refusesManualCrossModelHandoff).toBeUndefined();
       } else {
         expect(profile.personalSignIn, kind).toBeUndefined();

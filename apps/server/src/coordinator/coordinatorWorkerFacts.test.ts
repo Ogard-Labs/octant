@@ -86,4 +86,34 @@ describe("a role model's facts for a worker", () => {
     expect(both(undefined)).toEqual({ until: "2026-11-15T14:00:00.000Z" });
     expect(both("2026-11-15T15:00:00.000Z")).toEqual({ until: "2026-11-15T15:00:00.000Z" });
   });
+
+  it("marks Google Antigravity on personal sign-in disallowed for coordinator workers while allowing Gemini API key and Agent Platform", () => {
+    const allowedFor = (authentication?: string) =>
+      coordinatorCandidateFacts(
+        sources(undefined, {
+          readProviderInstance: () =>
+            ({
+              id: PROVIDER,
+              enabled: true,
+              driverKind: "antigravity",
+              displayName: "Google Antigravity",
+              configuration:
+                authentication === undefined
+                  ? { kind: "antigravity-acp", binaryPath: "/opt/homebrew/bin/agy" }
+                  : {
+                      kind: "antigravity-acp",
+                      binaryPath: "/opt/homebrew/bin/agy",
+                      authentication,
+                    },
+            }) as never,
+        }),
+        project,
+        model,
+      ).allowed;
+
+    expect(allowedFor()).toBe(false);
+    expect(allowedFor("provider-owned")).toBe(false);
+    expect(allowedFor("api-key")).toBe(true);
+    expect(allowedFor("agent-platform")).toBe(true);
+  });
 });
