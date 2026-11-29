@@ -45,16 +45,65 @@ describe("provider approval prompt", () => {
       within(card).getByText("This thread asks before it runs commands or changes files."),
     ).toBeTruthy();
     const well = within(card).getByRole("group", { name: "The call it asks about" });
+    // A short command fits its well, so nothing offers to show more of it.
     expect(well.textContent).toBe("bun test apps/web/src/composer");
     // The command comes before the answers in the document, so a screen reader
     // meets it first; the stylesheet lays the card out in the same order.
     const answers = within(card).getAllByRole("button");
     expect(answers.map((button) => button.textContent)).toEqual([
-      "Allow once",
-      "Remember for this Project",
       "Deny",
+      "Remember for this Project",
+      "Allow once",
     ]);
     expect(well.compareDocumentPosition(answers[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("sets its answers as a dialog does: every one a real button, the one that proceeds last and filled", () => {
+    render(
+      <ProviderApprovalPrompt
+        onAnswer={vi.fn()}
+        onRememberForProject={vi.fn()}
+        summary="Run the composer tests?"
+      />,
+    );
+    const answers = within(screen.getByRole("group", { name: "Provider approval" })).getAllByRole(
+      "button",
+    );
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Deny", "secondary"],
+      ["Remember for this Project", "secondary"],
+      ["Allow once", "default"],
+    ]);
+  });
+
+  it("folds a command longer than its well behind Show all, and shows it whole on request", async () => {
+    const user = userEvent.setup();
+    // The well's code is clamped to three lines by the stylesheet; here it
+    // reports a box taller than the space it is shown in.
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
+    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(54);
+    try {
+      render(
+        <ProviderApprovalPrompt
+          command={"bun run test -- apps/web/src/composer ".repeat(12)}
+          onAnswer={vi.fn()}
+          summary="Run the composer tests?"
+        />,
+      );
+      const well = screen.getByRole("group", { name: "The call it asks about" });
+      expect(well).toHaveAttribute("data-open", "false");
+      await user.click(within(well).getByRole("button", { name: "Show all" }));
+      expect(well).toHaveAttribute("data-open", "true");
+      expect(within(well).getByRole("button", { name: "Show less" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
   });
 
   it("draws no well when the ask names no call", () => {

@@ -1,7 +1,11 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
+import { useLayoutEffect, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
 import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ListChecks } from "../ui/icons";
+import { TOOL_KIND_ICONS } from "./toolKindIcons";
+import type { ToolKind } from "./toolKinds";
 import "./provider-level-change.css";
 
 export interface ProviderApprovalPromptProps {
@@ -11,6 +15,8 @@ export interface ProviderApprovalPromptProps {
   readonly reason?: string;
   /** The call the ask gates (a command's line, a checkout-relative path), shown in a well. */
   readonly command?: string;
+  /** What kind of call the ask gates, when the runtime named its tool; sets the card's glyph. */
+  readonly kind?: ToolKind;
   readonly onAnswer: (decision: "approved" | "denied") => void;
   /**
    * Present when the ask may be answered for the whole Project as well as for
@@ -45,9 +51,16 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   return (
     <OctantApprovalCard
       actions={
+        // A dialog's order: the way out first, the answer that proceeds last at
+        // the trailing edge, so the eye and the Tab key meet it in that order.
         <>
-          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
-            {props.onRememberForProject === undefined ? "Approve" : "Allow once"}
+          <OctantButton
+            onClick={() => props.onAnswer("denied")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Deny
           </OctantButton>
           {props.onRememberForProject === undefined ? null : (
             <OctantButton
@@ -59,29 +72,62 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
               Remember for this Project
             </OctantButton>
           )}
-          <OctantButton
-            onClick={() => props.onAnswer("denied")}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Deny
+          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
+            {props.onRememberForProject === undefined ? "Approve" : "Allow once"}
           </OctantButton>
         </>
       }
-      context={
-        props.command === undefined ? undefined : (
-          // A group carries the name: a name on the code element itself is
-          // not one assistive technology has to read.
-          <div aria-label="The call it asks about" className="approval-row__well" role="group">
-            <code>{props.command}</code>
-          </div>
-        )
-      }
+      context={props.command === undefined ? undefined : <CallWell command={props.command} />}
       {...(props.reason === undefined ? {} : { detail: props.reason })}
+      {...(props.kind === undefined ? {} : { icon: TOOL_KIND_ICONS[props.kind] })}
       label="Provider approval"
       summary={props.summary}
     />
+  );
+}
+
+/**
+ * The call an approval gates, in the card's well. A long command shows its
+ * first three lines and offers the rest, so the answers stay in reach; what
+ * the person says yes to is always one press from being read whole.
+ */
+function CallWell(props: { readonly command: string }) {
+  const code = useRef<HTMLElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const element = code.current;
+    if (element === null || open) return;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [props.command, open]);
+  return (
+    // A group carries the name: a name on the code element itself is not one
+    // assistive technology has to read.
+    <div
+      aria-label="The call it asks about"
+      className="approval-row__well"
+      data-open={open ? "true" : "false"}
+      role="group"
+    >
+      <code ref={code}>{props.command}</code>
+      {cut || open ? (
+        <OctantButton
+          aria-expanded={open}
+          className="approval-row__well-toggle"
+          onClick={() => setOpen(!open)}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          {open ? "Show less" : "Show all"}
+        </OctantButton>
+      ) : null}
+    </div>
   );
 }
 
@@ -100,16 +146,16 @@ function LevelChangePrompt(props: {
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
-            {entering ? "Switch to Plan" : `Approve plan · ${level}`}
-          </OctantButton>
           <OctantButton
             onClick={() => props.onAnswer("denied")}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             {entering ? "Keep working" : "Keep planning"}
+          </OctantButton>
+          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
+            {entering ? "Switch to Plan" : `Approve plan · ${level}`}
           </OctantButton>
         </>
       }
@@ -126,6 +172,7 @@ function LevelChangePrompt(props: {
           ? "This turn ends; the next one runs in Plan, read-only."
           : `This turn ends; the next one runs at ${level}.`
       }
+      icon={ListChecks}
       label={entering ? "Plan first" : "Approve the plan"}
       summary={props.summary}
     />

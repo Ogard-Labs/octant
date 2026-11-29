@@ -1,5 +1,6 @@
-/* The plan takes the card's full width under its summary and scrolls inside
-   the card past a few screens of text, so the answer buttons stay in reach.
+/* The plan takes the card's full width under its header, in the same quiet
+   well as a gated call, and scrolls inside the card past a few screens of
+   text, so the answer buttons stay in reach.
    It takes keyboard focus to scroll, and wears the shared focus edge. */
 .provider-level-change__plan {
   flex: 1 1 100%;
@@ -8,9 +9,8 @@
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
   overflow: auto;
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface-warm);
+  background: var(--oct-fill-3);
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-detail);
