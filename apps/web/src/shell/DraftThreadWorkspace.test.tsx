@@ -283,7 +283,16 @@ describe("DraftThreadWorkspace", () => {
     const draft = screen.getByRole("textbox", { name: "First message" });
     await user.type(draft, "/");
     const list = screen.getByRole("listbox", { name: "Commands you can run" });
-    expect(within(list).getByRole("option", { name: /Open Settings/ })).toBeVisible();
+    const option = within(list).getByRole("option", { name: /Open Settings/ });
+    expect(option).toBeVisible();
+    // The group is said once, as the label of its rows, not again on each row.
+    expect(within(list).getByRole("group", { name: "Settings" })).toContainElement(option);
+    expect(option).toHaveTextContent(/^Open Settings$/);
+    expect(option.querySelector("svg")).toBeNull();
+    // The menu floats over the page instead of growing the box.
+    expect(list.closest(".chat-composer__command-typeahead")?.parentElement).toHaveClass(
+      "thread-composer__surface",
+    );
   });
 
   it("closes the command list when the caret leaves the slash token", async () => {

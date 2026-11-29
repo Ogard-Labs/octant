@@ -5287,13 +5287,35 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .thread-composer__surface > label {
   display: block;
 }
-/* A typeahead sits between the input and the row so the open list never
-   covers the message; the frameless child carries the frame's gutter. */
-.composer > .thread-mention__typeahead,
-.composer > .chat-composer__command-typeahead,
-.thread-composer__surface > .thread-mention__typeahead,
-.thread-composer__surface > .chat-composer__command-typeahead {
-  margin: var(--oct-space-2) var(--oct-space-3) 0;
+/* A typeahead floats as a menu over the page, 4px from the box, as wide as
+   the box. Grown inside the box it pushed everything under it down the page:
+   the row under a start screen's box moved from y 278 to y 506 (maintainer
+   request, 2026-11-29). Under a thread it opens above the box, over the
+   transcript; where the box stands in the upper half of the window (a start
+   screen with its cards below) it opens below, over the page, as the
+   composer's other popups do (`sideWithRoom`, DESIGN.md › Menus). */
+.composer > :is(.thread-mention__typeahead, .chat-composer__command-typeahead),
+.thread-composer__surface > :is(.thread-mention__typeahead, .chat-composer__command-typeahead) {
+  position: absolute;
+  z-index: 30;
+  inset-inline: 0;
+  bottom: calc(100% + var(--oct-space-1));
+  margin: 0;
+}
+.thread-composer__surface[data-typeahead-side="bottom"]
+  > :is(.thread-mention__typeahead, .chat-composer__command-typeahead) {
+  top: calc(100% + var(--oct-space-1));
+  bottom: auto;
+}
+.thread-composer__surface:has(
+  > :is(.thread-mention__typeahead, .chat-composer__command-typeahead)
+) {
+  position: relative;
+}
+/* The start screen's cards come after the composer and would paint over its
+   open typeahead. */
+.composer-stack:has(:is(.thread-mention__typeahead, .chat-composer__command-typeahead)) {
+  z-index: 3;
 }
 /* The frame at the foot of an open thread, in every mode: it takes the
    thread column, floats over the transcript's scroll edge, and keeps one

@@ -1651,7 +1651,16 @@ the restatement and a case in `floatContrastContract.test.ts`. The command palet
 take the same tokens: a palette row is the 13/500 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
-what it will do.
+what it will do. The composer's typeaheads (`/`, `@`, `#`) are floats like
+every other menu: the float fill, `--oct-radius-lg`, `--octant-shadow-pop`, as
+wide as the box and 4px from it, above the box, or below it when the box
+stands in the upper half of the window (a start screen with its cards below),
+settled when the list opens (`sideWithRoom`). They
+never grow the box: grown inside it, the `/` list pushed the row under a start
+screen's box from y 278 to y 506 (maintainer request, 2026-11-29). The `/`
+menu names each group once with the group label over its rows; a row is the
+command's name and its detail in meta ink, with no "/" glyph and no group tag
+repeated on every row.
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox

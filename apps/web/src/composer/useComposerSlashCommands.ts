@@ -1,10 +1,10 @@
 import { createElement, useId, useState, type KeyboardEvent } from "react";
-import { Slash } from "../ui/icons";
 import type { ProviderInstanceId, ProviderSlashCommand } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import {
   applySlashCommandToken,
   filterOctantCommands,
+  groupOctantCommands,
   parseSlashCommandToken,
   type OctantCommand,
 } from "../palette/commandModel";
@@ -75,7 +75,11 @@ export function useComposerSlashCommands(input: {
   ];
   const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
   const [activeIndex, setActiveIndex] = useState(0);
-  const matches = token === undefined ? [] : filterOctantCommands(commands, token.query);
+  // Rows stand under their group's label, each group once, in the order its
+  // best match ranked; the arrow keys walk the rows in that same order.
+  const groups =
+    token === undefined ? [] : groupOctantCommands(filterOctantCommands(commands, token.query));
+  const matches = groups.flatMap((group) => group.commands);
   const tokenIsCurrent =
     token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
   const open = tokenIsCurrent && commands.length > 0;
@@ -123,6 +127,7 @@ export function useComposerSlashCommands(input: {
     activeIndex: listbox.activeIndex,
     commandIds: commands.map((command) => command.id),
     choose,
+    groups,
     handleKeyDown,
     listId,
     matches,
@@ -138,6 +143,8 @@ export function ComposerSlashTypeahead(props: {
   if (!controller.open) return null;
   const activeOptionId =
     controller.active === undefined ? undefined : `${controller.listId}-${controller.active.id}`;
+  // Each group's name is its label, said once; a "/" glyph and the group's
+  // name on every row repeated what the label and the trigger already say.
   const content =
     controller.matches.length === 0
       ? createElement(
@@ -150,34 +157,48 @@ export function ComposerSlashTypeahead(props: {
           {
             activeDescendantId: activeOptionId,
             "aria-label": "Commands you can run",
-            as: "ul",
             className: "chat-composer__command-list",
             id: controller.listId,
           },
-          ...controller.matches.map((command, index) =>
+          ...controller.groups.map((group) =>
             createElement(
-              "li",
-              { className: "chat-composer__command-option", key: command.id, role: "presentation" },
+              "div",
+              {
+                "aria-label": group.group,
+                className: "chat-composer__command-group",
+                key: group.group,
+                role: "group",
+              },
               createElement(
-                OctantListboxOption,
-                {
-                  active: index === controller.activeIndex,
-                  id: `${controller.listId}-${command.id}`,
-                  onClick: () => controller.choose(command),
-                  selected: index === controller.activeIndex,
-                  size: "sm",
-                  variant: index === controller.activeIndex ? "secondary" : "ghost",
-                },
-                createElement(Slash, { "aria-hidden": true, size: 12 }),
-                createElement("span", null, command.title),
-                createElement(
-                  "span",
-                  { className: "chat-composer__command-meta" },
-                  command.detail === undefined
-                    ? command.group
-                    : `${command.group} · ${command.detail}`,
-                ),
+                "p",
+                { "aria-hidden": true, className: "chat-composer__command-group-label" },
+                group.group,
               ),
+              ...group.commands.map((command) => {
+                const index = controller.matches.indexOf(command);
+                const active = index === controller.activeIndex;
+                return createElement(
+                  OctantListboxOption,
+                  {
+                    active,
+                    className: "chat-composer__command-row",
+                    id: `${controller.listId}-${command.id}`,
+                    key: command.id,
+                    onClick: () => controller.choose(command),
+                    selected: active,
+                    size: "sm",
+                    variant: active ? "secondary" : "ghost",
+                  },
+                  createElement("span", null, command.title),
+                  command.detail === undefined
+                    ? null
+                    : createElement(
+                        "span",
+                        { className: "chat-composer__command-meta" },
+                        command.detail,
+                      ),
+                );
+              }),
             ),
           ),
         );
