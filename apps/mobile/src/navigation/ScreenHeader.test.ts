@@ -155,8 +155,8 @@ it("puts a pushed screen's title beside Back on an iPad, where the tab bar takes
   native.frameWidth = 744;
   const options = await render({ title: "Speed up the sync worker" });
   expect(options.headerTitle).toBe("");
-  // Left of the tab bar in the middle of an iPad mini's bar, beside Back.
-  expect(titleWidth(options)).toBe((744 - 310) / 2 - 82);
+  // Left of the named tab bar in the middle of an iPad mini's bar, beside Back.
+  expect(titleWidth(options)).toBe((744 - 468) / 2 - 82);
 
   act(() => root?.unmount());
   native.platform.isPad = false;
