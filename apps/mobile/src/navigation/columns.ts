@@ -21,6 +21,21 @@ export function showsInspectorColumn(width: number): boolean {
   return width >= INSPECTOR_MIN_WIDTH;
 }
 
+/**
+ * Room a sidebar list leaves at its foot for the search field floating over
+ * it, so the last row can scroll clear of the field.
+ */
+export const SIDEBAR_SEARCH_CLEARANCE = 84;
+
+/**
+ * Narrowest the stage may be beside the sidebar; below it the sidebar slides
+ * over the stage instead.
+ */
+export const STAGE_MIN_WIDTH = 480;
+
+/** Narrowest stage that holds two threads side by side. */
+export const BESIDE_MIN_WIDTH = 760;
+
 /** The list column's width: wide enough for a row, never more than it needs. */
 export function listColumnWidth(width: number): number {
   return Math.round(Math.min(380, Math.max(300, width * 0.38)));

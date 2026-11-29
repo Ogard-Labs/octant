@@ -31,6 +31,21 @@ describe("what a list place keeps while its screen is replaced", () => {
     });
   });
 
+  it("tells the screens showing a place's list of a new search, but not of every scrolled frame", () => {
+    const lists = createPlaceListState();
+    let told = 0;
+    const stop = lists.threads.subscribe(() => {
+      told += 1;
+    });
+    lists.threads.keep({ scrollOffset: 120 });
+    expect(told).toBe(0);
+    lists.threads.keep({ search: "sync" });
+    expect(told).toBe(1);
+    stop();
+    lists.threads.keep({ search: "" });
+    expect(told).toBe(1);
+  });
+
   it("keeps each place's list apart", () => {
     const lists = createPlaceListState();
     lists.inbox.keep({ search: "review", filter: "decide", scrollOffset: 90 });

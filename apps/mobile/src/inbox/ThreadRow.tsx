@@ -16,6 +16,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import type { MobileIconName } from "../ui/IconButton";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
+import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { threadRowActions } from "./threadRowActions";
@@ -76,13 +77,24 @@ export const LARGE_TEXT = 1.4;
  * mark. At the largest text sizes the title takes the width and its state goes
  * under it. A long press offers what the row menu offers. A running thread
  * says Working beside a spinner at full contrast; only a settled one steps back.
+ * A thread with turns the person has not read carries a dot at its leading edge.
+ *
+ * In the iPad sidebar (`inset`) the row is rounded and leads with the state's
+ * glyph where it has one, its second line naming the Project as well, so the
+ * Project needs no badge of its own there.
  */
 export function ThreadRow(props: {
   readonly row: MobileInboxRow;
   readonly last: boolean;
   readonly onOpen: (row: MobileInboxRow) => void;
+  /** Highlighted as the thread open in the iPad workbench's stage. */
+  readonly selected?: boolean | undefined;
+  /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
+  readonly inset?: boolean | undefined;
 }) {
   const { row } = props;
+  const selected = props.selected === true;
+  const inset = props.inset === true;
   const { colors } = useTheme();
   const { transports } = useMobileSession();
   const { hostLabel, projectName, provider: providerOf, refresh, settled } = useMobileThreads();
@@ -107,9 +119,20 @@ export function ThreadRow(props: {
         row: {
           minHeight: 54,
           flexDirection: "row",
-          paddingLeft: space.md,
+          paddingLeft: inset ? 10 : space.md,
+          ...(inset ? { marginHorizontal: space.sm, marginVertical: 1, borderRadius: 11 } : null),
         },
+        selected: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
+        unread: {
+          position: "absolute",
+          left: inset ? 1 : 5,
+          top: 16,
+          width: 7,
+          height: 7,
+          borderRadius: 4,
+          backgroundColor: colors.accent,
+        },
         badge: {
           width: 20,
           height: 20,
@@ -120,7 +143,7 @@ export function ThreadRow(props: {
           justifyContent: "center",
         },
         letters: { fontSize: 9.5, fontWeight: "700" },
-        body: { flex: 1, paddingVertical: 8, paddingRight: space.md, gap: 2 },
+        body: { flex: 1, paddingVertical: 8, paddingRight: inset ? 10 : space.md, gap: 2 },
         separator: {
           position: "absolute",
           left: space.md,
@@ -141,10 +164,12 @@ export function ThreadRow(props: {
         pullRequest: { flexDirection: "row", alignItems: "center", gap: 3 },
         pullRequestText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
       }),
-    [colors],
+    [colors, inset],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const place = `${hostLabel(row.hostId)} · ${threadModeLabel(row.mode)}`;
+  const sidebarPlace =
+    project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
   const icon = STATE_ICON[state.kind];
   const pullRequests = row.pullRequests;
   const pullRequestInk =
@@ -172,9 +197,25 @@ export function ThreadRow(props: {
     ...swiped("reopen", colors.paletteBlue),
     ...swiped("wake", colors.palettePurple),
   ];
+  const stateGlyph =
+    state.kind === "working" ? (
+      // The system's small spinner is 20pt; it takes the glyphs' size and room.
+      <ActivityIndicator
+        color={ink}
+        size="small"
+        style={{
+          margin: (glyph(15) - SMALL_SPINNER) / 2,
+          transform: [{ scale: glyph(15) / SMALL_SPINNER }],
+        }}
+      />
+    ) : icon === undefined ? null : (
+      <Icon color={ink} name={icon} size={glyph(15)} />
+    );
+  // In the sidebar the state's glyph leads the row in place of the badge.
+  const glyphLeads = inset && stateGlyph !== null;
   const stateWord = (
     <View style={styles.state}>
-      {state.kind === "working" ? (
+      {glyphLeads ? null : state.kind === "working" ? (
         // The system's small spinner is 20pt; it takes the glyphs' size and room.
         <ActivityIndicator
           color={ink}
@@ -193,13 +234,18 @@ export function ThreadRow(props: {
     </View>
   );
   return (
-    <ThreadRowSwipe leading={leading} trailing={trailing}>
+    <ThreadRowSwipe
+      leading={leading}
+      surfaceColor={inset ? colors.sidebar : undefined}
+      trailing={trailing}
+    >
       <ThreadRowMenu onChanged={() => void refresh()} row={row} transport={transport}>
         {({ onLongPress, onOffer }) => (
           <Pressable
             accessibilityActions={[{ name: "longpress", label: "Thread actions" }]}
             accessibilityLabel={[
               title,
+              row.unread === true ? MOBILE_COPY.unread : "",
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               place,
@@ -213,28 +259,43 @@ export function ThreadRow(props: {
               .filter((part) => part.length > 0)
               .join(", ")}
             accessibilityRole="button"
+            accessibilityState={{ selected }}
             onAccessibilityAction={onOffer}
             {...(onLongPress === undefined ? {} : { onLongPress })}
             onPress={() => props.onOpen(row)}
-            style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+            style={({ pressed }) => [
+              styles.row,
+              selected ? styles.selected : null,
+              pressed ? styles.pressed : null,
+            ]}
             testID={`mobile-home-thread-row-${row.mode}-${row.threadId}`}
           >
-            <View
-              style={[
-                styles.badge,
-                { backgroundColor: withAlpha(hue, 0.18) },
-                quiet ? styles.quiet : null,
-              ]}
-            >
-              {letters === "" ? (
-                <Icon color={hue} name={threadModeIcon(row.mode)} size={12} />
-              ) : (
-                <Text allowFontScaling={false} style={[styles.letters, { color: hue }]}>
-                  {letters}
-                </Text>
-              )}
-            </View>
-            <View style={styles.body}>
+            {row.unread === true ? (
+              <View
+                style={styles.unread}
+                testID={`mobile-thread-row-unread-${row.mode}-${row.threadId}`}
+              />
+            ) : null}
+            {glyphLeads ? (
+              <View style={[styles.badge, quiet ? styles.quiet : null]}>{stateGlyph}</View>
+            ) : (
+              <View
+                style={[
+                  styles.badge,
+                  { backgroundColor: withAlpha(hue, 0.18) },
+                  quiet ? styles.quiet : null,
+                ]}
+              >
+                {letters === "" ? (
+                  <Icon color={hue} name={threadModeIcon(row.mode)} size={12} />
+                ) : (
+                  <Text allowFontScaling={false} style={[styles.letters, { color: hue }]}>
+                    {letters}
+                  </Text>
+                )}
+              </View>
+            )}
+            <PointerHover effect="hover" radius={8} style={styles.body}>
               <View style={[styles.line, quiet ? styles.quiet : null]}>
                 {row.pinned === true ? (
                   <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
@@ -247,9 +308,11 @@ export function ThreadRow(props: {
               {large ? <View style={quiet ? styles.quiet : null}>{stateWord}</View> : null}
               <View style={[large ? styles.lines : styles.line, quiet ? styles.quiet : null]}>
                 <View style={large ? styles.placeAlone : styles.place}>
-                  <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
+                  {inset ? null : (
+                    <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
+                  )}
                   <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
-                    {place}
+                    {inset ? sidebarPlace : place}
                   </Text>
                 </View>
                 {pullRequests === undefined ? null : (
@@ -264,8 +327,10 @@ export function ThreadRow(props: {
                   <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                 )}
               </View>
-            </View>
-            {props.last ? null : <View pointerEvents="none" style={styles.separator} />}
+            </PointerHover>
+            {props.last || inset || selected ? null : (
+              <View pointerEvents="none" style={styles.separator} />
+            )}
           </Pressable>
         )}
       </ThreadRowMenu>

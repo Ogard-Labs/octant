@@ -18,14 +18,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
-import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
 import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
 import { PlaceSplitHost } from "./PlaceSplitHost";
+import { StageEmptyState } from "./StageHeaderBar";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
 type OpenThread = (row: MobileInboxRow, focusTurnId?: string) => void;
@@ -259,17 +259,16 @@ function OpenThreadColumn(props: {
 }
 
 function NothingOpen() {
-  const { colors } = useTheme();
   return (
-    <View style={styles.empty} testID="mobile-place-columns-empty">
-      <Text style={[typography.body, { color: colors.textSecondary, textAlign: "center" }]}>
-        {MOBILE_COPY.columnsNothingOpen}
-      </Text>
-    </View>
+    <StageEmptyState
+      body={MOBILE_COPY.selectThreadBody}
+      icon="browsers-outline"
+      testID="mobile-place-columns-empty"
+      title={MOBILE_COPY.selectThreadTitle}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.lg },
 });

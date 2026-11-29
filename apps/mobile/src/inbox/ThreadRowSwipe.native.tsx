@@ -59,7 +59,7 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
       {...(left === undefined ? {} : { renderLeftActions: left })}
       {...(right === undefined ? {} : { renderRightActions: right })}
     >
-      <View style={{ backgroundColor: colors.canvas }}>{props.children}</View>
+      <View style={{ backgroundColor: props.surfaceColor ?? colors.canvas }}>{props.children}</View>
     </Swipeable>
   );
 }

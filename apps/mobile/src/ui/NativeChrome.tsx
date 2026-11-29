@@ -63,7 +63,12 @@ export function ListSection(props: ListSectionProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        section: { marginBottom: space.lg },
+        section: {
+          marginBottom: space.lg,
+          width: "100%",
+          maxWidth: 720,
+          alignSelf: "center",
+        },
         header: {
           flexDirection: "row",
           alignItems: "flex-end",

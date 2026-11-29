@@ -16,24 +16,32 @@ export function ThreadGroup(props: {
   readonly onOpen: (row: MobileInboxRow) => void;
   readonly folded?: boolean;
   readonly onToggle?: (() => void) | undefined;
+  readonly selectedKey?: string | undefined;
+  readonly inset?: boolean | undefined;
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
+  const inset = props.inset === true;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         heading: {
-          minHeight: 40,
+          minHeight: inset ? 30 : 40,
           flexDirection: "row",
           alignItems: "center",
+          justifyContent: inset ? "space-between" : "flex-start",
           gap: 10,
-          paddingHorizontal: space.md,
-          marginTop: space.sm,
+          paddingHorizontal: inset ? 16 : space.md,
+          marginTop: inset ? space.sm + 2 : space.sm,
         },
-        label: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
+        label: {
+          color: inset ? colors.textTertiary : colors.textSecondary,
+          fontSize: inset ? 12 : typography.detail.fontSize,
+          fontWeight: inset ? "500" : "400",
+        },
         line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.hairline },
       }),
-    [colors],
+    [colors, inset],
   );
   const { label, onToggle, rows } = props;
   const folded = props.folded === true;
@@ -42,12 +50,12 @@ export function ThreadGroup(props: {
     shown === undefined ? null : (
       <>
         <Text style={styles.label}>{shown}</Text>
-        <View style={styles.line} />
+        {inset ? null : <View style={styles.line} />}
         {onToggle === undefined ? null : (
           <Icon
             color={colors.textTertiary}
             name={folded ? "chevron-down" : "chevron-up"}
-            size={15}
+            size={inset ? 13 : 15}
           />
         )}
       </>
@@ -71,14 +79,23 @@ export function ThreadGroup(props: {
       )}
       {folded
         ? null
-        : rows.map((row, index) => (
-            <ThreadRow
-              key={`${row.hostId}:${row.mode}:${row.threadId}`}
-              last={index === rows.length - 1}
-              onOpen={props.onOpen}
-              row={row}
-            />
-          ))}
+        : rows.map((row, index) => {
+            const key = `${row.hostId}:${row.mode}:${row.threadId}`;
+            const next = rows[index + 1];
+            const nextKey =
+              next === undefined ? undefined : `${next.hostId}:${next.mode}:${next.threadId}`;
+            const nextSelected = props.selectedKey !== undefined && nextKey === props.selectedKey;
+            return (
+              <ThreadRow
+                inset={props.inset}
+                key={key}
+                last={index === rows.length - 1 || nextSelected}
+                onOpen={props.onOpen}
+                row={row}
+                selected={props.selectedKey !== undefined && props.selectedKey === key}
+              />
+            );
+          })}
     </View>
   );
 }

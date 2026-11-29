@@ -16,6 +16,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "arrow-up": "arrow.up",
   "bookmark-outline": "bookmark",
   "briefcase-outline": "briefcase",
+  "browsers-outline": "sidebar.left",
   "bulb-outline": "lightbulb",
   "calendar-outline": "calendar",
   "camera-outline": "camera",
@@ -74,6 +75,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "log-out-outline": "rectangle.portrait.and.arrow.right",
   "mic-outline": "mic",
   "open-outline": "arrow.up.right.square",
+  "options-outline": "line.3.horizontal.decrease",
   "pause-circle-outline": "pause.circle",
   "people-outline": "person.2",
   "person-add-outline": "person.badge.plus",
@@ -99,6 +101,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "ticket-outline": "ticket",
   "time-outline": "clock",
   "warning-outline": "exclamationmark.triangle",
+  "wifi-outline": "wifi",
 };
 
 export function systemSymbol(name: MobileIconName): SystemSymbol | undefined {

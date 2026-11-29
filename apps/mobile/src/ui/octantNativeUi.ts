@@ -5,6 +5,7 @@ export type NativeFilePreviewOutcome = "presented" | "unsupported" | "invalid" |
 export type MobileKeyboardShortcutId =
   | "new-thread"
   | "search"
+  | "quick-open"
   | "tab-home"
   | "tab-threads"
   | "tab-prs"
@@ -61,6 +62,7 @@ export function isMobileKeyboardShortcutId(value: unknown): value is MobileKeybo
   return (
     value === "new-thread" ||
     value === "search" ||
+    value === "quick-open" ||
     value === "tab-home" ||
     value === "tab-threads" ||
     value === "tab-prs" ||

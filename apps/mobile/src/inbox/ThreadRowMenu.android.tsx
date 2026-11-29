@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Alert, StyleSheet } from "react-native";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { MOBILE_COPY } from "../copy";
+import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
@@ -19,6 +21,7 @@ function item(action: ThreadRowAction): MenuAction {
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const { scheme } = useTheme();
   const [open, setOpen] = useState(false);
+  const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date());
   const { busy, run } = useThreadRowAction({
     row: props.row,
@@ -30,22 +33,31 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   return (
     <>
       <MenuView
-        actions={offers.map((offer): MenuAction => {
-          if (offer.kind === "action") return item(offer.action);
-          if (offer.kind === "choice") {
+        actions={[
+          ...(openBeside === undefined
+            ? []
+            : [{ id: OPEN_BESIDE_ACTION, title: MOBILE_COPY.openBeside } satisfies MenuAction]),
+          ...offers.map((offer): MenuAction => {
+            if (offer.kind === "action") return item(offer.action);
+            if (offer.kind === "choice") {
+              return {
+                id: offer.label,
+                title: offer.label,
+                subactions: offer.actions.map(item),
+              };
+            }
             return {
-              id: offer.label,
+              id: offer.id,
               title: offer.label,
-              subactions: offer.actions.map(item),
             };
-          }
-          return {
-            id: offer.id,
-            title: offer.label,
-          };
-        })}
+          }),
+        ]}
         colorScheme={scheme}
         onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === OPEN_BESIDE_ACTION) {
+            openBeside?.();
+            return;
+          }
           const refused = offers.find(
             (offer) => offer.kind === "refused" && offer.id === nativeEvent.event,
           );

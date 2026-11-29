@@ -5,6 +5,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, typography, useTheme } from "../../design-system";
 import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
+import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -23,7 +24,14 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
-export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
+export function InboxScreen(props: {
+  readonly onOpenThread: (row: MobileInboxRow) => void;
+  /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
+  readonly embeddedInSidebar?: boolean | undefined;
+  /** Key of the thread currently open in the stage (`hostId:mode:threadId`). */
+  readonly selectedKey?: string | undefined;
+}) {
+  const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
   const { rows, loading, refresh } = useMobileThreads();
@@ -83,7 +91,10 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        content: {
+          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          flexGrow: 1,
+        },
         searchPill: { paddingHorizontal: space.md },
         recentHeading: {
           minHeight: 40,
@@ -142,7 +153,7 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
           fontStyle: "italic",
         },
       }),
-    [colors],
+    [colors, embedded],
   );
   const empty =
     transports.length === 0
@@ -152,15 +163,17 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
     environment.kind === "live" && (recent.rows.length > 0 || recent.notices.length > 0);
   return (
     <View style={{ flex: 1 }} testID="mobile-inbox">
-      <ScreenHeader
-        search={{
-          placeholder: MOBILE_COPY.searchInbox,
-          onChangeText: (search) => keep({ search }),
-          text: query,
-        }}
-        place
-        title={MOBILE_SCREEN_TITLES.inbox}
-      />
+      {embedded ? null : (
+        <ScreenHeader
+          search={{
+            placeholder: MOBILE_COPY.searchInbox,
+            onChangeText: (search) => keep({ search }),
+            text: query,
+          }}
+          place
+          title={MOBILE_SCREEN_TITLES.inbox}
+        />
+      )}
       <ScrollView
         {...keptScroll}
         contentContainerStyle={styles.content}
@@ -178,19 +191,24 @@ export function InboxScreen(props: { readonly onOpenThread: (row: MobileInboxRow
           selected={filter}
           testID="mobile-inbox-filter"
         />
-        <View style={styles.searchPill}>
-          <SearchPill
-            onClear={() => keep({ search: "" })}
-            search={query}
-            testID="mobile-inbox-active-query"
-          />
-        </View>
+        {/* The sidebar's own search field already shows its words. */}
+        {embedded ? null : (
+          <View style={styles.searchPill}>
+            <SearchPill
+              onClear={() => keep({ search: "" })}
+              search={query}
+              testID="mobile-inbox-active-query"
+            />
+          </View>
+        )}
         {loading && rows.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
         {shown.length > 0 ? (
           <ThreadGroup
+            inset={embedded}
             label={MOBILE_COPY.needsAttention}
             onOpen={props.onOpenThread}
             rows={shown}
+            selectedKey={props.selectedKey}
           />
         ) : loading && rows.length === 0 ? null : (
           <EmptyPlace

@@ -1,0 +1,455 @@
+import type { MobileInboxRow } from "@octant/client-runtime";
+import {
+  NavigationContainer,
+  NavigationIndependentTree,
+  useTheme as useNavigationTheme,
+} from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme, withAlpha } from "../../design-system";
+import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy";
+import { InboxScreen } from "../inbox/InboxScreen";
+import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
+import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import {
+  MOBILE_THREAD_ARRANGEMENTS,
+  type MobileThreadArrangement,
+} from "../inbox/threadArrangement";
+import type { MobileThreadFilter } from "../inbox/threadFilters";
+import { THREAD_MODE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
+import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
+import { useMobileSession } from "../session/MobileSessionContext";
+import { Icon } from "../ui/Icon";
+import { KeyboardRoom } from "../ui/KeyboardRoom";
+import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
+import type { MoreMenuSection } from "../ui/MoreMenu";
+import { listColumnWidth } from "./columns";
+import { PadControls } from "./PadControls";
+import { livePlaceListState, usePlaceList } from "./placeListState";
+import type { MobilePlaceId } from "./places";
+import { PlaceSplitHost } from "./PlaceSplitHost";
+import type { MobilePullRequestRouteParams } from "./routes";
+import type { ScreenHeaderAction } from "./ScreenHeader";
+import type { StagePageActions } from "./StageHeaderBar";
+
+const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
+
+export interface PadWorkbenchProps {
+  readonly width: number;
+  readonly activePlace: MobilePlaceId;
+  readonly onSelectPlace: (place: MobilePlaceId) => void;
+  /** Settings is on top of the stage. */
+  readonly settingsOpen: boolean;
+  readonly sidebarOpen: boolean;
+  readonly arrangement: MobileThreadArrangement;
+  readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
+  readonly mode: MobileThreadFilter["mode"];
+  readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
+  readonly selectedThreadKey: string | undefined;
+  readonly selectedPullRequestKey: string | undefined;
+  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
+  readonly onOpenSettings: () => void;
+  readonly onOpenTodos: () => void;
+  readonly onQuickOpen: () => void;
+  readonly onNewThread: () => void;
+  readonly newDisabled: boolean;
+  /** The open page's actions, which More lists first. */
+  readonly pageActions: StagePageActions | undefined;
+  readonly searchFocusNonce: number;
+  readonly stage: ReactNode;
+  readonly inspector: ReactNode;
+  readonly showInspector: boolean;
+  /** The window is too narrow for the sidebar beside the stage; it slides over it. */
+  readonly sidebarOverlays: boolean;
+  readonly onDismissSidebar: () => void;
+}
+
+/**
+ * Full-height collapsible workbench layout for iPad, Android tablets, and
+ * unfolded screens (`width >= COLUMNS_MIN_WIDTH`): a tonal sidebar holding
+ * only the wordmark, the list with its filter pills, and a search field
+ * floating at its foot; the reading stage; an optional inspector column; and
+ * the trailing controls column (`PadControls`) with New, More, the places
+ * and Settings.
+ */
+export function PadWorkbench(props: PadWorkbenchProps) {
+  const { colors } = useTheme();
+  const baseNavigationTheme = useNavigationTheme();
+  const insets = useSafeAreaInsets();
+  const { environment, hosts, hostsLoaded, health } = useMobileSession();
+  const { rows } = useMobileThreads();
+  const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
+  const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
+  const [prQuery, setPrQuery] = useState("");
+  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    if (props.searchFocusNonce === 0) return;
+    const timer = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [props.searchFocusNonce]);
+
+  const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  const sidebarListKind: "threads" | "inbox" | "prs" =
+    props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
+
+  const activeQuery =
+    sidebarListKind === "inbox"
+      ? inboxState.search
+      : sidebarListKind === "prs"
+        ? prQuery
+        : threadsState.search;
+  const searchPlaceholder =
+    sidebarListKind === "inbox"
+      ? MOBILE_COPY.searchInbox
+      : sidebarListKind === "prs"
+        ? MOBILE_COPY.searchPullRequests
+        : MOBILE_COPY.searchThreads;
+  const setActiveQuery = (next: string) => {
+    if (sidebarListKind === "inbox") {
+      keepInbox({ search: next });
+    } else if (sidebarListKind === "prs") {
+      setPrQuery(next);
+    } else {
+      keepThreads({ search: next });
+    }
+  };
+
+  // Paired computers reconnecting or needing attention, or none paired yet,
+  // as a dot on Settings, where the computers are: a row of its own at the
+  // head of the sidebar pushed the list down whenever a computer slept.
+  const settingsNotice = useMemo(() => {
+    if (environment.kind === "mock") return undefined;
+    if (hostsLoaded && hosts.length === 0) {
+      return {
+        label: MOBILE_COPY.sidebarConnectComputer,
+        tone: colors.textSecondary,
+      };
+    }
+    const connecting = health.filter((entry) => entry.kind === "connecting").length;
+    if (connecting > 0) {
+      return {
+        label:
+          connecting === 1
+            ? MOBILE_COPY.sidebarReconnectingOne
+            : MOBILE_COPY.sidebarReconnectingMany(connecting),
+        tone: colors.textSecondary,
+      };
+    }
+    const attention = health.filter(
+      (entry) =>
+        entry.kind === "stale" ||
+        entry.kind === "unavailable" ||
+        entry.kind === "unauthorized" ||
+        entry.kind === "incompatible",
+    ).length;
+    if (attention > 0) {
+      return {
+        label:
+          attention === 1
+            ? MOBILE_COPY.sidebarComputersAttentionOne
+            : MOBILE_COPY.sidebarComputersAttentionMany(attention),
+        tone: colors.warning,
+      };
+    }
+    return undefined;
+  }, [colors.textSecondary, colors.warning, environment.kind, health, hosts.length, hostsLoaded]);
+
+  // The page's actions first, then how the sidebar's threads are narrowed
+  // and arranged, then To-dos, which every place reaches from here.
+  const {
+    pageActions,
+    mode,
+    arrangement,
+    onSelectMode,
+    onSelectArrangement,
+    onOpenTodos,
+    onQuickOpen,
+  } = props;
+  const pageKey = (label: string, testID: string | undefined) => testID ?? label;
+  // The page's latest handler, not the one drawn with the menu.
+  const pressLatest = (action: ScreenHeaderAction) => () =>
+    pageActions
+      ?.read()
+      .find((entry) => pageKey(entry.label, entry.testID) === pageKey(action.label, action.testID))
+      ?.onPress();
+  const prominent = pageActions?.read().find((action) => action.prominent === true);
+  const prominentAction =
+    prominent === undefined ? undefined : { ...prominent, onPress: pressLatest(prominent) };
+  const moreSections = useMemo<ReadonlyArray<MoreMenuSection>>(() => {
+    const page = (pageActions?.read() ?? []).filter((action) => action.prominent !== true);
+    return [
+      {
+        id: "page",
+        items: page.map((action) => ({
+          id: pageKey(action.label, action.testID),
+          label: action.label,
+          icon: action.icon,
+          disabled: action.disabled === true,
+          onPress: pressLatest(action),
+        })),
+      },
+      ...(sidebarListKind === "threads"
+        ? [
+            {
+              id: "modes",
+              title: MOBILE_COPY.modes,
+              icon: "options-outline" as const,
+              folded: true,
+              items: THREAD_MODE_OPTIONS.map((option) => ({
+                id: option.id,
+                label: option.label,
+                checked: mode === option.id,
+                onPress: () => onSelectMode(option.id),
+              })),
+            },
+            {
+              id: "arrangement",
+              title: MOBILE_COPY.arrangement,
+              icon: "layers-outline" as const,
+              folded: true,
+              items: MOBILE_THREAD_ARRANGEMENTS.map((option) => ({
+                id: option.id,
+                label: option.label,
+                checked: arrangement === option.id,
+                onPress: () => onSelectArrangement(option.id),
+              })),
+            },
+          ]
+        : []),
+      {
+        id: "app",
+        items: [
+          {
+            id: "go-to",
+            label: MOBILE_COPY.goToAnything,
+            icon: "search" as const,
+            onPress: onQuickOpen,
+          },
+          {
+            id: "todos",
+            label: MOBILE_SCREEN_TITLES.todos,
+            icon: "checkmark-circle-outline" as const,
+            onPress: onOpenTodos,
+          },
+        ],
+      },
+    ];
+  }, [
+    arrangement,
+    mode,
+    onOpenTodos,
+    onQuickOpen,
+    onSelectArrangement,
+    onSelectMode,
+    pageActions,
+    sidebarListKind,
+  ]);
+
+  // App.tsx's demo banner already clears the top safe area; live mode does not.
+  const topInset = environment.kind === "mock" ? 0 : insets.top;
+  const sidebarTheme = useMemo(
+    () => ({
+      ...baseNavigationTheme,
+      colors: {
+        ...baseNavigationTheme.colors,
+        background: colors.sidebar,
+        card: colors.sidebar,
+      },
+    }),
+    [baseNavigationTheme, colors.sidebar],
+  );
+
+  const sidebarWidth = listColumnWidth(props.width);
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        workbench: { flex: 1, flexDirection: "row", backgroundColor: colors.canvas },
+        splitHost: { flex: 1 },
+        sidebar: {
+          flex: 1,
+          backgroundColor: colors.sidebar,
+          paddingTop: topInset + 8,
+          paddingLeft: insets.left,
+        },
+        brandRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          minHeight: 48,
+          paddingHorizontal: 18,
+          paddingBottom: 6,
+        },
+        brandText: {
+          color: colors.textPrimary,
+          fontSize: 27,
+          fontWeight: "700",
+          letterSpacing: -0.6,
+        },
+        searchDock: {
+          position: "absolute",
+          left: insets.left + 12,
+          right: 12,
+          bottom: Math.max(insets.bottom, 12) + 4,
+        },
+        searchRow: {
+          height: 48,
+          paddingHorizontal: 16,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+        },
+        searchInput: {
+          flex: 1,
+          color: colors.textPrimary,
+          fontSize: 17,
+          padding: 0,
+        },
+        // The list fades out behind the search field rather than ending at its edge.
+        searchFade: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: Math.max(insets.bottom, 12) + 96,
+        },
+        listWrap: {
+          flex: 1,
+          width: sidebarWidth - insets.left,
+          backgroundColor: colors.sidebar,
+        },
+      }),
+    [colors, insets.bottom, insets.left, sidebarWidth, topInset],
+  );
+
+  const sidebarList = (
+    <NavigationIndependentTree>
+      <NavigationContainer theme={sidebarTheme}>
+        <SidebarStack.Navigator screenOptions={{ headerShown: false }}>
+          <SidebarStack.Screen name="list">
+            {() =>
+              sidebarListKind === "inbox" ? (
+                <InboxScreen
+                  embeddedInSidebar
+                  onOpenThread={(row) => props.onOpenThread(row)}
+                  selectedKey={props.selectedThreadKey}
+                />
+              ) : sidebarListKind === "prs" ? (
+                <PullRequestsScreen
+                  embeddedInSidebar
+                  externalQuery={prQuery}
+                  onExternalQueryChange={setPrQuery}
+                  onOpen={props.onOpenPullRequest}
+                  onOpenThread={(row) => props.onOpenThread(row)}
+                  selectedKey={props.selectedPullRequestKey}
+                />
+              ) : (
+                <ThreadsScreen
+                  arrangement={props.arrangement}
+                  embeddedInSidebar
+                  mode={props.mode}
+                  onOpenThread={props.onOpenThread}
+                  onSelectArrangement={props.onSelectArrangement}
+                  onSelectMode={props.onSelectMode}
+                  selectedKey={props.selectedThreadKey}
+                />
+              )
+            }
+          </SidebarStack.Screen>
+        </SidebarStack.Navigator>
+      </NavigationContainer>
+    </NavigationIndependentTree>
+  );
+
+  const sidebar = (
+    <View style={styles.sidebar} testID="mobile-pad-sidebar">
+      <View style={styles.brandRow}>
+        <Pressable
+          accessibilityLabel={MOBILE_PRODUCT_NAME}
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => props.onSelectPlace("home")}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+          testID="mobile-sidebar-brand"
+        >
+          <Text style={styles.brandText}>{MOBILE_PRODUCT_NAME}</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.listWrap}>{sidebarList}</View>
+
+      <LinearGradient
+        colors={[withAlpha(colors.sidebar, 0), withAlpha(colors.sidebar, 0.94), colors.sidebar]}
+        locations={[0, 0.55, 1]}
+        pointerEvents="none"
+        style={styles.searchFade}
+      />
+      <KeyboardRoom style={styles.searchDock}>
+        <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
+          <Icon color={colors.textSecondary} name="search" size={19} />
+          <TextInput
+            accessibilityLabel={searchPlaceholder}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="never"
+            onChangeText={setActiveQuery}
+            placeholder={searchPlaceholder}
+            placeholderTextColor={colors.textTertiary}
+            ref={searchInputRef}
+            returnKeyType="search"
+            style={styles.searchInput}
+            testID="mobile-sidebar-search"
+            value={activeQuery}
+          />
+          {activeQuery.length > 0 ? (
+            <Pressable
+              accessibilityLabel={MOBILE_COPY.clearSearch}
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => setActiveQuery("")}
+              testID="mobile-sidebar-search-clear"
+            >
+              <Icon color={colors.textTertiary} name="close-circle" size={17} />
+            </Pressable>
+          ) : null}
+        </LiquidGlassSurface>
+      </KeyboardRoom>
+    </View>
+  );
+
+  return (
+    <View style={styles.workbench}>
+      <View style={styles.splitHost}>
+        <PlaceSplitHost
+          inspector={props.inspector}
+          list={sidebar}
+          onDismissSidebar={props.onDismissSidebar}
+          showInspector={props.showInspector}
+          sidebarHidden={!props.sidebarOpen}
+          sidebarOverlays={props.sidebarOverlays}
+          thread={props.stage}
+          width={props.width}
+        />
+      </View>
+      <PadControls
+        activePlace={props.activePlace}
+        bottomInset={insets.bottom}
+        inboxCount={counts.needsAttention}
+        moreSections={moreSections}
+        newDisabled={props.newDisabled}
+        onNewThread={props.onNewThread}
+        onOpenSettings={props.onOpenSettings}
+        onSelectPlace={props.onSelectPlace}
+        prominentAction={prominentAction}
+        settingsNotice={settingsNotice}
+        settingsOpen={props.settingsOpen}
+        topInset={topInset}
+      />
+    </View>
+  );
+}

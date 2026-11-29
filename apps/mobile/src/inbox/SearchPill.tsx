@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { MOBILE_COPY } from "../copy";
-import { radii, typography, useTheme } from "../../design-system";
+import { typography, useTheme, withAlpha } from "../../design-system";
+import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 
 /**
  * The search a list is narrowed by, in the list itself, as Pull requests
@@ -18,16 +19,12 @@ export function SearchPill(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        pressable: { alignSelf: "flex-start" },
         pill: {
           height: 34,
           flexDirection: "row",
           alignItems: "center",
-          alignSelf: "flex-start",
           paddingHorizontal: 13,
-          borderRadius: radii.pill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.accent,
-          backgroundColor: colors.control,
         },
         label: { maxWidth: 160, color: colors.textPrimary, fontSize: typography.body.fontSize },
       }),
@@ -40,12 +37,19 @@ export function SearchPill(props: {
       accessibilityLabel={`${MOBILE_COPY.clearSearch} ${search}`}
       accessibilityRole="button"
       onPress={props.onClear}
-      style={styles.pill}
+      style={styles.pressable}
       testID={props.testID}
     >
-      <Text numberOfLines={1} style={styles.label}>
-        {`“${search}” ×`}
-      </Text>
+      <LiquidGlassSurface
+        contentStyle={styles.pill}
+        interactive
+        radius={17}
+        tintColor={withAlpha(colors.accent, 0.14)}
+      >
+        <Text numberOfLines={1} style={styles.label}>
+          {`“${search}” ×`}
+        </Text>
+      </LiquidGlassSurface>
     </Pressable>
   );
 }

@@ -15,6 +15,8 @@ export interface ThreadRowSwipeProps {
   /** From the leading edge, and from the trailing one; the outermost first. */
   readonly leading: ReadonlyArray<SwipeAction>;
   readonly trailing: ReadonlyArray<SwipeAction>;
+  /** Background colour covering the swipe tray behind the row; defaults to `colors.canvas`. */
+  readonly surfaceColor?: string | undefined;
 }
 
 /** Where rows do not swipe, the row menu offers the same actions. */

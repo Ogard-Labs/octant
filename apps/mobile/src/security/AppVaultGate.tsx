@@ -6,11 +6,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Icon } from "../ui/Icon";
 import { radii, space, useTheme } from "../../design-system";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
+import { showsColumns } from "../navigation/columns";
 import { unlockAppVault, type AppVaultUnlockResult, type DeviceAuthenticator } from "./AppVault";
 import {
   createUnlockAttemptGuard,
@@ -28,6 +30,7 @@ export function AppVaultGate(props: {
   readonly children: ReactNode;
 }) {
   const { colors } = useTheme();
+  const wide = showsColumns(useWindowDimensions().width);
   const [state, setState] = useState<"locked" | "unlocking" | "unlocked">("locked");
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
   const unlockGuard = useRef(createUnlockAttemptGuard()).current;
@@ -130,9 +133,10 @@ export function AppVaultGate(props: {
         // sentence stay reachable instead of falling off the screen.
         shell: {
           flexGrow: 1,
-          justifyContent: "space-between",
+          justifyContent: wide ? "center" : "space-between",
+          gap: wide ? space.xl : 0,
           paddingHorizontal: space.lg,
-          paddingTop: space.xxl * 2,
+          paddingTop: wide ? space.xl : space.xxl * 2,
           paddingBottom: space.xl,
           backgroundColor: colors.canvas,
         },
@@ -174,7 +178,7 @@ export function AppVaultGate(props: {
           textAlign: "center",
         },
       }),
-    [colors],
+    [colors, wide],
   );
 
   if (state === "unlocked") return props.children;

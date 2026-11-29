@@ -9,6 +9,7 @@ import {
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, useTheme } from "../../design-system";
 import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
+import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -30,7 +31,7 @@ import {
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
 
-const MODE_OPTIONS: ReadonlyArray<{
+export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   readonly id: MobileThreadFilter["mode"];
   readonly label: string;
 }> = [
@@ -51,7 +52,12 @@ export function ThreadsScreen(props: {
   readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
+  readonly embeddedInSidebar?: boolean | undefined;
+  /** Key of the thread currently open in the stage (`hostId:mode:threadId`). */
+  readonly selectedKey?: string | undefined;
 }) {
+  const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { transports, hosts, inboxHostFilter, setInboxHostFilter } = useMobileSession();
   const { rows, loading, refresh, projects, projectName } = useMobileThreads();
@@ -114,36 +120,46 @@ export function ThreadsScreen(props: {
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
   const filtered = inboxHostFilter !== "all" || heldProject !== "all";
+  // The workbench's More menu offers modes and arrangements beside the
+  // sidebar, so there their pills show only while one narrows or reorders
+  // the list, and the computer and Project pills fit the column on one line.
+  const showModePill = !embedded || props.mode !== "all";
+  const showArrangementPill = !embedded || props.arrangement !== "status";
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        content: {
+          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          flexGrow: 1,
+        },
         pills: {
           gap: space.sm,
-          paddingHorizontal: space.md,
+          paddingHorizontal: embedded ? space.sm + 4 : space.md,
           paddingTop: space.xs,
           paddingBottom: space.sm,
         },
         // A pill's glass casts past the strip, which would cut it off.
         pillRow: { flexGrow: 0, overflow: "visible" },
       }),
-    [],
+    [embedded],
   );
   const projectId =
     heldProject === "all" ? "all" : `${heldProject.hostId}:${heldProject.projectId}`;
 
   return (
     <View style={{ flex: 1 }} testID="mobile-threads">
-      <ScreenHeader
-        search={{
-          placeholder: MOBILE_COPY.searchThreads,
-          onChangeText: (search) => keep({ search }),
-          text: query,
-        }}
-        place
-        title={MOBILE_SCREEN_TITLES.threads}
-      />
+      {embedded ? null : (
+        <ScreenHeader
+          search={{
+            placeholder: MOBILE_COPY.searchThreads,
+            onChangeText: (search) => keep({ search }),
+            text: query,
+          }}
+          place
+          title={MOBILE_SCREEN_TITLES.threads}
+        />
+      )}
       <ScrollView
         {...keptScroll}
         contentContainerStyle={styles.content}
@@ -157,12 +173,15 @@ export function ThreadsScreen(props: {
           showsHorizontalScrollIndicator={false}
           style={styles.pillRow}
         >
-          {/* First, so a narrow list column shows what narrowed it. */}
-          <SearchPill
-            onClear={() => keep({ search: "" })}
-            search={query}
-            testID="mobile-threads-active-query"
-          />
+          {/* First, so a narrow list column shows what narrowed it. The
+              sidebar's own search field already shows its words. */}
+          {embedded ? null : (
+            <SearchPill
+              onClear={() => keep({ search: "" })}
+              search={query}
+              testID="mobile-threads-active-query"
+            />
+          )}
           <ChoicePill
             neutral="all"
             onSelect={(hostId) => {
@@ -203,21 +222,25 @@ export function ThreadsScreen(props: {
             testID="mobile-threads-filter-project"
             title={MOBILE_COPY.projects}
           />
-          <ChoicePill
-            neutral="all"
-            onSelect={props.onSelectMode}
-            options={MODE_OPTIONS}
-            selected={props.mode}
-            testID="mobile-threads-mode"
-            title={MOBILE_COPY.modes}
-          />
-          <ChoicePill
-            onSelect={props.onSelectArrangement}
-            options={MOBILE_THREAD_ARRANGEMENTS}
-            selected={props.arrangement}
-            testID="mobile-home-arrangement"
-            title={MOBILE_COPY.arrangement}
-          />
+          {showModePill ? (
+            <ChoicePill
+              neutral="all"
+              onSelect={props.onSelectMode}
+              options={THREAD_MODE_OPTIONS}
+              selected={props.mode}
+              testID="mobile-threads-mode"
+              title={MOBILE_COPY.modes}
+            />
+          ) : null}
+          {showArrangementPill ? (
+            <ChoicePill
+              onSelect={props.onSelectArrangement}
+              options={MOBILE_THREAD_ARRANGEMENTS}
+              selected={props.arrangement}
+              testID="mobile-home-arrangement"
+              title={MOBILE_COPY.arrangement}
+            />
+          ) : null}
         </ScrollView>
         {loading && rows.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
         {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
@@ -276,6 +299,7 @@ export function ThreadsScreen(props: {
             return (
               <ThreadGroup
                 folded={folded.has(group.id)}
+                inset={embedded}
                 key={group.id}
                 label={
                   // A row's own state says what Status puts first; a Project's
@@ -295,6 +319,7 @@ export function ThreadsScreen(props: {
                     : undefined
                 }
                 rows={group.rows}
+                selectedKey={props.selectedKey}
                 testID={`mobile-home-group-${group.id}`}
               />
             );

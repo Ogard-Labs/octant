@@ -17,6 +17,10 @@ describe("mobile theme resolution", () => {
     expect(darkColors.primary).toBe(getDefaultToken("accent", "dark"));
     expect(colorsForScheme("dark").canvas).toBe(darkColors.canvas);
     expect(colorsForScheme("light").canvas).toBe(lightColors.canvas);
+    expect(lightColors.selection).toBe(getDefaultToken("selection", "light"));
+    expect(darkColors.selection).toBe(getDefaultToken("selection", "dark"));
+    expect(lightColors.sidebar).not.toBe(lightColors.canvas);
+    expect(darkColors.sidebar).not.toBe(darkColors.canvas);
     expect(darkColors.textPrimary).toBe(getDefaultToken("text-primary", "dark"));
   });
 

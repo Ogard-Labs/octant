@@ -128,6 +128,7 @@ class OctantKeyboardView(context: Context, appContext: AppContext) : ExpoView(co
     return when (event.keyCode) {
       KeyEvent.KEYCODE_N -> "new-thread"
       KeyEvent.KEYCODE_F -> "search"
+      KeyEvent.KEYCODE_K -> "quick-open"
       KeyEvent.KEYCODE_1 -> "tab-home"
       KeyEvent.KEYCODE_2 -> "tab-threads"
       KeyEvent.KEYCODE_3 -> "tab-prs"

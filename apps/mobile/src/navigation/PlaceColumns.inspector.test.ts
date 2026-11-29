@@ -17,6 +17,8 @@ const state = vi.hoisted(() => {
   };
 });
 
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+
 vi.mock("react-native", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("react-native-web");
   return {
