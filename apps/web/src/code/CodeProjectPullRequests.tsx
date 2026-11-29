@@ -141,6 +141,27 @@ interface AgentForgeChoices {
   readonly agentsMayUpdateIssues?: ProjectSetting;
 }
 
+/** Whether this window may still start the Pull requests page's own first fetch. */
+export interface FirstVisitFetch {
+  /** True for the first caller only. */
+  readonly claim: () => boolean;
+}
+
+export function createFirstVisitFetch(): FirstVisitFetch {
+  let claimed = false;
+  return {
+    claim: () => {
+      if (claimed) return false;
+      claimed = true;
+      return true;
+    },
+  };
+}
+
+// This module lives as long as the window's renderer, so it is the window
+// session: closing the page or switching modes cannot start a second fetch.
+const windowFirstVisitFetch = createFirstVisitFetch();
+
 export interface CodeProjectPullRequestsProps {
   readonly babysitClient?: BabysitClient;
   readonly load: (query: CodeProjectPullRequestQuery) => Promise<CodeProjectPullRequestView>;
@@ -185,8 +206,14 @@ export interface CodeProjectPullRequestsProps {
    * list instead of in the dock; the page keeps the choice itself.
    */
   readonly renderDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
-  /** The signed-in GitHub login, which the Involvement choices need. */
+  /**
+   * The signed-in GitHub login, which the Involvement choices need. The shell
+   * gives it only while GitHub is connected and the pull-request read is
+   * allowed, so the page's own first fetch waits for it too.
+   */
   readonly viewerLogin?: string;
+  /** Injectable for tests; defaults to one for the whole window session. */
+  readonly firstVisitFetch?: FirstVisitFetch;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
 }
@@ -420,6 +447,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       project.kind === "connected",
   );
   const unconnectedProjects = scopedProjects.filter((project) => project.kind === "unconnected");
+  // The page's first visit asks GitHub itself, as Refresh does (maintainer
+  // decision, 2026-11-29). A cached check of any listed Project, a failed one
+  // included, leaves the list to Refresh and the Project's own cadence.
+  const firstVisitDue =
+    !dock &&
+    props.viewerLogin !== undefined &&
+    workspace.status === "ready" &&
+    connectedProjects.length > 0 &&
+    connectedProjects.every((project) => {
+      const freshness = projectFreshnessFor(workspace.view, project.projectId);
+      return freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined;
+    });
+  const firstVisitFetch = props.firstVisitFetch ?? windowFirstVisitFetch;
+  useEffect(() => {
+    if (firstVisitDue && firstVisitFetch.claim()) void runRefresh({ kind: "refresh-all" });
+  });
   const staleProjects =
     view === undefined
       ? 0
