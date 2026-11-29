@@ -3993,20 +3993,26 @@ html[data-octant-increased-contrast="true"]
   overflow: visible;
 }
 
+/* The read's state line rides in the 24px between the toolbar and Overview,
+   on one line, as it does on the standalone page. Drawn in flow, its empty
+   paragraph and the toolbar's own padding left about 60px of nothing above
+   Overview (maintainer request, 2026-11-29). */
 .settings-view .provider-history__content {
   width: 100%;
-  padding: 0;
+  padding: var(--oct-space-6) 0 0;
   gap: var(--oct-space-6);
 }
 
 .settings-view .provider-history__status {
-  position: static;
-  inset: auto;
-  padding: 0 0 var(--oct-space-1);
+  top: var(--oct-space-1);
+  inset-inline: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .settings-view .provider-history__header {
-  padding: 0 0 var(--oct-space-4);
+  padding: 0;
   border-bottom: 0;
 }
 
