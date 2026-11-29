@@ -27,12 +27,33 @@ export interface UnifiedDiffListProps {
   readonly requestedFile?: { readonly path: string };
 }
 
+/** The change in words: a file header once read "new mode 100644 added", git's own text. */
 const CHANGE_LABELS: Readonly<Record<ParsedDiffFile["change"], string>> = {
-  created: "added",
-  deleted: "deleted",
-  modified: "modified",
-  renamed: "renamed",
+  created: "New file",
+  deleted: "Deleted",
+  modified: "Modified",
+  renamed: "Renamed",
 };
+
+/** A git file mode a person would want named; the ordinary 100644 is not news. */
+const MODE_WORDS: Readonly<Record<string, string>> = {
+  "100755": "Executable",
+  "120000": "Symlink",
+  "160000": "Submodule",
+};
+
+/** A file's mode in words when it matters, or nothing for an ordinary file. */
+function modeWords(file: ParsedDiffFile): string | undefined {
+  if (file.modeChange !== undefined) {
+    const { oldMode, newMode } = file.modeChange;
+    if (oldMode === "100644" && newMode === "100755") return "Made executable";
+    if (oldMode === "100755" && newMode === "100644") return "No longer executable";
+    return `Mode ${oldMode} → ${newMode}`;
+  }
+  if (file.fileMode === undefined || (file.change !== "created" && file.change !== "deleted"))
+    return undefined;
+  return MODE_WORDS[file.fileMode];
+}
 
 const MARKERS: Readonly<Record<DiffHunk["lines"][number]["kind"], string>> = {
   added: "+",
@@ -491,15 +512,9 @@ function renderFileSection(input: {
         {file.previousPath === undefined ? null : (
           <span className="unified-diff__renamed">from {file.previousPath}</span>
         )}
-        {file.modeChange !== undefined ? (
-          <span className="unified-diff__mode">
-            mode {file.modeChange.oldMode} → {file.modeChange.newMode}
-          </span>
-        ) : file.fileMode !== undefined && file.change === "deleted" ? (
-          <span className="unified-diff__mode">deleted mode {file.fileMode}</span>
-        ) : file.fileMode !== undefined && file.change === "created" ? (
-          <span className="unified-diff__mode">new mode {file.fileMode}</span>
-        ) : null}
+        {modeWords(file) === undefined ? null : (
+          <span className="unified-diff__mode">{modeWords(file)}</span>
+        )}
         <span className="unified-diff__change">{CHANGE_LABELS[file.change]}</span>
         {input.onReadProviderFile === undefined || file.nonUtf8Path === true ? null : (
           <OctantButton
@@ -513,8 +528,17 @@ function renderFileSection(input: {
         )}
         {file.binary ? null : (
           <span className="unified-diff__counts">
-            <span className="unified-diff__additions">+{file.additions.toLocaleString("en")}</span>
-            <span className="unified-diff__deletions">−{file.deletions.toLocaleString("en")}</span>
+            {/* A side with no lines is left out, never "−0". */}
+            {file.additions === 0 ? null : (
+              <span className="unified-diff__additions">
+                +{file.additions.toLocaleString("en")}
+              </span>
+            )}
+            {file.deletions === 0 ? null : (
+              <span className="unified-diff__deletions">
+                −{file.deletions.toLocaleString("en")}
+              </span>
+            )}
           </span>
         )}
         {input.onOpenFile === undefined ||

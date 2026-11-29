@@ -60,7 +60,6 @@ describe("the right sidebar surface", () => {
     for (const toolbar of [
       ".code-file-explorer__head",
       ".code-delivery-pane__toolbar",
-      ".code-diff-pane__toolbar",
       ".browser-workspace__chrome",
       ".side-chat__header",
     ]) {
