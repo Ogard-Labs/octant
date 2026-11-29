@@ -177,4 +177,28 @@ describe("canvasDesignLayerPolicy", () => {
     expect(updated.frame.html).toContain("--accentInk: #111");
     expect(updated.frame.html).toContain("padding-top: 8px");
   });
+
+  it("rejects colliding data-octant-id renames in set-attribute and reserves renamed IDs", () => {
+    const frame = sampleFrame(
+      '<main data-octant-id="root"><p data-octant-id="a">One</p><p data-octant-id="b">Two</p></main>',
+    );
+    const directCollision = applyDesignFrameLayerOps({
+      frame,
+      ops: [{ op: "set-attribute", targetId: "a", attributes: { "data-octant-id": "b" } }],
+    });
+    expect(directCollision.ok).toBe(false);
+    if (directCollision.ok) return;
+    expect(directCollision.message).toContain('layer id "b" already exists');
+
+    const renameThenCollide = applyDesignFrameLayerOps({
+      frame,
+      ops: [
+        { op: "set-attribute", targetId: "a", attributes: { "data-octant-id": "hero" } },
+        { op: "insert-html", parentId: "root", html: '<p data-octant-id="hero">Dup</p>' },
+      ],
+    });
+    expect(renameThenCollide.ok).toBe(false);
+    if (renameThenCollide.ok) return;
+    expect(renameThenCollide.message).toContain('layer id "hero" already exists');
+  });
 });

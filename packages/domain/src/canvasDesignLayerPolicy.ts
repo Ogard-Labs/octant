@@ -907,6 +907,8 @@ export function applyDesignFrameLayerOps(input: {
     }
 
     if (op.op === "set-attribute") {
+      let renamedId: string | undefined;
+      let removedId = false;
       for (const [attrName, attrVal] of Object.entries(op.attributes)) {
         const lower = attrName.trim().toLowerCase();
         if (!SAFE_ATTR_NAME_PATTERN.test(attrName.trim())) {
@@ -915,19 +917,47 @@ export function applyDesignFrameLayerOps(input: {
         if (REFUSED_ATTR_NAMES.has(lower) || (!runsScript && lower.startsWith("on"))) {
           return { ok: false, message: `${step} refused: attribute "${attrName}" is not allowed.` };
         }
-        if (lower === "data-octant-id" && attrVal !== null && !LAYER_ID_PATTERN.test(attrVal)) {
-          return { ok: false, message: `${step} refused: invalid data-octant-id "${attrVal}".` };
+        if (lower === "data-octant-id") {
+          if (attrVal === null) {
+            removedId = true;
+          } else {
+            const trimmedId = attrVal.trim();
+            if (!LAYER_ID_PATTERN.test(trimmedId)) {
+              return {
+                ok: false,
+                message: `${step} refused: invalid data-octant-id "${attrVal}".`,
+              };
+            }
+            if (trimmedId !== op.targetId && usedIds.has(trimmedId)) {
+              return {
+                ok: false,
+                message: `${step} refused: layer id "${trimmedId}" already exists in this frame.`,
+              };
+            }
+            renamedId = trimmedId;
+          }
         }
       }
       const mapped = mapElementById(tree, op.targetId, (el) => {
         let nextAttrs = el.attributes;
         for (const [attrName, attrVal] of Object.entries(op.attributes)) {
-          nextAttrs = setAttr(nextAttrs, attrName.trim(), attrVal);
+          const trimmedName = attrName.trim();
+          const nextValue =
+            trimmedName.toLowerCase() === "data-octant-id" && attrVal !== null
+              ? attrVal.trim()
+              : attrVal;
+          nextAttrs = setAttr(nextAttrs, trimmedName, nextValue);
         }
         return { ...el, attributes: nextAttrs };
       });
       if (!mapped.matched) {
         return { ok: false, message: `${step} refused: layer "${op.targetId}" was not found.` };
+      }
+      if (renamedId !== undefined && renamedId !== op.targetId) {
+        usedIds.delete(op.targetId);
+        usedIds.add(renamedId);
+      } else if (removedId) {
+        usedIds.delete(op.targetId);
       }
       tree = mapped.nodes;
       continue;

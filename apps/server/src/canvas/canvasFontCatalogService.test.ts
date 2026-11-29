@@ -1,3 +1,9 @@
+import {
+  decodeCanvasDesignAssetsOutcome,
+  decodeCanvasId,
+  decodeCanvasVersionId,
+  decodeCanvasBlockId,
+} from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -112,6 +118,35 @@ describe("canvasFontCatalogService", () => {
       }
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("decodes resolvedFonts outcomes for up to six italic Google Font families (>32 faces)", () => {
+    const families = ["Inter", "Fraunces", "Lora", "DM Sans", "Newsreader", "Space Grotesk"];
+    const faces = families.flatMap((family) =>
+      [400, 500, 700].flatMap((weight) =>
+        (["normal", "italic"] as const).map((style) => ({
+          family,
+          status: "resolved" as const,
+          weight: String(weight),
+          style,
+          mediaType: "font/woff2" as const,
+          data: "d09GMg==",
+        })),
+      ),
+    );
+    expect(faces).toHaveLength(36);
+    const decoded = decodeCanvasDesignAssetsOutcome({
+      kind: "ready",
+      canvasId: decodeCanvasId("11111111-1111-4111-8111-111111111111"),
+      versionId: decodeCanvasVersionId("22222222-2222-4222-8222-222222222222"),
+      blockId: decodeCanvasBlockId("hero"),
+      assets: [],
+      resolvedFonts: faces,
+    });
+    expect(decoded.kind).toBe("ready");
+    if (decoded.kind === "ready") {
+      expect(decoded.resolvedFonts).toHaveLength(36);
     }
   });
 });

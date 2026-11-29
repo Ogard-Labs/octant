@@ -162,6 +162,9 @@ export const CANVAS_MAX_DESIGN_ASSETS = 12;
 export const CANVAS_DESIGN_ASSET_MAX_BYTES = 3 * 1024 * 1024;
 export const CANVAS_DESIGN_ASSETS_MAX_BYTES = 5 * 1024 * 1024;
 export const CANVAS_MAX_DESIGN_FONTS = 8;
+export const CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY = 16;
+export const CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES =
+  CANVAS_MAX_DESIGN_FONTS * CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY;
 export const CANVAS_DESIGN_FONT_MAX_BYTES = 512 * 1024;
 export const CANVAS_DESIGN_FONTS_MAX_BYTES = 2 * 1024 * 1024;
 /**
@@ -2786,7 +2789,7 @@ export const CanvasDesignAssetsOutcome = Schema.Union([
     ),
     resolvedFonts: Schema.optional(
       Schema.Array(CanvasDesignFontFaceResolution).check(
-        Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS * 4),
+        Schema.isMaxLength(CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES),
       ),
     ),
   }),
@@ -2820,7 +2823,9 @@ export const CanvasDesignFontDownloadOutcome = Schema.Union([
     kind: Schema.Literal("ready"),
     family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
     cached: Schema.Boolean,
-    faces: Schema.Array(CanvasDesignFontFaceResolution).check(Schema.isMaxLength(16)),
+    faces: Schema.Array(CanvasDesignFontFaceResolution).check(
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("unavailable"),

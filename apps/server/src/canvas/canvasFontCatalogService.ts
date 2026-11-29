@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   CANVAS_DESIGN_FONT_MAX_BYTES,
   CANVAS_DESIGN_FONTS_MAX_BYTES,
+  CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES,
   type CanvasDesignBlock,
   type CanvasDesignFontCatalogEntry,
   type CanvasDesignFontCatalogOutcome,
@@ -368,6 +369,7 @@ export function createCanvasFontCatalogService(
       let totalSpent = 0;
 
       for (const font of declared) {
+        if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
         const remaining = CANVAS_DESIGN_FONTS_MAX_BYTES - totalSpent;
         if (remaining <= 0) {
           results.push({
@@ -427,6 +429,7 @@ export function createCanvasFontCatalogService(
           continue;
         }
         for (const face of downloaded.faces) {
+          if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
           if (face.status !== "resolved") continue;
           const approxBytes = Math.ceil((face.data.length * 3) / 4);
           if (totalSpent + approxBytes > CANVAS_DESIGN_FONTS_MAX_BYTES) break;
