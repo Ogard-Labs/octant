@@ -705,15 +705,19 @@ is a pause, not a failure, so the alert mark is kept for Limited), and the age
 since the turn started, since the thread last moved, or until a limit resets
 (maintainer decision, 2026-11-28). The words stay in the tooltip and the row's
 accessible name.
-Waiting (maintainer request, 2026-11-25) is a Code thread between turns that
-still waits on a pull request: its agent's watch, or babysitting or Auto-fix it
-repairs. The host projects the earliest start of those waits as the thread's
-`waitingSince`, never while a turn runs or waits on the person, and never for a
-settled or archived thread, and the row draws a fading-clock mark and "6m"
-(its tooltip "Waiting 6m"), as Working gives its elapsed time. It ranks last because a
-watch stays on after it wakes the thread: ranked higher, every turn the watch
-started would hide behind "Waiting" and drop out of a view saved for New
-activity, so the row shows the new-activity dot until the person reads it. `@octant/contracts`
+Waiting (maintainer request, 2026-11-25; extended across Work and Code,
+2026-11-26) is a Work or Code thread between turns that still waits on any item
+shown in its unified waiting row: live background tasks, a pull request in Code
+(its agent's watch, or babysitting or Auto-fix it repairs), a pending or missed
+wake-up, or a working subagent (managed run, provider-started child observed
+since host start, or started side-task child thread). The host projects the
+earliest start of those waits as the thread's `waitingSince`, never while a
+turn runs or waits on the person, and never for a settled or archived thread,
+and the row draws a fading-clock mark and "6m" (its tooltip "Waiting 6m"), as
+Working gives its elapsed time. It ranks last because a watch or wake-up stays
+on after it wakes the thread: ranked higher, every turn it started would hide
+behind "Waiting" and drop out of a view saved for New activity, so the row
+shows the new-activity dot until the person reads it. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the
@@ -896,8 +900,9 @@ a drag or the palette. Undo is a new person command, never a rewrite: it sends
 the inverse command (Un-settle for a Settle or Mark done; Mark done again for a
 reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
-was already settled is undone by Reopen and then Settle, since Reopen also
-clears the settlement; a refused Reopen stops there. Undoing a wake snoozes the
+was already settled is undone by Reopen, then Settle, and then Pin if the
+thread had been pinned (since Settle clears the pin); any refused step stops
+there. Undoing a wake snoozes the
 thread again only while its old wake time is still ahead; otherwise the thread
 stays awake and the notice says so. A newer change replaces the notice.
 Archive has no Undo, because no command takes it back. While the notice shows,

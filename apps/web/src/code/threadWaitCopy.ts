@@ -19,6 +19,23 @@ export function waitRepository(wait: CodeThreadPullRequestWait): string {
   return `${wait.target.repositoryOwner}/${wait.target.repositoryName}`;
 }
 
+export function wakeupFireTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function firstLineText(raw: string): string {
+  return (
+    raw
+      .split("\n")
+      .map((part) => part.trim())
+      .find((part) => part !== "") ?? raw
+  );
+}
+
 const endTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     // A watch may run past a week, so a weekday alone could name the wrong day.

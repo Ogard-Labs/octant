@@ -104,12 +104,15 @@ import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
-import { ThreadWakeups } from "../wakeups/ThreadWakeups";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
-import { createThreadWaitClient, type ThreadWaitClient } from "./threadWaitClient";
+import {
+  createThreadWaitClient,
+  createUnifiedThreadWaitsClient,
+  type ThreadWaitClient,
+  type UnifiedThreadWaitsClient,
+} from "./threadWaitClient";
 import { CodeNativeSession } from "./CodeNativeSession";
 import { createCodeSessionClient, type CodeSessionClient } from "./codeSessionClient";
-import type { ThreadWakeupClient } from "../wakeups/threadWakeupClient";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import {
   applyComposerCaret,
@@ -421,11 +424,11 @@ export interface CodeThreadWorkspaceProps {
   /** Restores the thread's cleaned-up worktree where there is no window capability, over a device's session. */
   readonly worktreePort?: RemoteProductPort;
   readonly messageQueueClient?: ThreadMessageQueueClient;
-  /** The thread's wake-ups; absent builds one from the server address. */
-  readonly wakeupClient?: ThreadWakeupClient;
   readonly codeSessionClient?: CodeSessionClient;
   /** The pull requests the thread waits on; absent builds one from the server address. */
   readonly threadWaitClient?: ThreadWaitClient;
+  /** Unified host waits client; absent builds one from the server address. */
+  readonly unifiedThreadWaitsClient?: UnifiedThreadWaitsClient;
   readonly extensionClient?: ExtensionClient;
   readonly automationClient?: AutomationClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
@@ -802,7 +805,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         : createCodeSessionClient({ serverUrl, windowCapability })),
     [codeSessionClient, serverUrl, windowCapability],
   );
-  const { threadWaitClient } = props;
+  const { threadWaitClient, unifiedThreadWaitsClient: givenUnifiedWaitsClient } = props;
   const waitClient = useMemo(
     () =>
       threadWaitClient ??
@@ -810,6 +813,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         ? undefined
         : createThreadWaitClient({ serverUrl, windowCapability })),
     [threadWaitClient, serverUrl, windowCapability],
+  );
+  const unifiedWaitsClient = useMemo(
+    () =>
+      givenUnifiedWaitsClient ??
+      (codeSessionClient === undefined &&
+      threadWaitClient === undefined &&
+      serverUrl !== undefined &&
+      windowCapability !== undefined
+        ? createUnifiedThreadWaitsClient({ serverUrl, windowCapability })
+        : undefined),
+    [givenUnifiedWaitsClient, codeSessionClient, threadWaitClient, serverUrl, windowCapability],
   );
   const messageQueue = useThreadMessageQueue({
     mode: "code",
@@ -3147,22 +3161,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           stash={readOnly ? undefined : stash}
           queue={
             <>
-              <ThreadWakeups
-                mode="code"
-                threadId={String(props.threadId)}
-                serverUrl={props.serverUrl}
-                windowCapability={props.windowCapability}
-                client={props.wakeupClient}
-              />
               <ThreadBackgroundWork
                 threadId={props.threadId}
-                client={sessionClient}
-                pullRequests={{
-                  threadId: props.threadId,
-                  client: waitClient,
-                  turnRunning: busy,
-                  resting: thread.lifecycle !== "active" || thread.completedAt !== undefined,
-                }}
+                {...(unifiedWaitsClient === undefined
+                  ? {
+                      client: sessionClient,
+                      pullRequests: {
+                        threadId: props.threadId,
+                        client: waitClient,
+                        turnRunning: busy,
+                        resting: thread.lifecycle !== "active" || thread.completedAt !== undefined,
+                      },
+                    }
+                  : {
+                      unified: {
+                        mode: "code",
+                        client: unifiedWaitsClient,
+                        turnRunning: busy,
+                        resting: thread.lifecycle !== "active" || thread.completedAt !== undefined,
+                      },
+                    })}
               />
               <CodeNativeSession
                 threadId={props.threadId}

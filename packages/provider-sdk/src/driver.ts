@@ -308,6 +308,10 @@ export interface ProviderSessionStart {
 export interface ProviderBackgroundTask {
   readonly taskId: string;
   readonly description?: string;
+  /** When this task started, if the driver knows it. */
+  readonly startedAt?: string;
+  /** Whether the driver can stop this task alone without ending the session. */
+  readonly stoppable?: boolean;
 }
 
 /**
@@ -906,6 +910,15 @@ export interface ProviderConnection {
         readonly watch: (listener: (work: ProviderBackgroundWork) => void) => () => void;
       }
     | undefined;
+  /**
+   * Stops one background task of a kept session without ending the whole
+   * session. Present only where the driver can stop a single background task;
+   * callers show one Stop for all tasks otherwise.
+   */
+  readonly stopBackgroundTask?: (input: {
+    readonly sessionId: ProviderSessionId;
+    readonly taskId: string;
+  }) => Effect.Effect<"stopped" | "not-found" | "unsupported", ProviderFailure>;
   /**
    * Opens the host's turn on a turn the runtime started by itself
    * (`runtimeTurnWaiting`): the events it held go out on this connection's

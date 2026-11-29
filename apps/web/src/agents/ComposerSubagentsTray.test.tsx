@@ -617,6 +617,26 @@ describe("ThreadSubagentsTray", () => {
       }),
     ).not.toBeInTheDocument();
   });
+
+  it("yields the folded Waiting on head line to counts while the unified waiting row shows", () => {
+    const runningEntry = { ...entry("a1", "running"), task: "Audit the routes" };
+    const { rerender } = render(
+      <SubagentsTray entries={[runningEntry]} onStop={vi.fn()} onStopAll={vi.fn()} />,
+    );
+    expect(screen.getByText(/Waiting on/)).toBeVisible();
+    expect(screen.getByText("Audit the routes")).toBeVisible();
+
+    rerender(
+      <SubagentsTray
+        entries={[runningEntry]}
+        onStop={vi.fn()}
+        onStopAll={vi.fn()}
+        waitingRowVisible
+      />,
+    );
+    expect(screen.queryByText(/Waiting on/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 working")).toBeVisible();
+  });
 });
 
 describe("ObservedChildDetail", () => {

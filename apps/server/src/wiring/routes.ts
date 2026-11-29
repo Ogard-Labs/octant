@@ -184,7 +184,9 @@ export type RoutesDependencies = {
     | "windowAuthorityStore"
     | "todoRoutes"
     | "octantInstructionsRoutes"
-  >;
+  > & {
+    readonly threadWaitsRoutes: (request: Request) => Promise<Response | undefined>;
+  };
 
 export function wireRoutes(deps: RoutesDependencies) {
   const {
@@ -293,6 +295,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     threadNotesRoutes,
     threadMessageQueueRoutes,
     threadWakeupRoutes,
+    threadWaitsRoutes,
     workSessionRoutes,
     usageDashboardRoutes,
     usageRoutes,
@@ -374,6 +377,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     (await chatRoutes(request)) ??
     (await threadMessageQueueRoutes(request)) ??
     (await threadWakeupRoutes(request)) ??
+    (await threadWaitsRoutes(request)) ??
     (await workSessionRoutes(request)) ??
     (await codeSessionRoutes(request)) ??
     (await codePullRequestWaitRoutes(request)) ??

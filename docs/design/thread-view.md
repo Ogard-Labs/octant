@@ -717,14 +717,18 @@ Task-plan completion is never counted as child completion. View all opens the
 full Agents list even when every child has finished. Expansion previews at most
 three active or unresolved children; longer history stays in Environment and
 Agents. While the card is folded, no child needs attention (nothing failed,
-waiting, stopped, of unknown status or to review) and at least one child is
-working, its head reads one line in place of the counts, "Waiting on <A>, <B>
+waiting, stopped, of unknown status or to review), at least one child is
+working, and the unified waiting row above the composer is not showing (for
+example while a turn is running), its head reads one line in place of the
+counts, "Waiting on <A>, <B>
 and N others" ("and 1 other" for one more; "Waiting on <A>" or "Waiting on <A>
 and <B>" for one or two). The names are the longest-working children's task
 first lines, oldest first, cut with an ellipsis to fit, each a link-styled
 button that opens that child as the rows do. The head keeps its height and one
-line, so swapping it for the counts moves nothing; expanded, or with anything
-needing attention, the head shows the counts. Compact rows show task, semantic status, recorded model and available
+line, so swapping it for the counts moves nothing; expanded, with anything
+needing attention, or while the idle thread's waiting row already owns the
+working children (maintainer decision, 2026-11-26), the head shows the counts
+so the two never repeat each other. Compact rows show task, semantic status, recorded model and available
 activity. Each row also shows how long the child has run, measured from its request (or
 first sight of a provider's own) to its last update and ticking while it works,
 the same rule as the transcript's row, at the trailing edge in a slot of fixed
@@ -1376,22 +1380,24 @@ behind the last one already on its way or offered to the running turn.
 
 ## Scheduled wake-ups
 
-A Work or Code thread whose agent scheduled a wake-up shows one row per
-waiting wake-up above the message queue, in the composer: an alarm-clock
-icon, **Wakes** and the next fire time (weekday and local time), the
-wake-up's prompt on one line (its full text on hover), and **Cancel**. A
-wake-up that came due while Octant was not running runs once when the host is
-back, since **Run missed wake-ups on return** is on by default
+A Work or Code thread whose agent scheduled a wake-up shows it inside the
+thread's one waiting row above the message queue ([Background
+work](#background-work); maintainer decision, 2026-11-26) rather than in a
+separate row of its own: **Wakes** and the next fire time (weekday and local
+time), with its prompt on hover, and **Cancel** directly in the row when that
+pending wake-up is the only thing waiting. Every wake-up appears as its own
+item in **Details**, with its fire time, prompt, and **Cancel**. A wake-up
+that came due while Octant was not running runs once when the host is back,
+since **Run missed wake-ups on return** is on by default
 ([Architecture](../architecture.md#person-memory)). With that switch off it
-reads **Missed** with its time and "Octant was not running", in primary text,
-with **Run now** beside Cancel; nothing runs it until the person chooses. With no waiting wake-up the
-rows take no space. At a narrow width the prompt drops below the time so the
-buttons never cover it. A refused change (the wake-up already fired or was
-cancelled, or the thread is busy for Run now) shows the host's sentence under
-the rows. The rows refresh on the thread's follow-up notices and on a slow
-visible-page interval. The turn a wake-up starts opens with the host heading
-`Wake-up you scheduled earlier in this thread:` above its prompt. The rules
-are in [Architecture: wake-ups](../architecture.md#modes-chat-work-and-code).
+reads **Missed** with its time and "Octant was not running" in **Details**,
+with **Run now** beside **Cancel**; nothing runs it until the person chooses.
+With nothing waiting, the row takes no space. A refused change (the wake-up
+already fired or was cancelled, or the thread is busy for Run now) shows the
+host's sentence under the row or inside **Details**. The turn a wake-up starts
+opens with the host heading `Wake-up you scheduled earlier in this thread:`
+above its prompt. The rules are in
+[Architecture: wake-ups](../architecture.md#modes-chat-work-and-code).
 
 ## Usage-limit strip
 
@@ -1425,13 +1431,14 @@ turn starts. The rules are in
 
 ## Background work
 
-An idle Work or Code thread says what it still has going in one quiet line
-above the message queue, in the composer: a terminal mark, what the thread is
-doing ("Waiting", "Waiting on 3 pull requests", "Running 2 tasks"), then its
-entries as one muted, comma-separated list that ends in an ellipsis when it
-runs out of room (each entry's full text on hover), and **Details** and
-**Stop** as plain words at the end. A single entry reads after the state as
-"Waiting · Watching pull request #372". Two kinds of entry show:
+An idle Work or Code thread says everything it still runs or waits on in one
+quiet line above the message queue, in the composer (maintainer decision,
+2026-11-26): a terminal mark, what the thread is doing ("Waiting", "Waiting on
+1 wake-up, 1 agent", "Running 2 tasks"), then its entries as one muted,
+comma-separated list that ends in an ellipsis when it runs out of room (each
+entry's full text on hover), and **Details** plus a single inline action when
+that action is unambiguous. A single entry reads after the state as
+"Waiting · Watching pull request #372". Four kinds of entry show:
 
 - **Live tasks** (Work and Code): background work the thread's last turn
   started (a dev server, a watch) that still runs after it completed. Each
@@ -1440,39 +1447,63 @@ runs out of room (each entry's full text on hover), and **Details** and
 - **Pull requests the thread waits on** (Code; maintainer request, 2026-11-25):
   the agent's own watch ("Watching pull request #372"), and babysitting or
   Auto-fix this thread repairs ("Babysitting pull request #372", "Auto-fixing
-  pull request #372"). With no live task the state reads **Waiting** (or
+  pull request #372"). With no other entry the state reads **Waiting** (or
   **Waiting on N pull requests**), or **Paused** when every one of them is on
-  but reading nothing. With both, it counts each ("Running 2 tasks, waiting on
-  1 pull request"). Merge when ready belongs to the pull request, so it never
+  but reading nothing. Merge when ready belongs to the pull request, so it never
   shows here.
+- **Scheduled or missed wake-ups** (Work and Code; maintainer decision,
+  2026-11-26): pending wake-ups ("Wakes Thu 2:30 PM") and missed wake-ups
+  ("Missed Thu 2:30 PM") held for the thread.
+- **Working subagents** (Work and Code; maintainer decision, 2026-11-26):
+  managed runs still queued, starting, or running, provider-started children
+  observed as working since the host started, and started side-task child
+  threads whose turn is currently working. While this row shows, the folded
+  subagents card yields its "Waiting on…" head line to counts so the two never
+  repeat each other.
+
+When several kinds are active together, the lead text counts each
+("Running 2 tasks, waiting on 1 pull request, 1 wake-up, 1 agent").
 
 With nothing running or waiting, while a turn holds the thread (the turn shows
 its own work), and on a settled or archived thread, the row takes no space.
-**Stop** is in the row only when it means one thing: every live task, which end together with their session, or
-the one pull request. Otherwise each is stopped by name in Details.
+The row shows an inline **Stop** or **Cancel** only when it means one
+unambiguous thing: the sole live task or a group of live tasks that stop
+together with their session, the sole pull request, the sole pending wake-up,
+or the sole stoppable managed agent. Otherwise each item is acted on by name in
+**Details**.
 
 **Details** opens the **Background work** dialog, closed by its corner close
-button or Escape: every entry with its state and its Stop in aligned columns
-(one Stop for the live tasks). A pull request's second line names
-its repository, its wakes used of its limit and, for a watch, when it ends; a
-paused one says how it resumes ("Open the pull request to resume") or what
-holds it ("GitHub is disconnected", or "Octant can’t reach this pull
-request"). When the last entry ends while the dialog is open it says so and
-stays until closed. Showing the row or the dialog vouches
-for nothing: a watch a restart left quiet stays paused until a window shows the
-pull request.
+button or Escape, listing every waiting item with its state and controls in
+aligned columns:
 
-A failed stop shows a sentence under the row, or in the dialog while it is
-open. The row refreshes on the thread's follow-up notices (a task starting or
-ending raises one, and so does every watch, Auto-fix or babysit change,
-including one made from the pull request's own controls, and so does a window
-resuming a watch or Auto-fix that was paused for want of one), in Code also when the
-thread's turn ends or the thread is settled, and on a slow visible-page
-interval. It does not follow the Code navigation notice, which every live step
-of any Code turn raises. One source failing keeps its last answer and never hides
-the other. A turn the runtime starts by itself on the idle thread opens with
-the host's line `The agent started this turn by itself after background work it
-was running reported.` in place of a person's message. The rules are in
+- **Live tasks:** a per-task **Stop** appears only where the provider driver
+  reports it can stop that task alone (maintainer decision, 2026-11-26);
+  otherwise one **Stop tasks** (or **Stop** when only one task runs) stops the
+  kept session and its tasks together.
+- **Pull requests:** **Open** and **Stop**. A pull request's second line names
+  its repository, its wakes used of its limit and, for a watch, when it ends; a
+  paused one says how it resumes ("Open the pull request to resume") or what
+  holds it ("GitHub is disconnected", or "Octant can’t reach this pull
+  request").
+- **Wake-ups:** fire time and prompt, with **Cancel**, plus **Run now** for a
+  missed wake-up.
+- **Working subagents:** first line of the task and kind ("Managed agent",
+  "Started by provider", or "Side task"), with **Open** for every kind and
+  **Stop** for managed runs only.
+
+When the last entry ends while the dialog is open it says so and stays until
+closed. Showing the row or the dialog vouches for nothing: a watch a restart
+left quiet stays paused until a window shows the pull request.
+
+A failed action shows a sentence under the row, or in the dialog while it is
+open. The row refreshes on the thread's follow-up notices (live tasks,
+pull-request switches and window vouches, wake-ups, side tasks, and subagent
+state changes each raise one), when the thread's turn ends or the thread is
+settled, and on a slow visible-page interval. It does not follow the Code
+navigation notice, which every live step of any Code turn raises. A turn the
+runtime starts by itself on the idle thread opens with the host's line
+`The agent started this turn by itself after background work it was running
+reported.` in place of a person's message. The rules are in
 [Provider runtimes](provider-runtimes.md#background-commands-and-runtime-started-turns)
 and, for a watch, [Architecture: Modes, Watch](../architecture.md#modes-chat-work-and-code).
 The host answers the host person's own paired device too, but a paired browser

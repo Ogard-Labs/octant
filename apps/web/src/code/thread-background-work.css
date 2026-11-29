@@ -107,6 +107,11 @@
   justify-self: end;
   font-size: var(--oct-text-xs);
 }
+.thread-background-work__entry-actions {
+  display: flex;
+  justify-self: end;
+  gap: var(--oct-space-2);
+}
 .thread-background-work__entry .thread-background-work__command {
   font-size: var(--oct-text-xs);
 }

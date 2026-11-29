@@ -12,11 +12,20 @@ import {
   decodeCodeThreadPullRequestWaits,
   type CodeThreadPullRequestWait,
 } from "@octant/contracts/code-project-pull-request-switches";
+import { decodeThreadWaits, type ThreadWaits } from "@octant/contracts/thread-waits";
+import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
+import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
+import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
 import type { CodeSessionClient } from "./codeSessionClient";
-import { createThreadWaitClient, type ThreadWaitClient } from "./threadWaitClient";
+import {
+  createThreadWaitClient,
+  createUnifiedThreadWaitsClient,
+  type ThreadWaitClient,
+  type UnifiedThreadWaitsClient,
+} from "./threadWaitClient";
 
 const threadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222223");
 const otherThreadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222224");
@@ -402,5 +411,306 @@ describe("the thread wait client", () => {
       fetch: async () => Response.json({ threadId: otherThreadId, waits: [] }),
     }).waits(threadId);
     await expect(waits).rejects.toThrow("another thread");
+  });
+});
+
+function unifiedWaits(over: Record<string, unknown> = {}): ThreadWaits {
+  return decodeThreadWaits({
+    mode: "work",
+    threadId,
+    turnRunning: false,
+    tasks: [],
+    pullRequests: [],
+    wakeups: [],
+    subagents: [],
+    ...over,
+  });
+}
+
+describe("the unified waiting row", () => {
+  it("reads one waiting line for an idle thread with a working agent and a wake-up, and tells the composer", async () => {
+    const reported: Array<boolean> = [];
+    const client: UnifiedThreadWaitsClient = {
+      read: vi.fn(async () =>
+        unifiedWaits({
+          wakeups: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              mode: "work",
+              threadId,
+              providerToolName: "ScheduleWakeup",
+              prompt: "Check the deploy log",
+              schedule: { kind: "delay" },
+              humanSchedule: "in 10m",
+              createdAt: "2026-11-26T09:00:00.000Z",
+              nextFireAt: "2026-11-26T10:30:00.000Z",
+              status: "pending",
+            },
+          ],
+          subagents: [
+            {
+              kind: "managed",
+              id: "33333333-3333-4333-8333-333333333333",
+              task: "Verify migration scripts",
+              status: "running",
+              startedAt: "2026-11-26T09:05:00.000Z",
+              stoppable: true,
+            },
+          ],
+        }),
+      ),
+      execute: vi.fn<UnifiedThreadWaitsClient["execute"]>(async () => ({
+        kind: "thread-wait-updated",
+        changed: true,
+      })),
+    };
+
+    render(
+      <ComposerWaitingRowContext.Provider
+        value={{
+          visible: false,
+          setVisible: (next) => {
+            reported.push(next);
+          },
+        }}
+      >
+        <ThreadBackgroundWork
+          threadId={threadId}
+          unified={{ mode: "work", client, turnRunning: false, resting: false }}
+        />
+      </ComposerWaitingRowContext.Provider>,
+    );
+
+    const region = await screen.findByRole("region", { name: "Background work" });
+    expect(within(region).getByText("Waiting on 1 wake-up, 1 agent")).toBeTruthy();
+    expect(within(region).getByText("Verify migration scripts")).toBeTruthy();
+    expect(within(region).getByText(/^Wakes /)).toBeTruthy();
+    expect(reported.at(-1)).toBe(true);
+  });
+
+  it("cancels a wake-up, runs a missed wake-up, and only offers Stop on managed agents and stoppable tasks", async () => {
+    const user = userEvent.setup();
+    const openSubagent = vi.fn();
+    const openSideTask = vi.fn();
+    const openPullRequest = vi.fn();
+    let current = unifiedWaits({
+      mode: "code",
+      tasks: [
+        { taskId: "dev", description: "bun run dev", stoppable: true },
+        { taskId: "watch", description: "bun run watch" },
+      ],
+      pullRequests: [wait()],
+      wakeups: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          mode: "code",
+          threadId,
+          providerToolName: "ScheduleWakeup",
+          prompt: "Check CI",
+          schedule: { kind: "delay" },
+          humanSchedule: "in 10m",
+          createdAt: "2026-11-26T09:00:00.000Z",
+          nextFireAt: "2026-11-26T10:30:00.000Z",
+          status: "pending",
+        },
+        {
+          id: "11111111-1111-4111-8111-111111111112",
+          mode: "code",
+          threadId,
+          providerToolName: "ScheduleWakeup",
+          prompt: "Retry staging check",
+          schedule: { kind: "delay" },
+          humanSchedule: "in 5m",
+          createdAt: "2026-11-26T08:00:00.000Z",
+          nextFireAt: "2026-11-26T08:30:00.000Z",
+          status: "missed",
+        },
+      ],
+      subagents: [
+        {
+          kind: "managed",
+          id: "33333333-3333-4333-8333-333333333333",
+          task: "Managed audit",
+          status: "running",
+          startedAt: "2026-11-26T09:05:00.000Z",
+          stoppable: true,
+        },
+        {
+          kind: "provider",
+          id: "observation:provider-agent-1",
+          task: "Provider exploration",
+          status: "running",
+          startedAt: "2026-11-26T09:06:00.000Z",
+          stoppable: false,
+        },
+        {
+          kind: "side-task",
+          id: "44444444-4444-4444-8444-444444444444",
+          childMode: "code",
+          task: "Side review",
+          status: "running",
+          startedAt: "2026-11-26T09:07:00.000Z",
+          stoppable: false,
+        },
+      ],
+    });
+    const execute = vi.fn<UnifiedThreadWaitsClient["execute"]>(async (command) => {
+      if (command.kind === "cancel-wakeup" || command.kind === "run-missed-wakeup") {
+        current = {
+          ...current,
+          wakeups: current.wakeups.filter((entry) => String(entry.id) !== String(command.wakeupId)),
+        };
+      } else if (command.kind === "stop-subagent") {
+        current = {
+          ...current,
+          subagents: current.subagents.filter((entry) => entry.id !== String(command.runId)),
+        };
+      } else if (command.kind === "stop-live-task") {
+        current = {
+          ...current,
+          tasks: current.tasks.filter((entry) => entry.taskId !== command.taskId),
+        };
+      }
+      return { kind: "thread-wait-updated", changed: true };
+    });
+    const client: UnifiedThreadWaitsClient = {
+      read: vi.fn(async () => current),
+      execute,
+    };
+
+    render(
+      <ThreadReferencesContext.Provider
+        value={{
+          chat: [],
+          work: [],
+          code: [],
+          projects: [],
+          withProviderMark: (thread) => thread,
+          onOpenPullRequest: openPullRequest,
+          onOpen: openSideTask,
+        }}
+      >
+        <ThreadSubagentOpenContext.Provider value={openSubagent}>
+          <ThreadBackgroundWork
+            threadId={threadId}
+            unified={{ mode: "code", client, turnRunning: false, resting: false }}
+          />
+        </ThreadSubagentOpenContext.Provider>
+      </ThreadReferencesContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Background work" });
+
+    // Per-task Stop only for stoppable live tasks, plus group Stop for non-stoppable ones.
+    expect(within(dialog).getByRole("button", { name: "Stop: bun run dev" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Stop: bun run watch" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Stop tasks" })).toBeTruthy();
+
+    // Stop only for managed agents, never for provider or side-task agents.
+    expect(within(dialog).getByRole("button", { name: "Stop agent: Managed audit" })).toBeTruthy();
+    expect(
+      within(dialog).queryByRole("button", { name: "Stop agent: Provider exploration" }),
+    ).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Stop agent: Side review" })).toBeNull();
+
+    // Cancel pending wake-up, run missed wake-up, stop managed agent, and stop one live task.
+    await user.click(within(dialog).getByRole("button", { name: "Cancel the wake-up: Check CI" }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "cancel-wakeup",
+        mode: "code",
+        threadId,
+        wakeupId: "11111111-1111-4111-8111-111111111111",
+      }),
+    );
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Run wake-up now: Retry staging check" }),
+    );
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "run-missed-wakeup",
+        mode: "code",
+        threadId,
+        wakeupId: "11111111-1111-4111-8111-111111111112",
+      }),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Stop agent: Managed audit" }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "stop-subagent",
+        mode: "code",
+        threadId,
+        runId: "33333333-3333-4333-8333-333333333333",
+      }),
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Stop: bun run dev" }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "stop-live-task",
+        mode: "code",
+        threadId,
+        taskId: "dev",
+      }),
+    );
+
+    await waitFor(() => expect(within(dialog).queryByText("Managed audit")).toBeNull());
+
+    // Open buttons close Details and call the respective opener.
+    await user.click(
+      within(dialog).getByRole("button", { name: "Open: Watching pull request #372" }),
+    );
+    expect(openPullRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 372, repositoryOwner: "octant" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    const dialog2 = await screen.findByRole("dialog", { name: "Background work" });
+    await user.click(
+      within(dialog2).getByRole("button", { name: "Open agent: Provider exploration" }),
+    );
+    expect(openSubagent).toHaveBeenCalledWith("observation:provider-agent-1");
+
+    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    const dialog3 = await screen.findByRole("dialog", { name: "Background work" });
+    await user.click(within(dialog3).getByRole("button", { name: "Open agent: Side review" }));
+    expect(openSideTask).toHaveBeenCalledWith({
+      mode: "code",
+      threadId: "44444444-4444-4444-8444-444444444444",
+      title: "Side review",
+    });
+  });
+
+  it("reads and executes via /api/thread-waits and refuses an answer about another thread", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/thread-waits/commands")) {
+        return Response.json({ kind: "thread-wait-updated", changed: true });
+      }
+      return Response.json({
+        mode: "work",
+        threadId: otherThreadId,
+        turnRunning: false,
+        tasks: [],
+        pullRequests: [],
+        wakeups: [],
+        subagents: [],
+      });
+    });
+    const client = createUnifiedThreadWaitsClient({
+      serverUrl: "http://127.0.0.1:1",
+      windowCapability: "capability",
+      fetch,
+    });
+    await expect(client.read("work", threadId)).rejects.toThrow("another thread");
+    const result = await client.execute({
+      kind: "stop-live-tasks",
+      mode: "work",
+      threadId,
+    });
+    expect(result).toEqual({ kind: "thread-wait-updated", changed: true });
   });
 });

@@ -12,6 +12,19 @@ import { createContext, useContext, type ReactNode } from "react";
  */
 export const ComposerSubagentsContext = createContext<ReactNode>(null);
 
+export interface ComposerWaitingRowState {
+  readonly visible: boolean;
+  readonly setVisible: (visible: boolean) => void;
+}
+
+/**
+ * Lets the unified waiting row tell the composer's agents card when it is
+ * showing so the folded card yields its "Waiting on…" line to plain counts.
+ */
+export const ComposerWaitingRowContext = createContext<ComposerWaitingRowState | undefined>(
+  undefined,
+);
+
 export function ComposerSubagents() {
   return <>{useContext(ComposerSubagentsContext)}</>;
 }
