@@ -778,6 +778,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     environment: () => <ThreadEnvironmentScene />,
   }),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
+  { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
 ];
 
 const SCENE_QUESTIONNAIRE = {
@@ -823,12 +824,36 @@ const SCENE_QUESTIONNAIRE = {
 };
 
 /**
- * The card an agent's several questions arrive in: a choice made, two checks
- * ticked, and a written answer typed in place of the last question's options,
- * with Send kept at the card's foot. The answers are entered through the page
- * as a person would, since the card keeps its draft to itself.
+ * A way of answering the card remembers per device, written before the card
+ * reads it so each picture shows the layout it names.
+ */
+function useQuestionnaireLayout(layout: "paged" | "all") {
+  useState(() => {
+    try {
+      globalThis.localStorage.setItem("octant.questionnaire.layout.v1", layout);
+    } catch {
+      // A page with storage blocked draws the card's own default instead.
+    }
+    return layout;
+  });
+}
+
+/** Clicks the option whose words start with `name`, as a person would. */
+function clickChoice(root: HTMLElement, name: string) {
+  [...root.querySelectorAll<HTMLElement>("[role='radio'], input[type='checkbox']")]
+    .find((choice) => (choice.closest("label, button")?.textContent ?? "").startsWith(name))
+    ?.click();
+}
+
+/**
+ * The card an agent's several questions arrive in, every question at once: a
+ * choice made, two checks ticked, and a written answer opened from the last
+ * question's Other… row in place of its options, with Send kept at the card's
+ * foot. The answers are entered through the page as a person would, since
+ * the card keeps its draft to itself.
  */
 function QuestionnaireCardScene() {
+  useQuestionnaireLayout("all");
   const pane = useRef<HTMLDivElement>(null);
   // StrictMode runs the effect twice; a second pass would untick the checks.
   const entered = useRef(false);
@@ -836,18 +861,46 @@ function QuestionnaireCardScene() {
     const root = pane.current;
     if (root === null || entered.current) return;
     entered.current = true;
-    const click = (name: string) =>
-      [...root.querySelectorAll<HTMLElement>("[role='radio'], input[type='checkbox']")]
-        .find((choice) => (choice.closest("label, button")?.textContent ?? "").startsWith(name))
-        ?.click();
-    click("Two columns");
-    click("Lint");
-    click("Unit tests");
-    const written = root.querySelectorAll<HTMLTextAreaElement>("textarea")[2];
-    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-    if (written === undefined || setValue === undefined) return;
-    setValue.call(written, "Whoever reviews the design system that week");
-    written.dispatchEvent(new Event("input", { bubbles: true }));
+    clickChoice(root, "Two columns");
+    clickChoice(root, "Lint");
+    clickChoice(root, "Unit tests");
+    root.querySelectorAll<HTMLButtonElement>(".questionnaire__opener")[2]?.click();
+    requestAnimationFrame(() => {
+      const written = root.querySelector<HTMLTextAreaElement>(".questionnaire__field textarea");
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      if (written === null || setValue === undefined) return;
+      setValue.call(written, "Whoever reviews the design system that week");
+      written.dispatchEvent(new Event("input", { bubbles: true }));
+      written.blur();
+      // Opening the field scrolled it into view; the picture starts at the top.
+      root.querySelector(".questionnaire__body")?.scrollTo({ top: 0 });
+    });
+  }, []);
+  return (
+    <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
+      <QuestionnaireCard
+        onAnswer={noop}
+        onDismiss={noop}
+        prompt="Layout · Checks · Approval"
+        questionnaire={SCENE_QUESTIONNAIRE}
+      />
+    </div>
+  );
+}
+
+/**
+ * The same three questions one at a time: the first answered, its step dot
+ * filled, with Back hidden on the first step and Next leading on.
+ */
+function QuestionnaireCardPagedScene() {
+  useQuestionnaireLayout("paged");
+  const pane = useRef<HTMLDivElement>(null);
+  const entered = useRef(false);
+  useEffect(() => {
+    const root = pane.current;
+    if (root === null || entered.current) return;
+    entered.current = true;
+    clickChoice(root, "Two columns");
   }, []);
   return (
     <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
