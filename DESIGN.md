@@ -1679,7 +1679,9 @@ is costly to render mounts only while open.
 
 The code editor's right-click menu (`code/nativeEditorMenu.ts`) is the one
 system menu: it carries text editing, where a Mac person expects the system's
-own items. Every other menu, dropdown and select is Octant's own.
+own items. Every other menu, dropdown and select is Octant's own. The phone
+is the exception: it draws the system's own menus, the bar's More menu among
+them ([mobile design system](apps/mobile/design-system/README.md)).
 
 ### Helpers
 

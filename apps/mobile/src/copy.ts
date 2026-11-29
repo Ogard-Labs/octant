@@ -149,6 +149,8 @@ export const MOBILE_COPY = {
   searchToolOutput: "Tool output",
   searchCanvas: "Canvas",
   threadDetails: "Thread details",
+  /** The bar's one menu holding a screen's actions after its first. */
+  screenMoreActions: "More",
   threadViews: "Views",
   threadViewsAndPanes: "Views and panes",
   toolCallsOne: "1 tool call",

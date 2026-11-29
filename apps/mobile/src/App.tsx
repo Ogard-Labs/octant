@@ -71,6 +71,15 @@ function AppShell(props: {
           paddingVertical: 5,
         },
         demoExit: { color: colors.accent, fontWeight: "600" },
+        // A 44-point target around words drawn at the banner's size: it reaches
+        // past the pill by as much as it grows, so the banner keeps its height.
+        demoLeave: {
+          minHeight: 44,
+          justifyContent: "center",
+          marginVertical: -15,
+          marginHorizontal: -8,
+          paddingHorizontal: 8,
+        },
         mockBannerText: {
           color: colors.textSecondary,
           fontSize: 12,
@@ -95,8 +104,8 @@ function AppShell(props: {
               {props.onLeaveDemo === undefined ? null : (
                 <Pressable
                   accessibilityRole="button"
-                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 16 }}
                   onPress={props.onLeaveDemo}
+                  style={styles.demoLeave}
                   testID="mobile-demo-leave"
                 >
                   <Text

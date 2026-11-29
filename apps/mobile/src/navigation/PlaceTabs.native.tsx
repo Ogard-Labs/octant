@@ -10,6 +10,7 @@ import {
 import { useTheme, withAlpha, type ThemeColors } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { hapticSelect } from "../ui/haptics";
+import { hasLiquidGlass } from "../ui/systemVersion";
 import { NewButton } from "./NewButton";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
 import { placeFor, shippedMobilePlaces, type MobilePlaceId } from "./places";
@@ -107,7 +108,14 @@ export function PlaceTabs(props: PlaceTabsProps) {
     <View style={StyleSheet.absoluteFill}>
       <Tabs.Host
         colorScheme={scheme}
-        ios={{ tabBarTintColor: colors.accent }}
+        ios={{
+          tabBarTintColor: colors.accent,
+          // The bar shrinks to the current place while a page scrolls down and
+          // comes back on the way up; it never leaves. The system shrinks it for
+          // a list it finds as the screen's first view (Settings), not yet for
+          // a place's list under its filter row or a thread's transcript.
+          ...(hasLiquidGlass() ? { tabBarMinimizeBehavior: "onScrollDown" as const } : {}),
+        }}
         navStateRequest={request}
         onTabSelected={(event) => {
           const { actionOrigin, hasTriggeredSpecialEffect, isRepeated, selectedScreenKey } =

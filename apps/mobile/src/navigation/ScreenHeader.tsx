@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
 import type { SearchBarCommands } from "react-native-screens";
 import type {
+  NativeStackHeaderItem,
   NativeStackNavigationOptions,
   NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
 import type { ParamListBase } from "@react-navigation/native";
+import { MOBILE_COPY } from "../copy";
 import { ToolbarButton } from "../ui/NativeChrome";
 import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
@@ -17,12 +20,58 @@ import { typography, useTheme } from "../../design-system";
 // growing where they would no longer fit. The system's own bar titles do too.
 const BAR_TEXT_SCALE = 1.15;
 
+// What Back and the bar's margins take from its one line, and what each item at
+// the trailing edge takes with its share of the space around it. A title that
+// left the items too little room sent them all into the system's overflow menu,
+// a menu inside a menu (390 points, iOS 27.2: 3 points short).
+const BACK_ROOM = 112;
+const ITEM_ROOM = 50;
+const LEAST_TITLE_ROOM = 110;
+// On an iPad the system's tab bar stands in the middle of a wide bar, so a
+// title beside Back has only the room left of it. A title wider than that went
+// into the bar's overflow menu, out of sight: on an iPad mini (iOS 27.2) the
+// tab bar is 302 points wide, the title starts 66 points in, and a title 147
+// points wide was moved while one 141 wide stayed.
+const TOP_TABS_ROOM = 310;
+const TOP_TABS_LEAST_BAR = 640;
+const BESIDE_BACK = 82;
+
 export interface ScreenHeaderAction {
   readonly label: string;
   readonly icon: MobileIconName;
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly testID?: string;
+}
+
+/**
+ * Which of a screen's actions stand in the bar and which fold into its one
+ * system menu. A screen's first action stays a button and the rest share the
+ * menu, so a long title keeps its room: at 402 points a Code thread's four
+ * buttons left its title ten letters. A place keeps every action as a button,
+ * since its short name stands at the leading edge, and two actions stay two
+ * buttons, since a menu of one would cost a tap and save no room.
+ */
+export function barActions(
+  actions: ReadonlyArray<ScreenHeaderAction>,
+  place: boolean,
+): {
+  readonly buttons: ReadonlyArray<ScreenHeaderAction>;
+  readonly menu: ReadonlyArray<ScreenHeaderAction>;
+} {
+  if (place || actions.length <= 2) return { buttons: actions, menu: [] };
+  return { buttons: actions.slice(0, 1), menu: actions.slice(1) };
+}
+
+/**
+ * How wide a title may be beside Back and the bar's items, on a bar this wide,
+ * and on an iPad, where the tab bar can take the bar's middle.
+ */
+export function titleRoom(barWidth: number, items: number, pad: boolean): number {
+  if (pad && barWidth >= TOP_TABS_LEAST_BAR) {
+    return Math.max(LEAST_TITLE_ROOM, Math.floor((barWidth - TOP_TABS_ROOM) / 2) - BESIDE_BACK);
+  }
+  return Math.max(LEAST_TITLE_ROOM, barWidth - BACK_ROOM - items * ITEM_ROOM);
 }
 
 /**
@@ -51,12 +100,21 @@ export function ScreenHeader(props: {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { colors } = useTheme();
   const { title, subtitle, actions, search } = props;
+  const ios = Platform.OS === "ios";
   const leading = props.place === true && hasLiquidGlass();
-  // Beside Back, where a long title keeps its room as actions join the bar.
-  const leadingTitles = hasLiquidGlass();
-  const { width } = useWindowDimensions();
-  // What Back and the actions leave on the bar's one line.
-  const titleRoom = Math.max(110, width - 104 - (actions?.length ?? 0) * 50);
+  // Beside Back, where a long title keeps its room as actions join the bar. On
+  // an iPad the tab bar stands in the bar's centre, where it covered the
+  // title of a thread pushed from Home, so every title stands there.
+  const pad = Platform.OS === "ios" && Platform.isPad;
+  const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
+  const { buttons, menu } = barActions(actions ?? [], props.place === true);
+  const items = ios ? buttons.length + (menu.length === 0 ? 0 : 1) : (actions?.length ?? 0);
+  // The bar is as wide as the stack it belongs to, which in a split layout is a
+  // column and not the window: sized from the window, a title ran past the list
+  // column's bar. The stack measures itself; no view is added to the screen,
+  // whose first view the system follows to find the list under the bar.
+  const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
+  const room = titleRoom(barWidth, items, pad && leadingTitles);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -67,10 +125,10 @@ export function ScreenHeader(props: {
         },
         place: { color: colors.textPrimary, fontSize: 28, fontWeight: "700", letterSpacing: -0.4 },
         subtitle: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
-        titles: { maxWidth: titleRoom },
+        titles: { maxWidth: room },
         actions: { flexDirection: "row", alignItems: "center" },
       }),
-    [colors, titleRoom],
+    [colors, room],
   );
 
   // The header keeps its options until what it shows changes. Handing the
@@ -121,6 +179,43 @@ export function ScreenHeader(props: {
     );
     const run = (label: string) =>
       handlers.current.actions?.find((current) => current.label === label)?.onPress();
+    const icon = (action: ScreenHeaderAction) => {
+      const symbol = systemSymbol(action.icon);
+      return symbol === undefined ? {} : { icon: { type: "sfSymbol" as const, name: symbol } };
+    };
+    const barItems = (): NativeStackHeaderItem[] => [
+      ...buttons.map(
+        (action): NativeStackHeaderItem => ({
+          type: "button",
+          label: action.label,
+          accessibilityLabel: action.label,
+          ...icon(action),
+          ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+          ...(action.testID === undefined ? {} : { identifier: action.testID }),
+          onPress: () => run(action.label),
+        }),
+      ),
+      ...(menu.length === 0
+        ? []
+        : [
+            {
+              type: "menu" as const,
+              label: MOBILE_COPY.screenMoreActions,
+              accessibilityLabel: MOBILE_COPY.screenMoreActions,
+              icon: { type: "sfSymbol" as const, name: "ellipsis" as const },
+              identifier: "mobile-header-more",
+              menu: {
+                items: menu.map((action) => ({
+                  type: "action" as const,
+                  label: action.label,
+                  ...icon(action),
+                  ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+                  onPress: () => run(action.label),
+                })),
+              },
+            },
+          ]),
+    ];
     const options: NativeStackNavigationOptions = {
       title,
       ...(leading
@@ -145,24 +240,8 @@ export function ScreenHeader(props: {
             ],
           }
         : {}),
-      ...(Platform.OS === "ios"
-        ? {
-            unstable_headerRightItems: () =>
-              (actions ?? []).map((action) => {
-                const symbol = systemSymbol(action.icon);
-                return {
-                  type: "button" as const,
-                  label: action.label,
-                  accessibilityLabel: action.label,
-                  ...(symbol === undefined
-                    ? {}
-                    : { icon: { type: "sfSymbol" as const, name: symbol } }),
-                  ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
-                  ...(action.testID === undefined ? {} : { identifier: action.testID }),
-                  onPress: () => run(action.label),
-                };
-              }),
-          }
+      ...(ios
+        ? { unstable_headerRightItems: barItems }
         : {
             headerRight: () =>
               actions === undefined || actions.length === 0 ? null : (
@@ -180,7 +259,7 @@ export function ScreenHeader(props: {
                 </View>
               ),
           }),
-      ...(subtitle === undefined
+      ...(leading
         ? {}
         : leadingTitles
           ? {
@@ -194,9 +273,11 @@ export function ScreenHeader(props: {
                 },
               ],
             }
-          : {
-              headerTitle: () => titles,
-            }),
+          : subtitle === undefined
+            ? {}
+            : {
+                headerTitle: () => titles,
+              }),
       ...(search === undefined
         ? {}
         : {
@@ -220,7 +301,7 @@ export function ScreenHeader(props: {
           }),
     };
     navigation.setOptions(options);
-    // `shown` stands for every value the options draw.
+    // `shown` stands for every value the options draw, `buttons` and `menu` included.
   }, [leading, leadingTitles, navigation, shown, styles]);
   return null;
 }
