@@ -112,20 +112,20 @@ export function ProjectMemoryProposalPrompt(props: {
         <>
           <OctantButton
             disabled={busy}
+            onClick={() => void decide("decline")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Decline
+          </OctantButton>
+          <OctantButton
+            disabled={busy}
             onClick={() => void decide("confirm")}
             size="sm"
             type="button"
           >
             {change.kind === "retract" ? "Retract" : "Save to memory"}
-          </OctantButton>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("decline")}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Decline
           </OctantButton>
         </>
       }

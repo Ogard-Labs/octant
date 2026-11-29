@@ -148,6 +148,7 @@ import { useThreadCanvasCards } from "../canvas/useThreadCanvasCards";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { canvasRecipeFillTurn } from "../canvas/canvasRecipeFill";
 import { OctantButton } from "../ui/base/OctantButton";
+import { Globe } from "../ui/icons";
 import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
@@ -2014,24 +2015,25 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 <>
                   <OctantButton
                     disabled={toolApprovalBusy}
+                    onClick={() => void decideBrowserApproval("denied")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Deny
+                  </OctantButton>
+                  <OctantButton
+                    disabled={toolApprovalBusy}
                     onClick={() => void decideBrowserApproval("approved")}
                     size="sm"
                     type="button"
                   >
                     Approve once
                   </OctantButton>
-                  <OctantButton
-                    disabled={toolApprovalBusy}
-                    onClick={() => void decideBrowserApproval("denied")}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Deny
-                  </OctantButton>
                 </>
               }
               className="chat-workspace__tool-approval thread-column"
+              icon={Globe}
               detail={browserApprovalDetail(pendingBrowserApproval)}
               error={browserApprovalMessage}
               label="Browser origin approval"

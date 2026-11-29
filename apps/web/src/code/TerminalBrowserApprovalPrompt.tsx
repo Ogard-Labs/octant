@@ -1,3 +1,4 @@
+import { Globe } from "../ui/icons";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { useCallback, useEffect, useState } from "react";
@@ -131,6 +132,15 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           <>
             <OctantButton
               disabled={busy}
+              onClick={() => void decide("denied")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
+              disabled={busy}
               onClick={() => void decide("approved")}
               size="sm"
               type="button"
@@ -140,15 +150,6 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
                 : pending.script === undefined
                   ? "Continue"
                   : "Run once"}
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void decide("denied")}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
             </OctantButton>
           </>
         }
@@ -164,6 +165,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           )
         }
         error={message}
+        icon={Globe}
         label={
           pending.pageTool !== undefined
             ? "Browser page tool"
@@ -185,11 +187,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           <>
             <OctantButton
               disabled={busy}
-              onClick={() => void decide("approved")}
+              onClick={() => void decide("denied")}
               size="sm"
               type="button"
+              variant="secondary"
             >
-              {pending.download === undefined ? "Upload once" : "Save once"}
+              Deny
             </OctantButton>
             <OctantButton
               disabled={busy}
@@ -202,18 +205,18 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
             </OctantButton>
             <OctantButton
               disabled={busy}
-              onClick={() => void decide("denied")}
+              onClick={() => void decide("approved")}
               size="sm"
               type="button"
-              variant="ghost"
             >
-              Deny
+              {pending.download === undefined ? "Upload once" : "Save once"}
             </OctantButton>
           </>
         }
         {...(props.className === undefined ? {} : { className: props.className })}
         detail={browserApprovalDetail(pending)}
         error={message}
+        icon={Globe}
         label={
           pending.download === undefined ? "Browser upload approval" : "Browser download approval"
         }
@@ -228,11 +231,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         <>
           <OctantButton
             disabled={busy}
-            onClick={() => void decide("approved")}
+            onClick={() => void decide("denied")}
             size="sm"
             type="button"
+            variant="secondary"
           >
-            Approve once
+            Deny
           </OctantButton>
           {pending.script === undefined ? (
             <OctantButton
@@ -258,12 +262,11 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           ) : null}
           <OctantButton
             disabled={busy}
-            onClick={() => void decide("denied")}
+            onClick={() => void decide("approved")}
             size="sm"
             type="button"
-            variant="ghost"
           >
-            Deny
+            Approve once
           </OctantButton>
         </>
       }
@@ -276,6 +279,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           : browserApprovalDetail(pending)
       }
       error={message}
+      icon={Globe}
       label={
         pending.profile === undefined
           ? "Browser request from a terminal"

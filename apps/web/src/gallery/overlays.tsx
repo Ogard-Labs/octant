@@ -484,7 +484,7 @@ export function OverlaySections() {
           <OctantApprovalCard
             actions={
               <>
-                <OctantButton size="sm" type="button" variant="outline">
+                <OctantButton size="sm" type="button" variant="secondary">
                   Deny
                 </OctantButton>
                 <OctantButton size="sm" type="button">

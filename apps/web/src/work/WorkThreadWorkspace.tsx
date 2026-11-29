@@ -95,7 +95,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, CirclePause, FileText, FolderOpen } from "../ui/icons";
+import { Check, CirclePause, FileText, FolderOpen, Globe } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -3583,19 +3583,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               <>
                 <OctantButton
                   disabled={browserApprovalBusy}
-                  onClick={() => void decideBrowserApproval("approved")}
+                  onClick={() => void decideBrowserApproval("denied")}
                   size="sm"
                   type="button"
+                  variant="secondary"
                 >
-                  {pendingBrowserApproval.signIn !== undefined
-                    ? "Continue"
-                    : pendingBrowserApproval.pageTool !== undefined
-                      ? "Call once"
-                      : pendingBrowserApproval.download !== undefined
-                        ? "Save once"
-                        : pendingBrowserApproval.upload === undefined
-                          ? "Approve once"
-                          : "Upload once"}
+                  {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
                 </OctantButton>
                 {/*
                   A sign-in's, a script's, or a page tool call's answer is never
@@ -3633,16 +3626,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 ) : null}
                 <OctantButton
                   disabled={browserApprovalBusy}
-                  onClick={() => void decideBrowserApproval("denied")}
+                  onClick={() => void decideBrowserApproval("approved")}
                   size="sm"
                   type="button"
-                  variant="ghost"
                 >
-                  {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
+                  {pendingBrowserApproval.signIn !== undefined
+                    ? "Continue"
+                    : pendingBrowserApproval.pageTool !== undefined
+                      ? "Call once"
+                      : pendingBrowserApproval.download !== undefined
+                        ? "Save once"
+                        : pendingBrowserApproval.upload === undefined
+                          ? "Approve once"
+                          : "Upload once"}
                 </OctantButton>
               </>
             }
             className="thread-column"
+            icon={Globe}
             detail={browserApprovalDetail(pendingBrowserApproval)}
             error={browserApprovalMessage}
             label={

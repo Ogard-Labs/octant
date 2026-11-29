@@ -355,7 +355,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 disabled={busy}
                 onClick={() => void decide("denied")}
                 type="button"
-                variant="ghost"
+                variant="secondary"
               >
                 Don't export
               </OctantButton>
