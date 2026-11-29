@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildHomeList,
   HOME_LIST_ROW_LIMIT,
+  homeListRowLimit,
   pullRequestListId,
   threadListId,
   type HomeListRow,
@@ -64,24 +65,32 @@ describe("the start screen's list", () => {
     expect(buildHomeList({ rows: [], seeAll: {} })).toEqual([]);
   });
 
-  it("lists at most five rows per section and offers See all only for the rest", () => {
+  it("lists at most three rows under Needs you and Your pull requests and offers See all only for the rest", () => {
     const onSelect = vi.fn();
-    const many = Array.from({ length: 7 }, (_, index) =>
-      row(`p${String(index)}`, "your-pull-requests"),
-    );
-    const [section] = buildHomeList({
-      rows: many,
-      seeAll: { "your-pull-requests": { label: "See all", onSelect } },
-    });
-    expect(section?.rows).toHaveLength(HOME_LIST_ROW_LIMIT);
-    expect(section?.total).toBe(7);
-    expect(section?.seeAll?.label).toBe("See all");
+    for (const id of ["needs-you", "your-pull-requests"] as const) {
+      const many = Array.from({ length: 7 }, (_, index) => row(`${id}${String(index)}`, id));
+      const [section] = buildHomeList({
+        rows: many,
+        seeAll: { [id]: { label: "See all", onSelect } },
+      });
+      expect(section?.rows).toHaveLength(3);
+      expect(homeListRowLimit(id)).toBe(3);
+      expect(section?.total).toBe(7);
+      expect(section?.seeAll?.label).toBe("See all");
 
-    const [short] = buildHomeList({
-      rows: many.slice(0, 5),
-      seeAll: { "your-pull-requests": { label: "See all", onSelect } },
-    });
-    expect(short?.seeAll).toBeUndefined();
+      const [short] = buildHomeList({
+        rows: many.slice(0, 3),
+        seeAll: { [id]: { label: "See all", onSelect } },
+      });
+      expect(short?.seeAll).toBeUndefined();
+    }
+  });
+
+  it("keeps five rows in the other sections", () => {
+    const many = Array.from({ length: 7 }, (_, index) => row(`c${String(index)}`, "continue"));
+    const [section] = buildHomeList({ rows: many, seeAll: {} });
+    expect(section?.rows).toHaveLength(HOME_LIST_ROW_LIMIT);
+    expect(homeListRowLimit("in-progress")).toBe(HOME_LIST_ROW_LIMIT);
   });
 
   it("lets a row the cap hides still keep its item out of a later section", () => {

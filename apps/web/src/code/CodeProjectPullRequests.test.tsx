@@ -1171,7 +1171,8 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
 
-    expect(await screen.findByText("Refresh to load pull requests")).toBeVisible();
+    // The start screen's caveat and this page say "checked" in the same words.
+    expect(await screen.findByText("Pull requests have not been checked yet")).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
     expect(screen.queryByText(/No GitHub snapshot yet/)).toBeNull();
     expect(screen.queryByText(/will list here/)).toBeNull();
@@ -1572,7 +1573,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByText("This Project isn't on GitHub")).toBeVisible();
     // A remote added since the last look is found by checking again.
     expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
-    expect(screen.queryByText(/Refresh to load|No GitHub snapshot/)).toBeNull();
+    expect(screen.queryByText(/not been checked yet|No GitHub snapshot/)).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
     expect(screen.queryByText("List active pull requests")).toBeNull();
   });

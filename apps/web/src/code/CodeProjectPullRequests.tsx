@@ -706,7 +706,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           title={
             workspace.status === "refreshing"
               ? "Loading pull requests"
-              : "Refresh to load pull requests"
+              : "Pull requests have not been checked yet"
           }
         />
       ) : (
@@ -1713,7 +1713,9 @@ export function pullRequestCountCopy(
   count: number,
 ): string {
   if (freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined) {
-    return "Refresh to load pull requests";
+    // The start screen's caveat uses these words, so the two never disagree
+    // on whether GitHub has been checked.
+    return "Pull requests have not been checked yet";
   }
   if (freshness.status === "stale") {
     if (count === 0) return "No cached pull requests";
