@@ -385,7 +385,7 @@ describe("the public-block visual language", () => {
     // over the sidebar, the stage and the ground; the strong border under
     // increased contrast.
     expect(shell).toMatch(
-      /\.shell\.shell-frame \{\s*--octant-pane-line: color-mix\(\s*in oklab,\s*var\(--octant-text-primary\) calc\(7% \* var\(--oct-contrast-scale, 1\)\),\s*var\(--octant-panel-opaque\)\s*\)/,
+      /\.shell\.shell-frame \{[^}]*--octant-pane-line: color-mix\(\s*in oklab,\s*var\(--octant-text-primary\)\s*calc\(var\(--octant-pane-line-ink, 11%\) \* var\(--oct-contrast-scale, 1\)\),\s*var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\)\s*\)/,
     );
     expect(panel('html[data-octant-increased-contrast="true"] .shell.shell-frame')).toMatch(
       /--octant-pane-line:\s*var\(--octant-border-strong\)/,
@@ -403,7 +403,10 @@ describe("the public-block visual language", () => {
     // stands on the ground, and nothing is drawn across the rail.
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".sidebar-rail::after");
-    expect(shell).not.toContain(".shell-frame > .sidebar::before {");
+    // The sidebar's own fill starts under the band, never across the rail.
+    expect(shell).toMatch(
+      /\.shell-frame > \.sidebar::before \{[^}]*inset: var\(--oct-title-rail-h\) 0 0;/,
+    );
     // Collapsed, the stage is the panel's left side: it keeps the outline's
     // inset and rounded corners, and draws no left line of its own.
     expect(inFrame(".shell--sidebar-collapsed.shell-frame")).toMatch(
