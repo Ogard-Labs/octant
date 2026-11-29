@@ -48,6 +48,22 @@ const config: ExpoConfig = {
     config: {
       usesNonExemptEncryption: false,
     },
+    // Merged into the manifest Expo writes for React Native's own APIs. Expo's
+    // file system module checks free disk space and the push module reads the
+    // status App Group's defaults; App Store Connect wants a stated reason for
+    // each (ITMS-91053), and neither is in that manifest by default.
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace",
+          NSPrivacyAccessedAPITypeReasons: ["E174.1"],
+        },
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+          NSPrivacyAccessedAPITypeReasons: ["CA92.1", "1C8F.1"],
+        },
+      ],
+    },
     infoPlist: {
       NSFaceIDUsageDescription:
         "Octant uses Face ID or your device passcode to unlock the app and confirm high-risk actions.",

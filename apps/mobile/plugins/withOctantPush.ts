@@ -17,6 +17,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  IOSConfig,
   withEntitlementsPlist,
   withInfoPlist,
   withXcodeProject,
@@ -42,6 +43,39 @@ const WIDGET_SHARED_SOURCES = [
   "ios/AgentActivityAttributes.swift",
 ] as const;
 const WIDGET_EXTENSION_SOURCES = ["status-widget/OctantStatusWidget.swift"] as const;
+const PRIVACY_MANIFEST_FILE = "PrivacyInfo.xcprivacy";
+
+/**
+ * The notification service's own privacy manifest. App Store Connect checks
+ * each extension's binary apart from the app's (ITMS-91053): the
+ * forgotten-host list it reads lives in the status App Group's defaults,
+ * which is reason 1C8F.1. The widget reads only its own cached files and
+ * needs none.
+ */
+export const NOTIFICATION_SERVICE_PRIVACY_MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+</dict>
+</plist>
+`;
 
 function bundleIdentifierOf(config: { ios?: { bundleIdentifier?: string | undefined } }): string {
   const bundleIdentifier = config.ios?.bundleIdentifier;
@@ -122,8 +156,11 @@ function addExtensionTarget(input: {
   readonly appBundleId: string;
   readonly statusGroup: string;
   readonly teamId: string | undefined;
+  readonly version: string | undefined;
   readonly infoPlistSource: string;
   readonly sourceFiles: ReadonlyArray<string>;
+  /** The target's privacy manifest; a target that uses no API needing a reason has none. */
+  readonly privacyManifest: string | undefined;
 }): void {
   const { project } = input;
   if (project.pbxTargetByName(input.targetName)) return;
@@ -210,6 +247,16 @@ function addExtensionTarget(input: {
       sourcesPhaseObj?.files.push({ value: buildFileUuid, comment });
     }
   }
+  if (input.privacyManifest !== undefined) {
+    writeFileSync(join(folder, PRIVACY_MANIFEST_FILE), input.privacyManifest);
+    IOSConfig.XcodeUtils.addResourceFileToGroup({
+      filepath: `${input.targetName}/${PRIVACY_MANIFEST_FILE}`,
+      groupName: input.targetName,
+      isBuildFile: true,
+      project,
+      targetUuid: target.uuid,
+    });
+  }
 
   const allSettings = Object.values(
     project.pbxXCBuildConfigurationSection() as Record<string, unknown>,
@@ -230,10 +277,13 @@ function addExtensionTarget(input: {
     settings.TARGETED_DEVICE_FAMILY = '"1,2"';
     settings.CODE_SIGN_STYLE = "Automatic";
     if (input.teamId !== undefined) settings.DEVELOPMENT_TEAM = input.teamId;
-    for (const inherited of ["MARKETING_VERSION", "CURRENT_PROJECT_VERSION"] as const) {
-      const value = appSettings?.[inherited];
-      if (value !== undefined) settings[inherited] = value;
-    }
+    // The app's Info.plist takes `version` from the config, while its
+    // MARKETING_VERSION setting keeps the template's 1.0; an extension at a
+    // version other than the app's draws an App Store Connect warning
+    // (ITMS-90473). EAS sets the build number in every target.
+    if (input.version !== undefined) settings.MARKETING_VERSION = input.version;
+    const buildNumber = appSettings?.CURRENT_PROJECT_VERSION;
+    if (buildNumber !== undefined) settings.CURRENT_PROJECT_VERSION = buildNumber;
   }
 }
 
@@ -251,8 +301,10 @@ const withExtensionTargets: ConfigPlugin = (config) => {
       appBundleId: bundleIdentifier,
       statusGroup: group,
       teamId,
+      version: config.version,
       infoPlistSource: "notification-service/Info.plist",
       sourceFiles: [...NOTIFICATION_SHARED_SOURCES, ...NOTIFICATION_EXTENSION_SOURCES],
+      privacyManifest: NOTIFICATION_SERVICE_PRIVACY_MANIFEST,
     });
     addExtensionTarget({
       project: mod.modResults,
@@ -263,8 +315,10 @@ const withExtensionTargets: ConfigPlugin = (config) => {
       appBundleId: bundleIdentifier,
       statusGroup: group,
       teamId,
+      version: config.version,
       infoPlistSource: "status-widget/Info.plist",
       sourceFiles: [...WIDGET_SHARED_SOURCES, ...WIDGET_EXTENSION_SOURCES],
+      privacyManifest: undefined,
     });
     return mod;
   });

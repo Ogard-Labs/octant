@@ -15,6 +15,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  IOSConfig,
   withAndroidManifest,
   withEntitlementsPlist,
   withInfoPlist,
@@ -29,6 +30,7 @@ const EXTENSION_BUNDLE_SUFFIX = "share";
 const IOS_DEPLOYMENT_TARGET = "16.4";
 
 const EXTENSION_SOURCES = ["share-extension/ShareViewController.swift"] as const;
+const PRIVACY_MANIFEST_FILE = "PrivacyInfo.xcprivacy";
 
 function bundleIdentifierOf(config: { ios?: { bundleIdentifier?: string | undefined } }): string {
   const bundleIdentifier = config.ios?.bundleIdentifier;
@@ -64,6 +66,37 @@ export function shareExtensionEntitlements(bundleIdentifier: string): string {
 </plist>
 `;
 }
+
+/**
+ * The share extension's own privacy manifest. App Store Connect checks each
+ * extension's binary apart from the app's (ITMS-91053): the sweep of expired
+ * staging folders reads their modification dates, inside the share App Group
+ * container, which is reason C617.1.
+ */
+export const SHARE_EXTENSION_PRIVACY_MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+</dict>
+</plist>
+`;
 
 const withShareEntitlements: ConfigPlugin = (config) => {
   const bundleIdentifier = bundleIdentifierOf(config);
@@ -129,6 +162,15 @@ const withShareExtensionTarget: ConfigPlugin = (config) => {
     project.addBuildPhase(sources, "PBXSourcesBuildPhase", "Sources", target.uuid);
     project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
     project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", target.uuid);
+    // The group's path is the extension folder, so the file is named from there.
+    writeFileSync(join(folder, PRIVACY_MANIFEST_FILE), SHARE_EXTENSION_PRIVACY_MANIFEST);
+    IOSConfig.XcodeUtils.addResourceFileToGroup({
+      filepath: PRIVACY_MANIFEST_FILE,
+      groupName: SHARE_EXTENSION_TARGET,
+      isBuildFile: true,
+      project,
+      targetUuid: target.uuid,
+    });
 
     const allSettings = Object.values(
       project.pbxXCBuildConfigurationSection() as Record<string, unknown>,
@@ -149,10 +191,13 @@ const withShareExtensionTarget: ConfigPlugin = (config) => {
       settings.TARGETED_DEVICE_FAMILY = '"1,2"';
       settings.CODE_SIGN_STYLE = "Automatic";
       if (teamId !== undefined) settings.DEVELOPMENT_TEAM = teamId;
-      for (const inherited of ["MARKETING_VERSION", "CURRENT_PROJECT_VERSION"] as const) {
-        const value = appSettings?.[inherited];
-        if (value !== undefined) settings[inherited] = value;
-      }
+      // The app's Info.plist takes `version` from the config, while its
+      // MARKETING_VERSION setting keeps the template's 1.0; an extension at a
+      // version other than the app's draws an App Store Connect warning
+      // (ITMS-90473). EAS sets the build number in every target.
+      if (config.version !== undefined) settings.MARKETING_VERSION = config.version;
+      const buildNumber = appSettings?.CURRENT_PROJECT_VERSION;
+      if (buildNumber !== undefined) settings.CURRENT_PROJECT_VERSION = buildNumber;
     }
     return mod;
   });

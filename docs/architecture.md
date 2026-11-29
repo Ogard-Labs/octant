@@ -1142,8 +1142,10 @@ dispatched `Mobile (TestFlight)` workflow builds only from `main` in the
 protected `mobile-testflight` environment and uploads only when its `submit`
 input is set; pull requests get no release credential. GitHub holds only the
 revocable Expo token; Apple certificates, profiles, and the App Store Connect
-key stay in EAS's credential service. The App ID enables no optional Apple
-capability (push, associated domains, Sign in with Apple, iCloud) until the
+key stay in EAS's credential service. Every build enables one optional Apple
+capability, App Groups, for the share extension's own group
+`group.app.octant.mobile.share`. The App ID enables no other (push, associated
+domains, Sign in with Apple, iCloud) until the
 maintainer builds with phone push on (`OCTANT_MOBILE_PUSH=1`, which adds push,
 Live Activities, the non-secret status App Group `group.app.octant.mobile.status`,
 the keyless notification service extension, and the Agent Activity widget and

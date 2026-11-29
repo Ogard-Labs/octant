@@ -10,19 +10,19 @@ interface EasConfig {
     readonly requireCommit?: boolean;
     readonly version?: string;
   };
-  readonly build?: {
-    readonly production?: {
-      readonly autoIncrement?: boolean;
-      readonly distribution?: string;
-    };
-    readonly "android-internal"?: {
-      readonly autoIncrement?: boolean;
-      readonly credentialsSource?: string;
-      readonly distribution?: string;
-      readonly environment?: string;
-      readonly android?: { readonly buildType?: string };
-    };
-  };
+  readonly build?: Readonly<
+    Record<
+      string,
+      {
+        readonly bun?: string;
+        readonly autoIncrement?: boolean;
+        readonly credentialsSource?: string;
+        readonly distribution?: string;
+        readonly environment?: string;
+        readonly android?: { readonly buildType?: string };
+      }
+    >
+  >;
   readonly submit?: {
     readonly production?: {
       readonly ios?: {
@@ -34,6 +34,9 @@ interface EasConfig {
 
 const mobileRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const easConfig = JSON.parse(readFileSync(join(mobileRoot, "eas.json"), "utf8")) as EasConfig;
+const repositoryPackage = JSON.parse(
+  readFileSync(join(mobileRoot, "..", "..", "package.json"), "utf8"),
+) as { readonly packageManager?: string };
 
 describe("mobile TestFlight release configuration", () => {
   it("links the shipped app identity to the maintainer-owned stores", () => {
@@ -55,6 +58,17 @@ describe("mobile TestFlight release configuration", () => {
       autoIncrement: true,
       distribution: "store",
     });
+  });
+
+  it("installs on the EAS build machine with the repository's own Bun", () => {
+    // EAS runs a frozen install of the whole repository with its image's Bun
+    // unless a profile names one, and an older Bun cannot read this lockfile
+    // or its catalog entries.
+    const bun = repositoryPackage.packageManager?.replace(/^bun@/, "");
+    expect(bun).toMatch(/^\d+\.\d+\.\d+$/);
+    for (const [profile, settings] of Object.entries(easConfig.build ?? {})) {
+      expect(settings.bun, profile).toBe(bun);
+    }
   });
 
   it("names both camera uses wherever the camera reason is written, and asks for no location", () => {
@@ -109,6 +123,7 @@ describe("mobile Android internal release configuration", () => {
 
   it("builds a signed APK for internal distribution from EAS-held credentials only", () => {
     expect(easConfig.build?.["android-internal"]).toEqual({
+      bun: "1.4.4",
       autoIncrement: true,
       credentialsSource: "remote",
       distribution: "internal",

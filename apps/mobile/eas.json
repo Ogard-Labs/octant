@@ -6,13 +6,16 @@
   },
   "build": {
     "development": {
+      "bun": "1.4.4",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "bun": "1.4.4",
       "distribution": "internal"
     },
     "production": {
+      "bun": "1.4.4",
       "autoIncrement": true,
       "distribution": "store",
       "environment": "production",
@@ -21,6 +24,7 @@
       }
     },
     "android-internal": {
+      "bun": "1.4.4",
       "autoIncrement": true,
       "credentialsSource": "remote",
       "distribution": "internal",
