@@ -502,6 +502,7 @@ export function wireChat(deps: ChatDependencies) {
         configuredDriverOptions,
       ),
       liveTurns,
+      runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
       toolCallRecorders: threadToolCallRecorders({
         connection: persistence.connection,
         // The host setting, read at each write.

@@ -894,6 +894,8 @@ export interface CodeServiceOptions {
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
+  /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
+  readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
   /**
    * Whether the agent's own harness approval is waiting on a person in this
    * thread. Its turn is parked then, not executing, so the navigation row says
@@ -1422,6 +1424,7 @@ export class CodeService {
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
   readonly #openFollowUps: CodeServiceOptions["openFollowUps"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
+  readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -1500,6 +1503,7 @@ export class CodeService {
     this.#touchedIssues = options.touchedIssues;
     this.#linkedIssues = options.linkedIssues;
     this.#liveTurns = options.liveTurns;
+    this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
@@ -1944,10 +1948,15 @@ export class CodeService {
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
   ): ReadonlyArray<CodeNavigationRuntime> {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+    const runningSubagents = this.#runningSubagentCounts?.();
     return threads.map((thread) => {
       // Read once per row: each read decodes the thread's whole work list.
       const works = this.#persistence.readCodeRuntimeWorks(thread.id);
       const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
+      const runningTerminalCount = works.filter(
+        ({ work }) => work.kind === "terminal" && work.state === "running",
+      ).length;
+      const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
       const checkout = this.#persistence.readCodeCheckout(thread.checkoutId);
       const checkoutChip = codeNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,
@@ -1994,6 +2003,8 @@ export class CodeService {
         // thread it cannot browse is running.
         ...(parked ? {} : live),
         ...(waitingSince === undefined ? {} : { waitingSince }),
+        ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
+        ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
       };
     });
   }

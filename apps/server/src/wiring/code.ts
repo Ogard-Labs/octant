@@ -1425,6 +1425,7 @@ export function wireCode(deps: CodeDependencies) {
               .coordinatorsPerProject,
           moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "code", threadId }),
           liveTurns,
+          runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           ...(threadsWaitingSince === undefined ? {} : { threadsWaitingSince }),
           awaitsHarnessApproval: threadAwaitsHarnessApproval,
           unfinishedWork: threadUnfinishedWork,

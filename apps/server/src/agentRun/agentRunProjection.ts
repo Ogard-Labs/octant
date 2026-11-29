@@ -563,6 +563,17 @@ export class AgentRunProjection implements Projection {
     return count;
   }
 
+  /** Running child runs per parent thread, for sidebar navigation counts. */
+  runningCountsByParent(): ReadonlyMap<string, number> {
+    const counts = new Map<string, number>();
+    for (const run of this.#byId.values()) {
+      if (run.lifecycleStatus !== "starting" && run.lifecycleStatus !== "running") continue;
+      const parentId = String(run.parentThreadId);
+      counts.set(parentId, (counts.get(parentId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
   snapshot(): ReadonlyMap<AgentRunId, AgentRun> {
     return new Map(this.#byId);
   }

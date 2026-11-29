@@ -761,6 +761,8 @@ export interface ChatServiceOptions {
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
+  /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
+  readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
   /** Keeps each attempt's tool-call input and output in purgeable storage; absent keeps none. */
   readonly toolCallRecorders?: ThreadToolCallRecorders;
   /**
@@ -1305,6 +1307,7 @@ export class ChatService {
   readonly #scratchStore: ChatScratchStore;
   readonly #turnRunner: ChatTurnRunner;
   readonly #liveTurns?: LiveTurnRegistry;
+  readonly #runningSubagentCounts?: () => ReadonlyMap<string, number>;
   readonly #toolCallRecorders?: ThreadToolCallRecorders;
   readonly #toolStepsPerTurn: () => number;
   readonly #awaitsHarnessApproval?: (threadId: string) => boolean;
@@ -1382,6 +1385,9 @@ export class ChatService {
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
     if (options.liveTurns !== undefined) this.#liveTurns = options.liveTurns;
+    if (options.runningSubagentCounts !== undefined) {
+      this.#runningSubagentCounts = options.runningSubagentCounts;
+    }
     this.#toolStepsPerTurn = options.toolStepsPerTurn ?? (() => DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
     if (options.toolCallRecorders !== undefined) {
       this.#toolCallRecorders = options.toolCallRecorders;
@@ -1727,17 +1733,22 @@ export class ChatService {
     // Read only when a row could be parked: a streaming turn is executing, and
     // navigation is read on every streaming delta.
     let questioning: ReadonlySet<string> | undefined;
+    const runningSubagents = this.#runningSubagentCounts?.();
+    const withSubagents = (thread: ChatNavigationThread): ChatNavigationThread => {
+      const count = runningSubagents?.get(String(thread.id)) ?? 0;
+      return count > 0 ? { ...thread, runningSubagentCount: count } : thread;
+    };
     return (thread) => {
       // A turn parked on the agent's own approval is owed by the person,
       // not executing, the same as the boards read it. The thread keeps
       // saying so after a restart took the turn, until it is resumed.
       if (this.#awaitsHarnessApproval?.(String(thread.id)) === true) {
-        return {
+        return withSubagents({
           ...thread,
           executing: false,
           awaitingInput: true as const,
           awaitingKind: "approval" as const,
-        };
+        });
       }
       // A turn parked on a question is owed by the person in the same
       // way, whether a provider asked it or the harness lead's own
@@ -1746,17 +1757,17 @@ export class ChatService {
         questioning ??= this.#threadsParkedOnQuestion();
       }
       if (questioning?.has(String(thread.id)) === true) {
-        return {
+        return withSubagents({
           ...thread,
           executing: false,
           awaitingInput: true as const,
           awaitingKind: "user-input" as const,
-        };
+        });
       }
       // Only a row projected as executing speaks for a live turn; a stale
       // registry entry can never make an idle row look busy.
       const live = thread.executing ? this.#liveTurns?.read(String(thread.id)) : undefined;
-      return live === undefined ? thread : { ...thread, ...live };
+      return withSubagents(live === undefined ? thread : { ...thread, ...live });
     };
   }
 

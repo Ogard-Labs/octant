@@ -306,6 +306,8 @@ export interface WorkThreadServiceDependencies {
    * wake-ups, or working subagents), for the sidebar Waiting status.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
+  /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
+  readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
 }
 
 /**
@@ -380,6 +382,7 @@ export class WorkThreadService {
   readonly #unfinishedWork: WorkThreadServiceDependencies["unfinishedWork"];
   readonly #openFollowUps: WorkThreadServiceDependencies["openFollowUps"];
   readonly #threadsWaitingSince: WorkThreadServiceDependencies["threadsWaitingSince"];
+  readonly #runningSubagentCounts: WorkThreadServiceDependencies["runningSubagentCounts"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
     this.#moveHold = dependencies.moveHold;
@@ -388,6 +391,7 @@ export class WorkThreadService {
     this.#unfinishedWork = dependencies.unfinishedWork;
     this.#openFollowUps = dependencies.openFollowUps;
     this.#threadsWaitingSince = dependencies.threadsWaitingSince;
+    this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
     this.#projection = dependencies.projection;
@@ -764,6 +768,7 @@ export class WorkThreadService {
       });
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
+      const runningSubagents = this.#runningSubagentCounts?.();
       const runtime = [];
       for (const thread of threads) {
         const activity =
@@ -773,6 +778,7 @@ export class WorkThreadService {
         const due = reminders.get(String(thread.id));
         const waitingFacts = this.#waitingFacts(thread, activity);
         const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
+        const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
         runtime.push({
           threadId: thread.id,
           executing: activity.executing,
@@ -780,6 +786,7 @@ export class WorkThreadService {
           ...liveTurnFacts(activity),
           ...(due === undefined ? {} : { followUpDue: due }),
           ...(waitingSince === undefined ? {} : { waitingSince }),
+          ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
         });
       }
       return decodeWorkThreadNavigation({ threads, runtime });
