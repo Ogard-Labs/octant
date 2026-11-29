@@ -193,8 +193,10 @@ export function reconcileHostPullRequestLists(input: {
       });
       continue;
     }
-    // An error is the computer answering that it failed, so it was reached.
-    const outOfReach = list.reason !== "error";
+    // Only a request that never reached the computer is out of reach. An error,
+    // or a 503 from its pull request service, is the computer answering that it
+    // failed: that notice names the real failure and stays in view.
+    const outOfReach = list.reason === "unreachable";
     if (prior !== undefined && prior.rows.length > 0) {
       next.set(hostId, {
         ...prior,

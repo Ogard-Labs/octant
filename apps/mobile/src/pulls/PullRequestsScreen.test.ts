@@ -1144,6 +1144,37 @@ describe("pull request task-list toggle helper", () => {
 });
 
 describe("host pull request reconciliation", () => {
+  it("keeps a reached computer's own failure in view rather than folding it out of reach", () => {
+    // A computer whose pull request service answers 503 was reached; its notice
+    // names the real failure, so it stays out of the "out of reach" line.
+    const studio = "11111111-1111-4111-8111-111111111111";
+    const travel = "22222222-2222-4222-8222-222222222222";
+    const reconciled = reconcileHostPullRequestLists({
+      previous: new Map(),
+      hostIds: [studio, travel],
+      health: [],
+      incoming: [
+        {
+          hostId: studio,
+          status: "unavailable",
+          reason: "unavailable",
+          message: "Pull requests are unavailable on this computer right now.",
+        },
+        {
+          hostId: travel,
+          status: "unavailable",
+          reason: "unreachable",
+          message: "This computer could not be reached.",
+        },
+      ],
+    });
+    expect(reconciled.get(studio)?.outOfReach).toBe(false);
+    expect(reconciled.get(studio)?.notice).toBe(
+      "Pull requests are unavailable on this computer right now.",
+    );
+    expect(reconciled.get(travel)?.outOfReach).toBe(true);
+  });
+
   it("retains previously loaded pull requests as stale when a host hits a rate limit", () => {
     const initialView = decodeCodeProjectPullRequestView({
       version: 1,
