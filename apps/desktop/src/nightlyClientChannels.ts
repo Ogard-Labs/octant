@@ -96,6 +96,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   openSettings: "local",
   quitShortcutHint: "local",
   quitShortcutSecondPress: "local",
+  viewMenuCommand: "local",
+  viewMenuShortcuts: "local",
   // Prepare to shut down moves threads through Octant's hub administration.
   prepareToShutDown: "octant-only",
   shutdownMovesOffered: "octant-only",
@@ -196,6 +198,7 @@ export const NIGHTLY_CLIENT_PUSH_CHANNELS: ReadonlySet<string> = new Set([
   DESKTOP_IPC_CHANNELS.menuBarTask,
   DESKTOP_IPC_CHANNELS.openSettings,
   DESKTOP_IPC_CHANNELS.quitShortcutHint,
+  DESKTOP_IPC_CHANNELS.viewMenuCommand,
   DESKTOP_IPC_CHANNELS.startNewAgent,
   DESKTOP_IPC_CHANNELS.codeDeepLink,
   DESKTOP_IPC_CHANNELS.resolvedMaterial,

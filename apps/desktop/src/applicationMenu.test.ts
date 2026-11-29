@@ -13,6 +13,7 @@ describe("native application menu", () => {
       onOpenSettings,
       onQuit: vi.fn(),
       developerTools: true,
+      onViewCommand: vi.fn(),
     });
     const appMenu = template[0];
 
@@ -39,6 +40,7 @@ describe("native application menu", () => {
       onPrepareToShutDown,
       onQuit: vi.fn(),
       developerTools: true,
+      onViewCommand: vi.fn(),
     });
     const items = Array.isArray(template[0]?.submenu) ? template[0].submenu : [];
     const labels = items.map((item) => item.label);
@@ -55,6 +57,7 @@ describe("native application menu", () => {
       onOpenSettings: vi.fn(),
       onQuit,
       developerTools: true,
+      onViewCommand: vi.fn(),
     });
     const appMenu = template[0];
     const quit = Array.isArray(appMenu?.submenu)
@@ -73,13 +76,73 @@ describe("native application menu", () => {
       onOpenSettings: vi.fn(),
       onQuit: vi.fn(),
       developerTools: true,
+      onViewCommand: vi.fn(),
     });
-    expect(template.slice(1).map((item) => item.role)).toEqual([
+    expect(template.slice(1).map((item) => item.role ?? item.label)).toEqual([
       "fileMenu",
       "editMenu",
-      "viewMenu",
+      "View",
       "windowMenu",
     ]);
+    const view = template.find((item) => item.label === "View");
+    const roles = Array.isArray(view?.submenu) ? view.submenu.map((item) => item.role) : [];
+    for (const role of ["reload", "toggleDevTools", "zoomIn", "togglefullscreen"])
+      expect(roles).toContain(role);
+  });
+
+  it("shows or hides the sidebar, the terminal and Environment from View, with only the sidebar's chord", () => {
+    const onViewCommand = vi.fn();
+    for (const template of [
+      buildApplicationMenuTemplate({
+        appName: "Octant",
+        onOpenSettings: vi.fn(),
+        onQuit: vi.fn(),
+        developerTools: false,
+        onViewCommand,
+      }),
+      buildWindowsLinuxMenuTemplate({
+        appName: "Octant",
+        onOpenSettings: vi.fn(),
+        onQuit: vi.fn(),
+        developerTools: false,
+        onViewCommand,
+      }),
+    ]) {
+      const view = template.find((item) => item.label === "View");
+      const items = Array.isArray(view?.submenu) ? view.submenu : [];
+      expect(items.slice(0, 3).map((item) => [item.label, item.accelerator])).toEqual([
+        ["Show or hide the sidebar", "CmdOrCtrl+\\"],
+        ["Show or hide the terminal", undefined],
+        ["Show or hide Environment", undefined],
+      ]);
+      for (const item of items.slice(0, 3)) item.click?.({} as never, {} as never, {} as never);
+    }
+    expect(onViewCommand.mock.calls.map(([command]) => command)).toEqual([
+      "toggle-sidebar",
+      "toggle-terminal",
+      "toggle-environment",
+      "toggle-sidebar",
+      "toggle-terminal",
+      "toggle-environment",
+    ]);
+  });
+
+  it("shows the sidebar chord the person set, and none for one a menu cannot show", () => {
+    const sidebarAccelerator = (chord: string) => {
+      const template = buildApplicationMenuTemplate({
+        appName: "Octant",
+        onOpenSettings: vi.fn(),
+        onQuit: vi.fn(),
+        developerTools: false,
+        onViewCommand: vi.fn(),
+        viewShortcuts: { "toggle-sidebar": chord },
+      });
+      const view = template.find((item) => item.label === "View");
+      return Array.isArray(view?.submenu) ? view.submenu[0]?.accelerator : undefined;
+    };
+    expect(sidebarAccelerator("Mod+Shift+B")).toBe("CmdOrCtrl+Shift+B");
+    expect(sidebarAccelerator("Mod+Alt+ArrowLeft")).toBe("CmdOrCtrl+Alt+Left");
+    expect(sidebarAccelerator("not a chord")).toBeUndefined();
   });
 
   it("leaves Reload and developer tools out of View when they are not offered", () => {
@@ -88,6 +151,7 @@ describe("native application menu", () => {
       onOpenSettings: vi.fn(),
       onQuit: vi.fn(),
       developerTools: false,
+      onViewCommand: vi.fn(),
     });
     expect(template[0]?.label).toBe("Octant Nightly");
     const view = template.find((item) => item.label === "View");
@@ -116,6 +180,7 @@ describe("Windows and Linux menu", () => {
       onOpenSettings: vi.fn(),
       onQuit: vi.fn(),
       developerTools: false,
+      onViewCommand: vi.fn(),
     });
     const roles = JSON.stringify(template);
     expect(template.map((item) => item.role ?? item.label)).toEqual([
@@ -142,6 +207,7 @@ describe("Windows and Linux menu", () => {
       onPrepareToShutDown,
       onQuit,
       developerTools: false,
+      onViewCommand: vi.fn(),
     });
     const file = Array.isArray(template[0]?.submenu) ? template[0].submenu : [];
     const item = (label: string) => file.find((entry) => entry.label === label);

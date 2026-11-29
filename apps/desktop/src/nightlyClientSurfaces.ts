@@ -148,17 +148,32 @@ export function installNightlyClientSurfaces(options: {
     },
     quit: options.quit,
   });
-  if (platform === "darwin")
+  let sidebarChord: string | undefined;
+  const installMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
         buildApplicationMenuTemplate({
           appName: identity.productName,
           developerTools: !app.isPackaged,
           onOpenSettings: () => frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.openSettings),
+          onViewCommand: (command) =>
+            frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.viewMenuCommand, command),
+          ...(sidebarChord === undefined
+            ? {}
+            : { viewShortcuts: { "toggle-sidebar": sidebarChord } }),
           onQuit: (request) => quitShortcut.request(request),
         }),
       ),
     );
+  register(DESKTOP_IPC_CHANNELS.viewMenuShortcuts, (_event, value) => {
+    const chord =
+      typeof value === "object" && value !== null ? Reflect.get(value, "toggle-sidebar") : undefined;
+    const next = typeof chord === "string" && chord.length <= 64 ? chord : undefined;
+    if (next === sidebarChord) return;
+    sidebarChord = next;
+    if (platform === "darwin") installMenu();
+  });
+  if (platform === "darwin") installMenu();
   // Elsewhere a packaged client shows no menu bar at all rather than
   // Electron's default one, which carries Reload and developer tools.
   else if (app.isPackaged) Menu.setApplicationMenu(null);

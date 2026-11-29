@@ -82,6 +82,8 @@ export const DESKTOP_IPC_CHANNELS = {
   openCodeCheckoutInApplication: "octant:code:open-checkout-in-application",
   openInNewWindow: "octant:window:open-project",
   openSettings: "octant:menu:open-settings",
+  viewMenuCommand: "octant:menu:view-command",
+  viewMenuShortcuts: "octant:menu:view-shortcuts",
   quitShortcutHint: "octant:menu:quit-shortcut-hint",
   quitShortcutSecondPress: "octant:menu:quit-shortcut-second-press",
   prepareToShutDown: "octant:menu:prepare-to-shut-down",
