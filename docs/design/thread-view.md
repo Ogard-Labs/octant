@@ -212,8 +212,10 @@ answered is a 28px line among them, not a disclosure: a 14px shield mark
 allowed", "asked you", or "denied", the call in detail-size mono, the
 one-sentence reason in the muted ink, and the rule or model and the latency
 at the right as detail text. It always names Shield, never the provider, and
-does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person uses a neutral composer-adjacent request row with
-an icon and explicit answer controls. A provider approval reads as a plain
+does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
+whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
+a header tile naming the subject, the question, the reason, the call in a quiet
+well, and the answers at the trailing edge. A provider approval reads as a plain
 question: the agent's ask, one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before it runs commands."), the
@@ -221,9 +223,12 @@ gated call in a well when the runtime named what that call runs (its command
 line or the file's checkout-relative path, redacted and bounded to one line
 by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
-progress line after a streamed start), and the
-answers under them from the leading edge: Allow once, Remember for this
-Project and Deny, with their words unchanged. The well never shows the row's
+progress line after a streamed start), folded after three lines behind Show
+all, and the answers under them in one row at the trailing edge in a dialog's
+order: Deny, Remember for this Project, and Allow once last as the default
+button (maintainer request, 2026-11-29). The tile shows the gated call's kind
+with its tool row's glyph (a terminal for a command, a pencil for a file
+edit, a globe for the web), and a shield when the ask names no call. The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work
@@ -1659,12 +1664,13 @@ notices appear once beside the active draft composer, with a separate-window
 action when available, as one of the composer's notice cards above the box. A note that stays until
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
-A notice card is a small floating glass card in the box's width, a few pixels
-above it: the float fill and corner, a faint hairline, a 16px tone icon on a
-round tinted dot as its only colour, the message in the primary ink with a second
-part (a reset time) in the secondary ink, a small secondary action at the
-trailing edge, and a fade and a 4px rise on entry (none under reduced motion).
-Its look is [DESIGN.md: OctantAlert](../../DESIGN.md#octantalert).
+A notice card is a card above the composer, as wide as the box and 8px above
+it: the float fill and corner, a faint hairline, a 16px tone icon on the
+family's 28px tile tinted with its tone as its only colour, the message in the
+primary ink with a second part (a reset time) in the secondary ink, a small
+secondary action at the trailing edge, and a fade and a 4px rise on entry (none
+under reduced motion). Its look is [DESIGN.md: OctantAlert](../../DESIGN.md#octantalert)
+and [Cards above the composer](../../DESIGN.md#cards-above-the-composer).
 Authority confirmations appear beside the owning composer in a trusted surface
 owned by the desktop main process;
 ordinary notice content cannot issue an approval receipt. That view is
