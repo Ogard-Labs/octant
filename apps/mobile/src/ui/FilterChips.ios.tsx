@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { Button, Host, HStack, Text } from "@expo/ui/swift-ui";
 import {
   accessibilityAddTraits,
@@ -11,6 +11,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { space, useTheme } from "../../design-system";
+import { ChipStrip } from "./ChipStrip";
 import type { FilterChipsProps } from "./FilterChips";
 import { hasLiquidGlass } from "./systemVersion";
 
@@ -18,13 +19,7 @@ import { hasLiquidGlass } from "./systemVersion";
 export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const { colors, scheme } = useTheme();
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.row}
-      testID={props.testID}
-    >
+    <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
       {props.options.map((option) => {
         const selected = option.id === props.selected;
         return (
@@ -66,7 +61,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           </Host>
         );
       })}
-    </ScrollView>
+    </ChipStrip>
   );
 }
 

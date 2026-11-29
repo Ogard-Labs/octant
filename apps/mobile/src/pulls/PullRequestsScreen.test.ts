@@ -353,6 +353,26 @@ describe("the phone's pull requests", () => {
     expect(seen("mobile-pr-row-44")?.getAttribute("aria-label")).toContain("Stale");
   });
 
+  it("folds the computers out of reach into one line that opens to each one's notice", async () => {
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      health: scenario.health,
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+    expect(seen("mobile-pr-out-of-reach")?.textContent).toBe(
+      "2 computers out of reach · showing their last pull requests",
+    );
+    expect(seen("mobile-pr-notices")?.textContent).not.toContain("Devbox");
+    await press("mobile-pr-out-of-reach");
+    const notices = seen("mobile-pr-notices")?.textContent ?? "";
+    expect(notices).toContain("Travel MacBook: This computer is out of reach.");
+    expect(notices).toContain("Devbox: This computer is out of reach.");
+    await press("mobile-pr-out-of-reach");
+    expect(seen("mobile-pr-notices")?.textContent).not.toContain("Devbox");
+  });
+
   it("a saved view restores its search, filters, sort and scope", async () => {
     await press("mobile-prs-group-by");
     await press("mobile-prs-group-by-repository");
@@ -1124,6 +1144,37 @@ describe("pull request task-list toggle helper", () => {
 });
 
 describe("host pull request reconciliation", () => {
+  it("keeps a reached computer's own failure in view rather than folding it out of reach", () => {
+    // A computer whose pull request service answers 503 was reached; its notice
+    // names the real failure, so it stays out of the "out of reach" line.
+    const studio = "11111111-1111-4111-8111-111111111111";
+    const travel = "22222222-2222-4222-8222-222222222222";
+    const reconciled = reconcileHostPullRequestLists({
+      previous: new Map(),
+      hostIds: [studio, travel],
+      health: [],
+      incoming: [
+        {
+          hostId: studio,
+          status: "unavailable",
+          reason: "unavailable",
+          message: "Pull requests are unavailable on this computer right now.",
+        },
+        {
+          hostId: travel,
+          status: "unavailable",
+          reason: "unreachable",
+          message: "This computer could not be reached.",
+        },
+      ],
+    });
+    expect(reconciled.get(studio)?.outOfReach).toBe(false);
+    expect(reconciled.get(studio)?.notice).toBe(
+      "Pull requests are unavailable on this computer right now.",
+    );
+    expect(reconciled.get(travel)?.outOfReach).toBe(true);
+  });
+
   it("retains previously loaded pull requests as stale when a host hits a rate limit", () => {
     const initialView = decodeCodeProjectPullRequestView({
       version: 1,

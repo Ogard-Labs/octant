@@ -117,17 +117,26 @@ export function MobileEntryGate(props: {
       StyleSheet.create({
         // A native welcome: the words at the top, the two choices at the
         // bottom within thumb reach, and no card framing the whole screen.
-        shell: {
+        // The choices are pinned and only the words scroll: at the largest
+        // text sizes the buttons had fallen below the fold.
+        screen: { flex: 1, backgroundColor: colors.canvas },
+        words: {
           flexGrow: 1,
-          justifyContent: "space-between",
           paddingHorizontal: space.lg,
           paddingTop: space.xxl * 2,
-          paddingBottom: space.xl,
-          backgroundColor: colors.canvas,
+          paddingBottom: space.lg,
         },
-        checking: { flexGrow: 1, justifyContent: "center", alignItems: "center" },
+        checking: { flex: 1, justifyContent: "center", alignItems: "center" },
         intro: { gap: space.md, width: "100%", maxWidth: 420, alignSelf: "center" },
-        actions: { gap: space.sm, width: "100%", maxWidth: 420, alignSelf: "center" },
+        actions: {
+          gap: space.sm,
+          width: "100%",
+          maxWidth: 420 + space.lg * 2,
+          alignSelf: "center",
+          paddingHorizontal: space.lg,
+          paddingTop: space.sm,
+          paddingBottom: space.xl,
+        },
         title: {
           color: colors.textPrimary,
           fontSize: 34,
@@ -168,52 +177,52 @@ export function MobileEntryGate(props: {
     );
   }
   if (entry === "demo") return props.demo(() => setEntry("welcome"));
-  return (
-    <ScrollView
-      contentContainerStyle={entry === "checking" ? [styles.shell, styles.checking] : styles.shell}
-      testID="mobile-entry"
-    >
-      {entry === "checking" ? (
+  if (entry === "checking") {
+    return (
+      <View style={[styles.screen, styles.checking]} testID="mobile-entry">
         <ActivityIndicator color={colors.accent} accessibilityLabel="Checking paired computers" />
-      ) : (
-        <>
-          <View style={styles.intro}>
-            {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
-              Your workspace, on your phone
-            </Text>
-            <Text style={styles.body}>
-              Connect to Octant on your own computer, or explore a sample workspace first. No Octant
-              account is needed.
-            </Text>
-          </View>
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setEntry("live")}
-              style={({ pressed }) => [styles.button, pressed ? { opacity: 0.85 } : null]}
-              testID="mobile-entry-connect"
-            >
-              <Text style={styles.label}>Connect a computer</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setEntry("demo")}
-              style={({ pressed }) => [
-                styles.button,
-                styles.secondary,
-                pressed ? { opacity: 0.5 } : null,
-              ]}
-              testID="mobile-entry-demo"
-            >
-              <Text style={[styles.label, styles.secondaryLabel]}>Explore offline demo</Text>
-            </Pressable>
-            <Text style={styles.note}>
-              The demo uses sample data. It never connects to a computer or changes your accounts.
-            </Text>
-          </View>
-        </>
-      )}
-    </ScrollView>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.screen} testID="mobile-entry">
+      <ScrollView contentContainerStyle={styles.words}>
+        <View style={styles.intro}>
+          {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
+            {MOBILE_COPY.entryTitle}
+          </Text>
+          <Text style={styles.body}>
+            Connect to Octant on your own computer, or explore a sample workspace first. No Octant
+            account is needed.
+          </Text>
+        </View>
+      </ScrollView>
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setEntry("live")}
+          style={({ pressed }) => [styles.button, pressed ? { opacity: 0.85 } : null]}
+          testID="mobile-entry-connect"
+        >
+          <Text style={styles.label}>Connect a computer</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setEntry("demo")}
+          style={({ pressed }) => [
+            styles.button,
+            styles.secondary,
+            pressed ? { opacity: 0.5 } : null,
+          ]}
+          testID="mobile-entry-demo"
+        >
+          <Text style={[styles.label, styles.secondaryLabel]}>Explore offline demo</Text>
+        </Pressable>
+        <Text style={styles.note}>
+          The demo uses sample data. It never connects to a computer or changes your accounts.
+        </Text>
+      </View>
+    </View>
   );
 }

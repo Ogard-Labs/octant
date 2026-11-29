@@ -1,5 +1,13 @@
 import { useMemo } from "react";
-import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Icon } from "../ui/Icon";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { space, typography, useTheme, withAlpha, type ThemeColors } from "../../design-system";
@@ -14,7 +22,12 @@ import { threadRowActions } from "./threadRowActions";
 import { ThreadRowMenu } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
-import { threadModeIcon, threadModeLabel } from "./threadRowPresentation";
+import {
+  rowStepsBack,
+  threadModeIcon,
+  threadModeLabel,
+  threadRowInk,
+} from "./threadRowPresentation";
 import {
   projectMonogram,
   pullRequestChip,
@@ -28,29 +41,11 @@ const STATE_ICON: Readonly<Record<ThreadRowKind, MobileIconName | undefined>> = 
   failed: "close-circle-outline",
   finished: "checkmark-circle-outline",
   review: "eye-outline",
-  working: "ellipse-outline",
+  // A spinner, drawn beside the word.
+  working: undefined,
   idle: undefined,
   settled: undefined,
 };
-
-function stateInk(kind: ThreadRowKind, colors: ThemeColors): string {
-  switch (kind) {
-    case "input":
-    case "waiting":
-      return colors.warning;
-    case "failed":
-      return colors.danger;
-    case "finished":
-      return colors.success;
-    case "review":
-      return colors.palettePurple;
-    case "working":
-      return colors.paletteBlue;
-    case "idle":
-    case "settled":
-      return colors.textTertiary;
-  }
-}
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -69,15 +64,18 @@ function projectHue(name: string, colors: ThemeColors): string {
 const PULL_REQUEST_INK = (state: string, colors: ThemeColors): string =>
   state === "merged" ? colors.merged : state === "open" ? colors.paletteGreen : colors.textTertiary;
 
+const SMALL_SPINNER = 20;
+
 /** From here a title and its state no longer fit one line side by side. */
-const LARGE_TEXT = 1.4;
+export const LARGE_TEXT = 1.4;
 
 /**
  * One thread in any list: its Project's letters and title, the computer and
- * mode under it, and at the end its state in words with its pull requests and
- * its provider's mark. At the largest text sizes the title takes the width and
- * its state goes under it. A long press offers what the row menu offers. A
- * running thread steps back, since nothing is asked of the person there.
+ * mode under it, and at the end its state in words with its pull requests and,
+ * when the person's computers offer more than one provider, its provider's
+ * mark. At the largest text sizes the title takes the width and its state goes
+ * under it. A long press offers what the row menu offers. A running thread
+ * says Working beside a spinner at full contrast; only a settled one steps back.
  */
 export function ThreadRow(props: {
   readonly row: MobileInboxRow;
@@ -95,8 +93,8 @@ export function ThreadRow(props: {
   const state = outgoing
     ? ({ kind: "waiting", word: MOBILE_COPY.outboxRow, spoken: MOBILE_COPY.outboxWaiting } as const)
     : threadRowState(row, new Date());
-  const quiet = state.kind === "working" || state.kind === "settled";
-  const ink = stateInk(state.kind, colors);
+  const quiet = rowStepsBack(state.kind);
+  const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
   // The glyphs stand for words, so they follow the text size as words would.
@@ -176,7 +174,19 @@ export function ThreadRow(props: {
   ];
   const stateWord = (
     <View style={styles.state}>
-      {icon === undefined ? null : <Icon color={ink} name={icon} size={glyph(15)} />}
+      {state.kind === "working" ? (
+        // The system's small spinner is 20pt; it takes the glyphs' size and room.
+        <ActivityIndicator
+          color={ink}
+          size="small"
+          style={{
+            margin: (glyph(15) - SMALL_SPINNER) / 2,
+            transform: [{ scale: glyph(15) / SMALL_SPINNER }],
+          }}
+        />
+      ) : icon === undefined ? null : (
+        <Icon color={ink} name={icon} size={glyph(15)} />
+      )}
       <Text numberOfLines={1} style={[styles.stateWord, { color: ink }]}>
         {state.word}
       </Text>
