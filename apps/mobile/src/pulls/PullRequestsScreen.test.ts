@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
@@ -13,6 +13,7 @@ import {
   pullRequestMergeWhenReadyOn,
   reconcileHostPullRequestLists,
 } from "./pullRequestPresentation";
+import { toggleDescriptionTaskItem } from "./pullRequestTaskList";
 
 const context = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -34,6 +35,26 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileCodeProjects: async () => [],
 }));
 vi.mock("react-native-screens", () => ({}));
+vi.mock("@legendapp/list/react-native", () => ({
+  LegendList: (props: {
+    readonly data: ReadonlyArray<unknown>;
+    readonly renderItem: (info: { readonly item: unknown; readonly index: number }) => unknown;
+    readonly ListHeaderComponent?: unknown;
+    readonly ListEmptyComponent?: unknown;
+    readonly ListFooterComponent?: unknown;
+  }) =>
+    createElement(
+      "div",
+      null,
+      props.ListHeaderComponent as never,
+      props.data.length === 0
+        ? (props.ListEmptyComponent as never)
+        : props.data.map((item, index) =>
+            createElement("div", { key: index }, props.renderItem({ item, index }) as never),
+          ),
+      props.ListFooterComponent as never,
+    ),
+}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
@@ -564,6 +585,541 @@ describe("the phone's pull requests", () => {
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");
     expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
+  });
+
+  it("shows a read-only Guided review tab with stops and calm empty state, with no Write or Rewrite actions", async () => {
+    const guidePaths: string[] = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (request.path.startsWith("/api/code/pull-request-guides/")) {
+          guidePaths.push(request.path);
+        }
+        return baseStudio.authenticatedFetch(request);
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+
+    await press("mobile-pr-row-812");
+    await press("mobile-pr-tab-guide");
+    expect(seen("mobile-pr-guide-stop-0")?.textContent).toContain(
+      "Repository grouping and stale retention",
+    );
+    expect(seen("mobile-pr-guide-stop-decision-0")?.textContent).toContain("Needs your decision");
+    expect(seen("mobile-pr-guide")?.textContent).not.toMatch(/Write guide|Rewrite/i);
+
+    await press("mobile-pr-guide-anchor-0-0");
+    expect(seen("mobile-pr-unified-diff")).toBeDefined();
+    await press("mobile-pr-file-diff-back");
+
+    // Re-open on #815 which has no guide on the host yet.
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+    await press("mobile-pr-row-815");
+    await press("mobile-pr-tab-guide");
+    expect(seen("mobile-pr-guide-empty")?.textContent).toContain(
+      "No review guide exists on this computer yet",
+    );
+    expect(guidePaths.every((path) => path === "/api/code/pull-request-guides/query")).toBe(true);
+  });
+
+  it("lets the person add, edit, and submit batched draft inline line comments from the diff view", async () => {
+    const sentActions: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (request.path === "/api/code/project-pull-requests/actions") {
+          sentActions.push(JSON.parse(String(request.body ?? "{}")) as Record<string, unknown>);
+        }
+        return baseStudio.authenticatedFetch(request);
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+
+    const setField = async (testId: string, value: string) => {
+      const element = seen(testId) as HTMLTextAreaElement | HTMLInputElement | undefined;
+      if (element === undefined) throw new Error(`${testId} is not shown`);
+      const proto =
+        element instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, value);
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+    };
+
+    await press("mobile-pr-row-812");
+    await press("mobile-pr-tab-changes");
+    await press("mobile-pr-file-0");
+    // Tap an added line on the RIGHT side (line 2 in SAMPLE_DIFF).
+    await press("mobile-diff-line-RIGHT-2");
+    await setField("mobile-pr-line-comment-input", "Consider keeping status default.");
+    await press("mobile-pr-line-comment-save");
+    expect(seen("mobile-pr-diff-draft-summary")?.textContent).toContain("1 draft line comment");
+
+    // Jump to Conversation and submit the comment review batch.
+    await press("mobile-pr-diff-review-drafts");
+    expect(seen("mobile-pr-draft-comments")?.textContent).toContain(
+      "Consider keeping status default.",
+    );
+    await press("mobile-pr-action-review-comment");
+    expect(seen("mobile-pr-action-notice")?.textContent).toContain("Submitted review comments.");
+    expect(seen("mobile-pr-draft-comments")).toBeUndefined();
+    expect(sentActions).toHaveLength(1);
+    expect(sentActions[0]).toMatchObject({
+      kind: "review-comment",
+      comments: [
+        {
+          path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+          side: "RIGHT",
+          line: 2,
+          body: "Consider keeping status default.",
+        },
+      ],
+    });
+  });
+
+  it("detects new commits on foreground resume and reloads without discarding unsent drafts", async () => {
+    let headSha = "a".repeat(40);
+    let appStateListener: ((state: string) => void) | undefined;
+    const addListenerSpy = vi
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_event, listener) => {
+        appStateListener = listener as (state: string) => void;
+        return { remove: () => undefined };
+      });
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        const response = await baseStudio.authenticatedFetch(request);
+        if (
+          request.path === "/api/code/project-pull-requests/detail" ||
+          request.path === "/api/code/project-pull-requests/detail/refresh"
+        ) {
+          const json = (await response.json()) as {
+            detail: {
+              headSha: string;
+              commits: Array<{ oid: string; messageHeadline: string; author: string }>;
+            };
+          };
+          json.detail.headSha = headSha;
+          json.detail.commits = [
+            {
+              oid: headSha,
+              messageHeadline: `Commit at ${headSha.slice(0, 7)}`,
+              author: "octocat",
+            },
+          ];
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    try {
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      await mount();
+
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-tab-conversation");
+      const commentBox = seen("mobile-pr-comment-input") as HTMLTextAreaElement | undefined;
+      if (commentBox === undefined) throw new Error("mobile-pr-comment-input missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          commentBox,
+          "Draft I must not lose",
+        );
+        commentBox.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+
+      // Advance head on GitHub and resume the app to foreground.
+      headSha = "9".repeat(40);
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+
+      expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
+      await press("mobile-pr-load-new-commits");
+      expect(seen("mobile-pr-new-commits-banner")).toBeUndefined();
+      // Unsent comment draft survived the reload intact.
+      expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement | undefined)?.value).toBe(
+        "Draft I must not lose",
+      );
+      await press("mobile-pr-tab-changes");
+      expect(seen("mobile-pr-commit-0")?.textContent).toContain("9999999");
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+
+  it("requests reviewers, ticks description task lists, edits title and description, toggles reactions, and starts Work on this pull request", async () => {
+    await press("mobile-pr-row-812");
+
+    // 1. Toggle a reaction on the PR description.
+    expect(seen("mobile-pr-body-reactions-THUMBS_UP")?.textContent).toContain("2");
+    await press("mobile-pr-body-reactions-THUMBS_UP");
+    expect(seen("mobile-pr-body-reactions-THUMBS_UP")?.textContent).toContain("3");
+
+    // 2. Tick the second task-list checkbox in the description.
+    expect(seen("mobile-pr-task-item-1")?.textContent).toContain("☐");
+    await press("mobile-pr-task-item-1");
+    expect(seen("mobile-pr-task-item-1")?.textContent).toContain("☑");
+
+    // 3. Edit title and description.
+    await press("mobile-pr-edit-open");
+    const titleInput = seen("mobile-pr-edit-title") as HTMLInputElement | undefined;
+    if (titleInput === undefined) throw new Error("mobile-pr-edit-title missing");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        titleInput,
+        "Polished mobile review loop v2",
+      );
+      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+    await press("mobile-pr-edit-save");
+    expect(seen("mobile-pr-detail")?.textContent).toContain("Polished mobile review loop v2");
+
+    // 4. Request a candidate reviewer.
+    await press("mobile-pr-reviewers-expand");
+    await press("mobile-pr-reviewer-add-teammate");
+    expect(seen("mobile-pr-reviewer-remove-teammate")).toBeDefined();
+
+    // 5. Toggle a reaction on a conversation comment.
+    await press("mobile-pr-tab-conversation");
+    await press("mobile-pr-comment-reactions-0-add");
+    await press("mobile-pr-comment-reactions-0-pick-EYES");
+    expect(seen("mobile-pr-comment-reactions-0-EYES")?.textContent).toContain("1");
+
+    // 6. Start "Work on this pull request" and navigate straight into the new Code thread.
+    await press("mobile-pr-tab-overview");
+    await press("mobile-pr-work-on-pr");
+    expect(seen("thread")?.textContent).toBe("60000000-0000-4000-8000-000000000812");
+  });
+
+  it("binds inline drafts to their source head, blocks submitting stale-head drafts across review actions, and allows submitting after re-anchoring", async () => {
+    let appStateListener: ((state: string) => void) | undefined;
+    const addListenerSpy = vi.spyOn(AppState, "addEventListener").mockImplementation(((
+      _type: string,
+      listener: (state: string) => void,
+    ) => {
+      appStateListener = listener;
+      return { remove: vi.fn() };
+    }) as typeof AppState.addEventListener);
+
+    let headSha = "a".repeat(40);
+    const postedActions: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (
+          request.path === "/api/code/project-pull-requests/actions" &&
+          typeof request.body === "string"
+        ) {
+          const parsed = JSON.parse(request.body) as Record<string, unknown>;
+          postedActions.push(parsed);
+          if (parsed.headSha === headSha) {
+            return Response.json({ status: "done" });
+          }
+        }
+        const response = await baseStudio.authenticatedFetch(request);
+        if (
+          (request.path === "/api/code/project-pull-requests/detail" ||
+            request.path === "/api/code/project-pull-requests/detail/refresh") &&
+          response.ok
+        ) {
+          const json = (await response.json()) as {
+            detail: {
+              headSha: string;
+              commits: Array<{ oid: string; messageHeadline: string; author: string }>;
+            };
+          };
+          json.detail.headSha = headSha;
+          json.detail.commits = [
+            {
+              oid: headSha,
+              messageHeadline: `Commit at ${headSha.slice(0, 7)}`,
+              author: "alex",
+            },
+          ];
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    try {
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      await mount();
+
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      await press("mobile-diff-line-RIGHT-2");
+      const input = seen("mobile-pr-line-comment-input") as HTMLTextAreaElement | undefined;
+      if (input === undefined) throw new Error("mobile-pr-line-comment-input missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          input,
+          "Check this boundary",
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-diff-review-drafts");
+
+      // Advance head on GitHub and click "Load new commits".
+      headSha = "9".repeat(40);
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
+      await press("mobile-pr-load-new-commits");
+
+      // Draft text stays preserved, flagged as written on the older commit.
+      expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain("Check this boundary");
+      expect(seen("mobile-pr-draft-comments-stale-notice")).toBeDefined();
+      expect(seen("mobile-pr-draft-comment-stale-0")?.textContent).toContain("aaaaaaa");
+
+      // Comment, Approve, and Request changes must all refuse to submit stale-head drafts.
+      await press("mobile-pr-action-review-comment");
+      await press("mobile-pr-action-approve");
+      await press("mobile-pr-action-request-changes");
+      expect(postedActions).toHaveLength(0);
+
+      // Re-anchor the draft on the new diff, moving it to line 3 and confirming on the new head.
+      await press("mobile-pr-draft-comment-reanchor-0");
+      expect(seen("mobile-pr-line-comment-reanchor-hint")).toBeDefined();
+      await press("mobile-diff-line-RIGHT-3");
+      await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-diff-review-drafts");
+
+      expect(seen("mobile-pr-draft-comments-stale-notice")).toBeUndefined();
+      expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain(":3 (RIGHT)");
+
+      // Now submitting the review succeeds against the new head with the re-anchored line.
+      await press("mobile-pr-action-review-comment");
+      expect(postedActions).toHaveLength(1);
+      expect(postedActions[0]).toMatchObject({
+        kind: "review-comment",
+        headSha: "9".repeat(40),
+        comments: [
+          {
+            path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+            side: "RIGHT",
+            line: 3,
+            body: "Check this boundary",
+          },
+        ],
+      });
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+
+  it("snapshots edit base text and conflict tokens on open so remote refreshes do not clobber descriptions or resend untouched bodies", async () => {
+    let appStateListener: ((state: string) => void) | undefined;
+    const addListenerSpy = vi.spyOn(AppState, "addEventListener").mockImplementation(((
+      _type: string,
+      listener: (state: string) => void,
+    ) => {
+      appStateListener = listener;
+      return { remove: vi.fn() };
+    }) as typeof AppState.addEventListener);
+
+    let headSha = "a".repeat(40);
+    let remoteDescription = "Original description";
+    let remoteBodySha256 = "1".repeat(64);
+    let remoteUpdatedAt = "2026-11-29T10:00:00.000Z";
+    const postedEdits: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (
+          request.path === "/api/code/project-pull-requests/actions" &&
+          typeof request.body === "string"
+        ) {
+          const parsed = JSON.parse(request.body) as Record<string, unknown>;
+          if (parsed.kind === "edit") {
+            postedEdits.push(parsed);
+            if (typeof parsed.body === "string" && parsed.expectedBodySha256 !== remoteBodySha256) {
+              return Response.json({ status: "refused", reason: "stale" });
+            }
+            return Response.json({ status: "done" });
+          }
+        }
+        const response = await baseStudio.authenticatedFetch(request);
+        if (
+          (request.path === "/api/code/project-pull-requests/detail" ||
+            request.path === "/api/code/project-pull-requests/detail/refresh") &&
+          response.ok
+        ) {
+          const json = (await response.json()) as {
+            detail: {
+              headSha: string;
+              description: string;
+              bodySha256: string;
+              updatedAt: string;
+            };
+          };
+          json.detail.headSha = headSha;
+          json.detail.description = remoteDescription;
+          json.detail.bodySha256 = remoteBodySha256;
+          json.detail.updatedAt = remoteUpdatedAt;
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    try {
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      await mount();
+
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-edit-open");
+
+      // Remote description changes and detail reloads while the edit form is open.
+      headSha = "b".repeat(40);
+      remoteDescription = "Edited remotely on GitHub";
+      remoteBodySha256 = "2".repeat(64);
+      remoteUpdatedAt = "2026-11-29T10:05:00.000Z";
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      await press("mobile-pr-load-new-commits");
+
+      expect(seen("mobile-pr-edit-remote-changed")).toBeDefined();
+
+      // 1. Editing ONLY the title must not resend the untouched body.
+      const titleInput = seen("mobile-pr-edit-title") as HTMLInputElement | undefined;
+      if (titleInput === undefined) throw new Error("mobile-pr-edit-title missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          titleInput,
+          "Title-only edit",
+        );
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-edit-save");
+
+      expect(postedEdits).toHaveLength(1);
+      expect(postedEdits[0]).toMatchObject({
+        kind: "edit",
+        title: "Title-only edit",
+      });
+      expect(postedEdits[0]).not.toHaveProperty("body");
+
+      // 2. Re-open editor on the 2222... snapshot, then change remote again before saving a body edit.
+      await press("mobile-pr-edit-open");
+      headSha = "c".repeat(40);
+      remoteDescription = "Another remote edit";
+      remoteBodySha256 = "3".repeat(64);
+      remoteUpdatedAt = "2026-11-29T10:10:00.000Z";
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      await press("mobile-pr-load-new-commits");
+
+      const bodyInput = seen("mobile-pr-edit-body") as HTMLTextAreaElement | undefined;
+      if (bodyInput === undefined) throw new Error("mobile-pr-edit-body missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          bodyInput,
+          "My local body edit",
+        );
+        bodyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-edit-save");
+
+      // Must send the original snapshot's conflict tokens (2222... / 10:05), not the refreshed ones (3333... / 10:10).
+      expect(postedEdits).toHaveLength(2);
+      expect(postedEdits[1]).toMatchObject({
+        kind: "edit",
+        body: "My local body edit",
+        expectedBodySha256: "2".repeat(64),
+        expectedUpdatedAt: "2026-11-29T10:05:00.000Z",
+      });
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+});
+
+describe("pull request task-list toggle helper", () => {
+  it("toggles only real GFM tasks and ignores checkbox text inside fenced code blocks", () => {
+    const markdown = ["- [x] First", "```md", "- [ ] Inside fence", "```", "- [ ] Second"].join(
+      "\n",
+    );
+    const toggled = toggleDescriptionTaskItem(markdown, 1);
+    expect(toggled).toBe(
+      ["- [x] First", "```md", "- [ ] Inside fence", "```", "- [x] Second"].join("\n"),
+    );
   });
 });
 

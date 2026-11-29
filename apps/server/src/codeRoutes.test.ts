@@ -3994,6 +3994,61 @@ describe("Code project pull-request detail routes", () => {
     expect(actOnProjectPullRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("enforces host-person standing on /api/code/project-pull-requests/work-thread and records the paired device actor", async () => {
+    const createdThreadId = "60000000-0000-4000-8000-000000000042";
+    const startProjectPullRequestWorkThread = vi.fn(async () => ({
+      status: "created" as const,
+      threadId: createdThreadId as never,
+      projectId: detailQuery.projectId as never,
+      title: "PR #12: Work from phone",
+      branch: "pr/12/feature",
+      crossRepository: false,
+    }));
+    const route = routeFixture({ startProjectPullRequestWorkThread });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
+
+    const okResponse = await route(
+      remoteDeviceRequest("/api/code/project-pull-requests/work-thread", detailQuery, {
+        admittedBy: "host-person",
+      }),
+    );
+    expect(okResponse?.status).toBe(200);
+    expect(await okResponse!.json()).toMatchObject({
+      status: "created",
+      threadId: createdThreadId,
+      branch: "pr/12/feature",
+    });
+    expect(startProjectPullRequestWorkThread).toHaveBeenCalledWith(
+      remoteDeviceId,
+      detailQuery,
+      expect.any(AbortSignal),
+      "local-window",
+      {
+        kind: "remote-device",
+        actorId: remoteDeviceId,
+        deviceId: remoteDeviceId,
+      },
+    );
+
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refused = await route(
+        remoteDeviceRequest(
+          "/api/code/project-pull-requests/work-thread",
+          detailQuery,
+          refusedDevice,
+        ),
+      );
+      expect(refused?.status).toBe(403);
+    }
+    expect(startProjectPullRequestWorkThread).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an invalid pull-request action before the service", async () => {
     const actOnProjectPullRequest = vi.fn();
     const route = routeFixture({ actOnProjectPullRequest });

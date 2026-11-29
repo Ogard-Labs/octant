@@ -9,8 +9,10 @@ import {
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestMergeOutcome,
+  type CodeProjectPullRequestReviewLineComment,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodePullRequestReactionContent,
   type WindowId,
 } from "@octant/contracts";
 import { decideStackMerge } from "@octant/domain/code-pull-request-action-policy";
@@ -80,9 +82,32 @@ export interface CodeProjectPullRequestActionForge {
   ): Promise<GhPullRequestActionResult>;
   review(
     request: GhPullRequestIdentityRequest & {
-      readonly event: "approve" | "request-changes";
+      readonly event: "comment" | "approve" | "request-changes";
       readonly headSha: string;
       readonly body?: string;
+      readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult>;
+  requestReviewers(
+    request: GhPullRequestIdentityRequest & {
+      readonly add: ReadonlyArray<string>;
+      readonly remove: ReadonlyArray<string>;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult>;
+  edit(
+    request: GhPullRequestIdentityRequest & {
+      readonly title?: string;
+      readonly body?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult>;
+  react(
+    request: GhPullRequestIdentityRequest & {
+      readonly subjectId: string;
+      readonly content: CodePullRequestReactionContent;
+      readonly remove?: boolean;
     },
     signal: AbortSignal,
   ): Promise<GhPullRequestActionResult>;
@@ -189,7 +214,23 @@ export class CodeProjectPullRequestActionService {
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestActionOutcome> {
-    const record = (result: CodeProjectPullRequestActionRecorded["result"]) =>
+    const record = (result: CodeProjectPullRequestActionRecorded["result"]) => {
+      const reviewLineCount =
+        command.kind === "approve" ||
+        command.kind === "request-changes" ||
+        command.kind === "review-comment"
+          ? command.comments?.length
+          : undefined;
+      const bodyBytes =
+        command.kind === "comment" || command.kind === "reply"
+          ? Buffer.byteLength(command.body)
+          : (command.kind === "approve" ||
+                command.kind === "request-changes" ||
+                command.kind === "review-comment" ||
+                command.kind === "edit") &&
+              command.body !== undefined
+            ? Buffer.byteLength(command.body)
+            : undefined;
       this.#record(
         {
           projectId: command.projectId,
@@ -200,16 +241,22 @@ export class CodeProjectPullRequestActionService {
           ...(command.kind === "labels"
             ? { labels: { add: command.add, remove: command.remove } }
             : {}),
-          ...(command.kind === "comment" ||
-          command.kind === "reply" ||
-          command.kind === "request-changes" ||
-          (command.kind === "approve" && command.body !== undefined)
-            ? { bodyBytes: Buffer.byteLength(command.body ?? "") }
+          ...(command.kind === "request-reviewers"
+            ? { reviewers: { add: command.add, remove: command.remove } }
             : {}),
+          ...(bodyBytes === undefined ? {} : { bodyBytes }),
+          ...(command.kind === "edit" && command.title !== undefined
+            ? { titleBytes: Buffer.byteLength(command.title) }
+            : {}),
+          ...(reviewLineCount === undefined || reviewLineCount === 0
+            ? {}
+            : { lineCommentCount: reviewLineCount }),
+          ...(command.kind === "react" ? { reaction: command.content } : {}),
           result,
         },
         actor,
       );
+    };
     // These are the person's own controls on a desktop window; a paired device
     // is refused before the Project is even looked at, and the refusal is kept.
     if (caller !== "local-window") {
@@ -446,7 +493,7 @@ export class CodeProjectPullRequestActionService {
     identity: GhPullRequestIdentityRequest,
     command: Extract<
       CodeProjectPullRequestActionCommand,
-      { readonly kind: "approve" | "request-changes" }
+      { readonly kind: "approve" | "request-changes" | "review-comment" }
     >,
     signal: AbortSignal,
   ): Promise<GhPullRequestActionResult> {
@@ -458,9 +505,17 @@ export class CodeProjectPullRequestActionService {
     const posted = await this.#forge.review(
       {
         ...identity,
-        event: command.kind === "approve" ? "approve" : "request-changes",
+        event:
+          command.kind === "approve"
+            ? "approve"
+            : command.kind === "request-changes"
+              ? "request-changes"
+              : "comment",
         headSha: command.headSha,
         ...(command.body === undefined ? {} : { body: command.body }),
+        ...(command.comments === undefined || command.comments.length === 0
+          ? {}
+          : { comments: command.comments }),
       },
       signal,
     );
@@ -473,6 +528,46 @@ export class CodeProjectPullRequestActionService {
     return after.status === "read" && after.headSha !== command.headSha
       ? { status: "refused", reason: "stale" }
       : posted;
+  }
+
+  /**
+   * Edits title and/or description after checking optimistic concurrency
+   * tokens (`expectedBodySha256`, `expectedUpdatedAt`) against the live pull
+   * request so concurrent edits on GitHub are never silently overwritten.
+   */
+  async #edit(
+    identity: GhPullRequestIdentityRequest,
+    command: Extract<CodeProjectPullRequestActionCommand, { readonly kind: "edit" }>,
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    if (command.expectedBodySha256 !== undefined || command.expectedUpdatedAt !== undefined) {
+      const summary = await this.#forge.summary(identity, signal);
+      if (summary.status !== "read") return { status: "unavailable", reason: "unavailable" };
+      if (command.expectedBodySha256 !== undefined) {
+        if (summary.bodySha256 === undefined) {
+          return { status: "unavailable", reason: "unavailable" };
+        }
+        if (summary.bodySha256 !== command.expectedBodySha256) {
+          return { status: "refused", reason: "stale" };
+        }
+      }
+      if (command.expectedUpdatedAt !== undefined) {
+        if (summary.updatedAt === undefined) {
+          return { status: "unavailable", reason: "unavailable" };
+        }
+        if (summary.updatedAt !== command.expectedUpdatedAt) {
+          return { status: "refused", reason: "stale" };
+        }
+      }
+    }
+    return this.#forge.edit(
+      {
+        ...identity,
+        ...(command.title === undefined ? {} : { title: command.title }),
+        ...(command.body === undefined ? {} : { body: command.body }),
+      },
+      signal,
+    );
   }
 
   #send(
@@ -499,7 +594,25 @@ export class CodeProjectPullRequestActionService {
         );
       case "approve":
       case "request-changes":
+      case "review-comment":
         return this.#review(identity, command, signal);
+      case "request-reviewers":
+        return this.#forge.requestReviewers(
+          { ...identity, add: command.add, remove: command.remove },
+          signal,
+        );
+      case "edit":
+        return this.#edit(identity, command, signal);
+      case "react":
+        return this.#forge.react(
+          {
+            ...identity,
+            subjectId: command.subjectId,
+            content: command.content,
+            ...(command.remove === undefined ? {} : { remove: command.remove }),
+          },
+          signal,
+        );
       case "close":
         return this.#forge.setState({ ...identity, state: "closed" }, signal);
       case "reopen":
