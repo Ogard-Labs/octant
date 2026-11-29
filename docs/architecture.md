@@ -597,7 +597,17 @@ that Octant could not start, the reason in a bounded scrolling block (the
 heading and the Quit button stay in view however long the reason is), and one
 Quit button. It names no log, because the reason is written only to stderr and
 a person who opened the app from the Dock cannot read that; the reason is
-selectable text in the window. The page is a static document loaded as a data URL into a sandboxed,
+selectable text in the window. A refused data folder is named with its path
+and what to change, never by the check's code: until 2026-11-29 a data folder
+made with the system's default permissions (0755) read "Octant host path
+validation failed (unsafe-mode)" with only Quit (maintainer request). For that
+one refusal, a folder that is the person's own and only too open, the window
+adds **Make it private** before Quit. It re-checks the folder on the opened
+directory itself (a real directory, no symbolic link on its path, owned by the
+person) and only then sets it to 0700, relaunches, and lets the unchanged
+start-up check run again; a folder owned by another account or reached
+through a symbolic link keeps only the instructions and Quit. The startup check
+itself is never loosened. The page is a static document loaded as a data URL into a sandboxed,
 context-isolated window with no preload and no script, so it needs no renderer
 or host, loads nothing from the network, and refuses every navigation but its
 Quit link. SIGTERM, SIGINT, a logout or shutdown request, the Quit menu item,

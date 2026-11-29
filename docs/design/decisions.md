@@ -1472,6 +1472,7 @@ The event journal is the authoritative record; projections are rebuildable and i
 - Every commit survives a process crash; an OS crash may lose the newest commits, never tear one. (maintainer decision, 2026-11-14)
 - A turn's streamed output is bounded; past it the turn keeps what was journaled and ends with a truncation marker. (maintainer decision, 2026-11-14)
 - A write failing on a full disk commits nothing and says the disk is full.
+- A data folder the person owns that is only too open stops start-up with its path, what to change, and Make it private, which re-checks the folder and sets 0700; the start-up check is never loosened (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Persistence](../architecture.md#persistence).
 

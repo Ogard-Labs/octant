@@ -138,6 +138,7 @@ import {
   renameApiKey,
   replaceApiKeySecret,
   setActiveApiKey,
+  makeHostRuntimeDirectoryPrivate,
   startCredentialBroker,
   writeBridgeSecretProjection,
   type CredentialBroker,
@@ -287,6 +288,7 @@ import {
   createSingleFlight,
   assertAutomaticHostStartupEnabled,
   formatDesktopStartupFailure,
+  startupFailureRepair,
   probeHostInfoReceipt,
   probeLocalHost,
   createStderrTail,
@@ -5792,8 +5794,20 @@ async function handleFatalStartup(error: unknown): Promise<void> {
   await quitAfterStartupFailure({
     message: formatDesktopStartupFailure(error),
     log: logQuitProblem,
-    showFailure: (message, control) =>
-      showStartupFailure({ title: "Octant could not start", message, ...control }),
+    showFailure: (message, control) => {
+      const repair = startupFailureRepair(error, {
+        makePrivate: (path) => makeHostRuntimeDirectoryPrivate(path, process.getuid?.() ?? -1),
+        relaunch: () => app.relaunch(),
+        quit: control.quit,
+        log: logQuitProblem,
+      });
+      return showStartupFailure({
+        title: "Octant could not start",
+        message,
+        ...control,
+        ...(repair === undefined ? {} : { alternative: repair }),
+      });
+    },
     shutDown: () =>
       shutDownForQuit({
         closeAdmission: closeBrowserAdmissionForQuit,
