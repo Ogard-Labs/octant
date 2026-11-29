@@ -1,4 +1,4 @@
-import { ringForVersion } from "@octant/domain";
+import { OCTANT_KEYBINDING_ACTIONS, parseChord, ringForVersion } from "@octant/domain";
 import type { AppVersion } from "@octant/contracts/app-updates";
 import type { MenuItemConstructorOptions } from "electron";
 
@@ -15,6 +15,107 @@ export function developerToolsAllowed(build: {
   return !build.packaged || ringForVersion(build.version as AppVersion) !== "stable";
 }
 
+/** The View menu's window commands, each run by the focused window's own command. */
+export const VIEW_MENU_COMMANDS = [
+  "toggle-sidebar",
+  "toggle-terminal",
+  "toggle-environment",
+] as const;
+export type ViewMenuCommand = (typeof VIEW_MENU_COMMANDS)[number];
+
+export function isViewMenuCommand(value: unknown): value is ViewMenuCommand {
+  return VIEW_MENU_COMMANDS.some((command) => command === value);
+}
+
+/**
+ * The chords the View menu shows. Only the sidebar has one (Settings ›
+ * Keybindings); the terminal and Environment have none, so the menu names
+ * none rather than inventing one. The window reports the person's chord, so a
+ * rebound sidebar shows its own.
+ */
+export interface ViewMenuShortcuts {
+  readonly "toggle-sidebar"?: string | undefined;
+}
+
+export const DEFAULT_VIEW_MENU_SHORTCUTS: ViewMenuShortcuts = {
+  "toggle-sidebar": OCTANT_KEYBINDING_ACTIONS.find((action) => action.id === "toggle-sidebar")
+    ?.defaultChord,
+};
+
+const NAMED_ACCELERATOR_KEYS: Readonly<Record<string, string>> = {
+  arrowup: "Up",
+  arrowdown: "Down",
+  arrowleft: "Left",
+  arrowright: "Right",
+  escape: "Escape",
+  enter: "Enter",
+  space: "Space",
+  tab: "Tab",
+  backspace: "Backspace",
+  delete: "Delete",
+};
+
+/**
+ * An Octant chord (`Mod+\`) as a menu accelerator (`CmdOrCtrl+\`), or
+ * undefined for a chord that cannot be read or a key a menu cannot show. The
+ * menu shows it; the window's own listener still runs the chord and takes the
+ * key first, so the action never runs twice.
+ */
+export function chordAccelerator(chord: string | undefined): string | undefined {
+  if (chord === undefined) return undefined;
+  const parsed = parseChord(chord);
+  if (parsed.status !== "ok") return undefined;
+  const { key } = parsed.chord;
+  const named = NAMED_ACCELERATOR_KEYS[key];
+  const acceleratorKey =
+    named ??
+    (key.length === 1
+      ? key.toUpperCase()
+      : /^f([1-9]|1[0-9]|2[0-4])$/.test(key)
+        ? key.toUpperCase()
+        : undefined);
+  if (acceleratorKey === undefined) return undefined;
+  return [
+    ...(parsed.chord.mod ? ["CmdOrCtrl"] : []),
+    ...(parsed.chord.alt ? ["Alt"] : []),
+    ...(parsed.chord.shift ? ["Shift"] : []),
+    acceleratorKey,
+  ].join("+");
+}
+
+function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
+  const sidebarAccelerator = chordAccelerator(
+    (options.viewShortcuts ?? DEFAULT_VIEW_MENU_SHORTCUTS)["toggle-sidebar"],
+  );
+  const command = (id: ViewMenuCommand, label: string, accelerator?: string) => ({
+    label,
+    click: () => options.onViewCommand(id),
+    ...(accelerator === undefined ? {} : { accelerator }),
+  });
+  return {
+    label: "View",
+    submenu: [
+      command("toggle-sidebar", "Show or hide the sidebar", sidebarAccelerator),
+      command("toggle-terminal", "Show or hide the terminal"),
+      command("toggle-environment", "Show or hide Environment"),
+      { type: "separator" },
+      ...(options.developerTools
+        ? ([
+            { role: "reload" },
+            { role: "forceReload" },
+            { role: "toggleDevTools" },
+            { type: "separator" },
+          ] as const)
+        : []),
+      { role: "resetZoom" },
+      { role: "zoomIn" },
+      { role: "zoomOut" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+    ],
+  };
+}
+
 export interface ApplicationMenuOptions {
   readonly appName: string;
   readonly onOpenSettings: () => void;
@@ -28,6 +129,10 @@ export interface ApplicationMenuOptions {
    * items would let anyone at the keyboard reload it away or script it.
    */
   readonly developerTools: boolean;
+  /** View's window commands, sent to the focused window. */
+  readonly onViewCommand: (command: ViewMenuCommand) => void;
+  /** The chords the focused window reports; the defaults until it has. */
+  readonly viewShortcuts?: ViewMenuShortcuts;
 }
 
 /** Standard macOS application menu plus Octant's shared Settings surface. */
@@ -68,18 +173,7 @@ export function buildApplicationMenuTemplate(
     },
     { role: "fileMenu" },
     { role: "editMenu" },
-    options.developerTools
-      ? { role: "viewMenu" }
-      : {
-          label: "View",
-          submenu: [
-            { role: "resetZoom" },
-            { role: "zoomIn" },
-            { role: "zoomOut" },
-            { type: "separator" },
-            { role: "togglefullscreen" },
-          ],
-        },
+    viewMenu(options),
     { role: "windowMenu" },
   ];
 }

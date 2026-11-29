@@ -1602,6 +1602,17 @@ builds, and are hidden in a packaged stable release, decided by the build's
 version (maintainer decision, 2026-11-06). Octant Nightly hides them whenever
 it is packaged.
 
+View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
+**Show or hide Environment**, then zoom and Full Screen (maintainer request,
+2026-11-29; until then View held only zoom and Full Screen). Each sends one
+fixed command id to the focused window, which runs its own action: the sidebar
+chord's, and the Terminal and Environment tool buttons of the focused pane, so
+the menu reaches nothing a window could not already do. Only the sidebar has a
+chord, and the menu shows the one the window reports from Settings ›
+Keybindings (`Mod+\` by default); the terminal and Environment have none, so
+their items carry none. The window's own listener takes the chord first and
+prevents its default, so the action never runs twice.
+
 ### Desktop context menus
 
 Trusted top-level desktop windows may contribute a bounded native context menu

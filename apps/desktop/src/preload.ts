@@ -508,6 +508,12 @@ export interface OctantHostBridge {
   ) => Promise<boolean>;
   /** Reports the person's setting: whether the quit shortcut needs a second press. */
   readonly setQuitShortcutSecondPress: (needed: boolean) => void;
+  /** View › Show or hide the sidebar, the terminal or Environment, chosen in the native menu. */
+  readonly subscribeViewMenuCommand: (
+    listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
+  ) => () => void;
+  /** Reports the sidebar's chord, so the View menu shows the one the person set. */
+  readonly setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
   /** Prepare to shut down… from the menu, or Move threads first… from the quit confirmation. */
   readonly subscribePrepareToShutDown?: (
     listener: (request: { readonly fromQuit: boolean }) => void,
@@ -1454,6 +1460,28 @@ export function createHostBridge(
     setQuitShortcutSecondPress: (needed: boolean) => {
       void ipc
         .invoke(IPC_CHANNELS.quitShortcutSecondPress, needed !== false)
+        .catch(() => undefined);
+    },
+    subscribeViewMenuCommand: (
+      listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
+    ) => {
+      const receive: MaterialListener = (_event, value) => {
+        if (
+          value === "toggle-sidebar" ||
+          value === "toggle-terminal" ||
+          value === "toggle-environment"
+        )
+          listener(value);
+      };
+      ipc.on(IPC_CHANNELS.viewMenuCommand, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.viewMenuCommand, receive);
+    },
+    setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => {
+      const sidebar = shortcuts["toggle-sidebar"];
+      void ipc
+        .invoke(IPC_CHANNELS.viewMenuShortcuts, {
+          ...(typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {}),
+        })
         .catch(() => undefined);
     },
     subscribeStartNewAgent: (listener: () => void) => {

@@ -383,6 +383,7 @@ import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import { useSidebarToggleShortcut } from "./shell/useSidebarToggleShortcut";
+import { useViewMenuCommands } from "./shell/useViewMenuCommands";
 import { PlanUsageProvider } from "./usage/PlanUsageContext";
 import { FollowUpLineageProvider } from "./followUps/followUpLineage";
 import {
@@ -1606,12 +1607,11 @@ function LaunchedShell(
     },
     [sidebarIsDrawer],
   );
-  useSidebarToggleShortcut(
-    useCallback(
-      () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
-      [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
-    ),
+  const toggleSidebarFromKeyboard = useCallback(
+    () => setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
+    [presentedSidebarCollapsed, setSidebarCollapsedPersistent],
   );
+  useSidebarToggleShortcut(toggleSidebarFromKeyboard);
   useHomeShortcut(openHome);
   // A count tile on the collapsed rail asks for a list the rail cannot show,
   // so it expands the sidebar first; an open sidebar only switches its list.
@@ -5865,6 +5865,11 @@ function LaunchedShell(
     else if (value === "move-up") moveDockTile(tabId, "up");
     else if (value === "move-down") moveDockTile(tabId, "down");
   }
+  useViewMenuCommands(props.hostBridge, {
+    toggleSidebar: toggleSidebarFromKeyboard,
+    toggleTerminal: (opener) => toggleDockTool("terminal", opener),
+    toggleEnvironment: (opener) => toggleDockTool("environment", opener),
+  });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
     // The toggle asks for the dock as it is, empty or not.

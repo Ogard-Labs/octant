@@ -732,6 +732,7 @@ The menu bar is the closed-window fleet roster, read from the host rather than f
 - The menu bar raises no notifications, and thread titles never enter the public health response or diagnostics.
 - The renderer draws every context menu except the code editor's text-editing one (maintainer decision, 2026-11-15).
 - A contribution cannot supply roles, callbacks, paths, URLs or native commands.
+- The native View menu shows or hides the sidebar, the terminal and Environment through the window's own commands, with only the sidebar's chord as an accelerator (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Desktop menu bar](../architecture.md#desktop-menu-bar) and [Architecture: Desktop context menus](../architecture.md#desktop-context-menus).
 

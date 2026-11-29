@@ -193,6 +193,9 @@ import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import {
   buildApplicationMenuTemplate,
   buildWindowsLinuxMenuTemplate,
+  DEFAULT_VIEW_MENU_SHORTCUTS,
+  type ViewMenuCommand,
+  type ViewMenuShortcuts,
   developerToolsAllowed,
 } from "./applicationMenu";
 import { resolveUpdateFeedBaseUrl } from "./appUpdateFeed";
@@ -4548,6 +4551,18 @@ function installIpcHandlers(): void {
       }),
     );
   });
+  ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
+    ownedTopLevelWindowContext(event);
+    const sidebar =
+      typeof value === "object" && value !== null ? Reflect.get(value, "toggle-sidebar") : undefined;
+    // A chord the menu cannot show leaves the item without one; nothing else is read.
+    const next: ViewMenuShortcuts = {
+      "toggle-sidebar": typeof sidebar === "string" && sidebar.length <= 64 ? sidebar : undefined,
+    };
+    if (next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"]) return;
+    viewMenuShortcuts = next;
+    installApplicationMenu();
+  });
   ipcMain.handle(IPC_CHANNELS.quitShortcutSecondPress, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
     // Only an explicit false lifts the guard; anything else keeps it.
@@ -5956,6 +5971,9 @@ function requestInteractiveQuit(): void {
   );
 }
 
+// The chords the View menu shows, as the front window last reported them.
+let viewMenuShortcuts: ViewMenuShortcuts = DEFAULT_VIEW_MENU_SHORTCUTS;
+
 function installApplicationMenu(): void {
   const developerTools = developerToolsAllowed({
     packaged: app.isPackaged,
@@ -5964,6 +5982,12 @@ function installApplicationMenu(): void {
   const options = {
     appName: app.name,
     developerTools,
+    viewShortcuts: viewMenuShortcuts,
+    onViewCommand: (command: ViewMenuCommand) => {
+      const window = BrowserWindow.getFocusedWindow() ?? mainWindow;
+      if (window === undefined || window.isDestroyed()) return;
+      window.webContents.send(IPC_CHANNELS.viewMenuCommand, command);
+    },
     onQuit: (request: { readonly viaShortcut: boolean }) => quitShortcutGuard.request(request),
     onOpenSettings: () => {
       const window = BrowserWindow.getFocusedWindow() ?? mainWindow;
