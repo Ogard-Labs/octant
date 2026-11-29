@@ -33,7 +33,11 @@ workspace at every width.
 
 Settings is the same shell with a 920px measure and its own
 navigation rail; the rail names each group of pages with a quiet label and
-draws no hairline between groups. There are six groups, each one question a
+draws no hairline between groups. When the page list is taller than the rail, it
+fades over 24px at the bottom edge while more lies below, and at the top edge
+once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls
+rather than as the last page (maintainer request, 2026-11-29); a list that fits
+draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
 | Group          | Pages, in order                                                            | The question it answers                                                     |
@@ -536,7 +540,10 @@ previous Full-access-only choice never returns as a Windows control, and Windows
 gets the same Strict control as it becomes accepted there
 ([Windows Strict, phase 1](../architecture.md#windows-strict-phase-1)).
 
-The panel shows effective Strict state and source, full folder paths, supported
+Its rows sit in the section's card (`.setgroup`), like every other Settings
+page: Applies to in one card, Effective protection through Personal files and
+credentials in the next, with the Strict line and the running-work note between
+them. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
 separately in expanded details. Unsupported requirements and enrollment limits
