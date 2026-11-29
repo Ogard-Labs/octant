@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
@@ -10,6 +10,9 @@ import { resolveChatMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
 import { ToolActivity, type ToolCall } from "./ToolActivity";
 import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
+import { holdsControls, messageAccessibility, spokenMessage } from "./messageSpeech";
+import { useScreenReaderRunning } from "./useScreenReader";
+import { messageTime } from "./turnTime";
 
 export interface MessageBubbleProps {
   readonly role: string;
@@ -17,8 +20,12 @@ export interface MessageBubbleProps {
   /** Structured parts from host when present (preferred over body fences). */
   readonly parts?: ReadonlyArray<ChatMessagePart>;
   readonly testID?: string;
-  /** Show actions under assistant messages. Default true. */
-  readonly showActions?: boolean;
+  /**
+   * Show the row of action glyphs under the message at rest: the thread's
+   * newest reply does, every other message only once long-pressed. Its
+   * actions are in the long-press menu and the screen-reader actions either way.
+   */
+  readonly actionRow?: boolean;
   /** Extra actions (e.g. Retry) appended after Copy. */
   readonly extraActions?: ReadonlyArray<MessageActionItem>;
   /** Fork from here and Rewind to here; shown under either role's message. */
@@ -69,7 +76,17 @@ export function MessageBubble(props: MessageBubbleProps) {
   const { colors } = useTheme();
   const user = isUserRole(props.role);
   const research = isResearchRole(props.role);
-  const showActions = props.showActions !== false && !user && !research;
+  // A long press shows the row on platforms that say when their menu opens.
+  const [revealed, setRevealed] = useState(false);
+  // A message holding a code block or a link is not heard as one element, so
+  // its actions are reached as the row's buttons while a screen reader runs.
+  const screenReader = useScreenReaderRunning();
+  const actionRow = props.actionRow === true || revealed || screenReader;
+  const heardAsOne = (text: string, actions: ReadonlyArray<MessageActionItem>) =>
+    actions.length === 0 || holdsControls(text)
+      ? {}
+      : messageAccessibility(spokenMessage(text), actions);
+  const menuTitle = props.at === undefined ? undefined : messageTime(props.at, new Date());
   const parts = useMemo(
     () =>
       groupToolCalls(
@@ -124,28 +141,40 @@ export function MessageBubble(props: MessageBubbleProps) {
     const actions = [copy, ...(props.turnActions ?? [])];
     return (
       <View style={[styles.row, styles.rowUser]} testID={props.testID}>
-        <MessageMenu actions={actions} style={styles.userMenu}>
-          <View style={[styles.bubble, styles.bubbleUser]}>
+        <MessageMenu
+          actions={actions}
+          onReveal={() => setRevealed(true)}
+          style={styles.userMenu}
+          title={menuTitle}
+        >
+          <View style={[styles.bubble, styles.bubbleUser]} {...heardAsOne(props.body, actions)}>
             <MessageBlocks text={props.body} tone="user" />
           </View>
         </MessageMenu>
-        <MessageActions
-          actions={actions}
-          at={props.at}
-          trailing
-          {...(props.testID === undefined ? {} : { testID: `${props.testID}-actions` })}
-        />
+        {actionRow ? (
+          <MessageActions
+            actions={actions}
+            at={props.at}
+            trailing
+            {...(props.testID === undefined ? {} : { testID: `${props.testID}-actions` })}
+          />
+        ) : null}
       </View>
     );
   }
 
   const actions = [
-    ...(showActions ? [copy, ...(props.extraActions ?? [])] : []),
+    ...(research ? [] : [copy, ...(props.extraActions ?? [])]),
     ...(props.turnActions ?? []),
   ];
   return (
     <View style={[styles.row, styles.rowAssistant]} testID={props.testID}>
-      <MessageMenu actions={actions} style={styles.assistantMenu}>
+      <MessageMenu
+        actions={actions}
+        onReveal={() => setRevealed(true)}
+        style={styles.assistantMenu}
+        title={menuTitle}
+      >
         <View style={styles.assistantStack}>
           {parts.map((part, index) => {
             // The level is in the key so a change of level remounts each panel
@@ -177,6 +206,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             return (
               <View
                 key={key}
+                {...heardAsOne(part.text, actions)}
                 {...(props.testID === undefined ? {} : { testID: `${props.testID}-prose` })}
               >
                 <MessageBlocks text={part.text} tone="assistant" />
@@ -185,7 +215,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           })}
         </View>
       </MessageMenu>
-      {actions.length > 0 ? (
+      {actionRow && actions.length > 0 ? (
         <MessageActions
           actions={actions}
           at={props.at}

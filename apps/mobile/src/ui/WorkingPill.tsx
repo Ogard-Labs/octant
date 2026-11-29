@@ -7,6 +7,8 @@ import { turnElapsed } from "./turnTime";
 /** What the running turn is doing, floating over the end of the transcript. */
 export function WorkingPill(props: {
   readonly label: string;
+  /** What a screen reader hears where the label reads on into the clock. */
+  readonly spoken?: string | undefined;
   /** When the turn started; absent, the pill names the state alone. */
   readonly since?: string | undefined;
 }) {
@@ -38,7 +40,7 @@ export function WorkingPill(props: {
       <ComposerSurface contentStyle={styles.content} radius={18}>
         {/* The clock ticks for the eye; a screen reader hears the state once. */}
         <Text
-          accessibilityLabel={props.label}
+          accessibilityLabel={props.spoken ?? props.label}
           maxFontSizeMultiplier={1.6}
           style={styles.text}
           testID="mobile-composer-busy"

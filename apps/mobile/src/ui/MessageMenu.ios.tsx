@@ -5,7 +5,8 @@ import { systemSymbol } from "./symbols";
 
 /**
  * A message with its actions in the system's menu on a long press, the
- * message lifted over it. The same actions stay under the message for one tap.
+ * message lifted over it and its time at the head. The system says nothing
+ * when the menu opens, so the menu itself is how an older message is acted on.
  */
 export function MessageMenu(props: MessageMenuProps) {
   if (props.actions.length === 0) return <View style={props.style}>{props.children}</View>;
@@ -25,6 +26,7 @@ export function MessageMenu(props: MessageMenuProps) {
       }}
       shouldOpenOnLongPress
       {...(props.style === undefined ? {} : { style: props.style })}
+      {...(props.title === undefined || props.title === "" ? {} : { title: props.title })}
     >
       {props.children}
     </MenuView>

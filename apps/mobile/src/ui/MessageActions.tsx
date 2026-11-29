@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import type { MobileIconName } from "./symbols";
 import { Icon } from "./Icon";
 import { messageTime } from "./turnTime";
-import { space, typography, useTheme } from "../../design-system";
+import { typography, useTheme } from "../../design-system";
 
 export interface MessageActionItem {
   readonly id: string;
@@ -12,9 +12,13 @@ export interface MessageActionItem {
   readonly onPress: () => void | Promise<void>;
 }
 
+/** The smallest target a finger can hit without aiming. */
+const TARGET = 44;
+
 /**
- * Message action row for copy and follow-up actions.
- * Glass-adjacent hairline chips use Distilled-owned components and copy.
+ * The row of action glyphs under a message, with its time. Only the newest
+ * reply and a message the person long-pressed show it; every action also
+ * stays in the message's long-press menu and in its screen-reader actions.
  */
 export function MessageActions(props: {
   readonly actions: ReadonlyArray<MessageActionItem>;
@@ -32,19 +36,22 @@ export function MessageActions(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        // The outer targets reach past the row's ends so the glyphs line up
+        // with the message's edge while each target keeps its full size.
         row: {
           flexDirection: "row",
           alignItems: "center",
-          gap: space.lg,
-          marginTop: 2,
-          marginBottom: space.sm,
+          marginHorizontal: -(TARGET - iconSize) / 2,
+          marginTop: -4,
         },
-        // Plain glyphs in the muted ink, each with its name spoken; the slop
-        // keeps a 44pt target without boxing each one.
+        // Plain glyphs in the muted ink, each with its name spoken, on a whole
+        // 44pt target: a slop around an 18pt glyph was easy to miss.
         chip: {
-          minHeight: 28,
+          minWidth: TARGET,
+          minHeight: TARGET,
           flexDirection: "row",
           alignItems: "center",
+          justifyContent: "center",
           gap: 4,
         },
         label: {
@@ -56,12 +63,13 @@ export function MessageActions(props: {
           color: colors.textTertiary,
           fontSize: typography.meta.fontSize,
           fontVariant: ["tabular-nums"],
+          paddingHorizontal: (TARGET - iconSize) / 2,
         },
         labelActive: {
           color: colors.accent,
         },
       }),
-    [colors],
+    [colors, iconSize],
   );
 
   const time = props.at === undefined ? "" : messageTime(props.at, new Date());
@@ -90,7 +98,6 @@ export function MessageActions(props: {
                 setTimeout(() => setActiveId(undefined), 1200);
               })();
             }}
-            hitSlop={12}
             style={({ pressed }) => [styles.chip, pressed ? { opacity: 0.5 } : null]}
             testID={`mobile-message-action-${action.id}`}
           >

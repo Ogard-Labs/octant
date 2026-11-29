@@ -63,8 +63,9 @@ export const MOBILE_COPY = {
   threadEmpty: "Select a thread from Inbox.",
   threadStart: "Start the conversation with your host.",
   threadStartHelp: "Follow-ups stream on the paired host. Pick a model, then send.",
-  reasoningTitle: "Reasoning",
+  // One name for a turn's thinking in every mode, as the desktop names it.
   thinking: "Thinking",
+  thoughtBriefly: "Thought briefly",
   thoughtFor: (seconds: number): string =>
     seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m`,
   toolCallsTruncated: "Later calls are on your computer.",
@@ -319,7 +320,11 @@ export const MOBILE_COPY = {
   queueWhileTurnRuns: "The turn is running. What you send now waits for the next turn.",
   queueKeepsAttachments:
     "The turn is running. Your words wait for the next turn; attachments stay here for a message after it.",
-  turnWaitingOnUsageLimit: "Waiting for the usage limit to reset",
+  // A held turn names when its limit resets; a clock beside the old words
+  // read as a countdown while it counted up from the turn's start.
+  turnUsageLimitResets: (time: string): string => `Usage limit resets ${time}`,
+  turnUsageLimitWaiting: "Waiting on the usage limit",
+  turnUsageLimitWaitingFor: "Waiting on the usage limit for",
   steeredMessage: "Sent while the turn ran",
   routineReceiptLabel: "Created automation",
   routineReceiptPaused: "created paused",

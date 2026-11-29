@@ -70,6 +70,7 @@ import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
 import { pruneFileMentionPaths, recordFileMentionPath } from "../ui/fileMentions";
 import { FloatingComposer } from "../ui/FloatingComposer";
+import { usageLimitWait } from "../ui/turnTime";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
@@ -86,7 +87,10 @@ import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
 import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
-import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { JumpToLatest } from "./thread/JumpToLatest";
+import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
+import { TranscriptList } from "./thread/TranscriptList";
+import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
@@ -162,7 +166,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const connectionStatus = useConnectionStatus(supervisor);
   const staleGate = useMemo(() => presentStaleHostSecurity(hostHealth), [hostHealth]);
   const models = usePlacementHostModels(transport);
-  // The page already ends above the bar, which the keyboard covers.
+  // The page already ends above the bar, which the keyboard covers, so the
+  // composer rises and the transcript makes room by the rest of it.
   const insets = useSafeAreaInsets();
   const { drafts, lastStanding: standingKept, noteStanding, projectName } = useMobileThreads();
   const draftKey =
@@ -261,7 +266,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [setPanesOpen],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const listRef = useRef<LegendListRef>(null);
+  const listRef = useRef<TranscriptListRef>(null);
   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");
   // The surfaces on offer come from the shared remote matrix, so a host that
   // would refuse one never has it shown here.
@@ -722,14 +727,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A turn the provider stopped at a usage limit still holds the thread, as on
   // the desktop, but nothing runs until the limit resets, so the composer must
   // not say the computer is working.
-  const latestTurnAtUsageLimit =
-    selected?.mode === "work"
-      ? work.turns?.at(-1)?.status === "waiting" &&
-        work.turns.at(-1)?.failure?.usageLimit !== undefined
-      : selected?.mode === "code"
-        ? code.conversation?.hasLater === false &&
-          code.conversation.turns.at(-1)?.usageLimit !== undefined
-        : false;
+  const usageLimitStop = (() => {
+    if (selected?.mode === "work") {
+      const last = work.turns?.at(-1);
+      const limit = last?.failure?.usageLimit;
+      return last?.status !== "waiting" || limit === undefined
+        ? undefined
+        : { resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
+    }
+    if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
+    const last = code.conversation.turns.at(-1);
+    return last?.usageLimit === undefined
+      ? undefined
+      : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
+  })();
+  // A reset the pill names is looked at again when it comes, so the pill then
+  // says how long the turn has waited instead of a time already past.
+  const [resetChecks, setResetChecks] = useState(0);
+  const resetsAt = usageLimitStop?.resetsAt;
+  useEffect(() => {
+    const due = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - Date.now();
+    if (Number.isNaN(due) || due < 0) return;
+    // Within a timer's range; a later reset is looked at again on the hour.
+    const timer = setTimeout(
+      () => setResetChecks((count) => count + 1),
+      Math.min(due + 1_000, 3_600_000),
+    );
+    return () => clearTimeout(timer);
+  }, [resetChecks, resetsAt]);
+  const usageLimitPill =
+    usageLimitStop === undefined
+      ? undefined
+      : usageLimitWait(usageLimitStop.resetsAt, usageLimitStop.stoppedAt, new Date());
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ResumeOffer | undefined = (() => {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo)
@@ -873,6 +902,62 @@ export function ThreadScreen(props: ThreadScreenProps) {
     void listRef.current?.scrollToIndex({ index: focusIndex, viewOffset: 12, animated: true });
   }, [focusIndex, focusToken]);
 
+  // The screen is mounted again whenever the window changes between one and
+  // two columns, so a reader who had scrolled up is put back on the row they
+  // were reading rather than at the newest turn. A search hit names its own turn.
+  const [restoring, setRestoring] = useState<{
+    readonly thread: string;
+    readonly position: ReadingPosition | undefined;
+  }>(() => ({
+    thread: draftKey,
+    position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
+  }));
+  // While a turn runs, a reader scrolled up is offered the way back to it.
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  if (restoring.thread !== draftKey) {
+    setRestoring({
+      thread: draftKey,
+      position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
+    });
+    setAwayFromEnd(false);
+  }
+  const restoreTo = restoring.thread === draftKey ? restoring.position : undefined;
+  const restoreIndex =
+    restoreTo === undefined ? -1 : transcriptRows.findIndex((row) => row.key === restoreTo.rowKey);
+  // A full view (the Browser) empties the list; the place waits for the transcript.
+  const transcriptRead = !fullView && transcriptRows.length > 0;
+  useEffect(() => {
+    if (restoreTo === undefined || !transcriptRead) return;
+    // A row that is gone (rewound, or on a page no longer shown) leaves the
+    // reader at the newest turn, as a thread opened afresh.
+    if (restoreIndex < 0) void listRef.current?.scrollToEnd({ animated: false });
+    else
+      void listRef.current?.scrollToKey({
+        key: restoreTo.rowKey,
+        viewOffset: -restoreTo.offset,
+        // The offset is from the row's start; the list would otherwise align
+        // its last row by its end.
+        viewPosition: 0,
+        animated: false,
+      });
+    setRestoring((current) => ({ thread: current.thread, position: undefined }));
+  }, [restoreIndex, restoreTo, transcriptRead]);
+
+  const noteScroll = () => {
+    const list = listRef.current;
+    if (list === null || restoreTo !== undefined || fullView) return;
+    const following = list.getState().isWithinMaintainScrollAtEndThreshold;
+    setAwayFromEnd(!following);
+    if (following) {
+      liveReadingPositions.keep(draftKey, undefined);
+      return;
+    }
+    // Undefined until the list has placed its rows; the last place read stands.
+    const anchor = list.anchorVisibleContent({ hold: false });
+    if (anchor !== undefined)
+      liveReadingPositions.keep(draftKey, { rowKey: anchor.key, offset: anchor.offset });
+  };
+
   const canSubmitPrompt = !turnControl.pending && composerEditable && prompt.trim().length > 0;
   const triggerSubmit = () => {
     if (!canSubmitPrompt || selected === undefined) return;
@@ -966,6 +1051,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
         viewName: { flex: 1, color: colors.textSecondary, fontSize: 13, fontWeight: "500" },
         viewFloat: { padding: 4 },
         stage: { flex: 1 },
+        jumpPlace: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: mobileSpacing.xs,
+          alignItems: "center",
+        },
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
@@ -1124,7 +1216,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
-      <KeyboardRoom leaves={insets.bottom} style={styles.shell} testID="mobile-thread-screen">
+      <View style={styles.shell} testID="mobile-thread-screen">
         <ScreenHeader
           actions={
             offlineDemo || transport === undefined
@@ -1270,15 +1362,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
         )}
 
         <View style={styles.stage}>
-          <LegendList
+          <TranscriptList
             ref={listRef}
+            // A short thread sits against the composer, where its newest turn is.
+            alignItemsAtEnd={!fullView}
             contentContainerStyle={styles.content}
             data={fullView ? [] : transcriptRows}
-            estimatedItemSize={160}
             // A thread opens on its newest turn and stays there as it grows,
             // until the person scrolls up to read or a search names a turn.
-            initialScrollAtEnd={props.focusTurnId === undefined}
-            keyExtractor={(row) => row.key}
+            initialScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
+            keyboardOffset={insets.bottom}
             ListFooterComponent={
               fullView ? null : (
                 <View style={styles.listEnds}>
@@ -1474,14 +1567,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </View>
             }
-            maintainScrollAtEnd={props.focusTurnId === undefined}
-            recycleItems={false}
-            renderItem={({ item }) => item.node}
+            maintainScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
+            onScroll={noteScroll}
             style={styles.scroll}
-            {...(Platform.OS === "web"
-              ? {}
-              : { keyboardShouldPersistTaps: "handled", testID: "mobile-thread-transcript" })}
           />
+          {turnLive &&
+          awayFromEnd &&
+          !fullView &&
+          !(selected.mode === "code" && code.conversation?.hasLater === true) ? (
+            <View pointerEvents="box-none" style={styles.jumpPlace}>
+              <KeyboardRoom leaves={insets.bottom}>
+                <JumpToLatest
+                  onPress={() => {
+                    setAwayFromEnd(false);
+                    void listRef.current?.scrollToEnd({ animated: true });
+                  }}
+                />
+              </KeyboardRoom>
+            </View>
+          ) : null}
           {viewFloating &&
           activeSurface === "browser" &&
           !offlineDemo &&
@@ -1513,49 +1617,131 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ) : null}
         </View>
 
-        {pendingAttachments.length > 0 ? (
-          <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
-            {pendingAttachments.map((attachment) => (
-              <Text key={attachment.id} style={styles.pendingChip}>
-                {MOBILE_COPY.attachPending}: {attachment.displayName}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-        {selected.mode === "code" && code.conversation?.hasLater === true ? (
-          <ResumeBar
-            busy={false}
-            offer={{
-              label: MOBILE_COPY.threadEarlierPage,
-              actionLabel: MOBILE_COPY.threadJumpToLatest,
-              onPress: () => void code.jumpToLatest(),
-            }}
+        {/* Everything at the foot rides on the keyboard together. */}
+        <KeyboardRoom leaves={insets.bottom}>
+          {pendingAttachments.length > 0 ? (
+            <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
+              {pendingAttachments.map((attachment) => (
+                <Text key={attachment.id} style={styles.pendingChip}>
+                  {MOBILE_COPY.attachPending}: {attachment.displayName}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+          {selected.mode === "code" && code.conversation?.hasLater === true ? (
+            <ResumeBar
+              busy={false}
+              offer={{
+                label: MOBILE_COPY.threadEarlierPage,
+                actionLabel: MOBILE_COPY.threadJumpToLatest,
+                onPress: () => void code.jumpToLatest(),
+              }}
+            />
+          ) : null}
+          {turnControl.queue === undefined ? null : (
+            <QueuedMessages
+              actions={threadQueueActions(
+                {
+                  offlineDemo,
+                  composerEditable: composerAccess.editable,
+                  allowProductMutations: staleGate.allowProductMutations,
+                },
+                {
+                  onEdit: turnControl.editQueued,
+                  onRemove: (messageId) => void turnControl.removeQueued(messageId),
+                  onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
+                },
+              )}
+              changing={turnControl.pending}
+              queue={turnControl.queue}
+            />
+          )}
+          {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
+          <SubagentsPill
+            liveTasks={threadAgents.liveTasks}
+            onPress={() => setAgentsOpen(true)}
+            subagents={threadAgents.subagents}
           />
-        ) : null}
-        {turnControl.queue === undefined ? null : (
-          <QueuedMessages
-            actions={threadQueueActions(
-              {
-                offlineDemo,
-                composerEditable: composerAccess.editable,
-                allowProductMutations: staleGate.allowProductMutations,
-              },
-              {
-                onEdit: turnControl.editQueued,
-                onRemove: (messageId) => void turnControl.removeQueued(messageId),
-                onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
-              },
-            )}
-            changing={turnControl.pending}
-            queue={turnControl.queue}
-          />
-        )}
-        {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
-        <SubagentsPill
-          liveTasks={threadAgents.liveTasks}
-          onPress={() => setAgentsOpen(true)}
-          subagents={threadAgents.subagents}
-        />
+          {selected.mode === "chat" ? (
+            <>
+              <FloatingComposer
+                busy={!unreached && liveBusy}
+                busyLabel={
+                  chat.activeAttempt !== undefined
+                    ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
+                    : MOBILE_COPY.working
+                }
+                busySince={
+                  chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt
+                }
+                editable={composerEditable}
+                footerHint={unreached ? undefined : composerAccess.reason}
+                modelDriverKind={selectedModel?.driverKind}
+                modelLabel={modelLabel}
+                onChangeText={setPrompt}
+                onPressModel={() => setModelOpen(true)}
+                slashCommands={attachmentModel?.commands}
+                slashProviderLabel={attachmentModel?.detail}
+                onSubmit={() =>
+                  unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
+                }
+                queues={queues}
+                sending={turnControl.pending}
+                {...(chat.activeAttempt === undefined ? attachProps : {})}
+                {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
+                  ? { onStop: () => void chat.stop() }
+                  : {})}
+                placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
+                testID="mobile-thread-composer"
+                typedScope={typedScope}
+                value={prompt}
+                voice={voice}
+              />
+            </>
+          ) : (
+            <FloatingComposer
+              busy={!unreached && (busy || workTurnLive || codeTurnLive)}
+              busyLabel={
+                !busy && usageLimitPill !== undefined
+                  ? usageLimitPill.label
+                  : subagentsWorking > 0
+                    ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
+                    : MOBILE_COPY.working
+              }
+              busySince={
+                !busy && usageLimitPill !== undefined
+                  ? usageLimitPill.since
+                  : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt)
+              }
+              busySpoken={!busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined}
+              editable={composerEditable}
+              footerHint={unreached ? undefined : composerAccess.reason}
+              {...(levelLabel === undefined
+                ? {}
+                : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
+              onChangeText={setPrompt}
+              onChooseFileMention={(relativePath) =>
+                setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
+              }
+              fileMentionScope={unreached ? undefined : fileMentionScope}
+              fileMentionTransport={unreached ? undefined : transport}
+              slashCommands={attachmentModel?.commands}
+              slashProviderLabel={attachmentModel?.detail}
+              onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
+              queues={queues}
+              sending={turnControl.pending}
+              {...(turnControl.stop === undefined
+                ? {}
+                : { onStop: () => void turnControl.stop?.() })}
+              {...(workTurnLive || codeTurnLive ? {} : attachProps)}
+              placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
+              testID="mobile-thread-composer"
+              typedScope={typedScope}
+              value={prompt}
+              voice={voice}
+            />
+          )}
+        </KeyboardRoom>
         <SubagentsSheet
           liveTasks={threadAgents.liveTasks}
           onClose={() => setAgentsOpen(false)}
@@ -1590,76 +1776,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : {})}
         />
-        {selected.mode === "chat" ? (
-          <>
-            <FloatingComposer
-              busy={!unreached && liveBusy}
-              busyLabel={
-                chat.activeAttempt !== undefined
-                  ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
-                  : MOBILE_COPY.working
-              }
-              busySince={chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt}
-              editable={composerEditable}
-              footerHint={unreached ? undefined : composerAccess.reason}
-              modelDriverKind={selectedModel?.driverKind}
-              modelLabel={modelLabel}
-              onChangeText={setPrompt}
-              onPressModel={() => setModelOpen(true)}
-              slashCommands={attachmentModel?.commands}
-              slashProviderLabel={attachmentModel?.detail}
-              onSubmit={() =>
-                unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
-              }
-              queues={queues}
-              sending={turnControl.pending}
-              {...(chat.activeAttempt === undefined ? attachProps : {})}
-              {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
-                ? { onStop: () => void chat.stop() }
-                : {})}
-              placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
-              testID="mobile-thread-composer"
-              typedScope={typedScope}
-              value={prompt}
-              voice={voice}
-            />
-          </>
-        ) : (
-          <FloatingComposer
-            busy={!unreached && (busy || workTurnLive || codeTurnLive)}
-            busyLabel={
-              !busy && latestTurnAtUsageLimit
-                ? MOBILE_COPY.turnWaitingOnUsageLimit
-                : subagentsWorking > 0
-                  ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
-                  : MOBILE_COPY.working
-            }
-            busySince={runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt}
-            editable={composerEditable}
-            footerHint={unreached ? undefined : composerAccess.reason}
-            {...(levelLabel === undefined
-              ? {}
-              : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
-            onChangeText={setPrompt}
-            onChooseFileMention={(relativePath) =>
-              setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
-            }
-            fileMentionScope={unreached ? undefined : fileMentionScope}
-            fileMentionTransport={unreached ? undefined : transport}
-            slashCommands={attachmentModel?.commands}
-            slashProviderLabel={attachmentModel?.detail}
-            onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
-            queues={queues}
-            sending={turnControl.pending}
-            {...(turnControl.stop === undefined ? {} : { onStop: () => void turnControl.stop?.() })}
-            {...(workTurnLive || codeTurnLive ? {} : attachProps)}
-            placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
-            testID="mobile-thread-composer"
-            typedScope={typedScope}
-            value={prompt}
-            voice={voice}
-          />
-        )}
         <BottomSheet
           onClose={() => setDetailsOpen(false)}
           testID="mobile-thread-details"
@@ -1830,7 +1946,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           values={chat.modelOptionValues}
           visible={modelOpen}
         />
-      </KeyboardRoom>
+      </View>
       {standaloneInspector ? (
         <View
           style={{

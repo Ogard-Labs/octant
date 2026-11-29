@@ -17,13 +17,12 @@ export interface ReasoningPartProps {
   readonly testID?: string;
 }
 
-/** Collapsible reasoning / thinking panel on Distilled glass or flat surfaces. */
-export function ReasoningPart(props: ReasoningPartProps) {
+function useThinkingStyles() {
   const { colors } = useTheme();
-  const [expanded, setExpanded] = useState(props.defaultExpanded === true);
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
+  return useMemo(
+    () => ({
+      colors,
+      styles: StyleSheet.create({
         header: {
           minHeight: 32,
           flexDirection: "row",
@@ -54,26 +53,50 @@ export function ReasoningPart(props: ReasoningPartProps) {
         },
         wrap: { marginBottom: space.xs },
       }),
-    [colors, props.preview],
+    }),
+    [colors],
   );
+}
+
+/**
+ * A turn's thinking where only its length was kept ("Thought for 12s"), or
+ * while it runs: the same row as the open-able panel, opening nothing, so
+ * Chat, Work and Code name thinking one way.
+ */
+export function ThinkingLine(props: { readonly label: string; readonly testID?: string }) {
+  const { colors, styles } = useThinkingStyles();
+  return (
+    <View style={styles.header} testID={props.testID ?? "mobile-thinking-line"}>
+      {/* The same 20pt column as the tool rail's marks, so the two rows start their text together. */}
+      <View style={styles.markColumn}>
+        <Icon color={colors.textTertiary} name="bulb-outline" size={15} />
+      </View>
+      <Text style={styles.title}>{props.label}</Text>
+    </View>
+  );
+}
+
+/** A reply's thinking, shut behind its row until opened. */
+export function ReasoningPart(props: ReasoningPartProps) {
+  const { colors, styles } = useThinkingStyles();
+  const [expanded, setExpanded] = useState(props.defaultExpanded === true);
   const preview = expanded ? "" : (props.preview ?? "");
 
   return (
     <View style={styles.wrap} testID={props.testID ?? "mobile-reasoning-part"}>
       <View>
         <Pressable
-          accessibilityLabel={MOBILE_COPY.reasoningTitle}
+          accessibilityLabel={MOBILE_COPY.thinking}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((value) => !value)}
           style={styles.header}
           testID="mobile-reasoning-toggle"
         >
-          {/* The same 20pt column as the tool rail's marks, so the two rows start their text together. */}
           <View style={styles.markColumn}>
-            <Icon color={colors.textTertiary} name="sparkles-outline" size={15} />
+            <Icon color={colors.textTertiary} name="bulb-outline" size={15} />
           </View>
-          <Text style={styles.title}>{MOBILE_COPY.reasoningTitle}</Text>
+          <Text style={styles.title}>{MOBILE_COPY.thinking}</Text>
           {preview === "" ? null : (
             <Text
               aria-hidden

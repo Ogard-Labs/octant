@@ -10,6 +10,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "add-circle-outline": "plus.circle",
   "alarm-outline": "alarm",
   "alert-circle-outline": "exclamationmark.circle",
+  "arrow-down": "arrow.down",
   "arrow-forward": "arrow.right",
   "arrow-undo-outline": "arrow.uturn.backward",
   "arrow-up": "arrow.up",

@@ -153,7 +153,7 @@ older, with the full date in its title. The buttons are 14px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
 moves nothing: the thread's last reply keeps it visible at rest, an older reply
 shows it on hover or keyboard focus, and touch and increased contrast always
-show it. A reply still working has no row. A failed or interrupted reply shows
+show it (the phone keeps it to the last reply; see [Message actions](#message-actions)). A reply still working has no row. A failed or interrupted reply shows
 its time (its last update, or its start when none is journaled yet). Fork also
 stays in a turn's "…" menu. The turn header above the reply keeps only the
 status, how long it took, and the provider and time in its hover details.
@@ -352,7 +352,9 @@ of the disjoint stretches between provider events, journaled as a cumulative
 total when each stretch ends, so a rebuilt transcript reads the same figure a
 live one showed. A turn whose host kept only the total — reasoning text is
 never recorded for it — still draws the measured row, as a plain line that
-opens nothing.
+opens nothing. The phone draws one Thinking row in Chat, Work and Code: a bulb
+in the marks' column, the name, and a chevron only where there is thinking
+text to open.
 
 The folded "tool calls" group says what ran in marks, not only a count: an icon
 and a number per kind, most frequent first ("terminal 4, file 5, pencil 2"), at
@@ -496,6 +498,15 @@ end of a following transcript, a secondary **Jump to latest** button floats at
 the foot of the transcript; it returns to the end, resumes following, and goes
 away once the reader is back at the end.
 
+On the phone, Jump to latest floats while a turn runs and the reader has
+scrolled away from it, riding the keyboard with the composer, and a short
+thread sits against the composer rather than under the header. Dragging the
+transcript pulls the keyboard down with the finger, and the newest message
+stays above the composer while it moves. The phone keeps the reader's row per
+thread in memory, so a change between one and two columns (a fold or a
+resize), which mounts the thread again, leaves them on it; a row that is gone
+leaves them at the end.
+
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
 focus is still on the sidebar row that just chose it; the code editor and the
 terminal keep their own Find. Closing the find bar returns focus to what had it
@@ -518,6 +529,17 @@ jump happens once: after its message has been shown, nothing jumps back to it.
 Message timestamps and direct Copy controls share one reserved row. They appear
 on message hover or keyboard focus and stay visible on touch and high-contrast
 interfaces. Revealing them must not move the transcript.
+
+The phone shows the row under the thread's newest reply alone, and under
+another message once it is long-pressed where the system says its menu opened
+(Android): a row of glyphs under every message of a long thread was noise, and
+each glyph sat on an 18pt by 28pt target. Every message keeps Copy, Fork from
+here and Rewind to here (and Retry where offered) in its long-press menu,
+headed on iOS by the message's time. A message without a code block or a link
+is one element a screen reader lands on that offers the same actions; one with
+them keeps its Copy code button and links in reach rather than being heard as
+one. While a screen reader runs, every message shows its row. Each glyph is a
+44pt target.
 
 ## Outside content on tool rows
 
@@ -1454,7 +1476,10 @@ attempt's own account and model, would go back to the limited account; after a
 Chat model switch on the same account the strip and that retry stay. While
 a resume is still scheduled for a released stop (a Work or Code model-only
 change leaves it armed) the strip stays with Cancel resume alone. It never
-shows plan meters. The transcript keeps one quiet line per
+shows plan meters. On the phone, the working pill over the composer names the
+reset ("Usage limit resets 3:40 PM") or, when the provider gave none or it has
+passed, how long the turn has waited since it stopped ("Waiting on the usage
+limit for 3d 2h"), and a Code turn's waiting row adds no line of its own. The transcript keeps one quiet line per
 stop in Chat and Work, the provider's sentence and its reset as a clock time,
 and no actions. Code keeps that line for its latest provider turn only, once,
 not again beside its waiting row: an earlier stop's line goes when a later

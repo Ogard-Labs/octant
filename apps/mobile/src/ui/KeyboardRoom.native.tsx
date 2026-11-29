@@ -1,22 +1,19 @@
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { useMemo } from "react";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 import type { KeyboardRoomProps } from "./KeyboardRoom";
 
 /**
- * A view that keeps its foot on the keyboard, frame by frame. The system's own
- * notices name where the keyboard is going and not where it ends: the bar of
- * suggestions over it comes and goes after them.
+ * What stands at the foot of the screen rides on top of the keyboard, moved
+ * rather than laid out again: padding the whole screen on every frame of the
+ * keyboard's travel relaid the transcript each frame, and an interactive drag
+ * is a frame for every point the finger moves.
  */
 export function KeyboardRoom(props: KeyboardRoomProps) {
-  const { height } = useReanimatedKeyboardAnimation();
   const leaves = props.leaves ?? 0;
-  const room = useAnimatedStyle(
-    () => ({ paddingBottom: Math.max(0, -height.value - leaves) }),
-    [leaves],
-  );
+  const offset = useMemo(() => ({ closed: 0, opened: leaves }), [leaves]);
   return (
-    <Animated.View style={[props.style, room]} testID={props.testID}>
+    <KeyboardStickyView offset={offset} style={props.style} testID={props.testID}>
       {props.children}
-    </Animated.View>
+    </KeyboardStickyView>
   );
 }
