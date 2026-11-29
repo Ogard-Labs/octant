@@ -340,6 +340,7 @@ it.each(["answered", "cancelled", "expired", "recovery-required"] as const)(
     );
     const { rerender } = render(show(pending));
     await user.click(screen.getByRole("checkbox", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Anything to add?" }));
     await user.type(screen.getByRole("textbox", { name: /Anything to add/ }), "Unsent note");
     rerender(
       show(
@@ -351,7 +352,8 @@ it.each(["answered", "cancelled", "expired", "recovery-required"] as const)(
     expect(screen.queryByRole("form", { name: "Questionnaire" })).not.toBeInTheDocument();
     rerender(show(pending));
     expect(screen.getByRole("checkbox", { name: "PDF" })).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Anything to add/ })).toHaveValue("");
+    // An empty comment waits behind its row again.
+    expect(screen.queryByRole("textbox", { name: /Anything to add/ })).not.toBeInTheDocument();
     expect(client.answerQuestion).not.toHaveBeenCalled();
   },
 );

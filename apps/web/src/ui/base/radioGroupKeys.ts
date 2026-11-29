@@ -40,6 +40,16 @@ export function moveWithinTabList(event: KeyboardEvent<HTMLElement>): void {
  * field and the composer. A key picks; it never sends.
  */
 export function chooseByNumber(event: KeyboardEvent<HTMLElement>): void {
+  chooseByNumberWithin(event.currentTarget, event);
+}
+
+/**
+ * The same keys for choices the key did not reach by focus: a card showing one
+ * question at a time answers it whatever in the card has focus (its Next, its
+ * steps), since that question is the only one there is.
+ */
+export function chooseByNumberWithin(group: HTMLElement, event: KeyboardEvent<HTMLElement>): void {
+  if (event.defaultPrevented) return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (!/^[1-9]$/.test(event.key)) return;
   const target = event.target;
@@ -53,7 +63,7 @@ export function chooseByNumber(event: KeyboardEvent<HTMLElement>): void {
   // number printed beside it; a disabled choice's key does nothing rather
   // than landing on the next enabled one.
   const choices = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>(
+    group.querySelectorAll<HTMLElement>(
       '[role="radio"], [role="checkbox"], input[type="checkbox"]',
     ),
   );
