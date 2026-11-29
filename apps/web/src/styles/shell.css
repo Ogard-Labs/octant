@@ -138,9 +138,9 @@ html[data-octant-theme-mode="light"] .shell {
 
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
    4% ink wash let the field of characters read through the text on it, and the
-   packaged window has no blur to calm it. The card keeps its one step of ink,
-   mixed into the page colour at 94%. */
-html[data-octant-native-host="true"]:not(
+   packaged window has no blur to calm it, full screen included. The card keeps
+   its one step of ink, mixed into the page colour at 94%. */
+html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )

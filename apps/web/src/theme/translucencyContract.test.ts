@@ -15,44 +15,12 @@ describe("window glass", () => {
     }
   });
 
-  it("draws a float on host glass dense and without a backdrop filter wherever the frost is not drawn", () => {
-    // Mica on Windows, macOS full screen (no native host mark) and a ground
-    // showing all fall back to this rule.
+  it("draws a float on host glass dense and without a backdrop filter", () => {
     const css = read("styles.css");
     const rule =
       /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("var(--octant-float) 96%, transparent");
     expect(rule).toContain("--octant-float-blur: none;");
-  });
-
-  it("frosts a float only in the Mac window under Glass, with no ground showing and nothing asking for less transparency", () => {
-    const css = read("styles.css");
-    const block =
-      /@supports \(backdrop-filter: url\(#octant-float-frost\)\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ??
-      "";
-    const rules = [...block.matchAll(/(html[^{]*)\{([^}]*)\}/g)];
-    expect(rules).toHaveLength(1);
-    const [, selector = "", body = ""] = rules[0] ?? [];
-    expect(selector).toContain(
-      'html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]',
-    );
-    for (const excluded of [
-      '[data-octant-reduced-transparency="true"]',
-      '[data-octant-increased-contrast="true"]',
-      ":has(.app-backdrop)",
-    ]) {
-      expect(selector).toContain(excluded);
-    }
-    expect(body).toContain("--octant-float-glass: var(--octant-float-frosted);");
-    expect(body).toContain("--octant-float-blur: var(--octant-float-frost);");
-    // The frost is an SVG filter per scheme, never a plain CSS blur: over the
-    // transparent window that left the thread's sharp text in the float.
-    const frost = [...css.matchAll(/--octant-float-frost:\s*([^;]*);/g)].map((match) => match[1]);
-    expect(frost).toEqual(["url(#octant-float-frost)", "url(#octant-float-frost-light)"]);
-    // The flood under the blur is the window colour.
-    expect(css).toMatch(
-      /\.octant-float-frost__ground \{\s*flood-color: var\(--octant-workspace\);/,
-    );
   });
 
   it("lights every float's top edge under Glass only, and never under reduced transparency or increased contrast", () => {
@@ -82,10 +50,12 @@ describe("window glass", () => {
     expect(pip[2]?.trim()).toBe("box-shadow: var(--octant-shadow-pop);");
   });
 
-  it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off", () => {
+  it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {
+    // Keyed on the desktop window's mark, not the titlebar inset's, which drops
+    // in macOS full screen; the window draws no backdrop filter there either.
     const css = read("styles.css");
     const rule =
-      /html\[data-octant-native-host="true"\]:not\(\[data-octant-host-vibrancy="active"\]\)\s*\{([^}]*)\}/.exec(
+      /html\[data-octant-desktop-window="true"\]:not\(\[data-octant-host-vibrancy="active"\]\)\s*\{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
     expect(rule).toContain("var(--octant-float) 96%, transparent");
@@ -95,11 +65,11 @@ describe("window glass", () => {
   it("draws a person's message and a glass card near opaque with no blur in the desktop app, and the composer only while Glass is off", () => {
     const css = read("styles/octant.css");
     const rule =
-      /html\[data-octant-native-host="true"\]\s*:is\([\s\S]*?\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+      /html\[data-octant-desktop-window="true"\]\s*:is\([\s\S]*?\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");
     expect(rule).toContain("backdrop-filter: none;");
     const selectors =
-      /html\[data-octant-native-host="true"\]\s*:is\(([\s\S]*?)\)\s*\{/.exec(css)?.[1] ?? "";
+      /html\[data-octant-desktop-window="true"\]\s*:is\(([\s\S]*?)\)\s*\{/.exec(css)?.[1] ?? "";
     for (const surface of [".turn-user .bubble", '[data-variant="glass"]']) {
       expect(selectors).toContain(surface);
     }
@@ -122,7 +92,7 @@ describe("window glass", () => {
   it("draws a card over the ground at least 92% opaque under Glass in the desktop app", () => {
     const shell = read("styles/shell.css");
     const rule =
-      /html\[data-octant-native-host="true"\]:not\([\s\S]*?\)\s*\.shell\.shell--app-backdrop\.shell--material-translucent \{([^}]*)\}/.exec(
+      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell\.shell--app-backdrop\.shell--material-translucent \{([^}]*)\}/.exec(
         shell,
       )?.[1] ?? "";
     const alpha = /\)\s+(\d+)%,\s*transparent\s*\)/.exec(rule)?.[1];

@@ -145,40 +145,6 @@
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
 
-/* Under the desktop frost (the rule in styles.css) a float's meta text, from
-   a row's detail and a shortcut to a search placeholder and a group label,
-   takes the secondary ink. Over a white or a black page under the frost the
-   muted ink read 3.8 on a dark float and 4.1 on a light one; the secondary
-   ink holds 4.5 at the browser's own fills (maintainer decision, 2026-11-29). */
-@supports (backdrop-filter: url(#octant-float-frost)) {
-  html[data-octant-native-host="true"][data-octant-host-vibrancy="active"]:not(
-      [data-octant-reduced-transparency="true"],
-      [data-octant-increased-contrast="true"],
-      :has(.app-backdrop)
-    )
-    :is(
-      .octant-dialog__popup,
-      .window-chrome__disclosure,
-      .workspace-disclosure,
-      .project-dialog,
-      .folder-picker,
-      [data-slot="dropdown-menu-content"],
-      [data-slot="context-menu-content"],
-      [data-slot="popover-content"],
-      [data-slot="select-content"],
-      [data-slot="combobox-content"],
-      .octant-preview-card,
-      .guided-tour__card,
-      .thread-info__panel,
-      .palette,
-      .toast
-    ) {
-    --octant-text-muted: var(--octant-text-secondary);
-    --oct-meta: var(--octant-text-secondary);
-    --muted-foreground: var(--octant-text-secondary);
-  }
-}
-
 /* A dialog and the Settings sheet are a step above a menu. */
 .octant-dialog__popup,
 .octant-sheet__popup,

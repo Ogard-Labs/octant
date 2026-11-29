@@ -465,9 +465,9 @@ const FLOAT_SUBJECT =
 const FLOAT_RADIUS = /^var\(\s*--oct-radius-lg\s*\)$/;
 // A float takes its backdrop filter only through the token, or none. The
 // token is what each window gets right: the browser's blur over its opaque
-// page, the frost with its flood under desktop Glass, and none wherever the
-// frost is not drawn. A plain blur written on a float left the thread's sharp
-// text showing through it in the transparent desktop window.
+// page, and none in the desktop window, whose renderer draws no backdrop
+// filter. A plain blur written on a float left the thread's sharp text showing
+// through it in the transparent desktop window.
 const BACKDROP_PROPERTY = /^(?:-webkit-)?backdrop-filter$/;
 // Every surface that takes the float fill, the list the float recipe in
 // components.css names, not only the menus that share the large corner.

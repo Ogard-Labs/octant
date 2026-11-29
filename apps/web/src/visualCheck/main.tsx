@@ -3,7 +3,6 @@ import { GEIST_UI_FAMILY } from "@octant/theme";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { followInputModality } from "../lib/inputModality";
-import { installFloatFrost } from "../theme/floatFrost";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { IconDefaults } from "../ui/IconDefaults";
@@ -194,10 +193,12 @@ if (import.meta.env.DEV) {
   // What the desktop app writes on the root: that a native host holds the
   // window, and, once the host reports its glass applied, that too. The
   // shell's glass rules key off these and nothing else.
-  if (scene?.desktop !== undefined) document.documentElement.dataset.octantNativeHost = "true";
+  if (scene?.desktop !== undefined) {
+    document.documentElement.dataset.octantNativeHost = "true";
+    document.documentElement.dataset.octantDesktopWindow = "true";
+  }
   if (scene?.desktop === "glass") document.documentElement.dataset.octantHostVibrancy = "active";
   followInputModality();
-  installFloatFrost();
   createRoot(root).render(
     <StrictMode>
       <Scene id={id} scheme={query.get("scheme") === "light" ? "light" : "dark"} />
