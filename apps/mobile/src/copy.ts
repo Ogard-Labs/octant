@@ -63,8 +63,9 @@ export const MOBILE_COPY = {
   threadEmpty: "Select a thread from Inbox.",
   threadStart: "Start the conversation with your host.",
   threadStartHelp: "Follow-ups stream on the paired host. Pick a model, then send.",
-  reasoningTitle: "Reasoning",
+  // One name for a turn's thinking in every mode, as the desktop names it.
   thinking: "Thinking",
+  thoughtBriefly: "Thought briefly",
   thoughtFor: (seconds: number): string =>
     seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m`,
   toolCallsTruncated: "Later calls are on your computer.",

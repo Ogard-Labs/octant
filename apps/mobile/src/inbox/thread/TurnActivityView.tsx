@@ -5,6 +5,7 @@ import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
+import { ThinkingLine } from "../../ui/ReasoningPart";
 import { mobileReplyDetailPresentation } from "../../ui/replyDetailPresentation";
 import type { MobileIconName } from "../../ui/symbols";
 import { ToolActivity } from "../../ui/ToolActivity";
@@ -35,7 +36,6 @@ export function TurnActivityView(props: {
     () =>
       StyleSheet.create({
         stack: { gap: space.xs },
-        line: { minHeight: 28, flexDirection: "row", alignItems: "center", gap: space.sm },
         quiet: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
         plan: {
           gap: 2,
@@ -75,16 +75,15 @@ export function TurnActivityView(props: {
       ? props.live && activity.calls.length === 0
         ? MOBILE_COPY.thinking
         : undefined
-      : MOBILE_COPY.thoughtFor(Math.max(1, Math.round(activity.reasoningMs / 1_000)));
+      : activity.reasoningMs < 1_000
+        ? MOBILE_COPY.thoughtBriefly
+        : MOBILE_COPY.thoughtFor(Math.round(activity.reasoningMs / 1_000));
   if (thinking === undefined && activity.calls.length === 0 && activity.plan.length === 0)
     return null;
   return (
     <View style={styles.stack} testID={props.testID}>
       {thinking === undefined ? null : (
-        <View style={styles.line}>
-          <Icon color={colors.textTertiary} name="bulb-outline" size={16} />
-          <Text style={styles.quiet}>{thinking}</Text>
-        </View>
+        <ThinkingLine label={thinking} testID={`${props.testID}-thinking`} />
       )}
       {activity.calls.length === 0 ? null : (
         <ToolActivity
