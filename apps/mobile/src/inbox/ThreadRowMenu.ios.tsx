@@ -4,7 +4,7 @@ import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { systemSymbol } from "../ui/symbols";
 import { MOBILE_COPY } from "../copy";
-import { OPEN_BESIDE_ACTION, OpenBesideContext } from "./openBeside";
+import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
@@ -22,7 +22,7 @@ function item(action: ThreadRowAction): MenuAction {
 /** A thread row with its actions in the system's menu, the row lifted over it. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const [open, setOpen] = useState(false);
-  const openBeside = useContext(OpenBesideContext);
+  const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date());
   const { busy, run } = useThreadRowAction({
     row: props.row,
@@ -62,7 +62,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         ]}
         onPressAction={({ nativeEvent }) => {
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
-            openBeside?.(props.row);
+            openBeside?.();
             return;
           }
           const refused = offers.find(

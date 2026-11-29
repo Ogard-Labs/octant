@@ -92,7 +92,15 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
           {settledHidden ? null : sidebar}
         </Animated.View>
       )}
-      <View style={[styles.fill, { backgroundColor: colors.canvas }]}>{props.thread}</View>
+      <View
+        // Behind an open overlaid sidebar the stage is out of reach to a
+        // screen reader too, as it is to a finger under the dimmed layer.
+        accessibilityElementsHidden={overlays && !hidden}
+        importantForAccessibility={overlays && !hidden ? "no-hide-descendants" : "auto"}
+        style={[styles.fill, { backgroundColor: colors.canvas }]}
+      >
+        {props.thread}
+      </View>
       {props.showInspector ? (
         <View
           style={{ width: inspectorWidth, backgroundColor: colors.sidebar }}

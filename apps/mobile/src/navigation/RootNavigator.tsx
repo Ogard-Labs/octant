@@ -18,6 +18,7 @@ import {
   StackActions,
   type ParamListBase,
   useFocusEffect,
+  type NavigationState,
 } from "@react-navigation/native";
 import {
   createNativeStackNavigator,
@@ -130,6 +131,24 @@ interface PadStageState {
 
 const PadStageContext = createContext<PadStageState | undefined>(undefined);
 
+interface PhoneOpenThread {
+  readonly row: MobileInboxRow;
+  readonly focusTurnId?: string | undefined;
+  readonly place: string;
+}
+
+/** The thread the phone's focused place has open, under whatever was opened from it. */
+function phoneOpenThread(state: NavigationState | undefined): PhoneOpenThread | undefined {
+  const place = state?.routes[state.index];
+  const stack = place?.state;
+  if (place === undefined || stack === undefined) return undefined;
+  const shown = stack.routes.slice(0, (stack.index ?? stack.routes.length - 1) + 1);
+  const thread = [...shown].reverse().find((route) => route.name === "thread");
+  if (thread === undefined || thread.params === undefined) return undefined;
+  const params = thread.params as MobileStackParams["thread"];
+  return { row: params.row, focusTurnId: params.focusTurnId, place: place.name };
+}
+
 function threadKey(row: MobileInboxRow): string {
   return `${row.hostId}:${row.mode}:${row.threadId}`;
 }
@@ -222,22 +241,27 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
         stageBar={stage.stageBar}
       />
     );
-    if (stage.besideThread === undefined) return main;
+    // One wrapper whether or not a thread sits beside, so opening or closing
+    // it keeps the main thread mounted with its scroll, view and draft.
     return (
-      <View style={styles.besideRow} testID="mobile-stage-beside">
+      <View style={styles.besideRow}>
         <View style={styles.fill}>{main}</View>
-        <View style={[styles.besideRule, { backgroundColor: colors.hairline }]} />
-        <View style={styles.fill}>
-          <PadOpenThreadView
-            inspectorHost={undefined}
-            key={threadKey(stage.besideThread.row)}
-            marksRead={false}
-            onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
-            onOpenThread={(row) => stage.onOpenThread(row)}
-            open={stage.besideThread}
-            stageBar={stage.besideBar}
-          />
-        </View>
+        {stage.besideThread === undefined ? null : (
+          <>
+            <View style={[styles.besideRule, { backgroundColor: colors.hairline }]} />
+            <View style={styles.fill} testID="mobile-stage-beside">
+              <PadOpenThreadView
+                inspectorHost={undefined}
+                key={threadKey(stage.besideThread.row)}
+                marksRead={false}
+                onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
+                onOpenThread={(row) => stage.onOpenThread(row)}
+                open={stage.besideThread}
+                stageBar={stage.besideBar}
+              />
+            </View>
+          </>
+        )}
       </View>
     );
   }
@@ -665,22 +689,21 @@ function PadShell(props: {
       PAD_CONTROLS_WIDTH -
       inspectorWidth >=
     BESIDE_MIN_WIDTH;
-  const { onOpenThread: openThreadNow, onOpenPullRequest: openPullRequestNow } = props;
-  // An overlaid sidebar steps aside once it has opened what was chosen.
-  const onOpenThread = useCallback(
-    (row: MobileInboxRow, focusTurnId?: string) => {
-      openThreadNow(row, focusTurnId);
-      if (sidebarOverlays) setSidebarOpen(false);
-    },
-    [openThreadNow, sidebarOverlays],
-  );
-  const onOpenPullRequest = useCallback(
-    (params: MobilePullRequestRouteParams) => {
-      openPullRequestNow(params);
-      if (sidebarOverlays) setSidebarOpen(false);
-    },
-    [openPullRequestNow, sidebarOverlays],
-  );
+  const { onOpenThread, onOpenPullRequest } = props;
+  // An overlaid sidebar steps aside once a thread or pull request opens,
+  // whatever opened it: the sidebar, New, a shared item or a link.
+  const opened =
+    props.openThread !== undefined
+      ? `thread:${props.openThread.focusNonce}`
+      : props.openPullRequest !== undefined
+        ? `pull:${pullRequestRouteKey(props.openPullRequest)}`
+        : undefined;
+  const lastOpened = useRef(opened);
+  useEffect(() => {
+    if (opened === lastOpened.current) return;
+    lastOpened.current = opened;
+    if (opened !== undefined && sidebarOverlays) setSidebarOpen(false);
+  }, [opened, sidebarOverlays]);
 
   const topInset = environment.kind === "mock" ? 0 : insets.top;
   const stageBar = useMemo<StageBarControls>(
@@ -752,6 +775,12 @@ function PadShell(props: {
   );
 
   const besideThread = besideFits ? props.besideThread : undefined;
+  const { onOpenBeside } = props;
+  const mainKey = props.openThread === undefined ? undefined : threadKey(props.openThread.row);
+  const openBeside = useMemo(
+    () => (besideFits && mainKey !== undefined ? { open: onOpenBeside, mainKey } : undefined),
+    [besideFits, mainKey, onOpenBeside],
+  );
   const stageState = useMemo<PadStageState>(
     () => ({
       activePlace: props.activePlace,
@@ -796,9 +825,7 @@ function PadShell(props: {
       }}
       onSelectPlace={props.onSelectPlace}
     >
-      <OpenBesideContext.Provider
-        value={besideFits && props.openThread !== undefined ? props.onOpenBeside : undefined}
-      >
+      <OpenBesideContext.Provider value={openBeside}>
         <PadShellInner
           activePlace={props.activePlace}
           arrangement={shell.arrangement}
@@ -988,7 +1015,11 @@ export function RootNavigator(props: RootNavigatorProps) {
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
   const [navigation] = useState(() => createNavigationContainerRef<ParamListBase>());
-  const [ready, setReady] = useState(false);
+  // Which layout's container has finished mounting: the containers are keyed by
+  // layout, and a reset kept in a parent effect ran after the remounted
+  // container's own ready call, which left every link waiting for good.
+  const [readyLayout, setReadyLayout] = useState<"pad" | "phone" | undefined>();
+  const ready = readyLayout === (wide ? "pad" : "phone");
   const [padPlace, setPadPlace] = useState<MobilePlaceId>("threads");
   const [padThread, setPadThread] = useState<PadOpenThread | undefined>();
   const [padPullRequest, setPadPullRequest] = useState<MobilePullRequestRouteParams | undefined>();
@@ -1053,16 +1084,29 @@ export function RootNavigator(props: RootNavigatorProps) {
     },
     [navigation],
   );
-  // Preserve the open thread when folding/unfolding or resizing across 640pt.
+  // Preserve the open thread when folding/unfolding or resizing across 640pt,
+  // in both directions: the phone's open thread is read as its stack changes,
+  // since the phone's container is gone by the time the window has widened.
   const previousWide = useRef(wide);
   const pendingNarrowThread = useRef<PadOpenThread | undefined>(undefined);
+  const phoneThread = useRef<PhoneOpenThread | undefined>(undefined);
   useEffect(() => {
     if (previousWide.current === wide) return;
     const wasWide = previousWide.current;
     previousWide.current = wide;
-    setReady(false);
     if (wasWide && !wide && padThread !== undefined) {
       pendingNarrowThread.current = padThread;
+    }
+    const carried = phoneThread.current;
+    if (!wasWide && wide && carried !== undefined) {
+      phoneThread.current = undefined;
+      padThreadNonce.current += 1;
+      setPadThread({
+        row: carried.row,
+        focusTurnId: carried.focusTurnId,
+        focusNonce: padThreadNonce.current,
+      });
+      setPadPlace(carried.place === "inbox" ? "inbox" : "threads");
     }
   }, [padThread, wide]);
   useEffect(() => {
@@ -1334,12 +1378,13 @@ export function RootNavigator(props: RootNavigatorProps) {
               >
                 <NavigationContainer
                   key={wide ? "pad" : "phone"}
-                  onReady={() => setReady(true)}
+                  onReady={() => setReadyLayout(wide ? "pad" : "phone")}
                   onStateChange={(state) => {
                     // Settings' own pages (Usage, a computer) keep its button chosen.
                     setPadSettingsOpen(
                       wide && (state?.routes.some((route) => route.name === "settings") ?? false),
                     );
+                    if (!wide) phoneThread.current = phoneOpenThread(state);
                   }}
                   ref={navigation}
                   theme={theme}

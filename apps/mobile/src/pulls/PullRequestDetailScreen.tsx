@@ -1261,7 +1261,7 @@ export function PullRequestDetailScreen(props: {
         <StageHeaderBar
           actions={[
             {
-              label: "Refresh",
+              label: MOBILE_COPY.pullRequestSwipeRefresh,
               icon: "refresh-outline",
               onPress: () => void loadAll(true),
               disabled: refreshing,

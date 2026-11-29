@@ -1,6 +1,15 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -35,10 +44,19 @@ export function GoToAnything(props: {
     setQuery("");
     props.onClose();
   };
+  // What was chosen runs once this window has gone: iOS drops a sheet asked
+  // for while another window is still leaving.
+  const pending = useRef<(() => void) | undefined>(undefined);
+  const runPending = () => {
+    const next = pending.current;
+    pending.current = undefined;
+    next?.();
+  };
   const choose = (hit: GoToHit) => {
+    pending.current =
+      hit.kind === "action" ? hit.action.onPress : () => props.onOpenThread(hit.row);
     close();
-    if (hit.kind === "action") hit.action.onPress();
-    else props.onOpenThread(hit.row);
+    if (Platform.OS !== "ios") runPending();
   };
   const styles = useMemo(
     () =>
@@ -90,7 +108,13 @@ export function GoToAnything(props: {
   );
   const firstThread = hits.findIndex((hit) => hit.kind === "thread");
   return (
-    <Modal animationType="fade" onRequestClose={close} transparent visible={props.visible}>
+    <Modal
+      animationType="fade"
+      onDismiss={runPending}
+      onRequestClose={close}
+      transparent
+      visible={props.visible}
+    >
       <View style={styles.backdrop}>
         <Pressable
           accessibilityLabel={MOBILE_COPY.goToAnythingClose}

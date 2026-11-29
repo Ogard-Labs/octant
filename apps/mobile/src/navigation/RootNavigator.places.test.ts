@@ -317,6 +317,33 @@ describe("the phone's navigation", () => {
     }
   });
 
+  it("keeps the open thread as the window widens to an iPad's and narrows again", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = async (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      await act(async () => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      await settle();
+    };
+    try {
+      await render();
+      await press("mobile-tab-threads");
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")?.textContent).toBe("code");
+      await resize(1024);
+      // The workbench opens on the thread the phone had open, not its overview.
+      expect(seen("mobile-stage-overview")).toBeUndefined();
+      expect(seen("thread")?.textContent).toBe("code");
+      await resize(390);
+      // The phone's container is ready again, so the thread is carried back.
+      expect(seen("thread")?.textContent).toBe("code");
+    } finally {
+      await resize(width);
+    }
+  });
+
   it("slides the sidebar over the stage on a narrow iPad window and steps it aside once a thread opens", async () => {
     const page = document.documentElement;
     const width = page.clientWidth;
