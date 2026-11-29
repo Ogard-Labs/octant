@@ -4,8 +4,12 @@ import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skil
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
   canvasImageBlockAssets,
+  decodeCanvasDesignFontCatalogOutcome,
+  decodeCanvasDesignFontDownloadOutcome,
+  decodeCanvasDesignFontDownloadRequest,
   decodeCanvasVideoTicketOutcome,
   decodeCanvasVideoTicketRequest,
+  type CanvasDesignFontFaceResolution,
   type CanvasDesignSystem,
   type CanvasVideoBlock,
   type CanvasVideoTicketOutcome,
@@ -106,6 +110,7 @@ import {
 } from "@octant/domain";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
+import type { CanvasFontCatalogService } from "./canvas/canvasFontCatalogService";
 import type { CanvasService } from "./canvas/canvasService";
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
@@ -182,6 +187,12 @@ export interface CanvasRouteDependencies {
    * Publishing goes through the export routes, never here.
    */
   readonly canvasPublicShareService?: CanvasPublicShareService;
+  /** Host-side Google Fonts catalog, download cache, and Project woff2 resolution. */
+  readonly canvasFontCatalog?: CanvasFontCatalogService;
+  readonly resolveDesignFonts?: (
+    block: Pick<CanvasDesignBlock, "fonts">,
+    provenance: CanvasProvenance,
+  ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
    * Brings the export destinations' connection state current before they are
    * listed or prepared. The offer list itself is synchronous, so a destination
@@ -350,6 +361,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "inventory" &&
       route !== "get" &&
       route !== "design-assets" &&
+      route !== "fonts/catalog" &&
+      route !== "fonts/download" &&
       route !== "design-run" &&
       route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
@@ -533,6 +546,51 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodeCanvasDesignAssetsOutcome(outcome), 200, origin);
+      }
+
+      if (route === "fonts/catalog" && request.method === "GET") {
+        if (!principalActsAsHostPerson(principal)) {
+          return failureResponse("Design font catalog requires host-person access.", 403, origin);
+        }
+        if (dependencies.canvasFontCatalog === undefined) {
+          return jsonResponse(
+            decodeCanvasDesignFontCatalogOutcome({ kind: "ready", fonts: [] }),
+            200,
+            origin,
+          );
+        }
+        const catalog = await dependencies.canvasFontCatalog.listCatalog();
+        return jsonResponse(decodeCanvasDesignFontCatalogOutcome(catalog), 200, origin);
+      }
+
+      if (route === "fonts/download" && request.method === "POST") {
+        if (!principalActsAsHostPerson(principal)) {
+          return failureResponse(
+            "Downloading design fonts requires host-person access.",
+            403,
+            origin,
+          );
+        }
+        if (dependencies.canvasFontCatalog === undefined) {
+          return jsonResponse(
+            decodeCanvasDesignFontDownloadOutcome({
+              kind: "unavailable",
+              reason: "Font catalog is not enabled on this host.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const body = await readJson(request);
+        let parsed;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeCanvasDesignFontDownloadRequest(body.value);
+        } catch {
+          return failureResponse("Canvas font download request is invalid.", 400, origin);
+        }
+        const outcome = await dependencies.canvasFontCatalog.downloadGoogleFont(parsed);
+        return jsonResponse(decodeCanvasDesignFontDownloadOutcome(outcome), 200, origin);
       }
 
       if (route === "design-run" && request.method === "POST") {
@@ -2888,12 +2946,19 @@ async function resolveDesignAssetsForReader(
           versionId: read.version.versionId,
           ...(input.marks === undefined ? { legacyClient: true as const } : { marks: input.marks }),
         });
+  const resolvedFonts =
+    found?.kind === "design" &&
+    (found.fonts?.length ?? 0) > 0 &&
+    dependencies.resolveDesignFonts !== undefined
+      ? await dependencies.resolveDesignFonts(found, definition.provenance)
+      : undefined;
   return {
     kind: "ready",
     canvasId: input.canvasId,
     versionId: read.version.versionId,
     blockId: block.blockId,
     assets,
+    ...(resolvedFonts === undefined || resolvedFonts.length === 0 ? {} : { resolvedFonts }),
   };
 }
 

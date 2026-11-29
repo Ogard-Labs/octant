@@ -1222,6 +1222,89 @@ describe("Canvas create panel and card list", () => {
         expect(screen.getByTestId("canvas-card")).toHaveAttribute("data-shown-as", "row");
         localStorage.clear();
       });
+
+      it("offers one-click Restore before this turn and previews conflicts before acknowledging", async () => {
+        const user = userEvent.setup();
+        const v1 = "30000000-0000-4000-8000-000000000001";
+        const v2 = "30000000-0000-4000-8000-000000000002";
+        const card = referenceCardFixture({
+          versionId: v2,
+          presentation: "sidebar",
+        });
+        const restoreVersion = vi
+          .fn()
+          .mockResolvedValueOnce({
+            kind: "denied",
+            denialCode: "restore-conflicts",
+            message: "Restoring v1 will overwrite manual edits made in v2.",
+            conflicts: [],
+          })
+          .mockResolvedValueOnce({
+            kind: "accepted",
+            sequence: 3,
+          });
+        const base = clientShowing(
+          [
+            {
+              blockId: "checkout",
+              schemaVersion: 18,
+              kind: "design",
+              title: "Checkout",
+              size: "phone",
+              frames: [{ frameId: "cart", title: "Cart", html: "<h1>Cart</h1>" }],
+            },
+          ],
+          "sidebar",
+        ).client;
+        const client: CanvasClient = {
+          ...base,
+          history: vi.fn(async () => ({
+            kind: "ready" as const,
+            history: {
+              canvasId: card.canvasId,
+              currentVersionId: card.versionId,
+              entries: [
+                {
+                  versionId: v1,
+                  sequence: 1,
+                  createdAt: "2026-08-01T20:00:00.000Z",
+                  actor: { kind: "agent", actorId: "00000000-0000-4000-8000-000000000001" },
+                },
+                {
+                  versionId: v2,
+                  sequence: 2,
+                  createdAt: "2026-08-01T21:00:00.000Z",
+                  actor: { kind: "agent", actorId: "00000000-0000-4000-8000-000000000001" },
+                },
+              ],
+            },
+          })) as unknown as CanvasClient["history"],
+          restoreVersion: restoreVersion as unknown as NonNullable<CanvasClient["restoreVersion"]>,
+        };
+
+        render(<ThreadCanvases cards={[card]} client={client} />);
+        await user.click(await screen.findByTestId("canvas-card-restore"));
+        expect(await screen.findByTestId("canvas-card-restore-conflict")).toHaveTextContent(
+          "overwrite manual edits",
+        );
+        expect(restoreVersion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            targetVersionId: v1,
+            acknowledgeConflicts: false,
+          }),
+        );
+
+        await user.click(screen.getByRole("button", { name: "Restore anyway" }));
+        expect(await screen.findByTestId("canvas-card-restore-status")).toHaveTextContent(
+          "Restored v1.",
+        );
+        expect(restoreVersion).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            targetVersionId: v1,
+            acknowledgeConflicts: true,
+          }),
+        );
+      });
     });
   });
 });

@@ -1,0 +1,197 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/canvas";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DesignBlock } from "../blocks/DesignBlock";
+import type { DesignFontRuntime } from "../blocks/designDocument";
+import { DesignStudio } from "./DesignStudio";
+
+function studioFixture(): CanvasDesignBlock {
+  const block = decodeCanvasBlock({
+    blockId: "release-bento",
+    schemaVersion: 32,
+    kind: "design",
+    title: "Release Bento",
+    size: "desktop",
+    frames: [
+      {
+        frameId: "hero",
+        title: "Hero",
+        customSize: { width: 1200, height: 900 },
+        html: '<section data-octant-id="root"><h1 data-octant-id="headline" style="font-size:48px">Octant 2.0</h1><p data-octant-id="subcopy">Ship faster together.</p></section>',
+      },
+    ],
+  });
+  if (block.kind !== "design") throw new Error("Expected design block fixture.");
+  return block;
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("DesignStudio", () => {
+  it("renders static design frames with allow-same-origin only and never combines allow-scripts", () => {
+    const block = studioFixture();
+    const { container } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+
+    const iframes = Array.from(container.querySelectorAll("iframe"));
+    expect(iframes.length).toBe(1);
+    for (const iframe of iframes) {
+      const sandbox = iframe.getAttribute("sandbox") ?? "";
+      expect(sandbox).toBe("allow-same-origin");
+      expect(sandbox.includes("allow-scripts")).toBe(false);
+    }
+    expect(screen.getByTestId("design-studio-layers")).toBeTruthy();
+    expect(screen.getByTestId("design-studio-layer-list").textContent).toContain("Octant 2.0");
+  });
+
+  it("commits atomic text and style edits through onUpdateBlock when inspecting a layer", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    const textArea = screen.getByTestId("design-inspector-text");
+    fireEvent.change(textArea, { target: { value: "Octant Studio" } });
+    expect(onUpdateBlock).toHaveBeenCalled();
+    expect(current.frames[0]?.html).toContain("Octant Studio");
+
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const fillInput = screen.getByTestId("design-inspector-fill");
+    fireEvent.change(fillInput, { target: { value: "#faf8f4" } });
+    expect(current.frames[0]?.html).toContain("background-color: #faf8f4");
+  });
+
+  it("inserts boxes, adds frames, and duplicates layers via studio tools", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-studio-add-frame"));
+    expect(current.frames.length).toBe(2);
+
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-studio-tool-box"));
+    fireEvent.click(screen.getByTestId("design-studio-overlay-hero"));
+    expect(current.frames[0]?.html).toContain("border-radius:12px");
+  });
+
+  it("downloads a Google Font through the host runtime, declares it on the design, and applies it to the selected layer", async () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const downloadGoogleFont = vi.fn<DesignFontRuntime["downloadGoogleFont"]>(async (req) => ({
+      kind: "ready",
+      family: req.family,
+      cached: false,
+      faces: [
+        {
+          family: req.family,
+          weight: "400",
+          style: "normal",
+          status: "resolved",
+          mediaType: "font/woff2",
+          data: "d09GMg==",
+        },
+      ],
+    }));
+    const fontRuntime: DesignFontRuntime = {
+      listCatalog: async () => ({ kind: "ready", fonts: [] }),
+      downloadGoogleFont,
+    };
+
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-google-font-input"), {
+      target: { value: "Playfair Display" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("design-google-font-download"));
+    });
+
+    expect(downloadGoogleFont).toHaveBeenCalledWith({
+      family: "Playfair Display",
+      weights: [400, 500, 600, 700],
+    });
+    expect(current.fonts?.some((font) => font.family === "Playfair Display")).toBe(true);
+    expect(screen.getByTestId("design-font-status").textContent).toContain("Playfair Display");
+  });
+
+  it("offers Edit in Studio on editable static designs and hides it on running prototypes", async () => {
+    const staticDesign = studioFixture();
+    const { rerender } = render(
+      <DesignBlock block={staticDesign} editRuntime={{ onUpdateBlock: vi.fn() }} />,
+    );
+
+    const openBtn = screen.getByTestId("design-open-studio");
+    fireEvent.click(openBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId("design-studio")).toBeTruthy();
+    });
+
+    const runningBlock = decodeCanvasBlock({
+      blockId: "proto",
+      schemaVersion: 18,
+      kind: "design",
+      title: "Proto",
+      size: "phone",
+      runsScript: true,
+      frames: [{ frameId: "f1", title: "Screen", html: "<p>Hi</p>" }],
+    });
+    if (runningBlock.kind !== "design") throw new Error("Expected design block.");
+
+    rerender(<DesignBlock block={runningBlock} editRuntime={{ onUpdateBlock: vi.fn() }} />);
+    expect(screen.queryByTestId("design-open-studio")).toBeNull();
+  });
+});

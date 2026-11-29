@@ -2375,7 +2375,44 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_DESIGN_FIELDS_SCHEMA_VERSION).toBe(21);
     expect(CANVAS_DECISION_FORM_SCHEMA_VERSION).toBe(29);
     expect(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION).toBe(30);
-    expect(CANVAS_SCHEMA_VERSION).toBe(31);
+    expect(CANVAS_SCHEMA_VERSION).toBe(32);
+  });
+
+  it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
+    const studioDesign = {
+      blockId: "studio-bento",
+      schemaVersion: 32,
+      kind: "design" as const,
+      title: "Release bento",
+      size: "desktop" as const,
+      fonts: [
+        {
+          family: "Fraunces",
+          source: { kind: "google-font" as const, weights: [400, 600], italic: true },
+        },
+      ],
+      frames: [
+        {
+          frameId: "bento",
+          title: "Release bento",
+          customSize: { width: 1200, height: 920 },
+          html: '<section data-octant-id="hero"><h1>Hello</h1></section>',
+        },
+      ],
+    };
+    const decoded = decodeCanvasDefinition({
+      ...definition,
+      schemaVersion: 32,
+      blocks: [studioDesign],
+    });
+    expect(decoded.blocks[0]?.kind).toBe("design");
+    expect(() =>
+      decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 31,
+        blocks: [{ ...studioDesign, schemaVersion: 31 }],
+      }),
+    ).toThrow(/32/);
   });
 
   it("gates video, spreadsheet, mockup layout/style, flow scenarios, and directions at version 31", () => {

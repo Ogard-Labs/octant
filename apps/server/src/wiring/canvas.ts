@@ -80,6 +80,7 @@ import {
   resolveCanvasDesignAssets,
   resolveCanvasShareImages,
 } from "../canvas/canvasDesignAssets";
+import { createCanvasFontCatalogService } from "../canvas/canvasFontCatalogService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
   createCanvasSkillContributionLookup,
@@ -1429,9 +1430,15 @@ export function wireCanvas(deps: CanvasDependencies) {
       hosts: deps.canvasNetworkOwnHosts?.() ?? [],
     }),
   });
+  const canvasFontCatalog = createCanvasFontCatalogService({
+    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+  });
   const canvasRoutes = createCanvasRouteHandler({
     canvasProjection: persistence.canvasProjection,
     canvasService,
+    canvasFontCatalog,
+    resolveDesignFonts: (block, provenance) =>
+      canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts),
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },
     ...(options.desktopBridgeSecret === undefined
       ? {}

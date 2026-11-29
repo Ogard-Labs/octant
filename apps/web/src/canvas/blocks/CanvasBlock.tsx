@@ -23,7 +23,7 @@ import { BarListBlock } from "./BarListBlock";
 import { ComparisonMatrixBlock } from "./ComparisonMatrixBlock";
 import { MathBlock } from "./MathBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
-import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignAssetRuntime, DesignFontRuntime } from "./designDocument";
 import { GeneratedImageBlock } from "./GeneratedImageBlock";
 import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
 import { SpreadsheetBlock } from "./SpreadsheetBlock";
@@ -54,11 +54,14 @@ export function CanvasBlockRenderer({
   planRuntime,
   actionRuntime,
   designAssetRuntime,
+  designFontRuntime,
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  agentEditing,
   previewStress,
   onAttachElement,
+  onQuickExport,
   choiceRuntime,
   rowComments,
   nodeComments,
@@ -77,16 +80,22 @@ export function CanvasBlockRenderer({
   readonly actionRuntime?: CanvasActionRuntime;
   /** Reaches the host for a design's images; absent, they draw as placeholders. */
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /** Reaches the host for bundled/Google `.woff2` fonts in Design Studio. */
+  readonly designFontRuntime?: DesignFontRuntime;
   /** Reaches the host to run a prototype; absent, a prototype cannot run here. */
   readonly designRunRuntime?: DesignRunRuntime;
   /** Reaches the host for a generated video's ranged clip ticket. */
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** True while an agent turn is actively updating this Canvas. */
+  readonly agentEditing?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach a specific mockup node or design frame element into the thread composer. */
   readonly onAttachElement?: CanvasAttachElementCallback;
+  /** Quick export shortcut from Design Studio. */
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -155,9 +164,13 @@ export function CanvasBlockRenderer({
         <DesignBlock
           block={block}
           {...(designAssetRuntime === undefined ? {} : { assetRuntime: designAssetRuntime })}
+          {...(designFontRuntime === undefined ? {} : { fontRuntime: designFontRuntime })}
           {...(designRunRuntime === undefined ? {} : { runRuntime: designRunRuntime })}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+          {...(agentEditing === undefined ? {} : { agentEditing })}
           {...(previewStress === undefined ? {} : { previewStress })}
           {...(onAttachElement === undefined ? {} : { onAttachDesignElement: onAttachElement })}
+          {...(onQuickExport === undefined ? {} : { onQuickExport })}
         />
       );
     case "bar-list":

@@ -1,0 +1,644 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type WheelEvent,
+} from "react";
+import type {
+  CanvasDesignBlock,
+  CanvasDesignFontFaceResolution,
+  CanvasDesignFrame,
+} from "@octant/contracts/canvas";
+import { ensureDesignLayerIds } from "@octant/domain";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
+import {
+  designDocument,
+  designFrameDimensions,
+  type DesignFrameThemeValues,
+} from "../blocks/designDocument";
+import { installFrameFonts } from "../blocks/designFrameFonts";
+import type {
+  StudioDistanceGuide,
+  StudioElementRect,
+  StudioSelection,
+  StudioTool,
+} from "./studioTypes";
+
+export interface DesignArtboardProps {
+  readonly block: CanvasDesignBlock;
+  readonly theme?: DesignFrameThemeValues;
+  readonly assetUrls: ReadonlyMap<string, string>;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  readonly tool: StudioTool;
+  readonly zoom: number;
+  readonly pan: { readonly x: number; readonly y: number };
+  readonly selection: StudioSelection;
+  readonly hoveredLayerId?: string;
+  readonly agentEditing?: boolean;
+  readonly onPanChange: (next: { readonly x: number; readonly y: number }) => void;
+  readonly onZoomChange: (next: number) => void;
+  readonly onSelect: (selection: StudioSelection) => void;
+  readonly onHoverLayer: (layerId: string | undefined) => void;
+  readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
+  readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onInsertElementAt: (
+    frameId: string,
+    parentId: string | undefined,
+    kind: "box" | "text",
+  ) => void;
+  readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
+}
+
+type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+function computeDistanceGuides(
+  a: StudioElementRect,
+  b: StudioElementRect,
+): ReadonlyArray<StudioDistanceGuide> {
+  const guides: Array<StudioDistanceGuide> = [];
+  const aRight = a.left + a.width;
+  const aBottom = a.top + a.height;
+  const bRight = b.left + b.width;
+  const bBottom = b.top + b.height;
+  const midY = (Math.max(a.top, b.top) + Math.min(aBottom, bBottom)) / 2;
+  const midX = (Math.max(a.left, b.left) + Math.min(aRight, bRight)) / 2;
+
+  if (b.left > aRight) {
+    const distance = Math.round(b.left - aRight);
+    guides.push({
+      orientation: "horizontal",
+      x: aRight,
+      y: Number.isFinite(midY) ? midY : a.top + a.height / 2,
+      length: distance,
+      distance,
+    });
+  } else if (a.left > bRight) {
+    const distance = Math.round(a.left - bRight);
+    guides.push({
+      orientation: "horizontal",
+      x: bRight,
+      y: Number.isFinite(midY) ? midY : a.top + a.height / 2,
+      length: distance,
+      distance,
+    });
+  }
+
+  if (b.top > aBottom) {
+    const distance = Math.round(b.top - aBottom);
+    guides.push({
+      orientation: "vertical",
+      x: Number.isFinite(midX) ? midX : a.left + a.width / 2,
+      y: aBottom,
+      length: distance,
+      distance,
+    });
+  } else if (a.top > bBottom) {
+    const distance = Math.round(a.top - bBottom);
+    guides.push({
+      orientation: "vertical",
+      x: Number.isFinite(midX) ? midX : a.left + a.width / 2,
+      y: bBottom,
+      length: distance,
+      distance,
+    });
+  }
+  return guides;
+}
+
+export function DesignArtboard({
+  block,
+  theme,
+  assetUrls,
+  resolvedFonts,
+  tool,
+  zoom,
+  pan,
+  selection,
+  hoveredLayerId,
+  agentEditing = false,
+  onPanChange,
+  onZoomChange,
+  onSelect,
+  onHoverLayer,
+  onCommitInlineText,
+  onResizeLayer,
+  onInsertElementAt,
+  onCommentAt,
+}: DesignArtboardProps) {
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [altPressed, setAltPressed] = useState(false);
+  const panDrag = useRef<{
+    readonly startX: number;
+    readonly startY: number;
+    readonly originX: number;
+    readonly originY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Space") setSpacePressed(true);
+      if (event.key === "Alt") setAltPressed(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space") setSpacePressed(false);
+      if (event.key === "Alt") setAltPressed(false);
+    };
+    const onBlur = () => {
+      setSpacePressed(false);
+      setAltPressed(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  const panningMode = tool === "hand" || spacePressed;
+
+  const handleViewportPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!panningMode && event.button !== 1) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    panDrag.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: pan.x,
+      originY: pan.y,
+    };
+  };
+
+  const handleViewportPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (panDrag.current === null) return;
+    onPanChange({
+      x: panDrag.current.originX + (event.clientX - panDrag.current.startX),
+      y: panDrag.current.originY + (event.clientY - panDrag.current.startY),
+    });
+  };
+
+  const handleViewportPointerUp = () => {
+    panDrag.current = null;
+  };
+
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.1 : -0.1;
+      const next = Math.min(3, Math.max(0.15, Math.round((zoom + delta) * 100) / 100));
+      onZoomChange(next);
+      return;
+    }
+    onPanChange({
+      x: pan.x - event.deltaX,
+      y: pan.y - event.deltaY,
+    });
+  };
+
+  return (
+    <div
+      className="design-studio__viewport"
+      data-panning={panningMode ? "true" : "false"}
+      data-testid="design-studio-artboard"
+      data-tool={tool}
+      onPointerDown={handleViewportPointerDown}
+      onPointerMove={handleViewportPointerMove}
+      onPointerUp={handleViewportPointerUp}
+      onWheel={handleWheel}
+    >
+      <div
+        className="design-studio__stage"
+        style={{
+          transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})`,
+        }}
+      >
+        {block.frames.map((frame) => {
+          const isSelectedFrame = selection.frameId === String(frame.frameId);
+          const frameSelectedLayerId = isSelectedFrame ? selection.layerId : undefined;
+          const frameHoveredLayerId = isSelectedFrame ? hoveredLayerId : undefined;
+          return (
+            <StudioFrameCanvas
+              agentEditing={agentEditing}
+              altPressed={altPressed}
+              assetUrls={assetUrls}
+              block={block}
+              frame={frame}
+              key={String(frame.frameId)}
+              panningMode={panningMode}
+              selected={isSelectedFrame}
+              tool={tool}
+              zoom={zoom}
+              onCommitInlineText={onCommitInlineText}
+              onHoverLayer={onHoverLayer}
+              onInsertElementAt={onInsertElementAt}
+              onResizeLayer={onResizeLayer}
+              onSelect={onSelect}
+              {...(frameHoveredLayerId === undefined
+                ? {}
+                : { hoveredLayerId: frameHoveredLayerId })}
+              {...(frameSelectedLayerId === undefined
+                ? {}
+                : { selectedLayerId: frameSelectedLayerId })}
+              {...(onCommentAt === undefined ? {} : { onCommentAt })}
+              {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+              {...(theme === undefined ? {} : { theme })}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function StudioFrameCanvas({
+  block,
+  frame,
+  theme,
+  assetUrls,
+  resolvedFonts,
+  tool,
+  zoom,
+  panningMode,
+  altPressed,
+  selected,
+  selectedLayerId,
+  hoveredLayerId,
+  agentEditing,
+  onSelect,
+  onHoverLayer,
+  onCommitInlineText,
+  onResizeLayer,
+  onInsertElementAt,
+  onCommentAt,
+}: {
+  readonly block: CanvasDesignBlock;
+  readonly frame: CanvasDesignFrame;
+  readonly theme?: DesignFrameThemeValues;
+  readonly assetUrls: ReadonlyMap<string, string>;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  readonly tool: StudioTool;
+  readonly zoom: number;
+  readonly panningMode: boolean;
+  readonly altPressed: boolean;
+  readonly selected: boolean;
+  readonly selectedLayerId?: string;
+  readonly hoveredLayerId?: string;
+  readonly agentEditing: boolean;
+  readonly onSelect: (selection: StudioSelection) => void;
+  readonly onHoverLayer: (layerId: string | undefined) => void;
+  readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
+  readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onInsertElementAt: (
+    frameId: string,
+    parentId: string | undefined,
+    kind: "box" | "text",
+  ) => void;
+  readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
+}) {
+  const frameId = String(frame.frameId);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const dims = designFrameDimensions(block, frame);
+  const [selectedRect, setSelectedRect] = useState<StudioElementRect | undefined>(undefined);
+  const [hoveredRect, setHoveredRect] = useState<StudioElementRect | undefined>(undefined);
+  const [inlineEdit, setInlineEdit] = useState<
+    | { readonly layerId: string; readonly value: string; readonly rect: StudioElementRect }
+    | undefined
+  >(undefined);
+  const [resizeDraft, setResizeDraft] = useState<StudioElementRect | undefined>(undefined);
+  const resizeState = useRef<{
+    readonly handle: ResizeHandle;
+    readonly startX: number;
+    readonly startY: number;
+    readonly initial: StudioElementRect;
+    readonly layerId: string;
+  } | null>(null);
+
+  const normalizedBlock = useMemo(() => {
+    const ensured = ensureDesignLayerIds(frame.html);
+    return {
+      ...block,
+      frames: [{ ...frame, html: ensured.html }],
+    };
+  }, [block, frame]);
+
+  const srcDoc = useMemo(
+    () =>
+      designDocument(normalizedBlock, {
+        frameIds: [frameId],
+        ...(theme === undefined ? {} : { theme }),
+        assetUrls,
+      }),
+    [assetUrls, frameId, normalizedBlock, theme],
+  );
+
+  const measureLayer = useCallback((layerId: string | undefined): StudioElementRect | undefined => {
+    if (layerId === undefined) return undefined;
+    const doc = iframeRef.current?.contentDocument;
+    if (doc === null || doc === undefined) return undefined;
+    const element = doc.querySelector(`[data-octant-id="${CSS.escape(layerId)}"]`);
+    if (element === null) return undefined;
+    const rect = element.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  }, []);
+
+  const refreshOverlays = useCallback(() => {
+    setSelectedRect(measureLayer(selectedLayerId));
+    setHoveredRect(measureLayer(hoveredLayerId));
+  }, [hoveredLayerId, measureLayer, selectedLayerId]);
+
+  useEffect(() => {
+    refreshOverlays();
+  }, [refreshOverlays, srcDoc]);
+
+  useEffect(() => {
+    if (iframeRef.current !== null) {
+      installFrameFonts(iframeRef.current, resolvedFonts);
+    }
+  }, [resolvedFonts]);
+
+  const hitTestLayer = (clientX: number, clientY: number): string | undefined => {
+    const overlay = overlayRef.current;
+    const doc = iframeRef.current?.contentDocument;
+    if (
+      overlay === null ||
+      doc === null ||
+      doc === undefined ||
+      typeof doc.elementFromPoint !== "function"
+    ) {
+      return undefined;
+    }
+    const bounds = overlay.getBoundingClientRect();
+    const localX = (clientX - bounds.left) / zoom;
+    const localY = (clientY - bounds.top) / zoom;
+    const hit = doc.elementFromPoint(localX, localY);
+    const tagged = hit?.closest("[data-octant-id]") ?? null;
+    return tagged?.getAttribute("data-octant-id") ?? undefined;
+  };
+
+  const handleOverlayMove = (event: MouseEvent<HTMLDivElement>) => {
+    if (panningMode || resizeState.current !== null) return;
+    const hitId = hitTestLayer(event.clientX, event.clientY);
+    onHoverLayer(hitId);
+    setHoveredRect(measureLayer(hitId));
+  };
+
+  const handleOverlayClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (panningMode) return;
+    event.stopPropagation();
+    const hitId = hitTestLayer(event.clientX, event.clientY);
+    if (tool === "box" || tool === "text") {
+      onInsertElementAt(frameId, hitId, tool);
+      return;
+    }
+    if (tool === "comment") {
+      const label = hitId === undefined ? frame.title : `${frame.title} #${hitId}`;
+      onCommentAt?.(frameId, hitId, label);
+      return;
+    }
+    onSelect(hitId === undefined ? { frameId } : { frameId, layerId: hitId });
+  };
+
+  const handleOverlayDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (panningMode || tool !== "select") return;
+    const hitId = hitTestLayer(event.clientX, event.clientY);
+    if (hitId === undefined) return;
+    const doc = iframeRef.current?.contentDocument;
+    const element = doc?.querySelector(`[data-octant-id="${CSS.escape(hitId)}"]`) ?? null;
+    if (element === null || element.children.length > 0) return;
+    const rect = measureLayer(hitId);
+    if (rect === undefined) return;
+    onSelect({ frameId, layerId: hitId });
+    setInlineEdit({
+      layerId: hitId,
+      value: element.textContent ?? "",
+      rect,
+    });
+  };
+
+  const beginResize = (handle: ResizeHandle, event: PointerEvent<HTMLButtonElement>) => {
+    if (selectedLayerId === undefined || selectedRect === undefined) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeState.current = {
+      handle,
+      startX: event.clientX,
+      startY: event.clientY,
+      initial: selectedRect,
+      layerId: selectedLayerId,
+    };
+    setResizeDraft(selectedRect);
+  };
+
+  const moveResize = (event: PointerEvent<HTMLButtonElement>) => {
+    const active = resizeState.current;
+    if (active === null) return;
+    event.stopPropagation();
+    const dx = (event.clientX - active.startX) / zoom;
+    const dy = (event.clientY - active.startY) / zoom;
+    let width = active.initial.width;
+    let height = active.initial.height;
+    let left = active.initial.left;
+    let top = active.initial.top;
+    if (active.handle.includes("e")) width = Math.max(16, Math.round(active.initial.width + dx));
+    if (active.handle.includes("s")) height = Math.max(16, Math.round(active.initial.height + dy));
+    if (active.handle.includes("w")) {
+      width = Math.max(16, Math.round(active.initial.width - dx));
+      left = active.initial.left + (active.initial.width - width);
+    }
+    if (active.handle.includes("n")) {
+      height = Math.max(16, Math.round(active.initial.height - dy));
+      top = active.initial.top + (active.initial.height - height);
+    }
+    setResizeDraft({ left, top, width, height });
+  };
+
+  const endResize = (event: PointerEvent<HTMLButtonElement>) => {
+    const active = resizeState.current;
+    if (active === null) return;
+    event.stopPropagation();
+    const finalRect = resizeDraft ?? active.initial;
+    resizeState.current = null;
+    setResizeDraft(undefined);
+    onResizeLayer(
+      frameId,
+      active.layerId,
+      Math.round(finalRect.width),
+      Math.round(finalRect.height),
+    );
+  };
+
+  const activeBox = resizeDraft ?? selectedRect;
+  const distanceGuides =
+    altPressed &&
+    activeBox !== undefined &&
+    hoveredRect !== undefined &&
+    hoveredLayerId !== selectedLayerId
+      ? computeDistanceGuides(activeBox, hoveredRect)
+      : [];
+
+  return (
+    <div
+      className={[
+        "design-studio__artboard-frame",
+        selected ? "design-studio__artboard-frame--selected" : "",
+        agentEditing ? "design-studio__artboard-frame--agent-editing" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      data-studio-frame={frameId}
+    >
+      <div className="design-studio__frame-bar">
+        <OctantButton
+          className="design-studio__frame-label"
+          onClick={() => onSelect({ frameId })}
+          size="sm"
+          type="button"
+          variant="bare"
+        >
+          <span>{frame.title}</span>
+          <span className="design-studio__frame-dims">
+            {`${String(dims.width)} × ${String(dims.height)}`}
+          </span>
+        </OctantButton>
+      </div>
+      <div
+        className="design-studio__frame-surface"
+        style={{ width: dims.width, height: dims.height }}
+      >
+        <iframe
+          className="design-studio__iframe"
+          onLoad={(event) => {
+            installFrameFonts(event.currentTarget, resolvedFonts);
+            refreshOverlays();
+          }}
+          ref={iframeRef}
+          referrerPolicy="no-referrer"
+          sandbox="allow-same-origin"
+          srcDoc={srcDoc}
+          style={{ width: dims.width, height: dims.height }}
+          title={`${frame.title}, Design Studio frame`}
+        />
+        <div
+          className="design-studio__overlay"
+          data-testid={`design-studio-overlay-${frameId}`}
+          onClick={handleOverlayClick}
+          onDoubleClick={handleOverlayDoubleClick}
+          onMouseLeave={() => {
+            onHoverLayer(undefined);
+            setHoveredRect(undefined);
+          }}
+          onMouseMove={handleOverlayMove}
+          ref={overlayRef}
+        >
+          {hoveredRect !== undefined && hoveredLayerId !== selectedLayerId ? (
+            <div
+              aria-hidden="true"
+              className="design-studio__hover-box"
+              style={{
+                left: hoveredRect.left,
+                top: hoveredRect.top,
+                width: hoveredRect.width,
+                height: hoveredRect.height,
+              }}
+            />
+          ) : null}
+          {activeBox !== undefined && selectedLayerId !== undefined ? (
+            <div
+              className="design-studio__selection-box"
+              data-testid="design-studio-selection-box"
+              style={{
+                left: activeBox.left,
+                top: activeBox.top,
+                width: activeBox.width,
+                height: activeBox.height,
+              }}
+            >
+              <span className="design-studio__size-pill">
+                {`${String(Math.round(activeBox.width))} × ${String(Math.round(activeBox.height))}`}
+              </span>
+              {RESIZE_HANDLES.map((handle) => (
+                <OctantButton
+                  aria-label={`Resize ${handle}`}
+                  className={`design-studio__handle design-studio__handle--${handle}`}
+                  key={handle}
+                  onPointerDown={(event) => beginResize(handle, event)}
+                  onPointerMove={moveResize}
+                  onPointerUp={endResize}
+                  size="icon-sm"
+                  type="button"
+                  variant="bare"
+                />
+              ))}
+            </div>
+          ) : null}
+          {distanceGuides.map((guide, index) => (
+            <div
+              aria-hidden="true"
+              className={`design-studio__guide design-studio__guide--${guide.orientation}`}
+              key={`${guide.orientation}-${String(index)}`}
+              style={
+                guide.orientation === "horizontal"
+                  ? { left: guide.x, top: guide.y, width: guide.length }
+                  : { left: guide.x, top: guide.y, height: guide.length }
+              }
+            >
+              <span className="design-studio__guide-label">{`${String(guide.distance)}px`}</span>
+            </div>
+          ))}
+          {inlineEdit !== undefined ? (
+            <div
+              className="design-studio__inline-editor"
+              onClick={(event) => event.stopPropagation()}
+              style={{
+                left: inlineEdit.rect.left,
+                top: inlineEdit.rect.top,
+                minWidth: Math.max(140, inlineEdit.rect.width),
+              }}
+            >
+              <OctantInput
+                aria-label="Edit element text inline"
+                autoFocus
+                data-testid="design-studio-inline-text"
+                onBlur={() => {
+                  onCommitInlineText(frameId, inlineEdit.layerId, inlineEdit.value);
+                  setInlineEdit(undefined);
+                }}
+                onChange={(event) =>
+                  setInlineEdit((prev) =>
+                    prev === undefined ? undefined : { ...prev, value: event.target.value },
+                  )
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    onCommitInlineText(frameId, inlineEdit.layerId, inlineEdit.value);
+                    setInlineEdit(undefined);
+                  } else if (event.key === "Escape") {
+                    setInlineEdit(undefined);
+                  }
+                }}
+                type="text"
+                value={inlineEdit.value}
+              />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

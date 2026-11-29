@@ -17,7 +17,7 @@ import type { PlanTaskRuntime } from "./blocks/PlanBlock";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CanvasActionPanel } from "./CanvasActionPanel";
 import type { CanvasActionRuntime } from "./canvasActionRuntime";
-import type { DesignAssetRuntime } from "./blocks/designDocument";
+import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
@@ -44,6 +44,8 @@ export interface CanvasDocumentProps {
    * draw. Without it a design draws each image as a placeholder.
    */
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /** Host-owned font catalog & Google Fonts download runtime for Design Studio. */
+  readonly designFontRuntime?: DesignFontRuntime;
   /**
    * Host-owned tickets for a prototype's page. Without it a design that runs
    * script says it cannot run here.
@@ -53,10 +55,14 @@ export interface CanvasDocumentProps {
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing runtime for editable text/document blocks on head. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** True while an agent turn is actively revising this Canvas. */
+  readonly agentEditing?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach an element inside a mockup or static design into the thread composer. */
   readonly onAttachElement?: CanvasAttachElementCallback;
+  /** Quick export shortcut from Design Studio. */
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /**
    * Sends a person's answer to a choice block to the Canvas's own thread, or
    * says why this surface cannot. Without it a choice reads only.
@@ -107,11 +113,14 @@ export function CanvasDocument({
   layoutRuntime,
   planRuntime,
   designAssetRuntime,
+  designFontRuntime,
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  agentEditing,
   previewStress,
   onAttachElement,
+  onQuickExport,
   choiceRuntime,
   comments,
   placement = "document",
@@ -153,11 +162,14 @@ export function CanvasDocument({
         {...(planRuntime === undefined ? {} : { planRuntime })}
         {...(actionRuntime === undefined ? {} : { actionRuntime })}
         {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+        {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
         {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
         {...(videoRuntime === undefined ? {} : { videoRuntime })}
         {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
         {...(previewStress === undefined ? {} : { previewStress })}
         {...(onAttachElement === undefined ? {} : { onAttachElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
         {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
         {...(comments === undefined || block.kind !== "table"
           ? {}

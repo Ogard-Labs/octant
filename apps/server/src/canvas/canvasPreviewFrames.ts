@@ -19,6 +19,21 @@ import type { ElementHandle, Frame, Locator, Page } from "playwright-core";
  * checked for shape and size here, and a frame that does not answer in time is
  * left unmeasured.
  */
+export interface CanvasPreviewElementMeasurement {
+  readonly id: string;
+  readonly tag: string;
+  readonly frameId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly fontFamily: string;
+  readonly fontSize: string;
+  readonly color: string;
+  readonly backgroundColor: string;
+  readonly display: string;
+}
+
 export interface CanvasPreviewDesignReading {
   readonly blockId: string;
   /**
@@ -30,6 +45,8 @@ export interface CanvasPreviewDesignReading {
   readonly scriptErrors: ReadonlyArray<string>;
   readonly overflow: ReadonlyArray<CanvasPreviewFrameOverflow>;
   readonly contrast: ReadonlyArray<CanvasPreviewFrameContrast>;
+  /** Bounded computed geometry and style readings for addressed design layers. */
+  readonly elements?: ReadonlyArray<CanvasPreviewElementMeasurement>;
 }
 
 export interface CanvasPreviewFrameOverflow {
@@ -202,9 +219,55 @@ export function measureDesignFrame(): unknown {
       target,
     });
   }
+  const elements: Array<{
+    id: string;
+    tag: string;
+    frameId: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    fontFamily: string;
+    fontSize: string;
+    color: string;
+    backgroundColor: string;
+    display: string;
+  }> = [];
+  const MAX_MEASURED_ELEMENTS = 64;
+  for (const frame of frames) {
+    if (elements.length >= MAX_MEASURED_ELEMENTS) break;
+    const frameRect = frame.getBoundingClientRect();
+    const addressed = Array.from(frame.querySelectorAll("[data-octant-id]"));
+    const targets = addressed.length > 0 ? addressed : Array.from(frame.children);
+    for (const el of targets) {
+      if (elements.length >= MAX_MEASURED_ELEMENTS) break;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      const style = getComputedStyle(el);
+      const id =
+        el.getAttribute("data-octant-id") ??
+        el.id ??
+        `${el.tagName.toLowerCase()}-${String(elements.length + 1)}`;
+      elements.push({
+        id: id.slice(0, 128),
+        tag: el.tagName.toLowerCase().slice(0, 32),
+        frameId: frame.id,
+        x: Math.round(rect.left - frameRect.left),
+        y: Math.round(rect.top - frameRect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        fontFamily: style.fontFamily.slice(0, 120),
+        fontSize: style.fontSize.slice(0, 32),
+        color: style.color.slice(0, 48),
+        backgroundColor: style.backgroundColor.slice(0, 48),
+        display: style.display.slice(0, 32),
+      });
+    }
+  }
   return {
     overflow,
     contrast: Array.from(worst, ([frameId, reading]) => ({ frameId, ...reading })),
+    elements,
   };
 }
 
@@ -216,6 +279,7 @@ export function measureDesignFrame(): unknown {
 export function boundedFrameReading(value: unknown): {
   readonly overflow: ReadonlyArray<CanvasPreviewFrameOverflow>;
   readonly contrast: ReadonlyArray<CanvasPreviewFrameContrast>;
+  readonly elements?: ReadonlyArray<CanvasPreviewElementMeasurement>;
 } {
   const record = isRecord(value) ? value : {};
   const overflow: CanvasPreviewFrameOverflow[] = [];
@@ -239,7 +303,55 @@ export function boundedFrameReading(value: unknown): {
     if (ratio >= target) continue;
     contrast.push({ frameId, text: text.slice(0, 60), foreground, background, ratio, target });
   }
-  return { overflow, contrast };
+  const elements: CanvasPreviewElementMeasurement[] = [];
+  for (const entry of asArray(record.elements).slice(0, 64)) {
+    if (!isRecord(entry)) continue;
+    const {
+      id,
+      tag,
+      frameId,
+      x,
+      y,
+      width,
+      height,
+      fontFamily,
+      fontSize,
+      color,
+      backgroundColor,
+      display,
+    } = entry;
+    if (typeof id !== "string" || id.length === 0) continue;
+    if (typeof tag !== "string" || tag.length === 0) continue;
+    if (typeof frameId !== "string" || !FRAME_ID.test(frameId)) continue;
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      typeof width !== "number" ||
+      typeof height !== "number" ||
+      ![x, y, width, height].every(Number.isFinite)
+    ) {
+      continue;
+    }
+    elements.push({
+      id: id.slice(0, 128),
+      tag: tag.slice(0, 32),
+      frameId,
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.max(0, Math.min(100_000, Math.round(width))),
+      height: Math.max(0, Math.min(100_000, Math.round(height))),
+      fontFamily: typeof fontFamily === "string" ? fontFamily.slice(0, 120) : "",
+      fontSize: typeof fontSize === "string" ? fontSize.slice(0, 32) : "",
+      color: typeof color === "string" ? color.slice(0, 48) : "",
+      backgroundColor: typeof backgroundColor === "string" ? backgroundColor.slice(0, 48) : "",
+      display: typeof display === "string" ? display.slice(0, 32) : "",
+    });
+  }
+  return {
+    overflow,
+    contrast,
+    ...(elements.length === 0 ? {} : { elements }),
+  };
 }
 
 /**
@@ -327,15 +439,22 @@ export async function readFramesWithinBudget<Frame>(
  */
 export function designFrameReadings(
   answers: ReadonlyArray<unknown>,
-): Pick<CanvasPreviewDesignReading, "measured" | "overflow" | "contrast"> {
+): Pick<CanvasPreviewDesignReading, "measured" | "overflow" | "contrast" | "elements"> {
   const overflow: CanvasPreviewFrameOverflow[] = [];
   const contrast: CanvasPreviewFrameContrast[] = [];
+  const elements: CanvasPreviewElementMeasurement[] = [];
   for (const answer of answers) {
     const reading = boundedFrameReading(answer);
     overflow.push(...reading.overflow);
     contrast.push(...reading.contrast);
+    if (reading.elements !== undefined) elements.push(...reading.elements);
   }
-  return { measured: !answers.includes(undefined), overflow, contrast };
+  return {
+    measured: !answers.includes(undefined),
+    overflow,
+    contrast,
+    ...(elements.length === 0 ? {} : { elements: elements.slice(0, 64) }),
+  };
 }
 
 /**

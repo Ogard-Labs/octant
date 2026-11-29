@@ -2330,4 +2330,37 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       expect(screen.queryByTestId("canvas-unrecorded-images-notice")).toBeNull();
     });
   });
+
+  it("shows a live Agent editing badge while an agent turn is actively revising the Canvas", async () => {
+    const client = createCanvasClient(readyVersion);
+    const { rerender } = render(
+      <CanvasWorkspaceTab
+        agentEditing={false}
+        client={client}
+        revisionKey="rev-1"
+        tab={canvasTab}
+      />,
+    );
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+    expect(screen.queryByTestId("canvas-agent-editing-badge")).toBeNull();
+
+    rerender(
+      <CanvasWorkspaceTab agentEditing client={client} revisionKey="rev-1" tab={canvasTab} />,
+    );
+    expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
+      "Agent editing",
+    );
+
+    rerender(
+      <CanvasWorkspaceTab
+        agentEditing={false}
+        client={client}
+        revisionKey="rev-2"
+        tab={canvasTab}
+      />,
+    );
+    expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
+      "Agent editing",
+    );
+  });
 });

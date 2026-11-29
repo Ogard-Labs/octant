@@ -1,6 +1,8 @@
 import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -8,8 +10,9 @@ import {
   Maximize2,
   Minimize2,
   PanelRightOpen,
+  RotateCcw,
 } from "../ui/icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadReferenceCard";
@@ -127,8 +130,138 @@ export interface InlineThreadCanvasProps {
  * Any Canvas can be expanded in place, including one the thread shows as a
  * row; the agent's choice of presentation only decides how it first appears.
  */
+const LOCAL_RESTORE_ACTOR = decodeCanvasActor({
+  kind: "local-user",
+  actorId: "00000000-0000-4000-8000-000000000002",
+});
+
+function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceCard) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [conflict, setConflict] = useState<
+    | {
+        readonly targetVersionId: string;
+        readonly expectedSequence: number;
+        readonly targetSequence: number;
+        readonly message: string;
+      }
+    | undefined
+  >(undefined);
+
+  const runRestore = useCallback(
+    async (override?: {
+      readonly targetVersionId: string;
+      readonly expectedSequence: number;
+      readonly targetSequence: number;
+      readonly acknowledgeConflicts: boolean;
+    }) => {
+      const restore = client.restoreVersion;
+      if (restore === undefined) return;
+      setBusy(true);
+      setNotice(undefined);
+      try {
+        let targetVersionId = override?.targetVersionId;
+        let expectedSequence = override?.expectedSequence;
+        let targetSequence = override?.targetSequence;
+        if (
+          targetVersionId === undefined ||
+          expectedSequence === undefined ||
+          targetSequence === undefined
+        ) {
+          const historyOutcome = await client.history(card.canvasId);
+          if (historyOutcome.kind !== "ready") {
+            setNotice("Version history is unavailable.");
+            return;
+          }
+          const entries = historyOutcome.history.entries;
+          const headSequence = entries.reduce((max, entry) => Math.max(max, entry.sequence), 1);
+          const current =
+            entries.find((entry) => String(entry.versionId) === String(card.versionId)) ??
+            entries.find(
+              (entry) =>
+                String(entry.versionId) === String(historyOutcome.history.currentVersionId),
+            );
+          if (current === undefined) {
+            setNotice("This version is no longer in history.");
+            return;
+          }
+          const previous = entries
+            .filter((entry) => entry.sequence < current.sequence)
+            .reduce<(typeof entries)[number] | undefined>(
+              (best, entry) =>
+                best === undefined || entry.sequence > best.sequence ? entry : best,
+              undefined,
+            );
+          if (previous === undefined) {
+            setNotice("This is the first version — nothing earlier to restore.");
+            return;
+          }
+          targetVersionId = String(previous.versionId);
+          targetSequence = previous.sequence;
+          expectedSequence = headSequence;
+        }
+        const result = await restore({
+          kind: "canvas-version-restore",
+          canvasId: card.canvasId,
+          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          targetVersionId: decodeCanvasVersionId(targetVersionId),
+          scope: { kind: "whole-version" },
+          expectedSequence,
+          acknowledgeConflicts: override?.acknowledgeConflicts === true,
+          actor: LOCAL_RESTORE_ACTOR,
+          issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+        });
+        if (result.kind === "accepted") {
+          setConflict(undefined);
+          setNotice(`Restored v${String(targetSequence)}.`);
+          return;
+        }
+        if (result.denialCode === "restore-conflicts") {
+          setConflict({
+            targetVersionId,
+            expectedSequence,
+            targetSequence,
+            message: result.message,
+          });
+          return;
+        }
+        setConflict(undefined);
+        setNotice(result.message);
+      } catch {
+        setNotice("Could not restore the previous version.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [card.canvasId, card.versionId, client],
+  );
+
+  const offered = client.restoreVersion !== undefined && card.status === "ready";
+  return {
+    offered,
+    busy,
+    notice,
+    onRestore: offered ? () => void runRestore() : undefined,
+    conflict:
+      conflict === undefined
+        ? undefined
+        : {
+            message: conflict.message,
+            onConfirm: () =>
+              void runRestore({
+                targetVersionId: conflict.targetVersionId,
+                expectedSequence: conflict.expectedSequence,
+                targetSequence: conflict.targetSequence,
+                acknowledgeConflicts: true,
+              }),
+            onCancel: () => setConflict(undefined),
+          },
+  };
+}
+
 export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   const { card, client } = props;
+  const restore = useRestoreBeforeTurn(client, card);
   const canvasId = String(card.canvasId);
   const inline = card.presentation === "inline";
   const [view, setView] = useState<ThreadCanvasView>(() => initialView(canvasId, inline));
@@ -210,6 +343,10 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
           show("expanded");
         }}
         previewWhenAskedInline
+        restoreBusy={restore.busy}
+        {...(restore.onRestore === undefined ? {} : { onRestoreBeforeTurn: restore.onRestore })}
+        {...(restore.notice === undefined ? {} : { restoreNotice: restore.notice })}
+        {...(restore.conflict === undefined ? {} : { restoreConflict: restore.conflict })}
         {...(props.onOpen === undefined ? {} : { onOpen: props.onOpen })}
       />
     );
@@ -269,6 +406,22 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               </OctantButton>
             </OctantTooltip>
           ) : null}
+          {restore.onRestore === undefined ? null : (
+            <OctantTooltip label="Restore before this turn" side="top">
+              <OctantButton
+                aria-label="Restore before this turn"
+                className="thread-canvas__action"
+                data-testid="canvas-card-restore"
+                disabled={restore.busy}
+                onClick={restore.onRestore}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <RotateCcw aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
           {props.onOpen === undefined ? null : (
             <OctantTooltip label={openLabel} side="top">
               <OctantButton
@@ -285,6 +438,43 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
           )}
         </div>
       </header>
+      {restore.conflict !== undefined ? (
+        <div
+          className="canvas-ref__restore-bar"
+          data-testid="canvas-card-restore-conflict"
+          role="status"
+        >
+          <span>{restore.conflict.message}</span>
+          <span className="canvas-ref__restore-actions">
+            <OctantButton
+              disabled={restore.busy}
+              onClick={restore.conflict.onConfirm}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Restore anyway
+            </OctantButton>
+            <OctantButton
+              disabled={restore.busy}
+              onClick={restore.conflict.onCancel}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Cancel
+            </OctantButton>
+          </span>
+        </div>
+      ) : restore.notice !== undefined ? (
+        <p
+          className="canvas-ref__restore-note"
+          data-testid="canvas-card-restore-status"
+          role="status"
+        >
+          {restore.notice}
+        </p>
+      ) : null}
       {view === "card" ? null : loaded.kind === "loading" ? (
         <p className="thread-canvas__status" role="status">
           <OctantSpinner size={14} />

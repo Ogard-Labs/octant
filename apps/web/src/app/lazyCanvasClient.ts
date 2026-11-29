@@ -31,6 +31,14 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       "designAssets",
       "Canvas design assets are unavailable.",
     ) as NonNullable<CanvasClient["designAssets"]>,
+    listDesignFonts: callOptional(
+      "listDesignFonts",
+      "Canvas design fonts are unavailable.",
+    ) as NonNullable<CanvasClient["listDesignFonts"]>,
+    downloadDesignFont: callOptional(
+      "downloadDesignFont",
+      "Canvas design font downloads are unavailable.",
+    ) as NonNullable<CanvasClient["downloadDesignFont"]>,
     runDesign: (input) =>
       load().then((c) =>
         c.runDesign === undefined

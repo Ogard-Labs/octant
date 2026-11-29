@@ -4,6 +4,11 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
+  type CanvasDesignFontCatalogOutcome,
+  type CanvasDesignFontDownloadOutcome,
+  type CanvasDesignFontDownloadRequest,
+  type CanvasDesignFontFaceResolution,
+  type CanvasDesignFrame,
   type CanvasDesignTheme,
 } from "@octant/contracts/canvas";
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
@@ -77,16 +82,29 @@ export function designFrameTheme(
 
 /**
  * The sandbox a design's frame is drawn in. It never includes
- * `allow-scripts`. A document or a themed frame is same-origin so the host can
- * measure its page and hand it Octant's fonts; with no script, the page itself
+ * `allow-scripts`. A document, a themed frame, or a frame declaring custom
+ * `.woff2` fonts is same-origin so the host can measure its page and hand it
+ * Octant's bundled and host-resolved fonts; with no script, the page itself
  * can use none of that. Every other frame keeps an empty sandbox.
  */
 export function designFrameSandbox(
-  block: Pick<CanvasDesignBlock, "size" | "theme">,
+  block: Pick<CanvasDesignBlock, "size" | "theme" | "fonts">,
 ): "" | "allow-same-origin" {
-  return block.size === "document" || designFrameTheme(block) === "workspace"
+  return block.size === "document" ||
+    designFrameTheme(block) === "workspace" ||
+    (block.fonts !== undefined && block.fonts.length > 0)
     ? "allow-same-origin"
     : "";
+}
+
+/** Resolved frame pixel dimensions, honoring per-frame `customSize` overrides. */
+export function designFrameDimensions(
+  block: Pick<CanvasDesignBlock, "size">,
+  frame?: Pick<CanvasDesignFrame, "customSize">,
+): { readonly width: number; readonly height: number } {
+  if (frame?.customSize !== undefined) return frame.customSize;
+  if (block.size === "document") return { width: 960, height: 1200 };
+  return CANVAS_DESIGN_VIEWPORT[block.size];
 }
 
 /**
@@ -132,14 +150,30 @@ function workspaceScheme(document: Document): "light" | "dark" {
 }
 
 /**
- * How a surface reaches the host for a design's images. The host resolves
- * them under the thread's authority each time it is asked; a surface without
- * one draws every declared image as a placeholder.
+ * How a surface reaches the host for a design's images and custom `.woff2`
+ * fonts. The host resolves them under the thread's authority each time it is
+ * asked; a surface without one draws every declared image as a placeholder.
  */
 export interface DesignAssetRuntime {
   readonly resolve: (
     blockId: string,
   ) => Promise<ReadonlyArray<CanvasDesignAssetResolution> | undefined>;
+  /** Optional host-resolved Project & cached Google `.woff2` font faces. */
+  readonly resolveFonts?: (
+    blockId: string,
+  ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution> | undefined>;
+}
+
+/**
+ * Host-owned catalog and download runtime for bundled and Google `.woff2`
+ * fonts used in Design Studio. Downloads happen on the host over a strict
+ * HTTPS allowlist and never from inside a design frame.
+ */
+export interface DesignFontRuntime {
+  readonly listCatalog: () => Promise<CanvasDesignFontCatalogOutcome>;
+  readonly downloadGoogleFont: (
+    request: CanvasDesignFontDownloadRequest,
+  ) => Promise<CanvasDesignFontDownloadOutcome>;
 }
 
 /** What a placeholder says about why its image is not drawn. */
@@ -258,12 +292,17 @@ export function designDocument(
   } = {},
 ): string {
   const isDocument = block.size === "document";
-  const viewportWidth =
-    block.size === "document" ? "device-width" : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const shown =
     options.frameIds === undefined
       ? block.frames
       : block.frames.filter((frame) => options.frameIds?.includes(String(frame.frameId)));
+  const singleShown = shown.length === 1 ? shown[0] : undefined;
+  const viewportWidth =
+    singleShown?.customSize !== undefined
+      ? String(singleShown.customSize.width)
+      : block.size === "document"
+        ? "device-width"
+        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const start = options.startFrameId ?? String(shown[0]?.frameId ?? "");
   const frames = shown
     .map((frame) => {

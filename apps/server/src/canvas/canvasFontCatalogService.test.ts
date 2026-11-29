@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCanvasFontCatalogService } from "./canvasFontCatalogService";
+
+function makeWoff2Bytes(size = 64): Uint8Array {
+  const bytes = new Uint8Array(size);
+  bytes.set([0x77, 0x4f, 0x46, 0x32], 0);
+  return bytes;
+}
+
+describe("canvasFontCatalogService", () => {
+  it("downloads verified WOFF2 faces from Google Fonts, caches them on disk, and refuses non-Google origins", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-test-"));
+    try {
+      const woff2 = makeWoff2Bytes(96);
+      let fetchCalls = 0;
+      const fakeFetch: typeof globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetchCalls += 1;
+        const url = String(input);
+        if (url.startsWith("https://fonts.googleapis.com/css2")) {
+          return new Response(
+            `
+            @font-face {
+              font-family: 'Fraunces';
+              font-style: normal;
+              font-weight: 400;
+              src: url(https://fonts.gstatic.com/s/fraunces/v31/regular.woff2) format('woff2');
+              unicode-range: U+0000-00FF;
+            }
+            @font-face {
+              font-family: 'Fraunces';
+              font-style: normal;
+              font-weight: 700;
+              src: url(https://evil.example/steal.woff2) format('woff2');
+            }
+            `,
+            { status: 200 },
+          );
+        }
+        if (url === "https://fonts.gstatic.com/s/fraunces/v31/regular.woff2") {
+          return new Response(new Uint8Array(woff2), { status: 200 });
+        }
+        return new Response("not found", { status: 404 });
+      }) as typeof globalThis.fetch;
+
+      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fakeFetch });
+      const first = await service.downloadGoogleFont({ family: "Fraunces", weights: [400, 700] });
+      expect(first.kind).toBe("ready");
+      if (first.kind !== "ready") return;
+      expect(first.cached).toBe(false);
+      expect(first.faces).toHaveLength(1);
+      expect(first.faces[0]?.status).toBe("resolved");
+      expect(fetchCalls).toBe(2);
+
+      // Second call serves strictly from local cache without network.
+      const second = await service.downloadGoogleFont({ family: "Fraunces", weights: [400, 700] });
+      expect(second.kind).toBe("ready");
+      if (second.kind === "ready") {
+        expect(second.cached).toBe(true);
+      }
+      expect(fetchCalls).toBe(2);
+
+      const catalog = await service.listCatalog();
+      expect(catalog.fonts.some((f) => f.family === "Fraunces" && f.cached)).toBe(true);
+
+      const invalid = await service.downloadGoogleFont({ family: "Bad; @import url(x)" });
+      expect(invalid.kind).toBe("unavailable");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses Project woff2 font files in Chat mode and resolves valid woff2 in Work mode", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-proj-"));
+    try {
+      const woff2 = makeWoff2Bytes(128);
+      const service = createCanvasFontCatalogService({ cacheDir: dir });
+      const block = {
+        fonts: [
+          {
+            family: "Acme Display",
+            source: { kind: "project-file" as const, path: "fonts/acme.woff2", weight: "400" },
+          },
+        ],
+      };
+      const chatRes = await service.resolveDesignFonts(
+        block,
+        { mode: "chat", projectId: null, threadId: "t1" as never },
+        {
+          projectFile: async () => ({ status: "read", bytes: woff2 }),
+        },
+      );
+      expect(chatRes[0]).toEqual({
+        family: "Acme Display",
+        status: "unavailable",
+        reason: "refused",
+      });
+
+      const workRes = await service.resolveDesignFonts(
+        block,
+        { mode: "work", projectId: "p1" as never, threadId: "t2" as never },
+        {
+          projectFile: async () => ({ status: "read", bytes: woff2 }),
+        },
+      );
+      expect(workRes[0]?.status).toBe("resolved");
+      if (workRes[0]?.status === "resolved") {
+        expect(workRes[0].mediaType).toBe("font/woff2");
+        expect(workRes[0].family).toBe("Acme Display");
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

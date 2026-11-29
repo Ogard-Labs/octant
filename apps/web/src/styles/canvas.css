@@ -5127,6 +5127,39 @@
   margin: 0;
 }
 
+.canvas-workspace-tab__agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-pill);
+  border: 1px solid color-mix(in srgb, var(--oct-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--oct-accent) 12%, transparent);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-workspace-tab__agent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-accent);
+  animation: octant-agent-editing-pulse var(--oct-motion-pulse) ease-in-out infinite;
+}
+
+@keyframes octant-agent-editing-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
 /* Forced colours drop the tint that shows an option is chosen, so the choice
    is drawn as a thick system-colour border and the header keeps its edge. */
 

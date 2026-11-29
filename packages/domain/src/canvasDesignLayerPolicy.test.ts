@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { CanvasDesignFrameId, type CanvasDesignFrame } from "@octant/contracts/canvas";
+import {
+  applyDesignFrameLayerOps,
+  ensureDesignLayerIds,
+  normalizeGoogleFontFamily,
+  parseInlineStyle,
+  readDesignFrameLayers,
+  serializeInlineStyle,
+  sniffWoff2FontBytes,
+} from "./canvasDesignLayerPolicy";
+
+const decodeFrameId = Schema.decodeUnknownSync(CanvasDesignFrameId);
+
+function sampleFrame(html: string): CanvasDesignFrame {
+  return {
+    frameId: decodeFrameId("home"),
+    title: "Home",
+    html,
+  };
+}
+
+describe("canvasDesignLayerPolicy", () => {
+  it("stamps deterministic data-octant-id attributes onto editable HTML elements and keeps SVG as one leaf layer", () => {
+    const { html, assignedIds } = ensureDesignLayerIds(
+      '<section class="hero"><h1>Ship faster</h1><svg width="24" height="24"><path d="M0 0h24"/></svg></section>',
+    );
+    expect(assignedIds.length).toBe(3);
+    const layers = readDesignFrameLayers(html);
+    expect(layers.map((layer) => layer.tag)).toEqual(["section", "h1", "svg"]);
+    expect(layers[0]?.childIds).toEqual([layers[1]?.id, layers[2]?.id]);
+    expect(layers[1]?.textPreview).toBe("Ship faster");
+  });
+
+  it("applies insert-html, set-text, set-style, duplicate, reorder, and delete atomically while preserving untouched layers", () => {
+    const frame = sampleFrame(
+      '<main data-octant-id="root"><h1 data-octant-id="title" style="color: #111">Old title</h1><p data-octant-id="manual">Keep my manual copy</p></main>',
+    );
+    const result = applyDesignFrameLayerOps({
+      frame,
+      ops: [
+        { op: "set-text", targetId: "title", text: "New & improved" },
+        {
+          op: "set-style",
+          targetId: "title",
+          styles: { fontSize: null, "font-size": "48px", "text-wrap": "balance" },
+        },
+        {
+          op: "insert-html",
+          parentId: "root",
+          html: '<button data-octant-id="cta" style="padding: 10px 16px">Start</button>',
+        },
+        { op: "duplicate", targetId: "cta", count: 1 },
+        { op: "reorder", targetId: "cta", parentId: "root", beforeId: "manual" },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.frame.html).toContain("New &amp; improved");
+    expect(result.frame.html).toContain("Keep my manual copy");
+    expect(result.frame.html).toContain("font-size: 48px");
+    expect(result.frame.html).toContain("text-wrap: balance");
+    const layers = readDesignFrameLayers(result.frame.html);
+    const rootChildren = layers.find((layer) => layer.id === "root")?.childIds ?? [];
+    expect(rootChildren[0]).toBe("title");
+    expect(rootChildren[1]).toBe("cta");
+    expect(rootChildren[2]).toBe("manual");
+    expect(rootChildren).toHaveLength(4);
+  });
+
+  it("refuses unsafe markup, remote CSS url(), event handlers on static frames, and reorder cycles", () => {
+    const frame = sampleFrame(
+      '<div data-octant-id="outer"><div data-octant-id="inner">Hi</div></div>',
+    );
+    const badScript = applyDesignFrameLayerOps({
+      frame,
+      ops: [{ op: "insert-html", parentId: "outer", html: "<script>alert(1)</script>" }],
+    });
+    expect(badScript.ok).toBe(false);
+
+    const badCss = applyDesignFrameLayerOps({
+      frame,
+      ops: [
+        {
+          op: "set-style",
+          targetId: "outer",
+          styles: { "background-image": 'url("https://evil.example/x.png")' },
+        },
+      ],
+    });
+    expect(badCss.ok).toBe(false);
+
+    const badAttr = applyDesignFrameLayerOps({
+      frame,
+      ops: [{ op: "set-attribute", targetId: "outer", attributes: { onclick: "alert(1)" } }],
+    });
+    expect(badAttr.ok).toBe(false);
+
+    const cycle = applyDesignFrameLayerOps({
+      frame,
+      ops: [{ op: "reorder", targetId: "outer", parentId: "inner" }],
+    });
+    expect(cycle.ok).toBe(false);
+  });
+
+  it("sniffs valid WOFF2 font headers and validates Google Font family names", () => {
+    const woff2 = new Uint8Array(64);
+    woff2.set([0x77, 0x4f, 0x46, 0x32], 0);
+    expect(sniffWoff2FontBytes(woff2)).toBe(true);
+    expect(sniffWoff2FontBytes(new Uint8Array([0x77, 0x4f, 0x46, 0x32]))).toBe(false);
+    expect(sniffWoff2FontBytes(new Uint8Array(64))).toBe(false);
+
+    expect(normalizeGoogleFontFamily("  Fraunces  ")).toBe("Fraunces");
+    expect(normalizeGoogleFontFamily("Plus Jakarta Sans")).toBe("Plus Jakarta Sans");
+    expect(normalizeGoogleFontFamily("Inter; @import url(https://evil.test)")).toBeUndefined();
+    expect(normalizeGoogleFontFamily("")).toBeUndefined();
+
+    const parsed = parseInlineStyle("background: rgba(0, 0, 0, 0.5); font-size: 16px");
+    expect(parsed).toEqual({ background: "rgba(0, 0, 0, 0.5)", "font-size": "16px" });
+    expect(serializeInlineStyle(parsed)).toBe("background: rgba(0, 0, 0, 0.5); font-size: 16px");
+  });
+});

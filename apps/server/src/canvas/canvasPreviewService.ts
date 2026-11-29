@@ -19,6 +19,7 @@ import {
   type CanvasPreviewPalette,
   type CanvasPreviewWarning,
 } from "./canvasPreviewWarnings";
+import type { CanvasPreviewElementMeasurement } from "./canvasPreviewFrames";
 import { renderCanvasDesignPage } from "./canvasDesignPage";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import type { CanvasPreviewRenderer } from "./canvasPreviewRenderer";
@@ -96,6 +97,11 @@ export type CanvasPreviewOutcome =
       readonly height?: number;
       /** Why no picture accompanies the warnings, when one does not. */
       readonly imageOmitted?: CanvasPreviewImageOmitted;
+      /** Bounded computed bounding boxes and styles for addressed design elements. */
+      readonly designMeasurements?: ReadonlyArray<{
+        readonly blockId: string;
+        readonly elements: ReadonlyArray<CanvasPreviewElementMeasurement>;
+      }>;
     }
   | { readonly kind: "unavailable"; readonly message: string }
   | { readonly kind: "busy" }
@@ -266,9 +272,13 @@ export function createCanvasPreviewService(
                 },
               ]
             : [];
+        const designMeasurements = rendered.designs
+          .filter((d) => (d.elements?.length ?? 0) > 0)
+          .map((d) => ({ blockId: d.blockId, elements: d.elements ?? [] }));
         const measured = {
           ...base,
           warnings: [...warnings, ...canvasPreviewDesignWarnings(rendered.designs), ...pastCap],
+          ...(designMeasurements.length === 0 ? {} : { designMeasurements }),
         };
         if (!request.imagesInToolResults) {
           return { ...measured, imageOmitted: "provider-cannot-take-images" };

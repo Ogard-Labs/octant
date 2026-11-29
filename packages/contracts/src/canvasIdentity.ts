@@ -50,7 +50,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // literal set names each earlier version explicitly and ends at the current
 // one, so a future bump cannot silently drop an intermediate version from the
 // set that decodes.
-export const CANVAS_SCHEMA_VERSION = 31 as const;
+export const CANVAS_SCHEMA_VERSION = 32 as const;
 export const CanvasSchemaVersion = Schema.Literals([
   1,
   2,
@@ -82,6 +82,7 @@ export const CanvasSchemaVersion = Schema.Literals([
   28,
   29,
   30,
+  31,
   CANVAS_SCHEMA_VERSION,
 ]);
 export type CanvasSchemaVersion = typeof CanvasSchemaVersion.Type;

@@ -743,7 +743,7 @@ describe("Canvas share contracts", () => {
     const dropped = (kind: string, path: string) =>
       /(?:^|\.)sourceIds?$/.test(path) ||
       flattened.has(`${kind}.${path}`) ||
-      (kind === "design" && /^assets(?:$|\[|\.)/.test(path)) ||
+      (kind === "design" && /^(?:assets|fonts)(?:$|\[|\.)/.test(path)) ||
       // A generated image or video resolves only under this host's authority.
       (kind === "image" && path === "generatedImageId") ||
       (kind === "video" && path === "generatedVideoJobId") ||

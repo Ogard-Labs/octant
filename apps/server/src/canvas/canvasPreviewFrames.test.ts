@@ -203,6 +203,47 @@ describe("a design the look could not finish reading", () => {
   it("is measured when every frame answered", () => {
     expect(designFrameReadings([{ overflow: [], contrast: [] }]).measured).toBe(true);
   });
+
+  it("keeps bounded computed element geometry and drops malformed element readings", () => {
+    const reading = boundedFrameReading({
+      overflow: [],
+      contrast: [],
+      elements: [
+        {
+          id: "hero-title",
+          tag: "h1",
+          frameId: "home",
+          x: 24.4,
+          y: 48.6,
+          width: 420.2,
+          height: 56.1,
+          fontFamily: '"Fraunces", serif',
+          fontSize: "48px",
+          color: "rgb(17, 17, 17)",
+          backgroundColor: "rgba(0, 0, 0, 0)",
+          display: "block",
+        },
+        { id: "", tag: "div", frameId: "home", x: 0, y: 0, width: 10, height: 10 },
+        { id: "bad", tag: "div", frameId: "bad frame!", x: 0, y: 0, width: 10, height: 10 },
+      ],
+    });
+    expect(reading.elements).toEqual([
+      {
+        id: "hero-title",
+        tag: "h1",
+        frameId: "home",
+        x: 24,
+        y: 49,
+        width: 420,
+        height: 56,
+        fontFamily: '"Fraunces", serif',
+        fontSize: "48px",
+        color: "rgb(17, 17, 17)",
+        backgroundColor: "rgba(0, 0, 0, 0)",
+        display: "block",
+      },
+    ]);
+  });
 });
 
 describe("a design drawn as flow screens", () => {

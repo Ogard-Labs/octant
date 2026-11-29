@@ -69,10 +69,12 @@ import {
   dashboardExamples,
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
+  applyDesignFrameLayerOps,
   mergeMockupAgentEdits,
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
+  type CanvasDesignLayerOp,
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
@@ -181,7 +183,7 @@ export const canvasDefinitionSchema = {
       minItems: 1,
       maxItems: MAX_DESIGN_EDITS,
       items: { type: "object" },
-      description: "For revise: [{blockId, frames?, styles?, removeFrameIds?}].",
+      description: "Revise design: frames, frameEdits, fonts, styles, removeIds",
     },
     blockEdits: {
       type: "array",
@@ -805,11 +807,20 @@ type CanvasMermaidOutcome =
  * kept loose here: the merged block is decoded whole, so the block schema is
  * the one place that says what a frame is.
  */
+interface CanvasDesignFrameEdit {
+  readonly frameId: string;
+  readonly title?: string;
+  readonly customSize?: { readonly width: number; readonly height: number };
+  readonly layerOps?: ReadonlyArray<CanvasDesignLayerOp>;
+}
+
 interface CanvasDesignEdit {
   readonly blockId: string;
   readonly styles?: string;
   readonly frames?: ReadonlyArray<unknown>;
   readonly removeFrameIds?: ReadonlyArray<string>;
+  readonly frameEdits?: ReadonlyArray<CanvasDesignFrameEdit>;
+  readonly fonts?: ReadonlyArray<unknown>;
 }
 
 interface CanvasAuthoringInput {
@@ -930,12 +941,13 @@ function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { err
     }
     const record = entry as Record<string, unknown>;
     const unknownKey = Object.keys(record).find(
-      (key) => !["blockId", "styles", "frames", "removeFrameIds"].includes(key),
+      (key) =>
+        !["blockId", "styles", "frames", "removeFrameIds", "frameEdits", "fonts"].includes(key),
     );
     if (unknownKey !== undefined) {
       return { error: `${at} has a field this host does not know: ${unknownKey}.` };
     }
-    const { blockId, styles, frames, removeFrameIds } = record;
+    const { blockId, styles, frames, removeFrameIds, frameEdits, fonts } = record;
     if (typeof blockId !== "string") return { error: `${at} needs the blockId of a design.` };
     if (styles !== undefined && typeof styles !== "string") {
       return { error: `${at} styles must be text.` };
@@ -949,14 +961,64 @@ function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { err
     ) {
       return { error: `${at} removeFrameIds must be a list of frame ids.` };
     }
-    if (styles === undefined && frames === undefined && removeFrameIds === undefined) {
-      return { error: `${at} changes nothing: give styles, frames, or removeFrameIds.` };
+    if (fonts !== undefined && !Array.isArray(fonts)) {
+      return { error: `${at} fonts must be a list.` };
+    }
+    let parsedFrameEdits: CanvasDesignFrameEdit[] | undefined;
+    if (frameEdits !== undefined) {
+      if (!Array.isArray(frameEdits) || frameEdits.length === 0) {
+        return { error: `${at} frameEdits must be a non-empty list.` };
+      }
+      parsedFrameEdits = [];
+      for (const [feIndex, fe] of frameEdits.entries()) {
+        if (typeof fe !== "object" || fe === null || Array.isArray(fe)) {
+          return { error: `${at} frameEdits[${String(feIndex)}] is not an object.` };
+        }
+        const feRec = fe as Record<string, unknown>;
+        if (typeof feRec["frameId"] !== "string" || feRec["frameId"].trim().length === 0) {
+          return { error: `${at} frameEdits[${String(feIndex)}] needs frameId.` };
+        }
+        if (feRec["title"] !== undefined && typeof feRec["title"] !== "string") {
+          return { error: `${at} frameEdits[${String(feIndex)}] title must be text.` };
+        }
+        if (feRec["layerOps"] !== undefined && !Array.isArray(feRec["layerOps"])) {
+          return { error: `${at} frameEdits[${String(feIndex)}] layerOps must be a list.` };
+        }
+        parsedFrameEdits.push({
+          frameId: feRec["frameId"],
+          ...(typeof feRec["title"] === "string" ? { title: feRec["title"] } : {}),
+          ...(feRec["customSize"] !== undefined
+            ? {
+                customSize: feRec["customSize"] as {
+                  readonly width: number;
+                  readonly height: number;
+                },
+              }
+            : {}),
+          ...(Array.isArray(feRec["layerOps"])
+            ? { layerOps: feRec["layerOps"] as ReadonlyArray<CanvasDesignLayerOp> }
+            : {}),
+        });
+      }
+    }
+    if (
+      styles === undefined &&
+      frames === undefined &&
+      removeFrameIds === undefined &&
+      parsedFrameEdits === undefined &&
+      fonts === undefined
+    ) {
+      return {
+        error: `${at} changes nothing: give styles, frames, removeFrameIds, frameEdits, or fonts.`,
+      };
     }
     edits.push({
       blockId,
       ...(styles === undefined ? {} : { styles }),
       ...(frames === undefined ? {} : { frames }),
       ...(removeFrameIds === undefined ? {} : { removeFrameIds }),
+      ...(parsedFrameEdits === undefined ? {} : { frameEdits: parsedFrameEdits }),
+      ...(fonts === undefined ? {} : { fonts }),
     });
   }
   return edits;
@@ -964,15 +1026,18 @@ function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { err
 
 /**
  * The blocks with each edit applied: styles replaced, frames added or replaced
- * by frameId, frames removed. Every block the edits do not name is kept as
- * read, so a person's changes and the other blocks survive an incremental
- * build. The edited design is decoded again as a whole.
+ * by frameId, frames removed, or incremental layer ops applied by data-octant-id.
+ * Every block the edits do not name is kept as read, so a person's changes and
+ * the other blocks survive an incremental build.
  */
 function applyDesignEdits(
   blocks: ReadonlyArray<CanvasBlock>,
   edits: ReadonlyArray<CanvasDesignEdit>,
-): { readonly blocks: ReadonlyArray<CanvasBlock> } | { readonly error: string } {
+):
+  | { readonly blocks: ReadonlyArray<CanvasBlock>; readonly createdIds: ReadonlyArray<string> }
+  | { readonly error: string } {
   const next = [...blocks];
+  const createdIds: string[] = [];
   for (const edit of edits) {
     const index = next.findIndex((block) => String(block.blockId) === edit.blockId);
     const design = next[index];
@@ -998,19 +1063,50 @@ function applyDesignEdits(
       if (at === -1) frames.push(frame);
       else frames[at] = frame;
     }
+    const declaredAssets = new Set((design.assets ?? []).map((a) => String(a.assetId)));
+    for (const frameEdit of edit.frameEdits ?? []) {
+      const at = frames.findIndex(
+        (kept) => String((kept as { frameId: unknown }).frameId) === frameEdit.frameId,
+      );
+      if (at === -1) {
+        return { error: `${edit.blockId} has no frame ${frameEdit.frameId} to edit.` };
+      }
+      let targetFrame = frames[at] as (typeof design.frames)[number];
+      if (frameEdit.title !== undefined) {
+        targetFrame = { ...targetFrame, title: frameEdit.title };
+      }
+      if (frameEdit.customSize !== undefined) {
+        targetFrame = { ...targetFrame, customSize: frameEdit.customSize };
+      }
+      if (frameEdit.layerOps !== undefined && frameEdit.layerOps.length > 0) {
+        const applied = applyDesignFrameLayerOps({
+          frame: targetFrame,
+          ops: frameEdit.layerOps,
+          declaredAssets,
+          runsScript: design.runsScript === true,
+        });
+        if (!applied.ok)
+          return { error: `${edit.blockId}/${frameEdit.frameId}: ${applied.message}` };
+        targetFrame = applied.frame;
+        createdIds.push(...applied.createdIds);
+      }
+      frames[at] = targetFrame;
+    }
     try {
       next[index] = decodeCanvasBlock({
         ...design,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
         ...(edit.styles === undefined ? {} : { styles: edit.styles }),
+        ...(edit.fonts === undefined ? {} : { fonts: edit.fonts }),
         frames,
       });
     } catch {
       return {
-        error: `${edit.blockId} is not a valid design after that edit: check each frame's frameId, title, and html.`,
+        error: `${edit.blockId} is not a valid design after that edit: check each frame's frameId, title, html, customSize, and fonts.`,
       };
     }
   }
-  return { blocks: next };
+  return { blocks: next, createdIds };
 }
 
 type CanvasToolInput =
@@ -2165,6 +2261,9 @@ function previewToolResult(
           width: outcome.width,
           ...(outcome.height === undefined ? {} : { height: outcome.height }),
           warnings: outcome.warnings,
+          ...(outcome.designMeasurements === undefined
+            ? {}
+            : { designMeasurements: outcome.designMeasurements }),
           imagesInToolResults,
           ...(outcome.image === undefined
             ? {
