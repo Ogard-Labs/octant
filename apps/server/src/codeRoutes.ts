@@ -2251,8 +2251,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "project-pull-requests-action-context": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // Like the actions it serves, this is the desktop window's own read.
-          if (callerAuthority !== "local-window") {
+          // Requires host-person standing: a local window or a Full-access
+          // device paired by the host's own person (mapped to "local-window"
+          // above while preserving the device as `callerActor`). Restricted,
+          // hub-introduced, and agent-grant devices are refused.
+          if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
               {
                 category: "unauthorized",
@@ -2293,10 +2296,12 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "project-pull-requests-actions": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // A comment or reply posts under the person's name, and close and
-          // labels change their repository: these are the desktop window's own
-          // controls, so a paired device is refused before anything decodes.
-          if (callerAuthority !== "local-window") {
+          // Comments, reviews, close, and labels post under the person's name
+          // and change their repository: require host-person standing (a local
+          // window or a Full-access device paired by the host's own person,
+          // journaled as that device) and refuse restricted, hub-introduced,
+          // and agent-grant devices before anything decodes.
+          if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
               {
                 category: "unauthorized",

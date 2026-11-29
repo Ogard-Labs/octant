@@ -161,10 +161,21 @@ export function PullRequestDetailScreen(props: {
   const { startCodeThreadFromPullRequest } = useNewThread();
   const { hostId, target: switchTarget } = props.pullRequest;
   const transport = transportForHost(hostId);
-  const hostStale =
-    props.pullRequest.hostStale === true ||
-    transport === undefined ||
-    hostHealthIsStale(hostId, health);
+  const prIdentity = `${hostId}:${switchTarget.projectId}:${switchTarget.repositoryOwner}/${switchTarget.repositoryName}#${switchTarget.number}`;
+  const healthStale = transport === undefined || hostHealthIsStale(hostId, health);
+  const [snapshotStale, setSnapshotStale] = useState(props.pullRequest.hostStale === true);
+  const snapshotStaleRef = useRef(snapshotStale);
+  snapshotStaleRef.current = snapshotStale;
+  const lastIdentity = useRef(prIdentity);
+  useEffect(() => {
+    if (lastIdentity.current !== prIdentity) {
+      lastIdentity.current = prIdentity;
+      const nextInitialStale = props.pullRequest.hostStale === true;
+      snapshotStaleRef.current = nextInitialStale;
+      setSnapshotStale(nextInitialStale);
+    }
+  }, [prIdentity, props.pullRequest.hostStale]);
+  const hostStale = healthStale || snapshotStale;
 
   const [row, setRow] = useState<CodeProjectPullRequestRow | undefined>(props.pullRequest.row);
   const [siblingRows, setSiblingRows] = useState<ReadonlyArray<CodeProjectPullRequestRow>>(
@@ -211,7 +222,8 @@ export function PullRequestDetailScreen(props: {
           !refresh &&
           detailRead.status === "ready" &&
           detailRead.view.detail.state === "empty" &&
-          !hostStale
+          !healthStale &&
+          !snapshotStaleRef.current
         ) {
           detailRead = await loadMobilePullRequestDetail(transport, switchTarget, {
             refresh: true,
@@ -225,12 +237,42 @@ export function PullRequestDetailScreen(props: {
           setDetailError(detailRead.message);
         }
 
-        const [switches, contextRead, listRead] = await Promise.all([
+        const listRead = await listMobilePullRequests(transport, { refresh });
+        if (loadGeneration.current !== run) return;
+        if (listRead.status === "ready") {
+          setSiblingRows(listRead.rows);
+          const matched = listRead.rows.find(
+            (entry) => pullRequestKey({ hostId, row: entry }) === prIdentity,
+          );
+          if (matched !== undefined) setRow(matched);
+        }
+
+        const detailFresh =
+          detailRead.status === "ready" && detailRead.view.freshness.status === "fresh";
+        const detailFailedOrStale =
+          detailRead.status !== "ready" || detailRead.view.freshness.status === "stale";
+        const listFresh = listRead.status === "ready" && listRead.freshness.status !== "stale";
+        const listFailedOrStale =
+          listRead.status === "unavailable" ||
+          (listRead.status === "ready" && listRead.freshness.status === "stale");
+
+        let nextSnapshotStale = snapshotStaleRef.current;
+        if (detailFailedOrStale || listFailedOrStale) {
+          nextSnapshotStale = true;
+        } else if (refresh && !healthStale && detailFresh && listFresh) {
+          nextSnapshotStale = false;
+        }
+        if (nextSnapshotStale !== snapshotStaleRef.current) {
+          snapshotStaleRef.current = nextSnapshotStale;
+          setSnapshotStale(nextSnapshotStale);
+        }
+
+        const effectiveStale = healthStale || nextSnapshotStale;
+        const [switches, contextRead] = await Promise.all([
           readMobilePullRequestSwitches(transport, switchTarget),
-          hostStale
+          effectiveStale
             ? Promise.resolve(undefined)
             : readMobilePullRequestActionContext(transport, switchTarget),
-          listMobilePullRequests(transport),
         ]);
         if (loadGeneration.current !== run) return;
         if (switches !== undefined) {
@@ -238,14 +280,6 @@ export function PullRequestDetailScreen(props: {
           setMergeWhenReadyRead(switches.mergeWhenReadyOn);
         }
         if (contextRead !== undefined) setActionContext(contextRead);
-        if (listRead.status === "ready") {
-          setSiblingRows(listRead.rows);
-          const wantedKey = `${hostId}:${switchTarget.projectId}:${switchTarget.repositoryOwner}/${switchTarget.repositoryName}#${switchTarget.number}`;
-          const matched = listRead.rows.find(
-            (entry) => pullRequestKey({ hostId, row: entry }) === wantedKey,
-          );
-          if (matched !== undefined) setRow(matched);
-        }
       } finally {
         if (loadGeneration.current === run) {
           setDetailLoading(false);
@@ -253,7 +287,7 @@ export function PullRequestDetailScreen(props: {
         }
       }
     },
-    [hostId, hostStale, switchTarget, transport],
+    [healthStale, hostId, prIdentity, switchTarget, transport],
   );
 
   useEffect(() => {
@@ -685,7 +719,22 @@ export function PullRequestDetailScreen(props: {
 
       {hostStale ? (
         <ListSection testID="mobile-pr-host-stale">
-          <ListNote last text={MOBILE_COPY.pullRequestHostStaleReadOnly} tone={colors.warning} />
+          <ListNote
+            last={transport === undefined}
+            text={MOBILE_COPY.pullRequestHostStaleReadOnly}
+            tone={colors.warning}
+          />
+          {transport !== undefined ? (
+            <ListRow
+              accessory="none"
+              icon="refresh-outline"
+              label={MOBILE_COPY.pullRequestSwipeRefresh}
+              labelTone={colors.accent}
+              last
+              onPress={refreshing ? undefined : () => void loadAll(true)}
+              testID="mobile-pr-refresh"
+            />
+          ) : null}
         </ListSection>
       ) : null}
 

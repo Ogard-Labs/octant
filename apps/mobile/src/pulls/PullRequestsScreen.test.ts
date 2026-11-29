@@ -516,6 +516,55 @@ describe("the phone's pull requests", () => {
       items?.every((item) => typeof item.headSha === "string" && item.headSha.length === 40),
     ).toBe(true);
   });
+
+  it("clears staleness and re-enables actions after a fresh refresh on a pull request opened from a stale list", async () => {
+    let rateLimited = true;
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        const response = await baseStudio.authenticatedFetch(request);
+        if (rateLimited && request.path === "/api/code/project-pull-requests") {
+          const json = (await response.json()) as Record<string, unknown>;
+          json.freshness = {
+            status: "stale",
+            staleReason: "rate-limited",
+            lastSuccessfulRefreshAt: "2026-08-10T09:20:00.000Z",
+          };
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+
+    expect(seen("mobile-pr-stale-812")).toBeDefined();
+    await press("mobile-pr-row-812");
+    expect(seen("mobile-pr-host-stale")).toBeDefined();
+    expect(seen("mobile-pr-merge-open")).toBeUndefined();
+    expect(seen("mobile-pr-start-code-thread")).toBeUndefined();
+
+    rateLimited = false;
+    await press("mobile-pr-refresh");
+    expect(seen("mobile-pr-host-stale")).toBeUndefined();
+    expect(seen("mobile-pr-merge-open")).toBeDefined();
+    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+
+    await press("mobile-pr-tab-conversation");
+    await press("mobile-pr-action-approve");
+    expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
+  });
 });
 
 describe("host pull request reconciliation", () => {
