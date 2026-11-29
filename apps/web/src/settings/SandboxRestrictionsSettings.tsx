@@ -246,13 +246,13 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   and limitations; saved restrictions remain enforced.
                 </SettingsState>
               ) : null}
-              <p className="oct-meta">
+              <p className="settings-section-line">
                 {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
                 {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
                 Saved protections apply when Strict is on; required approvals remain.
               </p>
               {snapshot.running ? (
-                <p className="oct-meta">
+                <p className="settings-section-line">
                   Running work keeps its admitted policy. Stop the affected turn or terminal and
                   start a new run to apply changes; changing settings cannot alter a running
                   process.
