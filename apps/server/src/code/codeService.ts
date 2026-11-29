@@ -914,6 +914,11 @@ export interface CodeServiceOptions {
   readonly putAwayWhenDone?: () => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
+  /**
+   * Whether the thread holds an open follow-up suggestion, which keeps the host
+   * from settling it by itself. A person's Settle and Mark done never ask.
+   */
+  readonly openFollowUps?: (threadId: string) => boolean;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1273,7 +1278,13 @@ export type MergedThreadPutAwayOutcome =
   | { readonly status: "put-away" | "recorded" }
   | {
       readonly status: "skipped";
-      readonly reason: "not-found" | "not-active" | "already-put-away" | "busy" | "child-work";
+      readonly reason:
+        | "not-found"
+        | "not-active"
+        | "already-put-away"
+        | "busy"
+        | "child-work"
+        | "follow-ups-open";
     };
 
 const COMPLETE_REFUSALS = {
@@ -1409,6 +1420,7 @@ export class CodeService {
     | undefined;
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
+  readonly #openFollowUps: CodeServiceOptions["openFollowUps"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
@@ -1496,6 +1508,7 @@ export class CodeService {
     this.#readLatestFinishedReceipt = options.readLatestFinishedReceipt;
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
+    this.#openFollowUps = options.openFollowUps;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -4324,7 +4337,7 @@ export class CodeService {
     );
     if (unrecorded.length === 0) return { status: "skipped", reason: "already-put-away" };
     const alreadyPutAway = current.completedAt !== undefined;
-    const held = alreadyPutAway ? undefined : this.#holdsSettle(current);
+    const held = alreadyPutAway ? undefined : this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
@@ -4366,7 +4379,7 @@ export class CodeService {
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
-    const held = this.#holdsSettle(current);
+    const held = this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
@@ -4384,6 +4397,17 @@ export class CodeService {
       "system",
     );
     return { status: "settled" };
+  }
+
+  /**
+   * What keeps the host from settling a thread by itself: whatever would keep
+   * it in view for anyone, or an open follow-up suggestion.
+   */
+  #holdsHostSettle(thread: CodeThread): "busy" | "child-work" | "follow-ups-open" | undefined {
+    return (
+      this.#holdsSettle(thread) ??
+      (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)
+    );
   }
 
   /**

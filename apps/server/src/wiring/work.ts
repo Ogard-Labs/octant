@@ -19,6 +19,8 @@ import {
   FinishedReportSettle,
   managedChildWorkPending,
 } from "../finishedReceipts/finishedReportSettle";
+import { threadSettledSince } from "../finishedReceipts/threadSettledSince";
+import { finishedReportStillStands } from "@octant/domain/thread-completion-policy";
 import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
@@ -243,6 +245,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "threadUnfinishedWork"
     | "threadUnfinishedWorkHost"
     | "finishedReceipts"
+    | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
   > &
@@ -433,6 +436,7 @@ export function wireWork(deps: WorkDependencies) {
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
     finishedReceipts,
+    threadFollowUpSuggestions,
     gitObservationPort,
     nativeHarnessApprovals,
     siblingThreadsService,
@@ -637,6 +641,7 @@ export function wireWork(deps: WorkDependencies) {
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
           .putAwayThreadsWhenDone,
       unfinishedWork: threadUnfinishedWork,
+      openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
       ...(deps.threadsWaitingSince === undefined
         ? {}
         : { threadsWaitingSince: deps.threadsWaitingSince }),
@@ -2695,6 +2700,25 @@ export function wireWork(deps: WorkDependencies) {
         const latest = finishedReceipts.latest(threadId);
         return latest === undefined || latest.stale ? undefined : latest.receipt.turnId;
       },
+      reportStillStands: (threadId, reportTurnId) => {
+        const latest = workTurnProjection.listForThread(decodeWorkThreadId(threadId)).at(-1);
+        const report = finishedReceipts.latest(threadId);
+        return (
+          report !== undefined &&
+          finishedReportStillStands({
+            reportTurnId,
+            latestTurn:
+              latest === undefined
+                ? undefined
+                : { turnId: String(latest.turnId), completed: latest.status === "completed" },
+            settledSinceReport: threadSettledSince(persistence.journal, {
+              aggregateType: "work-thread",
+              threadId,
+              since: report.receipt.recordedAt,
+            }),
+          })
+        );
+      },
       enabled: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
           .putAwayThreadsWhenDone,
@@ -2722,7 +2746,15 @@ export function wireWork(deps: WorkDependencies) {
     const unsubscribeFinishedReportSettle = persistence.journal.subscribeCommitted((append) =>
       finishedReportSettle.onCommittedEvents(append.events),
     );
-    yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeFinishedReportSettle()));
+    const unsubscribeFollowUpsClosed = threadFollowUpSuggestions.subscribeClosed((threadId) =>
+      finishedReportSettle.recheck(threadId),
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        unsubscribeFinishedReportSettle();
+        unsubscribeFollowUpsClosed();
+      }),
+    );
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeWorkMessageWake()));
     const messageQueueTimer = setInterval(advanceMessageQueue, 1000);
     const stopEventLoopLagDetector = startEventLoopLagDetector();

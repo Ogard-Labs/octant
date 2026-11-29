@@ -29,6 +29,7 @@ function settler(
       };
     },
     latestReportTurnId: () => "turn-2",
+    reportStillStands: () => true,
     enabled: () => true,
     settle,
     wait: async () => undefined,
@@ -140,5 +141,28 @@ describe("settling a thread whose agent filed a finished report", () => {
     subject.onCommittedEvents([turnEvent("thread-a", "turn-2", "completed")]);
     await flush();
     expect(settle).toHaveBeenCalledTimes(5);
+  });
+
+  it("settles on an earlier report once what held the thread is gone", async () => {
+    const reportStillStands = vi.fn(() => true);
+    const { settle, settler: subject } = settler({ reportStillStands });
+    subject.recheck("thread-a");
+    await flush();
+    expect(reportStillStands).toHaveBeenCalledWith("thread-a", "turn-2");
+    expect(settle).toHaveBeenCalledExactlyOnceWith("thread-a");
+  });
+
+  it("leaves a thread alone on a later look when its report no longer stands, is gone, or the switch is off", async () => {
+    for (const overrides of [
+      // A thread settled since the report was brought back by the person.
+      { reportStillStands: () => false },
+      { latestReportTurnId: () => undefined },
+      { enabled: () => false },
+    ]) {
+      const { settle, settler: subject } = settler(overrides);
+      subject.recheck("thread-a");
+      await flush();
+      expect(settle).not.toHaveBeenCalled();
+    }
   });
 });

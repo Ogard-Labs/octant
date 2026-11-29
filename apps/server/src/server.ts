@@ -923,6 +923,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      threadFollowUpSuggestions,
       threadUnfinishedWork,
       hubActScopeSlot,
       isPairedDeviceScope,
@@ -1150,6 +1151,7 @@ export function startOctantServer(
       onCodeTurnCancelled,
       terminalProcessPort,
     } = yield* wireCodeRuntime({
+      threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
       transcriptionForTurn,
@@ -1477,6 +1479,7 @@ export function startOctantServer(
       workTurnService,
       workflowService,
     } = yield* wireWork({
+      threadFollowUpSuggestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
       codeOperationRuntime,

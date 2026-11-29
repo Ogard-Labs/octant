@@ -297,6 +297,11 @@ export interface WorkThreadServiceDependencies {
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
   /**
+   * Whether the thread holds an open follow-up suggestion, which keeps the host
+   * from settling it by itself. A person's Settle and Mark done never ask.
+   */
+  readonly openFollowUps?: (threadId: string) => boolean;
+  /**
    * Earliest time each Work thread began waiting between turns (live tasks,
    * wake-ups, or working subagents), for the sidebar Waiting status.
    */
@@ -373,6 +378,7 @@ export class WorkThreadService {
     | undefined;
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: WorkThreadServiceDependencies["unfinishedWork"];
+  readonly #openFollowUps: WorkThreadServiceDependencies["openFollowUps"];
   readonly #threadsWaitingSince: WorkThreadServiceDependencies["threadsWaitingSince"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
@@ -380,6 +386,7 @@ export class WorkThreadService {
     this.#readLatestFinishedReceipt = dependencies.readLatestFinishedReceipt;
     this.#putAwayWhenDone = dependencies.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = dependencies.unfinishedWork;
+    this.#openFollowUps = dependencies.openFollowUps;
     this.#threadsWaitingSince = dependencies.threadsWaitingSince;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
@@ -883,6 +890,9 @@ export class WorkThreadService {
         status: "skipped",
         reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
       };
+    }
+    if (this.#openFollowUps?.(String(current.id)) === true) {
+      return { status: "skipped", reason: "follow-ups-open" };
     }
     // The read above awaited the runtime; a person's change meanwhile wins.
     const latest = this.#projection.read(threadId);

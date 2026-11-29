@@ -192,7 +192,7 @@ export class CodeTurnDecisions {
  * The provider turn that started last, by the chronology the projection
  * assigns each record; `updatedAt` cannot order turns that a restart rewrote.
  */
-function latestProviderTurn(
+export function latestProviderTurn(
   works: ReadonlyArray<ProjectedCodeRuntimeWork>,
 ): ProjectedCodeRuntimeWork | undefined {
   let latest: ProjectedCodeRuntimeWork | undefined;

@@ -7341,6 +7341,7 @@ function serviceFixture(
     readonly readLatestFinishedReceipt?: CodeServiceOptions["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: CodeServiceOptions["putAwayWhenDone"];
     readonly unfinishedWork?: CodeServiceOptions["unfinishedWork"];
+    readonly openFollowUps?: CodeServiceOptions["openFollowUps"];
     readonly gitHistory?: CodeServiceOptions["gitHistory"];
     readonly serverGitHistory?: CodeServiceOptions["serverGitHistory"];
     readonly liveTurns?: CodeServiceOptions["liveTurns"];
@@ -7452,6 +7453,7 @@ function serviceFixture(
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),
     ...(options.putAwayWhenDone === undefined ? {} : { putAwayWhenDone: options.putAwayWhenDone }),
     ...(options.unfinishedWork === undefined ? {} : { unfinishedWork: options.unfinishedWork }),
+    ...(options.openFollowUps === undefined ? {} : { openFollowUps: options.openFollowUps }),
     ...options.reports,
     persistence: persistence as unknown as CodePersistencePort,
     access,
@@ -7843,6 +7845,36 @@ describe("completing and snoozing a Code thread", () => {
 
     const done = serviceFixture({ unfinishedWork: () => undefined });
     expect(done.service.settleFinishedThread(ids.thread)).toEqual({ status: "settled" });
+  });
+
+  it("does not settle a thread by itself while it holds an open follow-up suggestion, though Mark done does", async () => {
+    const merged = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
+    let open = true;
+    const held = serviceFixture({ putAwayWhenDone: () => true, openFollowUps: () => open });
+    expect(held.service.settleFinishedThread(ids.thread)).toEqual({
+      status: "skipped",
+      reason: "follow-ups-open",
+    });
+    expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+      status: "skipped",
+      reason: "follow-ups-open",
+    });
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    const marked = await held.service.execute(ids.window, {
+      kind: "mark-code-thread-done",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.completedAt).toBe(now);
+
+    open = false;
+    const released = serviceFixture({ openFollowUps: () => open });
+    expect(released.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+      status: "put-away",
+    });
   });
 
   it("keeps a person's snooze when a side task's report starts a turn, and brings a settled thread back", () => {

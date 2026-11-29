@@ -142,23 +142,39 @@ export class MergedThreadPutAway {
       }
       examined += 1;
       if (this.#stopped) return putAway;
-      try {
-        const merges = await this.#merges(thread);
-        const same = (left: MergedPullRequest, right: MergedPullRequest) =>
-          this.#options.samePullRequest(thread.projectId, left, right);
-        const recorded = thread.putAwayForPullRequests ?? [];
-        // Only a merge the thread was never put away for counts, whatever its
-        // number: pull request numbers order creation, not merging.
-        if (!merges.some((merge) => !recorded.some((known) => same(known, merge)))) continue;
-        if (this.#options.decisionPending(thread)) continue;
-        const outcome = this.#options.putAway(thread.id, merges, same);
-        if (outcome.status === "put-away") putAway.push(thread.id);
-      } catch {
-        // A version race means the thread changed under the pass, and the
-        // next pass re-decides it; any other failure is this thread's alone.
-      }
+      if (await this.#consider(thread)) putAway.push(thread.id);
     }
     return putAway;
+  }
+
+  /**
+   * Looks at one thread now, by the rules of a pass, once what held it is
+   * gone. An id that is no active Code thread is left alone.
+   */
+  async recheck(threadId: string): Promise<void> {
+    if (this.#stopped || !this.#options.enabled()) return;
+    const thread = this.#options.threads().find((entry) => String(entry.id) === threadId);
+    if (thread === undefined || thread.lifecycle !== "active" || isCoordinator(thread)) return;
+    await this.#consider(thread);
+  }
+
+  /** Whether the thread's merged pull request put it away just now. */
+  async #consider(thread: CodeThread): Promise<boolean> {
+    try {
+      const merges = await this.#merges(thread);
+      const same = (left: MergedPullRequest, right: MergedPullRequest) =>
+        this.#options.samePullRequest(thread.projectId, left, right);
+      const recorded = thread.putAwayForPullRequests ?? [];
+      // Only a merge the thread was never put away for counts, whatever its
+      // number: pull request numbers order creation, not merging.
+      if (!merges.some((merge) => !recorded.some((known) => same(known, merge)))) return false;
+      if (this.#options.decisionPending(thread)) return false;
+      return this.#options.putAway(thread.id, merges, same).status === "put-away";
+    } catch {
+      // A version race means the thread changed under the look, and the next
+      // pass re-decides it; any other failure is this thread's alone.
+      return false;
+    }
   }
 
   /**
