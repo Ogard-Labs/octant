@@ -3565,19 +3565,22 @@ with the person's token. The CLI talks to Google itself.
 
 **Interactive use on a personal sign-in only** (maintainer decision,
 2026-11-21, refined 2026-11-25 for granular reversible controls and manual
-routine confirmation). Google's consumer `oauth-personal` boundary permits
+routine confirmation, tightened 2026-11-29 to refuse helper runs and pre-filter
+coordinator workers). Google's consumer `oauth-personal` boundary permits
 launching unmodified `agy acp` interactively in a thin client where the person
-drives the session directly and Antigravity owns its sign-in, system prompt,
-tools, and session history; unattended loops, hidden background model calls,
-and automatic cross-model routing are not supported on personal sign-in and
-belong on a Gemini API key (AI Studio) or Google Cloud Agent Platform. Only
-the `antigravity` profile declares `personalSignIn` in
-`packages/contracts/src/acpAgentProfiles.ts`, and every restriction is an
-independent optional field on `AcpPersonalSignInRefusals` so any single limit
-can be loosened or tightened in one line without rewriting enforcement sites:
+drives the session directly on a single Google account and Antigravity owns its
+sign-in, system prompt, tools, and session history; unattended loops, hidden
+background model calls, helper/subagent orchestration, multi-account rotation
+or concurrent personal accounts on one host, and automatic cross-model routing
+are not supported on personal sign-in and belong on a Gemini API key (AI
+Studio) or Google Cloud Agent Platform. Only the `antigravity` profile declares
+`personalSignIn` in `packages/contracts/src/acpAgentProfiles.ts`, and every
+restriction is an independent optional field on `AcpPersonalSignInRefusals` so
+any single limit can be loosened or tightened in one line without rewriting
+enforcement sites:
 
-- **Unattended turns and routines** (`refusesUnattendedRuns` and
-  `routineConfirmation`). When a routine targeting an `antigravity` instance
+- **Unattended turns, routines, and coordinator workers** (`refusesUnattendedRuns`
+  and `routineConfirmation`). When a routine targeting an `antigravity` instance
   on the personal sign-in becomes due (scheduled, file-arrival, integration
   event, or follow-up), the dispatcher checks `personalSignInRefusals` after
   authority revalidation and before any thread or CLI process starts. With
@@ -3589,6 +3592,10 @@ can be loosened or tightened in one line without rewriting enforcement sites:
   recovery without a confirming window fails closed instead of launching
   unattended. Setting `routineConfirmation: "refuse"` (or omitting it) falls
   back to refusing and pausing the routine with `provider-capability-mismatch`.
+  Coordinator worker selection (`coordinatorCandidateFacts`) also treats any
+  instance with `refusesUnattendedRuns` as ineligible so the coordinator passes
+  over it to the next eligible fallback (such as a Gemini API key instance or
+  another provider) rather than creating a worker thread that fails on launch.
   Every other turn the host starts as itself runs under `ROUTINE_HOST_SCOPE_ID`
   (or, in Chat, without a person's window, with a coordination depth, or as
   usage-limit recovery) and is refused at turn admission (wakes, coordinator
@@ -3609,14 +3616,35 @@ can be loosened or tightened in one line without rewriting enforcement sites:
   `antigravity` personal sign-in candidate without probing it, so turns are
   never automatically routed or failed over onto `agy acp` from another
   provider.
-- **Manual cross-model handoff and helpers** (`refusesManualCrossModelHandoff`,
-  `refusesHelperRuns`). Both hooks exist in the policy table and enforcement
-  paths (`chatService`, `workTurnService`, `codeOperationRuntime`,
-  `agentRunDelegation`), and are left unset on `antigravity` by default so
-  explicit person-driven coding workflows (manual provider switches and
-  helper runs) keep working while remaining one-line reversible if Google's
-  policy tightens. (`antigravity` on Agent Platform still refuses helper runs
-  under sandboxed ADC constraints, independent of `personalSignIn`.)
+- **Helper runs** (`refusesHelperRuns`). Set on `antigravity` personal sign-in
+  so another model cannot spawn a helper (`agentRun`) onto a consumer OAuth
+  login, and an `antigravity` personal sign-in thread does not spawn external
+  Octant helper runs either (`agentRunDelegation`, `authorizeAgentRunCreation`,
+  `codeDelegationServices`). A Gemini API key instance lifts `refusesHelperRuns`
+  and works as an ordinary helper target. (`antigravity` on Agent Platform
+  still refuses helper runs under sandboxed ADC constraints, independent of
+  `personalSignIn`.)
+- **Manual cross-model handoff** (`refusesManualCrossModelHandoff`). The hook
+  exists in the policy table and enforcement paths (`chatService`,
+  `workTurnService`, `codeOperationRuntime`) and is left unset on `antigravity`
+  by default so explicit person-triggered provider switches in an interactive
+  thread keep working while remaining one-line reversible if Google's policy
+  tightens.
+- **Relaxing restrictions if Google's terms loosen.** Every personal sign-in
+  boundary above is controlled from a single table — `ACP_AGENT_PROFILES.antigravity.personalSignIn`
+  in `packages/contracts/src/acpAgentProfiles.ts`. Deleting any single property
+  (or deleting `personalSignIn` entirely) immediately re-enables that path
+  across all enforcement sites without code changes elsewhere:
+
+  | Property in `ACP_AGENT_PROFILES.antigravity.personalSignIn` | What removing it unlocks on personal Google sign-in                                                                 |
+  | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+  | `refusesHelperRuns`                                         | Cross-model helper/subagent delegation (`agentRun`) in both directions                                              |
+  | `refusesUnattendedRuns` (+ `routineConfirmation`)           | Coordinator workers, unattended scheduled routines, wakes, Auto-fix, goal rounds, and continuations                 |
+  | `refusesBackgroundModelCalls`                               | Host background/single-shot calls (titles, Shield Judge, memory, PR reviewers, commit/PR drafts, image description) |
+  | `refusesAutomaticCrossModelRouting`                         | Chat multi-model pool selection and automatic provider fallback                                                     |
+  | `refusesOutsideAgents`                                      | Agent-grant sessions driving Antigravity threads                                                                    |
+  | `refusesManualCrossModelHandoff` (currently unset)          | Already open; add to block human-triggered cross-provider switches                                                  |
+
 - **Outside agents** (`refusesOutsideAgents`). An agent grant's session (an
   outside agent, which is never the person) may not send a prompt or an answer
   to a thread on Antigravity: "Google doesn't support another agent driving

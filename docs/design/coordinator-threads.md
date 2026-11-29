@@ -269,8 +269,10 @@ every `start`; the renderer and the agent decide nothing.
    readings with independent per-family buckets do not filter unrelated models
    unless the provider flags the whole account exhausted; a reached limit whose
    reading names no reset counts for 5 minutes from the reading's own time,
-   like a down mark; a reading below the limit never filters), the Project's
-   policy or data rules disallow it, an endpoint Octant runs has not proven its
+   like a down mark; a reading below the limit never filters), the provider's
+   personal sign-in refuses unattended runs (`personalSignInRefusals`), the
+   Project's policy or data rules disallow it, an endpoint Octant runs has not
+   proven its
    tools, or `needsImages` is set and it cannot read images while Sees images
    cannot describe one for this Project. With Sees images able to (a model in
    the role the Project's rules allow, ready, and on a connection that takes

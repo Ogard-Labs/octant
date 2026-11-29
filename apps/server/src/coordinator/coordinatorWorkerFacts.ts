@@ -1,11 +1,12 @@
-import type {
-  NativeHarnessSlotCandidate,
-  Project,
-  ProviderInstance,
-  ProviderInstanceId,
-  ProviderModel,
-  ProviderModelId,
-  ProviderObservedState,
+import {
+  personalSignInRefusals,
+  type NativeHarnessSlotCandidate,
+  type Project,
+  type ProviderInstance,
+  type ProviderInstanceId,
+  type ProviderModel,
+  type ProviderModelId,
+  type ProviderObservedState,
 } from "@octant/contracts";
 import {
   isNativeHarnessDriverKind,
@@ -105,6 +106,7 @@ export function coordinatorCandidateFacts(
     allowed:
       project !== undefined &&
       project.type !== "chat" &&
+      personalSignInRefusals(instance)?.refusesUnattendedRuns === undefined &&
       sources.isTargetAllowed(project, candidate.providerInstanceId, candidate.modelId),
     // An agent runtime brings its own tools; an endpoint the harness runs
     // needs Octant's tools proven on it.
