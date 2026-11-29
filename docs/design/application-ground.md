@@ -154,7 +154,7 @@ in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
 may instead put the ground behind every page, from the workspace's leading
-edge, and under the sidebar too when they ask for it (see [Depth and material](../../DESIGN.md#depth-and-material)). Every
+edge, and under the sidebar too when they ask for it (see [Depth and material](../../DESIGN.md#depth-and-material)); under Glass it keeps a quarter of its strength there, beneath the framed panel's sheet veil, which quiets it a little more and leaves the stage's ground unchanged ([Translucency](../../DESIGN.md#translucency), maintainer decision 2026-11-29: variant A, window on the glass). Every
 surface that shows text or information softens it beneath one continuous
 reading veil, the sheet colour at 94% (`--octant-reading-surface-keep`, also the
 sidebar's fill; at 80% and 82% a photo still ran through the letters, maintainer
