@@ -48,6 +48,7 @@ describe("list, thread, and inspector columns", () => {
       kind: "push-thread",
       row: "row-1",
       focusTurnId: "turn-9",
+      keptOnTop: 0,
     });
     expect(columnsChange({ columns: false, openInColumn: undefined, pushed: [] })).toEqual({
       kind: "none",
@@ -61,7 +62,27 @@ describe("list, thread, and inspector columns", () => {
         openInColumn: undefined,
         pushed: [{ name: "thread", row: "row-2", focusTurnId: "turn-4" }],
       }),
-    ).toEqual({ kind: "take-thread", row: "row-2", focusTurnId: "turn-4" });
+    ).toEqual({ kind: "take-thread", row: "row-2", focusTurnId: "turn-4", keptOnTop: 0 });
+  });
+
+  it("keeps a pull request opened from the thread column on top when a foldable is folded", () => {
+    expect(
+      columnsChange({
+        columns: false,
+        openInColumn: "row-5",
+        pushed: [{ name: "pullRequest" }],
+      }),
+    ).toEqual({ kind: "push-thread", row: "row-5", keptOnTop: 1 });
+  });
+
+  it("takes the thread under a pull request back into the column and keeps the pull request on top when unfolded", () => {
+    expect(
+      columnsChange({
+        columns: true,
+        openInColumn: undefined,
+        pushed: [{ name: "thread", row: "row-5" }, { name: "pullRequest" }],
+      }),
+    ).toEqual({ kind: "take-thread", row: "row-5", keptOnTop: 1 });
   });
 
   it("leaves a deeper path the person took on the stack", () => {

@@ -44,6 +44,7 @@ export const MOBILE_COPY = {
   searchThreads: "Search threads",
   searchInbox: "Search Inbox",
   searchNone: "No threads match.",
+  clearSearch: "Clear search",
   countedNoneNeedsYou: "Nothing needs you right now.",
   countedNoneWorking: "No thread is working.",
   countedNoneToReview: "No finished turns waiting.",
