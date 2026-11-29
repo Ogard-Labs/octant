@@ -288,6 +288,7 @@ import {
   loadAssignedLinearIssues as fetchAssignedLinearIssues,
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
+import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
 import { collectThreadAttentionSignals } from "./notifications/collectThreadAttention";
 import { nextWaitingThread } from "./notifications/nextWaitingThread";
 import { evaluateThreadAttention } from "./notifications/threadAttention";
@@ -3279,7 +3280,7 @@ function LaunchedShell(
         : [],
     [subagentWaitRead],
   );
-  const inboxCount = useMemo(
+  const threadsNeedingYouCount = useMemo(
     () =>
       evaluateThreadAttention({
         signals: attentionSignals,
@@ -3289,6 +3290,15 @@ function LaunchedShell(
       }).badgeCount,
     [attentionSignals, waitingThreadIds, watchedThreadId],
   );
+  const inboxAssignedWork = useInboxAssignedWork({
+    loadGithub: loadAssignedGithubWork,
+    loadLinear: loadAssignedLinearIssues,
+    githubAvailable: githubIssuesReadAvailable,
+    linearAvailable: linearIssuesRead,
+  });
+  // The rail counts what the Inbox marks new: threads that need the person and
+  // unseen GitHub and Linear rows.
+  const inboxCount = threadsNeedingYouCount + inboxAssignedWork.unseenCount;
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
@@ -9969,8 +9979,8 @@ function LaunchedShell(
                           linearAccounts={linearAccounts}
                           linearIssuesOpen={linearIssuesOpen}
                           linearIssuesRead={linearIssuesRead}
-                          loadAssignedGithubWork={loadAssignedGithubWork}
-                          loadAssignedLinearIssues={loadAssignedLinearIssues}
+                          loadAssignedGithubWork={inboxAssignedWork.loadGithub}
+                          loadAssignedLinearIssues={inboxAssignedWork.loadLinear}
                           navigationRevision={pendingRequestFeedRevision}
                           needsYouAskClients={needsYouAskClients}
                           projectNames={workingNowProjectNames}
@@ -10237,7 +10247,7 @@ function LaunchedShell(
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen || inboxCount > 0}
+            tourBlocked={controller.settingsOpen || threadsNeedingYouCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
