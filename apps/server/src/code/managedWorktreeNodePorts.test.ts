@@ -1249,6 +1249,58 @@ describe("managed worktree Node ports", () => {
     expect(fetched).toEqual({ status: "fetched", remoteHead: expectedHead });
   });
 
+  it("refuses existing unmounted external-drive directories on Linux and macOS, while accepting real mounts listed in mountinfo", async () => {
+    const fakeMnt = await mkdtemp(join(tmpdir(), "octant-fake-mnt-"));
+    directories.push(fakeMnt);
+    const fakeMount = join(fakeMnt, "data");
+    const fakeTarget = join(fakeMount, "worktrees");
+    await mkdir(fakeMount);
+
+    const emptyMountInfo = join(fakeMnt, "mountinfo-empty");
+    await writeFile(emptyMountInfo, "22 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n");
+
+    // Leftover unmounted directory (same device as parent, not in mountinfo): refused even when target is missing.
+    expect(
+      await assessWorktreeLocation(fakeTarget, "linux", {
+        externalMountRoot: () => fakeMount,
+        mountInfoPath: emptyMountInfo,
+      }),
+    ).toEqual({ status: "unmounted" });
+    expect(
+      await assessWorktreeLocation(fakeTarget, "darwin", {
+        externalMountRoot: () => fakeMount,
+      }),
+    ).toEqual({ status: "unmounted" });
+
+    // Even when the target folder itself already exists under the unmounted stub, it must stay refused.
+    await mkdir(fakeTarget);
+    expect(
+      await assessWorktreeLocation(fakeTarget, "linux", {
+        externalMountRoot: () => fakeMount,
+        mountInfoPath: emptyMountInfo,
+      }),
+    ).toEqual({ status: "unmounted" });
+    expect(
+      await assessWorktreeLocation(fakeTarget, "darwin", {
+        externalMountRoot: () => fakeMount,
+      }),
+    ).toEqual({ status: "unmounted" });
+
+    // Once mounted (listed in Linux mountinfo), assessment recognizes the existing target as ready.
+    const canonicalMount = await realpath(fakeMount);
+    const mountedInfo = join(fakeMnt, "mountinfo-mounted");
+    await writeFile(
+      mountedInfo,
+      `36 22 8:1 / ${canonicalMount.replaceAll(" ", "\\040")} rw,relatime - ext4 /dev/sdb1 rw\n`,
+    );
+    expect(
+      await assessWorktreeLocation(fakeTarget, "linux", {
+        externalMountRoot: () => fakeMount,
+        mountInfoPath: mountedInfo,
+      }),
+    ).toEqual({ status: "ready", resolvedPath: await realpath(fakeTarget) });
+  });
+
   it("rejects invalid branch names before invoking worktree mutation", async () => {
     const fixture = await createRepository();
     const ports = createManagedWorktreeNodePorts();

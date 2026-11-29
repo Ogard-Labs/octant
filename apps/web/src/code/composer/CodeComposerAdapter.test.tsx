@@ -161,6 +161,68 @@ describe("CodeComposerAdapter", () => {
     expect(await screen.findAllByText(/started\./)).toHaveLength(2);
   });
 
+  it("resolves semantic model branch names for ⌘↩ background starts and multi-model fan-out", async () => {
+    const user = userEvent.setup();
+    const group = twoModelGroup();
+    const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
+      input.stay?.report({
+        status: "started",
+        threadId: `thread-${onCreateThread.mock.calls.length}`,
+      });
+      return true;
+    });
+    const execute = vi.fn(
+      async (command: { readonly kind: string; readonly semantic?: boolean }) => {
+        if (command.kind === "list-code-worktree-branch-names") {
+          return { kind: "worktree-branch-names-listed" as const, names: [], truncated: false };
+        }
+        if (command.kind === "suggest-code-worktree-branch") {
+          expect(command.semantic).toBe(true);
+          return {
+            kind: "worktree-branch-suggested" as const,
+            semanticPrefix: "fix/" as const,
+            words: "login timeout",
+          };
+        }
+        return undefined;
+      },
+    );
+
+    render(
+      <CodeComposerAdapter
+        {...defaultProps}
+        execute={execute as never}
+        onCreateThread={onCreateThread}
+        providerGroups={[group]}
+        selectedModelId={decodeProviderModelId("model-one")}
+        selectedProviderInstanceId={group.instance.id}
+        startsInBackground
+        worktreeSettings={{ branchNaming: "semantic-model" }}
+      />,
+    );
+
+    // Wait for branch names to load so semantic naming is active, then select a second model for fan-out.
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "list-code-worktree-branch-names" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("option", { name: "Model Two" }));
+    await user.keyboard("{/Shift}{Escape}");
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Fix login timeout");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).toBe("fix/login-timeout");
+    expect(onCreateThread.mock.calls[1]?.[0].deliveryTarget.branchIntent).toMatch(
+      /^fix\/login-timeout-/,
+    );
+  });
+
   it("⌘↩ sends a staged plugin choice with that start only, and leaves the next draft without it", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn((_input: CodeComposerSubmitInput) => true);

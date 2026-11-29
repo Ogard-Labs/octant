@@ -1362,17 +1362,7 @@ export class ManagedWorktreeService {
     } else {
       parentPath = dirname(observation.repositoryRoot);
     }
-    let parentObservation: Awaited<ReturnType<ManagedWorktreeFileSystemPort["observeParent"]>>;
-    try {
-      parentObservation = await this.#filesystem.observeParent(parentPath, signal);
-    } catch {
-      return { status: "interrupted" };
-    }
-    if (
-      configuredLocation !== undefined &&
-      parentObservation.status === "unavailable" &&
-      this.#filesystem.ensureParentDirectory !== undefined
-    ) {
+    if (configuredLocation !== undefined && this.#filesystem.ensureParentDirectory !== undefined) {
       let ensured: Awaited<
         ReturnType<NonNullable<ManagedWorktreeFileSystemPort["ensureParentDirectory"]>>
       >;
@@ -1382,13 +1372,15 @@ export class ManagedWorktreeService {
         return { status: "interrupted" };
       }
       if (ensured.status === "failed") return { status: "waiting" };
-      if (ensured.status === "ready") {
-        try {
-          parentObservation = await this.#filesystem.observeParent(parentPath, signal);
-        } catch {
-          return { status: "interrupted" };
-        }
+      if (ensured.status === "unavailable") {
+        return { status: "refused", reason: "location-unavailable" };
       }
+    }
+    let parentObservation: Awaited<ReturnType<ManagedWorktreeFileSystemPort["observeParent"]>>;
+    try {
+      parentObservation = await this.#filesystem.observeParent(parentPath, signal);
+    } catch {
+      return { status: "interrupted" };
     }
     if (parentObservation.status === "failed") return { status: "waiting" };
     if (configuredLocation !== undefined) {

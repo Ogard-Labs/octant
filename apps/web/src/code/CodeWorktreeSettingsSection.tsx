@@ -463,7 +463,7 @@ function WorktreeSettingsControls(
       const ran = await runCleanupNow(AbortSignal.timeout(60_000));
       setCleanupNotice(
         ran === undefined
-          ? "Worktree cleanup could not be run on this host."
+          ? "Worktree cleanup could not be run on this computer."
           : sweepSummaryCopy(ran),
       );
     } catch {

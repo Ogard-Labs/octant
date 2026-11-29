@@ -63,19 +63,105 @@ function externalMountRoot(expandedPath: string, platform: NodeJS.Platform): str
   return undefined;
 }
 
+export interface WorktreeLocationAssessmentOptions {
+  /** Override `/proc/self/mountinfo` path in Linux mount-table tests. */
+  readonly mountInfoPath?: string | undefined;
+  /** Override external mount-root extraction in unit tests. */
+  readonly externalMountRoot?: ((expandedPath: string) => string | undefined) | undefined;
+}
+
+function normalizeMountPath(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  return trimmed.length === 0 ? "/" : trimmed;
+}
+
+async function isLinuxMountPoint(mountPath: string, mountInfoPath: string): Promise<boolean> {
+  const candidates = new Set<string>([normalizeMountPath(mountPath)]);
+  try {
+    candidates.add(normalizeMountPath(await realpath(mountPath)));
+  } catch {
+    // Keep the lexical mount path if realpath fails.
+  }
+  try {
+    const content = await readFile(mountInfoPath, "utf8");
+    for (const line of content.split("\n")) {
+      if (line.length === 0) continue;
+      const fields = line.split(" ");
+      const target = fields[4];
+      if (target === undefined) continue;
+      const unescaped = target.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
+        String.fromCharCode(Number.parseInt(octal, 8)),
+      );
+      if (candidates.has(normalizeMountPath(unescaped))) return true;
+    }
+  } catch {
+    // Fail closed when mountinfo cannot be read.
+  }
+  return false;
+}
+
+async function isExternalMountAvailable(
+  mount: string,
+  platform: NodeJS.Platform,
+  mountInfoPath: string,
+): Promise<boolean> {
+  if (platform === "win32") {
+    try {
+      const mountMeta = await stat(mount);
+      return mountMeta.isDirectory();
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const rawMount = await lstat(mount);
+    // On macOS, `/Volumes/Macintosh HD` is a symlink to `/`, which is always mounted.
+    if (platform === "darwin" && rawMount.isSymbolicLink()) {
+      const target = await realpath(mount);
+      if (target === "/") return true;
+    }
+    const [mountMeta, parentMeta] = await Promise.all([
+      stat(mount, { bigint: true }),
+      stat(dirname(mount), { bigint: true }),
+    ]);
+    if (!mountMeta.isDirectory() || !parentMeta.isDirectory()) return false;
+    if (mountMeta.dev !== parentMeta.dev) return true;
+    if (platform === "linux") {
+      return await isLinuxMountPoint(mount, mountInfoPath);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Inspects an expanded host worktree root path without mutating disk.
- * Guards against creating fake folders under an unmounted external drive
- * (`/Volumes/<vol>`, `/mnt/<vol>`, `/media/<user>/<vol>`, or missing Windows
- * drive roots), and refuses filesystem roots, files, and symlinks.
+ * Guards against writing into or creating fake folders under an unmounted
+ * external drive (`/Volumes/<vol>`, `/mnt/<vol>`, `/media/<user>/<vol>`,
+ * `/run/media/<user>/<vol>`, or missing Windows drive roots), and refuses
+ * filesystem roots, files, and symlinks.
  */
 export async function assessWorktreeLocation(
   expandedPath: string,
   platform: NodeJS.Platform = process.platform,
+  options?: WorktreeLocationAssessmentOptions,
 ): Promise<WorktreeLocationAssessment> {
   if (!isAbsolute(expandedPath)) return { status: "invalid" };
   const resolved = resolve(expandedPath);
   if (resolved === dirname(resolved)) return { status: "invalid" };
+
+  // Verify external-drive mount availability first—even when a leftover
+  // directory already exists on the host filesystem at the mount point.
+  const mount = (options?.externalMountRoot ?? ((p) => externalMountRoot(p, platform)))(resolved);
+  if (mount !== undefined) {
+    const mounted = await isExternalMountAvailable(
+      mount,
+      platform,
+      options?.mountInfoPath ?? "/proc/self/mountinfo",
+    );
+    if (!mounted) return { status: "unmounted" };
+  }
 
   try {
     const raw = await lstat(resolved);
@@ -89,16 +175,6 @@ export async function assessWorktreeLocation(
     return { status: "ready", resolvedPath: canonicalPath };
   } catch (error) {
     if (!isMissingError(error)) return { status: "invalid" };
-  }
-
-  const mount = externalMountRoot(resolved, platform);
-  if (mount !== undefined) {
-    try {
-      const mountMeta = await stat(mount);
-      if (!mountMeta.isDirectory()) return { status: "unmounted" };
-    } catch {
-      return { status: "unmounted" };
-    }
   }
 
   // Walk up to the nearest existing ancestor so we never create under a file,

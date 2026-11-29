@@ -1128,7 +1128,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       const sentPrompt = trimmed;
       const resolveSemanticBranch = async (): Promise<string> => {
         if (
-          workspace !== "managed-worktree" ||
+          (workspace !== "managed-worktree" && !fanningOut) ||
           effectiveWorktreeSettings.branchNaming !== "semantic-model" ||
           branchChoice !== undefined ||
           !namesKnown ||
@@ -1232,10 +1232,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       if (sentSource !== undefined) props.stashSource?.change(undefined);
       setShortId(newShortId());
       const run = async () => {
-        const threadMentionIds = await threadMentions.resolveForSend();
+        const [threadMentionIds, resolvedBranch] = await Promise.all([
+          threadMentions.resolveForSend(),
+          resolveSemanticBranch(),
+        ]);
         // Every model's thread starts from the source this submission captured.
         const base: CodeComposerSubmitInput = {
-          ...input(threadMentionIds),
+          ...input(threadMentionIds, resolvedBranch),
           ...(sentSource?.kind === "github" ? { issueContext: sentSource.request } : {}),
           ...(sentSource?.kind === "linear" ? { linearIssueContext: sentSource.request } : {}),
           ...(sentSource?.kind === "terminal" ? { terminalSession: sentSource.request } : {}),
@@ -1279,7 +1282,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         };
         const results = await startEachModel(
           models,
-          worktreeBranch,
+          resolvedBranch,
           takenNames,
           (selection, branch) => {
             setBranchesInFlight((current) => [...current, branch]);
