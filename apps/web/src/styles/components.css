@@ -176,7 +176,9 @@ html[data-octant-reduced-transparency="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .composer-card:not(.canvas-choice *)
+    .composer-card:not(.canvas-choice *),
+    .callout.composer-notice,
+    .thread-column > .callout
   ),
 html[data-octant-increased-contrast="true"]
   :is(
@@ -198,7 +200,9 @@ html[data-octant-increased-contrast="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .composer-card:not(.canvas-choice *)
+    .composer-card:not(.canvas-choice *),
+    .callout.composer-notice,
+    .thread-column > .callout
   ) {
   background: var(--octant-float);
   backdrop-filter: none;
@@ -225,7 +229,9 @@ html[data-octant-increased-contrast="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .composer-card:not(.canvas-choice *)
+    .composer-card:not(.canvas-choice *),
+    .callout.composer-notice,
+    .thread-column > .callout
   ) {
     background: var(--octant-float);
     backdrop-filter: none;
@@ -272,6 +278,26 @@ html[data-octant-increased-contrast="true"]
 :root[data-octant-theme-mode="dark"]
   :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--oct-hairline);
+}
+
+/* Under Glass with no ground the family is slightly see-through (maintainer
+   decision, 2026-11-29): the composer box's step of ink mixed into the
+   workspace colour, at half strength over the window's sheet, with no blur, so
+   the glass shows through a card at about half the share it shows through
+   the pane. The box's bare 7% wash was tried first: over a white desktop
+   behind dark Strong glass a card's reason line fell to 4.16:1, and its meta
+   to 3.91:1 over a black one in light. Nothing with text passes behind a
+   card: the pending stack and the composer sit below the transcript's scroll
+   frame, never over it, and the frame fades out before them. Over a ground the
+   card keeps the dense float, so the pattern never runs through its text. */
+html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .shell--material-translucent:not(.shell--app-backdrop)
+  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--octant-text-primary) 7%, var(--octant-workspace)) 50%,
+    transparent
+  );
 }
 
 html[data-octant-reduced-motion="true"] .composer-card {
@@ -412,12 +438,12 @@ html[data-octant-increased-contrast="true"]
    too, so they keep the strong edge there: without the frost or the see-through
    fill, the faint outline alone no longer parts them from the page. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .composer-card:not(.canvas-choice *) {
+  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .composer-card:not(.canvas-choice *) {
+  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
     outline-color: var(--octant-border-strong);
   }
 }

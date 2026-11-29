@@ -6,6 +6,7 @@ import {
   DEFAULT_LIGHT_TOKENS,
   MINIMUM_CONTRAST,
 } from "@octant/theme";
+import { GLASS_TINT_DEFAULTS, GLASS_TINT_SECONDARY_FLOOR } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -512,3 +513,90 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
     }
   });
 });
+
+/**
+ * The cards above the composer under Glass with no ground are the composer
+ * box's ink wash on the window's sheet (maintainer decision, 2026-11-29), so
+ * what is behind a card is the sheet veil, the coat and the desktop. Scored
+ * the way the coat's own floor is (DESIGN.md: Translucency): over a white
+ * desktop behind a dark theme and a black one behind a light theme, with no
+ * help from the native material's tint, at each level's default coat. The
+ * veil is the share ThemeSettingsProvider writes: 55%, or less where coat and
+ * veil together would pass 90% (dark) or 92% (light).
+ */
+describe.each(["dark", "light"] as const)(
+  "text on a card above the composer under Glass in %s",
+  (scheme) => {
+    const DESKTOP_BEHIND = scheme === "dark" ? "#ffffff" : "#000000";
+    const veilShare = (coat: number): number => {
+      const ceiling = scheme === "dark" ? 90 : 92;
+      return coat >= ceiling
+        ? 0
+        : Math.min(55, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+    };
+
+    function card(level: "subtle" | "strong"): {
+      readonly card: Box;
+      readonly under: ReadonlyArray<Box>;
+    } {
+      const coat = GLASS_TINT_DEFAULTS[scheme][level];
+      const page = root(scheme);
+      const workspace = page.get("--octant-workspace");
+      const thin =
+        coat < GLASS_TINT_SECONDARY_FLOOR[scheme]
+          ? declarations(
+              shell,
+              `html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"] .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"]`,
+            )
+          : new Map<string, string>();
+      const coatLayer = page.child(
+        declarations(
+          bridge,
+          'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent',
+        ),
+        thin,
+        new Map([["background", `color-mix(in srgb, ${workspace} ${coat}%, transparent)`]]),
+      );
+      const sheet = coatLayer.child(
+        new Map([
+          ["background", `color-mix(in srgb, ${workspace} ${veilShare(coat)}%, transparent)`],
+        ]),
+      );
+      const fill = sheet.child(
+        declarations(
+          components,
+          'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)',
+        ),
+      );
+      return { card: fill, under: [sheet, coatLayer] };
+    }
+
+    it.each(["subtle", "strong"] as const)(
+      "keeps the title, reason, well and meta readable at %s",
+      (level) => {
+        const { card: shellFill, under } = card(level);
+        const desktop = parseColor(DESKTOP_BEHIND);
+        const title = shellFill.child(declarations(octant, ".composer-card__title"));
+        const detail = shellFill.child(declarations(octant, ".composer-card__detail"));
+        const description = shellFill.child(
+          declarations(octant, ".questionnaire__option-description"),
+        );
+        const progress = shellFill.child(metaRun(octant, ".provider-question-card__progress"));
+        const well = shellFill.child(declarations(octant, ".approval-row__well"));
+        const tile = shellFill.child(declarations(octant, ".composer-card__tile"));
+        const layers = [shellFill, ...under];
+        const scores = {
+          title: score(title, layers, desktop),
+          detail: score(detail, layers, desktop),
+          description: score(description, layers, desktop),
+          progress: score(progress, layers, desktop),
+          code: score(well, [well, ...layers], desktop),
+          glyph: score(tile, [tile, ...layers], desktop),
+        };
+        for (const [part, ratio] of Object.entries(scores)) {
+          expect(ratio, part).toBeGreaterThanOrEqual(part === "glyph" ? MARK : TEXT);
+        }
+      },
+    );
+  },
+);

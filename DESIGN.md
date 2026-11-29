@@ -367,7 +367,7 @@ under the fill).
 | Outline button                                                         | rests on the page colour                                                                                                                          | rests on the card step                                                                                                                                                                                           | page colour                                                                         |
 | Composer box                                                           | card colour + faint hairline + float shadow                                                                                                       | ink 7% + faint hairline + float shadow, no blur                                                                                                                                                                  | card colour                                                                         |
 | Person's message (bubble)                                              | card colour, no hairline                                                                                                                          | ink 4%, no blur                                                                                                                                                                                                  | card colour; strong border under increased contrast                                 |
-| Card above the composer (approval, question, composer notice)          | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; faint outline, float shadow | float at 96%, no blur, lit top edge                                                                                                                                                                              | opaque float, strong border                                                         |
+| Card above the composer (approval, question, composer notice)          | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; faint outline, float shadow | with no ground, the composer's ink step in the workspace colour at 50%, no blur, lit top edge; over a ground, float at 96%, no blur                                                                              | opaque float, strong border                                                         |
 | Menu, popover, select, combobox, hover card, palette, toast, tour card | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                              | float at 96%, no blur, lit top edge                                                                                                                                                                              | opaque float, no blur                                                               |
 | Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer     | as menus in a browser; in the Mac window a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows         | Mac window: a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows; full screen and other desktop windows: float at 96%, no blur; Settings sheet: opaque; lit top edge | opaque float                                                                        |
 | Tooltip                                                                | the float, opaque                                                                                                                                 | the same                                                                                                                                                                                                         | the same                                                                            |
@@ -427,6 +427,27 @@ under the fill).
   160 levels bare and 55 under it, so about a third came through. The
   maintainer asked for strong glass; the window cannot draw it, so floats stay
   dense.
+- **Why the cards above the composer may be see-through.** They are the one
+  float with nothing behind it to read through (maintainer decision,
+  2026-11-29: the cards should be slightly see-through). The pending requests
+  and the composer stand below the transcript's scroll frame in the thread's
+  column, never over it, and the frame fades out before them: rendered with a
+  long transcript scrolled to its end, no transcript text lay under any card.
+  So under Glass with no ground a card is the composer's step of ink (7%)
+  mixed into the workspace colour at 50%, with no blur and its lit rim and
+  soft shadow: the glass shows through it at about half the share it shows
+  through the pane. The composer box's own 7% wash was tried first and scored
+  under the line over the coat's bare bound (a white desktop behind dark, a
+  black one behind light, the default level's coat and veil): the reason line
+  4.16:1 in dark Strong and the meta line 3.91:1 in light Strong. At 50% the
+  worst scores are 6.30:1 for secondary text (dark Strong), 4.73:1 for meta
+  (light Strong) and 4.99:1 for the header glyph. No text passes behind a
+  card, so a spread over text was not measured; were it needed, a fill keeps
+  a 160-level spread to about 20 levels only from about 88% up. Over a ground
+  the card keeps the dense float (96%, over the reading keep of 94%), so the
+  pattern never runs through its text. With Glass off it stays the dense
+  float too: behind it is only the pane's own colour, and a thinner fill
+  would just grey it. A browser keeps its frosted float.
 - **Text never sits on a fill that only a blur makes readable.** The desktop
   app's window is transparent on macOS and its renderer draws no backdrop filter
   there, with Glass on or off and in full screen
@@ -436,7 +457,8 @@ under the fill).
   (menu, popover, select, combobox, hover card, palette, toast, notice, tour
   card, and a dialog outside the Mac window, which softens the window behind
   it instead, below) is the dense 96% float with no blur whether Glass is on
-  or off, and a surface that sits over the application ground (a
+  or off, except the cards above the composer under Glass with no ground
+  (above), and a surface that sits over the application ground (a
   person's message, a glass card, Zen's windows and bars; the composer box while
   Glass is off) is the float colour at 96% with no tint image and no blur; a
   card over the ground under Glass is its card colour at 94%. Under Glass the
@@ -2060,7 +2082,10 @@ the earlier note that the approval card's buttons and copy stay unchanged.
 
 - **Shell** (`.composer-card`; a notice is the `.callout` with the same
   material). The dense float: `--octant-float-glass` with the backdrop token,
-  so 96% with no blur in the desktop app; `--oct-radius-lg`; one 1px
+  so 96% with no blur in the desktop app. Under Glass with no ground behind
+  the thread the family is slightly see-through: the composer's ink step in
+  the workspace colour at 50%, no blur (maintainer decision, 2026-11-29; see
+  [Translucency](#translucency)). `--oct-radius-lg`; one 1px
   `--oct-border-faint` outline (the standard hairline in dark, as the
   composer's box); `--octant-float-rim` before `--oct-shadow-float`, so under
   Glass the top edge catches the light. As wide as the composer, 8px above it
@@ -2107,7 +2132,8 @@ the earlier note that the approval card's buttons and copy stay unchanged.
   contrast draws the strong hairline round a chosen row; forced colours draw
   it in `Highlight`.
 - **States.** Increased contrast and reduced transparency make the fill
-  opaque and draw the strong border; forced colours draw a `CanvasText` edge.
+  opaque and draw the strong border, a notice's as well as a request's;
+  forced colours draw a `CanvasText` edge.
 
 ### Empty, loading and whole-window states
 
