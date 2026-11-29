@@ -1,3 +1,5 @@
+import { MOBILE_COPY } from "../copy";
+
 export interface InboxEmptyState {
   readonly title: string;
   readonly body: string;
@@ -16,7 +18,7 @@ export function inboxEmptyState(input: {
   if (!input.hostsLoaded || input.hosts.length > 0) return undefined;
   return {
     title: "Pair your first computer",
-    body: "On your computer, open Settings → Remote access and scan the QR code shown there.",
+    body: MOBILE_COPY.pairWhere,
     actionLabel: "Scan QR code",
   };
 }

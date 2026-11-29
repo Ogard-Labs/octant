@@ -160,40 +160,45 @@ export const MOBILE_COPY = {
   removeHostCancel: "Cancel",
   hostKeyNotDeleted:
     "A host was removed, but its device key could not be deleted from this phone's secure storage.",
-  hostsHint:
-    "Scan the QR code from Settings → Remote access on your computer, or paste its pairing code.",
-  pairCodeHint:
-    "On your computer, open Settings → Remote access and scan the QR code shown there, or paste the code.",
+  /** Where a first tester finds the code: which app, which page, which button. */
+  pairWhere:
+    "On your computer, open Octant › Settings › Remote access, choose Create pairing code, and scan its QR code.",
   pairScanTitle: "Scan pairing code",
-  pairScanHint: "Point the camera at the QR code in Settings → Remote access or in the terminal.",
+  pairScanHint:
+    "Point the camera at the pairing QR code on your computer, in Octant › Settings › Remote access or in the terminal.",
   pairScanOtherCode:
     "That QR code isn't an Octant pairing code. Scan the one the other computer shows.",
   pairScanCameraAsk:
     "Octant needs the camera to scan the pairing QR code. You can paste the code instead.",
   pairScanCameraDenied:
-    "Camera access is off for Octant. Turn it on in the system settings, or paste the pairing code instead.",
+    "Camera access is off for Octant. Turn it on in Settings, or paste the code instead.",
+  pairScanAllowCamera: "Allow camera",
+  pairScanOpenSettings: "Open Settings",
+  pairScanPasteInstead: "Paste a code instead",
   pairHostTitle: "Pair a computer",
-  pairHostBody: "Connect your laptop to create and follow Chat, Work, and Code threads.",
-  pairHostCta: "Pair host",
-  pairHostScreenTitle: "Pair host",
-  pairHostHeadline: "Connect this phone to your laptop.",
-  pairHostSubhead: "Use the short-lived ticket from desktop Remote Access.",
+  pairHostHeadline: "Pair this phone with your computer",
   pairBeforeCreate: "Pair a computer before starting a thread.",
   threadCreationWatchingOnly: "Watching only. Start new threads on your computer.",
   threadCreationAccessUnconfirmed:
     "Starting a thread requires the computer to confirm this phone’s access.",
   pairEnterCode: "Enter a code instead",
-  pairTypeDetails: "Type the details instead",
+  pairCodeLabel: "Pairing code",
+  pairCodePlaceholder: "Paste the code from your computer",
+  pairUseLink: "Use a pairing link instead",
+  pairLinkLabel: "Pairing link",
+  pairLinkPlaceholder: "https://…",
+  pairStart: "Start pairing",
+  pairContacting: "Contacting your computer…",
+  pairApproveTitle: "Approve on your computer",
   pairCompareHint: "Check that this code matches the one on your computer, then approve there.",
   pairCheckNow: "Check now",
-  pairTryAgain: "Try again",
-  pairAddressInvalid: "The address must start with https://.",
-  pairTicketRequired: "Enter the pairing ticket and its secret.",
-  pairFailedGeneric:
-    "Pairing didn't work. Check the address and the ticket, or scan the QR code again.",
+  pairLinkInsecure: "A pairing link starts with https://.",
+  pairLinkIncomplete:
+    "That pairing link is incomplete. Copy the whole link from Octant › Settings › Remote access.",
+  pairFailedGeneric: "Pairing didn't work. Check the pairing link, or scan the QR code again.",
+  welcomeReturn: "Back to start",
   placementHere: "New threads go here",
   placementMakeHere: "Make new threads go here",
-  pairRevokeNote: "Other paired devices stay connected if you revoke later.",
   allHosts: "All computers",
   usageLoading: "Reading plan usage…",
   usageNoComputer: "Connect to a computer to see its plan usage.",

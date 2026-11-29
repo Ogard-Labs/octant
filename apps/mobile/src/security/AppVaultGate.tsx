@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../ui/Icon";
 import { radii, space, useTheme } from "../../design-system";
+import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { unlockAppVault, type AppVaultUnlockResult, type DeviceAuthenticator } from "./AppVault";
 import {
   createUnlockAttemptGuard,
@@ -145,21 +146,22 @@ export function AppVaultGate(props: {
           lineHeight: 24,
           textAlign: "center",
         },
+        actions: { gap: space.sm, width: "100%", maxWidth: 420, alignSelf: "center" },
+        // A minimum height, so the label can wrap at the largest text sizes.
         button: {
-          width: "100%",
-          maxWidth: 420,
-          alignSelf: "center",
           alignItems: "center",
           justifyContent: "center",
-          height: 50,
+          minHeight: 50,
           borderRadius: radii.md,
           backgroundColor: colors.accent,
           paddingHorizontal: space.lg,
+          paddingVertical: space.sm,
         },
         buttonLabel: {
           color: colors.sendLabel,
           fontSize: 17,
           fontWeight: "600",
+          textAlign: "center",
         },
       }),
     [colors],
@@ -171,26 +173,29 @@ export function AppVaultGate(props: {
     <View style={styles.shell} testID="mobile-vault-locked">
       <View style={styles.intro}>
         <Icon color={colors.accent} name="lock-closed" size={44} />
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
           Unlock Octant
         </Text>
         <Text selectable style={styles.body}>
           {message}
         </Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={state === "unlocking"}
-        onPress={() => void unlock()}
-        style={styles.button}
-        testID="mobile-vault-unlock"
-      >
-        {state === "unlocking" ? (
-          <ActivityIndicator color={colors.sendLabel} />
-        ) : (
-          <Text style={styles.buttonLabel}>Unlock</Text>
-        )}
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={state === "unlocking"}
+          onPress={() => void unlock()}
+          style={styles.button}
+          testID="mobile-vault-unlock"
+        >
+          {state === "unlocking" ? (
+            <ActivityIndicator color={colors.sendLabel} />
+          ) : (
+            <Text style={styles.buttonLabel}>Unlock</Text>
+          )}
+        </Pressable>
+        <WelcomeReturnLink testID="mobile-vault-welcome-return" />
+      </View>
     </View>
   );
 }

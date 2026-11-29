@@ -1,11 +1,81 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { createMobileHostRegistry, type MobileHostRegistryRead } from "../hosts/HostRegistry";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 
 const readHosts = () =>
   createMobileHostRegistry(createExpoSecureStringStorage({ persistWeb: true })).list();
+
+/** The same test the gate makes at launch: a list it cannot read counts as no computer. */
+const hasPairedComputer = (read: MobileHostRegistryRead) =>
+  read.kind === "ok" && read.hosts.length > 0;
+
+interface WelcomeReturn {
+  readonly leave: () => void;
+  readonly readHosts: () => Promise<MobileHostRegistryRead>;
+}
+
+const WelcomeReturnContext = createContext<WelcomeReturn | undefined>(undefined);
+
+/**
+ * The way back from the live app to the welcome choice (demo or connect),
+ * offered only while this phone has no paired computer. A phone with no
+ * passcode stopped at an Unlock that could never succeed, and the first-run
+ * pairing screen had no exit. It reads the saved computers each time it
+ * mounts, so a vault that locks again after a pairing no longer offers it.
+ */
+function useWelcomeReturn(): (() => void) | undefined {
+  const welcome = useContext(WelcomeReturnContext);
+  const [unpaired, setUnpaired] = useState(false);
+  useEffect(() => {
+    if (welcome === undefined) return;
+    let current = true;
+    void Promise.resolve()
+      .then(welcome.readHosts)
+      .then(
+        (read) => {
+          if (current) setUnpaired(!hasPairedComputer(read));
+        },
+        () => {
+          if (current) setUnpaired(true);
+        },
+      );
+    return () => {
+      current = false;
+    };
+  }, [welcome]);
+  return welcome !== undefined && unpaired ? welcome.leave : undefined;
+}
+
+/** "Back to start" while no computer is paired; nothing otherwise, as in the sample workspace. */
+export function WelcomeReturnLink(props: { readonly testID: string }) {
+  const { colors } = useTheme();
+  const leave = useWelcomeReturn();
+  if (leave === undefined) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={leave}
+      style={({ pressed }) => [
+        {
+          minHeight: 44,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingVertical: space.xs,
+          paddingHorizontal: space.lg,
+        },
+        pressed ? { opacity: 0.5 } : null,
+      ]}
+      testID={props.testID}
+    >
+      <Text style={{ color: colors.accent, fontSize: 17, fontWeight: "600", textAlign: "center" }}>
+        {MOBILE_COPY.welcomeReturn}
+      </Text>
+    </Pressable>
+  );
+}
 
 /** No session, device-key store or deep-link consumer mounts before this choice. */
 export function MobileEntryGate(props: {
@@ -38,6 +108,10 @@ export function MobileEntryGate(props: {
       clearTimeout(deadline);
     };
   }, [props.readHosts]);
+  const welcomeReturn = useMemo<WelcomeReturn>(
+    () => ({ leave: () => setEntry("welcome"), readHosts: props.readHosts ?? readHosts }),
+    [props.readHosts],
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -62,16 +136,19 @@ export function MobileEntryGate(props: {
           lineHeight: 40,
         },
         body: { color: colors.textSecondary, fontSize: 17, lineHeight: 24 },
+        // A minimum height, not a fixed one: at the largest text sizes the
+        // label wraps and the button grows with it instead of overflowing.
         button: {
-          height: 50,
+          minHeight: 50,
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radii.md,
           paddingHorizontal: space.lg,
+          paddingVertical: space.sm,
           backgroundColor: colors.accent,
         },
         secondary: { backgroundColor: "transparent" },
-        label: { color: colors.sendLabel, fontSize: 17, fontWeight: "600" },
+        label: { color: colors.sendLabel, fontSize: 17, fontWeight: "600", textAlign: "center" },
         secondaryLabel: { color: colors.accent },
         note: {
           color: colors.textTertiary,
@@ -83,7 +160,13 @@ export function MobileEntryGate(props: {
       }),
     [colors],
   );
-  if (entry === "live") return props.live;
+  if (entry === "live") {
+    return (
+      <WelcomeReturnContext.Provider value={welcomeReturn}>
+        {props.live}
+      </WelcomeReturnContext.Provider>
+    );
+  }
   if (entry === "demo") return props.demo(() => setEntry("welcome"));
   return (
     <ScrollView
@@ -95,7 +178,8 @@ export function MobileEntryGate(props: {
       ) : (
         <>
           <View style={styles.intro}>
-            <Text accessibilityRole="header" style={styles.title}>
+            {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
               Your workspace, on your phone
             </Text>
             <Text style={styles.body}>

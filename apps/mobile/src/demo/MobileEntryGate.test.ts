@@ -2,28 +2,34 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MobileHostRegistryRead } from "../hosts/HostRegistry";
-import { MobileEntryGate } from "./MobileEntryGate";
+import type { MobileHostRegistration, MobileHostRegistryRead } from "../hosts/HostRegistry";
+import { AppVaultGate } from "../security/AppVaultGate";
+import type { DeviceAuthenticator } from "../security/AppVault";
+import { MobileEntryGate, WelcomeReturnLink } from "./MobileEntryGate";
 
 interface ElementProps {
   readonly children?: ReactNode;
   readonly testID?: string;
   readonly onPress?: () => void;
+  readonly disabled?: boolean;
 }
 vi.mock("react-native", () => ({
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
   ScrollView: (props: ElementProps) =>
     createElement("div", { "data-testid": props.testID }, props.children),
   Text: (props: ElementProps) => createElement("span", null, props.children),
   Pressable: (props: ElementProps) =>
     createElement(
       "button",
-      { "data-testid": props.testID, onClick: props.onPress },
+      { "data-testid": props.testID, onClick: props.onPress, disabled: props.disabled },
       props.children,
     ),
-  View: (props: ElementProps) => createElement("div", null, props.children),
+  View: (props: ElementProps) =>
+    createElement("div", { "data-testid": props.testID }, props.children),
   ActivityIndicator: () => createElement("span", null, "Checking"),
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
 }));
+vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../../design-system", () => ({
   useTheme: () => ({ colors: {} }),
   radii: { md: 12 },
@@ -42,7 +48,23 @@ function Live(props: { readonly mounted: () => void }) {
   props.mounted();
   return createElement("div", null, "Live session");
 }
-async function mount(readHosts: NonNullable<Parameters<typeof MobileEntryGate>[0]["readHosts"]>) {
+const SAVED_COMPUTER: MobileHostRegistration = {
+  hostId: "saved",
+  origin: "https://example.invalid",
+  label: "Saved computer",
+  keyId: "key",
+  credentialGeneration: 1,
+  hostKeyFingerprint: "fingerprint",
+};
+/** A phone with no passcode or biometric set: the vault can never open. */
+const NO_PASSCODE: DeviceAuthenticator = {
+  hasDeviceCredential: async () => false,
+  authenticate: async () => "unavailable",
+};
+async function mount(
+  readHosts: NonNullable<Parameters<typeof MobileEntryGate>[0]["readHosts"]>,
+  live?: ReactNode,
+) {
   const mounted = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
@@ -51,7 +73,7 @@ async function mount(readHosts: NonNullable<Parameters<typeof MobileEntryGate>[0
     root?.render(
       createElement(MobileEntryGate, {
         readHosts,
-        live: createElement(Live, { mounted }),
+        live: live ?? createElement(Live, { mounted }),
         demo: (leave) =>
           createElement(
             "button",
@@ -67,6 +89,9 @@ async function click(id: string) {
   const button = document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
   if (button === null) throw new Error("Expected entry control");
   await act(async () => button.click());
+}
+function shown(id: string): boolean {
+  return document.querySelector(`[data-testid="${id}"]`) !== null;
 }
 
 describe("public offline entry", () => {
@@ -144,5 +169,60 @@ describe("public offline entry", () => {
     );
     expect(container.textContent).toContain("Offline sample");
     expect(mounted).not.toHaveBeenCalled();
+  });
+});
+
+describe("a way back to the welcome choice", () => {
+  it("leads from the unlock screen of a phone with no passcode back to the welcome", async () => {
+    const readHosts = vi.fn(
+      async (): Promise<MobileHostRegistryRead> => ({ kind: "ok", hosts: [] }),
+    );
+    const live = createElement(AppVaultGate, {
+      authenticator: NO_PASSCODE,
+      children: createElement("div", null, "Unlocked workspace"),
+    });
+    const { container } = await mount(readHosts, live);
+    await click("mobile-entry-connect");
+    expect(container.textContent).toContain("Set a device passcode or biometric");
+    expect(container.textContent).not.toContain("Unlocked workspace");
+    await click("mobile-vault-welcome-return");
+    expect(shown("mobile-entry-connect")).toBe(true);
+    expect(shown("mobile-entry-demo")).toBe(true);
+    expect(shown("mobile-vault-locked")).toBe(false);
+  });
+  it("leads from the first-run pairing card back to the welcome", async () => {
+    const { container } = await mount(
+      async () => ({ kind: "ok", hosts: [] }),
+      createElement(WelcomeReturnLink, { testID: "first-run-welcome-return" }),
+    );
+    await click("mobile-entry-connect");
+    await click("first-run-welcome-return");
+    expect(container.textContent).toContain("Explore offline demo");
+  });
+  it("offers no way back once this phone has a paired computer", async () => {
+    let reads = 0;
+    // The welcome was read with no computer; one was paired before the vault locked again.
+    const readHosts = async (): Promise<MobileHostRegistryRead> => {
+      reads += 1;
+      return { kind: "ok", hosts: reads === 1 ? [] : [SAVED_COMPUTER] };
+    };
+    const live = createElement(AppVaultGate, {
+      authenticator: NO_PASSCODE,
+      children: createElement("div", null, "Unlocked workspace"),
+    });
+    await mount(readHosts, live);
+    await click("mobile-entry-connect");
+    expect(shown("mobile-vault-locked")).toBe(true);
+    expect(reads).toBe(2);
+    expect(shown("mobile-vault-welcome-return")).toBe(false);
+  });
+  it("offers no way back outside the entry choice, as in the sample workspace", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () =>
+      root?.render(createElement(WelcomeReturnLink, { testID: "orphan-welcome-return" })),
+    );
+    expect(shown("orphan-welcome-return")).toBe(false);
   });
 });

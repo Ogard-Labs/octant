@@ -13,12 +13,12 @@ describe("the pairing scanner", () => {
   });
 });
 
-describe("choosing to type the details after a scan failed", () => {
-  it("drops the failed scan so submitting uses the typed details", () => {
+describe("choosing a pairing link after a scan failed", () => {
+  it("drops the failed scan so submitting uses the pasted link", () => {
     expect(pairingCodeAfterTogglingDetails("octant-pair-1.AAAA", true)).toBe("");
   });
 
-  it("keeps a pasted code when the details form is closed again", () => {
+  it("keeps a pasted code when the link field is closed again", () => {
     expect(pairingCodeAfterTogglingDetails("octant-pair-1.AAAA", false)).toBe("octant-pair-1.AAAA");
   });
 });

@@ -154,9 +154,16 @@ physical Android phone, plus the Android items at its end.
   away from loopback.
 - Pair with a host whose listener made its own certificate by scanning its
   pairing QR code, then again by pasting the code; grant and then deny the
-  camera. Pair with a code whose pin was changed and confirm the refusal and
-  that the host saw no request. Test both a Tailscale and a private LAN
-  address, on iOS and Android.
+  camera. With the camera denied, confirm the scan sheet's Open Settings opens
+  Octant's page in the system settings, and that Paste a code instead closes
+  the sheet and opens the code field. Pair with a code whose pin was changed
+  and confirm the refusal, that the typed code is still in its field, and that
+  the host saw no request. Test both a Tailscale and a private LAN address, on
+  iOS and Android.
+- At the largest accessibility text size, confirm the welcome screen's title
+  breaks only between words and its buttons and the vault's Unlock grow with
+  their text. On a phone with no passcode and no paired computer, confirm Back
+  to start on the Unlock screen returns to the welcome choice.
 - Lock and unlock the vault; exercise passcode fallback and cancel paths.
 - Read Chat, Work, and Code threads and send only mutations the host advertises
   as remotely available.

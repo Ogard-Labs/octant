@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { MOBILE_COPY } from "../copy";
 import { useTheme } from "../../design-system";
@@ -12,6 +12,15 @@ export interface PairingCodeScannerProps {
   readonly onClose: () => void;
   /** Receives the scanned text of an Octant pairing code, exactly as encoded. */
   readonly onScanned: (code: string) => void;
+  /** Closes the sheet and opens the field the code can be pasted into, as the sheet's text offers. */
+  readonly onPasteInstead: () => void;
+}
+
+/** The browser build has no system settings to open, so the button does nothing there. */
+function openSystemSettings() {
+  void Promise.resolve()
+    .then(() => Linking.openSettings())
+    .catch(() => undefined);
 }
 
 /**
@@ -56,6 +65,19 @@ export function PairingCodeScanner(props: PairingCodeScannerProps) {
           color: colors.sendLabel,
           fontWeight: "500",
           fontSize: mobileTypography.body.fontSize,
+          textAlign: "center",
+        },
+        link: {
+          minHeight: 44,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingVertical: mobileSpacing.xs,
+        },
+        linkLabel: {
+          color: colors.accent,
+          fontWeight: "500",
+          fontSize: mobileTypography.body.fontSize,
+          textAlign: "center",
         },
       }),
     [colors],
@@ -95,7 +117,16 @@ export function PairingCodeScanner(props: PairingCodeScannerProps) {
                 ? MOBILE_COPY.pairScanCameraDenied
                 : MOBILE_COPY.pairScanCameraAsk}
             </Text>
-            {permission?.canAskAgain === false ? null : (
+            {permission?.canAskAgain === false ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={openSystemSettings}
+                style={styles.button}
+                testID="mobile-pairing-scanner-settings"
+              >
+                <Text style={styles.buttonLabel}>{MOBILE_COPY.pairScanOpenSettings}</Text>
+              </Pressable>
+            ) : (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -104,11 +135,19 @@ export function PairingCodeScanner(props: PairingCodeScannerProps) {
                 style={styles.button}
                 testID="mobile-pairing-scanner-allow"
               >
-                <Text style={styles.buttonLabel}>Allow camera</Text>
+                <Text style={styles.buttonLabel}>{MOBILE_COPY.pairScanAllowCamera}</Text>
               </Pressable>
             )}
           </>
         )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.onPasteInstead}
+          style={styles.link}
+          testID="mobile-pairing-scanner-paste"
+        >
+          <Text style={styles.linkLabel}>{MOBILE_COPY.pairScanPasteInstead}</Text>
+        </Pressable>
       </View>
     </BottomSheet>
   );
