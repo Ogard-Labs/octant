@@ -30,6 +30,15 @@ export function spokenMessage(text: string): string {
 }
 
 /**
+ * Whether a message holds something a screen reader must reach inside it: a
+ * code block's Copy code button, or a link. Heard as one element, those would
+ * be out of reach.
+ */
+export function holdsControls(text: string): boolean {
+  return /^\s*(```|~~~)/m.test(text) || /\]\([^)]*\)/.test(text) || /https?:\/\//.test(text);
+}
+
+/**
  * One element a screen reader lands on for a message, offering every action
  * its long-press menu holds. The row of glyphs under a message shows only on
  * the newest reply, so these are how the others are reached without sight.

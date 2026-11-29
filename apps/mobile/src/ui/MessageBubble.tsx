@@ -10,7 +10,8 @@ import { resolveChatMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
 import { ToolActivity, type ToolCall } from "./ToolActivity";
 import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
-import { messageAccessibility, spokenMessage } from "./messageSpeech";
+import { holdsControls, messageAccessibility, spokenMessage } from "./messageSpeech";
+import { useScreenReaderRunning } from "./useScreenReader";
 import { messageTime } from "./turnTime";
 
 export interface MessageBubbleProps {
@@ -77,7 +78,14 @@ export function MessageBubble(props: MessageBubbleProps) {
   const research = isResearchRole(props.role);
   // A long press shows the row on platforms that say when their menu opens.
   const [revealed, setRevealed] = useState(false);
-  const actionRow = props.actionRow === true || revealed;
+  // A message holding a code block or a link is not heard as one element, so
+  // its actions are reached as the row's buttons while a screen reader runs.
+  const screenReader = useScreenReaderRunning();
+  const actionRow = props.actionRow === true || revealed || screenReader;
+  const heardAsOne = (text: string, actions: ReadonlyArray<MessageActionItem>) =>
+    actions.length === 0 || holdsControls(text)
+      ? {}
+      : messageAccessibility(spokenMessage(text), actions);
   const menuTitle = props.at === undefined ? undefined : messageTime(props.at, new Date());
   const parts = useMemo(
     () =>
@@ -139,10 +147,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           style={styles.userMenu}
           title={menuTitle}
         >
-          <View
-            style={[styles.bubble, styles.bubbleUser]}
-            {...messageAccessibility(spokenMessage(props.body), actions)}
-          >
+          <View style={[styles.bubble, styles.bubbleUser]} {...heardAsOne(props.body, actions)}>
             <MessageBlocks text={props.body} tone="user" />
           </View>
         </MessageMenu>
@@ -201,9 +206,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             return (
               <View
                 key={key}
-                {...(actions.length === 0
-                  ? {}
-                  : messageAccessibility(spokenMessage(part.text), actions))}
+                {...heardAsOne(part.text, actions)}
                 {...(props.testID === undefined ? {} : { testID: `${props.testID}-prose` })}
               >
                 <MessageBlocks text={part.text} tone="assistant" />

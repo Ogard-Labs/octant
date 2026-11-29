@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { messageAccessibility, spokenMessage } from "./messageSpeech";
+import { holdsControls, messageAccessibility, spokenMessage } from "./messageSpeech";
 
 describe("a message as a screen reader hears it", () => {
   it("reads a reply's words without its markup", () => {
@@ -28,6 +28,16 @@ describe("a message as a screen reader hears it", () => {
   it("keeps quotes and plain sentences as they are", () => {
     const reply = 'This is a sample reply to "Native iOS sample reply". 2 * 3 is 6.';
     expect(spokenMessage(reply)).toBe(reply);
+  });
+});
+
+describe("a message a screen reader may hear as one", () => {
+  it("is one only while it holds nothing the reader would act on inside it", () => {
+    expect(holdsControls("Plain words, a list and **bold**.")).toBe(false);
+    // A code block has its own Copy code button, and a link opens.
+    expect(holdsControls("Run:\n```sh\nbun test\n```")).toBe(true);
+    expect(holdsControls("See [the guide](https://example.com).")).toBe(true);
+    expect(holdsControls("See https://example.com for more.")).toBe(true);
   });
 });
 

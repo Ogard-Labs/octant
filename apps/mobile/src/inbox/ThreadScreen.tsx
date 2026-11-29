@@ -741,6 +741,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? undefined
       : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
   })();
+  // A reset the pill names is looked at again when it comes, so the pill then
+  // says how long the turn has waited instead of a time already past.
+  const [resetChecks, setResetChecks] = useState(0);
+  const resetsAt = usageLimitStop?.resetsAt;
+  useEffect(() => {
+    const due = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt) - Date.now();
+    if (Number.isNaN(due) || due < 0) return;
+    // Within a timer's range; a later reset is looked at again on the hour.
+    const timer = setTimeout(
+      () => setResetChecks((count) => count + 1),
+      Math.min(due + 1_000, 3_600_000),
+    );
+    return () => clearTimeout(timer);
+  }, [resetChecks, resetsAt]);
   const usageLimitPill =
     usageLimitStop === undefined
       ? undefined
@@ -898,16 +912,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
     thread: draftKey,
     position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
   }));
+  // While a turn runs, a reader scrolled up is offered the way back to it.
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
   if (restoring.thread !== draftKey) {
     setRestoring({
       thread: draftKey,
       position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
     });
+    setAwayFromEnd(false);
   }
   const restoreTo = restoring.thread === draftKey ? restoring.position : undefined;
   const restoreIndex =
     restoreTo === undefined ? -1 : transcriptRows.findIndex((row) => row.key === restoreTo.rowKey);
-  const transcriptRead = transcriptRows.length > 0;
+  // A full view (the Browser) empties the list; the place waits for the transcript.
+  const transcriptRead = !fullView && transcriptRows.length > 0;
   useEffect(() => {
     if (restoreTo === undefined || !transcriptRead) return;
     // A row that is gone (rewound, or on a page no longer shown) leaves the
@@ -917,13 +935,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
       void listRef.current?.scrollToKey({
         key: restoreTo.rowKey,
         viewOffset: -restoreTo.offset,
+        // The offset is from the row's start; the list would otherwise align
+        // its last row by its end.
+        viewPosition: 0,
         animated: false,
       });
     setRestoring((current) => ({ thread: current.thread, position: undefined }));
   }, [restoreIndex, restoreTo, transcriptRead]);
 
-  // While a turn runs, a reader scrolled up is offered the way back to it.
-  const [awayFromEnd, setAwayFromEnd] = useState(false);
   const noteScroll = () => {
     const list = listRef.current;
     if (list === null || restoreTo !== undefined || fullView) return;

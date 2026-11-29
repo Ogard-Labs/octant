@@ -535,8 +535,11 @@ another message once it is long-pressed where the system says its menu opened
 (Android): a row of glyphs under every message of a long thread was noise, and
 each glyph sat on an 18pt by 28pt target. Every message keeps Copy, Fork from
 here and Rewind to here (and Retry where offered) in its long-press menu,
-headed on iOS by the message's time, and is one element a screen reader lands
-on that offers the same actions. Each glyph is a 44pt target.
+headed on iOS by the message's time. A message without a code block or a link
+is one element a screen reader lands on that offers the same actions; one with
+them keeps its Copy code button and links in reach rather than being heard as
+one. While a screen reader runs, every message shows its row. Each glyph is a
+44pt target.
 
 ## Outside content on tool rows
 
