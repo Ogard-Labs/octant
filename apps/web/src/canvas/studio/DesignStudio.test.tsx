@@ -433,4 +433,34 @@ describe("DesignStudio", () => {
     });
     expect(current.frames[0]?.customSize).toEqual({ width: 2560, height: 900 });
   });
+
+  it("enforces CANVAS_MAX_DESIGN_FRAMES (24) before adding or duplicating frames", () => {
+    const fullBlock = decodeCanvasBlock({
+      blockId: "full-deck",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Full Deck",
+      size: "desktop",
+      frames: Array.from({ length: 24 }, (_, idx) => ({
+        frameId: `f-${String(idx + 1)}`,
+        title: `Frame ${String(idx + 1)}`,
+        html: '<section data-octant-id="root"><p data-octant-id="p">Hi</p></section>',
+      })),
+    });
+    if (fullBlock.kind !== "design") throw new Error("Expected design block.");
+    const onUpdateBlock = vi.fn();
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={fullBlock}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    expect(screen.getByTestId("design-studio-add-frame")).toBeDisabled();
+    fireEvent.keyDown(window, { key: "f" });
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toContain("24 frames");
+  });
 });

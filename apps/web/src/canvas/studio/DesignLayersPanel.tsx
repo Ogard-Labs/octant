@@ -1,4 +1,4 @@
-import type { CanvasDesignBlock } from "@octant/contracts/canvas";
+import { CANVAS_MAX_DESIGN_FRAMES, type CanvasDesignBlock } from "@octant/contracts/canvas";
 import type { DesignLayerSummary } from "@octant/domain";
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Layers, Plus, Trash2 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -42,6 +42,7 @@ export function DesignLayersPanel({
   onMoveLayer,
 }: DesignLayersPanelProps) {
   const defaultPreset = STUDIO_FRAME_PRESETS[0];
+  const atFrameLimit = block.frames.length >= CANVAS_MAX_DESIGN_FRAMES;
   return (
     <aside
       aria-label="Frames and layers"
@@ -52,10 +53,18 @@ export function DesignLayersPanel({
         <header className="design-studio__section-header">
           <span className="design-studio__section-title">Frames</span>
           {readOnly || defaultPreset === undefined ? null : (
-            <OctantTooltip label="Add frame" side="top">
+            <OctantTooltip
+              label={
+                atFrameLimit
+                  ? `Maximum ${String(CANVAS_MAX_DESIGN_FRAMES)} frames reached`
+                  : "Add frame"
+              }
+              side="top"
+            >
               <OctantButton
                 aria-label="Add frame"
                 data-testid="design-studio-add-frame"
+                disabled={atFrameLimit}
                 onClick={() => onAddFrame(defaultPreset)}
                 size="icon-sm"
                 type="button"
@@ -92,9 +101,17 @@ export function DesignLayersPanel({
                 </OctantButton>
                 {readOnly ? null : (
                   <span className="design-studio__row-actions">
-                    <OctantTooltip label={`Duplicate ${frame.title}`} side="top">
+                    <OctantTooltip
+                      label={
+                        atFrameLimit
+                          ? `Maximum ${String(CANVAS_MAX_DESIGN_FRAMES)} frames reached`
+                          : `Duplicate ${frame.title}`
+                      }
+                      side="top"
+                    >
                       <OctantButton
                         aria-label={`Duplicate ${frame.title}`}
+                        disabled={atFrameLimit}
                         onClick={() => onDuplicateFrame(id)}
                         size="icon-sm"
                         type="button"

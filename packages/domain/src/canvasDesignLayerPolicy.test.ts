@@ -223,4 +223,12 @@ describe("canvasDesignLayerPolicy", () => {
     expect(styled.frame.html).toContain('value="&#x41;"');
     expect(styled.frame.html).toContain('title="A&nbsp;B &mdash; C"');
   });
+
+  it("preserves literal HTML inside textarea elements without parsing or stamping child layers", () => {
+    const html = "<section><textarea><b>example</b><unclosed></textarea></section>";
+    const normalized = ensureDesignLayerIds(html).html;
+    expect(normalized).toContain("><b>example</b><unclosed></textarea>");
+    const layers = readDesignFrameLayers(normalized);
+    expect(layers.map((layer) => layer.tag)).toEqual(["section", "textarea"]);
+  });
 });

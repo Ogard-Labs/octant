@@ -25,6 +25,9 @@ const VOID_HTML_TAGS = new Set([
   "wbr",
 ]);
 
+/** HTML raw-text and RCDATA elements whose contents are literal text, never child elements. */
+const RAW_TEXT_HTML_TAGS = new Set(["style", "script", "textarea", "title", "xmp"]);
+
 export interface DesignHtmlAttribute {
   readonly name: string;
   readonly value: string | null;
@@ -378,7 +381,7 @@ export function parseDesignHtmlTree(html: string): ReadonlyArray<DesignHtmlNode>
     currentList().push(element);
     cursor = tagEnd + 1;
 
-    if (!selfClosing && (lowerTag === "style" || lowerTag === "script")) {
+    if (!selfClosing && RAW_TEXT_HTML_TAGS.has(lowerTag)) {
       const closeRe = new RegExp(`<\\/${lowerTag}\\s*>`, "i");
       const rest = html.slice(cursor);
       const closeMatch = closeRe.exec(rest);
@@ -838,7 +841,7 @@ export function applyDesignFrameLayerOps(input: {
       } else {
         let insertErr: string | undefined;
         const mapped = mapElementById(tree, op.parentId, (parent) => {
-          if (parent.selfClosing) {
+          if (parent.selfClosing || RAW_TEXT_HTML_TAGS.has(parent.tag.toLowerCase())) {
             insertErr = `Element "${op.parentId}" cannot hold child layers.`;
             return parent;
           }
@@ -1017,7 +1020,7 @@ export function applyDesignFrameLayerOps(input: {
       } else {
         let moveErr: string | undefined;
         const reinserted = mapElementById(removed.nodes, op.parentId, (parent) => {
-          if (parent.selfClosing) {
+          if (parent.selfClosing || RAW_TEXT_HTML_TAGS.has(parent.tag.toLowerCase())) {
             moveErr = `Element "${op.parentId}" cannot hold child layers.`;
             return parent;
           }

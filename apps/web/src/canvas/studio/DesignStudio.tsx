@@ -1,6 +1,7 @@
 import "../../styles/canvas-design-studio.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CANVAS_MAX_DESIGN_FRAMES,
   CanvasDesignFrameId,
   type CanvasDesignBlock,
   type CanvasDesignFont,
@@ -407,6 +408,10 @@ export function DesignStudio({
 
   const handleAddFrame = useCallback(
     (preset: StudioFramePreset) => {
+      if (block.frames.length >= CANVAS_MAX_DESIGN_FRAMES) {
+        setNotice(`A design can hold at most ${String(CANVAS_MAX_DESIGN_FRAMES)} frames.`);
+        return;
+      }
       const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
         uniqueFrameId(block, `frame-${preset.id}`),
       );
@@ -416,6 +421,7 @@ export function DesignStudio({
         html: '<section data-octant-id="root" style="padding:32px;display:flex;flex-direction:column;gap:16px"><h1 data-octant-id="heading">New frame</h1><p data-octant-id="body">Click or use Box / Text tools to build.</p></section>',
         customSize: { width: preset.width, height: preset.height },
       };
+      setNotice(undefined);
       onUpdateBlock({ ...block, frames: [...block.frames, nextFrame] });
       setSelection({ frameId: String(nextId) });
       setTool("select");
@@ -425,6 +431,10 @@ export function DesignStudio({
 
   const handleDuplicateFrame = useCallback(
     (frameId: string) => {
+      if (block.frames.length >= CANVAS_MAX_DESIGN_FRAMES) {
+        setNotice(`A design can hold at most ${String(CANVAS_MAX_DESIGN_FRAMES)} frames.`);
+        return;
+      }
       const source = block.frames.find((frame) => String(frame.frameId) === frameId);
       if (source === undefined) return;
       const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
@@ -435,6 +445,7 @@ export function DesignStudio({
         frameId: nextId,
         title: `${source.title} copy`,
       };
+      setNotice(undefined);
       onUpdateBlock({ ...block, frames: [...block.frames, copy] });
       setSelection({ frameId: String(nextId) });
     },
