@@ -101,8 +101,9 @@ question Permissions answers, so the rail listed three pages a person rarely
 needed alone; links to those pages open the page that holds them now. Data &
 storage holds what the host keeps (data map, caches, backup, recovery, export,
 retention, purge). Its data map names things for what they hold: **History**
-is the record of everything that happened on this computer, and **Workspace**,
-read from it, is listed only when it is a separate file (both were "Journal"
+is the record of everything that happened on this computer, and **Current
+state**, rebuilt from it, is listed only when it is a separate file (not
+"Workspace", which first run uses for the Work or Code choice) (both were "Journal"
 and "Projections", one file listed twice); credentials read "Keychain · 9
 items" ("Credential store" off a Mac) with the service names behind a
 disclosure; paths and service names are in the code face; and every Project

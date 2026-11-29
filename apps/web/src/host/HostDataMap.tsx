@@ -144,7 +144,7 @@ function storeFacts(
     history.kind === "known" && workspace.kind === "known" && history.path === workspace.path;
   return [
     { label: "History", value: <LocationValue location={history} /> },
-    ...(same ? [] : [{ label: "Workspace", value: <LocationValue location={workspace} /> }]),
+    ...(same ? [] : [{ label: "Current state", value: <LocationValue location={workspace} /> }]),
   ];
 }
 

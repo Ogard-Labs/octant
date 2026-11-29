@@ -145,7 +145,7 @@ describe("HostDataMapView", () => {
     // One file for history and the workspace is listed once, in plain words.
     expect(screen.queryByText("Journal")).not.toBeInTheDocument();
     expect(screen.queryByText("Projections")).not.toBeInTheDocument();
-    expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
+    expect(screen.queryByText("Current state")).not.toBeInTheDocument();
     expect(screen.getAllByText("History").length).toBe(2);
     // The Keychain names wait behind a count.
     expect(screen.getByText("Keychain · 2 items")).toBeVisible();
@@ -170,7 +170,7 @@ describe("HostDataMapView", () => {
       />,
     );
 
-    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    expect(screen.getByText("Current state")).toBeInTheDocument();
     expect(screen.getByText("/Users/ada/Octant/workspace.sqlite3")).toBeInTheDocument();
   });
 
