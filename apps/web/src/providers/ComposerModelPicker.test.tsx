@@ -1175,6 +1175,9 @@ describe("ComposerModelPicker", () => {
       "aria-pressed",
       "true",
     );
+    // The section's head names the chosen level, not the model.
+    const head = levels.parentElement?.querySelector(".composer-model-picker__setting-head");
+    expect(head).toHaveTextContent(/^EffortMedium$/);
 
     await user.click(within(levels).getByRole("button", { name: "High" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", "high");
@@ -1184,9 +1187,12 @@ describe("ComposerModelPicker", () => {
       "aria-pressed",
       "true",
     );
-    // A second press on the chosen level returns to the provider default.
+    expect(head).toHaveTextContent(/^EffortHigh$/);
+    // A second press on the chosen level returns to the provider default,
+    // which the head then names.
     await user.click(within(levels).getByRole("button", { name: "High" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", undefined);
+    expect(head).toHaveTextContent(/^EffortDefault$/);
   });
 
   it("spells out a provider's extra-high level instead of capitalising its id", async () => {
@@ -1289,7 +1295,7 @@ describe("ComposerModelPicker", () => {
     expect(screen.getByRole("searchbox", { name: "Search models" })).toBeVisible();
   });
 
-  it("keeps the reasoning row, disabled with its reason, when the model has no levels", async () => {
+  it("keeps the reasoning row as a quiet line saying why when the model has no levels", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1303,11 +1309,9 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = await screen.findByRole("group", { name: "Reasoning level" });
-    const reason = within(levels).getByRole("button", {
-      name: "This model has no reasoning levels.",
-    });
-    expect(reason).toBeDisabled();
+    const reason = await screen.findByText("This model has no reasoning levels.");
+    expect(reason.closest("button")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Reasoning level" })).toBeNull();
   });
 
   it("chooses Standard or Fast from the footer and shows the chosen tier at once", async () => {
@@ -1340,7 +1344,7 @@ describe("ComposerModelPicker", () => {
     expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", undefined);
   });
 
-  it("keeps the tier row, disabled with its reason, when the model has no faster tier", async () => {
+  it("keeps the tier row as a quiet line saying why when the model has no faster tier", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1353,9 +1357,10 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(
-      await screen.findByRole("button", { name: "This model has no faster tier." }),
-    ).toBeDisabled();
+    const line = await screen.findByText("This model has no faster tier.");
+    // A line of meta text, not a control that looks pressable and refuses.
+    expect(line.closest("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "This model has no faster tier." })).toBeNull();
   });
 });
 

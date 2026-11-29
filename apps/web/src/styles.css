@@ -2859,6 +2859,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   box-shadow: var(--oct-elev-subtle);
 }
 
+/* A setting the model does not have says so as one meta line on the track's
+   own height, on the rows' text edge, so the frame keeps its size. */
+.composer-model-picker__unavailable {
+  display: flex;
+  align-items: center;
+  /* The track is the segment's height and its 2px padding above and below. */
+  min-height: calc(var(--oct-tray-segment-h) + 4px);
+  margin: 0;
+  padding-inline: var(--oct-menu-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .composer-model-picker__segments > .segment:disabled {
   color: var(--octant-text-muted);
   cursor: default;
