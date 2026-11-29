@@ -38,7 +38,9 @@ const SHORT_SECTION_LIMIT = 3;
 
 /** How many rows a section shows before its See all. */
 export function homeListRowLimit(id: HomeListSectionId): number {
-  return id === "needs-you" || id === "your-pull-requests" ? SHORT_SECTION_LIMIT : HOME_LIST_ROW_LIMIT;
+  return id === "needs-you" || id === "your-pull-requests"
+    ? SHORT_SECTION_LIMIT
+    : HOME_LIST_ROW_LIMIT;
 }
 
 export type HomeListGlyph =

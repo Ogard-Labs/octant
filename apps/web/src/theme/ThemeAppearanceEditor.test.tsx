@@ -69,6 +69,23 @@ describe("ThemeAppearanceEditor", () => {
     expect(applyPatch).toHaveBeenLastCalledWith({ semanticOverrides: [] });
   });
 
+  it("draws the Mono swatch apart from White in both modes", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const settings = { ...DEFAULT_THEME_SETTINGS, mode };
+      const { unmount } = render(
+        <ThemeAppearanceEditor
+          part="look"
+          controller={{ ...controller(), settings, draft: settings }}
+        />,
+      );
+      const paint = (name: string) =>
+        screen.getByRole("radio", { name }).style.getPropertyValue("--settings-accent-swatch");
+      expect(paint("Mono")).not.toBe(paint("White"));
+      expect(paint("Mono")).toMatch(/linear-gradient/);
+      unmount();
+    }
+  });
+
   it("offers Colour and Mono styles, shows a stored Vivid row as Colour, and lets the Mono swatch set Mono", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();
