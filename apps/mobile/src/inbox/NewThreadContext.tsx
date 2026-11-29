@@ -44,9 +44,24 @@ import { createRequestGuard } from "./requestGuard";
 import { selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
 
+/** Context passed when starting a Code thread from a pull request. */
+export interface PullRequestCodeThreadSource {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+  readonly number: number;
+  readonly title: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+  readonly url?: string | undefined;
+}
+
 /** The new-thread sheet, which New opens from every place. */
 export interface NewThread {
   readonly openNewThread: () => void;
+  /** Opens the new-thread composer in Code mode pre-scoped to one pull request. */
+  readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
@@ -102,8 +117,11 @@ export function NewThreadProvider(props: {
   const [todoSource, setTodoSource] = useState<
     { readonly todoId: string; readonly projectId?: string } | undefined
   >();
+  const [pullRequestSource, setPullRequestSource] = useState<
+    { readonly number: number; readonly projectId: string } | undefined
+  >();
   const startedProjectId = useRef<string | undefined>(undefined);
-  startedProjectId.current = todoSource?.projectId;
+  startedProjectId.current = todoSource?.projectId ?? pullRequestSource?.projectId;
   const [codeRetry, setCodeRetry] = useState<MobileCodeCreationRetry | undefined>();
   const [deliveryTargetProposal, setDeliveryTargetProposal] = useState<
     MobileCodeDeliveryTargetProposal | undefined
@@ -386,10 +404,33 @@ export function NewThreadProvider(props: {
   const openNewThread = useCallback(() => {
     setComposerMode("chat");
     setTodoSource(undefined);
+    setPullRequestSource(undefined);
     setComposerError(undefined);
     setCodeRetry(undefined);
     setOpen(true);
   }, []);
+  const startCodeThreadFromPullRequest = useCallback(
+    (source: PullRequestCodeThreadSource) => {
+      const url =
+        source.url ??
+        `https://github.com/${source.repositoryOwner}/${source.repositoryName}/pull/${source.number}`;
+      const lines = [
+        `Work on pull request #${source.number}: ${source.title}`,
+        url,
+        `Branch: ${source.headBranch} → ${source.baseBranch}`,
+      ];
+      setPlacementHostId(source.hostId);
+      setComposerMode("code");
+      setCodeProjectId(source.projectId);
+      setTodoSource(undefined);
+      setPullRequestSource({ number: source.number, projectId: source.projectId });
+      setPrompt(lines.join("\n"));
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+      setOpen(true);
+    },
+    [setPlacementHostId],
+  );
   const handledQuickActionKey = useRef(0);
   useEffect(() => {
     const key = props.quickActionNewChatKey ?? 0;
@@ -400,13 +441,20 @@ export function NewThreadProvider(props: {
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
+      startCodeThreadFromPullRequest,
       accessReason: placementAccessReason,
       staleReason:
         placementTransport === undefined || staleGate.allowProductMutations
           ? undefined
           : staleGate.message,
     }),
-    [openNewThread, placementAccessReason, placementTransport, staleGate],
+    [
+      openNewThread,
+      placementAccessReason,
+      placementTransport,
+      staleGate,
+      startCodeThreadFromPullRequest,
+    ],
   );
 
   return (
@@ -429,6 +477,7 @@ export function NewThreadProvider(props: {
           // The label lives only in this sheet; a draft sent later must not
           // carry a source the person cannot see.
           setTodoSource(undefined);
+          setPullRequestSource(undefined);
           setOpen(false);
         }}
         onPressModel={() => setModelOpen(true)}
@@ -477,12 +526,17 @@ export function NewThreadProvider(props: {
           setCodeRetry(undefined);
         }}
         onSubmit={() => void createThread(composerMode)}
-        {...(todoSource === undefined
-          ? {}
-          : {
+        {...(todoSource !== undefined
+          ? {
               sourceLabel: MOBILE_COPY.todoSource,
               onRemoveSource: () => setTodoSource(undefined),
-            })}
+            }
+          : pullRequestSource !== undefined
+            ? {
+                sourceLabel: MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number),
+                onRemoveSource: () => setPullRequestSource(undefined),
+              }
+            : {})}
         onRefreshHost={refreshPlacement}
         hosts={hosts.map((host) => ({ id: host.hostId, label: host.label }))}
         modelDriverKind={selectedModel?.driverKind}

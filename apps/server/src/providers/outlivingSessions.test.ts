@@ -142,7 +142,7 @@ describe("OutlivingSessions", () => {
     );
     expect(runtime.stopped).toEqual([]);
     expect(keeper.liveTasks(key)).toEqual({
-      tasks: [{ taskId: "dev", description: "bun run dev" }],
+      tasks: [expect.objectContaining({ taskId: "dev", description: "bun run dev" })],
       turnRunning: false,
     });
     runtime.report({ tasks: [] });
@@ -381,7 +381,9 @@ describe("OutlivingSessions", () => {
       names = [];
       await keeper.stopSessionsWithChangedCredentials();
       expect(runtime.stopped, JSON.stringify(posture)).toEqual([]);
-      expect(keeper.liveTasks(key)?.tasks).toEqual([{ taskId: "dev", description: "bun run dev" }]);
+      expect(keeper.liveTasks(key)?.tasks).toEqual([
+        expect.objectContaining({ taskId: "dev", description: "bun run dev" }),
+      ]);
       // The next turn on the same posture reuses it rather than relaunching.
       await turn(keeper, runtime, () => undefined, start(), undefined, posture);
       expect(runtime.counts().opened).toBe(1);
@@ -539,5 +541,85 @@ describe("OutlivingSessions", () => {
     await keeper.close();
     expect(runtime.stopped).toEqual([otherSessionId]);
     expect(runtime.counts().closed).toBe(1);
+  });
+
+  it("stops one background task only when the driver reports it can stop that task alone", async () => {
+    const stoppedOne: Array<string> = [];
+    let work: ProviderBackgroundWork = {
+      tasks: [
+        { taskId: "dev", description: "bun run dev", stoppable: true },
+        { taskId: "watch", description: "bun run watch" },
+      ],
+      turnRunning: false,
+      runtimeTurnWaiting: false,
+      ended: false,
+    };
+    const listeners = new Set<(next: ProviderBackgroundWork) => void>();
+    const connection: ProviderConnection = {
+      subscribe: Effect.succeed(Stream.empty),
+      start: (input) => Effect.succeed({ sessionId: input.sessionId }),
+      resume: (input) => Effect.succeed({ sessionId: input.sessionId }),
+      send: () => Effect.void,
+      interrupt: () => Effect.void,
+      stop: () => Effect.void,
+      stopBackgroundTask: ({ taskId }) =>
+        Effect.sync(() => {
+          stoppedOne.push(taskId);
+          work = { ...work, tasks: work.tasks.filter((task) => task.taskId !== taskId) };
+          for (const listener of listeners) listener(work);
+          return "stopped" as const;
+        }),
+      answerApproval: () => Effect.void,
+      answerUserInput: () => Effect.void,
+      answerTool: () => Effect.void,
+      backgroundWork: () => ({
+        current: () => work,
+        watch: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      }),
+    };
+    const keeper = keeperFor();
+    const scope = Effect.runSync(Scope.make());
+    const held = await Effect.runPromise(
+      Scope.provide(keeper.acquire(key, "same-folder", Effect.succeed(connection)), scope),
+    );
+    await Effect.runPromise(held.start(start()));
+    await Effect.runPromise(held.stop(sessionId));
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+
+    expect(keeper.liveTasks(key)?.tasks).toEqual([
+      expect.objectContaining({ taskId: "dev", stoppable: true }),
+      expect.objectContaining({ taskId: "watch" }),
+    ]);
+    expect(keeper.liveTasks(key)?.tasks[1]?.stoppable).toBeUndefined();
+
+    expect(await keeper.stopTask(key, "watch")).toBe("unsupported");
+    expect(await keeper.stopTask(key, "dev")).toBe("stopped");
+    expect(stoppedOne).toEqual(["dev"]);
+    expect(keeper.liveTasks(key)?.tasks.map((task) => task.taskId)).toEqual(["watch"]);
+    await keeper.close();
+  });
+
+  it("reports waitingSince only for idle threads with live tasks under the requested prefix", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () =>
+      runtime.report({
+        tasks: [
+          { taskId: "late", startedAt: "2026-11-26T09:10:00.000Z" },
+          { taskId: "early", startedAt: "2026-11-26T09:05:00.000Z" },
+        ],
+      }),
+    );
+    expect(keeper.threadsWaitingSince("code:").get("94000000-0000-4000-8000-000000000003")).toBe(
+      "2026-11-26T09:05:00.000Z",
+    );
+    expect(keeper.threadsWaitingSince("work:").size).toBe(0);
+
+    runtime.report({ turnRunning: true });
+    expect(keeper.threadsWaitingSince("code:").size).toBe(0);
+    await keeper.close();
   });
 });

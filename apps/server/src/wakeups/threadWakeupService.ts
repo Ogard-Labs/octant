@@ -226,6 +226,22 @@ export class ThreadWakeupService {
       .sort((left, right) => Date.parse(left.nextFireAt) - Date.parse(right.nextFireAt));
   }
 
+  /**
+   * Earliest creation time of any pending or missed wake-up per thread in the
+   * given mode, for sidebar Waiting status. One pass over held wake-ups.
+   */
+  threadsWaitingSince(mode: ThreadWakeupMode): ReadonlyMap<string, string> {
+    const earliest = new Map<string, string>();
+    for (const { wakeup } of this.#held.values()) {
+      if (wakeup.mode !== mode || !waiting(wakeup)) continue;
+      const held = earliest.get(wakeup.threadId);
+      if (held === undefined || Date.parse(wakeup.createdAt) < Date.parse(held)) {
+        earliest.set(wakeup.threadId, wakeup.createdAt);
+      }
+    }
+    return earliest;
+  }
+
   read(wakeupId: string): ThreadWakeup | undefined {
     return this.#held.get(wakeupId)?.wakeup;
   }

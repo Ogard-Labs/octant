@@ -77,6 +77,8 @@ export interface OutlivingSessionsOptions {
   readonly taskEndGraceMs?: number;
   /** How long an opened runtime turn may take to take up the session. */
   readonly leaseDeadlineMs?: number;
+  /** Clock for recording when a live task was first observed, when the driver gave no start time. */
+  readonly clock?: () => string;
 }
 
 /** What a thread's live tasks look like to the person. */
@@ -122,6 +124,8 @@ interface Kept {
       }
     | undefined;
   work?: ProviderBackgroundWork | undefined;
+  /** First observed start time per live task id, for waitingSince when the driver gave none. */
+  readonly taskStartedAt: Map<string, string>;
   /** A host turn reads the connection now. */
   leased: boolean;
   idleTimer?: ReturnType<typeof setTimeout> | undefined;
@@ -201,6 +205,7 @@ export class OutlivingSessions {
           acquiredFor,
           posture,
           credentials,
+          taskStartedAt: new Map(),
           leased: false,
           runtimeTurnRequested: false,
         };
@@ -225,7 +230,72 @@ export class OutlivingSessions {
     const kept = this.#kept.get(key);
     if (kept === undefined || kept.work === undefined || kept.work.ended) return undefined;
     if (kept.work.tasks.length === 0 && !kept.leased) return undefined;
-    return { tasks: kept.work.tasks, turnRunning: kept.leased || kept.work.turnRunning };
+    const canStopOne = kept.connection.stopBackgroundTask !== undefined;
+    const tasks = kept.work.tasks.map((task) => {
+      const startedAt = task.startedAt ?? kept.taskStartedAt.get(task.taskId);
+      const stoppable = canStopOne && task.stoppable === true;
+      return {
+        taskId: task.taskId,
+        ...(task.description === undefined ? {} : { description: task.description }),
+        ...(startedAt === undefined ? {} : { startedAt }),
+        ...(stoppable ? { stoppable: true } : {}),
+      };
+    });
+    return { tasks, turnRunning: kept.leased || kept.work.turnRunning };
+  }
+
+  /**
+   * Earliest start time of any idle live task per thread for the given mode
+   * prefix (`code:` or `work:`). Threads with a running turn are left out.
+   */
+  threadsWaitingSince(prefix: string): ReadonlyMap<string, string> {
+    const earliest = new Map<string, string>();
+    for (const [key, kept] of this.#kept) {
+      if (!key.startsWith(prefix)) continue;
+      if (
+        kept.leased ||
+        kept.work === undefined ||
+        kept.work.ended ||
+        kept.work.turnRunning ||
+        kept.work.tasks.length === 0
+      ) {
+        continue;
+      }
+      let min: string | undefined;
+      for (const task of kept.work.tasks) {
+        const startedAt = task.startedAt ?? kept.taskStartedAt.get(task.taskId);
+        if (startedAt === undefined) continue;
+        if (min === undefined || Date.parse(startedAt) < Date.parse(min)) min = startedAt;
+      }
+      if (min !== undefined) earliest.set(key.slice(prefix.length), min);
+    }
+    return earliest;
+  }
+
+  /**
+   * Stops one live background task without ending the kept session, only when
+   * the driver reports it can stop that task alone.
+   */
+  async stopTask(key: string, taskId: string): Promise<"stopped" | "not-found" | "unsupported"> {
+    const kept = this.#kept.get(key);
+    if (
+      kept === undefined ||
+      kept.leased ||
+      kept.session === undefined ||
+      kept.work === undefined ||
+      kept.work.ended
+    ) {
+      return "not-found";
+    }
+    const task = kept.work.tasks.find((entry) => entry.taskId === taskId);
+    if (task === undefined) return "not-found";
+    const stopOne = kept.connection.stopBackgroundTask;
+    if (stopOne === undefined || task.stoppable !== true) return "unsupported";
+    return await Effect.runPromise(
+      stopOne({ sessionId: kept.session.sessionId, taskId }).pipe(
+        Effect.catch(() => Effect.succeed("unsupported" as const)),
+      ),
+    );
   }
 
   /**
@@ -345,9 +415,11 @@ export class OutlivingSessions {
         kept.session = { sessionId: handle.sessionId, handle, startedAs };
         if (watched !== undefined) {
           kept.work = watched.current();
+          this.#recordTaskStartTimes(kept, kept.work);
           kept.session.unwatch = watched.watch((work) => this.#observe(kept, work));
         } else {
           kept.work = undefined;
+          kept.taskStartedAt.clear();
         }
         return handle;
       });
@@ -387,10 +459,24 @@ export class OutlivingSessions {
     return await this.#termsCurrent(kept);
   }
 
+  #recordTaskStartTimes(kept: Kept, work: ProviderBackgroundWork): void {
+    const activeIds = new Set(work.tasks.map((task) => task.taskId));
+    for (const id of [...kept.taskStartedAt.keys()]) {
+      if (!activeIds.has(id)) kept.taskStartedAt.delete(id);
+    }
+    const now = this.#options.clock?.() ?? new Date().toISOString();
+    for (const task of work.tasks) {
+      if (!kept.taskStartedAt.has(task.taskId)) {
+        kept.taskStartedAt.set(task.taskId, task.startedAt ?? now);
+      }
+    }
+  }
+
   #observe(kept: Kept, work: ProviderBackgroundWork): void {
     if (this.#kept.get(kept.key) !== kept) return;
     const taskEnded = (kept.work?.tasks.length ?? 0) > work.tasks.length;
     kept.work = work;
+    this.#recordTaskStartTimes(kept, work);
     this.#options.onChanged?.(kept.key);
     if (work.ended) {
       void this.#dispose(kept);

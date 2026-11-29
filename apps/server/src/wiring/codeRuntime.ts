@@ -568,6 +568,10 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   > & {
     /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
     readonly threadMoveHolds: ThreadMoveHolds;
+    /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
+    readonly threadsWaitingSince?: (
+      threadIds?: ReadonlyArray<string>,
+    ) => ReadonlyMap<string, string>;
   };
 
 export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
@@ -763,7 +767,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
-      onChanged: () => machineChangeFeed.publish(["thread-follow-ups"]),
+      onChanged: () => machineChangeFeed.publish(["thread-follow-ups", "code-navigation"]),
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
     // Every change to a Code thread or its Project passes through the journal
@@ -2603,7 +2607,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let threadsWaitingSince: (() => ReadonlyMap<string, string>) | undefined;
     const { codeCompletedThreadSource, codeService } = buildCodeService(
       codeOperationRuntime,
-      () => threadsWaitingSince?.() ?? new Map(),
+      (threadIds) => deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
     );
     builtCodeService = codeService instanceof CodeService ? codeService : undefined;
     yield* Effect.promise(() => codeOperationRuntime?.reconcile?.() ?? Promise.resolve());
@@ -3698,21 +3702,24 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       isPerson: isCodePerson,
       nativeSessions: () => codeOperationRuntime?.nativeSessions,
     });
+    const codePullRequestWaitPort = {
+      // A settled or archived thread waits on nothing, even while its watch
+      // has not yet read it as gone; stopping one stays open to the person.
+      threadWaits: (threadId: CodeThreadId) => {
+        const thread = persistence.readCodeThread(threadId);
+        return thread?.lifecycle === "active" && thread.completedAt === undefined
+          ? pullRequestSwitchService.threadWaits(threadId)
+          : [];
+      },
+      stopThreadWait: (input: Parameters<typeof pullRequestSwitchService.stopThreadWait>[0]) =>
+        pullRequestSwitchService.stopThreadWait(input),
+      threadsWaitingSince: () => pullRequestSwitchService.threadsWaitingSince(),
+    };
     const codePullRequestWaitRoutes = createCodePullRequestWaitRouteHandler({
       windowAuthorityStore: deps.windowAuthorityStore,
       canOpenThread: canOpenCodeThread,
       isPerson: isCodePerson,
-      waits: {
-        // A settled or archived thread waits on nothing, even while its watch
-        // has not yet read it as gone; stopping one stays open to the person.
-        threadWaits: (threadId) => {
-          const thread = persistence.readCodeThread(threadId);
-          return thread?.lifecycle === "active" && thread.completedAt === undefined
-            ? pullRequestSwitchService.threadWaits(threadId)
-            : [];
-        },
-        stopThreadWait: (input) => pullRequestSwitchService.stopThreadWait(input),
-      },
+      waits: codePullRequestWaitPort,
     });
     const pullRequestReviewers = new PullRequestReviewerRegistry();
     pullRequestReviewers.register({
@@ -3969,8 +3976,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCodeService,
+      codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,
+      outlivingCodeSessions,
       codeCompletedThreadSource,
       codeOperationRuntime,
       codeService,

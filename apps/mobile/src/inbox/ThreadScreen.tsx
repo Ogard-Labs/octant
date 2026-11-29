@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../ui/Icon";
 import {
   chatAttemptStatusLabel,
+  listMobilePullRequests,
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
@@ -31,6 +32,7 @@ import {
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
 import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
+import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
@@ -125,6 +127,8 @@ export interface ThreadScreenProps {
   readonly selected: MobileInboxRow | undefined;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
+  /** Opens the thread's linked pull request on the same PR page as the PRs tab. */
+  readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
   /** Incremented on each tap in a column so tapping the same hit or row again still scrolls. */
@@ -1027,6 +1031,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
           codeThread={selected.mode === "code" ? code.thread : undefined}
           initialPane={initialPane}
           mode={selected.mode}
+          onOpenPullRequest={
+            props.onOpenPullRequest === undefined
+              ? undefined
+              : (target) => {
+                  props.onOpenPullRequest?.({ hostId: selected.hostId, target });
+                }
+          }
           onOpenTool={(tool) => {
             setOpenTool(tool);
           }}
@@ -1135,7 +1146,55 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         {
                           label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
                           icon: "git-pull-request-outline" as const,
-                          onPress: () => setDetailsOpen(true),
+                          onPress: () => {
+                            const linked = selected.pullRequests;
+                            if (linked === undefined || props.onOpenPullRequest === undefined) {
+                              setDetailsOpen(true);
+                              return;
+                            }
+                            if (
+                              linked.projectId !== undefined &&
+                              linked.repositoryOwner !== undefined &&
+                              linked.repositoryName !== undefined
+                            ) {
+                              props.onOpenPullRequest({
+                                hostId: selected.hostId,
+                                target: {
+                                  projectId: linked.projectId,
+                                  repositoryOwner: linked.repositoryOwner,
+                                  repositoryName: linked.repositoryName,
+                                  number: linked.number,
+                                },
+                              });
+                              return;
+                            }
+                            void listMobilePullRequests(transport).then((list) => {
+                              const matched =
+                                list.status === "ready"
+                                  ? list.rows.find(
+                                      (entry) =>
+                                        entry.number === linked.number &&
+                                        (selected.projectId === undefined ||
+                                          String(entry.projectId) === selected.projectId),
+                                    )
+                                  : undefined;
+                              if (matched !== undefined) {
+                                props.onOpenPullRequest?.({
+                                  hostId: selected.hostId,
+                                  target: {
+                                    projectId: String(matched.projectId),
+                                    repositoryOwner: matched.repositoryOwner,
+                                    repositoryName: matched.repositoryName,
+                                    number: matched.number,
+                                  },
+                                  row: matched,
+                                  siblingRows: list.status === "ready" ? list.rows : undefined,
+                                });
+                              } else {
+                                setDetailsOpen(true);
+                              }
+                            });
+                          },
                           testID: "mobile-thread-pull-request-open",
                         },
                       ]
@@ -1686,6 +1745,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
               openSurface(view);
               setPanesOpen(false);
             }}
+            onOpenPullRequest={
+              props.onOpenPullRequest === undefined
+                ? undefined
+                : (target) => {
+                    setPanesOpen(false);
+                    props.onOpenPullRequest?.({ hostId: selected.hostId, target });
+                  }
+            }
             onOpenTool={(tool) => {
               setPanesOpen(false);
               setOpenTool(tool);

@@ -10,7 +10,7 @@ import { observedChildUsageLine } from "./agentRunGraphFacts";
 import { subagentElapsedLabel, subagentStatusWord, SubagentStatusIcon } from "./subagentStatus";
 
 /** Selection keys never enter the managed run identifier or command paths. */
-export function observedChildSelectionId(child: AgentObservedChild): string {
+export function observedChildSelectionId(child: Pick<AgentObservedChild, "observationId">): string {
   return `observation:${child.observationId}`;
 }
 

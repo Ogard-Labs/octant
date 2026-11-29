@@ -359,7 +359,7 @@ Status: Built. Since: 2026-11-15. Detail: [Provider runtimes: Full built-in tool
 Background commands and command watches run outside Plan, and a Work or Code turn completes when the reply is done while its background tasks keep running as live tasks (maintainer decision, 2026-11-14).
 
 - A turn the runtime starts on the idle thread runs at the thread's level, journaled with the runtime as its origin, and answers no tool call until the host attached it.
-- The kept session is held to the thread's level, provider, model, binding and folder, and stops when its tasks end, when the person stops or changes the thread, or at the host's limits (maintainer request, 2026-11-15).
+- The kept session is held to the thread's level, provider, model, binding and folder, and stops when its tasks end, when the person stops or changes the thread, or at the host's limits (maintainer request, 2026-11-15). Live tasks share one idle waiting row above the composer with Code pull-request waits, wake-ups, and working subagents; a per-task Stop appears in Details only where the driver reports it can stop that task alone (maintainer decision, 2026-11-26).
 - In child runs and single-use sessions such a turn is held inside the person's turn, through the same gate.
 - `Workflow` starts ask below Full access, and a remote run is refused. Scheduled wake-ups are answered from the thread's Octant-owned wake-ups, never run by the runtime ([Wake-ups the agent schedules](#wake-ups-the-agent-schedules)).
 
@@ -1279,7 +1279,6 @@ Not built yet:
 
 - Complete forge enforcement for arbitrary scripts and hidden targets: a shell command's real target cannot always be read.
 - The default-branch push switch in the interface: hidden until an agent push path to the default branch exists; the server field and rule stay.
-- The review pane's actions on a paired device: decided (2026-11-12), but the action-context read still answers 403 to a paired device.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
@@ -1295,7 +1294,6 @@ A person merges an open pull request from its review. A Code thread's agent merg
 
 Not built yet:
 
-- Stack merge on the phone: only the web renderer offers it.
 - Owner unlock (a host switch, off by default): decided, no code yet. When on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
@@ -1441,7 +1439,7 @@ A wake-up a thread's agent asks for (Claude Code's `ScheduleWakeup` and `CronCre
 - A wake-up call meets the gate (asking below Full access) and reaches only the thread's own wake-ups.
 - At its time the host starts a turn as the host through ordinary admission at the thread's level; a busy thread holds it.
 - A missed one runs once on return, unless the person turned that off. (maintainer decision, 2026-11-25)
-- Cancel is the person's, from a local window or a host-person-paired device. Bounds follow [Octant's own limits](#octants-own-limits-become-settings).
+- Cancel and Run now are the person's, from a local window or a host-person-paired device, inside the thread's unified waiting row and Details rather than a separate wake-up row (maintainer decision, 2026-11-26). Bounds follow [Octant's own limits](#octants-own-limits-become-settings).
 - Work and Code outside Plan only; Chat is never offered the tools.
 
 Status: Built. Since: 2026-11-14. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code) and [Provider runtimes: Wake-ups the model schedules](provider-runtimes.md#wake-ups-the-model-schedules).
@@ -3041,7 +3039,7 @@ The sidebar speaks about what a thread is doing now with one fixed vocabulary, a
 
 - The vocabulary is owned by the domain package. Nothing to report is no status, and a failure is never inferred from silence.
 - A thread whose latest turn a provider usage limit holds says Limited in the warning tone, with the time until a named reset, ranked below Needs you and above Snooze ended (maintainer decision, 2026-11-26). The host reports the stop by the same rule as the strip above the composer; the word goes when the turn resumes, the reset passes, or the thread is snoozed or settled. A saved view can filter for it.
-- A Code thread between turns that still waits on a pull request says Waiting with how long it has waited ("Waiting 6m"; maintainer request, 2026-11-25); it ranks last so it never hides new activity.
+- An idle Work or Code thread that still waits on live tasks, a Code pull request, a pending or missed wake-up, or a working subagent says Waiting with how long it has waited ("Waiting 6m"; maintainer request, 2026-11-25, extended 2026-11-26); it ranks last so it never hides new activity.
 - The jump adds no host read.
 - A row's age slot and provider mark never move on hover, focus or an open menu (maintainer request, 2026-11-15); the uncommitted-changes count lives in Environment (maintainer request, 2026-11-16).
 - A row puts the title first and draws its status as a mark and a short age at the title line's end (a spinner and "9m", a pause mark and "5m" for Needs you), with the words kept in the tooltip and the accessible name; the Project, branch, counted marks and provider mark share a quiet second line (maintainer decision, 2026-11-28).
@@ -3891,7 +3889,7 @@ The host is authoritative for mode, Project, thread, provider, approval and Done
 - Words are the one thing that may wait on the phone (maintainer decision, 2026-11-25): a plain follow-up to an existing thread, written while its computer cannot be reached, sealed on the phone and sent once through the thread's own queue by an unlocked, foreground session. No approval, answer, stop, merge, setting, row action, file or new thread waits. The thread list outlives a restart, sealed and bound to the pairing ([Mobile maturity](mobile-maturity.md)).
 - A running turn can be stopped from the phone, naming the turn the person saw; a message written meanwhile goes to the thread's queue on the computer, where a waiting one can be edited, sent now or removed (maintainer request, 2026-11-25).
 - A device the host's own person paired at Full reads each subagent of a thread whose Project is active on the computer and can stop one. A restricted device cannot. Steering a subagent stays on the computer. The thread shows them as a counted pill over the composer that opens Agents (maintainer request, 2026-11-26).
-- The phone's Pull requests place lists every paired computer's tracked pull requests with checks, review and merge state, and merges under the thread panel's rules. The person's Full device turns Babysit on or off for a linked thread there (maintainer request, 2026-11-26).
+- The phone's Pull requests place lists every paired computer's tracked pull requests grouped by status or repository with search, filters (state, needs my review, computer, Project), sort, phone-only saved filter views, and stale-host retention; opening a pull request (from the Pull requests tab or from a Code thread's linked pull request) shows its overview, description task list, checks, native file diffs, commits, conversation, host-mediated actions (comment, reply, approve, request changes, close, reopen, labels when carried), Babysit, Start a Code thread, and Merge, Merge when ready, and Merge stack under the host's freshness, reviewed-head, and owner-unlock checks (maintainer request, 2026-11-26).
 
 Not built yet:
 

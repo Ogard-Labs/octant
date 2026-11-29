@@ -23,6 +23,7 @@ import {
   type CodeAttachmentId,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestMergeOutcome,
+  CodeProjectPullRequestStackMergeOutcome,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestMergeMethod,
@@ -327,6 +328,7 @@ export async function mergeMobilePullRequest(
   input: MobilePullRequestTarget & {
     readonly method: CodeProjectPullRequestMergeMethod;
     readonly headSha: string;
+    readonly baseBranch?: string;
   },
   unlock?: OwnerMergeUnlock,
 ): Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
@@ -338,9 +340,45 @@ export async function mergeMobilePullRequest(
       method: input.method,
       headSha: input.headSha,
       confirmed: true,
+      ...(input.baseBranch === undefined ? {} : { baseBranch: input.baseBranch }),
     },
     decode: decodeHostAnswer(CodeProjectPullRequestMergeOutcome),
     failure: "The merge could not be sent over the remote session.",
+    unlock,
+  });
+}
+
+/**
+ * Merges a whole stack in one step, bottom first, through the host's stack
+ * merge route. Every layer carries the head the person just reviewed; owner
+ * unlock runs the same flow as a single merge.
+ */
+export async function mergeMobilePullRequestStack(
+  transport: MobileRemoteTransport,
+  input: {
+    readonly projectId: string;
+    readonly repositoryOwner: string;
+    readonly repositoryName: string;
+    readonly method: CodeProjectPullRequestMergeMethod;
+    readonly baseBranch?: string;
+    readonly items: ReadonlyArray<{ readonly number: number; readonly headSha: string }>;
+  },
+  unlock?: OwnerMergeUnlock,
+): Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven> {
+  return postMerge({
+    transport,
+    path: "merge-stack",
+    body: {
+      projectId: input.projectId,
+      repositoryOwner: input.repositoryOwner,
+      repositoryName: input.repositoryName,
+      method: input.method,
+      confirmed: true,
+      ...(input.baseBranch === undefined ? {} : { baseBranch: input.baseBranch }),
+      items: input.items,
+    },
+    decode: decodeHostAnswer(CodeProjectPullRequestStackMergeOutcome),
+    failure: "The stack merge could not be sent over the remote session.",
     unlock,
   });
 }

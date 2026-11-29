@@ -1,45 +1,206 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { listMobilePullRequests, type MobilePullRequestList } from "@octant/client-runtime";
+import {
+  listMobilePullRequests,
+  readMobileGithubLogin,
+  type MobileInboxRow,
+} from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
+import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { BottomSheet } from "../ui/BottomSheet";
+import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { ListNote, ListSection } from "../ui/NativeChrome";
+import { Icon } from "../ui/Icon";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { PullRequestGroup } from "./PullRequestGroup";
-import { groupPullRequests, type MobilePullRequest } from "./pullRequestPresentation";
+import {
+  filterAndSortMobilePullRequests,
+  groupMobilePullRequests,
+  listPullRequestProjects,
+  reconcileHostPullRequestLists,
+  type HostPullRequestSnapshot,
+  type MobilePullRequest,
+} from "./pullRequestPresentation";
+import {
+  createSavedPullRequestView,
+  DEFAULT_PULL_REQUEST_VIEW_FILTER,
+  deleteSavedPullRequestView,
+  extractPullRequestViewFilter,
+  isDefaultPullRequestViewFilter,
+  loadSavedPullRequestViews,
+  persistSavedPullRequestViews,
+  updateSavedPullRequestView,
+  type PullRequestGroupBy,
+  type PullRequestReviewFilter,
+  type PullRequestSort,
+  type PullRequestStateFilter,
+  type PullRequestViewFilter,
+  type SavedPullRequestView,
+} from "./savedPullRequestViews";
 
-/** Open pull requests from every paired computer, sorted by what they wait on. */
+const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
+  { id: "status", label: MOBILE_COPY.pullRequestsGroupStatus },
+  { id: "repository", label: MOBILE_COPY.pullRequestsGroupRepository },
+];
+
+const STATE_OPTIONS: ReadonlyArray<{
+  readonly id: PullRequestStateFilter;
+  readonly label: string;
+}> = [
+  { id: "any", label: MOBILE_COPY.pullRequestsStateAny },
+  { id: "open", label: MOBILE_COPY.pullRequestOpen },
+  { id: "draft", label: MOBILE_COPY.pullRequestDraft },
+  { id: "needs-you", label: MOBILE_COPY.pullRequestsNeedYou },
+  { id: "ready", label: MOBILE_COPY.pullRequestsReady },
+  { id: "done", label: MOBILE_COPY.pullRequestsDone },
+];
+
+const SORT_OPTIONS: ReadonlyArray<{ readonly id: PullRequestSort; readonly label: string }> = [
+  { id: "updated", label: MOBILE_COPY.pullRequestsSortUpdated },
+  { id: "stalest", label: MOBILE_COPY.pullRequestsSortStalest },
+  { id: "newest", label: MOBILE_COPY.pullRequestsSortNewest },
+  { id: "oldest", label: MOBILE_COPY.pullRequestsSortOldest },
+  { id: "repository", label: MOBILE_COPY.pullRequestsSortRepository },
+];
+
+/**
+ * Open pull requests from every paired computer, grouped by status or
+ * repository, with search, filters, sort, computer/Project scope, phone-local
+ * saved views, native swipe actions, and stale host retention.
+ */
 export function PullRequestsScreen(props: {
-  readonly onOpen: (pullRequest: MobilePullRequest) => void;
+  readonly onOpen: (params: MobilePullRequestRouteParams) => void;
+  readonly onOpenThread?: (row: MobileInboxRow) => void;
 }) {
   const { colors } = useTheme();
-  const { transports, hosts } = useMobileSession();
-  const [lists, setLists] = useState<ReadonlyArray<MobilePullRequestList>>([]);
+  const { transports, hosts, health } = useMobileSession();
+  const { rows: threadRows } = useMobileThreads();
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostPullRequestSnapshot>>(
+    () => new Map(),
+  );
+  const [viewerLogins, setViewerLogins] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<PullRequestViewFilter>(DEFAULT_PULL_REQUEST_VIEW_FILTER);
+  const [savedViews, setSavedViews] = useState<ReadonlyArray<SavedPullRequestView>>(() =>
+    loadSavedPullRequestViews(),
+  );
+  const [activeViewId, setActiveViewId] = useState<string | undefined>();
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState("");
   // Only the newest read lands, so a slow cached read cannot undo a refresh.
   const reads = useRef(0);
+  const hostIds = useMemo(
+    () =>
+      hosts.length > 0
+        ? hosts.map((host) => String(host.hostId))
+        : transports.map((transport) => transport.hostId),
+    [hosts, transports],
+  );
 
   const load = useCallback(
-    async (refresh: boolean) => {
+    async (refresh: boolean, onlyHostId?: string) => {
       const read = (reads.current += 1);
       if (refresh) setRefreshing(true);
       else setLoading(true);
-      const next = await Promise.all(
-        transports.map((transport) => listMobilePullRequests(transport, { refresh })),
-      );
+      const targets =
+        onlyHostId === undefined
+          ? transports
+          : transports.filter((transport) => transport.hostId === onlyHostId);
+      const [incoming, logins] = await Promise.all([
+        Promise.all(targets.map((transport) => listMobilePullRequests(transport, { refresh }))),
+        Promise.all(
+          targets.map(
+            async (transport) =>
+              [transport.hostId, await readMobileGithubLogin(transport)] as const,
+          ),
+        ),
+      ]);
       if (read !== reads.current) return;
-      setLists(next);
+      setSnapshots((previous) =>
+        reconcileHostPullRequestLists({
+          previous,
+          incoming:
+            onlyHostId === undefined
+              ? incoming
+              : [
+                  ...incoming,
+                  ...[...previous.values()]
+                    .filter((entry) => entry.hostId !== onlyHostId)
+                    .map((entry) => ({
+                      status: "ready" as const,
+                      hostId: entry.hostId,
+                      projects: entry.projects,
+                      rows: entry.rows,
+                      freshness: {
+                        status: entry.stale ? ("stale" as const) : ("fresh" as const),
+                      },
+                      truncated: entry.truncated,
+                    })),
+                ],
+          hostIds,
+          health,
+        }),
+      );
+      setViewerLogins((previous) => {
+        const next = new Map(previous);
+        for (const [hostId, login] of logins) {
+          if (login !== undefined && login.length > 0) next.set(hostId, login);
+        }
+        return next;
+      });
       setLoading(false);
       setRefreshing(false);
     },
-    [transports],
+    [health, hostIds, transports],
   );
+
+  // Re-apply host health staleness whenever health changes without discarding rows.
+  useEffect(() => {
+    setSnapshots((previous) => {
+      if (previous.size === 0) return previous;
+      return reconcileHostPullRequestLists({
+        previous,
+        incoming: [...previous.values()]
+          .filter((entry) => entry.rows.length > 0 || entry.state === "empty")
+          .map((entry) => ({
+            status: "ready" as const,
+            hostId: entry.hostId,
+            projects: entry.projects,
+            rows: entry.rows,
+            freshness: {
+              status:
+                entry.state === "rate-limited" || entry.stale
+                  ? ("stale" as const)
+                  : entry.state === "empty"
+                    ? ("empty" as const)
+                    : ("fresh" as const),
+              ...(entry.state === "rate-limited" ? { staleReason: "rate-limited" as const } : {}),
+            },
+            truncated: entry.truncated,
+          })),
+        hostIds,
+        health,
+      });
+    });
+  }, [health, hostIds]);
+
   useFocusEffect(
     useCallback(() => {
       void load(false);
@@ -51,47 +212,236 @@ export function PullRequestsScreen(props: {
       hosts.find((host) => String(host.hostId) === hostId)?.label ?? hostId.slice(0, 8),
     [hosts],
   );
-  const severalHosts = transports.length > 1;
-  const pullRequests = useMemo<ReadonlyArray<MobilePullRequest>>(() => {
-    const wanted = query.trim().toLowerCase();
-    return lists.flatMap((list) =>
-      list.status !== "ready"
-        ? []
-        : list.rows
-            .filter(
-              (row) =>
-                wanted.length === 0 ||
-                row.title.toLowerCase().includes(wanted) ||
-                `${row.repositoryOwner}/${row.repositoryName}`.toLowerCase().includes(wanted) ||
-                `#${row.number}`.includes(wanted),
-            )
-            .map((row) => ({ hostId: list.hostId, row })),
-    );
-  }, [lists, query]);
-  const groups = useMemo(() => groupPullRequests(pullRequests), [pullRequests]);
-  const notices = lists.flatMap((list) => {
-    const prefix = severalHosts ? `${label(list.hostId)}: ` : "";
-    if (list.status !== "ready") return [{ key: list.hostId, text: `${prefix}${list.message}` }];
-    return [
-      ...(list.freshness.status === "stale"
-        ? [{ key: `${list.hostId}:stale`, text: `${prefix}${MOBILE_COPY.pullRequestsStale}` }]
+  const severalHosts = hostIds.length > 1;
+
+  const updateFilter = useCallback((patch: Partial<PullRequestViewFilter>) => {
+    setFilter((current) => {
+      const nextHostId = patch.hostId ?? current.hostId;
+      const nextProject =
+        patch.project !== undefined
+          ? patch.project
+          : current.project !== "all" &&
+              nextHostId !== "all" &&
+              current.project.hostId !== nextHostId
+            ? "all"
+            : current.project;
+      return { ...current, ...patch, hostId: nextHostId, project: nextProject };
+    });
+  }, []);
+
+  const hasReviewRequestsPayload = useMemo(() => {
+    if (viewerLogins.size === 0) return false;
+    for (const snapshot of snapshots.values()) {
+      if (snapshot.rows.some((row) => row.reviewRequestedFrom !== undefined)) return true;
+    }
+    return filter.reviewFilter === "needs-my-review";
+  }, [filter.reviewFilter, snapshots, viewerLogins]);
+
+  const reviewOptions = useMemo<
+    ReadonlyArray<{ readonly id: PullRequestReviewFilter; readonly label: string }>
+  >(
+    () => [
+      { id: "any", label: MOBILE_COPY.pullRequestsReviewAny },
+      ...(hasReviewRequestsPayload
+        ? [{ id: "needs-my-review" as const, label: MOBILE_COPY.pullRequestsReviewMine }]
         : []),
-      ...(list.truncated
-        ? [{ key: `${list.hostId}:more`, text: `${prefix}${MOBILE_COPY.pullRequestsTruncated}` }]
-        : []),
-    ];
-  });
+      { id: "pending", label: MOBILE_COPY.pullRequestReviewPending },
+      { id: "changes-requested", label: MOBILE_COPY.pullRequestReviewChanges },
+      { id: "approved", label: MOBILE_COPY.pullRequestReviewApproved },
+    ],
+    [hasReviewRequestsPayload],
+  );
+
+  const projectOptions = useMemo(
+    () => listPullRequestProjects(snapshots, filter.hostId),
+    [filter.hostId, snapshots],
+  );
+  const selectedProjectId =
+    filter.project === "all" ? "all" : `${filter.project.hostId}:${filter.project.projectId}`;
+
+  const pullRequests = useMemo(
+    () => filterAndSortMobilePullRequests({ snapshots, filter, viewerLogins }),
+    [filter, snapshots, viewerLogins],
+  );
+  const groups = useMemo(
+    () => groupMobilePullRequests(pullRequests, filter.groupBy),
+    [filter.groupBy, pullRequests],
+  );
+
+  const notices = useMemo(() => {
+    const items: Array<{
+      readonly key: string;
+      readonly text: string;
+      readonly tone: "muted" | "warn";
+    }> = [];
+    if (refreshing && snapshots.size > 0) {
+      items.push({ key: "refreshing", text: MOBILE_COPY.pullRequestsRefreshing, tone: "muted" });
+    }
+    for (const snapshot of snapshots.values()) {
+      if (filter.hostId !== "all" && snapshot.hostId !== filter.hostId) continue;
+      const prefix = severalHosts ? `${label(snapshot.hostId)}: ` : "";
+      if (snapshot.notice !== undefined) {
+        items.push({
+          key: `${snapshot.hostId}:${snapshot.state}`,
+          text: `${prefix}${snapshot.notice}`,
+          tone:
+            snapshot.state === "rate-limited" ||
+            snapshot.state === "stale" ||
+            snapshot.state === "error" ||
+            snapshot.state === "unavailable"
+              ? "warn"
+              : "muted",
+        });
+      }
+      if (snapshot.truncated) {
+        items.push({
+          key: `${snapshot.hostId}:more`,
+          text: `${prefix}${MOBILE_COPY.pullRequestsTruncated}`,
+          tone: "muted",
+        });
+      }
+    }
+    return items;
+  }, [filter.hostId, label, refreshing, severalHosts, snapshots]);
+
+  const openPullRequest = useCallback(
+    (pullRequest: MobilePullRequest, initialTab?: PullRequestDetailTab) => {
+      const siblingRows = snapshots.get(pullRequest.hostId)?.rows;
+      props.onOpen({
+        hostId: pullRequest.hostId,
+        target: {
+          projectId: String(pullRequest.row.projectId),
+          repositoryOwner: pullRequest.row.repositoryOwner,
+          repositoryName: pullRequest.row.repositoryName,
+          number: pullRequest.row.number,
+        },
+        row: pullRequest.row,
+        hostStale: pullRequest.stale === true,
+        ...(initialTab === undefined ? {} : { initialTab }),
+        ...(siblingRows === undefined ? {} : { siblingRows }),
+      });
+    },
+    [props, snapshots],
+  );
+
+  const linkedThreadFor = useCallback(
+    (pullRequest: MobilePullRequest): MobileInboxRow | undefined => {
+      for (const linked of pullRequest.row.linkedThreads) {
+        const found = threadRows.find(
+          (entry) =>
+            entry.hostId === pullRequest.hostId &&
+            entry.mode === "code" &&
+            entry.threadId === String(linked.threadId),
+        );
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    },
+    [threadRows],
+  );
+
+  const activeView = savedViews.find((entry) => entry.id === activeViewId);
+  const saveNewView = () => {
+    const trimmed = newViewName.trim();
+    if (trimmed.length === 0) return;
+    const id = globalThis.crypto.randomUUID();
+    const next = createSavedPullRequestView(savedViews, { id, name: trimmed, filter });
+    setSavedViews(next);
+    persistSavedPullRequestViews(next);
+    setActiveViewId(id);
+    setNewViewName("");
+    setViewsOpen(false);
+  };
+  const updateCurrentView = () => {
+    if (activeViewId === undefined) return;
+    const next = updateSavedPullRequestView(savedViews, activeViewId, { filter });
+    setSavedViews(next);
+    persistSavedPullRequestViews(next);
+    setViewsOpen(false);
+  };
+  const removeSavedView = (id: string) => {
+    const next = deleteSavedPullRequestView(savedViews, id);
+    setSavedViews(next);
+    persistSavedPullRequestViews(next);
+    if (activeViewId === id) setActiveViewId(undefined);
+  };
 
   const styles = useMemo(
-    () => StyleSheet.create({ content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 } }),
-    [],
+    () =>
+      StyleSheet.create({
+        content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        pills: {
+          gap: space.sm,
+          paddingHorizontal: space.md,
+          paddingTop: space.xs,
+          paddingBottom: space.sm,
+        },
+        pillRow: { flexGrow: 0, overflow: "visible" },
+        pillButton: {
+          height: 34,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 13,
+          borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.control,
+        },
+        pillButtonActive: { borderColor: colors.accent },
+        pillLabel: {
+          maxWidth: 160,
+          color: colors.textSecondary,
+          fontSize: typography.body.fontSize,
+        },
+        pillLabelActive: { color: colors.textPrimary },
+        sheetContent: { paddingBottom: space.lg, gap: space.sm },
+        saveBox: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.sm,
+          paddingHorizontal: space.md,
+          paddingVertical: space.xs,
+        },
+        input: {
+          flex: 1,
+          minHeight: 38,
+          paddingHorizontal: space.sm,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.surfaceElevatedSolid,
+          color: colors.textPrimary,
+          fontSize: typography.body.fontSize,
+        },
+        saveAction: {
+          paddingHorizontal: space.md,
+          paddingVertical: 9,
+          borderRadius: radii.sm,
+          backgroundColor: colors.accent,
+        },
+        saveActionDisabled: { opacity: 0.45 },
+        saveActionText: {
+          color: colors.sendLabel,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "600",
+        },
+      }),
+    [colors],
   );
-  const firstRead = loading && lists.length === 0;
+
+  const firstRead = loading && snapshots.size === 0;
+  const filtered = !isDefaultPullRequestViewFilter(filter);
+  const viewsButtonLabel = activeView?.name ?? MOBILE_COPY.pullRequestsViews;
+
   return (
     <View style={{ flex: 1 }} testID="mobile-pull-requests">
       <ScreenHeader
         place
-        search={{ placeholder: MOBILE_COPY.searchPullRequests, onChangeText: setQuery }}
+        search={{
+          placeholder: MOBILE_COPY.searchPullRequests,
+          onChangeText: (query) => updateFilter({ query }),
+        }}
         title={MOBILE_SCREEN_TITLES.pullRequests}
       />
       <ScrollView
@@ -106,6 +456,113 @@ export function PullRequestsScreen(props: {
           />
         }
       >
+        <ScrollView
+          contentContainerStyle={styles.pills}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.pillRow}
+        >
+          <Pressable
+            accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
+            accessibilityRole="button"
+            onPress={() => setViewsOpen(true)}
+            style={[styles.pillButton, activeView !== undefined ? styles.pillButtonActive : null]}
+            testID="mobile-prs-views"
+          >
+            <Icon color={colors.textTertiary} name="bookmark-outline" size={14} />
+            <Text
+              numberOfLines={1}
+              style={[styles.pillLabel, activeView !== undefined ? styles.pillLabelActive : null]}
+            >
+              {viewsButtonLabel}
+            </Text>
+            <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+          </Pressable>
+          <ChoicePill
+            onSelect={(groupBy) => updateFilter({ groupBy })}
+            options={GROUP_OPTIONS}
+            selected={filter.groupBy}
+            testID="mobile-prs-group-by"
+            title={MOBILE_COPY.pullRequestsGroupBy}
+          />
+          <ChoicePill
+            neutral="any"
+            onSelect={(stateFilter) => updateFilter({ stateFilter })}
+            options={STATE_OPTIONS}
+            selected={filter.stateFilter}
+            testID="mobile-prs-filter-state"
+            title={MOBILE_COPY.pullRequestsStateFilter}
+          />
+          <ChoicePill
+            neutral="any"
+            onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
+            options={reviewOptions}
+            selected={filter.reviewFilter}
+            testID="mobile-prs-filter-review"
+            title={MOBILE_COPY.pullRequestsReviewFilter}
+          />
+          <ChoicePill
+            neutral="updated"
+            onSelect={(sort) => updateFilter({ sort })}
+            options={SORT_OPTIONS}
+            selected={filter.sort}
+            testID="mobile-prs-sort"
+            title={MOBILE_COPY.pullRequestsSort}
+          />
+          {severalHosts ? (
+            <ChoicePill
+              neutral="all"
+              onSelect={(hostId) => updateFilter({ hostId })}
+              options={[
+                { id: "all", label: MOBILE_COPY.allHosts },
+                ...hosts.map((host) => ({ id: String(host.hostId), label: host.label })),
+              ]}
+              selected={filter.hostId}
+              testID="mobile-prs-filter-host"
+              title={MOBILE_COPY.workspaces}
+            />
+          ) : null}
+          {projectOptions.length > 0 ? (
+            <ChoicePill
+              neutral="all"
+              onSelect={(id) => {
+                const chosen = projectOptions.find(
+                  (entry) => `${entry.hostId}:${entry.projectId}` === id,
+                );
+                updateFilter({
+                  project:
+                    chosen === undefined
+                      ? "all"
+                      : { hostId: chosen.hostId, projectId: chosen.projectId },
+                });
+              }}
+              options={[
+                { id: "all", label: MOBILE_COPY.allProjects },
+                ...projectOptions.map((entry) => ({
+                  id: `${entry.hostId}:${entry.projectId}`,
+                  label: formatScreenshotSafeLabel(entry.name),
+                })),
+              ]}
+              selected={selectedProjectId}
+              testID="mobile-prs-filter-project"
+              title={MOBILE_COPY.projects}
+            />
+          ) : null}
+          {filter.query.trim().length > 0 ? (
+            <Pressable
+              accessibilityLabel={`Clear search ${filter.query.trim()}`}
+              accessibilityRole="button"
+              onPress={() => updateFilter({ query: "" })}
+              style={[styles.pillButton, styles.pillButtonActive]}
+              testID="mobile-prs-active-query"
+            >
+              <Text numberOfLines={1} style={[styles.pillLabel, styles.pillLabelActive]}>
+                {`“${filter.query.trim()}” ×`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
+
         {notices.length === 0 ? null : (
           <ListSection testID="mobile-pr-notices">
             {notices.map((notice, index) => (
@@ -113,7 +570,7 @@ export function PullRequestsScreen(props: {
                 key={notice.key}
                 last={index === notices.length - 1}
                 text={notice.text}
-                tone={colors.textSecondary}
+                tone={notice.tone === "warn" ? colors.warning : colors.textSecondary}
               />
             ))}
           </ListSection>
@@ -121,10 +578,27 @@ export function PullRequestsScreen(props: {
         {firstRead ? <ActivityIndicator color={colors.accent} /> : null}
         {groups.map((group) => (
           <PullRequestGroup
+            hasOpenableThread={
+              props.onOpenThread === undefined
+                ? undefined
+                : (pullRequest) => linkedThreadFor(pullRequest) !== undefined
+            }
+            hideRepository={filter.groupBy === "repository"}
             hostLabel={severalHosts ? label : undefined}
             key={group.id}
             label={group.label}
-            onOpen={props.onOpen}
+            onOpen={(pullRequest) => openPullRequest(pullRequest)}
+            onSwipeChanges={(pullRequest) => openPullRequest(pullRequest, "changes")}
+            onSwipeRefresh={(pullRequest) => void load(true, pullRequest.hostId)}
+            onSwipeReview={(pullRequest) => openPullRequest(pullRequest, "conversation")}
+            onSwipeThread={
+              props.onOpenThread === undefined
+                ? undefined
+                : (pullRequest) => {
+                    const found = linkedThreadFor(pullRequest);
+                    if (found !== undefined) props.onOpenThread?.(found);
+                  }
+            }
             pullRequests={group.pullRequests}
             testID={`mobile-pr-group-${group.id}`}
           />
@@ -135,13 +609,96 @@ export function PullRequestsScreen(props: {
             text={
               transports.length === 0
                 ? MOBILE_COPY.pullRequestsNoHosts
-                : query.trim().length > 0
+                : filtered
                   ? MOBILE_COPY.pullRequestsSearchNone
                   : MOBILE_COPY.pullRequestsNone
             }
           />
         )}
       </ScrollView>
+
+      <BottomSheet
+        contentStyle={styles.sheetContent}
+        onClose={() => setViewsOpen(false)}
+        size="fitted"
+        testID="mobile-prs-views-sheet"
+        title={MOBILE_COPY.pullRequestsViews}
+        visible={viewsOpen}
+      >
+        <ListSection footer={MOBILE_COPY.pullRequestsViewsSavedOnPhone}>
+          <ListRow
+            accessory={activeViewId === undefined && !filtered ? "check" : "none"}
+            label={MOBILE_COPY.pullRequestsViewsDefault}
+            last={savedViews.length === 0}
+            onPress={() => {
+              setFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
+              setActiveViewId(undefined);
+              setViewsOpen(false);
+            }}
+            testID="mobile-prs-view-reset"
+          />
+          {savedViews.map((view, index) => (
+            <ListRow
+              accessory={activeViewId === view.id ? "check" : "none"}
+              key={view.id}
+              label={formatScreenshotSafeLabel(view.name)}
+              last={index === savedViews.length - 1}
+              onPress={() => {
+                setFilter(extractPullRequestViewFilter(view));
+                setActiveViewId(view.id);
+                setViewsOpen(false);
+              }}
+              testID={`mobile-prs-saved-view-${index}`}
+            />
+          ))}
+        </ListSection>
+
+        {activeView !== undefined ? (
+          <ListSection>
+            <ListRow
+              accessory="none"
+              label={MOBILE_COPY.pullRequestsViewsUpdateAction}
+              labelTone={colors.accent}
+              onPress={updateCurrentView}
+              testID="mobile-prs-view-update"
+            />
+            <ListRow
+              accessory="none"
+              label={MOBILE_COPY.pullRequestsViewsDeleteAction}
+              labelTone={colors.danger}
+              last
+              onPress={() => removeSavedView(activeView.id)}
+              testID="mobile-prs-view-delete"
+            />
+          </ListSection>
+        ) : null}
+
+        <ListSection title={MOBILE_COPY.pullRequestsViewsSaveTitle}>
+          <View style={styles.saveBox}>
+            <TextInput
+              accessibilityLabel={MOBILE_COPY.pullRequestsViewsNamePlaceholder}
+              onChangeText={setNewViewName}
+              placeholder={MOBILE_COPY.pullRequestsViewsNamePlaceholder}
+              placeholderTextColor={colors.textTertiary}
+              style={styles.input}
+              testID="mobile-prs-view-name-input"
+              value={newViewName}
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={newViewName.trim().length === 0}
+              onPress={saveNewView}
+              style={[
+                styles.saveAction,
+                newViewName.trim().length === 0 ? styles.saveActionDisabled : null,
+              ]}
+              testID="mobile-prs-view-save"
+            >
+              <Text style={styles.saveActionText}>{MOBILE_COPY.pullRequestsViewsSaveAction}</Text>
+            </Pressable>
+          </View>
+        </ListSection>
+      </BottomSheet>
     </View>
   );
 }

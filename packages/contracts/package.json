@@ -214,7 +214,11 @@
     "./pull-request-reviewer": "./src/pullRequestReviewer.ts",
     "./pull-request-guide": "./src/pullRequestGuide.ts",
     "./side-chat-return": "./src/sideChatReturn.ts",
-    "./thread-message-queue": "./src/threadMessageQueue.ts"
+    "./thread-message-queue": "./src/threadMessageQueue.ts",
+    "./thread-wakeups": "./src/threadWakeups.ts",
+    "./thread-waits": "./src/threadWaits.ts",
+    "./code-sessions": "./src/codeSessions.ts",
+    "./work-sessions": "./src/workSessions.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

@@ -7,11 +7,13 @@ export type SystemSymbol = Extract<SymbolViewProps["name"], string>;
 /** The system's own symbol for each icon the app draws, by the app's name for it. */
 export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbol | undefined>>> = {
   add: "plus",
+  "add-circle-outline": "plus.circle",
   "alarm-outline": "alarm",
   "alert-circle-outline": "exclamationmark.circle",
   "arrow-forward": "arrow.right",
   "arrow-undo-outline": "arrow.uturn.backward",
   "arrow-up": "arrow.up",
+  "bookmark-outline": "bookmark",
   "briefcase-outline": "briefcase",
   "bulb-outline": "lightbulb",
   "calendar-outline": "calendar",
@@ -52,6 +54,8 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "flask-outline": "flask",
   "folder-outline": "folder",
   "git-branch-outline": "arrow.triangle.branch",
+  "git-commit-outline": undefined,
+  "git-merge-outline": "arrow.triangle.merge",
   // The system's own pull symbol is a filled arrowhead that reads as a figure
   // at a row's size, so a pull request keeps the glyph developers know.
   "git-pull-request": undefined,
@@ -63,6 +67,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "hourglass-outline": "hourglass",
   "image-outline": "photo",
   "key-outline": "key",
+  "layers-outline": "square.3.layers.3d",
   "link-outline": "link",
   "lock-closed": "lock.fill",
   "mic-outline": "mic",

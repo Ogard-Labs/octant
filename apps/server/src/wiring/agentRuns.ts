@@ -2085,6 +2085,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     sideTaskReportAdmission,
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
+    hostStartedAt,
     finishedReceipts,
     spendCeiling,
     spendCeilingHolder,

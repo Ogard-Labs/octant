@@ -117,9 +117,11 @@ import {
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
-import { ThreadWakeups } from "../wakeups/ThreadWakeups";
-import type { ThreadWakeupClient } from "../wakeups/threadWakeupClient";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
+import {
+  createUnifiedThreadWaitsClient,
+  type UnifiedThreadWaitsClient,
+} from "../code/threadWaitClient";
 import { CodeNativeSession } from "../code/CodeNativeSession";
 import type { ThreadSessionClient } from "../code/codeSessionClient";
 import { createWorkSessionClient } from "./workSessionClient";
@@ -677,10 +679,10 @@ export interface WorkThreadWorkspaceProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly messageQueueClient?: ThreadMessageQueueClient;
-  /** The thread's wake-ups; absent builds one from the server address. */
-  readonly wakeupClient?: ThreadWakeupClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
   readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
+  /** Unified host waits client; absent builds one from the server address. */
+  readonly unifiedThreadWaitsClient?: UnifiedThreadWaitsClient;
   readonly extensionClient?: ExtensionClient;
   readonly automationClient?: AutomationClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
@@ -1208,7 +1210,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           selected: thread,
           latest: turns.at(-1)?.authority,
         });
-  const { serverUrl, windowCapability, sessionClient: givenSessionClient } = props;
+  const {
+    serverUrl,
+    windowCapability,
+    sessionClient: givenSessionClient,
+    unifiedThreadWaitsClient: givenUnifiedWaitsClient,
+  } = props;
   const sessionClient = useMemo(
     () =>
       givenSessionClient ??
@@ -1216,6 +1223,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         ? undefined
         : createWorkSessionClient({ serverUrl, windowCapability })),
     [givenSessionClient, serverUrl, windowCapability],
+  );
+  const unifiedWaitsClient = useMemo(
+    () =>
+      givenUnifiedWaitsClient ??
+      (givenSessionClient === undefined && serverUrl !== undefined && windowCapability !== undefined
+        ? createUnifiedThreadWaitsClient({ serverUrl, windowCapability })
+        : undefined),
+    [givenUnifiedWaitsClient, givenSessionClient, serverUrl, windowCapability],
   );
   const messageQueue = useThreadMessageQueue({
     mode: "work",
@@ -3656,14 +3671,22 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           stash={readOnly ? undefined : stash}
           queue={
             <>
-              <ThreadWakeups
-                mode="work"
-                threadId={String(props.threadId)}
-                serverUrl={props.serverUrl}
-                windowCapability={props.windowCapability}
-                client={props.wakeupClient}
+              <ThreadBackgroundWork
+                threadId={props.threadId}
+                {...(unifiedWaitsClient === undefined
+                  ? { client: sessionClient }
+                  : {
+                      unified: {
+                        mode: "work",
+                        client: unifiedWaitsClient,
+                        turnRunning,
+                        resting:
+                          thread === undefined ||
+                          thread.lifecycle !== "active" ||
+                          thread.completedAt !== undefined,
+                      },
+                    })}
               />
-              <ThreadBackgroundWork threadId={props.threadId} client={sessionClient} />
               <CodeNativeSession
                 threadId={props.threadId}
                 client={sessionClient}

@@ -1,0 +1,214 @@
+import { useMemo } from "react";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import type { MobileDiffFile } from "@octant/client-runtime";
+import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import {
+  diffstatText,
+  numberedDiffLines,
+  type NumberedDiffLine,
+} from "../panes/threadPanesPresentation";
+import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
+import { HighlightedCode } from "./HighlightedCode";
+import { useCodeHighlight } from "./useCodeHighlight";
+
+/**
+ * One file's unified diff in mono, added and removed lines in the diff inks.
+ * A virtualized list so a large change stays smooth; long lines wrap rather
+ * than scroll sideways, and each row carries its old and new line numbers.
+ */
+export function UnifiedDiff(props: {
+  readonly file: MobileDiffFile;
+  readonly truncated?: boolean;
+  readonly testID?: string;
+}) {
+  const { colors } = useTheme();
+  // Line heights and the gutter follow the system text size, as the digits do,
+  // so a number never wraps and a line never clips at the largest size.
+  const { fontScale } = useWindowDimensions();
+  const lines = useMemo(() => numberedDiffLines(props.file.lines), [props.file.lines]);
+  const sides = useMemo(() => diffSides(lines), [lines]);
+  const grammar = grammarForPath(props.file.path);
+  const oldColours = useCodeHighlight(sides.oldCode, grammar);
+  const newColours = useCodeHighlight(sides.newCode, grammar);
+  const digits = String(
+    lines.reduce((most, line) => Math.max(most, line.oldNumber ?? 0, line.newNumber ?? 0), 0),
+  ).length;
+  const diffStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        frame: {
+          flex: 1,
+          marginHorizontal: space.md,
+          borderRadius: radii.md,
+          overflow: "hidden",
+          backgroundColor: colors.surfaceElevatedSolid,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+        },
+        path: {
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+          fontFamily: typography.mono.fontFamily,
+          paddingHorizontal: space.sm,
+          paddingVertical: space.xs,
+        },
+        row: { flexDirection: "row" },
+        gutter: {
+          // Two columns of mono digits about 0.62 of the font size wide, with their padding.
+          width: Math.ceil(2 * (digits * 11 * 0.62 * fontScale + space.xs) + space.xs),
+          flexDirection: "row",
+          paddingLeft: space.xs,
+        },
+        number: {
+          flex: 1,
+          textAlign: "right",
+          fontFamily: typography.mono.fontFamily,
+          fontSize: 11,
+          lineHeight: Math.ceil(18 * fontScale),
+          paddingRight: space.xs,
+          color: colors.textTertiary,
+        },
+        line: {
+          flex: 1,
+          fontFamily: typography.mono.fontFamily,
+          fontSize: 12,
+          lineHeight: Math.ceil(18 * fontScale),
+          paddingRight: space.sm,
+          color: colors.textPrimary,
+        },
+        added: { backgroundColor: withAlpha(colors.success, 0.14) },
+        addedText: { color: colors.success },
+        removed: { backgroundColor: withAlpha(colors.danger, 0.14) },
+        removedText: { color: colors.danger },
+        hunk: { backgroundColor: colors.control },
+        hunkText: { color: colors.textTertiary },
+      }),
+    [colors, digits, fontScale],
+  );
+  return (
+    <View style={diffStyles.frame} testID={props.testID ?? "mobile-pane-review-diff"}>
+      <LegendList
+        // Rows hold no state, so recycling them while scrolling is safe.
+        recycleItems
+        // Web hands this style to the DOM as written, so no shorthand padding.
+        contentContainerStyle={{ paddingBottom: space.sm }}
+        data={lines}
+        estimatedItemSize={Math.ceil(18 * fontScale)}
+        // The colours arrive after the first draw; rows on screen draw again then.
+        extraData={[oldColours, newColours]}
+        keyExtractor={(_line, index) => String(index)}
+        ListHeaderComponent={
+          <Text style={diffStyles.path}>
+            {props.file.path} {diffstatText(props.file.additions, props.file.deletions)}
+          </Text>
+        }
+        ListEmptyComponent={
+          <Text style={diffStyles.path} testID="mobile-pane-review-diff-empty">
+            {props.truncated === true
+              ? "The diff was cut at the phone's limit; this file's patch is not available."
+              : "No patch lines available for this file."}
+          </Text>
+        }
+        ListFooterComponent={
+          props.truncated === true && lines.length > 0 ? (
+            <Text style={diffStyles.path} testID="mobile-pane-review-diff-truncated">
+              The diff was cut at the phone's limit; later lines or files may be missing.
+            </Text>
+          ) : undefined
+        }
+        renderItem={({ item, index }) => {
+          const at = sides.rowLines[index];
+          const runs =
+            at === null || at === undefined
+              ? undefined
+              : (at.side === "old" ? oldColours : newColours)?.[at.line];
+          return <DiffRow line={item} runs={runs} styles={diffStyles} />;
+        }}
+      />
+    </View>
+  );
+}
+
+interface DiffRowStyles {
+  readonly row: object;
+  readonly gutter: object;
+  readonly number: object;
+  readonly line: object;
+  readonly added: object;
+  readonly addedText: object;
+  readonly removed: object;
+  readonly removedText: object;
+  readonly hunk: object;
+  readonly hunkText: object;
+}
+
+const DIFF_KIND_WORDS = {
+  added: "Added line",
+  removed: "Removed line",
+  context: "Line",
+  hunk: "Section",
+  meta: "Note",
+} as const;
+
+/**
+ * What a screen reader says for a line: its kind in words, then its number and
+ * text, without the diff's own + or - mark, which the kind already says.
+ */
+function diffRowLabel(line: NumberedDiffLine): string {
+  const number = line.newNumber ?? line.oldNumber;
+  const head = DIFF_KIND_WORDS[line.kind];
+  const text = line.kind === "hunk" || line.kind === "meta" ? line.text : line.text.slice(1);
+  return number === undefined ? `${head}: ${text}` : `${head} ${number}: ${text}`;
+}
+
+function DiffRow(props: {
+  readonly line: NumberedDiffLine;
+  /** The line's syntax colours, without its mark; absent while plain. */
+  readonly runs: ReadonlyArray<CodeToken> | undefined;
+  readonly styles: DiffRowStyles;
+}) {
+  const { line, runs, styles: diff } = props;
+  const fill =
+    line.kind === "added"
+      ? diff.added
+      : line.kind === "removed"
+        ? diff.removed
+        : line.kind === "hunk"
+          ? diff.hunk
+          : null;
+  const ink =
+    line.kind === "added"
+      ? diff.addedText
+      : line.kind === "removed"
+        ? diff.removedText
+        : line.kind === "hunk" || line.kind === "meta"
+          ? diff.hunkText
+          : null;
+  return (
+    <View accessibilityLabel={diffRowLabel(line)} accessible style={[diff.row, fill]}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={diff.gutter}
+      >
+        <Text numberOfLines={1} style={diff.number}>
+          {line.oldNumber ?? ""}
+        </Text>
+        <Text numberOfLines={1} style={diff.number}>
+          {line.newNumber ?? ""}
+        </Text>
+      </View>
+      {runs === undefined || line.kind === "hunk" || line.kind === "meta" ? (
+        <Text style={[diff.line, ink]}>{line.text}</Text>
+      ) : (
+        // The mark keeps the diff ink; the code takes its syntax colours, and
+        // the row's fill still says added or removed.
+        <Text style={diff.line}>
+          <Text style={ink}>{line.text.slice(0, 1)}</Text>
+          <HighlightedCode code={line.text.slice(1)} lines={[runs]} style={null} />
+        </Text>
+      )}
+    </View>
+  );
+}

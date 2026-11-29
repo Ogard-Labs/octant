@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
-import { listMobilePullRequests, setMobilePullRequestBabysit } from "./mobilePullRequestsClient";
+import {
+  actOnMobilePullRequest,
+  listMobilePullRequests,
+  loadMobilePullRequestDetail,
+  readMobileGithubLogin,
+  readMobilePullRequestActionContext,
+  setMobilePullRequestBabysit,
+} from "./mobilePullRequestsClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const projectId = "20000000-0000-4000-8000-000000000002";
@@ -187,5 +194,120 @@ describe("Babysit from the phone", () => {
       status: "refused",
       message: "This phone may not change Babysit for this pull request.",
     });
+  });
+});
+
+describe("pull request detail, actions, and login from the phone", () => {
+  const target = { projectId, repositoryOwner: "octocat", repositoryName: "octant", number: 812 };
+
+  it("reads cached and refreshed detail snapshots and preserves host refusal wording", async () => {
+    const sent: string[] = [];
+    const detailView = {
+      version: 1,
+      query: target,
+      detail: { state: "empty" },
+      freshness: { status: "empty" },
+      linkedThreads: [],
+      generatedAt: "2026-11-26T09:00:00.000Z",
+    };
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ path }) => {
+        sent.push(path);
+        return Response.json(detailView);
+      },
+    };
+    const cached = await loadMobilePullRequestDetail(transport, target);
+    const refreshed = await loadMobilePullRequestDetail(transport, target, { refresh: true });
+    expect(sent).toEqual([
+      "/api/code/project-pull-requests/detail",
+      "/api/code/project-pull-requests/detail/refresh",
+    ]);
+    expect(cached.status).toBe("ready");
+    expect(refreshed.status).toBe("ready");
+
+    const refused = await loadMobilePullRequestDetail(
+      {
+        hostId,
+        authenticatedFetch: async () =>
+          Response.json({ message: "Host denied detail read." }, { status: 403 }),
+      },
+      target,
+    );
+    expect(refused).toEqual({ status: "refused", message: "Host denied detail read." });
+  });
+
+  it("reads action context and sends pull request actions preserving host refusal messages", async () => {
+    const sent: Array<{ path: string; body: unknown }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ path, body }) => {
+        sent.push({ path, body: body === undefined ? undefined : JSON.parse(String(body)) });
+        if (path === "/api/code/project-pull-requests/action-context") {
+          return Response.json({
+            status: "read",
+            labels: ["mobile"],
+            repositoryLabels: ["mobile", "bug"],
+            reviewThreads: [],
+          });
+        }
+        if (path === "/api/code/project-pull-requests/actions") {
+          return Response.json({ status: "done" });
+        }
+        return new Response("", { status: 404 });
+      },
+    };
+    const context = await readMobilePullRequestActionContext(transport, target);
+    expect(context).toMatchObject({ status: "read", labels: ["mobile"] });
+
+    const outcome = await actOnMobilePullRequest(transport, {
+      kind: "approve",
+      projectId: target.projectId as never,
+      repositoryOwner: target.repositoryOwner as never,
+      repositoryName: target.repositoryName as never,
+      number: target.number as never,
+      headSha: "a".repeat(40),
+    });
+    expect(outcome).toEqual({ status: "done" });
+    expect(sent.map((entry) => entry.path)).toEqual([
+      "/api/code/project-pull-requests/action-context",
+      "/api/code/project-pull-requests/actions",
+    ]);
+
+    const denied = await actOnMobilePullRequest(
+      {
+        hostId,
+        authenticatedFetch: async () =>
+          Response.json(
+            { message: "Pull-request actions require the local user." },
+            { status: 403 },
+          ),
+      },
+      {
+        kind: "close",
+        projectId: target.projectId as never,
+        repositoryOwner: target.repositoryOwner as never,
+        repositoryName: target.repositoryName as never,
+        number: target.number as never,
+      },
+    );
+    expect(denied).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+      hostMessage: "Pull-request actions require the local user.",
+    });
+  });
+
+  it("reads the host's signed-in GitHub login when available", async () => {
+    const login = await readMobileGithubLogin({
+      hostId,
+      authenticatedFetch: async () =>
+        Response.json({
+          state: "ready",
+          account: { login: "octocat", gitProtocol: "https", scopes: ["repo"] },
+          capabilities: [{ kind: "pull-requests-read", available: true }],
+        }),
+    });
+    expect(login).toBe("octocat");
   });
 });

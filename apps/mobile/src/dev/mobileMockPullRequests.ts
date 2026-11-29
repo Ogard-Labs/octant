@@ -5,6 +5,18 @@ const SITE_PROJECT_ID = "20000000-0000-4000-8000-000000000003";
 /** A thread on the computer that this phone's lists do not hold. */
 const UNLISTED_THREAD_ID = "60000000-0000-4000-8000-0000000000ff";
 
+const SAMPLE_DIFF = [
+  "diff --git a/apps/mobile/src/pulls/PullRequestsScreen.tsx b/apps/mobile/src/pulls/PullRequestsScreen.tsx",
+  "--- a/apps/mobile/src/pulls/PullRequestsScreen.tsx",
+  "+++ b/apps/mobile/src/pulls/PullRequestsScreen.tsx",
+  "@@ -1,4 +1,5 @@",
+  " import { useState } from 'react';",
+  "-const groupBy = 'status';",
+  "+const groupBy = 'repository';",
+  "+const staleKept = true;",
+  " export function PullRequestsScreen() {}",
+].join("\n");
+
 interface MockPullRequestIds {
   readonly studioHostId: string;
   readonly travelHostId: string;
@@ -13,15 +25,49 @@ interface MockPullRequestIds {
   readonly resumeThreadId: string;
 }
 
+interface MockReviewThread {
+  readonly id: string;
+  resolved: boolean;
+  readonly outdated: boolean;
+  readonly path: string;
+  readonly author: string;
+  readonly excerpt: string;
+}
+
 type MockRow = Record<string, unknown> & {
   readonly number: number;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+  readonly title: string;
+  readonly baseBranch: string;
+  readonly headBranch: string;
+  readonly author: string;
   state: string;
+  review: string;
   readonly linkedThreads: ReadonlyArray<{ readonly threadId: string; readonly title: string }>;
   babysit?:
     | { readonly threadId: string; readonly status: string; readonly checks?: "all" | "required" }
     | undefined;
   /** Merge when ready, apart from `merging`, which also says it sits in the queue. */
   autoMerge?: boolean;
+  labels: string[];
+  comments: Array<{ readonly author: string; readonly body: string; readonly createdAt?: string }>;
+  reviews: Array<{
+    readonly author: string;
+    readonly state:
+      | "approved"
+      | "changes-requested"
+      | "commented"
+      | "dismissed"
+      | "pending"
+      | "unknown";
+    readonly body: string;
+  }>;
+  reviewThreads: MockReviewThread[];
+  description: string;
+  headSha: string;
 };
 
 function base(input: {
@@ -41,6 +87,22 @@ function base(input: {
     mergeability: "mergeable",
     review: "none",
     linkedThreads: [],
+    labels: [] as string[],
+    comments: [] as Array<{ readonly author: string; readonly body: string }>,
+    reviews: [] as Array<{
+      readonly author: string;
+      readonly state:
+        | "approved"
+        | "changes-requested"
+        | "commented"
+        | "dismissed"
+        | "pending"
+        | "unknown";
+      readonly body: string;
+    }>,
+    reviewThreads: [] as MockReviewThread[],
+    description: "",
+    headSha: "a".repeat(40),
   };
 }
 
@@ -62,6 +124,7 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         number: 812,
         title: "Polish the native mobile review loop",
         headBranch: "feature/issue-812-mobile-polish-mock",
+        createdAt: "2026-08-09T11:00:00Z",
         updatedAt: "2026-08-10T09:20:00Z",
         checks: "passing",
         checkCounts: { passed: 6, total: 6 },
@@ -69,29 +132,55 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         additions: 336,
         deletions: 14,
         linkedThreads: [{ threadId: ids.codeThreadId, title: "Polish the mobile review loop" }],
+        labels: ["mobile"],
+        description: [
+          "Improves the mobile pull request review flow.",
+          "",
+          "- [x] Group by repository and status",
+          "- [ ] Verify on physical device",
+        ].join("\n"),
+        reviews: [{ author: "reviewer", state: "approved", body: "Looks clean." }],
+        comments: [{ author: "reviewer", body: "Ready once tests settle." }],
+        reviewThreads: [
+          {
+            id: "PRRT_812_1",
+            resolved: false,
+            outdated: false,
+            path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+            author: "reviewer",
+            excerpt: "Keep stale rows visible when offline.",
+          },
+        ],
       },
       {
         ...octant,
         number: 815,
         title: "Speed up the sync worker",
+        author: "teammate",
         headBranch: "feature/sync-worker",
+        createdAt: "2026-08-10T07:00:00Z",
         updatedAt: "2026-08-10T09:05:00Z",
         checks: "failing",
         checkCounts: { passed: 4, total: 6 },
         failingChecks: [{ name: "integration (macOS)" }, { name: "typecheck" }],
         review: "pending",
+        reviewRequestedFrom: ["octocat"],
         babysit: { threadId: ids.resumeThreadId, status: "repair-check", checks: "required" },
         linkedThreads: [{ threadId: ids.resumeThreadId, title: "Speed up the sync worker" }],
+        description: "Reduces worker queue latency.\n\n- [x] Batch reads\n- [ ] Fix macOS flake",
+        headSha: "b".repeat(40),
       },
       {
         ...octant,
         number: 809,
         title: "Move to the next Expo SDK",
         headBranch: "chore/expo-sdk",
+        createdAt: "2026-08-08T10:00:00Z",
         updatedAt: "2026-08-09T16:40:00Z",
         draft: true,
         checks: "pending",
         checkCounts: { passed: 2, total: 6 },
+        headSha: "c".repeat(40),
       },
     ];
   }
@@ -107,17 +196,20 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         number: 44,
         title: "Rewrite the pairing guide",
         headBranch: "docs/pairing-guide",
+        createdAt: "2026-08-09T14:00:00Z",
         updatedAt: "2026-08-10T08:50:00Z",
         checks: "passing",
         checkCounts: { passed: 3, total: 3 },
         review: "approved",
         merging: "queued",
+        headSha: "d".repeat(40),
       },
       {
         ...site,
         number: 47,
         title: "Fix the dark theme's code colours",
         headBranch: "fix/dark-code-colours",
+        createdAt: "2026-08-09T09:00:00Z",
         updatedAt: "2026-08-10T07:15:00Z",
         checks: "passing",
         mergeability: "conflicting",
@@ -126,46 +218,142 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         merging: "auto-merge",
         autoMerge: false,
         linkedThreads: [{ threadId: UNLISTED_THREAD_ID, title: "Code colours in dark mode" }],
+        headSha: "e".repeat(40),
       },
     ];
   }
   return [];
 }
 
+function stripDemoFields(row: MockRow): Record<string, unknown> {
+  const {
+    autoMerge: _autoMerge,
+    labels: _labels,
+    comments: _comments,
+    reviews: _reviews,
+    reviewThreads: _reviewThreads,
+    description: _description,
+    headSha: _headSha,
+    ...listed
+  } = row;
+  return listed;
+}
+
 /**
- * One computer's pull-request routes: the list, its refresh, the re-read a
- * merge makes first, the merge, and Merge when ready. As on a computer, the
- * list holds open pull requests only, so a merged one leaves it.
+ * One computer's pull-request routes: the list, its refresh, cached and
+ * refreshed detail, action context and actions, merge, stack merge, Merge when
+ * ready, Babysit, and GitHub login read.
  */
 export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) {
   const rows = seedRows(hostId, ids);
+  const repositoryLabels = ["mobile", "bug", "docs"];
+  const projects =
+    hostId === ids.studioHostId
+      ? [
+          {
+            kind: "connected" as const,
+            projectId: ids.codeProjectId,
+            projectName: "Octant",
+            repositoryOwner: "octocat",
+            repositoryName: "octant",
+          },
+        ]
+      : hostId === ids.travelHostId
+        ? [
+            {
+              kind: "connected" as const,
+              projectId: SITE_PROJECT_ID,
+              projectName: "Octant site",
+              repositoryOwner: "octocat",
+              repositoryName: "octant-site",
+            },
+          ]
+        : [];
+
   const view = () =>
     decodeCodeProjectPullRequestView({
       version: 1,
       query: { version: 1 },
-      projects: [],
-      // The demo's own switch state is not part of a listed row.
-      rows: rows
-        .filter((row) => row.state === "open")
-        .map(({ autoMerge: _autoMerge, ...listed }) => listed),
+      projects,
+      rows: rows.filter((row) => row.state === "open").map(stripDemoFields),
       repositoriesTruncated: false,
       pullRequestsTruncated: false,
       freshness: { status: "fresh", lastSuccessfulRefreshAt: NOW },
       generatedAt: NOW,
     });
+
   const named = (body: unknown) => {
     const wanted =
       typeof body === "object" && body !== null && "number" in body ? body.number : undefined;
     return rows.find((row) => row.number === wanted);
   };
+
+  const detailResponse = (row: MockRow, query: unknown) => ({
+    version: 1,
+    query,
+    detail: {
+      state: "observed",
+      freshness: "fresh",
+      ambiguous: false,
+      staleSections: [],
+      number: row.number,
+      url: `https://github.com/octocat/${String(row.repositoryName)}/pull/${row.number}`,
+      title: row.title,
+      pullRequestState: row.state === "open" && row.draft === true ? "draft" : row.state,
+      baseRepository: `octocat/${String(row.repositoryName)}`,
+      baseBranch: row.baseBranch,
+      headRepository: `octocat/${String(row.repositoryName)}`,
+      headBranch: row.headBranch,
+      headSha: row.headSha,
+      author: row.author,
+      mergeability: row.mergeability,
+      matchesDeliveryBranch: false,
+      description: row.description,
+      diff: SAMPLE_DIFF,
+      diffTruncated: false,
+      commits: [
+        {
+          oid: row.headSha,
+          messageHeadline: row.title,
+          author: row.author,
+        },
+      ],
+      files: [
+        {
+          path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+          additions: typeof row.additions === "number" ? row.additions : 2,
+          deletions: typeof row.deletions === "number" ? row.deletions : 1,
+        },
+      ],
+      checks: Array.isArray(row.failingChecks)
+        ? (row.failingChecks as ReadonlyArray<{ readonly name: string }>).map((check) => ({
+            name: check.name,
+            state: "failure",
+          }))
+        : [{ name: "CI", state: row.checks === "passing" ? "success" : "pending" }],
+      reviews: row.reviews,
+      comments: row.comments,
+    },
+    freshness: { status: "fresh" },
+    linkedThreads: row.linkedThreads,
+    generatedAt: NOW,
+  });
+
   return (request: {
     readonly method: string;
     readonly path: string;
     readonly body?: string | Uint8Array;
   }): Response | undefined => {
-    if (request.method !== "POST") return undefined;
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+    if (request.method === "GET" && request.path === "/api/github/authentication") {
+      return json({
+        state: "ready",
+        account: { login: "octocat", gitProtocol: "https", scopes: ["repo"] },
+        capabilities: [{ kind: "pull-requests-read", available: true }],
+      });
+    }
+    if (request.method !== "POST") return undefined;
     const body: unknown =
       typeof request.body === "string" && request.body.length > 0
         ? JSON.parse(request.body)
@@ -174,51 +362,113 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
       case "/api/code/project-pull-requests":
       case "/api/code/project-pull-requests/refresh":
         return json(view());
+      case "/api/code/project-pull-requests/detail":
       case "/api/code/project-pull-requests/detail/refresh": {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
+        return json(detailResponse(row, body));
+      }
+      case "/api/code/project-pull-requests/action-context": {
+        const row = named(body);
+        if (row === undefined) return new Response("", { status: 404 });
         return json({
-          version: 1,
-          query: body,
-          detail: {
-            state: "observed",
-            freshness: "fresh",
-            ambiguous: false,
-            staleSections: [],
-            number: row.number,
-            url: `https://github.com/octocat/${String(row.repositoryName)}/pull/${row.number}`,
-            title: row.title,
-            pullRequestState: row.state === "open" && row.draft === true ? "draft" : row.state,
-            baseRepository: `octocat/${String(row.repositoryName)}`,
-            baseBranch: row.baseBranch,
-            headRepository: `octocat/${String(row.repositoryName)}`,
-            headBranch: row.headBranch,
-            headSha: "a".repeat(40),
-            author: row.author,
-            mergeability: row.mergeability,
-            matchesDeliveryBranch: false,
-            description: "",
-            diff: "",
-            diffTruncated: false,
-            commits: [],
-            files: [],
-            checks: [],
-            reviews: [],
-            comments: [],
-          },
-          freshness: { status: "fresh" },
-          linkedThreads: [],
-          generatedAt: NOW,
+          status: "read",
+          labels: row.labels,
+          repositoryLabels,
+          reviewThreads: row.reviewThreads,
         });
+      }
+      case "/api/code/project-pull-requests/actions": {
+        const row = named(body);
+        if (row === undefined || typeof body !== "object" || body === null || !("kind" in body)) {
+          return new Response("", { status: 404 });
+        }
+        const action = body as Record<string, unknown>;
+        switch (action.kind) {
+          case "comment":
+            if (typeof action.body === "string") {
+              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+            }
+            return json({ status: "done" });
+          case "reply":
+            if (typeof action.body === "string") {
+              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+            }
+            return json({ status: "done" });
+          case "approve":
+            if (action.headSha !== row.headSha) return json({ status: "refused", reason: "stale" });
+            row.review = "approved";
+            row.reviews = [
+              ...row.reviews,
+              {
+                author: "octocat",
+                state: "approved",
+                body: typeof action.body === "string" ? action.body : "",
+              },
+            ];
+            return json({ status: "done" });
+          case "request-changes":
+            if (action.headSha !== row.headSha) return json({ status: "refused", reason: "stale" });
+            row.review = "changes-requested";
+            row.reviews = [
+              ...row.reviews,
+              {
+                author: "octocat",
+                state: "changes-requested",
+                body: typeof action.body === "string" ? action.body : "",
+              },
+            ];
+            return json({ status: "done" });
+          case "close":
+            row.state = "closed";
+            return json({ status: "done" });
+          case "reopen":
+            row.state = "open";
+            return json({ status: "done" });
+          case "labels": {
+            const add = Array.isArray(action.add)
+              ? action.add.filter((v): v is string => typeof v === "string")
+              : [];
+            const remove = new Set(
+              Array.isArray(action.remove)
+                ? action.remove.filter((v): v is string => typeof v === "string")
+                : [],
+            );
+            row.labels = [...new Set([...row.labels.filter((l) => !remove.has(l)), ...add])];
+            return json({ status: "done" });
+          }
+          default:
+            return json({ status: "refused", reason: "invalid" });
+        }
       }
       case "/api/code/project-pull-requests/merge": {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
+        const headSha =
+          typeof body === "object" && body !== null && "headSha" in body ? body.headSha : undefined;
+        if (headSha !== undefined && headSha !== row.headSha) {
+          return json({ status: "refused", reason: "stale" });
+        }
         if (row.checks !== "passing" || row.mergeability !== "mergeable") {
           return json({ status: "refused", reason: "checks-not-passing" });
         }
         row.state = "merged";
         return json({ status: "merged", number: row.number, method: "squash", mergedAt: NOW });
+      }
+      case "/api/code/project-pull-requests/merge-stack": {
+        const items =
+          typeof body === "object" && body !== null && "items" in body && Array.isArray(body.items)
+            ? (body.items as ReadonlyArray<{ readonly number: number; readonly headSha: string }>)
+            : [];
+        const merged: number[] = [];
+        for (const item of items) {
+          const row = rows.find((entry) => entry.number === item.number);
+          if (row === undefined) return json({ status: "refused", reason: "unreadable" });
+          if (row.headSha !== item.headSha) return json({ status: "refused", reason: "stale" });
+          row.state = "merged";
+          merged.push(row.number);
+        }
+        return json({ status: "merged", merged });
       }
       case "/api/code/project-pull-requests/merge-when-ready": {
         const command =

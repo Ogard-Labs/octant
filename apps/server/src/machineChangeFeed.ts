@@ -285,11 +285,9 @@ function topicsForEvent(event: {
   if (aggregateType === THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE) {
     return ["thread-follow-ups", "work-navigation", "code-navigation"];
   }
-  if (
-    aggregateType === THREAD_SIDE_TASKS_AGGREGATE_TYPE ||
-    aggregateType === THREAD_FOLLOW_UP_SUGGESTIONS_AGGREGATE_TYPE
-  )
-    return ["thread-follow-ups"];
+  if (aggregateType === THREAD_SIDE_TASKS_AGGREGATE_TYPE)
+    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+  if (aggregateType === THREAD_FOLLOW_UP_SUGGESTIONS_AGGREGATE_TYPE) return ["thread-follow-ups"];
   if (
     aggregateType === NATIVE_HARNESS_SESSION_AGGREGATE_TYPE &&
     (event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.followUpsSuggested ||
@@ -317,21 +315,26 @@ function topicsForEvent(event: {
   if (aggregateType === CANVAS_CHOICE_ANSWER_AGGREGATE_TYPE) {
     return ["canvas-choice-answers"];
   }
-  // A thread's wake-ups sit with its other scheduled follow-ups.
-  if (aggregateType === "thread-wakeup") return ["thread-follow-ups"];
+  // A thread's wake-ups drive both the waiting row and the sidebar Waiting status.
+  if (aggregateType === "thread-wakeup")
+    return ["thread-follow-ups", "work-navigation", "code-navigation"];
   if (aggregateType === "project") {
     return ["projects", "chat-navigation", "work-navigation", "code-navigation"];
   }
   // A subagent or a routine run that starts, waits or ends moves the work
-  // lists even while its thread records nothing (a subagent finishing under an
-  // idle parent), so its own state change says so. Its other records do not.
+  // lists and the thread's waiting row even while its thread records nothing
+  // (a subagent finishing under an idle parent), so its own state change says
+  // so. Its other records do not.
   if (
-    (aggregateType === "agent-run" &&
-      (event.eventName === "agent.run-requested@1" ||
-        event.eventName === "agent.run-status-changed@1")) ||
-    (aggregateType === "automation-run" &&
-      (event.eventName === "automation-run-created@1" ||
-        event.eventName === "automation-run-status-changed@1"))
+    aggregateType === "agent-run" &&
+    (event.eventName === "agent.run-requested@1" ||
+      event.eventName === "agent.run-status-changed@1")
+  )
+    return ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"];
+  if (
+    aggregateType === "automation-run" &&
+    (event.eventName === "automation-run-created@1" ||
+      event.eventName === "automation-run-status-changed@1")
   )
     return ["chat-navigation", "work-navigation", "code-navigation"];
   // Pausing or resuming a thread's session holds or releases its subagents,

@@ -1381,7 +1381,7 @@ export function wireCode(deps: CodeDependencies) {
     const serverGitHistories = new Map<string, GitHistoryPort>();
     const buildCodeService = (
       codeOperationRuntime: CodeOperationRuntime | undefined,
-      threadsWaitingSince?: () => ReadonlyMap<string, string>,
+      threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       const codeService =

@@ -167,13 +167,17 @@ function InboxRoute({ navigation }: ScreenProps<"inboxRoot">) {
 
 function PullRequestsRoute({ navigation }: ScreenProps<"prsRoot">) {
   return (
-    <PullRequestsScreen onOpen={(pullRequest) => navigation.push("pullRequest", pullRequest)} />
+    <PullRequestsScreen
+      onOpen={(pullRequest) => navigation.push("pullRequest", pullRequest)}
+      onOpenThread={(row) => navigation.push("thread", { row })}
+    />
   );
 }
 
 function PullRequestRoute({ navigation, route }: ScreenProps<"pullRequest">) {
   return (
     <PullRequestDetailScreen
+      onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.push("thread", { row })}
       pullRequest={route.params}
     />
@@ -202,6 +206,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
       focusTurnId={route.params.focusTurnId}
+      onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
       selected={route.params.row}
     />

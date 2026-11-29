@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import { CodeNativeSessionId } from "./codeOperations";
+import { UtcTimestamp } from "./events";
 import { ImportedSessionHistory } from "./importedSessionHistory";
 
 /**
@@ -24,6 +25,9 @@ export const PLAN_APPROVED_TURN_PROMPT =
 export const CodeLiveTask = Schema.Struct({
   taskId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
   description: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
+  startedAt: Schema.optional(UtcTimestamp),
+  /** True only where the driver reports it can stop this task alone. */
+  stoppable: Schema.optional(Schema.Boolean),
 });
 export type CodeLiveTask = typeof CodeLiveTask.Type;
 

@@ -242,6 +242,7 @@ export * from "./gitHistory";
 export * from "./threadMessageQueue";
 export * from "./threadMessageSteering";
 export * from "./threadWakeups";
+export * from "./threadWaits";
 export * from "./codeSessions";
 export * from "./workSessions";
 export * from "./providerNativeSession";

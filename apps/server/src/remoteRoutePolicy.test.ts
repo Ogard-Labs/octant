@@ -326,6 +326,8 @@ describe("remote route policy", () => {
       { path: "/api/code-live-tasks?threadId=t1", method: "GET" },
       { path: "/api/code-thread-waits?threadId=t1", method: "GET" },
       { path: "/api/code-thread-waits/stop", method: "POST" },
+      { path: "/api/thread-waits?mode=work&threadId=t1", method: "GET" },
+      { path: "/api/thread-waits/commands", method: "POST" },
       { path: "/api/work-live-tasks?threadId=t1", method: "GET" },
       { path: "/api/agent-runs/parent-summary?parentThreadId=t1", method: "GET" },
       { path: "/api/agent-runs/cancel", method: "POST" },

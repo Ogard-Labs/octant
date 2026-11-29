@@ -10,7 +10,13 @@ export function PullRequestGroup(props: {
   readonly pullRequests: ReadonlyArray<MobilePullRequest>;
   /** Set when more than one computer is paired, so each row names its own. */
   readonly hostLabel: ((hostId: string) => string) | undefined;
+  readonly hideRepository?: boolean;
   readonly onOpen: (pullRequest: MobilePullRequest) => void;
+  readonly onSwipeReview?: ((pullRequest: MobilePullRequest) => void) | undefined;
+  readonly onSwipeChanges?: ((pullRequest: MobilePullRequest) => void) | undefined;
+  readonly onSwipeThread?: ((pullRequest: MobilePullRequest) => void) | undefined;
+  readonly onSwipeRefresh?: ((pullRequest: MobilePullRequest) => void) | undefined;
+  readonly hasOpenableThread?: ((pullRequest: MobilePullRequest) => boolean) | undefined;
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
@@ -38,10 +44,19 @@ export function PullRequestGroup(props: {
       </View>
       {props.pullRequests.map((pullRequest, index) => (
         <PullRequestRow
+          hideRepository={props.hideRepository === true}
           hostLabel={props.hostLabel?.(pullRequest.hostId)}
           key={pullRequestKey(pullRequest)}
           last={index === props.pullRequests.length - 1}
           onOpen={props.onOpen}
+          onSwipeChanges={props.onSwipeChanges}
+          onSwipeRefresh={props.onSwipeRefresh}
+          onSwipeReview={props.onSwipeReview}
+          onSwipeThread={
+            props.onSwipeThread !== undefined && props.hasOpenableThread?.(pullRequest) === true
+              ? props.onSwipeThread
+              : undefined
+          }
           pullRequest={pullRequest}
         />
       ))}
