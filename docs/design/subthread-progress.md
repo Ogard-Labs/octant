@@ -25,11 +25,11 @@ surfaces (2026-11-18) ranked the gaps below.
   child's time stops at its last update; nothing moves when it finishes.
 - FR-3 (Must): While the card is folded, nothing needs attention and children
   are working, its head reads one line, "Waiting on <A>, <B> and N others",
-  each name a child's short task and a link that opens it. AC: with three
+  each name a child's short task and a button that opens it. AC: with three
   working children the head names two and says "and 1 other"; with a failed
   child or a result to review, the head keeps its counts, attention first.
 - FR-4 (Should): A finished child's delivered result reads as one quiet
-  centred line, "<Role> subagent finished · worked 48s", with the reply behind
+  line on the column's left edge, "<Role> subagent finished · worked 48s", with the reply behind
   Show result. A child that stopped or failed keeps today's card. AC: the line
   shows the run time by FR-2's rule; Show result opens the card's body in
   place; keyboard reaches it.
@@ -59,7 +59,7 @@ surfaces (2026-11-18) ranked the gaps below.
   last update … never inferred execution duration" changes to the
   transcript's rule, which is measured, not inferred.
 - FR-3: the card's folded head reads the same shared summary; names are the
-  task's first line, cut to fit, as links.
+  task's first line, cut in words, as buttons that open the child.
 - FR-4: `ChildResultCards.tsx` renders the finished case as a quiet line with
   a disclosure; the transcript keeps its order.
 - FR-5: the dock overview's label, after checking that group lists only
