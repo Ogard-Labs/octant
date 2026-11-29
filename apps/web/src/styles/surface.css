@@ -1253,13 +1253,15 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 /* Under Glass alone the start screens and the Pull requests and Issues pages
    are clear on the coat as well: each paints the page colour on its own, so in
    the packaged app (macOS 27, 2026-11-29) Code Home and both pages stood as an
-   opaque #151515 stage beside a #484848 sidebar under the same Glass. */
-.shell--material-translucent.shell-frame .draft-thread,
-.shell--material-translucent.shell-frame .chat-welcome,
-.shell--material-translucent.shell-frame .work-composer-adapter,
-.shell--material-translucent.shell-frame .code-composer-adapter,
-.shell--material-translucent.shell-frame .pr-page {
-  background: transparent;
+   opaque #151515 stage beside a #484848 sidebar under the same Glass.
+   Reduced transparency and increased contrast keep the page colour, as the
+   panes under them do. */
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell--material-translucent.shell-frame
+    :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
+    background: transparent;
+  }
 }
 
 /* The design system's raised step (`--oct-surface`) is the opaque floating
