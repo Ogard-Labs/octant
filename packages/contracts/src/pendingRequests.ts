@@ -391,6 +391,11 @@ export const PendingRequest = Schema.Union([
     browserOrigin: Schema.optional(
       Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2048)),
     ),
+    /**
+     * Whether this ask may also be answered with `rememberForProject: true`
+     * by the host's own person. Absent when the ask is one-shot only.
+     */
+    canRememberForProject: Schema.optional(Schema.Literal(true)),
     answer: CodePendingApprovalAnswer,
   })
 

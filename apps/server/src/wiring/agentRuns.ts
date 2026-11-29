@@ -1,4 +1,5 @@
 import { isAgentRunActiveStatus } from "@octant/domain";
+import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeAgentRunParentThreadId,
@@ -140,7 +141,6 @@ import { effectiveAgentRunExecutionTarget } from "@octant/domain/agent-run-polic
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   activeChatTurns,
-  appToolThreadLevel,
   browserToolTransport,
   chatTurnAnsweredAttempt,
   modelCanTakeDelegatedWork,
@@ -1108,7 +1108,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 toolConstraints: [],
                 inPlan: (runningWorkTurnAccess(id) ?? thread.access) === "plan",
                 // The level the lead's own gate judges, Strict included.
-                carriesTools: carries(thread, appToolThreadLevel(thread, resolveThreadStrict(id))),
+                carriesTools: carries(
+                  thread,
+                  appToolLevelForThread(persistence, thread, resolveThreadStrict(id)),
+                ),
               }
             : undefined;
         }
@@ -1119,7 +1122,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 toolConstraints: thread.toolConstraints ?? [],
                 inPlan: codeParentActiveTurn(thread).executionPolicy === "plan",
                 // The level the lead's own gate judges, Strict included.
-                carriesTools: carries(thread, appToolThreadLevel(thread, resolveThreadStrict(id))),
+                carriesTools: carries(
+                  thread,
+                  appToolLevelForThread(persistence, thread, resolveThreadStrict(id)),
+                ),
               }
             : undefined;
         }

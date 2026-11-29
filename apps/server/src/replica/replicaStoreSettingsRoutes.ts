@@ -1,13 +1,11 @@
 /**
- * Host-only routes for Settings › Sync: read the store choice, change it, and
- * run Test connection.
+ * Routes for Settings › Sync: read the store choice, change it, and run Test
+ * connection.
  *
- * Store setup is host authority: a paired phone is refused
- * even if transport policy regressed. Three layers keep it off the remote
- * listener - the route answers only a loopback host name, it is registered on
- * the loopback chain outside the shared product dispatch the remote gateway
- * uses, and `/api/replica-store` is a remote local-only prefix - and the
- * principal check refuses anything that is not a local window.
+ * Store setup requires host-person authority (`principalActsAsHostPerson`), so
+ * a local window or a Full host-person paired device may reach these routes
+ * through the shared authenticated product dispatch while restricted,
+ * hub-introduced, and agent-grant sessions are refused.
  *
  * A bucket's key pair arrives in exactly one command and goes straight to the
  * host credential store. No response, refusal, or error message echoes a

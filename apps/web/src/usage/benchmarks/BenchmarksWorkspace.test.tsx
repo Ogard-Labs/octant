@@ -154,7 +154,7 @@ function pricedReport(): TurnDiagnosticsReport {
 }
 
 describe("the Benchmarks source of Usage", () => {
-  it("offers Benchmarks beside Diagnostics when the host can run them", async () => {
+  it("offers Benchmarks beside Turn health when the host can run them", async () => {
     const actor = user();
     render(
       <UsageWorkspace
@@ -164,7 +164,7 @@ describe("the Benchmarks source of Usage", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Diagnostics" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn health" })).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Benchmarks" }));
 
     expect(await screen.findByRole("heading", { name: "Benchmarks" })).toBeInTheDocument();

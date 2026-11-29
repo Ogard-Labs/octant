@@ -15,9 +15,10 @@ import type {
   CodeIntelligenceAnswer,
 } from "@octant/contracts/code-language";
 import { createHash, randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Schema } from "effect";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
@@ -26,11 +27,13 @@ import type {
   CodeRelativePath,
   CodeThread,
   CodeThreadId,
+  DiagnosticLanguageServers,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
 import {
+  CodeLanguageRefusalReason,
   MAX_CODE_LANGUAGE_DOCUMENT_TEXT_LENGTH,
   type CodeLanguageApprovalRequest,
   type CodeLanguageApprovalResult,
@@ -39,7 +42,7 @@ import {
   type CodeLanguagePosition,
   type CodeLanguageReadRequest,
   type CodeLanguageReadResult,
-  type CodeLanguageRefusalReason,
+  type CodeLanguageRefusalReason as CodeLanguageRefusalReasonType,
   type CodeLanguageReferenceSupport,
   type CodeLanguageUnavailableReason,
 } from "@octant/contracts/code-language";
@@ -64,6 +67,8 @@ import { pathInResolvedRoot, type CodeFolderRootResolution } from "./codeProject
 import {
   LANGUAGE_SERVER_FRAME_CAP_BYTES,
   LanguageServerConnection,
+  type LanguageServerLogEntry,
+  type LanguageServerLogLevel,
   type LanguageServerResponse,
 } from "./languageServerConnection";
 import type {
@@ -96,6 +101,36 @@ const STOP_GRACE_MS = 2_000;
 const SWEEP_INTERVAL_MS = 60_000;
 /** Room for the JSON-RPC envelope around a document's text. */
 const FRAME_ENVELOPE_BYTES = 64 * 1024;
+/** Bounded in-memory ring buffer for `window/logMessage` entries shown under Diagnostics. */
+export const MAX_LANGUAGE_SERVER_LOG_ENTRIES = 200;
+const CACHE_INDEX_FILENAME = "cache-index.json";
+const CACHE_KEY_SHAPE = /^[a-f0-9]{32}$/;
+const isCodeLanguageRefusalReason = Schema.is(CodeLanguageRefusalReason);
+
+/** One redacted, bounded `window/logMessage` entry kept in memory for Diagnostics. */
+export interface LanguageServerDiagnosticLogEntry {
+  readonly timestamp: string;
+  readonly level: LanguageServerLogLevel;
+  readonly launchClass: ExtensionLanguageServerClass;
+  readonly message: string;
+}
+
+/** Language-server lifecycle counts and bounded log entries for Diagnostics. */
+export interface LanguageServerDiagnosticsSnapshot {
+  readonly running: number;
+  readonly starts: number;
+  readonly crashes: number;
+  readonly refusals: ReadonlyArray<{
+    readonly reason: CodeLanguageRefusalReasonType;
+    readonly count: number;
+  }>;
+  readonly logs: ReadonlyArray<LanguageServerDiagnosticLogEntry>;
+}
+
+interface CacheIndexEntry {
+  readonly checkoutId: string;
+  readonly componentKey: string;
+}
 
 /**
  * Octant's own table from file name to Language Server Protocol language.
@@ -470,6 +505,11 @@ export class CodeLanguageService {
   readonly #stopGraceMs: number;
   readonly #servers = new Map<string, ServerRecord>();
   readonly #documents = new Map<string, DocumentReference>();
+  readonly #logs: LanguageServerDiagnosticLogEntry[] = [];
+  readonly #refusals = new Map<CodeLanguageRefusalReasonType, number>();
+  #starts = 0;
+  #crashes = 0;
+  #cacheIndexOp: Promise<void> = Promise.resolve();
   #sweepTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: CodeLanguageServiceOptions) {
@@ -500,7 +540,199 @@ export class CodeLanguageService {
     this.#sweepTimer.unref?.();
   }
 
+  /**
+   * Lifecycle counts and bounded `window/logMessage` ring buffer for
+   * Diagnostics. Carries no checkout paths, file content, or secrets.
+   */
+  diagnostics(): LanguageServerDiagnosticsSnapshot {
+    let running = 0;
+    for (const record of this.#servers.values()) {
+      if (record.state === "ready" || record.state === "starting") running += 1;
+    }
+    const refusals = [...this.#refusals.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([reason, count]) => ({ reason, count }));
+    return {
+      running,
+      starts: this.#starts,
+      crashes: this.#crashes,
+      refusals,
+      logs: [...this.#logs],
+    };
+  }
+
+  /**
+   * Counts only, for redacted failure-anchored diagnostics packets; absent
+   * until a server has started, crashed, or been refused.
+   */
+  diagnosticsCounts(): DiagnosticLanguageServers | undefined {
+    const snapshot = this.diagnostics();
+    if (snapshot.starts === 0 && snapshot.crashes === 0 && snapshot.refusals.length === 0) {
+      return undefined;
+    }
+    return {
+      starts: snapshot.starts,
+      crashes: snapshot.crashes,
+      refusals: snapshot.refusals,
+    };
+  }
+
+  /**
+   * Stops any running servers for `checkoutId` and removes their private cache
+   * directories under `cacheRoot`. Returns how many cache directories were
+   * removed.
+   */
+  async removeCheckoutCache(checkoutId: CodeCheckoutId | string): Promise<number> {
+    const id = String(checkoutId);
+    const matchingRecords = [...this.#servers.values()].filter(
+      (record) => String(record.checkoutId) === id,
+    );
+    await Promise.all(matchingRecords.map((record) => this.#retire(record)));
+    return this.#removeCachesWhere(
+      (entry) => entry.checkoutId === id,
+      matchingRecords.map((record) => record.key),
+    );
+  }
+
+  /**
+   * Stops any running servers belonging to an uninstalled language-server
+   * component (or its package id prefix `<extensionId>:`) and removes their
+   * private cache directories under `cacheRoot`.
+   */
+  async removeComponentCache(componentOrExtensionId: string): Promise<number> {
+    const matches = (componentKey: string) =>
+      componentKey === componentOrExtensionId ||
+      componentKey.startsWith(`${componentOrExtensionId}:`);
+    const matchingRecords = [...this.#servers.values()].filter((record) =>
+      matches(record.component.componentKey),
+    );
+    await Promise.all(matchingRecords.map((record) => this.#retire(record)));
+    return this.#removeCachesWhere(
+      (entry) => matches(entry.componentKey),
+      matchingRecords.map((record) => record.key),
+    );
+  }
+
+  #observeRefusal<T extends { readonly status: string; readonly reason?: unknown }>(result: T): T {
+    if (result.status === "refused" && isCodeLanguageRefusalReason(result.reason)) {
+      this.#refusals.set(result.reason, (this.#refusals.get(result.reason) ?? 0) + 1);
+    }
+    return result;
+  }
+
+  #recordLogMessage(record: ServerRecord, entry: LanguageServerLogEntry): void {
+    // Path and secret redaction already ran inside `LanguageServerConnection`
+    // before length bounding so truncation cannot split a path or quoted secret.
+    if (entry.message.trim().length === 0) return;
+    if (this.#logs.length >= MAX_LANGUAGE_SERVER_LOG_ENTRIES) {
+      this.#logs.shift();
+    }
+    this.#logs.push({
+      timestamp: new Date(this.#now()).toISOString(),
+      level: entry.level,
+      launchClass: record.component.launchClass,
+      message: entry.message,
+    });
+  }
+
+  #enqueueCacheIndex<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.#cacheIndexOp.then(work, work);
+    this.#cacheIndexOp = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  async #readCacheIndex(): Promise<Record<string, CacheIndexEntry>> {
+    try {
+      const raw = await readFile(join(this.#cacheRoot, CACHE_INDEX_FILENAME), "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+      const entries: Record<string, CacheIndexEntry> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (
+          CACHE_KEY_SHAPE.test(key) &&
+          typeof value === "object" &&
+          value !== null &&
+          typeof (value as { checkoutId?: unknown }).checkoutId === "string" &&
+          typeof (value as { componentKey?: unknown }).componentKey === "string"
+        ) {
+          entries[key] = {
+            checkoutId: (value as { checkoutId: string }).checkoutId,
+            componentKey: (value as { componentKey: string }).componentKey,
+          };
+        }
+      }
+      return entries;
+    } catch {
+      return {};
+    }
+  }
+
+  async #writeCacheIndex(entries: Readonly<Record<string, CacheIndexEntry>>): Promise<void> {
+    try {
+      await mkdir(this.#cacheRoot, { recursive: true, mode: 0o700 });
+      const indexPath = join(this.#cacheRoot, CACHE_INDEX_FILENAME);
+      await writeFile(indexPath, JSON.stringify(entries), { encoding: "utf8", mode: 0o600 });
+      await chmod(indexPath, 0o600).catch(() => undefined);
+    } catch {
+      // Cache index write failure never blocks serving or cleanup.
+    }
+  }
+
+  #recordCacheEntry(key: string, checkoutId: string, componentKey: string): void {
+    if (!CACHE_KEY_SHAPE.test(key)) return;
+    void this.#enqueueCacheIndex(async () => {
+      const index = await this.#readCacheIndex();
+      if (index[key]?.checkoutId === checkoutId && index[key]?.componentKey === componentKey) {
+        return;
+      }
+      index[key] = { checkoutId, componentKey };
+      await this.#writeCacheIndex(index);
+    });
+  }
+
+  #removeCachesWhere(
+    predicate: (entry: CacheIndexEntry) => boolean,
+    extraKeys: ReadonlyArray<string> = [],
+  ): Promise<number> {
+    return this.#enqueueCacheIndex(async () => {
+      const index = await this.#readCacheIndex();
+      const toRemove = new Set<string>();
+      for (const key of extraKeys) {
+        if (CACHE_KEY_SHAPE.test(key)) toRemove.add(key);
+      }
+      for (const [key, entry] of Object.entries(index)) {
+        if (CACHE_KEY_SHAPE.test(key) && predicate(entry)) {
+          toRemove.add(key);
+        }
+      }
+      if (toRemove.size === 0) return 0;
+      let removed = 0;
+      for (const key of toRemove) {
+        delete index[key];
+        const directory = join(this.#cacheRoot, key);
+        try {
+          await rm(directory, { recursive: true, force: true });
+          removed += 1;
+        } catch {
+          // Best-effort cleanup of one cache folder never blocks others.
+        }
+      }
+      await this.#writeCacheIndex(index);
+      return removed;
+    });
+  }
+
   async syncDocument(
+    caller: CodeLanguageCaller,
+    request: CodeLanguageDocumentRequest,
+  ): Promise<CodeLanguageDocumentResult> {
+    return this.#observeRefusal(await this.#syncDocumentInner(caller, request));
+  }
+
+  async #syncDocumentInner(
     caller: CodeLanguageCaller,
     request: CodeLanguageDocumentRequest,
   ): Promise<CodeLanguageDocumentResult> {
@@ -620,6 +852,13 @@ export class CodeLanguageService {
   }
 
   async read(
+    caller: CodeLanguageCaller,
+    request: CodeLanguageReadRequest,
+  ): Promise<CodeLanguageReadResult> {
+    return this.#observeRefusal(await this.#readInner(caller, request));
+  }
+
+  async #readInner(
     caller: CodeLanguageCaller,
     request: CodeLanguageReadRequest,
   ): Promise<CodeLanguageReadResult> {
@@ -1124,6 +1363,14 @@ export class CodeLanguageService {
     request: CodeLanguageAgentRead,
     options?: CodeLanguageAgentReadOptions,
   ): Promise<CodeLanguageAgentReadResult> {
+    return this.#observeRefusal(await this.#readForAgentInner(scopeId, request, options));
+  }
+
+  async #readForAgentInner(
+    scopeId: WindowId,
+    request: CodeLanguageAgentRead,
+    options?: CodeLanguageAgentReadOptions,
+  ): Promise<CodeLanguageAgentReadResult> {
     if (options?.signal?.aborted === true) return { status: "unavailable", reason: "timed-out" };
     const deadline =
       options?.deadlineMs === undefined
@@ -1444,6 +1691,9 @@ export class CodeLanguageService {
       if (!live || idle) stops.push(this.#retire(record));
     }
     await Promise.all(stops);
+    await this.#removeCachesWhere(
+      (entry) => this.#authority.readCheckout(entry.checkoutId as CodeCheckoutId) === undefined,
+    );
   }
 
   /**
@@ -1455,6 +1705,13 @@ export class CodeLanguageService {
    * could not start.
    */
   async approve(
+    caller: CodeLanguageCaller,
+    request: CodeLanguageApprovalRequest,
+  ): Promise<CodeLanguageApprovalResult> {
+    return this.#observeRefusal(await this.#approveInner(caller, request));
+  }
+
+  async #approveInner(
     caller: CodeLanguageCaller,
     request: CodeLanguageApprovalRequest,
   ): Promise<CodeLanguageApprovalResult> {
@@ -1989,6 +2246,7 @@ export class CodeLanguageService {
       activeSandboxPolicy(String(record.watchThreadId)) !== record.sandboxPolicy
     )
       return "crashed";
+    this.#recordCacheEntry(record.key, String(record.checkoutId), record.component.componentKey);
     const outcome = await this.#processes.launch({
       ...(record.sandboxPolicy === undefined ? {} : { sandboxPolicy: record.sandboxPolicy }),
       ownerId: record.key,
@@ -2037,6 +2295,13 @@ export class CodeLanguageService {
         record.pushed.set(document.uri, diagnostics);
         wakePushedWaiters(record, document.uri);
       },
+      redactLogMessage: (message) => {
+        const installRoot = installRootOf(record);
+        return message
+          .replaceAll(record.rootPath, "<checkout>")
+          .replaceAll(installRoot, "<install>");
+      },
+      onLogMessage: (entry) => this.#recordLogMessage(record, entry),
     });
     record.connection = connection;
     void child.exited.then(() => {
@@ -2072,6 +2337,7 @@ export class CodeLanguageService {
       connection.notify("textDocument/didOpen", { textDocument: documentItem(document) });
     }
     record.state = "ready";
+    this.#starts += 1;
     this.#watch(record, connection, generation);
     return "ready";
   }
@@ -2090,6 +2356,7 @@ export class CodeLanguageService {
     ) {
       return Promise.resolve("crashed");
     }
+    this.#crashes += 1;
     record.generation += 1;
     record.connection?.close();
     record.connection = undefined;

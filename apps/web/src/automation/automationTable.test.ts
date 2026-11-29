@@ -19,15 +19,20 @@ const weekly = {
 } as const;
 
 describe("the run strip", () => {
-  it("always draws seven cells with the newest run in the last one", () => {
+  it("draws only the runs there were, newest last, at most seven", () => {
+    // Seven outlined empty cells on a routine that never ran read as a
+    // loading skeleton on every row.
     const cells = runStripCells([
       { lifecycle: "failed", at: at(48) },
       { lifecycle: "completed", at: at(24) },
     ]);
-    expect(cells).toHaveLength(7);
-    expect(cells.slice(0, 5).every((cell) => cell.tone === "empty")).toBe(true);
-    expect(cells[5]?.tone).toBe("failure");
-    expect(cells[6]?.tone).toBe("success");
+    expect(cells.map((cell) => cell.tone)).toEqual(["failure", "success"]);
+    expect(runStripCells(undefined)).toEqual([]);
+    expect(
+      runStripCells(
+        Array.from({ length: 9 }, (_, index) => ({ lifecycle: "completed", at: at(index) })),
+      ),
+    ).toHaveLength(7);
   });
 
   it("says what the cells show in words", () => {

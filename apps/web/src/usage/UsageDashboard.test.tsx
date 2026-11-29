@@ -185,7 +185,7 @@ describe("UsageDashboard", () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     expect(await screen.findByText("Total requests")).toBeInTheDocument();
-    expect(screen.getByText("Exact: 1")).toBeInTheDocument();
+    expect(screen.getByText(/^1 exact/)).toBeInTheDocument();
     expect(screen.getByLabelText("Usage by provider")).toBeInTheDocument();
   });
 
@@ -290,10 +290,10 @@ describe("UsageDashboard", () => {
     expect(screen.getByText("Retry")).toBeInTheDocument();
   });
 
-  it("always renders the unavailable quality badge and never hides unavailable as zero", async () => {
+  it("always says how many readings are unavailable and never hides them as zero", async () => {
     const client = createMockClient(unavailableResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByText("Unavailable: 1")).toBeInTheDocument();
+    expect(await screen.findByText(/\b1 unavailable\b/)).toBeInTheDocument();
     expect(
       screen.getByText(
         /Some usage is unavailable or estimated. It is labelled as such, never shown as zero cost./,

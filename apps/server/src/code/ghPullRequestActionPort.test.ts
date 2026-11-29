@@ -438,4 +438,137 @@ describe("pull-request action port", () => {
     });
     await expect(port.summary(identity, signal)).resolves.toEqual({ status: "unavailable" });
   });
+
+  it("reads requested and candidate reviewers in action context while excluding the pull request author", async () => {
+    const ok = (value: unknown) => ({ exitCode: 0, stdout: JSON.stringify(value) });
+    const { port } = fixture([
+      ok({ labels: [] }),
+      ok([]),
+      ok({
+        data: {
+          repository: {
+            assignableUsers: {
+              nodes: [{ login: "author-user" }, { login: "alice" }, { login: "bob" }],
+            },
+            pullRequest: {
+              author: { login: "author-user" },
+              reviewRequests: {
+                nodes: [{ requestedReviewer: { login: "alice" } }],
+              },
+              reviewThreads: { nodes: [] },
+            },
+          },
+        },
+      }),
+    ]);
+    await expect(port.readContext(identity, signal)).resolves.toEqual({
+      status: "read",
+      labels: [],
+      repositoryLabels: [],
+      reviewThreads: [],
+      requestedReviewers: ["alice"],
+      candidateReviewers: ["alice", "bob"],
+    });
+  });
+
+  it("submits inline line comments on a review and rejects invalid paths or sides", async () => {
+    const head = "a".repeat(40);
+    const { port, run } = fixture([{ exitCode: 0, stdout: "{}" }]);
+    await expect(
+      port.review(
+        {
+          ...identity,
+          event: "comment",
+          headSha: head,
+          body: "Inline review",
+          comments: [{ path: "src/index.ts", side: "RIGHT", line: 42, body: "Nit: rename." }],
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "done" });
+    expect(JSON.parse(run.mock.calls[0]?.[1].stdin ?? "{}")).toEqual({
+      event: "COMMENT",
+      commit_id: head,
+      body: "Inline review",
+      comments: [{ path: "src/index.ts", side: "RIGHT", line: 42, body: "Nit: rename." }],
+    });
+    await expect(
+      port.review(
+        {
+          ...identity,
+          event: "comment",
+          headSha: head,
+          comments: [{ path: "../outside.ts", side: "RIGHT", line: 1, body: "bad" }],
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+  });
+
+  it("requests and removes reviewers and edits title and body through stdin", async () => {
+    const { port, run } = fixture([
+      { exitCode: 0, stdout: "" },
+      { exitCode: 0, stdout: "" },
+    ]);
+    await expect(
+      port.requestReviewers({ ...identity, add: ["alice"], remove: ["bob"] }, signal),
+    ).resolves.toEqual({ status: "done" });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "edit",
+      "7",
+      "--repo",
+      "octant/octant",
+      "--add-reviewer",
+      "alice",
+      "--remove-reviewer",
+      "bob",
+    ]);
+    await expect(
+      port.edit({ ...identity, title: "New title", body: "- [x] Done" }, signal),
+    ).resolves.toEqual({ status: "done" });
+    expect(run.mock.calls[1]?.[0]).toEqual([
+      "pr",
+      "edit",
+      "7",
+      "--repo",
+      "octant/octant",
+      "--title",
+      "New title",
+      "--body-file",
+      "-",
+    ]);
+    expect(run.mock.calls[1]?.[1].stdin).toBe("- [x] Done");
+  });
+
+  it("verifies GraphQL subject ownership before adding or removing a reaction", async () => {
+    const owns = {
+      exitCode: 0,
+      stdout: JSON.stringify({
+        data: {
+          node: {
+            issue: { number: 7, repository: { name: "octant", owner: { login: "octant" } } },
+          },
+        },
+      }),
+    };
+    const otherPr = {
+      exitCode: 0,
+      stdout: JSON.stringify({
+        data: {
+          node: {
+            issue: { number: 99, repository: { name: "octant", owner: { login: "octant" } } },
+          },
+        },
+      }),
+    };
+    const { port, run } = fixture([owns, { exitCode: 0, stdout: "{}" }, otherPr]);
+    await expect(
+      port.react({ ...identity, subjectId: "IC_7", content: "THUMBS_UP" }, signal),
+    ).resolves.toEqual({ status: "done" });
+    await expect(
+      port.react({ ...identity, subjectId: "IC_99", content: "THUMBS_UP" }, signal),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+    expect(run).toHaveBeenCalledTimes(3);
+  });
 });

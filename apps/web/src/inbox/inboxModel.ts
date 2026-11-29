@@ -120,6 +120,22 @@ export function linearIssueSeenKey(row: LinearIssueRow): string {
   return `linear:${row.id}`;
 }
 
+/**
+ * The GitHub and Linear rows the Inbox shows with an unseen dot. The rail's
+ * Inbox count adds these to the threads that need the person, so the count
+ * and the page agree on what is new.
+ */
+export function unseenAssignedItemCount(
+  github: ReadonlyArray<GithubAssignedWorkItem>,
+  linear: ReadonlyArray<LinearIssueRow>,
+  seen: ReadonlySet<string>,
+): number {
+  return (
+    github.filter((item) => !seen.has(assignedWorkSeenKey(item))).length +
+    linear.filter((row) => !seen.has(linearIssueSeenKey(row))).length
+  );
+}
+
 /** Decode the signal's Project so cross-Project opens can switch Project. */
 export function inboxThreadProjectId(signal: ThreadAttentionSignal): ProjectId | undefined {
   return signal.projectId === undefined ? undefined : decodeProjectId(signal.projectId);

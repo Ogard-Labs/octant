@@ -286,7 +286,13 @@ host takes the glass away or puts it back when those settings change. Mica start
 from the opaque frame colour, and the window's background turns clear only once
 Mica is set, so it never flashes black or sharp. The renderer relaxes its
 opaque wash only on the host's word that one of these materials is applied
-(`html[data-octant-host-vibrancy="active"]`), whichever it is.
+(`html[data-octant-host-vibrancy="active"]`), whichever it is. Until then the
+page paints the application background under the whole desktop window, macOS
+full screen included: the rule keys on the desktop window's mark
+(`html[data-octant-desktop-window="true"]`), not the titlebar inset's, which
+drops in full screen. Keyed on the inset, the transparent window showed white
+unpainted strips there wherever the shell did not reach (packaged app, macOS 27,
+2026-11-29).
 
 The native material sits above the application ground, which the renderer
 draws inside the page: it never blurs, recolours, re-tints or covers the
@@ -1877,7 +1883,7 @@ narrowest pane's width.
   word at medium in the warning ink), icons 16px, nothing filled at rest.
 - **The line above the box** (start screens): the [plan usage
   line](docs/design/start-screen.md#plan-usage-line) alone, at the box's right
-  edge, in words ("85% left, resets in 4d 21h"). It is a fact about the
+  edge, in words, each window named ("Week: 85% left, resets in 4d 21h"). It is a fact about the
   provider, not a control, so it stays out of the row of controls; its 20px
   stays reserved so a provider without a window moves nothing.
 - **Notices** are never in the box: each is the callout's compact card directly
@@ -1928,6 +1934,10 @@ Surface (measure 880px, or wide)
   - A card's label, its rows' glyphs and text, and its notes stand on one inset
     (16px), and its trailing items (counts, statuses, times, menus) end on the
     inset's other side, 16px in.
+  - The page tables (Agents, Artifacts, Automations) share one toolbar: the
+    search field 20rem wide on the left edge and the rest ending on the right
+    edge, so the search ends at one x on all three, and each view switch is in
+    words.
   - Sibling destinations end their content on the same right edge, so the
     Inbox and To-dos open to the same width, and a list page whose header holds
     an icon cluster ends it on the search field's right edge (Issues as Pull
@@ -2062,7 +2072,8 @@ the earlier note that the approval card's buttons and copy stay unchanged.
   tool kind's glyph, a question mark for a question, the tone's icon for a
   notice, whose tile takes the tone at 16%); then the title in the primary
   ink at 500 and one line under it in the secondary ink at the detail size
-  (why the thread asks; "Your input · 3 questions"). No accent-coloured text.
+  (why the thread asks; a question set's progress, "1 of 3"). No
+  accent-coloured text.
 - **Well.** What the person answers about (a command, a path, a plan) sits in
   a wash of the ink at 6% (`--oct-fill-3`) on `--oct-radius-sm`, 8 by 12px,
   in the mono face at the detail size, wrapped rather than cut. The tray well
@@ -2074,6 +2085,27 @@ the earlier note that the approval card's buttons and copy stay unchanged.
   answer that proceeds last as the default button. Every answer is a real
   small button, secondary or default; none is bare text. A question's options
   keep their 1–9 number keys; no card adds another shortcut.
+- **Question card** (maintainer request, 2026-11-29). Compact, so a set of
+  questions does not fill the window. A question's short header and a limit
+  on its choices are the UI face at the detail size in the secondary ink,
+  never the code face; its prompt is the primary ink at 500. Each option is one
+  row on `--oct-radius-sm`, 4px by 8px: a 14px mark (`OctantCheckbox`, or a
+  ring drawn to the same recipe for one choice), the words at the regular
+  weight, the description in the secondary ink at the detail size on the same
+  line when it fits whole and under the words when not, and the number key's
+  quiet cap at the trailing edge. Rows sit 2px apart with no border; under the
+  pointer `--oct-wash-hover`, pressed `--oct-wash-pressed`, chosen
+  `--oct-fill-2` with the mark in the accent. Recommended is the secondary badge at
+  the regular weight. The written answer and the comment wait behind a quieter
+  row (**Other…**, **Anything to add?**) that opens a field on the words'
+  edge, one line growing to about three. The header ends in a 28px segmented
+  switch of two icon segments (**One at a time**, **All at once**). One at a
+  time keeps the step dots (6px, filled once answered, a ring while not, the
+  shown one 14px wide) at the leading edge of the answers row, then
+  Dismiss, Back and Next or Send answers. A step does not animate, and the
+  stacked list fades over 24px at the edge it continues past. Increased
+  contrast draws the strong hairline round a chosen row; forced colours draw
+  it in `Highlight`.
 - **States.** Increased contrast and reduced transparency make the fill
   opaque and draw the strong border; forced colours draw a `CanvasText` edge.
 
@@ -2135,8 +2167,11 @@ of its rows is here.
 - **A thinking row** (`.thinking`) is a 12px meta summary over a 1px rule in
   the strong border at its leading edge, with 16px between rule and text; its
   body is 14px secondary ink.
-- **Cards in a reply** (a file change, a subagent) are the card:
-  `--oct-radius-md`, the card colour, one hairline. A request waiting on the
+- **Cards in a reply** (a file change, a subagent, the finished receipt) are
+  the card: `--oct-radius-md`, the card colour, one hairline, as wide as the
+  reading column like a code block (three widths in one column read as
+  misaligned), 12px apart. A count on one is a figure in the interface face
+  with tabular digits, a path is mono. A request waiting on the
   person is not in the reply: it is a [card above the composer](#cards-above-the-composer).
 
 ### Lists and rows
@@ -2332,7 +2367,16 @@ run already compared the change. The scenes (`apps/web/visual-check.html`, sourc
 Appearance and Usage Settings pages, the Agents, Artifacts and Automations
 tables, the Where, Project and approval menus open, the icon rail alone
 and beside the sidebar with the account menu open, and a thread's subagent progress (the transcript rows, a finished
-child's result line and the composer's folded card). The ground scenes
+child's result line and the composer's folded card). The surface scenes
+(`surfaceScenes.tsx`) draw what a Code thread works in: its transcript (a
+settled turn with its steps opened, a markdown reply with a list, inline code
+and a code block, the files it changed and its finished receipt, then a turn
+still running a command, drawn at its top and at its end), and the Terminal,
+Files, Review and Browser panes, each from the real pane over fixed answers
+with no host (the terminal replays a coloured session, Files opens a file from
+its tree in the editor, Review shows a small diff, and the Browser shows its
+chrome over the start page, with nothing from the web). A tooltip scene rests
+the pointer on the rail's Search face past the tooltip's delay. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level
 with and without a Tint, both Show behind scopes, and Reduce transparency and
@@ -2340,8 +2384,8 @@ Increase contrast once each, a covering set rather than every combination. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
 Each scene is drawn in light and
-dark at 1280 by 800, and the tables, the side panel and the subagent progress
-again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
+dark at 1280 by 800, and the tables, the side panel, the subagent progress,
+the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of
 its pixels differ by more than 24 in any channel (6 for the ground scenes,
@@ -2349,7 +2393,7 @@ whose faint ASCII field would vanish inside 24), or its size changes. The run
 then uploads `visual-check-1` and `visual-check-2` artifacts (the pictures are
 drawn in two halves at once, reported as one `Visual check`) with the actual, baseline and diff
 pictures (differences in red). It does not cover the packaged app, the native
-material itself, the transcript, other screens, or anything that moves.
+material itself, other screens, or anything that moves.
 
 An intended change never blocks a pull request: add the `design change` label.
 The run then draws the new pictures in update mode, uploads them as the

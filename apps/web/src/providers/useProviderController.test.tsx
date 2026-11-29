@@ -3819,6 +3819,7 @@ function observation(patch: Partial<ProviderObservedState> = {}): ProviderObserv
       | "reviewVerdicts"
       | "appManagedToolsAtFullAccess"
       | "appManagedToolsOutsideStrict"
+      | "appManagedToolsInTrustedProject"
       | "turnModes"
     >,
     observedAt: "2026-07-14T10:00:00.000Z" as never,
@@ -3843,6 +3844,7 @@ function failureObservation(
       | "reviewVerdicts"
       | "appManagedToolsAtFullAccess"
       | "appManagedToolsOutsideStrict"
+      | "appManagedToolsInTrustedProject"
       | "turnModes"
     >,
     message: "Provider probe failed.",

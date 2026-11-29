@@ -682,9 +682,9 @@ credential values. Built, with one part remaining:
   nothing. Restoring waits for the host's providers to finish warming,
   because a routine's eligibility reads what its provider supports; a
   provider that is not available then lapses the grant.
-- Not built yet: a restored grant takes no lease on the background native
-  owner. It runs only while a local window that holds its Project is open,
-  until the person reviews it again.
+- A restored persistent grant also requests a lease on the background native
+  owner when background native ownership is enabled, so restored grants keep
+  running without a local window holding the Project open.
 
 Credential fill/submit, sign-in, page scripts, uploads and download saves retain
 their separate gates. A delegated session permission authorizes none of them. A named routine may

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  decodeEventActor,
   decodeProjectId,
   decodeUtcTimestamp,
   decodeWindowId,
@@ -91,6 +92,9 @@ function fixture(
         }),
     ),
     review: vi.fn(options.forge?.review ?? (async () => done)),
+    requestReviewers: vi.fn(options.forge?.requestReviewers ?? (async () => done)),
+    edit: vi.fn(options.forge?.edit ?? (async () => done)),
+    react: vi.fn(options.forge?.react ?? (async () => done)),
     readContext: vi.fn(
       options.forge?.readContext ??
         (async () => ({
@@ -801,6 +805,106 @@ describe("stack merge", () => {
         outcome: { status: "refused", reason: "checks-not-passing" },
       });
       expect(merge).toHaveBeenCalledTimes(2);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("submits batched inline line comments, reviewer requests, reactions, and enforces optimistic body-hash conflict checks on edit", async () => {
+    const head = "a".repeat(40);
+    const liveHash = "1".repeat(64);
+    const staleHash = "2".repeat(64);
+    const { service, forge, store } = fixture({
+      forge: {
+        summary: async () => ({
+          status: "read",
+          state: "open",
+          headBranch: "feature/x",
+          baseBranch: "main",
+          headSha: head,
+          bodySha256: liveHash,
+          updatedAt: "2026-10-31T12:00:00Z",
+          mergeability: "mergeable",
+        }),
+      },
+    });
+    const deviceActor = decodeEventActor({
+      kind: "remote-device",
+      actorId: "00000000-0000-4000-8000-000000000917",
+      deviceId: "00000000-0000-4000-8000-000000000917",
+    });
+    try {
+      await expect(
+        service.act(
+          windowId,
+          {
+            kind: "review-comment",
+            ...target,
+            headSha: head,
+            comments: [{ path: "src/a.ts", side: "RIGHT", line: 10, body: "secret nit" }],
+          },
+          signal(),
+          "local-window",
+          deviceActor,
+        ),
+      ).resolves.toEqual({ status: "done" });
+
+      await expect(
+        service.act(
+          windowId,
+          { kind: "request-reviewers", ...target, add: ["alice"], remove: [] },
+          signal(),
+          "local-window",
+          deviceActor,
+        ),
+      ).resolves.toEqual({ status: "done" });
+
+      // Stale body hash must be refused BEFORE calling forge.edit.
+      await expect(
+        service.act(
+          windowId,
+          { kind: "edit", ...target, body: "- [x] Done", expectedBodySha256: staleHash },
+          signal(),
+          "local-window",
+          deviceActor,
+        ),
+      ).resolves.toEqual({ status: "refused", reason: "stale" });
+      expect(forge.edit).not.toHaveBeenCalled();
+
+      // Matching body hash succeeds.
+      await expect(
+        service.act(
+          windowId,
+          { kind: "edit", ...target, body: "- [x] Done", expectedBodySha256: liveHash },
+          signal(),
+          "local-window",
+          deviceActor,
+        ),
+      ).resolves.toEqual({ status: "done" });
+      expect(forge.edit).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.act(
+          windowId,
+          { kind: "react", ...target, subjectId: "PR_12", content: "ROCKET" },
+          signal(),
+          "local-window",
+          deviceActor,
+        ),
+      ).resolves.toEqual({ status: "done" });
+
+      const events = store.recorded();
+      expect(events).toHaveLength(5);
+      expect(events.every((event) => event.actor.kind === "remote-device")).toBe(true);
+      // Free-text comment or description body is never written to the journal.
+      expect(JSON.stringify(events)).not.toContain("secret nit");
+      expect(JSON.stringify(events)).not.toContain("- [x] Done");
+      expect(events[0]?.payload).toMatchObject({ action: "review-comment", lineCommentCount: 1 });
+      expect(events[2]?.payload).toMatchObject({
+        action: "edit",
+        result: { status: "refused", reason: "stale" },
+      });
+      expect(events[4]?.payload).toMatchObject({ action: "react", reaction: "ROCKET" });
     } finally {
       store.close();
     }

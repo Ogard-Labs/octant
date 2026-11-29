@@ -333,6 +333,15 @@ describe("Monaco runtime", () => {
     session.dispose();
   });
 
+  it("boxes the current line only while the editor has the keyboard", () => {
+    const session = mount(document.createElement("div"), options());
+    expect(mocks.editorCreate).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ renderLineHighlightOnlyWhenFocus: true }),
+    );
+    session.dispose();
+  });
+
   it("draws the editor's scrollbar as a pane draws its own: the same thumb in the same lane, in the scrollbar's theme roles, with no shadow and no outline", () => {
     const light = resolveEditorColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
     const dark = resolveEditorColorProjection({ mode: "dark", tokens: DEFAULT_DARK_TOKENS });

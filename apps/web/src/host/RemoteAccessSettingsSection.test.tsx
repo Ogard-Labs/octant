@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readPairingCode } from "@octant/domain";
 import { generate } from "lean-qr";
@@ -601,6 +601,46 @@ describe("RemoteAccessSettingsSection", () => {
     expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Pairing code QR" })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain(canonicalProof);
+  });
+
+  it("shows a phone's request that arrives after the code is up within one refresh, without leaving the page", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      let requests: ReadonlyArray<RemotePendingPairingRequest> = [];
+      const host = bridge(selfMade, {
+        listRemotePairingRequests: vi.fn(async () => requests),
+        mintRemotePairingTicket: vi.fn(async (sourceClass) => ({
+          ticketId,
+          ticketProof: canonicalProof,
+          expiresAt: Date.now() + 300_000,
+          sourceClass,
+        })),
+      });
+      render(<RemoteAccessSettingsSection bridge={host} />);
+      await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
+      expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
+
+      // The phone scans the code and asks to pair while the page stays open.
+      requests = [pending];
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(
+        within(screen.getByRole("list", { name: "Pairing requests" })).getByRole("button", {
+          name: "Approve Safari on iPad",
+        }),
+      ).toBeInTheDocument();
+
+      // A request that is withdrawn or answered elsewhere goes when the window is next focused.
+      requests = [];
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() =>
+        expect(screen.queryByRole("list", { name: "Pairing requests" })).not.toBeInTheDocument(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drops a pairing code when the listener moves here or behind the page", async () => {

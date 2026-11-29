@@ -643,7 +643,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: claudeProvider() });
     renderExpanded(<InlineCreateView {...props} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Claude local");
     await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
@@ -662,7 +662,7 @@ describe("ProviderSettingsView", () => {
       expect.objectContaining({ value: "" }),
     );
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     await user.type(within(create).getByLabelText("Provider name"), "Claude key");
     await user.type(within(create).getByLabelText("Claude binary"), "/usr/local/bin/claude");
     await chooseSelectFieldOption(
@@ -687,7 +687,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: claudeProvider() });
     renderExpanded(<InlineCreateView {...props} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Work Claude");
     await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
@@ -715,7 +715,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: claudeProvider() });
     renderExpanded(<InlineCreateView {...props} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Work Claude");
     await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
@@ -735,7 +735,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: claudeProvider() });
     renderExpanded(<InlineCreateView {...props} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     const directory = within(create).getByLabelText("Account directory");
     expect(directory).toHaveAttribute("readonly");
@@ -1064,7 +1064,7 @@ describe("ProviderSettingsView", () => {
     const user = userEvent.setup();
     renderExpanded(<InlineCreateView {...fixture()} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
     await user.type(within(create).getByLabelText("Claude binary"), "claude");
@@ -1202,7 +1202,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ credentialManagementAvailable: false });
     renderExpanded(<InlineCreateView {...props} />);
 
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     const submit = within(create).getByRole("button", { name: "Add Claude" });
     expect(submit).toBeEnabled();
@@ -1695,7 +1695,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Claude local" });
-    expect(within(card).getByText("Claude Agent SDK")).toBeVisible();
+    expect(within(card).getByText("Claude Code")).toBeVisible();
     expect(within(card).getAllByText(/official Claude Code/i)).toHaveLength(2);
     expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
     expect(within(card).getByLabelText("Claude authentication for Claude local")).toHaveTextContent(
@@ -5055,7 +5055,7 @@ describe.each([
       <InlineCreateView {...fixture({ credentialManagementAvailable: false })} />,
       platform.host,
     );
-    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Agent SDK");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await chooseSelectFieldOption(
       user,

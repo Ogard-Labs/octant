@@ -138,11 +138,11 @@ export function UsageWorkspace(props: UsageWorkspaceProps) {
         }}
       >
         {props.historyClient === undefined ? null : (
-          <OctantToggleGroupItem value="provider">Local provider history</OctantToggleGroupItem>
+          <OctantToggleGroupItem value="provider">Spending</OctantToggleGroupItem>
         )}
-        <OctantToggleGroupItem value="octant">Octant records</OctantToggleGroupItem>
+        <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
         {props.diagnosticsClient === undefined ? null : (
-          <OctantToggleGroupItem value="diagnostics">Diagnostics</OctantToggleGroupItem>
+          <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
         )}
         {props.benchmarksClient === undefined ? null : (
           <OctantToggleGroupItem value="benchmarks">Benchmarks</OctantToggleGroupItem>

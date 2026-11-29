@@ -71,6 +71,7 @@ export function ChoiceBlock(props: {
   return (
     <div className="canvas-choice" data-state="can-send">
       <QuestionnaireCard
+        page
         prompt={block.prompt}
         questionnaire={questionnaire}
         submitLabel={`Send to ${runtime.threadLabel}`}

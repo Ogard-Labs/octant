@@ -7,6 +7,7 @@ import {
   decodeUtcTimestamp,
   sameToolActionAuthority,
   type AutomationId,
+  type EventActor,
   type StoredBrowserProfile,
   type WindowId,
   type ApprovedWorkingFolder,
@@ -54,7 +55,7 @@ interface Options {
   readonly canReview: (id: WindowId, target: BrowserSessionTarget) => boolean;
   readonly targets: () => ReadonlyArray<BrowserUploadRecipient>;
   readonly current: (id: AutomationId) => BrowserUploadRecipient | undefined;
-  readonly record: (event: BrowserUploadPermissionChanged) => void;
+  readonly record: (event: BrowserUploadPermissionChanged, actor?: EventActor) => void;
 }
 const refused = (reason: string, message: string): BrowserUploadPermissionsResult => ({
   kind: "upload-permission-refused",
@@ -79,6 +80,7 @@ export class BrowserUploadPermissions {
   async execute(
     windowId: WindowId,
     command: BrowserUploadPermissionsCommand,
+    actor?: EventActor,
   ): Promise<BrowserUploadPermissionsResult> {
     if (!this.#options.isLocalWindow(windowId))
       return refused("not-local", "Upload manifests are reviewed only on the execution host.");
@@ -107,7 +109,7 @@ export class BrowserUploadPermissions {
       const row = this.#permissions.get(command.permissionId);
       if (row === undefined || !this.#options.canReview(windowId, row.permission.target))
         return refused("stale", "That upload permission is no longer available.");
-      this.#remove(row, "revoked", windowId);
+      this.#remove(row, "revoked", windowId, actor);
       return { kind: "upload-permission-revoked", permissionId: command.permissionId };
     }
     if (command.kind === "review") {
@@ -241,7 +243,7 @@ export class BrowserUploadPermissions {
     )
       return refused("stale", "The selected folder or review changed. Review again.");
     try {
-      this.#record(review.row, "granted", windowId);
+      this.#record(review.row, "granted", windowId, undefined, actor);
     } catch {
       return refused("record-failed", "The permission could not be recorded. Nothing was granted.");
     }
@@ -425,24 +427,32 @@ export class BrowserUploadPermissions {
     kind: BrowserUploadPermissionChanged["kind"],
     windowId?: WindowId,
     transferredFiles?: BrowserUploadPermissionChanged["transferredFiles"],
+    actor?: EventActor,
   ) {
-    this.#options.record({
+    const event: BrowserUploadPermissionChanged = {
       kind,
       ...(transferredFiles === undefined ? {} : { transferredFiles }),
       permission: row.permission,
       remainingFiles: row.remainingFiles,
       remainingBytes: row.remainingBytes,
       ...(windowId === undefined ? {} : { windowId }),
-    });
+    };
+    if (actor === undefined) this.#options.record(event);
+    else this.#options.record(event, actor);
   }
-  #remove(row: PermissionRow, kind: "revoked" | "expired" | "changed", windowId?: WindowId) {
+  #remove(
+    row: PermissionRow,
+    kind: "revoked" | "expired" | "changed",
+    windowId?: WindowId,
+    actor?: EventActor,
+  ) {
     if (this.#permissions.get(row.permission.permissionId) !== row) return;
     this.#permissions.delete(row.permission.permissionId);
     row.stop.abort();
     clearTimeout(this.#timers.get(row.permission.permissionId));
     this.#timers.delete(row.permission.permissionId);
     try {
-      this.#record(row, kind, windowId);
+      this.#record(row, kind, windowId, undefined, actor);
     } catch {
       /* Authority ended even if its audit write failed; restart restores none. */
     }

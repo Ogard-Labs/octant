@@ -68,7 +68,12 @@ function threadFilterOf(query: URLSearchParams): string | undefined {
  * however many wait elsewhere; it never widens what the caller is listed.
  */
 function withoutApprovalSubject(request: PendingRequest): PendingRequest {
-  if (request.kind !== "approval" || request.approves === undefined) return request;
+  if (request.kind !== "approval") return request;
+  if (request.mode === "code") {
+    const { approves: _approves, canRememberForProject: _remember, ...rest } = request;
+    return rest;
+  }
+  if (request.approves === undefined) return request;
   const { approves: _approves, ...rest } = request;
   return rest;
 }

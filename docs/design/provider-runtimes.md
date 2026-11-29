@@ -2530,10 +2530,9 @@ is a fact every call site already resolves. Rejected: letting the host offer
 the tools at every level and having the driver drop them, which would tell a
 Strict thread it has tools it cannot call.
 
-Not built yet: a Strict thread in a Project trusted for OpenCode. The
-launch loads the Project's own configuration and admits Octant's tools, but
-the host still reads `unsupported` there, so they are not offered; offering
-them changes what Strict answers, which needs its own decision.
+A Strict thread in a Project trusted for OpenCode also offers Octant's tools:
+the host capability read checks OpenCode Project trust alongside Strict so the
+reported capability matches launch admission.
 
 ### OpenCode's environment under Strict
 

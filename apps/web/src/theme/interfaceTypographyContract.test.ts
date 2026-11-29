@@ -11,6 +11,8 @@ const ordinarySurfaceFiles = [
   "dock.css",
 ] as const;
 const technicalMonoSelectors = new Set([
+  // Data & storage's folder and file paths are identifiers, not prose.
+  ".host-data-map__path",
   // A thread row's branch is a code value, set in mono like the dock's checkout chip.
   ".sidebar-navigation__thread-checkout",
   ".code-worktree-source__disclosure-label",

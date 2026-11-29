@@ -1,14 +1,13 @@
 /**
- * Host-only replica membership routes, and the read-only sync status a paired
- * device may see.
+ * Replica membership routes, and the read-only sync status any paired device
+ * may see.
  *
- * Store setup, join approval, and revocation are host authority: a paired
- * phone must be refused even if transport policy regressed. The commands and
- * the full membership view (matching codes, join requests, what this computer
- * may revoke) are registered only on the loopback chain, outside the shared
- * product dispatch the remote gateway uses, and the principal check refuses
- * anything that is not a local window. The status route rides the shared
- * dispatch and carries nothing a caller could act on.
+ * Store setup, join approval, and revocation require host-person authority:
+ * restricted, hub-introduced, and agent-grant device sessions are refused by
+ * `principalActsAsHostPerson`. The routes ride the shared authenticated product
+ * dispatch (where the remote gateway rewrites verified requests to a loopback
+ * internal target and binds the principal), while `/api/replica-sync/status`
+ * exposes read-only sync state to every paired device.
  */
 
 import {

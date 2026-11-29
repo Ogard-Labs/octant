@@ -75,6 +75,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "open-outline": "arrow.up.right.square",
   "pause-circle-outline": "pause.circle",
   "people-outline": "person.2",
+  "person-add-outline": "person.badge.plus",
   pin: "pin.fill",
   "pin-outline": "pin",
   "play-circle": "play.circle.fill",

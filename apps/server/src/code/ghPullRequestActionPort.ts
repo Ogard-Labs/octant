@@ -1,5 +1,13 @@
+import { createHash } from "node:crypto";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import {
+  MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES,
+  MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS,
+  type CodeCheckoutId,
+  type CodeProjectPullRequestReviewLineComment,
+  type CodePullRequestReactionContent,
+  type CodeThreadId,
+} from "@octant/contracts";
 import type { CodeOperationPullRequestPort } from "./codeOperationService";
 import {
   GhPullRequestPort,
@@ -11,8 +19,22 @@ import {
 } from "./ghPullRequestPort";
 
 const MAX_COMMENT_BYTES = 65_536;
+const MAX_TITLE_BYTES = 1_024;
 const MAX_LABELS = 20;
+const MAX_REVIEWERS = 20;
 const NODE_ID_PATTERN = /^[A-Za-z0-9_=-]{1,128}$/;
+const REVIEWER_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?$/;
+const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
+const VALID_REACTION_CONTENTS: ReadonlySet<string> = new Set([
+  "THUMBS_UP",
+  "THUMBS_DOWN",
+  "LAUGH",
+  "HOORAY",
+  "CONFUSED",
+  "HEART",
+  "ROCKET",
+  "EYES",
+]);
 
 export interface GhPullRequestIdentityRequest {
   readonly owner: string;
@@ -30,6 +52,7 @@ export type GhPullRequestActionResult =
         | "not-closed"
         | "merged"
         | "label-not-found"
+        | "reviewer-not-found"
         | "stale"
         | "own-pull-request"
         | "failed";
@@ -43,18 +66,24 @@ export type GhPullRequestSummaryResult =
   | Readonly<{
       status: "read";
       pullRequestNodeId?: string;
+      title?: string;
+      url?: string;
       state: "open" | "closed" | "merged";
       headBranch: string;
       baseBranch: string;
       headSha: string;
       baseSha?: string;
+      headOwner?: string;
+      crossRepository?: boolean;
+      bodySha256?: string;
+      updatedAt?: string;
       /** "unknown" while GitHub is still working it out, as after a base change. */
       mergeability?: "mergeable" | "conflicting" | "unknown";
     }>
   | Readonly<{ status: "unavailable" }>;
 
 const CONTEXT_THREADS_QUERY =
-  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:50){nodes{id isResolved isOutdated path comments(first:1){nodes{author{login} body}}}}}}}";
+  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){assignableUsers(first:100){nodes{login}} pullRequest(number:$number){author{login} reviewRequests(first:32){nodes{requestedReviewer{... on User{login}}}} reviewThreads(first:50){nodes{id isResolved isOutdated path comments(first:1){nodes{author{login} body}}}}}}}";
 
 export type GhPullRequestActionContextResult =
   | Readonly<{
@@ -71,6 +100,8 @@ export type GhPullRequestActionContextResult =
           excerpt: string;
         }>
       >;
+      requestedReviewers?: ReadonlyArray<string>;
+      candidateReviewers?: ReadonlyArray<string>;
     }>
   | Readonly<{ status: "unavailable"; reason: "disconnected" | "unauthenticated" | "unavailable" }>;
 
@@ -89,6 +120,15 @@ const THREAD_OWNER_QUERY =
 
 const REPLY_MUTATION =
   "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}";
+
+const SUBJECT_OWNER_QUERY =
+  "query($subject:ID!){node(id:$subject){... on PullRequest{number repository{name owner{login}}} ... on IssueComment{issue{number repository{name owner{login}}}} ... on PullRequestReview{pullRequest{number repository{name owner{login}}}} ... on PullRequestReviewComment{pullRequest{number repository{name owner{login}}}}}}";
+
+const ADD_REACTION_MUTATION =
+  "mutation($subject:ID!,$content:ReactionContent!){addReaction(input:{subjectId:$subject,content:$content}){reaction{content}}}";
+
+const REMOVE_REACTION_MUTATION =
+  "mutation($subject:ID!,$content:ReactionContent!){removeReaction(input:{subjectId:$subject,content:$content}){reaction{content}}}";
 
 /**
  * The forge calls behind the person's pull-request actions (labels, comments,
@@ -122,7 +162,7 @@ export class GhPullRequestActionPort {
         "--repo",
         repository,
         "--json",
-        "id,state,headRefName,baseRefName,headRefOid,baseRefOid,mergeable",
+        "id,title,url,state,headRefName,baseRefName,headRefOid,baseRefOid,mergeable,body,updatedAt,isCrossRepository,headRepositoryOwner",
       ],
       undefined,
       signal,
@@ -153,14 +193,40 @@ export class GhPullRequestActionPort {
       /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(value.baseRefOid)
         ? value.baseRefOid
         : undefined;
+    const title =
+      typeof value.title === "string" && value.title.trim().length > 0
+        ? value.title.trim().slice(0, MAX_TITLE_BYTES)
+        : undefined;
+    const url =
+      typeof value.url === "string" && value.url.startsWith("https://") ? value.url : undefined;
+    const headOwner =
+      isRecord(value.headRepositoryOwner) && typeof value.headRepositoryOwner.login === "string"
+        ? value.headRepositoryOwner.login.trim().slice(0, 255)
+        : undefined;
+    const crossRepository =
+      typeof value.isCrossRepository === "boolean" ? value.isCrossRepository : undefined;
+    const bodySha256 =
+      typeof value.body === "string"
+        ? createHash("sha256").update(value.body, "utf8").digest("hex")
+        : undefined;
+    const updatedAt =
+      typeof value.updatedAt === "string" && ISO_UTC_PATTERN.test(value.updatedAt)
+        ? value.updatedAt
+        : undefined;
     return {
       status: "read",
       ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
+      ...(title === undefined ? {} : { title }),
+      ...(url === undefined ? {} : { url }),
       state,
       headBranch: value.headRefName,
       baseBranch: value.baseRefName,
       headSha: value.headRefOid,
       ...(baseSha === undefined ? {} : { baseSha }),
+      ...(headOwner === undefined || headOwner.length === 0 ? {} : { headOwner }),
+      ...(crossRepository === undefined ? {} : { crossRepository }),
+      ...(bodySha256 === undefined ? {} : { bodySha256 }),
+      ...(updatedAt === undefined ? {} : { updatedAt }),
       mergeability:
         value.mergeable === "MERGEABLE"
           ? "mergeable"
@@ -221,7 +287,8 @@ export class GhPullRequestActionPort {
     }
     const viewValue = parseJson(view?.stdout ?? "");
     const labelsValue = parseJson(labels?.stdout ?? "");
-    const nodes = pathOf(parseJson(threads?.stdout ?? ""), [
+    const graphqlValue = parseJson(threads?.stdout ?? "");
+    const nodes = pathOf(graphqlValue, [
       "data",
       "repository",
       "pullRequest",
@@ -231,6 +298,45 @@ export class GhPullRequestActionPort {
     if (!isRecord(viewValue) || !Array.isArray(labelsValue) || !Array.isArray(nodes)) {
       return { status: "unavailable", reason: "unavailable" };
     }
+    const authorLogin = pathOf(graphqlValue, [
+      "data",
+      "repository",
+      "pullRequest",
+      "author",
+      "login",
+    ]);
+    const excludedAuthor =
+      typeof authorLogin === "string" ? authorLogin.trim().toLowerCase() : undefined;
+    const requestNodes = pathOf(graphqlValue, [
+      "data",
+      "repository",
+      "pullRequest",
+      "reviewRequests",
+      "nodes",
+    ]);
+    const assignableNodes = pathOf(graphqlValue, [
+      "data",
+      "repository",
+      "assignableUsers",
+      "nodes",
+    ]);
+    const requestedReviewers = Array.isArray(requestNodes)
+      ? uniqueReviewerLogins(
+          requestNodes.map((entry) =>
+            isRecord(entry) && isRecord(entry.requestedReviewer)
+              ? entry.requestedReviewer.login
+              : undefined,
+          ),
+          32,
+        )
+      : undefined;
+    const candidateReviewers = Array.isArray(assignableNodes)
+      ? uniqueReviewerLogins(
+          assignableNodes.map((entry) => (isRecord(entry) ? entry.login : undefined)),
+          100,
+          excludedAuthor,
+        )
+      : undefined;
     return {
       status: "read",
       labels: labelNames(viewValue.labels).slice(0, 50),
@@ -252,6 +358,8 @@ export class GhPullRequestActionPort {
           },
         ];
       }),
+      ...(requestedReviewers === undefined ? {} : { requestedReviewers }),
+      ...(candidateReviewers === undefined ? {} : { candidateReviewers }),
     };
   }
 
@@ -354,24 +462,32 @@ export class GhPullRequestActionPort {
   }
 
   /**
-   * Approves or requests changes on the named head through the review API, so
-   * the forge records the review on that commit and refuses one for a head that
-   * has since moved. The review is posted under the person's name.
+   * Submits a pull-request review (comment with inline line comments, approve,
+   * or request changes) on the named head through the review API, so the forge
+   * records the review on that commit and refuses one for a head that has
+   * since moved. The review is posted under the person's name.
    */
   async review(
     request: GhPullRequestIdentityRequest & {
-      readonly event: "approve" | "request-changes";
+      readonly event: "comment" | "approve" | "request-changes";
       readonly headSha: string;
       readonly body?: string;
+      readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
     },
     signal: AbortSignal,
   ): Promise<GhPullRequestActionResult> {
     const repository = repositoryOf(request);
+    const comments = request.comments ?? [];
     if (
       repository === undefined ||
       !/^[0-9a-f]{40}$/.test(request.headSha) ||
       (request.body !== undefined && !validComment(request.body)) ||
-      (request.event === "request-changes" && request.body === undefined)
+      comments.length > MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS ||
+      !comments.every(validLineComment) ||
+      (request.event === "request-changes" &&
+        request.body === undefined &&
+        comments.length === 0) ||
+      (request.event === "comment" && comments.length === 0)
     ) {
       return { status: "refused", reason: "invalid" };
     }
@@ -385,10 +501,160 @@ export class GhPullRequestActionPort {
         "-",
       ],
       JSON.stringify({
-        event: request.event === "approve" ? "APPROVE" : "REQUEST_CHANGES",
+        event:
+          request.event === "approve"
+            ? "APPROVE"
+            : request.event === "request-changes"
+              ? "REQUEST_CHANGES"
+              : "COMMENT",
         commit_id: request.headSha,
         ...(request.body === undefined ? {} : { body: request.body }),
+        ...(comments.length === 0
+          ? {}
+          : {
+              comments: comments.map((entry) => ({
+                path: entry.path,
+                side: entry.side,
+                line: entry.line,
+                body: entry.body,
+              })),
+            }),
       }),
+      signal,
+    );
+  }
+
+  /**
+   * Requests or removes reviewers by GitHub login.
+   */
+  async requestReviewers(
+    request: GhPullRequestIdentityRequest & {
+      readonly add: ReadonlyArray<string>;
+      readonly remove: ReadonlyArray<string>;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    const logins = [...request.add, ...request.remove];
+    if (
+      repository === undefined ||
+      logins.length === 0 ||
+      logins.length > MAX_REVIEWERS ||
+      !logins.every(validReviewer)
+    ) {
+      return { status: "refused", reason: "invalid" };
+    }
+    return this.#act(
+      [
+        "pr",
+        "edit",
+        String(request.number),
+        "--repo",
+        repository,
+        ...(request.add.length === 0 ? [] : ["--add-reviewer", request.add.join(",")]),
+        ...(request.remove.length === 0 ? [] : ["--remove-reviewer", request.remove.join(",")]),
+      ],
+      undefined,
+      signal,
+    );
+  }
+
+  /**
+   * Edits a pull request's title and/or description body. Optimistic conflict
+   * detection against the live body hash / updated timestamp happens in the
+   * action service before this call runs.
+   */
+  async edit(
+    request: GhPullRequestIdentityRequest & {
+      readonly title?: string;
+      readonly body?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    if (repository === undefined || (request.title === undefined && request.body === undefined)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    if (
+      request.title !== undefined &&
+      (request.title.trim().length === 0 ||
+        request.title.includes("\0") ||
+        Buffer.byteLength(request.title) > MAX_TITLE_BYTES)
+    ) {
+      return { status: "refused", reason: "invalid" };
+    }
+    if (
+      request.body !== undefined &&
+      (request.body.includes("\0") ||
+        Buffer.byteLength(request.body) > MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES)
+    ) {
+      return { status: "refused", reason: "invalid" };
+    }
+    return this.#act(
+      [
+        "pr",
+        "edit",
+        String(request.number),
+        "--repo",
+        repository,
+        ...(request.title === undefined ? [] : ["--title", request.title.trim()]),
+        ...(request.body === undefined ? [] : ["--body-file", "-"]),
+      ],
+      request.body,
+      signal,
+    );
+  }
+
+  /**
+   * Adds or removes a reaction on the pull request body, a review, or a
+   * comment. Verifies the subject node ID belongs to the named pull request
+   * first because GraphQL node IDs are global.
+   */
+  async react(
+    request: GhPullRequestIdentityRequest & {
+      readonly subjectId: string;
+      readonly content: CodePullRequestReactionContent;
+      readonly remove?: boolean;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    if (
+      repositoryOf(request) === undefined ||
+      !NODE_ID_PATTERN.test(request.subjectId) ||
+      !VALID_REACTION_CONTENTS.has(request.content)
+    ) {
+      return { status: "refused", reason: "invalid" };
+    }
+    const owner = await this.#run(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${SUBJECT_OWNER_QUERY}`,
+        "-F",
+        `subject=${request.subjectId}`,
+      ],
+      undefined,
+      signal,
+    );
+    if (owner === undefined || owner.exitCode !== 0) {
+      return { status: "unavailable", reason: "unavailable" };
+    }
+    if (!subjectBelongsTo(parseJson(owner.stdout), request)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    return this.#act(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${request.remove === true ? REMOVE_REACTION_MUTATION : ADD_REACTION_MUTATION}`,
+        "-F",
+        `subject=${request.subjectId}`,
+        "-f",
+        `content=${request.content}`,
+      ],
+      undefined,
       signal,
     );
   }
@@ -584,11 +850,25 @@ export class GhPullRequestActionPort {
     if (/label.*not found|could not add label|could not remove label/i.test(diagnostic)) {
       return { status: "refused", reason: "label-not-found" };
     }
-    if (/own pull request/i.test(diagnostic)) {
+    if (
+      /could not add reviewer|could not remove reviewer|not a collaborator|reviewer.*not found|could not resolve to a User/i.test(
+        diagnostic,
+      )
+    ) {
+      return { status: "refused", reason: "reviewer-not-found" };
+    }
+    if (/own pull request|review cannot be requested from pull request author/i.test(diagnostic)) {
       return { status: "refused", reason: "own-pull-request" };
     }
     if (/commit_id|commit.*(not found|not part|no longer)/i.test(diagnostic)) {
       return { status: "refused", reason: "stale" };
+    }
+    if (
+      /line could not be resolved|path could not be resolved|is not part of the pull request/i.test(
+        diagnostic,
+      )
+    ) {
+      return { status: "refused", reason: "invalid" };
     }
     return { status: "refused", reason: "failed" };
   }
@@ -625,11 +905,27 @@ function validBranch(branch: string): boolean {
 function threadBelongsTo(value: unknown, request: GhPullRequestIdentityRequest): boolean {
   if (!isRecord(value) || !isRecord(value.data) || !isRecord(value.data.node)) return false;
   const pullRequest = value.data.node.pullRequest;
-  if (!isRecord(pullRequest) || !isRecord(pullRequest.repository)) return false;
-  const owner = pullRequest.repository.owner;
+  return pullRequestRecordMatches(pullRequest, request);
+}
+
+function subjectBelongsTo(value: unknown, request: GhPullRequestIdentityRequest): boolean {
+  if (!isRecord(value) || !isRecord(value.data) || !isRecord(value.data.node)) return false;
+  const node = value.data.node;
+  if (pullRequestRecordMatches(node, request)) return true;
+  if (pullRequestRecordMatches(node.pullRequest, request)) return true;
+  if (pullRequestRecordMatches(node.issue, request)) return true;
+  return false;
+}
+
+function pullRequestRecordMatches(
+  candidate: unknown,
+  request: GhPullRequestIdentityRequest,
+): boolean {
+  if (!isRecord(candidate) || !isRecord(candidate.repository)) return false;
+  const owner = candidate.repository.owner;
   return (
-    pullRequest.number === request.number &&
-    pullRequest.repository.name === request.name &&
+    candidate.number === request.number &&
+    candidate.repository.name === request.name &&
     isRecord(owner) &&
     owner.login === request.owner
   );
@@ -643,6 +939,47 @@ function validLabel(label: string): boolean {
     !/[\n\r,]/.test(label) &&
     label.trim() === label
   );
+}
+
+function validReviewer(login: string): boolean {
+  return REVIEWER_LOGIN_PATTERN.test(login);
+}
+
+function validLineComment(comment: CodeProjectPullRequestReviewLineComment): boolean {
+  return (
+    comment.path.trim().length > 0 &&
+    comment.path.trim() === comment.path &&
+    Buffer.byteLength(comment.path) <= 1_024 &&
+    !comment.path.includes("\0") &&
+    !comment.path.startsWith("/") &&
+    !comment.path.includes("\\") &&
+    !comment.path.split("/").includes("..") &&
+    (comment.side === "LEFT" || comment.side === "RIGHT") &&
+    Number.isSafeInteger(comment.line) &&
+    comment.line > 0 &&
+    validComment(comment.body)
+  );
+}
+
+function uniqueReviewerLogins(
+  values: ReadonlyArray<unknown>,
+  maximum: number,
+  excludeLower?: string,
+): string[] {
+  const logins: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of values) {
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (!validReviewer(trimmed)) continue;
+    const key = trimmed.toLowerCase();
+    if (excludeLower !== undefined && key === excludeLower) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    logins.push(trimmed);
+    if (logins.length >= maximum) break;
+  }
+  return logins;
 }
 
 function validComment(body: string): boolean {

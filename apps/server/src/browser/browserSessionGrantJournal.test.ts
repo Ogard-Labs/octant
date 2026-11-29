@@ -12,11 +12,17 @@ import {
   decodeBrowserSessionGrantsCommand,
   type BrowserSessionTarget,
 } from "@octant/contracts/browser-session-grants";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  decodePersistentBrowserOwnerStatus,
+  type PersistentBrowserOwnerStatus,
+} from "@octant/contracts/persistent-browser-owner";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import { BrowserDelegatedChildren } from "./browserDelegatedChildren";
+import type { BrowserRuntimePort } from "./browserRuntimePort";
 import { BrowserSessionGrants, type CurrentBrowserSessionTarget } from "./browserSessionGrants";
 import { browserSessionGrantJournal, heldBrowserSessionGrants } from "./browserSessionGrantJournal";
 
@@ -178,12 +184,14 @@ function hostOverOneJournal() {
     journalWritable: boolean;
     journalReadable: boolean;
     profile: string | undefined;
+    persistentOwner: PersistentBrowserOwnerStatus;
   } = {
     current: { target: routineTarget, revision: "definition-1" },
     local: true,
     journalWritable: true,
     journalReadable: true,
     profile: "Personal",
+    persistentOwner: decodePersistentBrowserOwnerStatus({ status: "disabled" }),
   };
   return {
     connection,
@@ -196,6 +204,7 @@ function hostOverOneJournal() {
     /** A host lifetime that never calls `close()` is one that was killed. */
     start: () =>
       new BrowserSessionGrants({
+        persistentOwnerStatus: async () => state.persistentOwner,
         now: () => now,
         uuid: randomUUID,
         isLocalWindow: () => state.local,
@@ -203,9 +212,9 @@ function hostOverOneJournal() {
         targets: () => (state.current === undefined ? [] : [state.current]),
         current: () => state.current,
         profileLabel: async () => state.profile,
-        record: (event) => {
+        record: (event, actor) => {
           if (!state.journalWritable) throw Error("disk full");
-          write(event);
+          write(event, actor);
         },
         held: () => {
           if (!state.journalReadable) throw Error("journal unreadable");
@@ -477,5 +486,172 @@ describe("a routine's Browser grant across host restarts", () => {
       event_name: "browser.session-revoked@1",
       actor_kind: "system",
     });
+  });
+
+  it("records a Full paired device actor on grant and revoke and restores the grant across a clean restart", async () => {
+    const host = hostOverOneJournal();
+    const deviceId = "90000000-0000-4000-8000-000000000099";
+    const deviceActor = decodeEventActor({
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+    const first = host.start();
+    const review = await first.execute(routineWindow, routineReview, deviceActor);
+    if (review.kind !== "browser-session-review") throw Error(JSON.stringify(review));
+    const granted = await first.execute(
+      routineWindow,
+      { kind: "grant", reviewId: review.reviewId },
+      deviceActor,
+    );
+    if (granted.kind !== "browser-session-granted") throw Error(JSON.stringify(granted));
+    first.close();
+
+    const second = await restarted(host);
+    expect(await listed(second)).toEqual([granted.grant]);
+    expect(
+      await second.execute(
+        routineWindow,
+        { kind: "revoke", grantId: granted.grant.grantId },
+        deviceActor,
+      ),
+    ).toEqual({ kind: "browser-session-revoked", grantId: granted.grant.grantId });
+    expect(
+      host.connection
+        .prepare(
+          "SELECT event_name, actor_kind, actor_id FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY global_sequence",
+        )
+        .all(),
+    ).toEqual([
+      {
+        event_name: "browser.session-granted@1",
+        actor_kind: "remote-device",
+        actor_id: deviceId,
+      },
+      {
+        event_name: "browser.session-held@1",
+        actor_kind: "system",
+        actor_id: "00000000-0000-4000-8000-000000000002",
+      },
+      {
+        event_name: "browser.session-resumed@1",
+        actor_kind: "system",
+        actor_id: "00000000-0000-4000-8000-000000000002",
+      },
+      {
+        event_name: "browser.session-revoked@1",
+        actor_kind: "remote-device",
+        actor_id: deviceId,
+      },
+    ]);
+  });
+
+  it("binds a restored background-owned grant to the restarted native owner and leases it without an open window", async () => {
+    const ownerOne = "a0000000-0000-4000-8000-000000000011";
+    const ownerTwo = "a0000000-0000-4000-8000-000000000022";
+    const host = hostOverOneJournal();
+    host.state.persistentOwner = decodePersistentBrowserOwnerStatus({
+      status: "ready",
+      ownerId: ownerOne,
+    });
+    const first = host.start();
+    const granted = await grantTo(first);
+    expect(granted.continuesWithoutWindow).toBe(true);
+    expect(first.executionFor(granted.grantId)?.ownerId).toBe(ownerOne);
+    first.close();
+
+    // Restart with a fresh background native owner generation and no open local window.
+    host.state.persistentOwner = decodePersistentBrowserOwnerStatus({
+      status: "ready",
+      ownerId: ownerTwo,
+    });
+    const second = await restarted(host);
+    host.state.local = false;
+    expect(second.ownerWindowFor(granted.grantId)).toBeUndefined();
+    expect(second.executionFor(granted.grantId)).toMatchObject({
+      ownerId: ownerTwo,
+      reviewerWindowId: routineWindow,
+      grant: { grantId: granted.grantId, continuesWithoutWindow: true },
+    });
+
+    // Delegated execution acquires a lease on the restarted background native owner.
+    const createContext = vi.fn(async () => ({
+      status: "created" as const,
+      ownerId: "b0000000-0000-4000-8000-000000000032" as never,
+      leaseId: "b0000000-0000-4000-8000-000000000033" as never,
+    }));
+    const runtime: BrowserRuntimePort = {
+      available: async () => true,
+      nativeAvailable: async () => true,
+      createContext: vi.fn(async () => "native-live" as const),
+      inspectTarget: async () => ({ sensitive: false }),
+      closeContext: vi.fn(async () => {}),
+      closeAll: vi.fn(async () => {}),
+      act: vi.fn(async () => ({
+        url: "https://example.com/status",
+        title: "Status",
+        snapshot: "Status ok",
+      })),
+      persistentOwner: {
+        status: async () => host.state.persistentOwner,
+        configure: async () => host.state.persistentOwner,
+        createContext,
+        release: vi.fn(async () => "closed" as const),
+      },
+    };
+    const delegated = new BrowserDelegatedChildren({
+      persistentOwnerEnabled: () => true,
+      runtime,
+      grants: second,
+      recordExternalContentIngestion: () => ({
+        kind: "ignored",
+        reason: "not-tainting",
+      }),
+      uuid: randomUUID,
+      now: Date.now,
+    });
+    const tools = delegated.tools({
+      target: routineTarget,
+      executionId: "80000000-0000-4000-8000-000000000001",
+      executionPolicy: "approval-gated",
+      current: () => routineTarget,
+    });
+    const navigated = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "navigate",
+        url: "https://example.com/status",
+        profile: "personal",
+      }),
+    });
+    expect(navigated).toMatchObject({ isError: false });
+    expect(createContext).toHaveBeenCalledTimes(1);
+    const binding = (createContext.mock.calls[0] as ReadonlyArray<unknown> | undefined)?.[3];
+    expect(binding).toMatchObject({ ownerId: ownerTwo, grantId: granted.grantId });
+    await delegated.close();
+    second.close();
+
+    // When the background owner is disabled on restart, the restored grant falls back to window-owned.
+    host.state.local = true;
+    host.state.persistentOwner = decodePersistentBrowserOwnerStatus({ status: "disabled" });
+    const third = await restarted(host);
+    expect(third.executionFor(granted.grantId)).toBeUndefined();
+    expect((await listed(third))[0]?.continuesWithoutWindow).toBeUndefined();
+    third.close();
+
+    // A window-only grant is never upgraded to background ownership on restart.
+    const windowOnlyHost = hostOverOneJournal();
+    const firstWindowOnly = windowOnlyHost.start();
+    const windowOnlyGrant = await grantTo(firstWindowOnly);
+    expect(windowOnlyGrant.continuesWithoutWindow).toBeUndefined();
+    firstWindowOnly.close();
+    windowOnlyHost.state.persistentOwner = decodePersistentBrowserOwnerStatus({
+      status: "ready",
+      ownerId: ownerTwo,
+    });
+    const restoredWindowOnly = await restarted(windowOnlyHost);
+    expect(restoredWindowOnly.executionFor(windowOnlyGrant.grantId)).toBeUndefined();
+    expect((await listed(restoredWindowOnly))[0]?.continuesWithoutWindow).toBeUndefined();
+    restoredWindowOnly.close();
   });
 });

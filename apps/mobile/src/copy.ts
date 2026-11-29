@@ -54,6 +54,8 @@ export const MOBILE_COPY = {
   threadsNone: "No threads yet. Start one with New.",
   allProjects: "All Projects",
   newThread: "New thread",
+  // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
+  newTab: "New",
   newConversation: "New conversation",
   newCodeQuestion: "What's next for",
   newWorkQuestion: "What needs doing in",
@@ -361,6 +363,19 @@ export const MOBILE_COPY = {
   questionRecommended: "Recommended",
   questionRecommendedOption: (label: string) => `${label}, recommended`,
   questionSendAnswer: "Send answer",
+  /** A set's title when the agent's own title only lists the questions' headers. */
+  questionCount: (questions: number) => `${questions} questions`,
+  questionLayoutLabel: "Show questions",
+  questionLayoutPaged: "One at a time",
+  questionLayoutAll: "All at once",
+  questionStep: (step: number, of: number) => `${step} of ${of}`,
+  questionStepSpoken: (step: number, of: number) => `Question ${step} of ${of}`,
+  questionStepLabel: (step: number, of: number, name: string, answered: boolean) =>
+    `Question ${step} of ${of}, ${name}, ${answered ? "answered" : "not answered"}`,
+  questionSteps: "Questions",
+  questionNext: "Next",
+  questionBack: "Back",
+  questionOther: "Other…",
   /** A thread row whose agent waits on a question. */
   rowWaitingInput: "Input",
   rowWaitingInputSpoken: "Waiting for your input",
@@ -497,6 +512,50 @@ export const MOBILE_COPY = {
   pullRequestTabOverview: "Overview",
   pullRequestTabChanges: "Changes",
   pullRequestTabConversation: "Conversation",
+  pullRequestTabGuide: "Guide",
+  pullRequestNewCommitsBanner: "New commits arrived.",
+  pullRequestLoadNewCommits: "Load new commits",
+  pullRequestGuideEmpty:
+    "No review guide exists on this computer yet. Write one from Octant on your computer to read it here.",
+  pullRequestGuideRunning: "A review guide is being written on your computer…",
+  pullRequestGuideStale: "Written for an older push.",
+  pullRequestGuideNeedsDecision: "Needs your decision",
+  pullRequestLineCommentAdd: "Add line comment",
+  pullRequestLineCommentEdit: "Edit line comment",
+  pullRequestLineCommentRemove: "Remove",
+  pullRequestLineCommentSave: "Save draft",
+  pullRequestLineCommentReanchor: "Re-anchor on diff",
+  pullRequestLineCommentReanchorConfirm: "Confirm on current commit",
+  pullRequestLineCommentReanchorPickLine:
+    "This line is no longer in the diff. Tap a line below to move the comment.",
+  pullRequestLineCommentReanchorHint: (shortSha: string): string =>
+    `Written on older commit ${shortSha}. Tap a line below to move it, or confirm on this commit.`,
+  pullRequestLineCommentPlaceholder: "Write a line comment",
+  pullRequestDraftCommentsCount: (count: number): string =>
+    count === 1 ? "1 draft line comment" : `${count} draft line comments`,
+  pullRequestDraftCommentsStaleNotice:
+    "Some draft comments were written on an older commit. Re-anchor or remove them before submitting your review.",
+  pullRequestDraftCommentOlderCommit: (shortSha: string): string =>
+    `Written on older commit ${shortSha} — re-anchor before submitting`,
+  pullRequestDraftCommentsDiscard: "Discard drafts",
+  pullRequestSubmitCommentReview: "Submit comment review",
+  pullRequestSectionReviewers: "Reviewers",
+  pullRequestNoReviewers: "No reviewers requested yet.",
+  pullRequestRequestReviewers: (count: number): string =>
+    count > 0 ? `Request a reviewer (${count})` : "Request a reviewer",
+  pullRequestReviewerPlaceholder: "GitHub username",
+  pullRequestReviewerAdd: "Request",
+  pullRequestEditAction: "Edit title & description",
+  pullRequestEditTitleLabel: "Title",
+  pullRequestEditBodyLabel: "Description",
+  pullRequestEditSave: "Save changes",
+  pullRequestEditRemoteChanged:
+    "This pull request changed on GitHub since you opened the editor. Saving checks against the version you opened.",
+  pullRequestEditReloadLatest: "Reload latest",
+  pullRequestWorkOnPr: "Work on this pull request",
+  pullRequestWorkOnPrHelp:
+    "Creates a dedicated worktree on this pull request's branch and opens a linked Code thread.",
+  pullRequestReactionsAdd: "Add reaction",
   pullRequestSectionDescription: "Description",
   pullRequestNoDescription: "No description provided.",
   pullRequestSectionCommits: "Commits",

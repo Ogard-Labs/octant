@@ -37,6 +37,7 @@ function fixture() {
   let providerReview = false;
   let mixedTools = false;
   let strict: boolean | undefined;
+  let projectCodeTrusted = false;
   let chosen: { providerInstanceId: typeof account; modelId: typeof model } | undefined;
   let chosenUnavailable = false;
   const connect = vi.fn(() => {
@@ -85,7 +86,11 @@ function fixture() {
               approvals: "supported",
               appManagedTools: mixedTools ? "unsupported" : "supported",
               ...(mixedTools
-                ? { appManagedToolsAtFullAccess: "mixed", appManagedToolsOutsideStrict: "mixed" }
+                ? {
+                    appManagedToolsAtFullAccess: "mixed",
+                    appManagedToolsOutsideStrict: "mixed",
+                    appManagedToolsInTrustedProject: "mixed",
+                  }
                 : {}),
               nativeWebResearch: "unsupported",
               nativeChildAgents: "unsupported",
@@ -96,6 +101,7 @@ function fixture() {
           } as unknown as ProviderObservedState)
         : undefined,
     strict: () => strict ?? true,
+    projectCodeTrusted: () => projectCodeTrusted,
     reviewer: shield.describe,
     clock,
   });
@@ -107,6 +113,9 @@ function fixture() {
     getFacts: () => facts!,
     setEnabled: (value: boolean) => {
       enabled = value;
+    },
+    setProjectCodeTrusted: (value: boolean) => {
+      projectCodeTrusted = value;
     },
     setObserved: (value: boolean) => {
       observed = value;
@@ -297,5 +306,30 @@ describe("host task access facts", () => {
     expect(f.read()?.effectiveMode).toBeUndefined();
     f.setFacts(undefined);
     expect(f.read()).toBeUndefined();
+  });
+
+  it("reports mixed app-managed tool support for a Strict thread in a Project trusted for the provider", () => {
+    const f = fixture();
+    f.setMixedTools();
+    f.setStrict(true);
+    expect(f.read()?.runtime.capabilities).toContainEqual({
+      id: "appManagedTools",
+      support: "unsupported",
+    });
+    f.setProjectCodeTrusted(true);
+    expect(f.read()?.runtime.capabilities).toContainEqual({
+      id: "appManagedTools",
+      support: "mixed",
+    });
+    // Plan still refuses mixed tools even when the Project is trusted.
+    f.setFacts({
+      ...f.getFacts(),
+      selected: { executionPolicy: "plan" },
+      effective: { executionPolicy: "plan" },
+    });
+    expect(f.read()?.runtime.capabilities).toContainEqual({
+      id: "appManagedTools",
+      support: "unsupported",
+    });
   });
 });

@@ -209,11 +209,14 @@ function modelFact(
   model: FirstRunHandoffModelChoice | undefined,
 ): FirstRunHandoffFact {
   if (model !== undefined) {
+    // Each mode keeps its own default, so the summary names the one it set:
+    // a bare model name read as the composer's, and Chat's composer showed a
+    // different model straight after.
     return {
       id: "model",
       label: "Model",
       ready: true,
-      detail: model.label,
+      detail: `${model.label}, for new ${MODE_LABEL[mode]} threads`,
     };
   }
   return {

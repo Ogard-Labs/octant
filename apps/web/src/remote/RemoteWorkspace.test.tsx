@@ -734,4 +734,28 @@ describe("RemoteWorkspace", () => {
     await waitFor(() => expect(screen.queryByTestId("watching-thread-bar")).toBeNull());
     expect(screen.queryByRole("button", { name: "Connect to reply" })).toBeNull();
   });
+
+  it("exposes board editing and HTML import on paired browser Canvas clients only for host-person sessions", async () => {
+    const { canvasClientFor, createRemoteProductClients } = await import("./remoteProductClients");
+    const bridge = {
+      connection: () => undefined,
+      getState: () => ({ kind: "ready" }),
+      subscribe: () => () => undefined,
+    } as never;
+    const clients = createRemoteProductClients(bridge);
+
+    const restrictedCanvas = canvasClientFor(clients, false);
+    expect(restrictedCanvas.revise).toBeUndefined();
+    expect(restrictedCanvas.reviseDiagramLayout).toBeUndefined();
+    expect(restrictedCanvas.reviseDocument).toBeUndefined();
+    expect(restrictedCanvas.importHtml).toBeUndefined();
+
+    const personCanvas = canvasClientFor(clients, true);
+    expect(typeof personCanvas.revise).toBe("function");
+    expect(typeof personCanvas.reviseDiagramLayout).toBe("function");
+    expect(typeof personCanvas.reviseDocument).toBe("function");
+    expect(typeof personCanvas.revisePlanTask).toBe("function");
+    expect(typeof personCanvas.restoreVersion).toBe("function");
+    expect(typeof personCanvas.importHtml).toBe("function");
+  });
 });

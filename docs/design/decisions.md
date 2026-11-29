@@ -44,13 +44,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
-| [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 5       | 3            | 0                   |
+| [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 5       | 1            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
-| [Context and usage](#context-and-usage)                                               | 11        | 10      | 1            | 0                   |
-| [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
+| [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
+| [Native harness](#native-harness)                                                     | 7         | 7       | 0            | 0                   |
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
@@ -62,18 +62,18 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Workspace](#workspace)                                                               | 21        | 17      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
-| [Artifact sync](#artifact-sync)                                                       | 5         | 3       | 2            | 0                   |
-| [Browser](#browser)                                                                   | 10        | 5       | 5            | 0                   |
+| [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
+| [Browser](#browser)                                                                   | 10        | 6       | 4            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 2       | 2            | 0                   |
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
-| [Code tooling](#code-tooling)                                                         | 2         | 0       | 2            | 0                   |
+| [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **327**   | **220** | **103**      | **4**               |
+| **All areas**                                                                         | **327**   | **227** | **96**       | **4**               |
 
 ## Principles and hard lines
 
@@ -273,7 +273,7 @@ Octant Shield is Octant's own automatic approval reviewer for every runtime that
 Not built yet:
 
 - The false-allow rate of a real model: not yet measured.
-- Automatic model calls on a paired client: the server admits a person-paired device; the paired UI is a follow-up.
+- Automatic model calls on the phone: the paired browser offers them; the phone has no screen for it.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Octant Shield](../architecture.md#octant-shield).
 
@@ -411,6 +411,7 @@ An agent's several questions reach the person as one questionnaire answered once
 - Outside Strict, a Codex secret question is shown, answered in a masked field, and the answer goes to the Codex process in memory only; the journal records only that one was given (maintainer decisions, 2026-11-21).
 - Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value, and its set is asked on the parent's thread as the same one questionnaire.
 - Rows in Needs you, Inbox and Home say how many questions wait and open the thread; a sidebar or phone row waiting on a question says Input.
+- The card is compact: each option is one quiet row, and a written answer waits behind an Other… row. A set of several is answered one at a time with Back and Next or all at once, switched in the card and remembered per device; until the person chooses, more than two questions, a phone-width screen or a stacked card past 45% of the window's height shows one at a time (maintainer request, 2026-11-29).
 - One real-provider smoke per provider (Claude, Codex, OpenCode, an ACP agent with form questions) and a phone simulator check are maintainer live checks still owed.
 
 Status: Built. Since: 2026-11-28. Detail: [Provider runtimes: Provider question sets](provider-runtimes.md#provider-question-sets) and [Workspace: Inline questionnaires](workspace.md#inline-questionnaires).
@@ -438,7 +439,6 @@ Octant runs OpenCode 2 from 2.0.22 as it runs on its own: its skills, the person
 Not built yet:
 
 - A notice when a launch withholds Octant's tools: the provider contract has no runtime event for it.
-- Octant's tools for a Strict thread in a Project trusted for OpenCode: the launch admits them, but the host still reads `unsupported`.
 - A level change in place on the person's own configuration, and warm server reuse between turns: OpenCode starts a new server for every turn.
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: OpenCode](provider-runtimes.md#opencode), [OpenCode 2 on the person's own configuration](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) and [Octant's tools outside Strict](provider-runtimes.md#octants-tools-outside-strict).
@@ -641,6 +641,7 @@ Desktop is one product on macOS, Linux and Windows. Platform differences are fai
 - The sequence is the Linux shell, then the Linux AppImage with its signed feed, then Windows. Windows packaging and CI may proceed now (maintainer decision, 2026-11-06), but no Windows feed is trusted before the Linux signed feed has run on a real image.
 - The simulator and the Apple workbench stay macOS-only. Window Glass is the platform's own material where one exists: Liquid Glass or vibrancy on macOS, Mica on Windows 11 22H2 and later, and an opaque framed window on Linux ([Visual character](#visual-character-voice-and-colour)).
 - Windows follows the steps in [the Windows sequence](../architecture.md#current-release-boundary) (maintainer decision, 2026-11-14): a dormant confinement launcher, Work and Code ([Windows below Full access](#windows-below-full-access); maintainer request, 2026-11-15), the CLI, and a per-user signed installer that fails closed (maintainer request, 2026-11-15).
+- The release workflow signs through Azure using the release environment’s GitHub OIDC identity without a subscription ID. Windows must report `Henrik Øgård` as the verified publisher of the installer (maintainer decision, 2026-11-29).
 - Each native building block admits no Windows startup, migration or thread by itself.
 
 Not built yet:
@@ -732,6 +733,7 @@ The menu bar is the closed-window fleet roster, read from the host rather than f
 - The menu bar raises no notifications, and thread titles never enter the public health response or diagnostics.
 - The renderer draws every context menu except the code editor's text-editing one (maintainer decision, 2026-11-15).
 - A contribution cannot supply roles, callbacks, paths, URLs or native commands.
+- The native View menu shows or hides the sidebar, the terminal and Environment through the window's own commands, with only the sidebar's chord as an accelerator (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Desktop menu bar](../architecture.md#desktop-menu-bar) and [Architecture: Desktop context menus](../architecture.md#desktop-context-menus).
 
@@ -746,8 +748,6 @@ Code editor language services and the debugger run as confined children the serv
 Not built yet:
 
 - The external editor from a paired device: `code.open-external-editor` is still local-host only.
-- The bounded `window/logMessage` log, lifecycle counts under Diagnostics, and removing a cache with its checkout or component: not started.
-- Starting from the Run and debug panel at Full access without one confirmation: the panel still needs a confirmed configuration.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Architecture: Process topology](../architecture.md#process-topology) and [Language services](language-services.md#debugger-session-rules).
 
@@ -1292,12 +1292,9 @@ A person merges an open pull request from its review. A Code thread's agent merg
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
 - An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. (maintainer decision, 2026-11-12)
 - An agent never merges on its own initiative. No plugin, hub or peer host merges.
+- **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
-Not built yet:
-
-- Owner unlock (a host switch, off by default): decided, no code yet. When on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
-
-Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
+Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
 ### Merge when ready and Auto-fix
 
@@ -1470,6 +1467,7 @@ The event journal is the authoritative record; projections are rebuildable and i
 - Every commit survives a process crash; an OS crash may lose the newest commits, never tear one. (maintainer decision, 2026-11-14)
 - A turn's streamed output is bounded; past it the turn keeps what was journaled and ends with a truncation marker. (maintainer decision, 2026-11-14)
 - A write failing on a full disk commits nothing and says the disk is full.
+- A data folder the person owns that is only too open stops start-up with its path, what to change, and Make it private, which re-checks the folder and sets 0700; the start-up check is never loosened (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Persistence](../architecture.md#persistence).
 
@@ -1814,11 +1812,7 @@ Compact session replaces what the model sees with a summary and a recent tail, w
 - A compaction never clears taint, counts against the Project's ceilings, and never starts a replacement session behind the person's back.
 - A compaction against a real runtime is a live check still owed.
 
-Not built yet:
-
-- Compacting a server thread's conversation: the Code runtime opens no compaction session for a `remote-root` checkout.
-
-Status: Partly built. Detail: [Architecture: Context and usage accounting](../architecture.md#context-and-usage-accounting).
+Status: Built. Detail: [Architecture: Context and usage accounting](../architecture.md#context-and-usage-accounting).
 
 ### Automatic compaction rules
 
@@ -1914,12 +1908,9 @@ Direct-endpoint requests follow one retry policy, and models are chosen by routi
 - A role may hold any enabled provider's model; one the harness cannot run is skipped (maintainer decision, 2026-11-15).
 - Suggestions never change a role without a person's acceptance, and only a person changes a role or its per-Project override, journaled (maintainer decisions, 2026-11-15 and 2026-11-19).
 - The advisor may cancel, redirect or pause, never run tools, edit files or grant approvals.
+- The native harness resolver honors **Ask before using** (skipping models whose role requires asking) and **Continue on the fallback if the model stops** (stopping on the primary model when off).
 
-Not built yet:
-
-- The harness resolver reading **Ask before using** and **Continue on the fallback if the model stops**: they are stored values only, and harness helper runs keep their own fallback.
-
-Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](../architecture.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
+Status: Built. Since: 2026-11-15. Detail: [Architecture: Native harness](../architecture.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
 ### Sees images
 
@@ -2840,10 +2831,10 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 
 - Colour applies to everyone, and a state also has a shape or a word. An accent swatch is the person's choice and never recolours status. Plain empty, loading and informational messages stay neutral.
 - Hierarchy comes from size, then weight, then colour: sentence case, nothing uppercase, only the large title bold. The default interface size is 14px, and a size a person chose stays. Interface text is smooth by default on a Mac.
-- The rail lists places only (the Inbox and the Board), with one plan usage ring per account above the account face, whose menu leads with Settings (maintainer request, 2026-11-25).
+- The rail lists places only (the Inbox and the Board), with one plan usage ring per account above the account face, whose menu leads with Settings (maintainer request, 2026-11-25). The Inbox's count is what the Inbox marks new: threads that need the person plus unseen GitHub and Linear rows, read once when the window starts; the dock badge counts the threads alone (maintainer request, 2026-11-29).
 - Icons are Lucide line icons from one module in four sizes, held by a contract test (maintainer decision, 2026-11-17). Radius is four tokens, and only what is round takes the pill token, held by a contract test (maintainer request, 2026-11-14).
 - The interface is soft and flat: only what floats casts a shadow, and pointing, focusing and pressing answer in the same frame. In the desktop app no text sits on a fill that only a blur makes readable, so a float there is 96% with no blur in every window state, macOS full screen included; an SVG backdrop frost for strong glass was not drawn in the packaged app on macOS 27, where about a third of the text behind a 66% float came through (2026-11-29). Over the application ground, running text keeps its own surface ([Application ground](application-ground.md)).
-- Window Glass is the platform's own material behind the one coat, never a CSS blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). On macOS 26 and later it is Liquid Glass (`NSGlassEffectView`), through Octant's own small module that uses only public AppKit and is signed with the app (maintainer decision, 2026-11-28); an older macOS, or a module that is missing or will not attach, keeps Electron's sidebar vibrancy. Windows 11 22H2 and later draws Mica under the same Glass control (maintainer decision, 2026-11-28); older Windows and Linux stay an opaque framed window with no simulated glass. Reduce transparency, increased contrast and thermal pressure make the window opaque, and the native material never blurs, recolours or covers the ground. Mica's packaged Windows 11 check is on the maintainer live smokes.
+- Window Glass is the platform's own material behind the one coat, never a CSS blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). On macOS 26 and later it is Liquid Glass (`NSGlassEffectView`), through Octant's own small module that uses only public AppKit and is signed with the app (maintainer decision, 2026-11-28); an older macOS, or a module that is missing or will not attach, keeps Electron's sidebar vibrancy. Windows 11 22H2 and later draws Mica under the same Glass control (maintainer decision, 2026-11-28); older Windows and Linux stay an opaque framed window with no simulated glass. Reduce transparency, increased contrast and thermal pressure make the window opaque, and until a material is applied the page paints the window opaque in every window state, macOS full screen included (2026-11-29); the native material never blurs, recolours or covers the ground. Mica's packaged Windows 11 check is on the maintainer live smokes.
 - The window is a frame holding one pane (maintainer decision, 2026-11-29: variant A, window on the glass). Under Glass the rail and the title band stay on the coat and the framed panel (sidebar and stage together) lays one sheet veil of the workspace colour over it, 55% or less so that coat and veil stay under the muted ink's floor, with a pane line at ink 12%; with Glass off the frame sits one step further from the panel (1.14:1 dark, 1.25 to 1.31:1 light) and the pane line is ink 11%. Reduced transparency and increased contrast keep the Glass-off tones, increased contrast its strong pane line ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 - Under window Glass every floating surface draws a 1px lit line along its top inside edge; with Glass off, reduced transparency or increased contrast it draws none, and no pane, row, card or composer gains it (maintainer request, 2026-11-26).
 - Everything that opens over the window arrives and leaves one way; reduced motion removes the transition. A leaving dialog takes no press or key, and focus returns to its opener.
@@ -2970,7 +2961,7 @@ Status: Built. Detail: [Workspace: Right dock and bottom panel](workspace.md#rig
 
 The Usage page reports what was measured and shows each provider with a bundled mark.
 
-- Local provider history and Octant records are separate sources; their totals are never added.
+- Spending (the providers' local history) and Requests (what Octant counted) are separate sources; their totals are never added. The sources are named Spending, Requests, Turn health and Benchmarks (maintainer request, 2026-11-29).
 - Unknown prices and missing quota measurements are unavailable, never zero, and a late read never renders.
 - Usage stays in Settings and reads like a dashboard (maintainer decision, 2026-11-26; built): each limit leads with the share left of its reading closest to running out, each bar carries an even-pace marker and a forecast, the daily chart is a filled area per provider with a keyboard readout, provider rows add their share and the other measure, tokens split into one bar, models are ranked with a share bar, and explanations wait behind an info mark.
 - A limit forecast comes only from the provider's own reading (used share, window length by name, reset time, time read). Whatever that leaves out stays unknown; no plan size, vendor usage endpoint or credential is read, and pooled accounts are never averaged.
@@ -3346,7 +3337,7 @@ Diagram and flow boards are editable by a local person, and comments are journal
 
 Not built yet:
 
-- Board editing in the paired browser and phone: the server admits it, the paired screens are a UI follow-up.
+- Board editing on the phone: the paired browser offers it; the phone screen is a UI follow-up.
 
 Status: Partly built. Detail: [Canvas: Diagram boards and comments](canvas.md#diagram-boards-and-comments).
 
@@ -3393,7 +3384,7 @@ The Artifacts library is host-wide across Projects: the deliberate exception to 
 
 Not built yet:
 
-- Tag changes, snapshot reads and Copy into Canvas in the paired browser and phone: the server admits them, the paired screens are a UI follow-up.
+- Tag changes, snapshot reads and Copy into Canvas on the phone: the paired browser offers them; the phone screen is a UI follow-up.
 
 Status: Partly built. Detail: [Canvas: Artifact library and tags](canvas.md#artifact-library-and-tags).
 
@@ -3463,11 +3454,7 @@ Membership is a pure function of the pinned founder and the valid signed members
 - Only a strict ancestor can revoke a computer; a revoked computer's entries count up to its cut.
 - A Full device may manage membership as a local window does ([Paired devices act as the person](#paired-devices-act-as-the-person)).
 
-Not built yet:
-
-- The membership route refuses a request whose host is not loopback before it authenticates, so a paired device does not reach it yet (`replicaMembershipRoutes.ts`): a follow-up.
-
-Status: Partly built. Detail: [Artifact replica sync: Membership, as wired today](artifact-replica-sync.md#membership-as-wired-today).
+Status: Built. Detail: [Artifact replica sync: Membership, as wired today](artifact-replica-sync.md#membership-as-wired-today).
 
 ### Leaving a replica
 
@@ -3495,11 +3482,7 @@ Choosing the sync store is the person's act, at a local window or a Full device 
 - Choosing or changing the store turns sync off. A member of a replica cannot change the store's kind or location.
 - Bucket keys live in the credential store and are never journaled.
 
-Not built yet:
-
-- A paired device does not reach the store yet: the `/api/replica-store` routes answer only a loopback host name before authenticating (`replicaStoreSettingsRoutes.ts`), and there is no paired screen: a follow-up.
-
-Status: Partly built. Detail: [Artifact replica sync: Store selection](artifact-replica-sync.md#store-selection).
+Status: Built. Detail: [Artifact replica sync: Store selection](artifact-replica-sync.md#store-selection).
 
 ## Browser
 
@@ -3585,11 +3568,7 @@ Browser pages may keep sign-in in a Project or Personal profile. Private is the 
 - Background native ownership is a default-off host preference and lends no other authority. Idle execution pages hibernate (maintainer request, 2026-11-14); packaged acceptance in the native test Space is a check still owed.
 - A selected-item permission lets the host fill one reviewed item; each fill needs a fresh review and approval, and values never reach the agent.
 
-Not built yet:
-
-- A restored persistent grant takes no lease on the background native owner, so it runs only while a window holding its Project is open: not wired yet.
-
-Status: Partly built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Profiles](browser-profiles.md#profiles), [Delegated sessions](browser-profiles.md#delegated-sessions) and [The agent on a signed-in page](browser-profiles.md#the-agent-on-a-signed-in-page).
+Status: Built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Profiles](browser-profiles.md#profiles), [Delegated sessions](browser-profiles.md#delegated-sessions) and [The agent on a signed-in page](browser-profiles.md#the-agent-on-a-signed-in-page).
 
 ### Terminal Browser grant
 
@@ -3891,7 +3870,7 @@ The host is authoritative for mode, Project, thread, provider, approval and Done
 - Words are the one thing that may wait on the phone (maintainer decision, 2026-11-25): a plain follow-up to an existing thread, written while its computer cannot be reached, sealed on the phone and sent once through the thread's own queue by an unlocked, foreground session. No approval, answer, stop, merge, setting, row action, file or new thread waits. The thread list outlives a restart, sealed and bound to the pairing ([Mobile maturity](mobile-maturity.md)).
 - A running turn can be stopped from the phone, naming the turn the person saw; a message written meanwhile goes to the thread's queue on the computer, where a waiting one can be edited, sent now or removed (maintainer request, 2026-11-25).
 - A device the host's own person paired at Full reads each subagent of a thread whose Project is active on the computer and can stop one. A restricted device cannot. Steering a subagent stays on the computer. The thread shows them as a counted pill over the composer that opens Agents (maintainer request, 2026-11-26).
-- The phone's Pull requests place lists every paired computer's tracked pull requests grouped by status or repository with search, filters (state, needs my review, computer, Project), sort, phone-only saved filter views, and stale-host retention; opening a pull request (from the Pull requests tab or from a Code thread's linked pull request) shows its overview, description task list, checks, native file diffs, commits, conversation, host-mediated actions (comment, reply, approve, request changes, close, reopen, labels when carried), Babysit, Start a Code thread, and Merge, Merge when ready, and Merge stack under the host's freshness, reviewed-head, and owner-unlock checks (maintainer request, 2026-11-26).
+- The phone's Pull requests place lists every paired computer's tracked pull requests grouped by status or repository with search, filters (state, needs my review, computer, Project), sort, phone-only saved filter views, and stale-host retention; opening a pull request (from the Pull requests tab or from a Code thread's linked pull request) shows its overview, interactive description task list and title/description editor (guarded by an optimistic host body-hash/updated-at conflict check), reactions on the body and conversation, a read-only Guided review tab (no billed Write/Rewrite or Viewed routes on paired devices), checks, native file diffs with local draft inline line comments submitted in one batch with a review, commits, conversation, a "Load new commits" banner when the head advances that preserves unsent drafts, host-mediated actions (comment, reply, batched review with optional line comments, approve, request changes, request reviewers, edit, react, close, reopen, labels when carried), Babysit, "Work on this pull request" (creating a dedicated PR-branch/fork-safe managed worktree Code thread without mutating the primary checkout and linking the PR, under host-person standing), and Merge, Merge when ready, and Merge stack under the host's freshness, reviewed-head, and owner-unlock checks (maintainer request, 2026-11-26, extended 2026-11-29).
 
 Not built yet:
 
@@ -4117,11 +4096,7 @@ A Code thread's editor gets diagnostics and go-to-definition from separately lau
 - Octant Harness edit results attach bounded language-server errors and never block for approval (maintainer decision, 2026-11-19).
 - On Windows a server runs as [Windows below Full access](#windows-below-full-access) says.
 
-Not built yet:
-
-- The bounded `window/logMessage` log and lifecycle counts under Diagnostics, and removing a cache when its checkout is removed or its component uninstalled: not built.
-
-Status: Partly built. Since: 2026-10-26. Detail: [Language services: launch classes](language-services.md#launch-classes), [authority](language-services.md#authority) and [maintainer decisions](language-services.md#maintainer-decisions).
+Status: Built. Since: 2026-10-26. Detail: [Language services: launch classes](language-services.md#launch-classes), [authority](language-services.md#authority) and [maintainer decisions](language-services.md#maintainer-decisions).
 
 ### Debugger
 
@@ -4136,7 +4111,6 @@ A person, at a local window or on a device they paired, picks a debug configurat
 Not built yet:
 
 - Attach: the tool offers no attach yet.
-- An unconfirmed start from the Run and debug panel at Full access: the panel still offers Start only on a confirmed configuration.
 - The macOS confined-program smoke: needs a Mac.
 
 Status: Partly built. Since: 2026-10-27. Detail: [Language services: debugger authority](language-services.md#debugger-authority), [agent debug tool rules](language-services.md#agent-debug-tool-rules) and [approval and starting](language-services.md#approval-and-starting).
@@ -4155,7 +4129,7 @@ A Project owns at most one desktop recipe, which only a person edits, and a thre
 Not built yet:
 
 - Work-mode leasing: only Code turns carry a desktop destination today.
-- Setting or removing a recipe from a paired device, and the recipe editor on a paired client: the Project route still refuses the command from a paired device, and no paired surface shows Project settings.
+- The recipe editor on the phone: the Project route and paired browser support setting and removing recipes for a Full host-person paired device; the phone has no Project settings screen.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Disposable desktops: model](disposable-desktops.md#model) and [authority](disposable-desktops.md#authority).
 

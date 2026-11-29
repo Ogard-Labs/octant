@@ -966,10 +966,11 @@ function ProviderRow(props: ProviderRowProps) {
   const label = driverLabel(props.instance.driverKind);
   const providerTags = props.instance.dataTags ?? [];
   // A command-line provider is named by its provider alone ("Codex", not
-  // "Codex CLI"), so its grey label is just that name, and it is hidden when
-  // the account already carries it.
+  // "Codex CLI"), and Claude by the product the person installed ("Claude
+  // Code", not the library Octant drives it through), so its grey label is
+  // just that name, and it is hidden when the account already carries it.
   const runtimeLabel = isClaude
-    ? "Agent SDK"
+    ? "Code"
     : acpInstance !== undefined
       ? "ACP"
       : isPi || isOhMyPi

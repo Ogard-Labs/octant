@@ -934,8 +934,24 @@ function AvailableEditor(
     },
   ];
   // Hosted in a dock tile the actions stand in the tile's bar; shown on its own
-  // (a workspace tab) the pane draws one slim header of its own.
+  // (a workspace tab, Files with no tile around it) they end the path's row.
   const placement = useDockBarControls(barItems);
+  const crumbs = (
+    <nav aria-label="File location" className="code-editor-pane__crumbs">
+      <span className="code-editor-pane__path">
+        {props.file.path.split("/").map((part, index) => (
+          <span key={index}>
+            {index > 0 ? <span aria-hidden="true"> / </span> : null}
+            {part}
+          </span>
+        ))}
+      </span>
+      {!writable ? <span className="code-editor-pane__crumb-note">Plan · read-only</span> : null}
+      <span className="code-editor-pane__crumb-note">
+        {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
+      </span>
+    </nav>
+  );
 
   return (
     <section
@@ -953,9 +969,15 @@ function AvailableEditor(
         else if (language.state.kind === "off") retryLanguage();
       }}
     >
-      {placement !== undefined ? null : (
-        <header className="code-editor-pane__toolbar">
-          <h1>{props.file.path}</h1>
+      {/* The file's name is its tab's; the pane names it once more only as
+          the quiet path. A title row of its own drew "package.json" three
+          times (tab, title, path). Unhosted, the actions end the path's row. */}
+      {placement !== undefined ? (
+        crumbs
+      ) : (
+        <header className="code-editor-pane__head">
+          <h1 className="sr-only">{props.file.path}</h1>
+          {crumbs}
           <div className="code-editor-pane__actions">
             {showSave ? (
               <OctantIconButton
@@ -992,20 +1014,6 @@ function AvailableEditor(
           </div>
         </header>
       )}
-      <nav aria-label="File location" className="code-editor-pane__crumbs">
-        <span className="code-editor-pane__path">
-          {props.file.path.split("/").map((part, index) => (
-            <span key={index}>
-              {index > 0 ? <span aria-hidden="true"> / </span> : null}
-              {part}
-            </span>
-          ))}
-        </span>
-        {!writable ? <span className="code-editor-pane__crumb-note">Plan · read-only</span> : null}
-        <span className="code-editor-pane__crumb-note">
-          {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
-        </span>
-      </nav>
 
       {conflict !== undefined ? (
         <OctantAlert className="code-editor-pane__warning" tone="warning">

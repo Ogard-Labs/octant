@@ -1431,12 +1431,21 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },
   // Every connected device is told when a new device joins, a hub guest
-  // included: the read changes nothing, and Remove stays on its own routes.
+  // included: the read changes nothing, and dismissing or removing stays with
+  // a Full host-person paired device (uncatalogued, so restricted and
+  // hub-introduced devices are refused before reaching the route).
   {
     kind: "exact" as const,
     path: NEW_DEVICE_ALERTS_PATH,
     methods: ["GET"] as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+  },
+  {
+    kind: "exact" as const,
+    path: `${NEW_DEVICE_ALERTS_PATH}/dismiss`,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 1_024,
   },
   {
     kind: "exact" as const,

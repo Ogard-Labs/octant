@@ -1,7 +1,8 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
-import { appToolThreadLevel, browserAgentAvailability, browserToolTransport } from "@octant/domain";
+import { appToolLevelForThread } from "../providers/providerNativeSetup";
+import { browserAgentAvailability, browserToolTransport } from "@octant/domain";
 import {
   createBrowserAppManagedTools,
   BROWSER_TOOL_NAME,
@@ -646,9 +647,13 @@ export function wireContext(deps: ContextDependencies) {
         String(effective?.modelId ?? thread.modelId),
         // Chat has no Full access, so only a Work or Code thread has a level.
         effective !== undefined
-          ? appToolThreadLevel(effective, deps.resolveThreadStrict(String(effective.id)))
+          ? appToolLevelForThread(
+              persistence,
+              effective,
+              deps.resolveThreadStrict(String(effective.id)),
+            )
           : work !== undefined
-            ? appToolThreadLevel(work, deps.resolveThreadStrict(String(work.id)))
+            ? appToolLevelForThread(persistence, work, deps.resolveThreadStrict(String(work.id)))
             : undefined,
       ),
       hostLendsBrowser:
@@ -679,6 +684,24 @@ export function wireContext(deps: ContextDependencies) {
     instance: (id) => persistence.readProviderInstance(id),
     observed: (id) => providerRuntimeRegistry.observedState(id),
     strict: (subject) => deps.resolveThreadStrict(String(subject.aggregateId)),
+    projectCodeTrusted: (subject) => {
+      const id = String(subject.aggregateId);
+      const strict = deps.resolveThreadStrict(id);
+      if (subject.aggregateType === "code-thread") {
+        const code = persistence.readCodeThread(decodeCodeThreadId(id));
+        if (code === undefined) return false;
+        const active = codeOperationRuntime?.threadWithActiveTurnPosture?.(code) ?? code;
+        return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
+      }
+      if (subject.aggregateType === "work-thread") {
+        const work = workThreadProjection.read(decodeWorkThreadId(id));
+        if (work === undefined) return false;
+        const runningAccess = workTurnService.runningTurnAccess(id);
+        const active = runningAccess === undefined ? work : { ...work, access: runningAccess };
+        return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
+      }
+      return false;
+    },
     reviewer: hostShield.describe,
     clock: () => new Date().toISOString(),
   });
@@ -734,7 +757,7 @@ export function wireContext(deps: ContextDependencies) {
       browserToolTransport(
         providerRuntimeRegistry.observedState(thread.providerInstanceId),
         String(thread.modelId),
-        appToolThreadLevel(thread, deps.resolveThreadStrict(String(thread.id))),
+        appToolLevelForThread(persistence, thread, deps.resolveThreadStrict(String(thread.id))),
       ) !== true
     )
       return undefined;
@@ -856,7 +879,7 @@ export function wireContext(deps: ContextDependencies) {
               },
             ];
       }),
-    bindTask: (windowId, projectId, task) => {
+    bindTask: (windowId, projectId, task, actor) => {
       const facts = flowTaskFacts(windowId, projectId, task);
       if (facts === undefined) return undefined;
       let custody: BrowserFlowCustody | undefined;
@@ -880,15 +903,17 @@ export function wireContext(deps: ContextDependencies) {
           create: (command) =>
             browserAutomationService.create({
               ...command,
+              ...(actor === undefined ? {} : { actor }),
               ...(custody === undefined ? {} : { flowRun: custody }),
             }),
           act: (command) =>
             browserAutomationService.act({
               ...command,
+              ...(actor === undefined ? {} : { actor }),
               ...(custody === undefined ? {} : { flowRun: custody }),
             }),
-          releaseThread: (owner, threadId, endedBy, actor) =>
-            browserAutomationService.releaseThread(owner, threadId, endedBy, actor),
+          releaseThread: (owner, threadId, endedBy, releaseActor) =>
+            browserAutomationService.releaseThread(owner, threadId, endedBy, releaseActor ?? actor),
           snapshotRefs: (owner, threadId) => browserAutomationService.snapshotRefs(owner, threadId),
         },
       });

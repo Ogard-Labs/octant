@@ -60,6 +60,8 @@ import {
   decodeCodeProjectPullRequestActionOutcome,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
+  decodeCodeProjectPullRequestWorkThreadCommand,
+  decodeCodeProjectPullRequestWorkThreadOutcome,
   decodeCodeProjectPullRequestMergeCommand,
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
@@ -120,6 +122,8 @@ import {
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestActionContext,
   type CodeProjectPullRequestActionContextQuery,
+  type CodeProjectPullRequestWorkThreadCommand,
+  type CodeProjectPullRequestWorkThreadOutcome,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
@@ -440,6 +444,14 @@ export interface CodeRouteService {
     signal: AbortSignal,
     caller: "local-window" | "remote-device",
   ) => Promise<CodeProjectPullRequestActionContext>;
+  /** Starts a dedicated PR-branch worktree Code thread and links the PR. */
+  readonly startProjectPullRequestWorkThread?: (
+    authenticatedWindowId: WindowId,
+    command: CodeProjectPullRequestWorkThreadCommand,
+    signal: AbortSignal,
+    caller: "local-window" | "remote-device",
+    actor?: EventActor,
+  ) => Promise<CodeProjectPullRequestWorkThreadOutcome>;
   /** A pull request's Merge when ready and Auto-fix switches. */
   readonly queryProjectPullRequestSwitches?: (
     authenticatedWindowId: WindowId,
@@ -2340,6 +2352,55 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "project-pull-requests-work-thread": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          // Prepares a dedicated PR-branch worktree, creates a Code thread, and
+          // links the PR: requires host-person standing (local window or
+          // Full-access host-person-paired device) and refuses restricted,
+          // hub-introduced, and agent-grant devices before anything decodes.
+          if (agentGrantSession || callerAuthority !== "local-window") {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Working on a pull request requires the local user.",
+              },
+              403,
+              origin,
+            );
+          }
+          if (dependencies.service.startProjectPullRequestWorkThread === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Working on a pull request is unavailable." },
+              503,
+              origin,
+            );
+          }
+          const value = parseJson(await readBoundedBytes(request, jsonLimit));
+          refuseRendererAuthoredIdentity(value);
+          let command: CodeProjectPullRequestWorkThreadCommand;
+          try {
+            command = decodeCodeProjectPullRequestWorkThreadCommand(value);
+          } catch {
+            throw new CodeRouteRejected(
+              "Code project pull-request work thread command is invalid.",
+              400,
+            );
+          }
+          return jsonResponse(
+            decodeCodeProjectPullRequestWorkThreadOutcome(
+              await dependencies.service.startProjectPullRequestWorkThread(
+                authenticatedWindowId,
+                command,
+                request.signal,
+                callerAuthority,
+                callerActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
         case "project-pull-requests-switches": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -2960,6 +3021,7 @@ type MatchedRoute =
         | "project-pull-requests-merge-stack"
         | "project-pull-requests-actions"
         | "project-pull-requests-action-context"
+        | "project-pull-requests-work-thread"
         | "project-pull-requests-switches"
         | "project-pull-requests-merge-when-ready"
         | "project-pull-requests-auto-fix"
@@ -3113,6 +3175,9 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   if (pathname === "/api/code/project-pull-requests/actions") {
     return { kind: "project-pull-requests-actions" };
+  }
+  if (pathname === "/api/code/project-pull-requests/work-thread") {
+    return { kind: "project-pull-requests-work-thread" };
   }
   if (pathname === "/api/code/project-pull-requests/switches") {
     return { kind: "project-pull-requests-switches" };

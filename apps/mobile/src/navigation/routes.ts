@@ -4,7 +4,7 @@ import type { CodeProjectPullRequestRow } from "@octant/contracts";
 /** What a Home count lists. */
 export type CountedThreads = "attention" | "working" | "review";
 
-export type PullRequestDetailTab = "overview" | "changes" | "conversation";
+export type PullRequestDetailTab = "overview" | "changes" | "conversation" | "guide";
 
 /**
  * Route params for the phone's one pull request page, opened either from the

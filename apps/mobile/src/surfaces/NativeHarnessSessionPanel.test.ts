@@ -210,6 +210,9 @@ describe("phone harness approvals", () => {
       Response.json({ error: "Refused" }, { status: 403 }),
     );
     const container = await renderPanel(questionView(), { ...transport, authenticatedFetch });
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-questionnaire-other"]')?.click(),
+    );
     const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Your own answer"]');
     if (field === null) throw new Error("Expected an answer field.");
     await act(async () => {
@@ -291,6 +294,10 @@ describe("phone harness approvals", () => {
         container.querySelector<HTMLElement>(`[role="radio"][aria-label="${label}"]`)?.click(),
       );
     await choose("List, recommended");
+    // The phone shows a set one question at a time.
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-questionnaire-next"]')?.click(),
+    );
     await choose("Yes");
     await act(async () =>
       container.querySelector<HTMLElement>('[data-testid="mobile-questionnaire-submit"]')?.click(),

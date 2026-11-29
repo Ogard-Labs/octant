@@ -883,6 +883,12 @@ export interface OctantHostBridge
   readonly subscribeQuitShortcutHint?: (listener: () => void) => () => void;
   /** Reports the person's setting: whether ⌘Q needs a second press. */
   readonly setQuitShortcutSecondPress?: (needed: boolean) => void;
+  /** View › Show or hide the sidebar, the terminal or Environment, from the native menu. */
+  readonly subscribeViewMenuCommand?: (
+    listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
+  ) => () => void;
+  /** Reports the sidebar's chord, so the native View menu shows the one the person set. */
+  readonly setViewMenuShortcuts?: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 

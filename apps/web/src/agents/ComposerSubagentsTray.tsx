@@ -354,19 +354,26 @@ function WaitingLine(props: {
   const shown = props.rows.slice(0, 2);
   const others = props.rows.length - shown.length;
   const name = (row: SubagentRow) => {
-    const label = subagentTaskName(row);
+    const full = subagentTaskName(row);
+    const label = shortTaskName(full);
     return props.onOpenSubagent === undefined ? (
-      <span className="composer-subagents__name" key={row.id} title={row.task}>
+      <span
+        aria-label={label === full ? undefined : full}
+        className="composer-subagents__name"
+        key={row.id}
+        title={row.task}
+      >
         {label}
       </span>
     ) : (
       <OctantButton
-        className="composer-subagents__name composer-subagents__name--link"
+        aria-label={label === full ? undefined : full}
+        className="composer-subagents__name composer-subagents__name--open"
         key={row.id}
         onClick={() => props.onOpenSubagent?.(row.id)}
         title={row.task}
         type="button"
-        variant="link"
+        variant="bare"
       >
         {label}
       </OctantButton>
@@ -391,6 +398,22 @@ function WaitingLine(props: {
       )}
     </span>
   );
+}
+
+/** About as many characters as the 28ch cap the line used to draw names in. */
+const NAME_LIMIT = 30;
+
+/**
+ * A long name cut in words, so its box ends where its letters do. Cut by the
+ * line's width instead, the box kept its full cap after the ellipsis and the
+ * comma stood a space away from the name ("…card de… , Add the run-time
+ * slot", seen 2026-11-29). The line still cuts in CSS when it is narrower.
+ */
+function shortTaskName(name: string): string {
+  if (name.length <= NAME_LIMIT) return name;
+  const cut = name.slice(0, NAME_LIMIT);
+  const space = cut.lastIndexOf(" ");
+  return `${(space >= NAME_LIMIT / 2 ? cut.slice(0, space) : cut).trimEnd()}\u2026`;
 }
 
 function subagentTaskName(row: SubagentRow): string {

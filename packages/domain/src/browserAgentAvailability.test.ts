@@ -125,3 +125,42 @@ it("offers a runtime's tools as mixed outside Strict below Full access, and neve
     ),
   ).toBe("unsupported");
 });
+
+it("offers a runtime's tools as mixed under Strict when the Project is trusted for that provider, and never in Plan", () => {
+  const reported = {
+    appManagedTools: "unsupported" as const,
+    appManagedToolsAtFullAccess: "mixed" as const,
+    appManagedToolsOutsideStrict: "mixed" as const,
+    appManagedToolsInTrustedProject: "mixed" as const,
+  };
+  for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+    expect(
+      threadAppToolSupport(reported, {
+        executionPolicy,
+        strict: true,
+        projectCodeTrusted: true,
+      }),
+    ).toBe("mixed");
+    expect(
+      browserToolTransport({ capabilities: reported }, "model", {
+        executionPolicy,
+        strict: true,
+        projectCodeTrusted: true,
+      }),
+    ).toBe(true);
+    expect(
+      threadAppToolSupport(reported, {
+        executionPolicy,
+        strict: true,
+        projectCodeTrusted: false,
+      }),
+    ).toBe("unsupported");
+  }
+  expect(
+    threadAppToolSupport(reported, {
+      executionPolicy: "plan",
+      strict: true,
+      projectCodeTrusted: true,
+    }),
+  ).toBe("unsupported");
+});

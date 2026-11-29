@@ -613,7 +613,6 @@
   :is(
     .code-file-explorer__head,
     .code-delivery-pane__toolbar,
-    .code-diff-pane__toolbar,
     .browser-workspace__chrome,
     .side-chat__header
   ) {
@@ -654,20 +653,20 @@
 /* A rail holds one line: the title yields before the count and the layout
    control do, and the layout control keeps the rail's 28px button height so
    the rail keeps its height instead of wrapping onto two lines. */
-.right-utility-dock__tool :is(.code-diff-pane__toolbar, .code-delivery-pane__toolbar) > div {
+.right-utility-dock__tool .code-delivery-pane__toolbar > div {
   display: block;
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.right-utility-dock__tool :is(.code-diff-pane__toolbar, .code-delivery-pane__toolbar) h1 {
+.right-utility-dock__tool .code-delivery-pane__toolbar h1 {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.right-utility-dock__tool :is(.code-diff-pane__toolbar, .code-delivery-pane__toolbar) p {
+.right-utility-dock__tool .code-delivery-pane__toolbar p {
   flex: none;
   white-space: nowrap;
 }
@@ -687,11 +686,6 @@
   flex: 0 1 auto;
   max-width: 100%;
   white-space: normal;
-}
-
-.right-utility-dock__tool .code-diff-pane__toolbar [data-slot="toggle-group"] {
-  flex: none;
-  padding: 0;
 }
 
 /* A narrow tile cannot hold the delivery head's title and its one-line note

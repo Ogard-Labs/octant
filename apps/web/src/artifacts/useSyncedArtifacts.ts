@@ -14,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export interface SyncedArtifactsOptions {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
+  readonly fetch?: typeof globalThis.fetch;
   readonly execute?: typeof executeSyncedArtifactCommand;
   /** The library changed: a version was kept, merged, restored, or opened. */
   readonly onChanged: () => void;
@@ -53,6 +55,7 @@ function publishedMessage(
  */
 export function useSyncedArtifacts(options: SyncedArtifactsOptions): SyncedArtifacts {
   const { serverUrl, windowCapability } = options;
+  const transportFetch = options.fetch ?? globalThis.fetch;
   const execute = options.execute ?? executeSyncedArtifactCommand;
   const [selected, setSelected] = useState<CanvasId>();
   const [detail, setDetail] = useState<ArtifactSyncedDetail>();
@@ -69,14 +72,17 @@ export function useSyncedArtifacts(options: SyncedArtifactsOptions): SyncedArtif
         return "Synced artifacts are unavailable.";
       }
       try {
-        return await execute({ baseUrl: serverUrl, fetch, windowCapability }, command);
+        return await execute(
+          { baseUrl: serverUrl, fetch: transportFetch, windowCapability },
+          command,
+        );
       } catch (error) {
         return error instanceof ArtifactLibraryClientFailure
           ? error.message
           : "Synced artifacts are unavailable.";
       }
     },
-    [execute, serverUrl, windowCapability],
+    [execute, serverUrl, transportFetch, windowCapability],
   );
 
   const select = useCallback(

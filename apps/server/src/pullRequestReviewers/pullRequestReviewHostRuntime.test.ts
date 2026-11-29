@@ -196,10 +196,13 @@ function makeFakeGhCommand(options: {
   return {
     run: async (args) => {
       const joined = args.join(" ");
+      const jsonIndex = args.indexOf("--json");
+      const jsonFields = jsonIndex === -1 ? [] : (args[jsonIndex + 1]?.split(",") ?? []);
       if (
         args[0] === "pr" &&
         args[1] === "view" &&
-        args.includes("id,state,headRefName,baseRefName,headRefOid,baseRefOid,mergeable")
+        jsonFields.includes("id") &&
+        !jsonFields.includes("commits")
       ) {
         return {
           exitCode: 0,
@@ -217,6 +220,7 @@ function makeFakeGhCommand(options: {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...(options.pullRequestNodeId === undefined ? {} : { id: options.pullRequestNodeId }),
             number: TARGET.number,
             url: `https://github.com/ogard-labs/octant/pull/${TARGET.number}`,
             title: "Harden auth gate",

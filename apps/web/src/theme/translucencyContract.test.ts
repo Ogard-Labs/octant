@@ -119,6 +119,24 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
+  it("paints the page under the whole desktop window while Glass is off, full screen included", () => {
+    // macOS full screen drops the titlebar inset's mark; a page keyed on it
+    // left the transparent window unpainted wherever the shell did not reach.
+    const css = read("styles.css");
+    const clear =
+      /html\[data-octant-desktop-window="true"\],\s*html\[data-octant-desktop-window="true"\] body \{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(clear).toContain("background: transparent;");
+    expect(clear).toContain("overscroll-behavior: none;");
+    const page =
+      /html\[data-octant-desktop-window="true"\]:not\(\[data-octant-host-vibrancy="active"\]\) body \{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(page).toContain("background: var(--octant-app-background);");
+    expect(css).not.toMatch(/html\[data-octant-native-host="true"\][^{]*body \{/);
+  });
+
   it("draws a person's message and a glass card near opaque with no blur in the desktop app, and the composer only while Glass is off", () => {
     const css = read("styles/octant.css");
     const rule =

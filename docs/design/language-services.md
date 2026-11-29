@@ -378,9 +378,15 @@ design left a choice open.
   `POST /api/code/language/read` are both `code.language.read`: syncing the
   editor's text feeds a read and writes nothing. A paired device with Code
   reach may start a `static` server through them.
-- **Not built yet.** The bounded `window/logMessage` log and the lifecycle
-  counts under Diagnostics, and removing a cache when its checkout is removed
-  or its component uninstalled.
+- **Diagnostics and cache cleanup.** Each connection keeps a bounded, redacted
+  in-memory ring buffer of `window/logMessage` entries (up to 200 entries,
+  single-line and bounded in length, with checkout/install paths and secrets
+  stripped) surfaced in support bundles, and records lifecycle counts (running,
+  starts, crashes, and closed refusal reasons) for Diagnostics v4 evidence
+  packets and support bundles. Private per-server cache directories are indexed
+  in a host-only `cache-index.json` (`0600`) and deleted when their checkout is
+  removed, reclaimed, or purged, or when their language-server package is
+  uninstalled.
 
 ### Editor intelligence
 
@@ -1206,9 +1212,10 @@ format nobody has).
   Full access its start needs no approval on record: the person's answer to
   that session's ask, on a card that shows the configuration, stands in for
   one for that session only (maintainer decision, 2026-11-13;
-  [Agent debug tool rules](#agent-debug-tool-rules)). Not built yet: the Run
-  and debug panel still offers Start only on a confirmed configuration, so a
-  person at Full access confirms once before starting from it.
+  [Agent debug tool rules](#agent-debug-tool-rules)). The Run and debug panel
+  offers Start directly on an unconfirmed repository configuration when the
+  thread is at Full access outside Strict, while keeping confirmation required
+  below Full access.
 - **Launch decision.** A pure `decideDebugSessionStart` takes the host
   platform, the thread's mode, posture and Strict value, who caused the
   start, the approval, and whether the configuration's paths still resolve.

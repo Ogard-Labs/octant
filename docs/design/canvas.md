@@ -1550,8 +1550,9 @@ Export and Versions words go too.
 
 The page opens grouped by Project, because that is how a person comes back to
 their work; **All** stays the flat reading, **Shared** the live shares, and
-**By tag** the person's own folders. The person chooses between a gallery of
-preview cards and a list of compact rows; the choice is a reading preference
+**By tag** the person's own folders, chosen under Show in the Filter menu
+([Workspace](workspace.md#list-pages-and-empty-states)). The person chooses between a
+gallery of preview cards (Grid) and a list of compact rows (List); the choice is a reading preference
 of the window, kept in the renderer's local storage, sent to no host, and
 journaled nowhere. Every filter — text (an entry's title or its Project
 name), kind, Project, mode, and tag — travels in the query, and the host

@@ -53,7 +53,7 @@ export function wizardProviderDescription(type: ProviderCreateProviderType): str
   }
   switch (type) {
     case "claude":
-      return "Anthropic's Claude through the Agent SDK. Sign in with a subscription, an API key, or a gateway.";
+      return "Anthropic's Claude Code. Sign in with a subscription, an API key, or a gateway.";
     case "codex":
       return "OpenAI's coding agent. Octant runs your installed codex CLI with its own sign-in.";
     case "opencode":

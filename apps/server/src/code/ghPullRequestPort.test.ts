@@ -699,6 +699,75 @@ describe("GhPullRequestPort.observeReviewByIdentity", () => {
       port.observeReviewByIdentity(identityRequest, new AbortController().signal),
     ).resolves.toEqual({ status: "unavailable" });
   });
+
+  it("carries reaction summaries and node IDs from the GraphQL extras query for PR body, reviews, and comments", async () => {
+    const { port } = fixture([
+      { exitCode: 0, stdout: JSON.stringify({ ...JSON.parse(detailJson), id: "PR_kwDO175" }) },
+      { exitCode: 0, stdout: diffText },
+      {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              id: "R_kgDOOctantBase",
+              name: "octant",
+              owner: { login: "octant" },
+              pullRequest: {
+                id: "PR_kwDO175",
+                reactionGroups: [
+                  { content: "THUMBS_UP", viewerHasReacted: true, reactors: { totalCount: 3 } },
+                  { content: "EYES", viewerHasReacted: false, reactors: { totalCount: 0 } },
+                ],
+                reviews: {
+                  nodes: [
+                    {
+                      id: "PRR_1",
+                      reactionGroups: [
+                        { content: "HEART", viewerHasReacted: false, reactors: { totalCount: 1 } },
+                      ],
+                    },
+                  ],
+                },
+                comments: {
+                  nodes: [
+                    {
+                      id: "IC_1",
+                      reactionGroups: [
+                        { content: "ROCKET", viewerHasReacted: true, reactors: { totalCount: 2 } },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        }),
+      },
+    ]);
+
+    const result = await port.observeReviewByIdentity(
+      identityRequest,
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({
+      status: "observed",
+      reactions: [{ content: "THUMBS_UP", count: 3, viewerHasReacted: true }],
+      reviews: [
+        {
+          id: "PRR_1",
+          author: "reviewer",
+          reactions: [{ content: "HEART", count: 1, viewerHasReacted: false }],
+        },
+      ],
+      comments: [
+        {
+          id: "IC_1",
+          author: "octocat",
+          reactions: [{ content: "ROCKET", count: 2, viewerHasReacted: true }],
+        },
+      ],
+    });
+  });
 });
 
 describe("GhPullRequestPort.mergeByIdentity", () => {

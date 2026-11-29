@@ -65,14 +65,16 @@ describe("paired devices in a browser the host's own person paired", () => {
 
     const row = (await screen.findByText("Phone")).closest("li");
     if (row === null) throw new Error("Missing device row");
-    await user.click(within(row).getByRole("button", { name: "Rename" }));
+    // The row is named once; its buttons say the name only to a screen reader.
+    expect(within(row).getByRole("button", { name: "Rename Phone" })).toHaveTextContent(/^Rename$/);
+    await user.click(within(row).getByRole("button", { name: "Rename Phone" }));
     const label = within(row).getByRole("textbox", { name: "Name for Phone" });
     await user.clear(label);
     await user.type(label, "Work phone");
     await user.click(within(row).getByRole("button", { name: "Save" }));
     expect(host.renameDevice).toHaveBeenCalledWith(device.deviceId, "Work phone");
 
-    await user.click(within(row).getByRole("button", { name: "Revoke" }));
+    await user.click(within(row).getByRole("button", { name: "Revoke Phone" }));
     expect(host.revokeDevice).toHaveBeenCalledWith(device.deviceId);
 
     await user.click(screen.getByRole("button", { name: "Revoke all devices" }));

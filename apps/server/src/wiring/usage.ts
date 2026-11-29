@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { WindowId } from "@octant/contracts";
+import type { DiagnosticLanguageServers, WindowId } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createUsageRouteHandler } from "../usageRoutes";
 import { SpendCeilingService } from "../spendCeilingService";
@@ -21,12 +21,15 @@ export type UsageDependencies = Pick<ServerStart, "latencyStats" | "persistence"
   Pick<IntegrationsWiring, "cacheStats"> & {
     /** Host-health samples over time; absent leaves the history route unanswered. */
     readonly hostHealth?: Pick<HostHealthRecorder, "read">;
+    /** Language-server lifecycle counts for redacted diagnostics exports. */
+    readonly languageServers?: () => DiagnosticLanguageServers | undefined;
   };
 
 export function wireUsage(deps: UsageDependencies) {
   const {
     cacheStats,
     hostHealth,
+    languageServers,
     latencyStats,
     persistence,
     spendCeilingHolder,
@@ -75,6 +78,7 @@ export function wireUsage(deps: UsageDependencies) {
     journal: persistence.journal,
     windowAuthorityStore,
     octantVersion: version,
+    ...(languageServers === undefined ? {} : { languageServers }),
   });
   const validationEventStore = new ValidationEventStore({
     journal: persistence.journal,

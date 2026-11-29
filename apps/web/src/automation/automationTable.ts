@@ -4,7 +4,7 @@ import type { AutomationFormatOptions } from "./automationCenterModel";
 /** How many recent runs a row draws, oldest on the left. */
 export const RUN_STRIP_LENGTH = 7;
 
-export type RunStripTone = "success" | "failure" | "active" | "quiet" | "empty";
+export type RunStripTone = "success" | "failure" | "active" | "quiet";
 
 export interface RunStripCell {
   readonly tone: RunStripTone;
@@ -35,22 +35,17 @@ function runTone(lifecycle: AutomationRunLifecycle): RunStripTone {
 }
 
 /**
- * The last runs as a fixed row of seven cells, oldest first. A routine with
- * fewer runs keeps empty cells on the left, so every row's newest run sits in
- * the same column and a run arriving shifts the row by one cell, never its width.
+ * The last runs, oldest first, at most seven. Only runs that happened are
+ * drawn: a routine that never ran says "No runs yet" instead of seven outlined
+ * cells, which read as a loading skeleton on every row (maintainer request,
+ * 2026-11-29). The strip starts under its column's name, as the words do.
  */
 export function runStripCells(
   recentRuns: ReadonlyArray<RecentRun> | undefined,
 ): ReadonlyArray<RunStripCell> {
-  const runs = (recentRuns ?? []).slice(-RUN_STRIP_LENGTH);
-  const empty: ReadonlyArray<RunStripCell> = Array.from(
-    { length: RUN_STRIP_LENGTH - runs.length },
-    () => ({ tone: "empty" }),
-  );
-  return [
-    ...empty,
-    ...runs.map((run) => ({ tone: runTone(run.lifecycle), lifecycle: run.lifecycle, at: run.at })),
-  ];
+  return (recentRuns ?? [])
+    .slice(-RUN_STRIP_LENGTH)
+    .map((run) => ({ tone: runTone(run.lifecycle), lifecycle: run.lifecycle, at: run.at }));
 }
 
 /** The strip in words, for its accessible name: "Last 7 runs: 5 completed, 2 failed". */

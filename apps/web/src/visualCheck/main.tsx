@@ -101,6 +101,24 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
       }
       // StrictMode runs this effect twice; only the live run may click.
       if (cancelled) return;
+      if (scene?.scrollTo !== undefined) {
+        const target = document.querySelector<HTMLElement>(scene.scrollTo);
+        if (target === null) throw new Error(`Scene ${props.id} has no ${scene.scrollTo}.`);
+        target.scrollIntoView({ block: "center" });
+      }
+      if (scene?.open !== undefined) {
+        const trigger = document.querySelector<HTMLElement>(scene.open);
+        if (trigger === null) throw new Error(`Scene ${props.id} has no ${scene.open} to open.`);
+        // A person opens these with the pointer, whose press records the
+        // modality (inputModality.ts). A scripted click presses nothing, so
+        // the menu's first row drew the keyboard edge the app never shows
+        // a pointer-opened menu (mode-picker, 2026-11-29).
+        document.documentElement.dataset.octantInput = "pointer";
+        trigger.click();
+        for (let frame = 0; frame < 4; frame += 1) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+      }
       if (scene?.waitFor !== undefined) {
         const waitFor = scene.waitFor;
         const deadline = performance.now() + 10_000;
@@ -111,18 +129,28 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
         }
         if (cancelled) return;
       }
-      if (scene?.scrollTo !== undefined) {
-        const target = document.querySelector<HTMLElement>(scene.scrollTo);
-        if (target === null) throw new Error(`Scene ${props.id} has no ${scene.scrollTo}.`);
-        target.scrollIntoView({ block: "center" });
-      }
-      if (scene?.open !== undefined) {
-        const trigger = document.querySelector<HTMLElement>(scene.open);
-        if (trigger === null) throw new Error(`Scene ${props.id} has no ${scene.open} to open.`);
-        trigger.click();
+      if (scene?.hover !== undefined) {
+        const target = document.querySelector<HTMLElement>(scene.hover);
+        if (target === null) throw new Error(`Scene ${props.id} has no ${scene.hover} to hover.`);
+        // The events a mouse arriving over the control sends, in order, at its
+        // centre: the tooltip opens on them after its delay, as it would under
+        // a real pointer, with no focus ring drawn.
+        const box = target.getBoundingClientRect();
+        const at = {
+          bubbles: true,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        };
+        for (const type of ["pointerover", "pointerenter", "pointermove"])
+          target.dispatchEvent(new PointerEvent(type, { ...at, pointerType: "mouse" }));
+        for (const type of ["mouseover", "mouseenter", "mousemove"])
+          target.dispatchEvent(new MouseEvent(type, at));
+        // Past the tooltip's half-second delay, and a few frames to place it.
+        await new Promise<void>((resolve) => setTimeout(resolve, 700));
         for (let frame = 0; frame < 4; frame += 1) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         }
+        if (cancelled) return;
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
       if (!cancelled) document.documentElement.dataset.visualReady = "true";

@@ -36,6 +36,8 @@ import {
 export interface ArtifactLibrarySurfaceProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
+  readonly fetch?: typeof globalThis.fetch;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
   readonly onClose: () => void;
   /** Absent on a host that cannot start one, which hides the create action. */
@@ -62,13 +64,16 @@ export interface ArtifactLibrarySurfaceProps {
  */
 export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
   const storage = props.storage ?? globalThis.localStorage;
+  const transportFetch = props.fetch ?? globalThis.fetch;
   const mirror = useArtifactMirror({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
+    fetch: transportFetch,
   });
   const library = useArtifactLibrary({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
+    fetch: transportFetch,
   });
   const [view, setView] = useState<LibraryViewMode>(
     () => readArtifactLibraryView(storage) ?? ARTIFACT_LIBRARY_VIEW_GALLERY,
@@ -81,11 +86,12 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
   const tags = useArtifactTags({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
+    fetch: transportFetch,
     onChanged: library.refresh,
   });
   const exportClient = useMemo(
     () => exportClientFor(props),
-    [props.serverUrl, props.windowCapability],
+    [props.fetch, props.serverUrl, props.windowCapability],
   );
   const prepareExport = exportClient?.prepareExport;
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
@@ -121,6 +127,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
   const synced = useSyncedArtifacts({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
+    fetch: transportFetch,
     ...(props.execute === undefined ? {} : { execute: props.execute }),
     onChanged: library.refresh,
     onOpened: props.onOpen,
@@ -192,7 +199,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                   (props.loadSnapshot ?? loadClaudePageSnapshot)(
                     {
                       baseUrl: props.serverUrl ?? "",
-                      fetch,
+                      fetch: transportFetch,
                       windowCapability: props.windowCapability ?? "",
                     },
                     { mode: entry.mode, threadId: entry.threadId, toolCallId: entry.toolCallId },
@@ -201,7 +208,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                   const result = await (props.copyToCanvas ?? copyClaudePageToCanvas)(
                     {
                       baseUrl: props.serverUrl ?? "",
-                      fetch,
+                      fetch: transportFetch,
                       windowCapability: props.windowCapability ?? "",
                     },
                     {
@@ -326,7 +333,7 @@ function exportClientFor(props: ArtifactLibrarySurfaceProps): CanvasClient | und
   if (props.serverUrl === undefined || props.windowCapability === undefined) return undefined;
   return createCanvasClient({
     baseUrl: props.serverUrl,
-    fetch: globalThis.fetch,
+    fetch: props.fetch ?? globalThis.fetch,
     windowCapability: props.windowCapability,
   });
 }

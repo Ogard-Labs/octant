@@ -32,6 +32,23 @@ function groupByRepository(
 }
 
 /**
+ * "+18 −3", leaving out a side with no lines: a new file's "−0" read as a
+ * figure to check when there was nothing there.
+ */
+function LineCounts(props: { readonly insertions: number; readonly deletions: number }) {
+  return (
+    <span className="code-turn-files__counts">
+      {props.insertions === 0 ? null : (
+        <span className="code-turn-files__insertions">{`+${props.insertions.toLocaleString("en")}`}</span>
+      )}
+      {props.deletions === 0 ? null : (
+        <span className="code-turn-files__deletions">{`−${props.deletions.toLocaleString("en")}`}</span>
+      )}
+    </span>
+  );
+}
+
+/**
  * What changed in the checkout while one turn ran.
  *
  * The host compares two states of a folder, so this is an observation and never
@@ -89,10 +106,7 @@ export function CodeTurnChangedFilesCard(props: {
         {file.binary === true ? (
           <span className="code-turn-files__binary">Binary</span>
         ) : (
-          <span className="code-turn-files__counts">
-            <span className="code-turn-files__insertions">{`+${file.insertions.toLocaleString("en")}`}</span>
-            <span className="code-turn-files__deletions">{`−${file.deletions.toLocaleString("en")}`}</span>
-          </span>
+          <LineCounts deletions={file.deletions} insertions={file.insertions} />
         )}
       </li>
     );
@@ -105,12 +119,7 @@ export function CodeTurnChangedFilesCard(props: {
         </h3>
         {/* Totals cover the rows listed, so a truncated record does not claim
             a sum it never saw. */}
-        {truncated ? null : (
-          <span className="code-turn-files__counts">
-            <span className="code-turn-files__insertions">{`+${insertions.toLocaleString("en")}`}</span>
-            <span className="code-turn-files__deletions">{`−${deletions.toLocaleString("en")}`}</span>
-          </span>
-        )}
+        {truncated ? null : <LineCounts deletions={deletions} insertions={insertions} />}
       </header>
       {shown.length === 0 ? null : grouped ? (
         <div className="code-turn-files__groups" id={listId}>

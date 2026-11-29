@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
+import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
 import { ChildWorktreeSourceService } from "../code/childWorktreeSourceService";
 import { GitObservationPort } from "../code/gitObservationPort";
@@ -287,7 +288,6 @@ import {
   NativeHarnessProviderSearchGrants,
 } from "../harness/nativeHarnessEndpointRegistry";
 import {
-  appToolThreadLevel,
   accountKeepsOwnMemory,
   browserToolTransport,
   claudeAccountUsesStoredKey,
@@ -1460,7 +1460,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           browserToolTransport(
             observed,
             String(thread.modelId),
-            appToolThreadLevel(thread, deps.resolveThreadStrict(String(thread.id))),
+            appToolLevelForThread(persistence, thread, deps.resolveThreadStrict(String(thread.id))),
           ) === true
         );
       },
@@ -1576,7 +1576,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           browserToolTransport(
             providerRuntimeRegistry.observedState(thread.providerInstanceId),
             String(thread.modelId),
-            appToolThreadLevel(thread),
+            appToolLevelForThread(persistence, thread, deps.resolveThreadStrict(String(thread.id))),
           ),
         pinnedExtensionIds,
         platform: process.platform,

@@ -2975,8 +2975,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .provider-question-card__progress {
   margin: 0;
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
 }
 .provider-question-card__choices {
   display: grid;
@@ -10312,38 +10311,50 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   display: none;
 }
 
-/* Thread decisions share the question card's typography and neutral ground. */
+/* Thread decisions share the question card's typography and neutral ground.
+   The card is compact (maintainer request, 2026-11-29): each option is one
+   quiet row (a mark, its words, its description beside them when it fits,
+   its number at the trailing edge), a written answer waits behind an
+   "Other…" row, and a set too tall to read at once steps one question at a
+   time. Until then every option was a tall box, the chosen one an accent
+   block with a double edge, and three questions filled most of a window. */
 .questionnaire {
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
 }
+/* The card's title and what it needs, then the switch between one question
+   at a time and all of them at the trailing edge. */
+.questionnaire__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-3);
+  min-width: 0;
+}
+.questionnaire__layout [data-slot="toggle-group-item"] {
+  inline-size: 28px;
+  padding: 0;
+}
 .questionnaire__question {
   border: 0;
   margin: 0;
-  padding: var(--oct-space-2) 0;
+  padding: 0;
   min-width: 0;
 }
 .questionnaire__question legend {
   display: grid;
   gap: 2px;
   padding: 0;
+  margin-bottom: var(--oct-space-1);
   font-weight: var(--oct-weight-medium);
   overflow-wrap: anywhere;
-}
-/* The card's title, then what it needs on the line under it, so a card of
-   several questions is not read as one. */
-.questionnaire__heading {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
 }
 /* A lone question's short header ("Layout") follows what the card needs on
    the line under its title, in that line's ink and face. */
 .composer-card__detail > .questionnaire__header {
   display: inline;
   color: inherit;
-  font-family: inherit;
   font-size: inherit;
 }
 .composer-card__detail > .questionnaire__header::before {
@@ -10352,78 +10363,236 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .questionnaire__title {
   overflow-wrap: anywhere;
 }
-/* A question's short header ("Layout") sits above its prompt, quieter. */
-.questionnaire__header {
+/* A question's short header ("Layout") and a limit on its choices: the UI
+   face at the detail size in the secondary ink, never the code face. */
+.questionnaire__header,
+.questionnaire__hint {
   display: block;
-  color: var(--oct-muted);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-family: inherit;
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
-/* Space, not a rule, between questions: a fieldset draws its top border
-   through its legend, which split a question's header from its prompt. */
-.questionnaire__question + .questionnaire__question {
-  margin-top: var(--oct-space-3);
+.questionnaire__hint {
+  margin-bottom: var(--oct-space-1);
 }
-.questionnaire__option-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-2);
-  min-width: 0;
-}
-.questionnaire__recommended {
-  flex: 0 0 auto;
-}
-/* A chosen option reads at a glance: the accent edge, drawn twice as thick as
-   the resting hairline, over the accent's soft ground. */
-.questionnaire .provider-question-card__choice[data-checked] {
-  background: var(--oct-accent-soft);
-  border-color: var(--oct-accent);
-  box-shadow: inset 0 0 0 1px var(--oct-accent);
-}
-/* The answers stay in view while the questions scroll: questions taller than
-   the space above the composer scroll inside the card, and Send stays its
-   last row. A Canvas form is a page and grows instead. */
-.questionnaire__body {
+.questionnaire__choices {
   display: grid;
-  gap: var(--oct-space-2);
-  min-width: 0;
+  gap: 2px;
 }
-.questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
-  max-height: min(60vh, 560px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.questionnaire__actions {
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
-}
-.questionnaire__checkbox {
-  display: flex;
+/* One option: the mark, its words and description, its number. The whole
+   row is the control, filled with the ink under the pointer and, chosen,
+   with the ink at 8%; the mark carries the accent, not the row. */
+.questionnaire__option {
+  display: grid;
+  grid-template-columns: var(--oct-icon-sm) minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  column-gap: var(--oct-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-fg);
+  font: inherit;
+  line-height: 1.45;
+  text-align: start;
+  white-space: normal;
   cursor: default;
 }
-.questionnaire__checkbox > span {
+.questionnaire__option:not(.questionnaire__field):hover {
+  background: var(--oct-wash-hover);
+}
+.questionnaire__option:not(.questionnaire__field):active {
+  background: var(--oct-wash-pressed);
+}
+.questionnaire__option[data-checked] {
+  background: var(--oct-fill-2);
+}
+.questionnaire__option[data-disabled],
+.questionnaire__option[data-disabled]:hover {
+  background: transparent;
+}
+.questionnaire__option > .octant-checkbox,
+.questionnaire__mark {
+  margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
+}
+/* The radio's mark, drawn as the checkbox's is: a 14px ring in the strong
+   divider, filled with the accent and a dot in its foreground when chosen. */
+.questionnaire__mark {
   display: grid;
-  gap: var(--oct-space-1);
+  place-content: center;
+  box-sizing: border-box;
+  inline-size: var(--oct-icon-sm);
+  block-size: var(--oct-icon-sm);
+  border: 1px solid var(--octant-divider-strong);
+  border-radius: 50%;
+}
+.questionnaire__mark[data-shape="check"] {
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
+}
+[data-checked] > .questionnaire__mark,
+.questionnaire__mark[data-checked] {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+[data-checked] > .questionnaire__mark::after,
+.questionnaire__mark[data-checked]:not([data-shape="check"])::after {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--primary-foreground);
+}
+.questionnaire__mark[data-checked][data-shape="check"]::after {
+  content: "";
+  inline-size: 4px;
+  block-size: 8px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+/* The words, then the description in the secondary ink on the same line
+   when it fits whole, else on the line below. */
+.questionnaire__option-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--oct-space-2);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.questionnaire__written {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
+.questionnaire__option-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-1);
   min-width: 0;
 }
-.questionnaire__written textarea {
-  width: 100%;
+.questionnaire__option .provider-question-card__option-label {
+  font-weight: var(--oct-weight-regular);
+}
+.questionnaire__option-description {
   min-width: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+.questionnaire__recommended {
+  flex: 0 0 auto;
+  font-weight: var(--oct-weight-regular);
+}
+/* The number is a quiet key cap at the row's trailing edge. */
+.questionnaire__option > .octant-tooltip__key {
+  min-inline-size: 18px;
+  box-sizing: border-box;
+  margin: 0;
+  border-color: var(--oct-hairline-strong);
+  text-align: center;
+}
+/* "Other…" and "Anything to add?" read as a quieter row until opened. */
+.questionnaire__opener .questionnaire__option-text {
+  color: var(--oct-fg-2);
+}
+.questionnaire__option[data-plain] > :first-child {
+  grid-column: 2;
+}
+/* The opened field: one line that grows to about three, on the options'
+   text edge so the words line up with theirs. */
+.questionnaire__field {
+  padding-block: 2px;
+}
+.questionnaire__field textarea {
+  grid-column: 2 / -1;
+  min-height: 0;
+  max-height: calc(3lh + 10px);
+  padding: 4px var(--oct-space-2);
+  font: inherit;
+  line-height: 1.45;
+  field-sizing: content;
+}
+.questionnaire__field > .questionnaire__mark {
+  align-self: center;
+  margin-top: 0;
+}
+/* The answers stay in view while the questions scroll: questions taller than
+   the space above the composer scroll inside the card, and Send stays its
+   last row; the list fades at its foot rather than being cut off. A Canvas
+   form is a page and grows instead. */
+.questionnaire__body {
+  display: grid;
+  gap: var(--oct-space-4);
+  min-width: 0;
+}
+.questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
+  max-height: min(45vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.questionnaire__body[data-more="below"] {
+  mask-image: linear-gradient(to bottom, var(--oct-fg) calc(100% - 24px), transparent);
+}
+.questionnaire__body[data-more="above"] {
+  mask-image: linear-gradient(to top, var(--oct-fg) calc(100% - 24px), transparent);
+}
+.questionnaire__body[data-more="both"] {
+  mask-image: linear-gradient(
+    transparent,
+    var(--oct-fg) 24px,
+    var(--oct-fg) calc(100% - 24px),
+    transparent
+  );
+}
+/* Where each question stands: a dot per question, filled once answered, a
+   ring while it waits, the one shown drawn wider. */
+.questionnaire__steps {
+  display: flex;
+  align-items: center;
+  margin-inline-end: auto;
+}
+.questionnaire__step {
+  display: grid;
+  place-items: center;
+  min-inline-size: 20px;
+  block-size: 24px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  cursor: default;
+}
+.questionnaire__step:hover {
+  background: var(--oct-wash-hover);
+}
+.questionnaire__step > span {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--oct-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--octant-divider-strong);
+}
+.questionnaire__step[data-answered] > span {
+  background: var(--oct-fg-2);
+  box-shadow: none;
+}
+.questionnaire__step[aria-current="step"] > span {
+  inline-size: 14px;
 }
 .questionnaire .provider-question-card__actions {
   flex-wrap: wrap;
+}
+html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
+  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
+}
+@media (forced-colors: active) {
+  .questionnaire__option[data-checked] {
+    outline: 1px solid Highlight;
+  }
+  .questionnaire__step[data-answered] > span {
+    background: CanvasText;
+  }
 }
 .questionnaire-summary {
   margin-block: var(--oct-space-2);

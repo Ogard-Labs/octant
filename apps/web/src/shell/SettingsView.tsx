@@ -268,6 +268,10 @@ import "../styles/extension-library.css";
 // view's own parts, and a second lazy entry over the same parts splits them
 // into more chunks and grows the first load.
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
+export {
+  RemoteHostAutomaticModels,
+  RemoteHostSyncAndMirror,
+} from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
 
 // The public entrance's page and its screens load only when it is opened.
@@ -3664,10 +3668,10 @@ function UsageSettingsSection(props: {
       }}
     >
       {props.historyClient === undefined ? null : (
-        <OctantToggleGroupItem value="provider">Provider history</OctantToggleGroupItem>
+        <OctantToggleGroupItem value="provider">Spending</OctantToggleGroupItem>
       )}
-      <OctantToggleGroupItem value="octant">Octant records</OctantToggleGroupItem>
-      <OctantToggleGroupItem value="diagnostics">Diagnostics</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
+      <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
       {props.benchmarksClient === undefined ? null : (
         <OctantToggleGroupItem value="benchmarks">Benchmarks</OctantToggleGroupItem>
       )}

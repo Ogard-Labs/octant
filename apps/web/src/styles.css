@@ -325,8 +325,13 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   }
 }
 
-html[data-octant-native-host="true"],
-html[data-octant-native-host="true"] body {
+/* These key on the desktop window's own mark, not the titlebar inset's, which
+   drops in macOS full screen. There the page fell back to the browser's
+   unpainted canvas, and on the transparent window the packaged app on macOS 27
+   (2026-11-29, Glass off, light theme) showed white strips about 30pt tall at
+   the top and 65pt wide on the right wherever the shell did not reach. */
+html[data-octant-desktop-window="true"],
+html[data-octant-desktop-window="true"] body {
   background: transparent;
   /* Every scroller Octant has is its own, so a trackpad scroll that reaches
      the document only bounces it. On a transparent window that bounce shows
@@ -339,7 +344,7 @@ html[data-octant-native-host="true"] body {
 /* Nothing frosts the transparent window until the host says its glass is on,
    so until then the page is the last opaque thing between the desktop and
    every surface that scrolls, bounces, or goes translucent. */
-html[data-octant-native-host="true"]:not([data-octant-host-vibrancy="active"]) body {
+html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]) body {
   background: var(--octant-app-background);
 }
 

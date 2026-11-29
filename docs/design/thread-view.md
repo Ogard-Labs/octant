@@ -13,8 +13,10 @@ the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away
 with the top of a long turn. The clock counts from the turn's own start (not from when the row
-mounted) once a second in tabular digits with a fixed minimum width, so a tick
-moves nothing; the step is the title of the newest running tool, left out when
+mounted) once a second in tabular digits, so a tick moves nothing and the step
+moves only when the clock gains a place (10s, 1m 00s): a fixed width for the
+longest form left a wide blank before the step all turn ("14s · bun run
+test", 2026-11-29); the step is the title of the newest running tool, left out when
 none runs (a reply that spoke before a tool ran still names it), and clips to an ellipsis. The live
 region holds the step alone, so a change of step is announced politely and the
 clock is never read; the timer stops when the turn settles and when the row
@@ -192,15 +194,20 @@ reading background opaque: the plate's keep is 100% and it covers the whole
 pane there, and the pane's own fill stays under the thread.
 
 The follow-up composer has 24px of space above it outside the transcript
-scroll frame, so a reply never touches the input. Running text, tables and code
-blocks all run the column's width, which is the reading width the person chose,
+scroll frame, so a reply never touches the input. Running text, tables, code blocks and the cards a turn ends with (the files it
+changed, the finished receipt) all run the column's width, which is the reading
+width the person chose,
 and end on the same edge as the divider, the bubble and the composer (a 72ch cap
 on prose stopped paragraphs at about 635px at every width past Narrow, so the
 setting only ever moved tables); markdown headings inside it are headings on
 the type scale (20/17/15/14 at weight 600, 24px above and 12px below), lists
 sit 4px apart, and a fenced block is a
 `CodeBlock`: a 28px header strip naming the language with a ghost copy control,
-then detail-size mono on the application ground. Tool rows are 28px each, the
+then detail-size mono on the application ground, in the Files editor's syntax
+colours: the block draws plain, and colours once the editor's engine has
+loaded, which it does on the first fenced block with a language and never with
+the window; a language the editor does not know, or an engine that fails to
+load, stays plain. Tool rows are 28px each, the
 name at the body size and the state at the right as detail text with a 12px
 mark (spinner, check, cross), indented together and parted by their height
 alone, with no line between them (a hairline under every row made a turn's
@@ -212,7 +219,12 @@ answered is a 28px line among them, not a disclosure: a 14px shield mark
 allowed", "asked you", or "denied", the call in detail-size mono, the
 one-sentence reason in the muted ink, and the rule or model and the latency
 at the right as detail text. It always names Shield, never the provider, and
-does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
+does not count as a tool call. A Code turn that changed files ends with one card: "N files changed while this ran", then a 28px row per path with the folder in the meta ink, the name in the primary ink, and the added and removed line counts in the diff inks at the right. Counts are
+figures, in the interface face with tabular digits (only paths are mono), and a
+side with no lines is left out rather than shown as "−0", here, on the receipt
+and in Review. It folds after five rows, says "Showing n of N" when the record is incomplete rather than summing rows it never saw, and never says who wrote a file. When a Work or Code lead records a finished receipt through `octant_report_finished`, the turn ends with a **"Finished, with proof"** card, inside the turn 12px
+under the files card and before the turn's actions (drawn after the turn's row
+it sat about 70px lower, past the hidden actions and the row gap), showing the summary, the observed diff file and line counts (or `Diff unavailable`), each host-run check or goal criterion with its status (`Proven`, `Failed`, `Claimed`, `Unavailable`) and expandable output, and a `Stale` notice whenever a later file-change journal event landed after the receipt. The same card sits above the last reply on the Review page, where Send back prefills any failed or claimed items. A turn paused on the person is a card above the composer, one of the family
 whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
 a header tile naming the subject, the question, the reason, the call in a quiet
 well, and the answers at the trailing edge. A provider approval reads as a plain
@@ -728,8 +740,12 @@ example while a turn is running), its head reads one line in place of the
 counts, "Waiting on <A>, <B>
 and N others" ("and 1 other" for one more; "Waiting on <A>" or "Waiting on <A>
 and <B>" for one or two). The names are the longest-working children's task
-first lines, oldest first, cut with an ellipsis to fit, each a link-styled
-button that opens that child as the rows do. The head keeps its height and one
+first lines, oldest first, each cut in words to about 30 characters with an
+ellipsis (so the comma after it follows its last letter), in the primary ink
+against the line's secondary ink, and each a button that opens that child as
+the rows do. A name is not underlined at rest, only under the pointer (seen
+2026-11-29: underlined names made the head read as a web page); its accessible
+name and tooltip keep the whole line. The head keeps its height and one
 line, so swapping it for the counts moves nothing; expanded, with anything
 needing attention, or while the idle thread's waiting row already owns the
 working children (maintainer decision, 2026-11-26), the head shows the counts
@@ -765,7 +781,8 @@ left-aligned child-result card in the thread's measure: a status mark and
 "<Role> agent finished" (or the state it stopped in), the provider and
 model, the task in meta ink, then the reply as Markdown, folded after about
 eight lines behind Show full result. A child that finished is not drawn as that
-card at rest: its delivered result reads as one quiet centred line, "<Role>
+card at rest: its delivered result reads as one quiet line on the column's
+left edge, where the turn's subagent rows start, "<Role>
 agent finished · worked 48s" (the run time by the rows' rule, left out when
 no times are known), with the reply behind Show result, a disclosure that opens
 the card in place and works from the keyboard. A subagent that stopped or
@@ -1553,12 +1570,20 @@ Every other request a Work agent waits on draws on the same screen, oldest
 first, with the desktop's words: a tool call as **Provider approval** (the
 action and what it does, **Approve** and **Deny**), and a question or a whole
 question set on one question card shared with native-harness, Chat and Code
-threads: each question's header and prompt with its limits (**Choose one**,
-**Select 1–n options**), each choice as a card with its description and a
-quiet **Recommended** pill, an always-visible written-answer field, the
-optional **Anything to add?**, one **Send answers** (**Send answer** for a
-single question) and, in Work, **Dismiss**, which ends the question unanswered
-as the desktop's does. Its unsent draft is kept in memory per request, so it
+threads: each question's header and prompt with a limit on several choices
+(**Choose 1–n**), each choice as a quiet 44pt row (the radio or check mark,
+its words, its description under them, a quiet **Recommended** tag; a chosen
+row takes a light ink fill), an **Other…** row that opens the written-answer
+field (always open for a question with no choices), the optional **Anything
+to add?**, one **Send answers** (**Send answer** for a single question) and,
+in Work, **Dismiss**, which ends the question unanswered as the desktop's
+does. A set of several shows one question at a time by default, with its
+header and "1 of 3", **Back** and **Next** (**Send answers** on the last),
+step dots that mark each question answered or not and step to it, a selection
+tick of the phone's haptics on a step, and a spoken "Question 2 of 3"; a
+segmented control under the title switches to **All at once**, and the phone
+remembers that choice in its own preference storage (maintainer request,
+2026-11-29). Answers are kept across steps and a change of layout. Its unsent draft is kept in memory per request, so it
 survives leaving the thread. In Chat and Code the card reads the thread's own
 waiting requests, narrowed by the host before its cap, so many requests on
 other threads never hide them (a host from before that read is asked for its
