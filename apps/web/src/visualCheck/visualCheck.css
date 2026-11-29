@@ -19,6 +19,22 @@ body,
   overflow: auto;
 }
 
+/* A tool pane (Terminal, Files, Review, Browser) filling the window, as the
+   dock or the bottom panel gives it its whole box. */
+.visual-check__tool {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--octant-workspace);
+}
+
+.visual-check__tool > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 /* A scene that shows a small control and the menu it opens. */
 .visual-check__stage {
   display: flex;

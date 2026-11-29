@@ -1,0 +1,350 @@
+import {
+  decodeFinishedReceiptId,
+  decodeProjectId,
+  decodeUtcTimestamp,
+  type ThreadFinishedReceipt,
+} from "@octant/contracts";
+import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
+import type { ReactNode } from "react";
+import { BrowserWorkspace } from "../browser/BrowserWorkspace";
+import { CodeDiffPane } from "../code/CodeDiffPane";
+import { CodeFilesViewer } from "../code/CodeFilesViewer";
+import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
+import { ComposerInput } from "../composer/ComposerInput";
+import { ThreadComposer } from "../composer/ThreadComposer";
+import { PermissionModePicker } from "../code/PermissionModePicker";
+import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
+import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import { SentMessageText } from "../transcript/SentMessageText";
+import { TurnActions } from "../transcript/TurnActions";
+import { TurnActivityRows } from "../transcript/TurnActivityRows";
+import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
+import type { TurnActivity } from "../transcript/turnActivity";
+import { VISUAL_NOW } from "./fixtures";
+import {
+  BROWSER_TAB,
+  browserClient,
+  FILES_VIEW,
+  filesController,
+  filesListingClient,
+  REVIEW_PROJECTION,
+  reviewClient,
+  SURFACE_IDS,
+  TERMINAL_RESULT,
+  terminalClient,
+} from "./surfaceFixtures";
+
+/**
+ * Scenes for the surfaces a Code thread works in: its transcript, and the
+ * Terminal, Files, Review and Browser panes beside it, each drawn by the real
+ * components over fixed data with no host behind them.
+ */
+
+const noop = (): void => undefined;
+
+/** An instant `seconds` before the page's fixed now. */
+function beforeNow(seconds: number): string {
+  return new Date(Date.parse(VISUAL_NOW) - seconds * 1_000).toISOString();
+}
+
+/** The first turn's steps, settled: a read, an edit and the command that checked it. */
+const SETTLED_ACTIVITY: TurnActivity = {
+  reasoning: "",
+  rows: [
+    {
+      kind: "tool",
+      id: "call-read",
+      toolName: "Read",
+      state: "completed",
+      summary: "apps/web/src/composer/ThreadComposer.tsx",
+      durationMs: 120,
+    },
+    {
+      kind: "tool",
+      id: "call-edit",
+      toolName: "Edit",
+      state: "completed",
+      summary: "apps/web/src/composer/ThreadComposer.tsx",
+      durationMs: 340,
+    },
+    {
+      kind: "tool",
+      id: "call-test",
+      toolName: "Bash",
+      state: "completed",
+      summary: "bun run test apps/web/src/composer",
+      durationMs: 8_400,
+    },
+  ],
+};
+
+/** The second turn, still working: a read done and the full suite running. */
+const RUNNING_ACTIVITY: TurnActivity = {
+  reasoning: "",
+  rows: [
+    {
+      kind: "tool",
+      id: "call-read-2",
+      toolName: "Read",
+      state: "completed",
+      summary: "apps/web/package.json",
+      durationMs: 90,
+    },
+    {
+      kind: "tool",
+      id: "call-suite",
+      toolName: "Bash",
+      state: "running",
+      summary: "bun run test",
+    },
+  ],
+};
+
+const REPLY = `The editor lost focus because it was keyed by the draft revision, so every send remounted it.
+
+- \`ThreadComposer\` now keys the editor by the thread, not the draft.
+- Focus returns to the editor once the send resolves.
+- The composer tests pass: 14 of 14.
+
+\`\`\`tsx
+<ComposerInput
+  key={threadId}
+  autoFocus={!sending}
+  onSubmit={send}
+/>
+\`\`\`
+
+Run \`bun run test apps/web/src/composer\` to check it again.`;
+
+const CHANGED_FILES: CodeTurnChangedFiles = {
+  files: [
+    {
+      path: "apps/web/src/composer/ThreadComposer.tsx" as CodeRelativePath,
+      insertions: 6,
+      deletions: 3,
+    },
+    {
+      path: "apps/web/src/composer/ThreadComposer.test.tsx" as CodeRelativePath,
+      insertions: 18,
+      deletions: 0,
+    },
+  ],
+  total: 2,
+  truncated: false,
+};
+
+const FINISHED_RECEIPT: ThreadFinishedReceipt = {
+  receipt: {
+    receiptId: decodeFinishedReceiptId("11111111-1111-4111-8111-111111111111"),
+    threadId: "22222222-2222-4222-8222-222222222222",
+    mode: "code",
+    projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
+    turnId: "turn-1",
+    summary: "The composer keeps focus after a send, and its tests prove it.",
+    items: [
+      {
+        kind: "check",
+        label: "bun run test apps/web/src/composer",
+        command: "bun run test apps/web/src/composer",
+        status: "proven",
+        exitCode: 0,
+        outputTail: "14 passed (14)",
+      },
+    ],
+    diff: { status: "observed", changedFiles: 2, insertions: 24, deletions: 3 },
+    recordedAt: decodeUtcTimestamp(beforeNow(60)),
+  },
+  status: "proven",
+  stale: false,
+  provenCount: 1,
+  claimedCount: 0,
+  failedCount: 0,
+  unavailableCount: 0,
+};
+
+function UserTurn(props: { readonly text: string; readonly at: string }) {
+  return (
+    <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+      <div className="bubble">
+        <SentMessageText text={props.text} />
+      </div>
+      <TurnTime at={props.at} copyValue={props.text} />
+    </article>
+  );
+}
+
+/**
+ * A Code thread's transcript as the workspace lays it out: a settled turn
+ * (its steps folded, then opened by the scene; the markdown reply; the files
+ * it changed; its actions and the finished receipt) and a second turn still
+ * running a command. Built from the same parts and classes
+ * `CodeThreadWorkspace` draws a turn with, minus the controller behind them.
+ */
+function CodeTranscriptScene() {
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn
+            at={beforeNow(180)}
+            text="The composer loses focus after I send. Find the cause, fix it and prove it."
+          />
+          <article
+            aria-label="Assistant message"
+            className="code-thread-workspace__message turn-agent"
+          >
+            <TurnHeader at={beforeNow(60)} outcome="completed" provider="Octant Code" />
+            <TurnActivityRows
+              activity={SETTLED_ACTIVITY}
+              running={false}
+              settled
+              workedFor="Worked for 1m 52s"
+            />
+            <AssistantMessageBody body={REPLY} />
+            <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} />
+            <TurnActions at={beforeNow(60)} copyValue={REPLY} latest={false} outcome="completed" />
+          </article>
+          <FinishedReceiptCard receipt={FINISHED_RECEIPT} />
+          <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
+          <article
+            aria-label="Assistant message"
+            className="code-thread-workspace__message turn-agent"
+          >
+            <TurnHeader outcome="running" provider="Octant Code" startedAt={beforeNow(14)} />
+            <TurnActivityRows activity={RUNNING_ACTIVITY} running />
+            <TurnLiveLine outcome="running" startedAt={beforeNow(14)} step="bun run test" />
+          </article>
+        </div>
+      </div>
+      <ThreadComposer
+        className="thread-composer code-thread-workspace__composer thread-column"
+        input={
+          <ComposerInput
+            aria-label="Follow-up message"
+            className="composer-input"
+            onChange={noop}
+            placeholder="Reply…"
+            value=""
+          />
+        }
+        notices={[]}
+        row={{
+          actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+          approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+        }}
+      />
+    </section>
+  );
+}
+
+/** A tool pane as the dock or the bottom panel holds it, filling the window. */
+function ToolPane(props: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <section aria-label={props.label} className="visual-check__tool">
+      {props.children}
+    </section>
+  );
+}
+
+/**
+ * The thread's shell, running and quiet, with the session the journal replays:
+ * a status, a test run with a failure, and the prompt. The live stream stays
+ * open and silent, so nothing is appended after the replay draws.
+ */
+function TerminalScene() {
+  return (
+    <ToolPane label="Terminal">
+      <CodeTerminalPane
+        client={terminalClient()}
+        createOperationId={() => SURFACE_IDS.operation}
+        executionPolicy="full-access"
+        onAddSelectionToChat={noop}
+        onOpenAnotherTerminal={noop}
+        result={TERMINAL_RESULT}
+        scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}
+      />
+    </ToolPane>
+  );
+}
+
+/** The checkout's tree beside an open file; the scene opens package.json from the tree. */
+function FilesScene() {
+  return (
+    <ToolPane label="Files">
+      <CodeFilesViewer
+        controller={filesController()}
+        explorer={{
+          threadId: SURFACE_IDS.thread,
+          checkoutId: SURFACE_IDS.checkout,
+          client: filesListingClient(),
+        }}
+        onOpenInMainArea={noop}
+        view={FILES_VIEW}
+      />
+    </ToolPane>
+  );
+}
+
+/** The checkout's changes in Review: a small edit with its context, and a new test file. */
+function ReviewScene() {
+  return (
+    <ToolPane label="Review">
+      <CodeDiffPane
+        client={reviewClient()}
+        diff={REVIEW_PROJECTION}
+        executionPolicy="full-access"
+        onOpenFile={noop}
+      />
+    </ToolPane>
+  );
+}
+
+/**
+ * The Browser pane's chrome over its start page. No page is open, so nothing
+ * from the web is drawn; without a desktop host the pane is the headless one a
+ * browser window gets.
+ */
+function BrowserScene() {
+  return (
+    <ToolPane label="Browser">
+      <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
+    </ToolPane>
+  );
+}
+
+/** Resolves once `selector` is drawn, or rejects after ten seconds. */
+export function drawn(selector: string): () => Promise<void> {
+  return async () => {
+    const deadline = performance.now() + 10_000;
+    while (document.querySelector(selector) === null) {
+      if (performance.now() > deadline) throw new Error(`${selector} was never drawn.`);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+  };
+}
+
+interface SurfaceRenderer {
+  readonly id: string;
+  readonly render: () => ReactNode;
+  readonly settled?: () => Promise<void>;
+}
+
+export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
+  { id: "code-transcript", render: () => <CodeTranscriptScene /> },
+  { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
+  {
+    id: "terminal-pane",
+    render: () => <TerminalScene />,
+    // The engine paints its rows once the replay is written.
+    settled: drawn(".xterm-rows > div, .xterm-screen canvas"),
+  },
+  { id: "files-pane", render: () => <FilesScene /> },
+  { id: "review-pane", render: () => <ReviewScene />, settled: drawn(".unified-diff") },
+  {
+    id: "browser-pane",
+    render: () => <BrowserScene />,
+    settled: drawn(".browser-workspace__chrome"),
+  },
+];
