@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import type {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -27,6 +27,12 @@ export interface InboxListState {
 export interface PlaceList<State> {
   readonly read: () => State;
   readonly keep: (change: Partial<State>) => void;
+  /**
+   * Tells `listener` whenever something but the scroll offset changes, so two
+   * screens showing one place's list agree: the iPad sidebar's search field
+   * and the list it filters are separate screens.
+   */
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 export interface PlaceListState {
@@ -36,10 +42,21 @@ export interface PlaceListState {
 
 function placeList<State extends object>(initial: State): PlaceList<State> {
   let held = initial;
+  const listeners = new Set<() => void>();
   return {
     read: () => held,
     keep: (change) => {
       held = { ...held, ...change };
+      // The offset is written on every scrolled frame and draws nothing.
+      if (Object.keys(change).some((key) => key !== "scrollOffset")) {
+        for (const listener of listeners) listener();
+      }
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }
@@ -67,22 +84,17 @@ export function createPlaceListState(): PlaceListState {
 export const livePlaceListState = createPlaceListState();
 
 /**
- * A screen's copy of its place's list, read once as the screen opens and
- * written through on every change, so the screen that replaces it mid-change
- * still finds it. The scroll offset is written straight to `list.keep`: it
- * changes on every frame and draws nothing.
+ * A place's list as a screen shows it, written through on every change so the
+ * screen that replaces it mid-change still finds it, and redrawn whenever
+ * another screen changes it. A screen read the list once as it opened, so the
+ * iPad sidebar's search field filtered nothing. The scroll offset is written
+ * straight to `list.keep`: it changes on every frame and draws nothing.
  */
 export function usePlaceList<State>(
   list: PlaceList<State>,
 ): readonly [State, (change: Partial<State>) => void] {
-  const [state, setState] = useState(list.read);
-  const keep = useCallback(
-    (change: Partial<State>) => {
-      list.keep(change);
-      setState(list.read());
-    },
-    [list],
-  );
+  const state = useSyncExternalStore(list.subscribe, list.read, list.read);
+  const keep = useCallback((change: Partial<State>) => list.keep(change), [list]);
   return [state, keep];
 }
 

@@ -1,0 +1,71 @@
+import type { MobileInboxRow } from "@octant/client-runtime";
+import { describe, expect, it } from "vitest";
+import { padFromPhone, phoneFromPad } from "./layoutCrossing";
+
+const row = { hostId: "studio", mode: "code", threadId: "a", title: "A" } as MobileInboxRow;
+const pullRequest = {
+  hostId: "studio",
+  target: { projectId: "p", repositoryOwner: "acme", repositoryName: "octant", number: 7 },
+};
+
+describe("crossing the column width", () => {
+  it("puts the phone's newest thread on the stage with the pages opened from it above", () => {
+    expect(
+      padFromPhone({
+        place: "inbox",
+        pages: [
+          { name: "counted", params: { view: "working" } },
+          { name: "thread", params: { row, focusTurnId: "t1" } },
+          { name: "pullRequest", params: pullRequest },
+        ],
+      }),
+    ).toEqual({
+      place: "inbox",
+      thread: { row, focusTurnId: "t1" },
+      pages: [{ name: "pullRequest", params: pullRequest }],
+    });
+  });
+
+  it("puts a pull request opened from the Pull requests list on the stage", () => {
+    expect(
+      padFromPhone({
+        place: "prs",
+        pages: [
+          { name: "pullRequest", params: pullRequest },
+          { name: "settings", params: {} },
+        ],
+      }),
+    ).toEqual({ place: "prs", pullRequest, pages: [{ name: "settings", params: {} }] });
+  });
+
+  it("opens Home's pages over the overview", () => {
+    expect(padFromPhone({ place: "home", pages: [{ name: "todos" }] })).toEqual({
+      place: "threads",
+      pages: [{ name: "todos" }],
+    });
+  });
+
+  it("gives the phone the stage's thread with the pages pushed over it on top", () => {
+    expect(
+      phoneFromPad({
+        place: "threads",
+        thread: { row },
+        pages: [{ name: "settings", params: {} }],
+      }),
+    ).toEqual({
+      place: "threads",
+      routes: [
+        { name: "threadsRoot" },
+        { name: "thread", params: { row } },
+        { name: "settings", params: {} },
+      ],
+    });
+  });
+
+  it("gives the phone the stage's pull request under Pull requests", () => {
+    expect(phoneFromPad({ place: "prs", pullRequest, pages: [] })).toEqual({
+      place: "prs",
+      routes: [{ name: "prsRoot" }, { name: "pullRequest", params: pullRequest }],
+    });
+  });
+});

@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileSessionContextValue } from "../session/MobileSessionContext";
 import { DEEP_LINK_HOST_NOT_PAIRED } from "./deepLinkNavigation";
+import { livePlaceListState } from "./placeListState";
 import { RootNavigator, type RootNavigatorProps } from "./RootNavigator";
 
 const context = vi.hoisted(() => {
@@ -336,11 +337,49 @@ describe("the phone's navigation", () => {
       // The workbench opens on the thread the phone had open, not its overview.
       expect(seen("mobile-stage-overview")).toBeUndefined();
       expect(seen("thread")?.textContent).toBe("code");
+      // A page opened over the stage stays on top as the window narrows, with
+      // the thread under it.
+      await press("mobile-home-settings");
+      expect(seen("settings")).toBeDefined();
       await resize(390);
-      // The phone's container is ready again, so the thread is carried back.
+      expect(seen("settings")).toBeDefined();
+      await back();
       expect(seen("thread")?.textContent).toBe("code");
     } finally {
       await resize(width);
+    }
+  });
+
+  it("filters an iPad's sidebar list as the person types in its search field", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(1024);
+    try {
+      await render();
+      expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      const field = seen("mobile-sidebar-search");
+      if (!(field instanceof HTMLInputElement)) throw new Error("the search field is not shown");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          field,
+          "work",
+        );
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      // The overview in the stage lists recent threads too, so look in the sidebar.
+      const sidebar = (row: string) =>
+        seen("mobile-pad-sidebar")?.querySelector(`[data-testid="${row}"]`) ?? null;
+      expect(sidebar("mobile-home-thread-row-work-work")).not.toBeNull();
+      expect(sidebar("mobile-home-thread-row-code-code")).toBeNull();
+    } finally {
+      // The place keeps its search for the app's life, and the next test with it.
+      livePlaceListState.threads.keep({ search: "" });
+      resize(width);
     }
   });
 

@@ -18,7 +18,7 @@ import {
   StackActions,
   type ParamListBase,
   useFocusEffect,
-  type NavigationState,
+  useIsFocused,
 } from "@react-navigation/native";
 import {
   createNativeStackNavigator,
@@ -72,6 +72,14 @@ import {
   STAGE_MIN_WIDTH,
 } from "./columns";
 import { GoToAnything, type GoToAction } from "./GoToAnything";
+import {
+  padFromPhone,
+  padPagesOnScreen,
+  phoneFromPad,
+  phoneStackOnScreen,
+  type CarriedPage,
+  type PhoneStack,
+} from "./layoutCrossing";
 import { PAD_CONTROLS_WIDTH } from "./PadControls";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal } from "./deepLinkNavigation";
@@ -131,24 +139,6 @@ interface PadStageState {
 
 const PadStageContext = createContext<PadStageState | undefined>(undefined);
 
-interface PhoneOpenThread {
-  readonly row: MobileInboxRow;
-  readonly focusTurnId?: string | undefined;
-  readonly place: string;
-}
-
-/** The thread the phone's focused place has open, under whatever was opened from it. */
-function phoneOpenThread(state: NavigationState | undefined): PhoneOpenThread | undefined {
-  const place = state?.routes[state.index];
-  const stack = place?.state;
-  if (place === undefined || stack === undefined) return undefined;
-  const shown = stack.routes.slice(0, (stack.index ?? stack.routes.length - 1) + 1);
-  const thread = [...shown].reverse().find((route) => route.name === "thread");
-  if (thread === undefined || thread.params === undefined) return undefined;
-  const params = thread.params as MobileStackParams["thread"];
-  return { row: params.row, focusTurnId: params.focusTurnId, place: place.name };
-}
-
 function threadKey(row: MobileInboxRow): string {
   return `${row.hostId}:${row.mode}:${row.threadId}`;
 }
@@ -171,7 +161,11 @@ function PadOpenThreadView(props: {
 }) {
   const { reading } = useMobileThreads();
   const { row, focusTurnId, focusNonce } = props.open;
-  const marksRead = props.marksRead !== false;
+  // Read only while on screen: a page pushed over the stage (Settings, a pull
+  // request) leaves the thread mounted, and its new turns were marked read
+  // with every refresh while the person could not see them.
+  const onScreen = useIsFocused();
+  const marksRead = props.marksRead !== false && onScreen;
   useEffect(() => {
     if (!marksRead) return;
     reading(row);
@@ -1084,49 +1078,58 @@ export function RootNavigator(props: RootNavigatorProps) {
     },
     [navigation],
   );
-  // Preserve the open thread when folding/unfolding or resizing across 640pt,
-  // in both directions: the phone's open thread is read as its stack changes,
-  // since the phone's container is gone by the time the window has widened.
+  // Folding or opening a foldable, or resizing an iPad window across 640pt,
+  // swaps the phone's navigation for the workbench's or back. Each side's open
+  // pages are read as they change, since a side's container is gone by the time
+  // the window has crossed, and the other side opens on them once it is ready.
   const previousWide = useRef(wide);
-  const pendingNarrowThread = useRef<PadOpenThread | undefined>(undefined);
-  const phoneThread = useRef<PhoneOpenThread | undefined>(undefined);
+  const phoneStack = useRef<PhoneStack | undefined>(undefined);
+  const padPages = useRef<ReadonlyArray<CarriedPage>>([]);
+  const pendingPhone = useRef<ReturnType<typeof phoneFromPad> | undefined>(undefined);
+  const pendingPadPages = useRef<ReadonlyArray<CarriedPage>>([]);
   useEffect(() => {
     if (previousWide.current === wide) return;
     const wasWide = previousWide.current;
     previousWide.current = wide;
-    if (wasWide && !wide && padThread !== undefined) {
-      pendingNarrowThread.current = padThread;
-    }
-    const carried = phoneThread.current;
-    if (!wasWide && wide && carried !== undefined) {
-      phoneThread.current = undefined;
-      padThreadNonce.current += 1;
-      setPadThread({
-        row: carried.row,
-        focusTurnId: carried.focusTurnId,
-        focusNonce: padThreadNonce.current,
+    if (wasWide && !wide) {
+      const phone = phoneFromPad({
+        place: padPlace === "inbox" ? "inbox" : padPlace === "prs" ? "prs" : "threads",
+        thread: padThread,
+        pullRequest: padPullRequest,
+        pages: padPages.current,
       });
-      setPadPlace(carried.place === "inbox" ? "inbox" : "threads");
+      padPages.current = [];
+      if (phone.routes.length > 1) pendingPhone.current = phone;
     }
-  }, [padThread, wide]);
+    const carried = phoneStack.current;
+    if (!wasWide && wide && carried !== undefined) {
+      phoneStack.current = undefined;
+      const pad = padFromPhone(carried);
+      if (pad.thread !== undefined) {
+        padThreadNonce.current += 1;
+        setPadThread({
+          row: pad.thread.row,
+          focusTurnId: pad.thread.focusTurnId,
+          focusNonce: padThreadNonce.current,
+        });
+      }
+      if (pad.pullRequest !== undefined) setPadPullRequest(pad.pullRequest);
+      setPadPlace(pad.place);
+      pendingPadPages.current = pad.pages;
+    }
+  }, [padPlace, padPullRequest, padThread, wide]);
   useEffect(() => {
-    if (wide || !ready || pendingNarrowThread.current === undefined) return;
-    const carried = pendingNarrowThread.current;
-    pendingNarrowThread.current = undefined;
-    navigation.navigate("threads", {
-      state: {
-        routes: [
-          { name: "threadsRoot" },
-          {
-            name: "thread",
-            params: {
-              row: carried.row,
-              ...(carried.focusTurnId === undefined ? {} : { focusTurnId: carried.focusTurnId }),
-            },
-          },
-        ],
-      },
-    });
+    if (!ready) return;
+    if (!wide && pendingPhone.current !== undefined) {
+      const { place, routes } = pendingPhone.current;
+      pendingPhone.current = undefined;
+      navigation.navigate(place, { state: { routes: [...routes] } });
+    }
+    if (wide && pendingPadPages.current.length > 0) {
+      const pages = pendingPadPages.current;
+      pendingPadPages.current = [];
+      for (const page of pages) navigation.dispatch(StackActions.push(page.name, page.params));
+    }
   }, [navigation, ready, wide]);
   const [linkNotice, setLinkNotice] = useState<string | undefined>();
   const linksOpened = useRef(0);
@@ -1384,7 +1387,8 @@ export function RootNavigator(props: RootNavigatorProps) {
                     setPadSettingsOpen(
                       wide && (state?.routes.some((route) => route.name === "settings") ?? false),
                     );
-                    if (!wide) phoneThread.current = phoneOpenThread(state);
+                    if (wide) padPages.current = padPagesOnScreen(state);
+                    else phoneStack.current = phoneStackOnScreen(state);
                   }}
                   ref={navigation}
                   theme={theme}
