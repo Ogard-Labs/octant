@@ -51,7 +51,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-paired-devices-confirm",
     narrow: true,
-    open: "div.flex.flex-wrap.items-center.gap-1 > button:nth-last-child(2)",
+    open: '[aria-label="Every device"] .device-row__controls > button:nth-last-child(2)',
   },
   { id: "qa-device-self-read-only", narrow: true },
   { id: "qa-device-self-full", narrow: true },
