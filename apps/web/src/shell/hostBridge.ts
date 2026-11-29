@@ -341,6 +341,8 @@ export type HubAdministrationOperation =
   | "wake"
   | "accept-moved-threads"
   | "act-projects"
+  | "read-threads"
+  | "peer-read-threads"
   | "wake-hardware-address"
   | "push"
   | "public"

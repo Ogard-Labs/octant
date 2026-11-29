@@ -587,62 +587,70 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       followUp,
     };
   };
+  const workActiveWorkForWindow = async (windowId: WindowId) => {
+    const [navigation, projectById] = await Promise.all([
+      workThreadServiceWithWorkflows.navigation(windowId),
+      activeWorkProjects(),
+    ]);
+    const threads = new Map(
+      navigation.threads
+        .filter((thread) => thread.completedAt === undefined)
+        .map((thread) => [String(thread.id), thread] as const),
+    );
+    const board = await new WorkThreadBoardService({
+      threads: {
+        list: () =>
+          [...threads.values()].map((thread) =>
+            workBoardThread(thread, projectById.get(String(thread.projectId)), false),
+          ),
+      },
+      evidence: {
+        // Turns, requests, the goal and child runs date the card as the
+        // board dates it; the rest decides no state, and the rows show none.
+        forThread: (entry) =>
+          composeWorkBoardEvidence({
+            turns: workTurnProjection.listForThread(entry.thread.id),
+            pendingRequests: workRequestService.listForThread(
+              entry.thread.projectId,
+              entry.thread.id,
+            ),
+            artifacts: [],
+            citations: [],
+            goal: goalService.read(String(entry.thread.id)).goal,
+            childRuns: persistence.agentRunProjection.parentSummary(
+              decodeAgentRunParentThreadId(String(entry.thread.id)),
+            ),
+          }),
+      },
+      runtime: { observe: observeWorkBoardRuntime },
+    }).query({ version: 1 });
+    return board.cards.flatMap((card) => {
+      const thread = threads.get(String(card.threadId));
+      return thread === undefined
+        ? []
+        : [
+            workActiveWork({
+              card,
+              updatedAt: thread.updatedAt,
+              ...activeWorkProject(projectById.get(String(thread.projectId))),
+            }),
+          ];
+    });
+  };
+  const routineThreadIds = () =>
+    new Set(
+      persistence.automationProjection.listDefinitions().flatMap((definition) => {
+        const run = persistence.automationProjection.activeRun(definition.id);
+        return run?.threadId === undefined ? [] : [String(run.threadId)];
+      }),
+    );
   // Every mode's own sidebar list with the board's own state, for a window or
   // a paired device to see what is going on here.
   const activeWorkRoutes = createActiveWorkRouteHandler({
     service: new ActiveWorkService({
       readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       code: codeActiveWorkForWindow,
-      work: async (windowId) => {
-        const [navigation, projectById] = await Promise.all([
-          workThreadServiceWithWorkflows.navigation(windowId),
-          activeWorkProjects(),
-        ]);
-        const threads = new Map(
-          navigation.threads
-            .filter((thread) => thread.completedAt === undefined)
-            .map((thread) => [String(thread.id), thread] as const),
-        );
-        const board = await new WorkThreadBoardService({
-          threads: {
-            list: () =>
-              [...threads.values()].map((thread) =>
-                workBoardThread(thread, projectById.get(String(thread.projectId)), false),
-              ),
-          },
-          evidence: {
-            // Turns, requests, the goal and child runs date the card as the
-            // board dates it; the rest decides no state, and the rows show none.
-            forThread: (entry) =>
-              composeWorkBoardEvidence({
-                turns: workTurnProjection.listForThread(entry.thread.id),
-                pendingRequests: workRequestService.listForThread(
-                  entry.thread.projectId,
-                  entry.thread.id,
-                ),
-                artifacts: [],
-                citations: [],
-                goal: goalService.read(String(entry.thread.id)).goal,
-                childRuns: persistence.agentRunProjection.parentSummary(
-                  decodeAgentRunParentThreadId(String(entry.thread.id)),
-                ),
-              }),
-          },
-          runtime: { observe: observeWorkBoardRuntime },
-        }).query({ version: 1 });
-        return board.cards.flatMap((card) => {
-          const thread = threads.get(String(card.threadId));
-          return thread === undefined
-            ? []
-            : [
-                workActiveWork({
-                  card,
-                  updatedAt: thread.updatedAt,
-                  ...activeWorkProject(projectById.get(String(thread.projectId))),
-                }),
-              ];
-        });
-      },
+      work: workActiveWorkForWindow,
       chat: () =>
         chatService.navigation().threads.map((thread) => {
           const named =
@@ -679,13 +687,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
               }),
           }));
       },
-      routineThreadIds: () =>
-        new Set(
-          persistence.automationProjection.listDefinitions().flatMap((definition) => {
-            const run = persistence.automationProjection.activeRun(definition.id);
-            return run?.threadId === undefined ? [] : [String(run.threadId)];
-          }),
-        ),
+      routineThreadIds,
       hubActScope: hubActScopeSlot.current,
     }),
     windowAuthorityStore,
@@ -811,7 +813,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     designSystemRoutes,
     fleetActivityRoutes,
     pendingRequestRoutes,
+    routineThreadIds,
     sidebarBackgroundRoutes,
+    workActiveWorkForWindow,
     workOverviewRoutes,
     workPromotionRoutes,
     workRequestRoutes,

@@ -162,6 +162,7 @@ export interface ThreadPaneContainerProps {
     | "setProjectArchived"
     | "setProjectColor"
     | "setProjectProviderPolicy"
+    | "setProjectCrossProjectThreadReads"
     | "setProjectNativeProviders"
     | "setProjectPermissionMode"
     | "setProjectAutoReviewer"
@@ -453,6 +454,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setProjectArchived,
     setProjectColor,
     setProjectProviderPolicy,
+    setProjectCrossProjectThreadReads,
     setProjectNativeProviders,
     setProjectPermissionMode,
     setProjectAutoReviewer,
@@ -951,6 +953,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     onRenameProject={renameProject}
                     onProjectColorChange={setProjectColor}
                     onProviderPolicyChange={setProjectProviderPolicy}
+                    onCrossProjectThreadReadsChange={setProjectCrossProjectThreadReads}
                     onNativeProvidersChange={setProjectNativeProviders}
                     onProjectPermissionModeChange={setProjectPermissionMode}
                     onProjectAutoReviewerChange={setProjectAutoReviewer}

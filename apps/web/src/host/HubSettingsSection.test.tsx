@@ -297,6 +297,43 @@ describe("HubSettingsSection", () => {
     ).toHaveAttribute("role", "status");
   });
 
+  it("on the hub, saves which Projects and depth other hub computers may read", async () => {
+    const user = userEvent.setup();
+    const service = "40000000-0000-4000-8000-000000000001";
+    const fixture = harness({
+      status: { status: 200, body: statusBody({ enabled: true, members: [] }) },
+      "read-threads": {
+        status: 200,
+        body: { status: "changed", readThreads: { projects: [service], depth: "status-and-text" } },
+      },
+    });
+    render(
+      <HubSettingsSection
+        hub={fixture.hub}
+        now={() => NOW}
+        pairing={fixture.pairing}
+        projectNames={new Map([[service, "Service"]])}
+      />,
+    );
+    const projects = await screen.findByRole("group", {
+      name: "Projects other hub computers may read",
+    });
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Include recent transcript text (leave unticked for status only)",
+      }),
+    );
+    await user.click(within(projects).getByRole("checkbox", { name: "Service" }));
+    await user.click(screen.getByRole("button", { name: "Save thread reads" }));
+
+    await waitFor(() =>
+      expect(fixture.calls.find((call) => call.operation === "read-threads")?.body).toEqual({
+        projects: [service],
+        depth: "status-and-text",
+      }),
+    );
+  });
+
   it("tells a computer in no hub where the delegated work switch comes from, so a search for it lands on a row", async () => {
     renderHub({ status: { status: 200, body: statusBody({}) } });
     await screen.findByRole("switch", { name: "Act as hub" });

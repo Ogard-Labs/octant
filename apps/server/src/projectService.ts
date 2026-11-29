@@ -64,6 +64,7 @@ import {
   changeCodeProjectPullRequestBackgroundRefresh,
   changeCodeProjectDelegatedCode,
   changeProjectAgentMemoryWrites,
+  changeProjectCrossProjectThreadReads,
   changeProjectImageGenerationChoice,
   changeProjectColor,
   changeProjectProviderPolicy,
@@ -1067,6 +1068,14 @@ export class ProjectService implements ProjectServiceApi {
           project = changeProjectAgentMemoryWrites(current, command.agentMemoryWrites, timestamp);
           kind = "project-agent-memory-writes-changed";
           eventName = "project.agent-memory-writes-changed@1";
+        } else if (command.kind === "change-project-cross-project-thread-reads") {
+          project = changeProjectCrossProjectThreadReads(
+            current,
+            command.crossProjectThreadReads,
+            timestamp,
+          );
+          kind = "project-cross-project-thread-reads-changed";
+          eventName = "project.cross-project-thread-reads-changed@1";
         } else if (command.kind === "change-project-image-generation-choice") {
           project = changeProjectImageGenerationChoice(
             current,

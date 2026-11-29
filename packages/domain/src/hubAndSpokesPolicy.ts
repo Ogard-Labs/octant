@@ -11,6 +11,7 @@ import type {
   PeerDelegationMode,
   PeerDelegationPosture,
   PeerGrant,
+  PeerReadThreadsDepth,
   ProjectId,
   RosterMember,
   SignedHubRoster,
@@ -475,8 +476,9 @@ export type HeldGrantReconciliation = {
 
 /**
  * Grants held for a member end when a newer roster no longer lists it, whether
- * it left or was removed. With no newer roster (the hub is merely unreachable)
- * every grant stays.
+ * it left or was removed. A kept grant's `readThreads` item is bound to the
+ * member's key fingerprint when granted, so a swapped key drops `readThreads`.
+ * With no newer roster (the hub is merely unreachable) every grant stays.
  */
 export function reconcileHeldGrants(input: {
   readonly grants: ReadonlyArray<PeerGrant>;
@@ -487,12 +489,26 @@ export function reconcileHeldGrants(input: {
   if (newer === undefined || newer.sequence <= input.held.sequence) {
     return { kept: input.grants, dropped: [] };
   }
-  const listed = (grant: PeerGrant) =>
-    newer.members.some((member) => sameId(member.memberId, grant.memberId));
-  return {
-    kept: input.grants.filter(listed),
-    dropped: input.grants.filter((grant) => !listed(grant)),
-  };
+  const memberById = new Map(newer.members.map((member) => [String(member.memberId), member]));
+  const kept: PeerGrant[] = [];
+  const dropped: PeerGrant[] = [];
+  for (const grant of input.grants) {
+    const member = memberById.get(String(grant.memberId));
+    if (member === undefined) {
+      dropped.push(grant);
+      continue;
+    }
+    if (
+      grant.readThreads !== undefined &&
+      grant.readThreads.identityKeyFingerprint !== member.identityKeyFingerprint
+    ) {
+      const { readThreads: _swapped, ...withoutReadThreads } = grant;
+      kept.push(withoutReadThreads);
+    } else {
+      kept.push(grant);
+    }
+  }
+  return { kept, dropped };
 }
 
 /** The grant a new full member gets (decision H2). */
@@ -849,7 +865,44 @@ export function newMemberConfirmationSigningPayload(
 
 /** A grant that lets the member read status and nothing else: what a new member holds until confirmed. */
 export function holdsOnlyStatusGrant(grant: PeerGrant): boolean {
-  return grant.delegation === undefined && grant.answerApprovals !== true && grant.moveIn !== true;
+  return (
+    grant.delegation === undefined &&
+    grant.answerApprovals !== true &&
+    grant.moveIn !== true &&
+    grant.readThreads === undefined
+  );
+}
+
+/** The thread-reading scope a spoke's peer grant allows for one member, or undefined when off or key-swapped. */
+export interface EffectiveReadThreadsScope {
+  readonly projects: ReadonlyArray<ProjectId>;
+  readonly depth: PeerReadThreadsDepth;
+}
+
+/**
+ * The effective thread-reading scope a spoke's peer grant yields for a roster
+ * member right now. Guests read nothing, an absent `readThreads` is off, and a
+ * key fingerprint mismatch (swapped key) drops the grant.
+ */
+export function peerGrantReadThreadsScope(
+  peer: AuthorizedPeer,
+): EffectiveReadThreadsScope | undefined {
+  if (peer.member.role === "guest") return undefined;
+  const readThreads = peer.grant.readThreads;
+  if (readThreads === undefined) return undefined;
+  if (readThreads.identityKeyFingerprint !== peer.member.identityKeyFingerprint) return undefined;
+  return { projects: readThreads.projects, depth: readThreads.depth };
+}
+
+/** Whether a member's effective read-threads scope covers a Project at the requested depth. */
+export function readThreadsScopeAllowsProject(
+  scope: EffectiveReadThreadsScope | undefined,
+  projectId: ProjectId,
+  requiredDepth: PeerReadThreadsDepth,
+): boolean {
+  if (scope === undefined) return false;
+  if (requiredDepth === "status-and-text" && scope.depth !== "status-and-text") return false;
+  return scope.projects.some((candidate) => sameId(candidate, projectId));
 }
 
 export type OwnerRequestAuthorization =

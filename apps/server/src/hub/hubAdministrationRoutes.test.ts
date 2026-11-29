@@ -795,4 +795,124 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     expect(repeated?.status).toBe(400);
     expect(host.hub.status().enabled).toBe(false);
   });
+
+  it("lets a window configure thread-read sharing on a hub and on a spoke, refusing unauthenticated callers", async () => {
+    const network = new HubTestNetwork();
+    const { host: hubHost, handle: hubHandle } = await setup(undefined, network);
+    const spokeHost = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.104",
+      network,
+      cleanups,
+    });
+    const spokeAuthority = new WindowAuthorityStore();
+    spokeAuthority.register({ windowId, capability, now: Date.now() });
+    const spokeHandle = createHubAdministrationRouteHandler({
+      desktopBridgeSecret: secret,
+      windowAuthorityStore: spokeAuthority,
+      hub: spokeHost.hub,
+      spoke: spokeHost.spoke,
+      pairedMergeUnlock: spokeHost.pairedMergeUnlock,
+      ownerApprovalAnswerUnlock: spokeHost.ownerApprovalAnswerUnlock,
+      failover: spokeHost.failover,
+      wake: spokeHost.wake,
+      spokeWake: spokeHost.spokeWake,
+      push: spokeHost.push,
+      spokePush: spokeHost.spokePush,
+      provision: spokeHost.provision,
+      spokeProvision: spokeHost.spokeProvision,
+      signIn: spokeHost.signIn,
+      spokeSignIn: spokeHost.spokeSignIn,
+      certificate: new TailscaleCertificateService({
+        setting: createTailscaleCertificateSetting(spokeHost.directory),
+        daemon: unreachableTailscaleDaemon,
+        sink: {
+          install: async () => ({ status: "refused", kind: "could-not-apply" }),
+          remove: async () => ({ status: "removed" }),
+          holdsCertificate: () => false,
+        },
+        listener: () => spokeHost.listener,
+        now: Date.now,
+      }),
+    });
+    const hubProjectId = "11111111-1111-4111-8111-111111111111";
+    const spokeProjectId = "22222222-2222-4222-8222-222222222222";
+
+    // Hub read-threads before hub role is on -> 409 hub-role-off.
+    const beforeEnable = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.readThreads, {
+        projects: [hubProjectId],
+        depth: "status",
+      }),
+    );
+    expect(beforeEnable?.status).toBe(409);
+    expect(await beforeEnable?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
+
+    await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    const unauth = await hubHandle(
+      post(
+        HUB_ADMINISTRATION_ROUTES.readThreads,
+        { projects: [hubProjectId], depth: "status" },
+        { "x-octant-window-capability": "B".repeat(43) },
+      ),
+    );
+    expect(unauth?.status).toBe(401);
+
+    const setHub = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.readThreads, {
+        projects: [hubProjectId],
+        depth: "status-and-text",
+      }),
+    );
+    expect(setHub?.status).toBe(200);
+    expect(await setHub?.json()).toEqual({
+      status: "changed",
+      readThreads: { projects: [hubProjectId], depth: "status-and-text" },
+    });
+    expect(hubHost.hub.ownReadThreads()).toEqual({
+      projects: [hubProjectId],
+      depth: "status-and-text",
+    });
+
+    const clearHub = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.readThreads, { projects: [], depth: "status" }),
+    );
+    expect(clearHub?.status).toBe(200);
+    expect(hubHost.hub.ownReadThreads()).toBeUndefined();
+
+    // Join spoke to hub so spoke can grant the hub readThreads on a named Project.
+    const code = hubHost.hub.mintJoinCode({ owner: false });
+    if (code.status !== "minted") throw new Error("expected minted code");
+    const started = await spokeHost.spoke.startJoin({ code: code.code });
+    expect(started.status).toBe("awaiting-approval");
+    const [pending] = hubHost.administration.listPendingPairings();
+    if (pending === undefined) throw new Error("expected pending pairing");
+    hubHost.administration.approvePairing({ ticketId: pending.ticketId });
+    const joined = await spokeHost.spoke.finishJoin({ kind: "local-window" });
+    expect(joined.status).toBe("joined");
+
+    const setPeer = await spokeHandle(
+      post(HUB_ADMINISTRATION_ROUTES.peerReadThreads, {
+        memberId: hubHost.hostId,
+        projects: [spokeProjectId],
+        depth: "status",
+      }),
+    );
+    expect(setPeer?.status).toBe(200);
+    const afterSet = spokeHost.spoke.status();
+    expect(afterSet.membership === "member" ? afterSet.peerReadThreads : []).toEqual([
+      { memberId: hubHost.hostId, projects: [spokeProjectId], depth: "status" },
+    ]);
+
+    const clearPeer = await spokeHandle(
+      post(HUB_ADMINISTRATION_ROUTES.peerReadThreads, {
+        memberId: hubHost.hostId,
+        projects: [],
+        depth: "status",
+      }),
+    );
+    expect(clearPeer?.status).toBe(200);
+    const afterClear = spokeHost.spoke.status();
+    expect(afterClear.membership === "member" ? afterClear.peerReadThreads : []).toEqual([]);
+  });
 });

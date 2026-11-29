@@ -1,6 +1,8 @@
 import type {
+  HubMemberId,
   OctantMode,
   ProjectId,
+  RemoteSiblingThreadReference,
   SiblingThreadAction,
   SiblingThreadId,
   SiblingThreadReference,
@@ -14,9 +16,14 @@ import {
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
   MAX_SIBLING_THREAD_WAIT_MS,
   decodeProjectId,
+  decodeRemoteSiblingThreadReference,
   decodeSiblingThreadId,
   decodeSiblingThreadReference,
 } from "@octant/contracts";
+import { HubMemberId as HubMemberIdSchema } from "@octant/contracts";
+import { Schema } from "effect";
+
+const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 
 /**
  * Pure policy for the threads tool: which operations a turn is offered, which
@@ -34,12 +41,21 @@ import {
  */
 export const SIBLING_THREAD_UNREACHABLE = "That thread cannot be read from this thread.";
 
+/** Whether the caller asks for status (`list`, `wait`) or transcript text (`read`). */
+export type SiblingThreadReadDepth = "status" | "text";
+
 /** Where the calling turn stands. */
 export interface SiblingThreadCaller {
   readonly threadId: SiblingThreadId;
   /** Absent for a thread outside any Project, which reads nothing. */
   readonly projectId: ProjectId | undefined;
   readonly mode: OctantMode;
+  /**
+   * True only for turns started by a person (local window or person-paired
+   * device) and a coordinator's own turns. Absent or false holds the caller to
+   * its own Project (routines, message wakes, delegated work, outside agents).
+   */
+  readonly widerView?: boolean;
 }
 
 /**
@@ -53,30 +69,71 @@ export interface SiblingThreadFacts {
   readonly mode: OctantMode;
   /** Completed or archived. A deleted thread does not resolve at all. */
   readonly closed: boolean;
+  /**
+   * Whether the calling turn's window can reach the target's Project. Required
+   * for any cross-Project access; absent reads as false outside same-Project.
+   */
+  readonly windowCanReachProject?: boolean;
+  /**
+   * Whether the target Project's provider rule admits the calling thread's
+   * provider and model. Absent reads as true only for same-Project legacy
+   * callers without provider-policy facts; cross-Project requires explicit true.
+   */
+  readonly providerRuleAdmitsCaller?: boolean;
+  /**
+   * Whether the person enabled "Agents in other Projects may read threads here"
+   * on the target Project. Off (false/undefined) by default.
+   */
+  readonly crossProjectThreadReadsEnabled?: boolean;
 }
 
 /**
- * Whether the caller may see a thread: both are threads of one Work or Code
- * Project, and the target is another, still-open thread of it. A Project has
- * one mode, so this is Work to Work or Code to Code; Chat conversations have
- * no folder or board and are never callers or targets.
+ * One pure same-host admission rule for `list`, `wait`, and `read`:
+ * - Work and Code only (never Chat, never self, never closed).
+ * - Same Project: allowed when the Project's provider rule does not refuse.
+ * - Another Project: allowed only when the caller has the wider view, its
+ *   window can reach the target Project, the target Project's provider rule
+ *   admits the caller's model, and — for `text` (`read`) — the target Project's
+ *   person explicitly enabled cross-Project thread reads.
+ */
+export function siblingThreadAccessible(
+  caller: SiblingThreadCaller,
+  target: SiblingThreadFacts,
+  depth: SiblingThreadReadDepth,
+): boolean {
+  if (caller.mode !== "work" && caller.mode !== "code") return false;
+  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (target.projectId === undefined || target.closed) return false;
+  if (String(target.threadId) === String(caller.threadId)) return false;
+
+  const sameProject =
+    caller.projectId !== undefined &&
+    String(caller.projectId) === String(target.projectId) &&
+    target.mode === caller.mode;
+  if (sameProject) {
+    return target.providerRuleAdmitsCaller !== false;
+  }
+
+  if (caller.widerView !== true) return false;
+  if (target.windowCanReachProject !== true) return false;
+  if (target.providerRuleAdmitsCaller !== true) return false;
+  if (depth === "text") return target.crossProjectThreadReadsEnabled === true;
+  return true;
+}
+
+/**
+ * Whether the caller may see a thread at status depth (same-Project or wider
+ * view). Kept as an alias over {@link siblingThreadAccessible} for existing
+ * same-Project callers.
  */
 export function siblingThreadReadable(
   caller: SiblingThreadCaller,
   target: SiblingThreadFacts,
 ): boolean {
-  return (
-    (caller.mode === "work" || caller.mode === "code") &&
-    target.mode === caller.mode &&
-    caller.projectId !== undefined &&
-    target.projectId !== undefined &&
-    String(caller.projectId) === String(target.projectId) &&
-    String(target.threadId) !== String(caller.threadId) &&
-    !target.closed
-  );
+  return siblingThreadAccessible(caller, target, "status");
 }
 
-/** The reference `list` returns for a readable thread. */
+/** The reference `list` returns for a readable local thread. */
 export function siblingThreadReference(target: {
   readonly threadId: SiblingThreadId;
   readonly projectId: ProjectId;
@@ -84,10 +141,20 @@ export function siblingThreadReference(target: {
   return decodeSiblingThreadReference(`${String(target.threadId)}@${String(target.projectId)}`);
 }
 
+/** The reference `list` returns for a thread on another hub member. */
+export function remoteSiblingThreadReference(target: {
+  readonly threadId: SiblingThreadId;
+  readonly projectId: ProjectId;
+  readonly memberId: HubMemberId;
+}): RemoteSiblingThreadReference {
+  return decodeRemoteSiblingThreadReference(
+    `${String(target.threadId)}@${String(target.projectId)}@${String(target.memberId)}`,
+  );
+}
+
 /**
- * The thread and Project a reference names, or `undefined` for text that is
- * not a reference. The host resolves the thread from this before it asks
- * {@link decideSiblingThreadTarget}.
+ * The thread and Project a local reference names, or `undefined` for text that
+ * is not a local reference.
  */
 export function parseSiblingThreadReference(
   reference: string,
@@ -100,6 +167,54 @@ export function parseSiblingThreadReference(
   }
 }
 
+/**
+ * The thread, Project, and member a remote reference names, or `undefined` for
+ * text that is not `<thread id>@<project id>@<member id>`.
+ */
+export function parseRemoteSiblingThreadReference(reference: string):
+  | {
+      readonly threadId: SiblingThreadId;
+      readonly projectId: ProjectId;
+      readonly memberId: HubMemberId;
+    }
+  | undefined {
+  try {
+    const [threadId, projectId, memberId] =
+      decodeRemoteSiblingThreadReference(reference).split("@");
+    return {
+      threadId: decodeSiblingThreadId(threadId),
+      projectId: decodeProjectId(projectId),
+      memberId: decodeHubMemberId(memberId),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export type ParsedSiblingThreadReference =
+  | {
+      readonly kind: "local";
+      readonly threadId: SiblingThreadId;
+      readonly projectId: ProjectId;
+    }
+  | {
+      readonly kind: "remote";
+      readonly threadId: SiblingThreadId;
+      readonly projectId: ProjectId;
+      readonly memberId: HubMemberId;
+    };
+
+/** Parse either a local `<thread>@<project>` or remote `<thread>@<project>@<member>` reference. */
+export function parseAnySiblingThreadReference(
+  reference: string,
+): ParsedSiblingThreadReference | undefined {
+  const local = parseSiblingThreadReference(reference);
+  if (local !== undefined) return { kind: "local", ...local };
+  const remote = parseRemoteSiblingThreadReference(reference);
+  if (remote !== undefined) return { kind: "remote", ...remote };
+  return undefined;
+}
+
 export type SiblingThreadTargetDecision =
   | { readonly status: "admitted"; readonly target: SiblingThreadFacts }
   | {
@@ -109,23 +224,24 @@ export type SiblingThreadTargetDecision =
     };
 
 /**
- * Resolve a `read` or `wait` reference against the thread the host found for
- * it now. The reference must name exactly that thread and the Project both
- * threads are in now, and the thread must still be readable; every other
- * case is the same refusal.
+ * Resolve a local `read` or `wait` reference against the thread the host found
+ * for it now. The reference must name exactly that thread and its Project, and
+ * the thread must be accessible at `depth`; every other case is the same refusal.
  */
 export function decideSiblingThreadTarget(input: {
   readonly caller: SiblingThreadCaller;
   readonly reference: string;
   readonly target: SiblingThreadFacts | undefined;
+  readonly depth?: SiblingThreadReadDepth;
 }): SiblingThreadTargetDecision {
   const named = parseSiblingThreadReference(input.reference);
+  const depth = input.depth ?? "status";
   if (
     named === undefined ||
     input.target === undefined ||
     String(named.threadId) !== String(input.target.threadId) ||
     String(named.projectId) !== String(input.target.projectId) ||
-    !siblingThreadReadable(input.caller, input.target)
+    !siblingThreadAccessible(input.caller, input.target, depth)
   ) {
     return { status: "refused", reason: "unauthorized", message: SIBLING_THREAD_UNREACHABLE };
   }
@@ -133,9 +249,9 @@ export function decideSiblingThreadTarget(input: {
 }
 
 /**
- * The rows `list` returns: the readable threads among the host's candidates,
+ * The rows `list` returns: the accessible threads among the host's candidates,
  * most recently changed first, at most {@link MAX_SIBLING_THREAD_LIST_ROWS},
- * with `truncated` saying whether any readable thread was left out.
+ * with `truncated` saying whether any accessible thread was left out.
  */
 export function listSiblingThreads<
   T extends SiblingThreadFacts & { readonly stateChangedAt: string },
@@ -144,7 +260,7 @@ export function listSiblingThreads<
   candidates: ReadonlyArray<T>,
 ): { readonly threads: ReadonlyArray<T>; readonly truncated: boolean } {
   const readable = candidates
-    .filter((candidate) => siblingThreadReadable(caller, candidate))
+    .filter((candidate) => siblingThreadAccessible(caller, candidate, "status"))
     .toSorted(
       (left, right) =>
         Date.parse(right.stateChangedAt) - Date.parse(left.stateChangedAt) ||

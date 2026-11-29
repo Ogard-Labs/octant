@@ -15,6 +15,8 @@ import {
   decodeDelegationAcceptingRequest,
   decodeHubAcceptMovedThreadsRequest,
   decodeHubActProjectsRequest,
+  decodeHubReadThreadsRequest,
+  decodePeerReadThreadsRequest,
   decodeHubGrant,
   decodeHubAutoApplyRequest,
   decodeHubDirectPushCredentialRemoveRequest,
@@ -210,6 +212,18 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/act-projects",
     decodeBody: decodeHubActProjectsRequest,
+  },
+  // The hub's own read-threads list: Projects here that full members may read.
+  "read-threads": {
+    method: "POST",
+    path: "/api/desktop/hub/read-threads",
+    decodeBody: decodeHubReadThreadsRequest,
+  },
+  // A spoke's per-member read-threads grant: Projects here that one member may read.
+  "peer-read-threads": {
+    method: "POST",
+    path: "/api/desktop/hub/peer-read-threads",
+    decodeBody: decodePeerReadThreadsRequest,
   },
   "wake-hardware-address": {
     method: "POST",

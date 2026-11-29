@@ -645,6 +645,10 @@ export interface WorkspaceViewProps {
     projectId: ProjectId,
     policy: ProjectProviderPolicy,
   ) => Promise<boolean>;
+  readonly onCrossProjectThreadReadsChange?: (
+    projectId: ProjectId,
+    enabled: boolean,
+  ) => Promise<boolean>;
   readonly onNativeProvidersChange?: (
     projectId: ProjectId,
     providers: KeyProviderDriverKinds,
@@ -3272,6 +3276,9 @@ function renderNonCodeTab(
           {...(props.onProviderPolicyChange === undefined
             ? {}
             : { onProviderPolicyChange: props.onProviderPolicyChange })}
+          {...(props.onCrossProjectThreadReadsChange === undefined
+            ? {}
+            : { onCrossProjectThreadReadsChange: props.onCrossProjectThreadReadsChange })}
           {...(props.onNativeProvidersChange === undefined
             ? {}
             : { onNativeProvidersChange: props.onNativeProvidersChange })}

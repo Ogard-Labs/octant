@@ -1,0 +1,600 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  HUB_THREADS_READ,
+  HUB_THREADS_READ_AGGREGATE,
+  ReplayCursor,
+  SIBLING_THREAD_EVENT_NAMES,
+  SIBLING_THREAD_OBSERVATION_AGGREGATE,
+  UtcTimestamp,
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeSiblingThreadId,
+  type ProjectId,
+} from "@octant/contracts";
+import { SIBLING_THREAD_UNREACHABLE, remoteSiblingThreadReference } from "@octant/domain";
+import { Schema } from "effect";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
+import { Journal } from "../persistence/journal";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import {
+  SiblingThreadsService,
+  type SiblingThreadSource,
+} from "../siblingThreads/siblingThreadTools";
+import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import type { PeerThreadsHostPort, PeerThreadsStateSummary } from "./peerThreadsService";
+
+const decodeTs = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const callerThreadId = decodeSiblingThreadId("10000000-0000-4000-8000-000000000001");
+const callerProjectId = decodeProjectId("20000000-0000-4000-8000-000000000001");
+const grantedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000010");
+const ungrantedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000011");
+const restrictedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000012");
+const remoteThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000010");
+const ungrantedThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000011");
+const restrictedThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000012");
+const unknownThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000099");
+const allowedProviderId = decodeProviderInstanceId("40000000-0000-4000-8000-000000000001");
+const completedTurnId = "50000000-0000-4000-8000-000000000001";
+
+function fakeAskedHost(stateRef: { current: PeerThreadsStateSummary }): PeerThreadsHostPort {
+  const projects = new Map<
+    string,
+    {
+      readonly id: ProjectId;
+      readonly type: "code" | "work";
+      readonly lifecycle: "active";
+      readonly providerPolicy?: {
+        readonly mode: "whitelist";
+        readonly providerInstanceIds: ReadonlyArray<typeof allowedProviderId>;
+      };
+    }
+  >([
+    [String(grantedProjectId), { id: grantedProjectId, type: "code", lifecycle: "active" }],
+    [String(ungrantedProjectId), { id: ungrantedProjectId, type: "code", lifecycle: "active" }],
+    [
+      String(restrictedProjectId),
+      {
+        id: restrictedProjectId,
+        type: "code",
+        lifecycle: "active",
+        providerPolicy: { mode: "whitelist", providerInstanceIds: [allowedProviderId] },
+      },
+    ],
+  ]);
+
+  const threads = new Map<string, { readonly projectId: ProjectId; readonly title: string }>([
+    [String(remoteThreadId), { projectId: grantedProjectId, title: "Remote billing fix" }],
+    [String(ungrantedThreadId), { projectId: ungrantedProjectId, title: "Private work" }],
+    [String(restrictedThreadId), { projectId: restrictedProjectId, title: "EU-only work" }],
+  ]);
+
+  return {
+    readProject: (id) => projects.get(String(id)),
+    listOpenThreads: (projectIds) => {
+      const rows = [];
+      for (const [id, info] of threads) {
+        if (!projectIds.has(String(info.projectId))) continue;
+        rows.push({
+          threadId: decodeSiblingThreadId(id),
+          projectId: info.projectId,
+          title: info.title,
+          state:
+            stateRef.current.state === "waiting"
+              ? ("waiting-for-person" as const)
+              : stateRef.current.state === "working"
+                ? ("working" as const)
+                : ("idle" as const),
+          stateChangedAt: decodeTs("2026-11-29T12:00:00.000Z"),
+          kind: "thread" as const,
+          projectTitle: "Remote Project",
+          repository: "acme/remote",
+          branch: "feat/remote",
+          ownWorktree: true as const,
+          pullRequests: [{ owner: "acme", repository: "remote", number: 7 }],
+          issues: [{ forge: "linear" as const, identifier: "ACME-7" }],
+        });
+      }
+      return rows;
+    },
+    readOpenThread: (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
+      if (stateRef.current.state === "done") return undefined;
+      return {
+        title: info.title,
+        state:
+          stateRef.current.state === "waiting"
+            ? "waiting-for-person"
+            : stateRef.current.state === "working"
+              ? "working"
+              : "idle",
+      };
+    },
+    readTranscript: async (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
+      return [
+        {
+          role: "user",
+          text: "What is blocking release?",
+          occurredAt: decodeTs("2026-11-29T11:55:00.000Z"),
+        },
+        {
+          role: "assistant",
+          text: "Waiting on CI check #7.",
+          occurredAt: decodeTs("2026-11-29T11:59:00.000Z"),
+        },
+      ];
+    },
+    readThreadState: (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
+      return stateRef.current;
+    },
+  };
+}
+
+async function joinSpoke(hub: HubTestHost, spoke: HubTestHost): Promise<void> {
+  const minted = hub.hub.mintJoinCode({ owner: false });
+  if (minted.status !== "minted") throw new Error(minted.status);
+  const started = await spoke.spoke.startJoin({ code: minted.code });
+  if (started.status !== "awaiting-approval") throw new Error(started.status);
+  const [pending] = hub.administration.listPendingPairings();
+  if (pending === undefined) throw new Error("expected pending pairing");
+  hub.administration.approvePairing({ ticketId: pending.ticketId });
+  const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
+  if (finished.status !== "joined") throw new Error(finished.status);
+}
+
+function makeAskerService(host: HubTestHost) {
+  const clock = () => "2026-11-29T12:00:00.000Z";
+  const ingestion = new ExternalContentIngestionStore({
+    journal: host.journal,
+    connection: host.connection,
+    uuid: randomUUID,
+    clock,
+    actor: { kind: "system", actorId: randomUUID() as never },
+  });
+  const service = new SiblingThreadsService({
+    journal: host.journal,
+    connection: host.connection,
+    uuid: randomUUID,
+    clock,
+    actor: { kind: "system", actorId: randomUUID() as never },
+    recordExternalContentIngestion: (input) => ingestion.record(input),
+    sleep: async () => {},
+  });
+  const source: SiblingThreadSource = {
+    widerView: true,
+    remote: host.remoteThreads,
+    thread: (id) =>
+      String(id) === String(callerThreadId)
+        ? {
+            threadId: callerThreadId,
+            projectId: callerProjectId,
+            mode: "code",
+            closed: false,
+            title: "Caller",
+            state: "working",
+            stateChangedAt: clock(),
+          }
+        : undefined,
+    projectThreads: () => [],
+    allThreads: () => [],
+    readTranscript: async () => undefined,
+  };
+  return { service, source };
+}
+
+describe("cross-computer thread status, read, and wait over a hub", () => {
+  it("enforces grants, depth, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {
+    const network = new HubTestNetwork();
+    const stateRef: { current: PeerThreadsStateSummary } = {
+      current: {
+        state: "waiting",
+        lastCompletedTurnId: completedTurnId,
+        lastCompletedTurnAt: "2026-11-29T11:59:00.000Z",
+      },
+    };
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost(stateRef),
+    });
+    hub.hub.enable({ kind: "local-window" });
+
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost(stateRef),
+    });
+    const olderSpoke = await startHubTestHost({
+      name: "Older",
+      address: "100.64.0.4",
+      network,
+      cleanups,
+      peerThreadsDisabled: true,
+    });
+
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await joinSpoke(hub, olderSpoke);
+    // The hub pushes the updated signed roster to every spoke in the background.
+    await vi.waitFor(() => {
+      const heldA = spokeA.spoke.status();
+      const heldB = spokeB.spoke.status();
+      if (heldA.membership !== "member" || heldB.membership !== "member") {
+        throw new Error("not yet joined");
+      }
+      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(heldA.acceptedMemberIds).toContain(olderSpoke.hostId);
+      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
+    });
+
+    const asker = makeAskerService(spokeA);
+    const remoteRef = remoteSiblingThreadReference({
+      threadId: remoteThreadId,
+      projectId: grantedProjectId,
+      memberId: spokeB.hostId as never,
+    });
+    const ungrantedRef = remoteSiblingThreadReference({
+      threadId: ungrantedThreadId,
+      projectId: ungrantedProjectId,
+      memberId: spokeB.hostId as never,
+    });
+    const restrictedRef = remoteSiblingThreadReference({
+      threadId: restrictedThreadId,
+      projectId: restrictedProjectId,
+      memberId: spokeB.hostId as never,
+    });
+    const unknownRef = remoteSiblingThreadReference({
+      threadId: unknownThreadId,
+      projectId: grantedProjectId,
+      memberId: spokeB.hostId as never,
+    });
+
+    // 1. Before any grant, list/read/wait all refuse with the one uniform sentence.
+    const noGrantList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    const noGrantRead = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "read", reference: remoteRef },
+    });
+    expect(noGrantList.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+    expect(noGrantRead.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+
+    // 2. Spoke B grants Spoke A `status` on grantedProjectId + restrictedProjectId (with provider rule).
+    const grantedStatus = spokeB.spoke.setPeerReadThreads(
+      {
+        memberId: spokeA.hostId,
+        projects: [grantedProjectId, restrictedProjectId],
+        depth: "status",
+      },
+      { kind: "local-window" },
+    );
+    expect(grantedStatus.status).toBe("changed");
+
+    // Local list on Spoke A includes connected full members.
+    const localList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list" },
+    });
+    expect(localList.answer.status).toBe("listed");
+    if (localList.answer.status !== "listed") throw new Error("expected listed");
+    expect(localList.answer.members?.map((m) => String(m.memberId))).toContain(spokeB.hostId);
+
+    // Remote list returns only grantedProjectId (drops restrictedProjectId because it has a provider rule, and omits ungrantedProjectId).
+    const remoteList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    expect(remoteList.answer.status).toBe("listed");
+    if (remoteList.answer.status !== "listed") throw new Error("expected listed");
+    expect(remoteList.answer.threads).toHaveLength(1);
+    expect(remoteList.answer.threads[0]?.reference).toBe(remoteRef);
+
+    // Status-only grant refuses transcript read uniformly, allows wait!
+    const statusOnlyRead = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "read", reference: remoteRef },
+    });
+    expect(statusOnlyRead.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+    const waited = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "wait", reference: remoteRef, timeoutMs: 1_000 },
+    });
+    expect(waited.answer).toEqual({
+      status: "waited",
+      reference: remoteRef,
+      state: "waiting-for-person",
+    });
+
+    // Direct /threads/state carries lastCompletedTurnId + lastCompletedTurnAt (for cross-host finish-wait).
+    const directState = await spokeA.remoteThreads.state(
+      spokeB.hostId as never,
+      grantedProjectId,
+      remoteThreadId,
+    );
+    expect(directState).toEqual({
+      status: "state",
+      response: {
+        state: "waiting",
+        lastCompletedTurnId: completedTurnId,
+        lastCompletedTurnAt: "2026-11-29T11:59:00.000Z",
+      },
+    });
+
+    // 3. Upgrade grant to `status-and-text`: remote read succeeds, taints caller, and journals @2 + asked-side audit.
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        {
+          memberId: spokeA.hostId,
+          projects: [grantedProjectId, restrictedProjectId],
+          depth: "status-and-text",
+        },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+
+    const remoteRead = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "read", reference: remoteRef },
+    });
+    expect(remoteRead.answer.status).toBe("read");
+    if (remoteRead.answer.status !== "read") throw new Error("expected read");
+    expect(remoteRead.answer.transcript).toHaveLength(2);
+    expect(typeof remoteRead.providerResult).toBe("string");
+    expect(readThreadExternalContentTaint(spokeA.connection, String(callerThreadId))).toBeDefined();
+
+    // Ungranted project, provider-ruled project, unknown thread, unknown member all return the EXACT same refusal sentence!
+    const unknownMemberRef = remoteSiblingThreadReference({
+      threadId: remoteThreadId,
+      projectId: grantedProjectId,
+      memberId: "99999999-9999-4999-8999-999999999999" as never,
+    });
+    for (const ref of [ungrantedRef, restrictedRef, unknownRef, unknownMemberRef]) {
+      const res = await asker.service.answer({
+        callerThreadId,
+        source: asker.source,
+        call: { operation: "read", reference: ref },
+      });
+      expect(res.answer).toEqual({
+        status: "refused",
+        reason: "unauthorized",
+        message: SIBLING_THREAD_UNREACHABLE,
+      });
+    }
+
+    // 4. Hub-side own readThreads works for a spoke asking the hub too!
+    expect(
+      hub.hub.setReadThreads(
+        { projects: [grantedProjectId], depth: "status-and-text" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    const hubList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: hub.hostId as never },
+    });
+    expect(hubList.answer.status).toBe("listed");
+    if (hubList.answer.status !== "listed") throw new Error("expected listed");
+    expect(hubList.answer.threads).toHaveLength(1);
+
+    // 5. Older host (404) returns "That computer does not answer this yet."
+    const olderList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: olderSpoke.hostId as never },
+    });
+    expect(olderList.answer).toEqual({
+      status: "refused",
+      reason: "unavailable",
+      message: "That computer does not answer this yet.",
+    });
+
+    // 6. Offline host: list marks unreachable: true, read returns unavailable, nothing cached.
+    network.stop("100.64.0.3");
+    const offlineList = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    expect(offlineList.answer).toEqual({
+      status: "listed",
+      threads: [],
+      truncated: false,
+      unreachable: true,
+    });
+    const offlineRead = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "read", reference: remoteRef },
+    });
+    expect(offlineRead.answer.status).toBe("refused");
+    if (offlineRead.answer.status === "refused") {
+      expect(offlineRead.answer.reason).toBe("unavailable");
+    }
+
+    // 7. Verify both journal events (reader @2 and asked-side hub-and-spokes.threads-read@1) exist,
+    // contain no transcript text, and survive projection replay cleanly!
+    const readerEvents = spokeA.connection
+      .prepare(
+        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+      )
+      .all(SIBLING_THREAD_OBSERVATION_AGGREGATE) as Array<{
+      readonly event_name: string;
+      readonly payload_json: string;
+    }>;
+    expect(readerEvents.map((e) => e.event_name)).toEqual([
+      SIBLING_THREAD_EVENT_NAMES.observedRemote,
+      SIBLING_THREAD_EVENT_NAMES.observedRemote,
+    ]);
+    for (const row of readerEvents) {
+      expect(row.payload_json).toContain(spokeB.hostId);
+      expect(row.payload_json).not.toContain("Waiting on CI check #7.");
+    }
+
+    const askedEvents = spokeB.connection
+      .prepare(
+        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+      )
+      .all(HUB_THREADS_READ_AGGREGATE) as Array<{
+      readonly event_name: string;
+      readonly payload_json: string;
+    }>;
+    expect(askedEvents.length).toBeGreaterThanOrEqual(4);
+    for (const row of askedEvents) {
+      expect(row.event_name).toBe(HUB_THREADS_READ);
+      expect(row.payload_json).not.toContain("Waiting on CI check #7.");
+      expect(row.payload_json).not.toContain("Remote billing fix");
+    }
+
+    // Replay all events through a fresh Journal + runtime registry without error.
+    const replayRegistries = createPhase1RuntimeRegistries();
+    for (const host of [spokeA, spokeB]) {
+      const replayJournal = new Journal({
+        connection: host.connection,
+        registry: replayRegistries.events,
+        projections: replayRegistries.projections,
+        clock: () => "2026-11-29T12:00:00.000Z",
+      });
+      const replayed = replayJournal.replay(decodeReplayCursor({ afterSequence: 0, limit: 1_000 }));
+      expect(replayed.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("refuses removed members, held members, and excess request rates cleanly", async () => {
+    const network = new HubTestNetwork();
+    const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "idle" } };
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.64.0.10",
+      network,
+      cleanups,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.11",
+      network,
+      cleanups,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.12",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost(stateRef),
+      peerThreadsMaxPerMinute: 2,
+    });
+
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const heldA = spokeA.spoke.status();
+      const heldB = spokeB.spoke.status();
+      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
+      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
+    });
+
+    // Grant Spoke A status access on Spoke B, then hit the per-member rate limit (2/min).
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        { memberId: spokeA.hostId, projects: [grantedProjectId], depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    const asker = makeAskerService(spokeA);
+    expect(
+      (
+        await asker.service.answer({
+          callerThreadId,
+          source: asker.source,
+          call: { operation: "list", member: spokeB.hostId as never },
+        })
+      ).answer.status,
+    ).toBe("listed");
+    expect(
+      (
+        await asker.service.answer({
+          callerThreadId,
+          source: asker.source,
+          call: { operation: "list", member: spokeB.hostId as never },
+        })
+      ).answer.status,
+    ).toBe("listed");
+    const rateLimited = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    expect(rateLimited.answer.status).toBe("refused");
+    if (rateLimited.answer.status === "refused") {
+      expect(rateLimited.answer.reason).toBe("rate-limited");
+    }
+
+    // Remove Spoke A from the hub -> once Spoke B receives the roster, Spoke A gets uniform refusal.
+    const removed = await hub.hub.removeMember(
+      { memberId: spokeA.hostId },
+      { kind: "local-window" },
+    );
+    expect(removed.status).toBe("removed");
+    await vi.waitFor(() => {
+      const heldB = spokeB.spoke.status();
+      if (heldB.membership !== "member") throw new Error("wait");
+      expect(heldB.acceptedMemberIds).not.toContain(spokeA.hostId);
+    });
+    const afterRemoval = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    expect(afterRemoval.answer).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+  });
+});

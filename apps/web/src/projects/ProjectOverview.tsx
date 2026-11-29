@@ -118,6 +118,10 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     policy: ProjectProviderPolicy,
   ) => Promise<boolean>;
+  readonly onCrossProjectThreadReadsChange?: (
+    projectId: ProjectId,
+    enabled: boolean,
+  ) => Promise<boolean>;
   /** Sets which key providers run as themselves in this Work or Code Project. */
   readonly onNativeProvidersChange?: (
     projectId: ProjectId,
@@ -851,6 +855,16 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 onChange={(enabled) => props.onAgentMemoryWritesChange?.(props.project.id, enabled)}
               />
             )}
+            {props.project.type === "chat" ||
+            props.onCrossProjectThreadReadsChange === undefined ? null : (
+              <CrossProjectThreadReadsSetting
+                disabled={archived || connectionStale}
+                enabled={props.project.crossProjectThreadReads === "enabled"}
+                onChange={(enabled) =>
+                  props.onCrossProjectThreadReadsChange?.(props.project.id, enabled)
+                }
+              />
+            )}
             {props.onGenerationAskAgain === undefined
               ? null
               : (["image", "video"] as const).map((media) => {
@@ -1083,6 +1097,38 @@ function WorkStatusFileSetting(props: {
  * each change. Full access never asks and Plan never writes, so the text says
  * the switch covers the levels between.
  */
+function CrossProjectThreadReadsSetting(props: {
+  readonly disabled: boolean;
+  readonly enabled: boolean;
+  readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
+}) {
+  const [pending, setPending] = useState(false);
+  const descriptionId = useId();
+  return (
+    <section className="project-overview-inspector">
+      <div className="project-overview-inspector__row">
+        <div>
+          <h3>Thread reads from other Projects</h3>
+          <p id={descriptionId}>
+            Let threads you start in other Projects on this computer read recent conversation text
+            here, subject to this Project's provider access rule. Off by default.
+          </p>
+        </div>
+        <OctantSwitch
+          checked={props.enabled}
+          describedBy={descriptionId}
+          disabled={props.disabled || pending}
+          label="Agents in other Projects may read threads here"
+          onCheckedChange={(enabled) => {
+            setPending(true);
+            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
 function AgentMemoryWritesSetting(props: {
   readonly disabled: boolean;
   readonly enabled: boolean;

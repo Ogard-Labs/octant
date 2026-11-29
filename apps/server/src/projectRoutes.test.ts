@@ -450,6 +450,7 @@ describe("Project routes", () => {
     },
     { kind: "change-code-project-agent-default-branch-push", agentDefaultBranchPush: "enabled" },
     { kind: "change-project-agent-memory-writes", agentMemoryWrites: "enabled" },
+    { kind: "change-project-cross-project-thread-reads", crossProjectThreadReads: "enabled" },
     {
       kind: "change-project-image-generation-choice",
       imageGenerationChoice: {
@@ -530,6 +531,7 @@ describe("Project routes", () => {
     },
     { kind: "change-code-project-agent-default-branch-push", agentDefaultBranchPush: "enabled" },
     { kind: "change-project-agent-memory-writes", agentMemoryWrites: "enabled" },
+    { kind: "change-project-cross-project-thread-reads", crossProjectThreadReads: "enabled" },
   ] as const)(
     "lets a device the host's own person paired turn on $kind, journaled with the device as actor",
     async (setting) => {

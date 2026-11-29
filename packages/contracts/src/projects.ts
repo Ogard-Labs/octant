@@ -319,12 +319,25 @@ export const ProjectExtraFolders = Schema.Array(ProjectExtraFolder).check(
 );
 export type ProjectExtraFolders = typeof ProjectExtraFolders.Type;
 
+/**
+ * Whether agents in other Projects on this host may read transcripts of open
+ * Work or Code threads in this Project through `octant_threads read`. Absent
+ * means disabled (off by default); only the person sets it.
+ */
+export const ProjectCrossProjectThreadReads = Schema.Literals(["enabled", "disabled"]);
+export type ProjectCrossProjectThreadReads = typeof ProjectCrossProjectThreadReads.Type;
+
 const BoundProjectFields = {
   binding: CanonicalProjectBinding,
   bindingHistory: Schema.NonEmptyArray(BindingRevision),
   origin: Schema.optional(ProjectOrigin),
   /** Absent on older Projects and interpreted as allow-all. */
   providerPolicy: Schema.optional(ProjectProviderPolicy),
+  /**
+   * Whether agents in other Projects on this host may read thread transcripts
+   * here. Absent reads as disabled (off by default); set only by the person.
+   */
+  crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   /**
    * The key providers the person trusted in this Project: each runs here as
    * itself, with its own setup and the Project's own settings, hooks, MCP
@@ -602,6 +615,7 @@ const WorkProjectSummary = Schema.Struct({
   workingFolders: Schema.optional(ApprovedWorkingFolders),
   origin: Schema.optional(ProjectOrigin),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
+  crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),
   extraFolders: Schema.optional(ProjectExtraFolders),
   statusFile: Schema.optional(WorkProjectStatusFile),
@@ -651,6 +665,7 @@ const CodeProjectSummary = Schema.Struct({
   actions: Schema.optional(ProjectActions),
   connectedRepository: Schema.optional(ConnectedGitHubRepository),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
+  crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),
   extraFolders: Schema.optional(ProjectExtraFolders),
   designSystem: Schema.optional(DesignSystemChoice),
@@ -977,6 +992,11 @@ export const ProjectCommand = Schema.Union([
     agentMemoryWrites: ProjectAgentMemoryWrites,
   }),
   Schema.Struct({
+    kind: Schema.Literal("change-project-cross-project-thread-reads"),
+    ...ProjectCommandFields,
+    crossProjectThreadReads: ProjectCrossProjectThreadReads,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-project-image-generation-choice"),
     ...ProjectCommandFields,
     /**
@@ -1122,6 +1142,10 @@ export const ProjectCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("project-agent-memory-writes-changed"),
     project: Project,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-cross-project-thread-reads-changed"),
+    project: BoundProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-image-generation-choice-changed"),
@@ -1409,6 +1433,9 @@ export const WorkProjectActionsChanged = Schema.Struct({ project: WorkProject })
 export type WorkProjectActionsChanged = typeof WorkProjectActionsChanged.Type;
 export const ProjectAgentMemoryWritesChanged = Schema.Struct({ project: Project });
 export type ProjectAgentMemoryWritesChanged = typeof ProjectAgentMemoryWritesChanged.Type;
+export const ProjectCrossProjectThreadReadsChanged = Schema.Struct({ project: BoundProject });
+export type ProjectCrossProjectThreadReadsChanged =
+  typeof ProjectCrossProjectThreadReadsChanged.Type;
 export const ProjectImageGenerationChoiceChanged = Schema.Struct({ project: Project });
 export type ProjectImageGenerationChoiceChanged = typeof ProjectImageGenerationChoiceChanged.Type;
 export const ProjectBrandKitChanged = Schema.Struct({ project: Project });
@@ -1621,6 +1648,10 @@ export const decodeWorkProjectActionsChanged = Schema.decodeUnknownSync(
 );
 export const decodeProjectAgentMemoryWritesChanged = Schema.decodeUnknownSync(
   ProjectAgentMemoryWritesChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeProjectCrossProjectThreadReadsChanged = Schema.decodeUnknownSync(
+  ProjectCrossProjectThreadReadsChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeProjectImageGenerationChoiceChanged = Schema.decodeUnknownSync(

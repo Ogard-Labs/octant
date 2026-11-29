@@ -26,6 +26,8 @@ import {
   decideStandInHandback,
   defaultHubGrant,
   delegationPostureWithin,
+  fullMemberPeerGrant,
+  holdsOnlyStatusGrant,
   honorOwner,
   hubRosterSigningPayload,
   mergeStandInMembership,
@@ -36,6 +38,8 @@ import {
   OWNER_UNLOCK_LIFETIME_MS,
   ownerPostureUnlockClass,
   ownerUnlockSigningPayload,
+  peerGrantReadThreadsScope,
+  readThreadsScopeAllowsProject,
   reconcileHeldGrants,
   memberThreadPage,
   rosterMemberWebOrigin,
@@ -1172,5 +1176,42 @@ describe("a member's window acting on the hub", () => {
       status: "refused",
       kind: "hub-project-not-named",
     });
+  });
+});
+
+describe("PeerGrant.readThreads", () => {
+  it("stays absent from full-member grants, clears holdsOnlyStatusGrant when set, and drops when a member's key swaps", () => {
+    const spoke = member(3, "spoke");
+    const full = fullMemberPeerGrant(spoke);
+    expect(full.readThreads).toBeUndefined();
+
+    const readOnlyGrant: PeerGrant = {
+      memberId: spoke.memberId,
+      readStatus: true,
+      readThreads: {
+        projects: [project as never],
+        depth: "status",
+        identityKeyFingerprint: spoke.identityKeyFingerprint,
+      },
+    };
+    expect(holdsOnlyStatusGrant(readOnlyGrant)).toBe(false);
+    expect(holdsOnlyStatusGrant({ memberId: spoke.memberId, readStatus: true })).toBe(true);
+
+    const scope = peerGrantReadThreadsScope({ member: spoke, grant: readOnlyGrant });
+    expect(readThreadsScopeAllowsProject(scope, project as never, "status")).toBe(true);
+    expect(readThreadsScopeAllowsProject(scope, project as never, "status-and-text")).toBe(false);
+    expect(readThreadsScopeAllowsProject(scope, otherProject as never, "status")).toBe(false);
+
+    // A swapped identity key invalidates readThreads immediately and strips it on roster reconcile.
+    const swappedSpoke: RosterMember = { ...spoke, identityKeyFingerprint: key(9) };
+    expect(
+      peerGrantReadThreadsScope({ member: swappedSpoke, grant: readOnlyGrant }),
+    ).toBeUndefined();
+    const reconciled = reconcileHeldGrants({
+      grants: [readOnlyGrant],
+      held: roster(1, [member(1, "hub"), spoke]),
+      newer: roster(2, [member(1, "hub"), swappedSpoke]),
+    });
+    expect(reconciled.kept).toEqual([{ memberId: spoke.memberId, readStatus: true }]);
   });
 });

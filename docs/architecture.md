@@ -6394,44 +6394,62 @@ it creates a worker thread, under the rules in
   message between a Work and a Code thread as unreachable at admission and
   again at delivery, whatever Project their records name.
 
-- **Who may see whom.** The caller is a Work or Code thread's turn; the
-  targets are the other threads of the same Project, which are all of its
-  mode, that are neither completed nor archived (in Work also neither marked
-  Done nor being deleted). Threads of another Project, the caller itself,
-  child runs (they have the managed `status` and `wait`), deleted threads,
-  every Chat thread, and a thread of the other mode are never listed or
-  readable. The host decides the set from the
-  caller's own thread on every call; the model supplies no Project, path, or
-  window.
+- **Who may see whom (amended 2026-11-29).** The caller is a Work or Code
+  thread's turn. On turns started by a person (local window or person-paired
+  Full device) and on a coordinator's own turns, `list` and `wait` see every
+  open Work and Code thread the turn's window can reach on this host whose
+  target Project's provider rule admits the reading thread's model; `read`
+  reaches same-Project threads as before and reaches another Project on this
+  host only when the person enabled that Project's per-Project switch
+  **"Agents in other Projects may read threads here"** (off by default, Work
+  and Code only, journaled as `project.cross-project-thread-reads-changed@1`,
+  person-only) and the target Project's provider rule admits the reading
+  thread's model. Routines, message wakes, delegated work, and outside agents
+  keep the same-Project, same-mode set. The caller itself, child runs (they
+  have the managed `status` and `wait`), completed, archived, or deleted
+  threads, and every Chat thread are never listed or readable. Across
+  connected hub members, person-started and coordinator turns may also call
+  `list` (with `member`), `read`, and `wait` against full hub members under
+  the asked host's explicit `readThreads` grant (named Projects and depth
+  `status` or `status-and-text`, off by default, dropping any Project that
+  carries a provider rule because the asked host cannot verify the remote
+  caller's model; see [Hub and spokes](design/hub-and-spokes.md#messaging-between-members)).
+  The host decides the set from the caller's own thread on every call; the
+  model supplies no Project, path, or window.
 - **Operations.** `list` returns, for each target, a reference, the title, the
-  state (`working`, `waiting-for-person`, or `idle`), and when the state last
-  changed: at most 32 rows, most recently changed first, with `truncated`.
+  state (`working`, `waiting-for-person`, or `idle`), when the state last
+  changed, and (from the shared active-work row builder) optional structured
+  row facts (`kind`, `projectTitle`, `board`, `repository`, `branch`,
+  `ownWorktree`, and linked `pullRequests` and `issues` by identity only,
+  never pull-request or issue titles): at most 32 rows, most recently changed
+  first, with `truncated`. On wider-view local `list`, connected full hub
+  members appear in `members`; on remote `list`, an offline member returns
+  `unreachable: true` with no cached rows.
   `read` returns one target's title, state, and the same bounded transcript
   window a `#thread` mention resolves (12 messages within 8,000 characters,
   truncation stated), and no tool payloads beyond that window, files, or diff.
   `wait` returns when the target leaves `working`, or after the caller's
   timeout, 30 seconds by default and at most 120,
   with the state only; `working` in its answer means the time ran out.
-- **References.** A reference is `<thread id>@<project id>`, the one form every
-  operation names a thread by, `send` included: the thread part is the id
-  messaging journals, and the Project part keeps the same text from ever
-  naming a thread of another Project. It grants nothing; `read` and `wait` re-decide
-  the set at the call, so a reference refuses once its thread is completed,
-  archived, deleted, or in another Project than the one it was listed in, and
-  it never resolves to a different thread. `read` decides again after its
-  transcript read, and `wait` on every look, so a thread that closes or moves
-  meanwhile refuses too, as does one the `#thread` mention read cannot serve.
-  A reference does not carry the thread's working state, since `wait` exists
-  to see that state change. Every reference outside the set, malformed text
-  included, refuses `unauthorized` with one sentence, so a refusal confirms
-  nothing outside the caller's Project. A call
-  whose input fails the tool's schema (an unknown operation, an extra field, a
-  timeout out of range, a reference over 128 characters), whose turn was
-  cancelled, whose profile leaves the tool out, or whose caller is unknown,
-  completed, or archived refuses `policy`; none depends on another thread.
-  The caller and the turn are re-checked wherever the target is. Inside
-  it, `list` makes the set visible on purpose; a `sent` answer from messaging
-  already confirmed it.
+- **References and journaling.** A local reference is
+  `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
+  reference is `<thread id>@<project id>@<member id>` (accepted by `read` and
+  `wait`, never `send`). A reference grants nothing; `read` and `wait`
+  re-decide the set at the call, so a reference refuses once its thread is
+  completed, archived, deleted, or in another Project than the one it was
+  listed in, and it never resolves to a different thread. `read` decides again
+  after its transcript read, and `wait` on every look, so a thread that closes
+  or moves meanwhile refuses too, as does one the `#thread` mention read
+  cannot serve. Every reference outside the set — missing grant, unknown
+  thread, unknown member, provider-rule mismatch, or malformed text — refuses
+  `unauthorized` with one uniform sentence so refusals never leak existence.
+  Same-host `read` and `wait` journal `thread.sibling-observed@1`; remote
+  `read` and `wait` journal `thread.sibling-observed@2` with `targetMemberId`
+  on the reader, and the asked host journals `hub-and-spokes.threads-read@1`
+  without transcript text or thread titles. A call whose input fails the
+  tool's schema, whose turn was cancelled, whose profile leaves the tool out,
+  or whose caller is unknown, completed, or archived refuses `policy`; none
+  depends on another thread.
 - **Taint and framing.** A `read` or `list` answer joins the turn inside the
   shared external-data frame, like a delivered agent message. `read` and
   `list` (a title is text a person or an agent wrote) mark the caller with
