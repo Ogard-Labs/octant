@@ -3503,10 +3503,15 @@ decorative shortcuts.
 
 The sidebar header carries the mode switcher, Search, and New thread (New
 chat in Chat, New thread in Work and Code), which the New thread row at the head of the list repeats
-(see above). Under the header sit four count tiles in a 2×2 grid: Inbox (the
-threads that need the person: an approval, a question, a follow-up that is due,
-or a subagent request waiting on them; a finished turn is not one, and the
-dock badge counts the same threads), Running (threads the host projects as
+(see above). Under the header sit four count tiles in a 2×2 grid: Inbox (what
+the Inbox marks new: the threads that need the person, that is an approval, a
+question, a follow-up that is due, or a subagent request waiting on them, plus
+the GitHub and Linear rows that still carry the unseen dot; a finished turn is
+not one. The dock badge counts the threads alone. The window reads the assigned
+work once when it starts, so the count is right before the Inbox is opened, and
+seeing a row there lowers it at once; the rail's Inbox icon carries the same
+count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
+page of unseen GitHub rows, maintainer request), Running (threads the host projects as
 executing), To review (finished turns not opened since), and Done today
 (threads settled since local midnight). Each tile is one button whose name
 carries its count ("Running, 2"); Inbox opens the Inbox, Running opens the
