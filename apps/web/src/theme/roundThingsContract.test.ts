@@ -32,6 +32,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".device-pick__radio",
   ".code-where__dot",
   ".first-run__mode-mark",
+  // A question card's one-choice mark and its chosen dot.
+  ".questionnaire__mark",
+  '[data-checked] > .questionnaire__mark::after, .questionnaire__mark[data-checked]:not([data-shape="check"])::after',
   // A to-do's tick: the To-dos design draws it as a circle, as a radio is.
   ".todo-row__check",
   // Avatars and monogram glyphs.
@@ -55,6 +58,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".ckpt::before",
   ".prov-state::before",
   ".mrow-dot",
+  // A question set's step dots: filled once answered, a ring while waiting.
+  ".questionnaire__step > span",
   ".tabitem .dot-badge",
   ".endpoint-state__dot",
   ".environment-thread-pr__checks",
