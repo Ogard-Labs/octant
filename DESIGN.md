@@ -1877,7 +1877,7 @@ narrowest pane's width.
   word at medium in the warning ink), icons 16px, nothing filled at rest.
 - **The line above the box** (start screens): the [plan usage
   line](docs/design/start-screen.md#plan-usage-line) alone, at the box's right
-  edge, in words ("85% left, resets in 4d 21h"). It is a fact about the
+  edge, in words, each window named ("Week: 85% left, resets in 4d 21h"). It is a fact about the
   provider, not a control, so it stays out of the row of controls; its 20px
   stays reserved so a provider without a window moves nothing.
 - **Notices** are never in the box: each is the callout's compact card directly

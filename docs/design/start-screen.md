@@ -886,12 +886,16 @@ image is a composer affordance and is available here.
 
 **Plan usage line.** On a start screen the chosen account's plan usage is one
 quiet line of text above the box at its right edge, in the meta ink with
-tabular figures: every observed window with the share left and the time to its
-reset, in words ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h").
-The figures alone ("85% 4d 21h") left the person to guess what they measured
-(maintainer request, 2026-11-29). A window at 80% used or more takes the
-warning ink, and one that is spent takes the danger ink and reads "Limit
-reached, resets in 2h 26m", so the standing is never
+tabular figures: every observed window, led by its short name, with the share
+left and the time to its reset, in words ("5h: 100% left, resets in 4h 59m ·
+Week: 70% left, resets in 1d 19h"). The figures alone ("85% 4d 21h") left the
+person to guess what they measured, and the shares alone ("60% left · 80%
+left") which window each was (maintainer requests, 2026-11-29). The short name
+is the window's length as the usage data names it ("5h", "Week", "Month"); two
+windows that share one (a weekly window per model) each take their full name
+("7-day window, opus"). A window at 80% used or more takes the warning ink, and one that is
+spent takes the danger ink and reads "5h: limit reached, resets in 2h 26m", so
+the standing is never
 colour alone; each part's tooltip and accessible name give the window and its
 standing in words ("5-hour window, codex: 8% left, close to its limit, resets
 in 3h 17m"). No notice floats above the box, because one covered the heading on
