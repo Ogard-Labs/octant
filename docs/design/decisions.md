@@ -3168,7 +3168,8 @@ Status: Partly built. Detail: [Workspace: Routines](workspace.md#routines), [Sub
 Work and Code have server-authoritative boards. Chat has none, and an agent cannot mark any thread Done.
 
 - Cards cannot be dragged between columns. A person marks a Work thread Done and Reopen undoes it; a Code thread reaches Done by its delivery target or a person's override (maintainer request, 2026-11-12).
-- The pull request list is a cached host-local snapshot; board queries never call the forge, which is reached only by explicit refresh or a per-Project opt-in cadence (off by default).
+- The pull request list is a cached host-local snapshot; board queries never call the forge, which is reached only by explicit refresh, the Pull requests page's first fetch or a per-Project opt-in cadence (off by default).
+- The Pull requests page's first visit with no cached check fetches once per window session, as Refresh does and under the same conditions; later visits read the cache (maintainer decision, 2026-11-29).
 - The Pull requests and Issues pages share one list and reading pane (maintainer request, 2026-11-12; maintainer decision, 2026-11-21). The Auto-refresh and Agents may merge switches keep their server enforcement. Issues ask for no further GitHub access.
 - A thread lists every pull request it worked on (maintainer decisions, 2026-11-23). A pull request or issue a thread's tool calls wrote links the thread, by exact identity only; linking starts nothing (approved 2026-11-24).
 - An open pull request's next step is one action, and Merge confirms the method (maintainer decision, 2026-11-24).
