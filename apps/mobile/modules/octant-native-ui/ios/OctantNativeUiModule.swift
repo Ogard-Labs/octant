@@ -1,0 +1,179 @@
+// Native iOS Quick Look file previews and hardware keyboard shortcut discovery.
+// Quick Look only opens files strictly inside the app's own Caches directory
+// whose name starts with `octant-preview-`, matching the cache confinement used
+// for video playback copies. Hardware keyboard shortcuts are exposed through
+// real `UIKeyCommand` instances so holding Command on iPad shows them in the
+// system shortcut list, and hardware Return-to-send intercepts only plain
+// Return while leaving Shift-Return to insert a newline.
+
+import ExpoModulesCore
+import QuickLook
+import UIKit
+
+public final class OctantNativeUiModule: Module {
+  private let previewer = QuickLookPresenter()
+
+  public func definition() -> ModuleDefinition {
+    Name("OctantNativeUi")
+
+    AsyncFunction("previewFile") {
+      (fileUri: String, _: String?, title: String?, promise: Promise) in
+      self.previewer.present(
+        fileUri: fileUri,
+        title: title,
+        from: self.appContext?.utilities?.currentViewController(),
+        promise: promise
+      )
+    }.runOnQueue(.main)
+
+    View(OctantKeyboardView.self) {
+      Events("onShortcut")
+
+      Prop("shortcutsEnabled") { (view: OctantKeyboardView, enabled: Bool) in
+        view.shortcutsEnabled = enabled
+      }
+
+      Prop("returnToSend") { (view: OctantKeyboardView, enabled: Bool) in
+        view.returnToSend = enabled
+      }
+    }
+  }
+}
+
+private final class CachedPreviewItem: NSObject, QLPreviewItem {
+  let previewItemURL: URL?
+  let previewItemTitle: String?
+
+  init(url: URL, title: String?) {
+    self.previewItemURL = url
+    self.previewItemTitle = title
+  }
+}
+
+private final class QuickLookPresenter: NSObject, QLPreviewControllerDataSource,
+  QLPreviewControllerDelegate
+{
+  private var activeItem: CachedPreviewItem?
+  private var activePromise: Promise?
+
+  func present(
+    fileUri: String,
+    title: String?,
+    from presenter: UIViewController?,
+    promise: Promise
+  ) {
+    guard activePromise == nil, let presenter else {
+      promise.resolve("unavailable")
+      return
+    }
+    guard let verifiedUrl = verifyCachedPreviewFile(fileUri) else {
+      promise.resolve("invalid")
+      return
+    }
+    let item = CachedPreviewItem(url: verifiedUrl, title: title)
+    guard QLPreviewController.canPreview(item) else {
+      promise.resolve("unsupported")
+      return
+    }
+    let controller = QLPreviewController()
+    controller.dataSource = self
+    controller.delegate = self
+    activeItem = item
+    activePromise = promise
+    presenter.present(controller, animated: true)
+  }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+    activeItem == nil ? 0 : 1
+  }
+
+  func previewController(
+    _ controller: QLPreviewController,
+    previewItemAt index: Int
+  ) -> QLPreviewItem {
+    guard let activeItem else {
+      return CachedPreviewItem(url: URL(fileURLWithPath: "/dev/null"), title: nil)
+    }
+    return activeItem
+  }
+
+  func previewControllerDidDismiss(_ controller: QLPreviewController) {
+    let promise = activePromise
+    activeItem = nil
+    activePromise = nil
+    promise?.resolve("presented")
+  }
+}
+
+private func verifyCachedPreviewFile(_ fileUri: String) -> URL? {
+  let files = FileManager.default
+  guard let file = URL(string: fileUri), file.isFileURL,
+    let cache = files.urls(for: .cachesDirectory, in: .userDomainMask).first
+  else { return nil }
+  let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+  let resolvedCache = cache.resolvingSymlinksInPath().standardizedFileURL
+  let name = resolved.lastPathComponent
+  guard resolved.deletingLastPathComponent().path == resolvedCache.path,
+    name.hasPrefix("octant-preview-")
+  else { return nil }
+  var isDirectory: ObjCBool = false
+  guard files.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue
+  else { return nil }
+  return resolved
+}
+
+public final class OctantKeyboardView: ExpoView {
+  let onShortcut = EventDispatcher()
+  var shortcutsEnabled: Bool = false
+  var returnToSend: Bool = false
+
+  public override var keyCommands: [UIKeyCommand]? {
+    var commands: [UIKeyCommand] = []
+    if shortcutsEnabled {
+      commands.append(contentsOf: [
+        makeCommand(input: "n", modifiers: .command, title: "New thread", id: "new-thread"),
+        makeCommand(input: "f", modifiers: .command, title: "Search threads", id: "search"),
+        makeCommand(input: "1", modifiers: .command, title: "Home", id: "tab-home"),
+        makeCommand(input: "2", modifiers: .command, title: "Threads", id: "tab-threads"),
+        makeCommand(input: "3", modifiers: .command, title: "Pull requests", id: "tab-prs"),
+        makeCommand(input: "4", modifiers: .command, title: "Inbox", id: "tab-inbox"),
+        makeCommand(input: ".", modifiers: .command, title: "Stop turn", id: "stop-turn"),
+        makeCommand(input: "i", modifiers: .command, title: "Toggle inspector", id: "toggle-inspector"),
+        makeCommand(input: "\r", modifiers: .command, title: "Send message", id: "send"),
+      ])
+    }
+    if returnToSend {
+      // Intercepts plain Return from a hardware keyboard while leaving
+      // Shift+Return (which carries `.shift`) to insert a newline in UITextView.
+      let returnCommand = makeCommand(
+        input: "\r",
+        modifiers: [],
+        title: "Send message",
+        id: "return"
+      )
+      returnCommand.wantsPriorityOverSystemBehavior = true
+      commands.append(returnCommand)
+    }
+    return commands.isEmpty ? nil : commands
+  }
+
+  private func makeCommand(
+    input: String,
+    modifiers: UIKeyModifierFlags,
+    title: String,
+    id: String
+  ) -> UIKeyCommand {
+    UIKeyCommand(
+      title: title,
+      action: #selector(handleKeyCommand(_:)),
+      input: input,
+      modifierFlags: modifiers,
+      propertyList: id
+    )
+  }
+
+  @objc private func handleKeyCommand(_ command: UIKeyCommand) {
+    guard let id = command.propertyList as? String else { return }
+    onShortcut(["id": id])
+  }
+}

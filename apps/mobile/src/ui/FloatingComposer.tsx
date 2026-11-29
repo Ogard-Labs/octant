@@ -2,16 +2,28 @@ import {
   composerValueShown,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { useEffect, useMemo } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { MobileMentionFileScope, MobileRemoteTransport } from "@octant/client-runtime";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputKeyPressEvent,
+} from "react-native";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
+import { classifyComposerKeyPress } from "./composerKeyInput";
 import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { MOBILE_COPY } from "../copy";
+import { FileMentionSuggestions } from "./FileMentionSuggestions";
 import { hapticSend } from "./haptics";
 import { IconButton } from "./IconButton";
+import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
 import { WorkingPill } from "./WorkingPill";
@@ -52,6 +64,10 @@ export interface FloatingComposerProps {
   readonly slashCommands?: ReadonlyArray<ProviderSlashCommand> | undefined;
   /** The provider account's name, shown on each command. */
   readonly slashProviderLabel?: string | undefined;
+  /** Authenticated transport for `@` file mention suggestions in Work and Code threads. */
+  readonly fileMentionTransport?: MobileRemoteTransport | undefined;
+  /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
+  readonly fileMentionScope?: MobileMentionFileScope | undefined;
 }
 
 export function FloatingComposer(props: FloatingComposerProps) {
@@ -123,6 +139,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     [colors],
   );
 
+  const [selectionEnd, setSelectionEnd] = useState<number | undefined>();
   // What the person types is theirs; a value a screen writes is not, and
   // replaces the draft's note unless it is text the person left there.
   useEffect(() => {
@@ -138,19 +155,60 @@ export function FloatingComposer(props: FloatingComposerProps) {
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
+  const submitNow = () => {
+    if (!canSend) return;
+    hapticSend();
+    props.onSubmit?.();
+  };
+
+  const handleKeyPress = (event: TextInputKeyPressEvent) => {
+    const native = event.nativeEvent as TextInputKeyPressEvent["nativeEvent"] & {
+      readonly shiftKey?: boolean;
+      readonly metaKey?: boolean;
+      readonly ctrlKey?: boolean;
+      readonly altKey?: boolean;
+    };
+    const action = classifyComposerKeyPress({
+      key: native.key,
+      shiftKey: native.shiftKey,
+      metaKey: native.metaKey,
+      ctrlKey: native.ctrlKey,
+      altKey: native.altKey,
+      canSend,
+      hardwareKeyboard: Platform.OS === "web",
+    });
+    if (action === "send") {
+      event.preventDefault();
+      submitNow();
+    }
+  };
+
   return (
     <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
       {props.busy === true ? (
         <WorkingPill label={props.busyLabel ?? "Working"} since={props.busySince} />
       ) : null}
-      {/* A composer that cannot send has no draft to write a command into. */}
+      {/* A composer that cannot send has no draft to write a command or mention into. */}
       {!editable || props.value === undefined || props.onChangeText === undefined ? null : (
-        <SlashCommandSuggestions
-          commands={props.slashCommands}
-          draft={props.value}
-          onChoose={props.onChangeText}
-          providerLabel={props.slashProviderLabel ?? ""}
-        />
+        <>
+          <SlashCommandSuggestions
+            commands={props.slashCommands}
+            draft={props.value}
+            onChoose={props.onChangeText}
+            providerLabel={props.slashProviderLabel ?? ""}
+          />
+          <FileMentionSuggestions
+            draft={props.value}
+            onChoose={(nextDraft) => {
+              noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChangeText?.(nextDraft);
+              setSelectionEnd(undefined);
+            }}
+            scope={props.fileMentionScope}
+            selectionEnd={selectionEnd}
+            transport={props.fileMentionTransport}
+          />
+        </>
       )}
       <ComposerSurface contentStyle={styles.card}>
         {props.onPressAttach !== undefined ? (
@@ -164,19 +222,29 @@ export function FloatingComposer(props: FloatingComposerProps) {
           />
         ) : null}
         {multiline ? (
-          <TextInput
-            editable={editable}
-            multiline
-            onChangeText={(value) => {
-              noteTypedComposerText(props.typedScope, value);
-              props.onChangeText?.(value);
+          <NativeKeyboardScope
+            onShortcut={(id) => {
+              if (id === "return" || id === "send") submitNow();
             }}
-            placeholder={props.placeholder}
-            placeholderTextColor={colors.textTertiary}
-            style={styles.input}
-            testID="mobile-composer-input"
-            value={props.value}
-          />
+            returnToSend={canSend}
+            style={{ flex: 1 }}
+          >
+            <TextInput
+              editable={editable}
+              multiline
+              onChangeText={(value) => {
+                noteTypedComposerText(props.typedScope, value);
+                props.onChangeText?.(value);
+              }}
+              onKeyPress={handleKeyPress}
+              onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
+              placeholder={props.placeholder}
+              placeholderTextColor={colors.textTertiary}
+              style={styles.input}
+              testID="mobile-composer-input"
+              value={props.value}
+            />
+          </NativeKeyboardScope>
         ) : (
           <Text style={styles.placeholder}>{props.placeholder}</Text>
         )}

@@ -311,6 +311,7 @@ export function useChatThread(
     reconnecting,
     refresh,
     attach: attachments.attach,
+    pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
     attachmentsSent: attachments.sent,
     send,

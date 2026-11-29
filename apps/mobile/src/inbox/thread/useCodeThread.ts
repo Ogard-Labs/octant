@@ -24,7 +24,11 @@ import { useThreadAttachments } from "./useThreadAttachments";
  * the page ending with it, anchored there across refreshes until the reader
  * jumps to the latest turns or sends a follow-up.
  */
-export function useCodeThread(input: ThreadHookInput, focusOperationId?: string) {
+export function useCodeThread(
+  input: ThreadHookInput,
+  focusOperationId?: string,
+  focusNonce?: number,
+) {
   const { transport, target, guard, ui, gate, prompt, setPrompt } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
@@ -98,17 +102,22 @@ export function useCodeThread(input: ThreadHookInput, focusOperationId?: string)
     [enabled, guard, identity, threadId, transport, ui],
   );
 
-  // A new hit loads its page; the thread opened again with no hit (its row
-  // tapped) leaves an older page for the newest, as a fresh open does.
+  // A new hit (or the same hit tapped again) loads its page; the thread opened
+  // again with no hit (its row tapped) leaves an older page for the newest, as
+  // a fresh open does.
   const lookedFor = useRef(focusOperationId);
+  const lookedForNonce = useRef(focusNonce);
   useEffect(() => {
-    if (focusOperationId === lookedFor.current) return;
+    const focusChanged = focusOperationId !== lookedFor.current;
+    const retapped = focusNonce !== undefined && focusNonce !== lookedForNonce.current;
+    if (!focusChanged && !retapped) return;
     lookedFor.current = focusOperationId;
+    lookedForNonce.current = focusNonce;
     pendingFocus.current = focusOperationId;
     anchor.current = undefined;
     pageGeneration.current += 1;
     void refresh({ quiet: true });
-  }, [focusOperationId, refresh]);
+  }, [focusNonce, focusOperationId, refresh]);
 
   const sendFollowUp = async () => {
     const typedClaim = typedClaimFor(input.typedScope, prompt);
@@ -194,6 +203,7 @@ export function useCodeThread(input: ThreadHookInput, focusOperationId?: string)
     threadModel,
     pendingAttachments: attachments.pending,
     attach: attachments.attach,
+    pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
     attachmentsSent: attachments.sent,
   };

@@ -31,6 +31,7 @@ vi.mock("./NewButton", () => ({ NewButton: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
 
 let root: Root;
@@ -97,4 +98,18 @@ it("leaves a repeated tap to the bar when the bar already returned the place to 
   await render(onSelect);
   await selected({ isRepeated: true, hasTriggeredSpecialEffect: true });
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("sets explicit Android Material tab bar glyph tints in both light and dark schemes", async () => {
+  const { androidTabBarAppearance } = await import("./PlaceTabs.native");
+  const { colorsForScheme } = await import("../../design-system/tokens");
+  for (const scheme of ["light", "dark"] as const) {
+    const colors = colorsForScheme(scheme);
+    const appearance = androidTabBarAppearance(colors, scheme);
+    expect(appearance.tabBarBackgroundColor).toBe(colors.surfaceElevatedSolid);
+    expect(appearance.tabBarItemLabelVisibilityMode).toBe("unlabeled");
+    expect(appearance.normal?.tabBarItemIconColor).toBe(colors.textSecondary);
+    expect(appearance.selected?.tabBarItemIconColor).toBe(colors.accent);
+    expect(appearance.tabBarItemActiveIndicatorColor).toBeDefined();
+  }
 });

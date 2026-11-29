@@ -61,6 +61,8 @@ import {
   type MobileTodoQuickAddDraft,
 } from "../todos/todosPresentation";
 import { computersLinkOpening, deepLinkRefusal } from "./deepLinkNavigation";
+import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
+import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
 import { shippedMobilePlaces, type MobilePlaceId } from "./places";
@@ -283,7 +285,9 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
         </ScreenCanvas>
       )}
       screenOptions={{
-        headerTintColor: colors.accent,
+        headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
+        headerStyle: { backgroundColor: colors.canvas },
+        ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textPrimary },
         headerLargeTitleStyle: { color: colors.textPrimary },
         headerBackButtonDisplayMode: "minimal",
@@ -311,7 +315,7 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
   );
 }
 
-const ROOT_OPTIONS = { headerLargeTitleEnabled: true } as const;
+const ROOT_OPTIONS = { headerLargeTitleEnabled: Platform.OS === "ios" } as const;
 // On Liquid Glass a place's name is in the bar (ScreenHeader). Older systems
 // keep the large title.
 const PLACE_OPTIONS = hasLiquidGlass() ? {} : ROOT_OPTIONS;
@@ -345,22 +349,40 @@ function LiveStatusSyncBridge() {
   return null;
 }
 
-function PlacesShell() {
+function PlacesShell(props: { readonly onNavigatePlace: (place: MobilePlaceId) => void }) {
   const { openNewThread, accessReason } = useNewThread();
   const { hosts } = useMobileSession();
+  const newDisabled = accessReason !== undefined || hosts.length === 0;
   return (
-    <Places.Navigator
-      backBehavior="firstRoute"
-      newDisabled={accessReason !== undefined || hosts.length === 0}
-      onNew={openNewThread}
+    <KeyboardShortcutsProvider
+      onNewThread={() => {
+        if (!newDisabled) openNewThread();
+      }}
+      onSearch={() => props.onNavigatePlace("threads")}
+      onSelectPlace={props.onNavigatePlace}
     >
-      {shippedMobilePlaces().map((place) => {
-        const stack = STACKS[place.id];
-        return stack === undefined ? null : (
-          <Places.Screen component={stack} key={place.id} name={place.id} />
-        );
-      })}
-    </Places.Navigator>
+      <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
+    </KeyboardShortcutsProvider>
+  );
+}
+
+function PlacesShellInner(props: { readonly newDisabled: boolean; readonly onNew: () => void }) {
+  const dispatchShortcut = useKeyboardShortcutDispatch();
+  return (
+    <NativeKeyboardScope onShortcut={dispatchShortcut} shortcutsEnabled style={styles.fill}>
+      <Places.Navigator
+        backBehavior="firstRoute"
+        newDisabled={props.newDisabled}
+        onNew={props.onNew}
+      >
+        {shippedMobilePlaces().map((place) => {
+          const stack = STACKS[place.id];
+          return stack === undefined ? null : (
+            <Places.Screen component={stack} key={place.id} name={place.id} />
+          );
+        })}
+      </Places.Navigator>
+    </NativeKeyboardScope>
   );
 }
 
@@ -623,7 +645,11 @@ export function RootNavigator(props: RootNavigatorProps) {
                 todoStart={todoStart}
               >
                 <NavigationContainer onReady={() => setReady(true)} ref={navigation} theme={theme}>
-                  <PlacesShell />
+                  <PlacesShell
+                    onNavigatePlace={(place) => {
+                      if (navigation.isReady()) navigation.navigate(place);
+                    }}
+                  />
                 </NavigationContainer>
               </NewThreadProvider>
             </ShareProvider>

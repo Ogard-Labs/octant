@@ -1,7 +1,9 @@
+import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import type { MobileAttachmentSource } from "@octant/client-runtime";
+import { decodeBase64Bytes } from "../../surfaces/filePreviewCache";
 import { acceptedMediaType } from "./imageBytes";
 
 export type PickedAttachment =
@@ -71,6 +73,38 @@ function pickedAsset(
   }
   const fileName = name === uri ? undefined : name.trim() || undefined;
   return { status: "picked", uri, fileName, mediaType };
+}
+
+export type PastedClipboardImage =
+  | { readonly status: "empty" }
+  | {
+      readonly status: "pasted";
+      readonly bytes: Uint8Array;
+      readonly mediaType: string;
+      readonly displayName: string;
+    };
+
+/**
+ * Reads an image from the system clipboard only on an explicit user action
+ * ("Paste image"). Never polls or peeks in the background.
+ */
+export async function pasteClipboardImage(): Promise<PastedClipboardImage> {
+  try {
+    const image = await Clipboard.getImageAsync({ format: "png" });
+    if (image === null || image.data.length === 0) return { status: "empty" };
+    const comma = image.data.indexOf(",");
+    const base64 = comma >= 0 ? image.data.slice(comma + 1) : image.data;
+    const bytes = decodeBase64Bytes(base64);
+    if (bytes.byteLength === 0) return { status: "empty" };
+    return {
+      status: "pasted",
+      bytes,
+      mediaType: "image/png",
+      displayName: "pasted-image.png",
+    };
+  } catch {
+    return { status: "empty" };
+  }
 }
 
 /**

@@ -14,6 +14,8 @@ export interface AttachSourceSheetProps {
   readonly sources: ReadonlyArray<MobileAttachmentSource>;
   readonly onClose: () => void;
   readonly onSelect: (source: MobileAttachmentSource) => void;
+  /** Optional explicit clipboard image paste, offered only when images are accepted. */
+  readonly onPasteImage?: (() => void) | undefined;
 }
 
 const SOURCE_PRESENTATION: Readonly<
@@ -27,7 +29,7 @@ const SOURCE_PRESENTATION: Readonly<
 export function AttachSourceSheet(props: AttachSourceSheetProps) {
   const { colors } = useTheme();
   // The camera or picker opens once this sheet has gone.
-  const chosen = useRef<MobileAttachmentSource | undefined>(undefined);
+  const chosen = useRef<MobileAttachmentSource | "clipboard" | undefined>(undefined);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -70,7 +72,8 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
       onGone={() => {
         const source = chosen.current;
         chosen.current = undefined;
-        if (source !== undefined) props.onSelect(source);
+        if (source === "clipboard") props.onPasteImage?.();
+        else if (source !== undefined) props.onSelect(source);
       }}
       size="fitted"
       testID="mobile-attach-sheet"
@@ -98,6 +101,22 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
           </Pressable>
         );
       })}
+      {props.onPasteImage !== undefined && props.sources.includes("library") ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            chosen.current = "clipboard";
+            props.onClose();
+          }}
+          style={styles.row}
+          testID="mobile-attach-clipboard"
+        >
+          <View style={styles.icon}>
+            <Icon color={colors.textPrimary} name="copy-outline" size={18} />
+          </View>
+          <Text style={styles.label}>{MOBILE_COPY.attachFromClipboard}</Text>
+        </Pressable>
+      ) : null}
     </BottomSheet>
   );
 }

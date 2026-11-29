@@ -26,11 +26,12 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     () =>
       StyleSheet.create({
         pill: {
-          height: 34,
+          minHeight: 34,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
           paddingHorizontal: 13,
+          paddingVertical: 5,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,

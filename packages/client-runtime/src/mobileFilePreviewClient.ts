@@ -1,0 +1,422 @@
+import {
+  CodeFileOpenResultEnvelope,
+  ImageGenerationJobsResponse,
+  MAX_GENERATED_IMAGE_BYTES,
+  THREAD_IMAGE_CHUNK_BYTES,
+  decodeHostAnswer,
+  type ImageJob,
+  type ImageJobThreadKind,
+} from "@octant/contracts";
+import {
+  PreviewChunksReply,
+  PreviewOutcome,
+  type PreviewChunkPayload,
+  type PreviewSourceVersion,
+  type PreviewTarget,
+} from "@octant/contracts/previews";
+import type { MobileRemoteTransport } from "./mobileInboxClient";
+
+export type MobileFilePreviewRead =
+  | {
+      readonly status: "ready-bytes";
+      readonly fileName: string;
+      readonly mediaType: string;
+      readonly bytes: Uint8Array;
+    }
+  | {
+      readonly status: "ready-image-data-url";
+      readonly fileName: string;
+      readonly mediaType: string;
+      readonly dataUrl: string;
+    }
+  | { readonly status: "refused"; readonly message: string }
+  | { readonly status: "unavailable"; readonly message: string };
+
+export interface MobileThreadImageArtifact {
+  readonly jobId: string;
+  readonly attachmentId: string;
+  readonly mediaType: string;
+  readonly label: string;
+  readonly createdAt: string;
+}
+
+const MAX_PREVIEW_CHUNK_PAGES = 16;
+
+function basenameOf(path: string): string {
+  const parts = path.split("/").filter((part) => part.length > 0);
+  return parts[parts.length - 1] ?? path;
+}
+
+function guessMediaTypeForPath(path: string): string {
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  const table: Readonly<Record<string, string>> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    pdf: "application/pdf",
+    md: "text/markdown",
+    markdown: "text/markdown",
+    json: "application/json",
+    csv: "text/csv",
+    html: "text/html",
+    xml: "application/xml",
+    yaml: "text/plain",
+    yml: "text/plain",
+    ts: "text/plain",
+    tsx: "text/plain",
+    js: "text/plain",
+    jsx: "text/plain",
+    swift: "text/plain",
+    kt: "text/plain",
+    py: "text/plain",
+    rs: "text/plain",
+    go: "text/plain",
+    css: "text/css",
+    txt: "text/plain",
+  };
+  return table[ext] ?? "text/plain";
+}
+
+/**
+ * Reads a Code checkout file for native preview (Quick Look on iOS, system
+ * viewer on Android) using only existing forwarded routes
+ * (`/api/code/files/open` and `/api/code/content/:contentId`).
+ */
+export async function loadMobileCodeFilePreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly checkoutId: string;
+  readonly path: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<MobileFilePreviewRead> {
+  try {
+    const params = new URLSearchParams({
+      threadId: input.threadId,
+      checkoutId: input.checkoutId,
+      path: input.path,
+    });
+    const openResponse = await input.transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/code/files/open",
+      query: `?${params.toString()}`,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!openResponse.ok) {
+      return {
+        status:
+          openResponse.status === 401 || openResponse.status === 403 ? "refused" : "unavailable",
+        message:
+          openResponse.status === 401 || openResponse.status === 403
+            ? "This computer does not share this file with this phone."
+            : "This file could not be opened.",
+      };
+    }
+    const envelope = decodeHostAnswer(CodeFileOpenResultEnvelope)(await openResponse.json());
+    const result = envelope.result;
+    if (result.status === "read-only") {
+      return {
+        status: "unavailable",
+        message:
+          result.reason === "binary"
+            ? "Binary files cannot be opened from a Code checkout on this phone."
+            : "This file is too large to preview on this phone.",
+      };
+    }
+    if (result.status === "failed") {
+      return {
+        status: "unavailable",
+        message: "This file could not be opened.",
+      };
+    }
+    if (result.status !== "editable") {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
+    const contentResponse = await input.transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/code/content/${encodeURIComponent(String(result.content.contentId))}`,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!contentResponse.ok) {
+      return {
+        status:
+          contentResponse.status === 401 || contentResponse.status === 403
+            ? "refused"
+            : "unavailable",
+        message: "The file's contents could not be downloaded.",
+      };
+    }
+    const bytes = new Uint8Array(await contentResponse.arrayBuffer());
+    return {
+      status: "ready-bytes",
+      fileName: basenameOf(input.path),
+      mediaType: guessMediaTypeForPath(input.path),
+      bytes,
+    };
+  } catch {
+    return { status: "unavailable", message: "The file could not be read from this computer." };
+  }
+}
+
+/**
+ * Reads a Work folder file for native preview using the existing forwarded
+ * `/api/preview/open` and `/api/preview/chunks` routes.
+ */
+export async function loadMobileWorkFilePreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly projectId: string;
+  readonly path: string;
+  readonly preview: {
+    readonly hostId: string;
+    readonly targetId: string;
+    readonly opaqueRef: string;
+  };
+  readonly signal?: AbortSignal | undefined;
+}): Promise<MobileFilePreviewRead> {
+  const fileName = basenameOf(input.path);
+  const target: PreviewTarget = {
+    hostId: input.preview.hostId as PreviewTarget["hostId"],
+    projectId: input.projectId as PreviewTarget["projectId"],
+    targetId: input.preview.targetId as PreviewTarget["targetId"],
+    kind: "file",
+    opaqueRef: input.preview.opaqueRef as PreviewTarget["opaqueRef"],
+    displayName: fileName as PreviewTarget["displayName"],
+  };
+  try {
+    const openResponse = await input.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/preview/open",
+      body: JSON.stringify({ target }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!openResponse.ok) {
+      return {
+        status:
+          openResponse.status === 401 || openResponse.status === 403 ? "refused" : "unavailable",
+        message: "This computer could not prepare a preview for this file.",
+      };
+    }
+    const outcome = decodeHostAnswer(PreviewOutcome)(await openResponse.json());
+    if (outcome.kind === "unsupported") {
+      return { status: "unavailable", message: "This file format is not previewable here." };
+    }
+    if (outcome.kind === "too-large") {
+      return { status: "unavailable", message: "This file is too large to preview on this phone." };
+    }
+    if (outcome.kind === "locked") {
+      return { status: "refused", message: "This file is locked and cannot be previewed." };
+    }
+    if (outcome.kind !== "ready" && outcome.kind !== "limited-fidelity") {
+      return { status: "unavailable", message: "This file could not be previewed." };
+    }
+    const sourceVersion: PreviewSourceVersion = outcome.manifest.sourceVersion;
+    const payloads: PreviewChunkPayload[] = [];
+    let afterSequence = 0;
+    for (let page = 0; page < MAX_PREVIEW_CHUNK_PAGES; page += 1) {
+      const chunkResponse = await input.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/preview/chunks",
+        body: JSON.stringify({
+          target,
+          sourceVersion,
+          afterSequence,
+          maxChunks: 16,
+        }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      if (!chunkResponse.ok) {
+        return { status: "unavailable", message: "The file preview stopped before finishing." };
+      }
+      const reply = decodeHostAnswer(PreviewChunksReply)(await chunkResponse.json());
+      if (reply.kind === "unauthorized") {
+        return { status: "refused", message: "This computer refused access to this preview." };
+      }
+      if (reply.kind !== "chunks") {
+        return { status: "unavailable", message: "The file preview could not be read." };
+      }
+      for (const chunk of reply.chunks) {
+        payloads.push(chunk.payload);
+        afterSequence = Math.max(afterSequence, chunk.sequence);
+      }
+      if (reply.chunks.length === 0 || reply.chunks.some((chunk) => chunk.isFinal)) break;
+    }
+    const imagePayload = payloads.find(
+      (payload): payload is Extract<PreviewChunkPayload, { readonly kind: "image" }> =>
+        payload.kind === "image",
+    );
+    if (imagePayload !== undefined) {
+      return {
+        status: "ready-image-data-url",
+        fileName,
+        mediaType: imagePayload.mediaType,
+        dataUrl: imagePayload.dataUrl,
+      };
+    }
+    const text = serializePreviewPayloads(payloads);
+    if (text === undefined) {
+      return { status: "unavailable", message: "This file had no previewable content." };
+    }
+    return {
+      status: "ready-bytes",
+      fileName: textPreviewFileName(fileName, payloads),
+      mediaType: guessMediaTypeForPath(textPreviewFileName(fileName, payloads)),
+      bytes: new TextEncoder().encode(text),
+    };
+  } catch {
+    return { status: "unavailable", message: "The file preview could not be read." };
+  }
+}
+
+function serializePreviewPayloads(
+  payloads: ReadonlyArray<PreviewChunkPayload>,
+): string | undefined {
+  const parts: string[] = [];
+  for (const payload of payloads) {
+    if (payload.kind === "text" || payload.kind === "markdown" || payload.kind === "document") {
+      parts.push(payload.text);
+    } else if (payload.kind === "pdf") {
+      parts.push(payload.pageText);
+    } else if (payload.kind === "slides") {
+      parts.push(payload.slideText);
+    } else if (payload.kind === "table") {
+      parts.push(payload.rows.map((row) => row.join(payload.delimiter)).join("\n"));
+    } else if (payload.kind === "workbook") {
+      const rows = payload.rows.map((row) =>
+        row.map((cell) => (cell === null ? "" : String(cell))).join("\t"),
+      );
+      parts.push(`${payload.worksheetName}\n${rows.join("\n")}`);
+    }
+  }
+  return parts.length === 0 ? undefined : parts.join("\n\n");
+}
+
+function textPreviewFileName(
+  originalName: string,
+  payloads: ReadonlyArray<PreviewChunkPayload>,
+): string {
+  const first = payloads[0];
+  if (first === undefined) return `${originalName}.txt`;
+  if (first.kind === "text" || first.kind === "markdown" || first.kind === "table") {
+    return originalName;
+  }
+  return `${originalName}.txt`;
+}
+
+/**
+ * Lists completed generated images for a thread through the existing
+ * `GET /api/image/jobs` route.
+ */
+export async function listMobileThreadImageArtifacts(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadKind: ImageJobThreadKind;
+  readonly scopeId: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<ReadonlyArray<MobileThreadImageArtifact>> {
+  try {
+    const params = new URLSearchParams({
+      threadKind: input.threadKind,
+      scopeId: input.scopeId,
+    });
+    const response = await input.transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/image/jobs",
+      query: `?${params.toString()}`,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!response.ok) return [];
+    const decoded = decodeHostAnswer(ImageGenerationJobsResponse)(await response.json());
+    return completedArtifactsFromJobs(decoded.jobs);
+  } catch {
+    return [];
+  }
+}
+
+function completedArtifactsFromJobs(
+  jobs: ReadonlyArray<ImageJob>,
+): ReadonlyArray<MobileThreadImageArtifact> {
+  const items: MobileThreadImageArtifact[] = [];
+  for (const job of jobs) {
+    if (job.status !== "completed") continue;
+    for (let index = 0; index < job.artifacts.length; index += 1) {
+      const artifact = job.artifacts[index];
+      if (artifact === undefined) continue;
+      items.push({
+        jobId: String(job.id),
+        attachmentId: String(artifact.attachmentId),
+        mediaType: artifact.mime,
+        label: job.artifacts.length > 1 ? `Generated image ${index + 1}` : "Generated image",
+        createdAt: String(job.createdAt),
+      });
+    }
+  }
+  return items;
+}
+
+/**
+ * Downloads a thread's generated image through the existing chunked
+ * `GET /api/image/thread-artifact` route.
+ */
+export async function loadMobileThreadImageArtifactBytes(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly jobId: string;
+  readonly attachmentId: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<
+  | { readonly status: "ready"; readonly bytes: Uint8Array; readonly mediaType: string }
+  | { readonly status: "unavailable"; readonly message: string }
+> {
+  try {
+    const chunks: Uint8Array[] = [];
+    let totalBytes: number | undefined;
+    let mediaType = "image/png";
+    for (let offset = 0; offset < MAX_GENERATED_IMAGE_BYTES; offset += THREAD_IMAGE_CHUNK_BYTES) {
+      const params = new URLSearchParams({
+        jobId: input.jobId,
+        attachmentId: input.attachmentId,
+        offset: String(offset),
+      });
+      const response = await input.transport.authenticatedFetch({
+        method: "GET",
+        path: "/api/image/thread-artifact",
+        query: `?${params.toString()}`,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("content-range") ?? "");
+      const size = Number(range?.[3]);
+      const end = Math.min(offset + THREAD_IMAGE_CHUNK_BYTES, size);
+      if (
+        response.status !== 206 ||
+        !Number.isSafeInteger(size) ||
+        size <= 0 ||
+        size > MAX_GENERATED_IMAGE_BYTES ||
+        end <= offset ||
+        (totalBytes !== undefined && size !== totalBytes) ||
+        Number(range?.[1]) !== offset ||
+        Number(range?.[2]) !== end - 1
+      ) {
+        return { status: "unavailable", message: "The image could not be loaded." };
+      }
+      const headerType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
+      if (headerType !== undefined && headerType.startsWith("image/")) mediaType = headerType;
+      totalBytes = size;
+      const chunk = new Uint8Array(await response.arrayBuffer());
+      if (chunk.byteLength !== end - offset) {
+        return { status: "unavailable", message: "The image download was incomplete." };
+      }
+      chunks.push(chunk);
+      if (end === size) {
+        const merged = new Uint8Array(size);
+        let cursor = 0;
+        for (const part of chunks) {
+          merged.set(part, cursor);
+          cursor += part.byteLength;
+        }
+        return { status: "ready", bytes: merged, mediaType };
+      }
+    }
+    return { status: "unavailable", message: "The image is too large to load." };
+  } catch {
+    return { status: "unavailable", message: "The image could not be loaded." };
+  }
+}

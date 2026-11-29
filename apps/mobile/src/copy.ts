@@ -530,6 +530,20 @@ export const MOBILE_COPY = {
   shareUploading: "Uploading…",
   shareBack: "Back",
   shareReviewHint: "Review before sending. Nothing is sent until you tap Send.",
+  attachFromClipboard: "Paste image",
+  attachClipboardEmpty: "There is no image on the clipboard.",
+  filesPaneTitle: "Files",
+  filesPaneEmpty: "No files in this folder.",
+  filesPaneTruncated: "Only the first files are shown.",
+  filesPaneParent: "Up one folder",
+  filePreviewOpen: "Preview file",
+  filePreviewQuickLook: "Quick Look",
+  filePreviewOpenWith: "Open with…",
+  filePreviewUnavailable: "This file cannot be previewed on this device.",
+  filePreviewUnsupported: "No app on this device can preview this file.",
+  filePreviewLoading: "Loading preview…",
+  filePreviewImageClose: "Close preview",
+  threadInspectorClose: "Close inspector",
 } as const;
 
 /**

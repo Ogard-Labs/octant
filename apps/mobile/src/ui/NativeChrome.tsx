@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
@@ -20,21 +20,25 @@ export function ToolbarButton(props: {
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
+  const android = Platform.OS === "android";
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled === true }}
+      {...(android
+        ? { android_ripple: { color: colors.controlPressed, borderless: true, radius: 22 } }
+        : {})}
       disabled={props.disabled === true}
       hitSlop={10}
       onPress={props.onPress}
       style={({ pressed }) => [
-        styles.toolbarButton,
+        android ? styles.toolbarButtonAndroid : styles.toolbarButton,
         pressed || props.disabled === true ? { opacity: 0.45 } : null,
       ]}
       testID={props.testID}
     >
-      <Icon color={colors.accent} name={props.icon} size={23} />
+      <Icon color={android ? colors.textPrimary : colors.accent} name={props.icon} size={23} />
     </Pressable>
   );
 }
@@ -306,6 +310,12 @@ const styles = StyleSheet.create({
   toolbarButton: {
     minWidth: 32,
     minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  toolbarButtonAndroid: {
+    minWidth: 48,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },

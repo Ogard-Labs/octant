@@ -144,7 +144,15 @@ export function BottomSheet(props: BottomSheetProps) {
     <SystemSheet
       {...HEIGHTS[size]}
       // iOS draws its own sheet material, glass where the system uses it.
-      {...(Platform.OS === "ios" ? {} : { backgroundStyle: { backgroundColor: colors.canvas } })}
+      // Android Material 3 bottom sheets sit on the elevated surface container.
+      {...(Platform.OS === "ios"
+        ? {}
+        : {
+            backgroundStyle: {
+              backgroundColor:
+                Platform.OS === "android" ? colors.surfaceElevatedSolid : colors.canvas,
+            },
+          })}
       enablePanDownToClose={dismissible}
       index={phase === "on" && props.visible ? 0 : -1}
       onClose={() => {

@@ -41,7 +41,10 @@ const guard = createSelectedThreadGuard();
 const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
 let refresh: (() => Promise<void>) | undefined;
 
-function Harness(props: { readonly focus: string | undefined }) {
+function Harness(props: {
+  readonly focus: string | undefined;
+  readonly focusNonce?: number | undefined;
+}) {
   const code = useCodeThread(
     {
       transport,
@@ -54,25 +57,28 @@ function Harness(props: { readonly focus: string | undefined }) {
       setPrompt: () => undefined,
     },
     props.focus,
+    props.focusNonce,
   );
   refresh = () => code.refresh();
   return null;
 }
 
-it("loads a second search hit's page in the thread already open, and the newest once its row is opened", async () => {
+it("loads a second search hit's page, reloads the same hit when tapped again, and loads newest when its row is opened", async () => {
   guard.select("host:t1");
   const root = createRoot(document.createElement("div"));
-  await act(async () => root.render(createElement(Harness, { focus: "turn-a" })));
+  await act(async () => root.render(createElement(Harness, { focus: "turn-a", focusNonce: 1 })));
   await act(async () => refresh?.());
   // Read again while on the first hit's older page: it stays there.
   await act(async () => refresh?.());
-  await act(async () => root.render(createElement(Harness, { focus: "turn-b" })));
-  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  await act(async () => root.render(createElement(Harness, { focus: "turn-b", focusNonce: 2 })));
+  await act(async () => root.render(createElement(Harness, { focus: undefined, focusNonce: 3 })));
+  await act(async () => root.render(createElement(Harness, { focus: "turn-b", focusNonce: 4 })));
   expect(asked.reads).toEqual([
     { anchor: undefined, focus: "turn-a" },
     { anchor: "turn-a", focus: undefined },
     { anchor: undefined, focus: "turn-b" },
     { anchor: undefined, focus: undefined },
+    { anchor: undefined, focus: "turn-b" },
   ]);
   act(() => root.unmount());
 });

@@ -9,19 +9,24 @@ import {
   createNativeStackNavigator,
   type NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
-import { ThreadScreen } from "../inbox/ThreadScreen";
-import { columnsChange, listColumnWidth, showsColumns } from "./columns";
+import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
+import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
+import { PlaceSplitHost } from "./PlaceSplitHost";
 import type { MobileStackParams } from "./routes";
 
 type OpenThread = (row: MobileInboxRow, focusTurnId?: string) => void;
 
-type Open = { readonly row: MobileInboxRow; readonly focusTurnId?: string | undefined };
+type Open = {
+  readonly row: MobileInboxRow;
+  readonly focusTurnId?: string | undefined;
+  readonly focusNonce: number;
+};
 
 // Each column is a stack of its own, so the list and the thread each keep the
 // system bar their screens fill (`ScreenHeader` writes to its own stack's bar).
@@ -41,10 +46,11 @@ function rowKey(row: MobileInboxRow): string {
 
 /**
  * A list place (Threads, Inbox) as one column on a phone, and as the list
- * beside the open thread where the window is wide enough
- * (`COLUMNS_MIN_WIDTH`). Crossing that width, as when a foldable is folded or
- * opened, keeps the person's place: the open thread moves onto the stack or
- * back into the column (`columnsChange`).
+ * beside the open thread where the window is wide enough (`COLUMNS_MIN_WIDTH`).
+ * On iOS 26+ this uses UIKit's native `UISplitViewController` (`Split.Host`)
+ * with an inspector column for thread panes; earlier iOS and Android fall back
+ * cleanly to drawn columns. Crossing width thresholds (folding/unfolding or
+ * resizing on iPad) keeps the person's open thread and focused search hit.
  */
 export function PlaceColumns(props: {
   readonly navigation: NativeStackNavigationProp<MobileStackParams, "threadsRoot" | "inboxRoot">;
@@ -54,28 +60,51 @@ export function PlaceColumns(props: {
   const placeFocused = useIsFocused();
   const { width } = useWindowDimensions();
   const columns = showsColumns(width);
+  const inspectorFits = showsInspectorColumn(width);
   const [open, setOpen] = useState<Open>();
+  const openNonce = useRef(0);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorNode, setInspectorNode] = useState<ReactNode>(null);
   // Read when the width is crossed; opening a thread is not a crossing.
   const openNow = useRef(open);
   openNow.current = open;
+
+  const selectThread = useCallback<OpenThread>((row, focusTurnId) => {
+    openNonce.current += 1;
+    setOpen({ row, focusTurnId, focusNonce: openNonce.current });
+  }, []);
 
   useEffect(() => {
     const pushed = navigation
       .getState()
       .routes.slice(1)
-      .map((route) => ({
-        name: route.name,
-        ...(route.name === "thread"
-          ? { row: (route.params as MobileStackParams["thread"]).row }
-          : {}),
-      }));
-    const change = columnsChange({ columns, openInColumn: openNow.current?.row, pushed });
+      .map((route) => {
+        if (route.name !== "thread") return { name: route.name };
+        const params = route.params as MobileStackParams["thread"];
+        return {
+          name: route.name,
+          row: params.row,
+          ...(params.focusTurnId === undefined ? {} : { focusTurnId: params.focusTurnId }),
+        };
+      });
+    const change = columnsChange({
+      columns,
+      openInColumn: openNow.current?.row,
+      openFocusTurnId: openNow.current?.focusTurnId,
+      pushed,
+    });
     if (change.kind === "push-thread") {
-      const focusTurnId = openNow.current?.focusTurnId;
       setOpen(undefined);
-      navigation.push("thread", { row: change.row, focusTurnId });
+      setInspectorOpen(false);
+      setInspectorNode(null);
+      navigation.push("thread", { row: change.row, focusTurnId: change.focusTurnId });
     } else if (change.kind === "take-thread") {
-      setOpen({ row: change.row });
+      openNonce.current += 1;
+      setOpen({
+        row: change.row,
+        focusTurnId: change.focusTurnId,
+        focusNonce: openNonce.current,
+      });
       navigation.popToTop();
     }
   }, [columns, navigation]);
@@ -85,46 +114,71 @@ export function PlaceColumns(props: {
     navigation.setOptions({ headerShown: !columns });
   }, [columns, navigation]);
 
+  const inspectorHost = useCallback<() => ThreadInspectorHost | undefined>(
+    () =>
+      !inspectorFits
+        ? undefined
+        : {
+            open: inspectorOpen,
+            setOpen: setInspectorOpen,
+            setContent: setInspectorNode,
+          },
+    [inspectorFits, inspectorOpen],
+  )();
+
   if (!columns) {
     return props.list((row, focusTurnId) => navigation.push("thread", { row, focusTurnId }));
   }
-  const listWidth = listColumnWidth(width);
+
+  const listColumn = (
+    <ColumnTree>
+      <ListColumn.Navigator screenOptions={{ headerShadowVisible: false }}>
+        <ListColumn.Screen name="list">{() => props.list(selectThread)}</ListColumn.Screen>
+      </ListColumn.Navigator>
+    </ColumnTree>
+  );
+
+  // Keyed by thread identity alone (never focusTurnId or focusNonce) so
+  // tapping a second search hit in the open thread preserves its draft and
+  // staged attachments.
+  const threadColumn = (
+    <ColumnTree key={open === undefined ? "none" : rowKey(open.row)}>
+      <ThreadColumn.Navigator
+        screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: "minimal" }}
+      >
+        <ThreadColumn.Screen name="open" options={open === undefined ? { title: "" } : {}}>
+          {() =>
+            open === undefined ? (
+              <NothingOpen />
+            ) : (
+              <SafeAreaView edges={[...THREAD_EDGES]} style={styles.fill}>
+                <OpenThreadColumn
+                  inspectorHost={inspectorHost}
+                  onOpenThread={(row) => selectThread(row)}
+                  open={open}
+                  placeFocused={placeFocused}
+                />
+              </SafeAreaView>
+            )
+          }
+        </ThreadColumn.Screen>
+      </ThreadColumn.Navigator>
+    </ColumnTree>
+  );
+
+  const showInspector =
+    inspectorFits && inspectorOpen && open !== undefined && inspectorNode !== null;
+
   return (
-    <View style={styles.row} testID="mobile-place-columns">
-      <View style={{ width: listWidth }}>
-        <ColumnTree>
-          <ListColumn.Navigator screenOptions={{ headerShadowVisible: false }}>
-            <ListColumn.Screen name="list">
-              {() => props.list((row, focusTurnId) => setOpen({ row, focusTurnId }))}
-            </ListColumn.Screen>
-          </ListColumn.Navigator>
-        </ColumnTree>
-      </View>
-      <Divider />
-      <View style={styles.fill}>
-        <ColumnTree key={open === undefined ? "none" : rowKey(open.row)}>
-          <ThreadColumn.Navigator
-            screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: "minimal" }}
-          >
-            <ThreadColumn.Screen name="open" options={open === undefined ? { title: "" } : {}}>
-              {() =>
-                open === undefined ? (
-                  <NothingOpen />
-                ) : (
-                  <SafeAreaView edges={[...THREAD_EDGES]} style={styles.fill}>
-                    <OpenThreadColumn
-                      onOpenThread={(row) => setOpen({ row })}
-                      open={open}
-                      placeFocused={placeFocused}
-                    />
-                  </SafeAreaView>
-                )
-              }
-            </ThreadColumn.Screen>
-          </ThreadColumn.Navigator>
-        </ColumnTree>
-      </View>
-    </View>
+    <PlaceSplitHost
+      hasOpenThread={open !== undefined}
+      inspector={showInspector ? inspectorNode : <View style={styles.fill} />}
+      list={listColumn}
+      onInspectorHide={() => setInspectorOpen(false)}
+      showInspector={showInspector}
+      thread={threadColumn}
+      width={width}
+    />
   );
 }
 
@@ -143,9 +197,10 @@ function OpenThreadColumn(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Whether the place is on screen; the column's own tree is always focused. */
   readonly placeFocused: boolean;
+  readonly inspectorHost?: ThreadInspectorHost | undefined;
 }) {
   const { reading } = useMobileThreads();
-  const { row, focusTurnId } = props.open;
+  const { row, focusTurnId, focusNonce } = props.open;
   const { placeFocused } = props;
   // Read while it is on screen, as a pushed thread is.
   useEffect(() => {
@@ -155,17 +210,14 @@ function OpenThreadColumn(props: {
   }, [placeFocused, reading, row]);
   return (
     <ThreadScreen
+      focusNonce={focusNonce}
       focusTurnId={focusTurnId}
+      inspectorHost={props.inspectorHost}
       key={rowKey(row)}
       onOpenThread={props.onOpenThread}
       selected={row}
     />
   );
-}
-
-function Divider() {
-  const { colors } = useTheme();
-  return <View style={[styles.divider, { backgroundColor: colors.hairline }]} />;
 }
 
 function NothingOpen() {
@@ -180,8 +232,6 @@ function NothingOpen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flex: 1, flexDirection: "row" },
   fill: { flex: 1 },
-  divider: { width: StyleSheet.hairlineWidth },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.lg },
 });

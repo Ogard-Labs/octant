@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { Tabs, type TabsHostNavStateRequest } from "react-native-screens";
-import { useTheme } from "../../design-system";
+import {
+  Tabs,
+  type TabsHostNavStateRequest,
+  type TabsScreenAppearanceAndroid,
+} from "react-native-screens";
+import { useTheme, withAlpha, type ThemeColors } from "../../design-system";
 import { hapticSelect } from "../ui/haptics";
 import { NewButton } from "./NewButton";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
@@ -57,10 +61,36 @@ function useAndroidIcons(glyph: string): AndroidIcons {
   return icons;
 }
 
+/**
+ * Material 3 bottom navigation bar appearance for Android in light and dark
+ * mode: explicit normal/selected glyph tints, surface container background,
+ * and tonal active indicator so icon glyphs remain legible in both schemes.
+ */
+export function androidTabBarAppearance(
+  colors: ThemeColors,
+  scheme: "light" | "dark",
+): TabsScreenAppearanceAndroid {
+  return {
+    tabBarBackgroundColor: colors.surfaceElevatedSolid,
+    tabBarItemLabelVisibilityMode: "unlabeled",
+    tabBarItemActiveIndicatorColor: withAlpha(colors.accent, scheme === "dark" ? 0.24 : 0.14),
+    tabBarItemRippleColor: withAlpha(colors.accent, 0.16),
+    normal: {
+      tabBarItemIconColor: colors.textSecondary,
+      tabBarItemTitleFontColor: colors.textSecondary,
+    },
+    selected: {
+      tabBarItemIconColor: colors.accent,
+      tabBarItemTitleFontColor: colors.accent,
+    },
+  };
+}
+
 /** The system's own tab bar: icons only, each with a spoken label. */
 export function PlaceTabs(props: PlaceTabsProps) {
   const { colors, scheme } = useTheme();
   const androidIcons = useAndroidIcons(colors.ink);
+  const androidAppearance = androidTabBarAppearance(colors, scheme);
   // The native bar holds the selection; a request names the state it was
   // derived from, so a late one cannot undo a tap.
   const provenance = useRef(0);
@@ -112,7 +142,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
                         tinting: "tinted",
                       },
                     }),
-                standardAppearance: { tabBarItemLabelVisibilityMode: "unlabeled" },
+                standardAppearance: androidAppearance,
               }}
               ios={
                 place.symbol !== undefined

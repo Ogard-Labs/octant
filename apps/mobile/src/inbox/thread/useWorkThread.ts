@@ -97,6 +97,7 @@ export function useWorkThread(input: ThreadHookInput) {
     sendFollowUp,
     pendingAttachments: attachments.pending,
     attach: attachments.attach,
+    pasteImage: attachments.pasteImage,
     receiveStagedAttachments: attachments.receiveStaged,
     attachmentsSent: attachments.sent,
   };
