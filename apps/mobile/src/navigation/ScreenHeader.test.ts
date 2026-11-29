@@ -131,14 +131,14 @@ it("keeps a place's actions and a pair of actions as buttons, since a menu would
 });
 
 it("sizes a title to the bar of the column it heads, not the window", async () => {
-  native.frameWidth = 320;
+  native.frameWidth = 340;
   const column = await render({
     title: "Polish the mobile review loop",
     subtitle: "Octant",
     actions: THREAD_ACTIONS,
   });
   // Back, then the title, then Terminal and More.
-  expect(titleWidth(column)).toBe(320 - 104 - 2 * 50);
+  expect(titleWidth(column)).toBe(340 - 112 - 2 * 50);
   act(() => root?.unmount());
 
   native.frameWidth = 402;
@@ -147,7 +147,7 @@ it("sizes a title to the bar of the column it heads, not the window", async () =
     subtitle: "Octant",
     actions: THREAD_ACTIONS,
   });
-  expect(titleWidth(phone)).toBe(402 - 104 - 2 * 50);
+  expect(titleWidth(phone)).toBe(402 - 112 - 2 * 50);
 });
 
 it("puts a pushed screen's title beside Back on an iPad, where the tab bar takes the bar's centre", async () => {

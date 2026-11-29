@@ -20,9 +20,11 @@ import { typography, useTheme } from "../../design-system";
 // growing where they would no longer fit. The system's own bar titles do too.
 const BAR_TEXT_SCALE = 1.15;
 
-// What Back takes from the bar's one line, and what each item at the trailing
-// edge takes with its share of the space around it.
-const BACK_ROOM = 104;
+// What Back and the bar's margins take from its one line, and what each item at
+// the trailing edge takes with its share of the space around it. A title that
+// left the items too little room sent them all into the system's overflow menu,
+// a menu inside a menu (390 points, iOS 27.2: 3 points short).
+const BACK_ROOM = 112;
 const ITEM_ROOM = 50;
 const LEAST_TITLE_ROOM = 110;
 // On an iPad the system's tab bar stands in the middle of a wide bar, so a
