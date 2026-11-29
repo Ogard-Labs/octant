@@ -1,4 +1,8 @@
-import type { SidebarRowProperties, SidebarRowPropertyVisibility } from "@octant/contracts/shell";
+import type {
+  SidebarRowLayout,
+  SidebarRowProperties,
+  SidebarRowPropertyVisibility,
+} from "@octant/contracts/shell";
 import { DEFAULT_SIDEBAR_ROW_PROPERTIES } from "@octant/contracts/shell";
 import { createContext, useContext } from "react";
 
@@ -67,6 +71,18 @@ export const SidebarRowPropertiesContext = createContext<SidebarRowPropertyVisib
 
 export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
   return useContext(SidebarRowPropertiesContext);
+}
+
+/**
+ * The resolved slot-based row layout for the current sidebar view (Projects
+ * tree vs. Activity/Status). Absent only when a caller renders row components
+ * standalone outside the sidebar, in which case rows fall back to the default
+ * 3-line arrangement.
+ */
+export const SidebarRowLayoutContext = createContext<SidebarRowLayout | undefined>(undefined);
+
+export function useSidebarRowLayout(): SidebarRowLayout | undefined {
+  return useContext(SidebarRowLayoutContext);
 }
 
 /**

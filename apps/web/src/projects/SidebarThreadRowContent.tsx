@@ -1,19 +1,34 @@
-import type { PullRequestStackPlace, ThreadBoardPullRequestSummaries } from "@octant/contracts";
+import type {
+  PullRequestStackPlace,
+  SidebarRowFieldId,
+  SidebarRowLayout,
+  SidebarRowLineKey,
+  SidebarRowPullRequestDisplay,
+  SidebarRowSlotItem,
+  SidebarRowTimeDisplay,
+  ThreadBoardPullRequestSummaries,
+} from "@octant/contracts";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
+import { pruneRenderedLineItems, sidebarRowLayoutHasField } from "@octant/domain";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
 import {
   Bot,
+  Check,
   CircleDot,
+  Clock3,
   GitBranch,
+  Laptop,
   Layers,
   Network,
   Server,
+  Terminal,
+  X,
   type IconComponent,
 } from "../ui/icons";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -51,6 +66,14 @@ function stackWords(stack: PullRequestStackPlace): string {
   return `in a stack of ${String(stack.size)}`;
 }
 
+function terminalCountWords(count: number): string {
+  return `${String(count)} running ${count === 1 ? "terminal" : "terminals"}`;
+}
+
+function subagentCountWords(count: number): string {
+  return `${String(count)} running ${count === 1 ? "subagent" : "subagents"}`;
+}
+
 /** The longest branch a row writes out before it folds the middle away. */
 const BRANCH_CHARACTERS = 22;
 
@@ -77,6 +100,12 @@ export interface SidebarThreadRowState {
   readonly icon?: IconComponent | undefined;
 }
 
+/** Where a thread executes, when shown by the Environment field. */
+export interface SidebarThreadRowEnvironment {
+  readonly label: string;
+  readonly kind: "local" | "remote";
+}
+
 /**
  * The one name a screen reader hears for a row: the thread's title first, then
  * where it lives, then how it stands. The marks inside the row are all
@@ -85,6 +114,8 @@ export interface SidebarThreadRowState {
 export function sidebarThreadRowLabel(input: {
   readonly title: string;
   readonly projectName?: string | undefined;
+  /** Where the thread runs when Environment is shown on the row. */
+  readonly environment?: string | undefined;
   /** The server a server Project's thread runs on. */
   readonly host?: string | undefined;
   readonly branch?: string | undefined;
@@ -98,10 +129,15 @@ export function sidebarThreadRowLabel(input: {
   readonly stack?: PullRequestStackPlace | undefined;
   readonly issueKey?: { readonly reference: string } | undefined;
   readonly issueCount?: number | undefined;
+  readonly runningTerminalCount?: number | undefined;
+  readonly runningSubagentCount?: number | undefined;
 }): string {
+  const hostSuffix =
+    input.host === undefined || input.host === input.environment ? undefined : `on ${input.host}`;
   return [
     input.title,
     input.projectName,
+    input.environment,
     input.branch,
     input.pullRequest === undefined
       ? undefined
@@ -111,40 +147,37 @@ export function sidebarThreadRowLabel(input: {
     input.issueCount === undefined || input.issueCount <= 0
       ? undefined
       : `${input.issueKey === undefined ? "" : "and "}${issueCountWords(input.issueCount)}`,
+    input.runningTerminalCount === undefined || input.runningTerminalCount <= 0
+      ? undefined
+      : terminalCountWords(input.runningTerminalCount),
+    input.runningSubagentCount === undefined || input.runningSubagentCount <= 0
+      ? undefined
+      : subagentCountWords(input.runningSubagentCount),
     input.state ?? input.age,
     input.activity,
-    input.host === undefined ? undefined : `on ${input.host}`,
+    hostSuffix,
   ]
     .filter((part): part is string => part !== undefined && part !== "")
     .join(", ");
 }
 
+const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
+  top: "sidebar-navigation__thread-main",
+  middle: "sidebar-navigation__thread-context",
+  bottom: "sidebar-navigation__thread-detail",
+};
+
 /**
- * What a sidebar thread row shows, in the one shape the Project tree and the
- * Activity feed share: up to three lines.
- *
- * The title comes first, the strongest text in the row, and its line ends
- * with how the thread stands: a status mark and a short age (a spinner and
- * "9m" while a turn runs, a pause mark and "5m" while it waits on the person),
- * or, with no state to report, how long ago it moved and a dot for new
- * activity. The state's words stay in the tooltip and the row's accessible
- * name. A quiet second line says where the thread lives and what it carries:
- * the Project's small mark and name (the Activity feed, where nothing else
- * says it), the branch in the monospace face, the counted marks (its pull
- * requests in the first one's state colour, its stack, the issue it belongs
- * to and how many others it wrote to), and the provider's mark at its end. A
- * third line appears only when there is something to put on it: who started
- * the thread, a worker's coordinator, and, while a turn runs, what it is doing
- * in plain words ("Running bun bench.ts") with the server it runs on when its
- * Project lives on one.
- *
- * Which facts appear is still each view's own property choice: a caller passes
- * only what its view currently shows, and an absent fact leaves no gap. A row
- * with nothing for its second line keeps the provider's mark at the end of the
- * title line instead of opening a line for it.
+ * What a sidebar thread row shows, shared by the Project tree, Activity feed,
+ * and Status list. When `layout` is supplied, items render on their configured
+ * `top`, `middle`, and `bottom` lines with spacers, display variants, and the
+ * chosen row-height rule (`fit` or `uniform`). Without `layout`, rows render
+ * in Octant's default three-line shape.
  */
 export function SidebarThreadRowContent(props: {
   readonly title: string;
+  /** Optional slot-based row layout; absent keeps the built-in three-line shape. */
+  readonly layout?: SidebarRowLayout;
   /** Names the outside agent that started the thread, when one did. */
   readonly threadId?: string;
   readonly provider?: ThreadProviderIdentity;
@@ -164,6 +197,8 @@ export function SidebarThreadRowContent(props: {
   readonly projectName?: string;
   /** The Project the mark names; absent for "No Project", which keeps the folder and asks for nothing. */
   readonly projectId?: string;
+  /** The computer or remote server this thread runs on. */
+  readonly environment?: SidebarThreadRowEnvironment;
   readonly pullRequest?: ThreadRowPullRequest;
   /**
    * The thread's pull requests beyond `pullRequest`, counted after it as "+15"
@@ -176,6 +211,10 @@ export function SidebarThreadRowContent(props: {
   readonly issueKey?: { readonly reference: string; readonly name: string };
   /** How many other issues the thread's tool calls wrote to. */
   readonly issueCount?: number;
+  /** Running terminals owned by this thread. */
+  readonly runningTerminalCount?: number;
+  /** Running child subagents owned by this thread. */
+  readonly runningSubagentCount?: number;
   readonly checkout?: ThreadCheckoutChip;
   /** The short age, or the time a snoozed thread returns. */
   readonly age?: { readonly label: string; readonly title?: string };
@@ -192,26 +231,18 @@ export function SidebarThreadRowContent(props: {
 }) {
   const startedBy = useAgentThreadName(props.threadId);
   const issueCount = props.issueCount ?? 0;
-  const hasQuietLine =
-    props.projectName !== undefined ||
-    props.checkout !== undefined ||
-    props.pullRequest !== undefined ||
-    props.stack !== undefined ||
-    props.issueKey !== undefined ||
-    issueCount > 0;
-  const hasDetail =
-    startedBy !== undefined ||
-    props.coordinatorName !== undefined ||
-    props.activity !== undefined ||
-    props.host !== undefined;
+  const terminalCount = props.runningTerminalCount ?? 0;
+  const subagentCount = props.runningSubagentCount ?? 0;
   const pullRequestMark =
     props.pullRequest === undefined ? undefined : pullRequestStateMark(props.pullRequest.state);
   const StateIcon = props.state?.icon;
-  const trailing =
-    props.state !== undefined ? (
+
+  const renderStateNode = (display: SidebarRowTimeDisplay): ReactNode =>
+    props.state === undefined ? null : (
       <span
         className="sidebar-navigation__thread-state"
         data-activity={props.state.status}
+        data-display={display}
         title={props.state.text}
       >
         {props.state.status === "working" ? (
@@ -219,9 +250,18 @@ export function SidebarThreadRowContent(props: {
         ) : StateIcon === undefined ? null : (
           <StateIcon aria-hidden="true" size={12} />
         )}
-        {props.state.age === undefined ? null : <span>{props.state.age}</span>}
+        {display === "with-label" ? (
+          <span>{props.state.text}</span>
+        ) : props.state.age === undefined ? null : (
+          <span>{props.state.age}</span>
+        )}
       </span>
-    ) : props.age === undefined && props.unread !== true ? null : (
+    );
+
+  const stateNode = renderStateNode("compact");
+
+  const whenNode =
+    props.age === undefined && props.unread !== true ? null : (
       <span className="sidebar-navigation__thread-when">
         {props.unread === true ? (
           <span
@@ -238,6 +278,9 @@ export function SidebarThreadRowContent(props: {
         )}
       </span>
     );
+
+  const trailing = stateNode ?? whenNode;
+
   // A coordinator and a coordinator's worker wear their role's mark in place
   // of the provider's, so the role reads at a glance in every view.
   const provider =
@@ -258,6 +301,440 @@ export function SidebarThreadRowContent(props: {
         />
       </span>
     );
+
+  const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string => {
+    switch (checks) {
+      case "passing":
+        return " · checks passing";
+      case "failing":
+        return " · checks failing";
+      case "pending":
+        return " · checks running";
+      default:
+        return "";
+    }
+  };
+
+  const renderPullRequestNode = (display: SidebarRowPullRequestDisplay): ReactNode =>
+    props.pullRequest === undefined && props.stack === undefined ? null : (
+      <>
+        {props.pullRequest === undefined || pullRequestMark === undefined ? null : (
+          <span
+            aria-label={pullRequestWords(props.pullRequest, props.morePullRequests)}
+            className="sidebar-navigation__thread-pr sidebar-navigation__thread-pr-mark"
+            data-display={display}
+            data-pr-state={pullRequestMark.tone}
+            data-state={props.pullRequest.state}
+            role="img"
+            title={`Pull request #${String(props.pullRequest.identity.number)} · ${PULL_REQUEST_STATE_WORD[props.pullRequest.state]}${pullRequestChecksNote(props.pullRequest.checks)}${morePullRequestsWords(props.morePullRequests)}`}
+          >
+            <pullRequestMark.Icon aria-hidden="true" size={12} />
+            {display === "icon-only" ? null : (
+              <>
+                <span aria-hidden="true">{`#${String(props.pullRequest.identity.number)}`}</span>
+                {props.morePullRequests === undefined || props.morePullRequests <= 0 ? null : (
+                  <span aria-hidden="true" className="sidebar-navigation__thread-pr-more">
+                    +{String(props.morePullRequests)}
+                  </span>
+                )}
+              </>
+            )}
+            {display === "with-checks" &&
+            (props.pullRequest.checks === "passing" ||
+              props.pullRequest.checks === "failing" ||
+              props.pullRequest.checks === "pending") ? (
+              <span
+                aria-hidden="true"
+                className="sidebar-navigation__thread-pr-checks"
+                data-checks={props.pullRequest.checks}
+              >
+                {props.pullRequest.checks === "passing" ? (
+                  <Check size={10} />
+                ) : props.pullRequest.checks === "failing" ? (
+                  <X size={10} />
+                ) : (
+                  <Clock3 size={10} />
+                )}
+              </span>
+            ) : null}
+          </span>
+        )}
+        {props.stack === undefined ? null : (
+          <span
+            aria-label={stackWords(props.stack)}
+            className="sidebar-navigation__thread-count"
+            data-count="stack"
+            role="img"
+            title={stackPlaceSentence(props.stack)}
+          >
+            <Layers aria-hidden="true" size={12} />
+            <span aria-hidden="true">{String(props.stack.size)}</span>
+          </span>
+        )}
+      </>
+    );
+
+  const pullRequestNode = renderPullRequestNode("icon-and-number");
+
+  const issuesNode =
+    props.issueKey === undefined && issueCount <= 0 ? null : (
+      <>
+        {props.issueKey === undefined ? null : (
+          <span
+            aria-label={`issue ${props.issueKey.reference}`}
+            className="sidebar-navigation__thread-count"
+            data-count="issue-key"
+            role="img"
+            title={props.issueKey.name}
+          >
+            <CircleDot aria-hidden="true" size={12} />
+            <span aria-hidden="true">{props.issueKey.reference}</span>
+          </span>
+        )}
+        {issueCount <= 0 ? null : (
+          <span
+            aria-label={`${props.issueKey === undefined ? "" : "and "}${issueCountWords(issueCount)}`}
+            className="sidebar-navigation__thread-count"
+            data-count="issues"
+            role="img"
+            title={`Wrote to ${issueCountWords(issueCount)}${props.issueKey === undefined ? "" : ` besides ${props.issueKey.reference}`}`}
+          >
+            <CircleDot aria-hidden="true" size={12} />
+            <span aria-hidden="true">{String(issueCount)}</span>
+          </span>
+        )}
+      </>
+    );
+
+  const terminalsNode =
+    terminalCount <= 0 ? null : (
+      <span
+        aria-label={terminalCountWords(terminalCount)}
+        className="sidebar-navigation__thread-count"
+        data-count="terminals"
+        role="img"
+        title={terminalCountWords(terminalCount)}
+      >
+        <Terminal aria-hidden="true" size={12} />
+        <span aria-hidden="true">{String(terminalCount)}</span>
+      </span>
+    );
+
+  const subagentsNode =
+    subagentCount <= 0 ? null : (
+      <span
+        aria-label={subagentCountWords(subagentCount)}
+        className="sidebar-navigation__thread-count"
+        data-count="subagents"
+        role="img"
+        title={subagentCountWords(subagentCount)}
+      >
+        <Bot aria-hidden="true" size={12} />
+        <span aria-hidden="true">{String(subagentCount)}</span>
+      </span>
+    );
+
+  const hasDetail =
+    startedBy !== undefined ||
+    props.coordinatorName !== undefined ||
+    props.activity !== undefined ||
+    props.host !== undefined;
+
+  const detailNode = !hasDetail ? null : (
+    <>
+      {startedBy === undefined ? null : (
+        <span className="sidebar-navigation__thread-project" title={`Started by ${startedBy}`}>
+          <Bot aria-hidden="true" size={12} />
+          <span className="sidebar-navigation__thread-project-label">
+            {`Started by ${startedBy}`}
+          </span>
+        </span>
+      )}
+      {props.coordinatorName === undefined ? null : (
+        <span
+          className="sidebar-navigation__thread-project"
+          title={`Coordinator: ${props.coordinatorName}`}
+        >
+          <Network aria-hidden="true" size={12} />
+          <span className="sidebar-navigation__thread-project-label">{props.coordinatorName}</span>
+        </span>
+      )}
+      {props.activity === undefined ? null : (
+        <span className="sidebar-navigation__thread-activity" title={props.activity}>
+          {props.activity}
+        </span>
+      )}
+      {props.host === undefined ? null : (
+        <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
+          <Server aria-hidden="true" size={12} />
+          <span className="sidebar-navigation__thread-host-label">{props.host}</span>
+        </span>
+      )}
+    </>
+  );
+
+  if (props.layout !== undefined) {
+    const layout = props.layout;
+    const showsTimeAndStatus = sidebarRowLayoutHasField(layout, "time-and-status");
+    const showsEnvironment = sidebarRowLayoutHasField(layout, "environment");
+    const detailWithoutDuplicateHost =
+      startedBy !== undefined ||
+      props.coordinatorName !== undefined ||
+      props.activity !== undefined ||
+      (!showsEnvironment && props.host !== undefined);
+
+    const isPopulated = (field: SidebarRowFieldId): boolean => {
+      switch (field) {
+        case "title":
+          return true;
+        case "time-and-status":
+          return trailing !== null;
+        case "project-icon":
+        case "project-name":
+          return props.projectName !== undefined;
+        case "environment":
+          return props.environment !== undefined;
+        case "branch":
+          return props.checkout !== undefined;
+        case "pull-request":
+          return pullRequestNode !== null;
+        case "linked-issues":
+          return issuesNode !== null;
+        case "running-terminals":
+          return terminalsNode !== null;
+        case "running-subagents":
+          return subagentsNode !== null;
+        case "provider":
+          return provider !== null;
+        case "live-step":
+          return detailWithoutDuplicateHost;
+      }
+    };
+
+    const renderSlotItem = (item: SidebarRowSlotItem, key: string): ReactNode => {
+      if (item.kind === "spacer") {
+        return <span aria-hidden="true" className="sidebar-navigation__thread-spacer" key={key} />;
+      }
+      switch (item.field) {
+        case "title":
+          return (
+            <Fragment key={key}>
+              <span
+                className="oct-nav-name sidebar-navigation__thread-title"
+                data-title-lines={item.display}
+              >
+                {props.title}
+              </span>
+              {props.workerCounts}
+            </Fragment>
+          );
+        case "time-and-status":
+          return (
+            <Fragment key={key}>{renderStateNode(item.display ?? "compact") ?? whenNode}</Fragment>
+          );
+        case "project-icon":
+          return props.projectName === undefined ? null : (
+            <span
+              className="sidebar-navigation__thread-project-icon"
+              key={key}
+              title={props.projectName}
+            >
+              <ProjectMark
+                name={props.projectName}
+                {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
+              />
+            </span>
+          );
+        case "project-name":
+          return props.projectName === undefined ? null : (
+            <span
+              className="sidebar-navigation__thread-project"
+              key={key}
+              title={props.projectName}
+            >
+              <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
+            </span>
+          );
+        case "environment": {
+          if (props.environment === undefined) return null;
+          const EnvironmentIcon = props.environment.kind === "remote" ? Server : Laptop;
+          return (
+            <span
+              aria-label={item.display === "icon-only" ? props.environment.label : undefined}
+              className="sidebar-navigation__thread-environment"
+              data-display={item.display}
+              key={key}
+              role={item.display === "icon-only" ? "img" : undefined}
+              title={props.environment.label}
+            >
+              {item.display === "name-only" ? null : (
+                <EnvironmentIcon aria-hidden="true" size={12} />
+              )}
+              {item.display === "icon-only" ? null : (
+                <span className="sidebar-navigation__thread-environment-label">
+                  {props.environment.label}
+                </span>
+              )}
+            </span>
+          );
+        }
+        case "branch":
+          return props.checkout === undefined ? null : (
+            <span
+              aria-label={item.display === "icon-only" ? props.checkout.label : undefined}
+              className="sidebar-navigation__thread-checkout"
+              data-display={item.display}
+              key={key}
+              role={item.display === "icon-only" ? "img" : undefined}
+              title={props.checkout.label}
+            >
+              {item.display === "name-only" ? null : <GitBranch aria-hidden="true" size={12} />}
+              {item.display === "icon-only" ? null : (
+                <span className="sidebar-navigation__thread-checkout-label">
+                  {middleTruncate(props.checkout.label)}
+                </span>
+              )}
+            </span>
+          );
+        case "pull-request":
+          return (
+            <Fragment key={key}>
+              {renderPullRequestNode(item.display ?? "icon-and-number")}
+            </Fragment>
+          );
+        case "linked-issues":
+          return <Fragment key={key}>{issuesNode}</Fragment>;
+        case "running-terminals":
+          return <Fragment key={key}>{terminalsNode}</Fragment>;
+        case "running-subagents":
+          return <Fragment key={key}>{subagentsNode}</Fragment>;
+        case "provider":
+          return <Fragment key={key}>{provider}</Fragment>;
+        case "live-step":
+          return !detailWithoutDuplicateHost ? null : (
+            <span className="sidebar-navigation__thread-live-group" key={key}>
+              {startedBy === undefined ? null : (
+                <span
+                  className="sidebar-navigation__thread-project"
+                  title={`Started by ${startedBy}`}
+                >
+                  <Bot aria-hidden="true" size={12} />
+                  <span className="sidebar-navigation__thread-project-label">
+                    {`Started by ${startedBy}`}
+                  </span>
+                </span>
+              )}
+              {props.coordinatorName === undefined ? null : (
+                <span
+                  className="sidebar-navigation__thread-project"
+                  title={`Coordinator: ${props.coordinatorName}`}
+                >
+                  <Network aria-hidden="true" size={12} />
+                  <span className="sidebar-navigation__thread-project-label">
+                    {props.coordinatorName}
+                  </span>
+                </span>
+              )}
+              {props.activity === undefined ? null : (
+                <span className="sidebar-navigation__thread-activity" title={props.activity}>
+                  {props.activity}
+                </span>
+              )}
+              {!showsEnvironment && props.host !== undefined ? (
+                <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
+                  <Server aria-hidden="true" size={12} />
+                  <span className="sidebar-navigation__thread-host-label">{props.host}</span>
+                </span>
+              ) : null}
+            </span>
+          );
+      }
+    };
+
+    const prunedTop = pruneRenderedLineItems(layout.lines.top, isPopulated);
+    const prunedMiddle = pruneRenderedLineItems(layout.lines.middle, isPopulated);
+    const prunedBottom = pruneRenderedLineItems(layout.lines.bottom, isPopulated);
+
+    // In fit mode, if middle carries only the provider icon and nothing else
+    // for this thread, keep the row compact by folding the provider onto the
+    // end of the top line instead of opening a second line for one glyph.
+    const middlePopulatedFields = prunedMiddle.filter((item) => item.kind === "field");
+    const foldProviderOntoTop =
+      layout.rowHeight === "fit" &&
+      middlePopulatedFields.length === 1 &&
+      middlePopulatedFields[0]?.field === "provider" &&
+      prunedTop.some((item) => item.kind === "field" && item.field === "title");
+
+    // Guardrail: when Time and status is hidden, an active status (Working,
+    // Needs you, Input, Limited, Waiting, Woke) still stays at the end of the
+    // top line so urgent work is never silently invisible.
+    const pinnedStatusOnTop = !showsTimeAndStatus && stateNode !== null;
+
+    const resolvedLines: ReadonlyArray<{
+      readonly key: SidebarRowLineKey;
+      readonly configured: ReadonlyArray<SidebarRowSlotItem>;
+      readonly items: ReadonlyArray<SidebarRowSlotItem>;
+    }> = [
+      { key: "top", configured: layout.lines.top, items: prunedTop },
+      {
+        key: "middle",
+        configured: layout.lines.middle,
+        items: foldProviderOntoTop ? [] : prunedMiddle,
+      },
+      { key: "bottom", configured: layout.lines.bottom, items: prunedBottom },
+    ];
+
+    return (
+      <span
+        className="sidebar-navigation__thread-copy"
+        data-custom-layout="true"
+        data-row-height={layout.rowHeight}
+      >
+        {resolvedLines.map(({ key, configured, items }) => {
+          const hasConfiguredFields = configured.some((item) => item.kind === "field");
+          const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
+          const hasFoldedProvider = key === "top" && foldProviderOntoTop && provider !== null;
+          const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider;
+          if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {
+            return null;
+          }
+          const titleItem = configured.find(
+            (item): item is Extract<SidebarRowSlotItem, { readonly field: "title" }> =>
+              item.kind === "field" && item.field === "title",
+          );
+          const hasSpacer = items.some((item) => item.kind === "spacer");
+          return (
+            <span
+              aria-hidden={isEmpty ? true : undefined}
+              className={`${LINE_CLASS_BY_KEY[key]} sidebar-navigation__thread-line`}
+              data-empty={isEmpty ? "true" : undefined}
+              data-has-spacer={hasSpacer ? "true" : undefined}
+              data-line={key}
+              data-title-lines={titleItem?.display}
+              key={key}
+            >
+              {items.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`))}
+              {hasPinnedStatus ? (
+                <span className="sidebar-navigation__thread-pinned-status">{stateNode}</span>
+              ) : null}
+              {hasFoldedProvider ? provider : null}
+            </span>
+          );
+        })}
+      </span>
+    );
+  }
+
+  const hasQuietLine =
+    props.projectName !== undefined ||
+    props.environment !== undefined ||
+    props.checkout !== undefined ||
+    props.pullRequest !== undefined ||
+    props.stack !== undefined ||
+    props.issueKey !== undefined ||
+    issueCount > 0 ||
+    terminalCount > 0 ||
+    subagentCount > 0;
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
@@ -277,6 +754,21 @@ export function SidebarThreadRowContent(props: {
               <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
             </span>
           )}
+          {props.environment === undefined ? null : (
+            <span
+              className="sidebar-navigation__thread-environment"
+              title={props.environment.label}
+            >
+              {props.environment.kind === "remote" ? (
+                <Server aria-hidden="true" size={12} />
+              ) : (
+                <Laptop aria-hidden="true" size={12} />
+              )}
+              <span className="sidebar-navigation__thread-environment-label">
+                {props.environment.label}
+              </span>
+            </span>
+          )}
           {props.checkout === undefined ? null : (
             <span className="sidebar-navigation__thread-checkout" title={props.checkout.label}>
               <GitBranch aria-hidden="true" size={12} />
@@ -288,97 +780,14 @@ export function SidebarThreadRowContent(props: {
           {/* Each count is one mark: a glyph and a number, named in words for
               a screen reader and a tooltip, so a list of rows can be scanned
               for how much each thread carries. The hover card lists them. */}
-          {props.pullRequest === undefined || pullRequestMark === undefined ? null : (
-            <span
-              aria-label={pullRequestWords(props.pullRequest, props.morePullRequests)}
-              className="sidebar-navigation__thread-pr sidebar-navigation__thread-pr-mark"
-              data-pr-state={pullRequestMark.tone}
-              data-state={props.pullRequest.state}
-              role="img"
-              title={`Pull request #${String(props.pullRequest.identity.number)} · ${PULL_REQUEST_STATE_WORD[props.pullRequest.state]}${props.pullRequest.checks === "passing" ? " · checks passing" : ""}${morePullRequestsWords(props.morePullRequests)}`}
-            >
-              <pullRequestMark.Icon aria-hidden="true" size={12} />
-              <span aria-hidden="true">{`#${String(props.pullRequest.identity.number)}`}</span>
-              {props.morePullRequests === undefined || props.morePullRequests <= 0 ? null : (
-                <span aria-hidden="true" className="sidebar-navigation__thread-pr-more">
-                  +{String(props.morePullRequests)}
-                </span>
-              )}
-            </span>
-          )}
-          {props.stack === undefined ? null : (
-            <span
-              aria-label={stackWords(props.stack)}
-              className="sidebar-navigation__thread-count"
-              data-count="stack"
-              role="img"
-              title={stackPlaceSentence(props.stack)}
-            >
-              <Layers aria-hidden="true" size={12} />
-              <span aria-hidden="true">{String(props.stack.size)}</span>
-            </span>
-          )}
-          {props.issueKey === undefined ? null : (
-            <span
-              aria-label={`issue ${props.issueKey.reference}`}
-              className="sidebar-navigation__thread-count"
-              data-count="issue-key"
-              role="img"
-              title={props.issueKey.name}
-            >
-              <CircleDot aria-hidden="true" size={12} />
-              <span aria-hidden="true">{props.issueKey.reference}</span>
-            </span>
-          )}
-          {issueCount <= 0 ? null : (
-            <span
-              aria-label={`${props.issueKey === undefined ? "" : "and "}${issueCountWords(issueCount)}`}
-              className="sidebar-navigation__thread-count"
-              data-count="issues"
-              role="img"
-              title={`Wrote to ${issueCountWords(issueCount)}${props.issueKey === undefined ? "" : ` besides ${props.issueKey.reference}`}`}
-            >
-              <CircleDot aria-hidden="true" size={12} />
-              <span aria-hidden="true">{String(issueCount)}</span>
-            </span>
-          )}
+          {pullRequestNode}
+          {issuesNode}
+          {terminalsNode}
+          {subagentsNode}
           {provider}
         </span>
       ) : null}
-      {hasDetail ? (
-        <span className="sidebar-navigation__thread-detail">
-          {startedBy === undefined ? null : (
-            <span className="sidebar-navigation__thread-project" title={`Started by ${startedBy}`}>
-              <Bot aria-hidden="true" size={12} />
-              <span className="sidebar-navigation__thread-project-label">
-                {`Started by ${startedBy}`}
-              </span>
-            </span>
-          )}
-          {props.coordinatorName === undefined ? null : (
-            <span
-              className="sidebar-navigation__thread-project"
-              title={`Coordinator: ${props.coordinatorName}`}
-            >
-              <Network aria-hidden="true" size={12} />
-              <span className="sidebar-navigation__thread-project-label">
-                {props.coordinatorName}
-              </span>
-            </span>
-          )}
-          {props.activity === undefined ? null : (
-            <span className="sidebar-navigation__thread-activity" title={props.activity}>
-              {props.activity}
-            </span>
-          )}
-          {props.host === undefined ? null : (
-            <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-              <Server aria-hidden="true" size={12} />
-              <span className="sidebar-navigation__thread-host-label">{props.host}</span>
-            </span>
-          )}
-        </span>
-      ) : null}
+      {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}
     </span>
   );
 }

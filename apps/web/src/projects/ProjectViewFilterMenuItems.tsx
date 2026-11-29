@@ -1,8 +1,6 @@
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
-import type { SidebarRowPropertyVisibility } from "@octant/contracts/shell";
 import type { ProjectViewSwitcherPresentation } from "@octant/contracts/shell";
 import type { ProjectViewEnvironment, ProjectViewFilters } from "../code/codeProjectViewModel";
-import type { SidebarRowPropertyView } from "../shell/sidebarRowProperties";
 import type { SidebarThreadArrangement } from "../shell/activityViewModel";
 import {
   OctantMenuCheckboxItem,
@@ -23,14 +21,6 @@ import {
 /** What the items read that the sidebar also holds; handed in, so this module imports none of it. */
 export interface ProjectViewFilterKit {
   readonly normalizeFilters: (filters: undefined) => ProjectViewFilters;
-  readonly rowPropertiesForView: Readonly<
-    Record<SidebarRowPropertyView, ReadonlyArray<keyof SidebarRowPropertyVisibility>>
-  >;
-  readonly rowPropertyLabels: Readonly<Record<keyof SidebarRowPropertyVisibility, string>>;
-  readonly rowPropertiesAll: (
-    view: SidebarRowPropertyView,
-    shown: boolean,
-  ) => SidebarRowPropertyVisibility;
   readonly statusOrder: ReadonlyArray<SidebarThreadStatus>;
   readonly statusLabel: Readonly<Record<SidebarThreadStatus, string>>;
   readonly ThreadListViewGroup: (props: {
@@ -66,11 +56,6 @@ const PROJECT_VIEW_ACTIVITY_OPTIONS = [
   { id: "custom", label: "Custom range" },
 ] as const;
 
-const SIDEBAR_ROW_PROPERTY_VIEW_LABELS: Readonly<Record<SidebarRowPropertyView, string>> = {
-  projects: "Shown on Projects rows",
-  activity: "Shown on Activity rows",
-};
-
 /**
  * The Project view filter menu's items, loaded when the menu first opens
  * rather than with the sidebar.
@@ -86,9 +71,7 @@ export function ProjectViewFilterMenuItems(props: {
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
-  readonly onRowPropertiesChange: (properties: SidebarRowPropertyVisibility) => void;
-  readonly rowProperties: SidebarRowPropertyVisibility;
-  readonly rowPropertyView: SidebarRowPropertyView;
+  readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
   function update(change: Partial<ProjectViewFilters>): void {
@@ -198,13 +181,14 @@ export function ProjectViewFilterMenuItems(props: {
               />
             )}
           </OctantMenuGroup>
-          <OctantMenuSeparator />
-          <SidebarRowPropertyMenu
-            kit={props.kit}
-            onChange={props.onRowPropertiesChange}
-            view={props.rowPropertyView}
-            visibility={props.rowProperties}
-          />
+          {props.onCustomizeRows === undefined ? null : (
+            <>
+              <OctantMenuSeparator />
+              <OctantMenuActionItem onClick={props.onCustomizeRows}>
+                Customize thread rows…
+              </OctantMenuActionItem>
+            </>
+          )}
           <OctantMenuSeparator />
           <ProjectViewStatusMenu
             kit={props.kit}
@@ -251,53 +235,6 @@ export function ProjectViewFilterMenuItems(props: {
         </OctantMenuPopup>
       </OctantMenuPositioner>
     </OctantMenuPortal>
-  );
-}
-
-/**
- * Which properties the rows of the view you are looking at carry.
- *
- * The submenu edits one view at a time, the one on screen, and says which in
- * its own label: turning Pull request off in the Activity feed leaves the
- * Project tree exactly as it was.
- */
-function SidebarRowPropertyMenu(props: {
-  readonly kit: ProjectViewFilterKit;
-  readonly onChange: (properties: SidebarRowPropertyVisibility) => void;
-  readonly view: SidebarRowPropertyView;
-  readonly visibility: SidebarRowPropertyVisibility;
-}) {
-  const supported = props.kit.rowPropertiesForView[props.view];
-  const anyShown = supported.some((property) => props.visibility[property]);
-  return (
-    <OctantMenuSub>
-      <OctantMenuSubTrigger>Property visibility</OctantMenuSubTrigger>
-      <OctantMenuSubPopup>
-        <OctantMenuGroup>
-          <OctantMenuGroupLabel>
-            {SIDEBAR_ROW_PROPERTY_VIEW_LABELS[props.view]}
-          </OctantMenuGroupLabel>
-          {supported.map((property) => (
-            <OctantMenuCheckboxItem
-              checked={props.visibility[property]}
-              key={property}
-              onCheckedChange={(checked) =>
-                props.onChange({ ...props.visibility, [property]: checked })
-              }
-            >
-              {props.kit.rowPropertyLabels[property]}
-            </OctantMenuCheckboxItem>
-          ))}
-        </OctantMenuGroup>
-        <OctantMenuSeparator />
-        <OctantMenuActionItem
-          closeOnClick={false}
-          onClick={() => props.onChange(props.kit.rowPropertiesAll(props.view, !anyShown))}
-        >
-          {anyShown ? "Hide all" : "Show all"}
-        </OctantMenuActionItem>
-      </OctantMenuSubPopup>
-    </OctantMenuSub>
   );
 }
 

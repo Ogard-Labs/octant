@@ -355,3 +355,107 @@ describe("middleTruncate", () => {
     expect(folded).toContain("…");
   });
 });
+
+describe("SidebarThreadRowContent custom layouts", () => {
+  it("renders running terminal and subagent counts, icon-only environment, two-line titles, and uniform row height", () => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        environment={{ label: "Studio Mac", kind: "local" }}
+        layout={{
+          lines: {
+            top: [{ kind: "field", field: "title", display: "two-lines" }],
+            middle: [
+              { kind: "field", field: "environment", display: "icon-only" },
+              { kind: "spacer" },
+              { kind: "field", field: "running-terminals" },
+              { kind: "field", field: "running-subagents" },
+            ],
+            bottom: [{ kind: "field", field: "branch", display: "icon-and-name" }],
+          },
+          rowHeight: "uniform",
+        }}
+        runningSubagentCount={2}
+        runningTerminalCount={1}
+        state={{ status: "working", text: "Working 4m", age: "4m" }}
+        title="Add dynamic sidebar thread row layout"
+      />,
+    );
+
+    expect(container.querySelector('[data-title-lines="two-lines"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-row-height="uniform"]')).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Studio Mac" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "1 running terminal" })).toHaveTextContent("1");
+    expect(screen.getByRole("img", { name: "2 running subagents" })).toHaveTextContent("2");
+    expect(
+      container.querySelector(
+        ".sidebar-navigation__thread-main .sidebar-navigation__thread-pinned-status",
+      ),
+    ).toHaveTextContent("4m");
+    expect(
+      container.querySelector('.sidebar-navigation__thread-detail[data-empty="true"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("renders labelled status text and pull request icon-only or with-checks variants", () => {
+    const pullRequest = {
+      identity: {
+        projectId: "10000000-0000-4000-8000-000000000001" as never,
+        repositoryOwner: "octant",
+        repositoryName: "app",
+        number: 412,
+      },
+      title: "Pull request #412",
+      state: "open" as const,
+      checks: "failing" as const,
+      review: "none" as const,
+      mergeability: "mergeable" as const,
+      freshness: "fresh" as const,
+      readyToMerge: false,
+    };
+
+    const { container, rerender } = render(
+      <SidebarThreadRowContent
+        layout={{
+          lines: {
+            top: [
+              { kind: "field", field: "title", display: "one-line" },
+              { kind: "spacer" },
+              { kind: "field", field: "time-and-status", display: "with-label" },
+            ],
+            middle: [{ kind: "field", field: "pull-request", display: "with-checks" }],
+            bottom: [],
+          },
+          rowHeight: "fit",
+        }}
+        pullRequest={pullRequest}
+        state={{ status: "working", text: "Working 4m", age: "4m" }}
+        title="Ship checks badge"
+      />,
+    );
+
+    expect(screen.getByText("Working 4m")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "pull request #412 open" })).toHaveTextContent("#412");
+    expect(
+      container.querySelector('.sidebar-navigation__thread-pr-checks[data-checks="failing"]'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <SidebarThreadRowContent
+        layout={{
+          lines: {
+            top: [{ kind: "field", field: "title", display: "one-line" }],
+            middle: [{ kind: "field", field: "pull-request", display: "icon-only" }],
+            bottom: [],
+          },
+          rowHeight: "fit",
+        }}
+        pullRequest={pullRequest}
+        title="Ship checks badge"
+      />,
+    );
+
+    const iconOnlyPr = screen.getByRole("img", { name: "pull request #412 open" });
+    expect(iconOnlyPr).toHaveAttribute("data-display", "icon-only");
+    expect(iconOnlyPr.textContent).toBe("");
+  });
+});

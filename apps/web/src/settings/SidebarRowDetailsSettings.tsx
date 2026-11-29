@@ -1,125 +1,114 @@
-import type { ShellSettings } from "@octant/contracts";
-import { useEffect, useRef } from "react";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import type { SidebarRowLayouts } from "@octant/contracts";
+import type { SidebarRowLayoutView } from "@octant/domain";
+import { useEffect, useRef, useState } from "react";
+import { SlidersHorizontal } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { SidebarRowLayoutDialog, SidebarRowPreviewList } from "./SidebarRowLayoutDialog";
+import "../styles/sidebar-row-layout.css";
 
-type RowProperties = ShellSettings["sidebarRowProperties"];
-type List = keyof RowProperties;
-
-interface Detail {
-  readonly key: "project" | "branch" | "pullRequest" | "lastUpdated" | "status";
+const VIEW_CARDS: ReadonlyArray<{
+  readonly view: SidebarRowLayoutView;
   readonly label: string;
-  readonly hint: string;
-  readonly settingSlug: string;
-  /** The lists that can show it; absent means both. */
-  readonly lists?: ReadonlyArray<List>;
+  readonly settingId: string;
+}> = [
+  { view: "activity", label: "Activity & Status", settingId: "sidebar-activity-rows" },
+  { view: "projects", label: "Projects", settingId: "sidebar-projects-rows" },
+];
+
+function heightSummary(mode: SidebarRowLayouts[SidebarRowLayoutView]["rowHeight"]): string {
+  return mode === "uniform" ? "Same height" : "Fit each thread";
 }
 
-const DETAILS: ReadonlyArray<Detail> = [
-  {
-    key: "project",
-    label: "Project",
-    hint: "The Project it belongs to",
-    settingSlug: "project",
-    lists: ["activity"],
-  },
-  { key: "branch", label: "Branch", hint: "Its branch or worktree", settingSlug: "branch" },
-  {
-    key: "pullRequest",
-    label: "Pull request",
-    hint: "Its pull requests, stack and issues",
-    settingSlug: "pull-request",
-  },
-  {
-    key: "lastUpdated",
-    label: "Last updated",
-    hint: "How long ago it moved",
-    settingSlug: "last-updated",
-  },
-  { key: "status", label: "Status", hint: "Working, waiting, or unread", settingSlug: "status" },
-];
-
-const LISTS: ReadonlyArray<{ readonly list: List; readonly label: string }> = [
-  { list: "projects", label: "Projects" },
-  { list: "activity", label: "Activity" },
-];
-
-function settingIdFor(list: List, detail: Detail): string {
-  return `sidebar-${list}-${detail.settingSlug}`;
+function targetViewForSetting(
+  focusedSetting: string | undefined,
+): SidebarRowLayoutView | undefined {
+  if (focusedSetting === undefined) return undefined;
+  if (
+    focusedSetting === "sidebar-activity-rows" ||
+    focusedSetting.startsWith("sidebar-activity-")
+  ) {
+    return "activity";
+  }
+  if (
+    focusedSetting === "sidebar-projects-rows" ||
+    focusedSetting.startsWith("sidebar-projects-")
+  ) {
+    return "projects";
+  }
+  return undefined;
 }
 
 /**
- * What a thread row in the sidebar shows, as one grid: a detail per row, a
- * sidebar list per column. Nine switches stacked one per row said the same
- * five facts twice. A Projects row sits under its Project and never names it,
- * so that cell is empty rather than a checkbox that does nothing.
+ * Settings › Sidebar › Thread rows: live preview cards for Activity & Status
+ * and Projects, each opening the slot-based row layout customizer.
  */
 export function SidebarRowDetailsSettings(props: {
-  readonly value: RowProperties;
-  readonly onChange: (next: RowProperties) => void;
-  /** A search result or link named one cell: land on its checkbox. */
+  readonly value: SidebarRowLayouts;
+  readonly onChange: (next: SidebarRowLayouts) => void;
+  /** A search result or legacy deep link named one list: focus its Customize action. */
   readonly focusedSetting?: string | undefined;
 }) {
-  const tableRef = useRef<HTMLTableElement>(null);
+  const [openView, setOpenView] = useState<SidebarRowLayoutView | undefined>();
+  const activityButtonRef = useRef<HTMLButtonElement>(null);
+  const projectsButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const focused = props.focusedSetting;
-    if (focused === undefined || tableRef.current === null) return;
-    const control = tableRef.current.querySelector<HTMLInputElement>(
-      `input[data-setting-id="${CSS.escape(focused)}"]`,
-    );
-    if (control === null) return;
-    control.focus();
-    control.scrollIntoView?.({ block: "center" });
+    const target = targetViewForSetting(props.focusedSetting);
+    if (target === undefined) return;
+    const button = target === "activity" ? activityButtonRef.current : projectsButtonRef.current;
+    if (button === null) return;
+    button.focus();
+    button.scrollIntoView?.({ block: "center" });
   }, [props.focusedSetting]);
 
   return (
-    <table className="sidebar-row-details" ref={tableRef}>
-      <thead>
-        <tr>
-          <th scope="col">
-            <span className="sr-only">Detail</span>
-          </th>
-          {LISTS.map(({ list, label }) => (
-            <th key={list} scope="col">
-              {label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {DETAILS.map((detail) => (
-          <tr key={detail.key}>
-            <th scope="row">
-              <span className="sidebar-row-details__label">{detail.label}</span>
-              <span className="sidebar-row-details__hint">{detail.hint}</span>
-            </th>
-            {LISTS.map(({ list, label }) => {
-              const offered = detail.lists === undefined || detail.lists.includes(list);
-              const current = offered ? props.value[list][detail.key] : undefined;
-              return (
-                <td key={list}>
-                  {current === undefined ? null : (
-                    <OctantCheckbox
-                      aria-label={`${detail.label} on ${label} rows`}
-                      checked={current}
-                      data-setting-id={settingIdFor(list, detail)}
-                      onChange={(event) =>
-                        props.onChange({
-                          ...props.value,
-                          [list]: {
-                            ...props.value[list],
-                            [detail.key]: event.currentTarget.checked,
-                          },
-                        })
-                      }
-                    />
-                  )}
-                </td>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="sidebar-row-settings-summary">
+      <div className="sidebar-row-settings-summary__grid">
+        {VIEW_CARDS.map(({ view, label, settingId }) => {
+          const layout = props.value[view];
+          const buttonRef = view === "activity" ? activityButtonRef : projectsButtonRef;
+          return (
+            <div className="sidebar-row-settings-summary__card" key={view}>
+              <div className="sidebar-row-settings-summary__head">
+                <div>
+                  <div className="sidebar-row-settings-summary__name">{label}</div>
+                  <div className="sidebar-row-settings-summary__meta">
+                    {heightSummary(layout.rowHeight)}
+                  </div>
+                </div>
+                <OctantButton
+                  aria-label={`Customize ${label} rows`}
+                  data-setting-id={settingId}
+                  onClick={() => setOpenView(view)}
+                  ref={buttonRef}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <SlidersHorizontal aria-hidden="true" size={12} />
+                  Customize…
+                </OctantButton>
+              </div>
+              <div className="sidebar-row-settings-summary__preview">
+                <SidebarRowPreviewList count={2} layout={layout} view={view} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <OctantDialogPresence>
+        {openView === undefined ? null : (
+          <SidebarRowLayoutDialog
+            initialView={openView}
+            layouts={props.value}
+            onChange={props.onChange}
+            onClose={() => setOpenView(undefined)}
+            open
+            restoreFocus={openView === "activity" ? activityButtonRef : projectsButtonRef}
+          />
+        )}
+      </OctantDialogPresence>
+    </div>
   );
 }

@@ -1647,7 +1647,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .sidebar-navigation__thread-project,
-.sidebar-navigation__thread-checkout {
+.sidebar-navigation__thread-checkout,
+.sidebar-navigation__thread-environment {
   display: inline-flex;
   min-width: 0;
   flex: 0 1 auto;
@@ -1658,23 +1659,106 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--thread-line-context);
 }
 
+.sidebar-navigation__thread-project-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-navigation__thread-project-icon + .sidebar-navigation__thread-project {
+  margin-inline-start: calc(var(--oct-space-1) - var(--oct-space-2));
+}
+
+.sidebar-navigation__thread-line :is(.project-mark, .project-icon) {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.sidebar-navigation__thread-line .project-mark__letters {
+  scale: 0.66;
+}
+
 .sidebar-navigation__thread-checkout {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
 }
 
 .sidebar-navigation__thread-project > svg,
-.sidebar-navigation__thread-checkout > svg {
+.sidebar-navigation__thread-checkout > svg,
+.sidebar-navigation__thread-environment > svg {
   flex: none;
   color: var(--oct-muted);
 }
 
 .sidebar-navigation__thread-project-label,
-.sidebar-navigation__thread-checkout-label {
+.sidebar-navigation__thread-checkout-label,
+.sidebar-navigation__thread-environment-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-navigation__thread-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.sidebar-navigation__thread-live-group {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.sidebar-navigation__thread-pinned-status {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* Custom slot-based row layout: explicit spacers own horizontal alignment so
+   items placed side-by-side stay together and items after a spacer pin right. */
+.sidebar-navigation__thread-copy[data-custom-layout="true"] .sidebar-navigation__thread-title {
+  flex: 0 1 auto;
+}
+
+.sidebar-navigation__thread-copy[data-custom-layout="true"]
+  :is(
+    .sidebar-navigation__thread-state,
+    .sidebar-navigation__thread-when,
+    .sidebar-navigation__thread-provider
+  ) {
+  margin-inline-start: 0;
+}
+
+.sidebar-navigation__thread-title[data-title-lines="two-lines"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.sidebar-navigation__thread-line[data-title-lines="two-lines"] {
+  align-items: flex-start;
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"] .sidebar-navigation__thread-line {
+  min-height: var(--thread-line-context);
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"]
+  .sidebar-navigation__thread-line[data-title-lines="one-line"] {
+  min-height: var(--thread-line-title);
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"]
+  .sidebar-navigation__thread-line[data-title-lines="two-lines"] {
+  min-height: calc(var(--thread-line-title) * 2);
 }
 
 /* A running turn's step in plain words takes the third line's room and gives
@@ -3906,6 +3990,24 @@ form > .work-composer-adapter__attachments {
 
 .sidebar-navigation__thread-pr-mark:is([data-pr-state="draft"], [data-pr-state="unknown"]) {
   color: var(--oct-pr-draft);
+}
+
+.sidebar-navigation__thread-pr-checks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="passing"] {
+  color: var(--oct-success-fg);
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="failing"] {
+  color: var(--oct-danger-fg);
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="pending"] {
+  color: var(--oct-warn-fg);
 }
 
 /* A stack's layers and a thread's issues: a muted glyph and a number in the

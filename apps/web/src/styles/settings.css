@@ -3473,53 +3473,6 @@ html[data-octant-increased-contrast="true"]
   }
 }
 
-/* Thread-row details: a detail per row, a sidebar list per column. The label
-   column takes the room; each list column is only as wide as its heading. */
-.sidebar-row-details {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.sidebar-row-details th,
-.sidebar-row-details td {
-  padding: var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border-soft);
-  font-weight: var(--oct-weight-regular);
-}
-
-.sidebar-row-details thead th {
-  padding-top: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  text-align: center;
-}
-
-.sidebar-row-details thead th:first-child,
-.sidebar-row-details tbody th {
-  text-align: left;
-}
-
-.sidebar-row-details thead th:not(:first-child),
-.sidebar-row-details td {
-  width: 88px;
-  text-align: center;
-}
-
-.sidebar-row-details tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.sidebar-row-details__label {
-  display: block;
-  font-size: var(--oct-text-sm);
-}
-
-.sidebar-row-details__hint {
-  display: block;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 /* ── Settings kit: sections, grouped cards, rows ────────────────────────
    Every Settings page is built from one section: a label, an optional
    one-line description in muted ink, then one grouped card holding its rows.

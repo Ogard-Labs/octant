@@ -138,7 +138,8 @@ on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, destinations, sidebar
-background, and a thread-row grid of detail by list). A page names its scope once, under its title, and a row names
+background, and live Thread rows preview cards opening the slot-based row
+customizer for Activity & Status and Projects). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need
 open: the built-in background pictures sit behind the current one and a
 Change action, and the pattern dials appear only while the pattern is drawn.

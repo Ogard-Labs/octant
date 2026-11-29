@@ -3409,14 +3409,29 @@ folder row in the Project tree with the same nested-thread layout as Projects.
 It has no horizontal divider or separate section heading and is absent when empty.
 It is a navigation group, not a persisted Project. Rows are hairline rails, never cards;
 provider marks are fixed-size inline and can be hidden without changing row
-height or indentation. What a thread row carries — its Project
-attribution, branch, linked pull request, last updated, or status mark — is the
-view's own choice, edited in Settings › Sidebar › Thread rows or the
-view filter menu's Property visibility submenu; a hidden property is omitted
-rather than left as a gap. Every view shows the last-updated age by
-default (a saved choice that is still the old Activity default, which a host
-stored whole without the person choosing it, is read as never chosen and
-moves to the new default once; a choice that differs, or one made after, stays).
+height or indentation. What a thread row carries, where each item sits across
+its three lines (**Top**, **Middle**, **Bottom**), whether it uses spacers or
+display variants (**One line** / **Two lines** for the title; **Compact** /
+**With label** for Time and status; **Icon and name**, **Icon only**, or **Name
+only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
+checks** for Pull request), and whether rows **Fit each thread** or keep **Same
+height** is each view's own layout choice (**Activity & Status** and **Projects**,
+edited in **Settings › Sidebar › Thread rows** or **Customize thread rows…** in
+the sidebar view/filter menu; maintainer decision, 2026-11-29). The customizer
+offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
+layout from the other view (stripping Activity-only Project fields when copying
+into Projects), editable display pickers on hidden chips, half-chip drag
+insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
+and a live preview that switches between curated samples and the current
+sidebar's real threads. Available tokens cover Thread title (required on one
+line), Time and status, Project icon and Project name (Activity & Status only),
+Environment, Branch, Pull request (with stack count), Linked issues, Running
+terminals, Running subagents, Provider, and Live step. A hidden item is omitted
+rather than left as a gap, and hiding Time and status hides the age while
+keeping any active status mark pinned at the end of the top line. Every view
+starts with the default three-line arrangement and last-updated age shown (a
+store saved before slot layouts shipped projects its earlier `sidebarRowProperties`
+and provider-icon choices into the slot layout automatically).
 The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It is

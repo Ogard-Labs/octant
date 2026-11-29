@@ -22,6 +22,7 @@ import type { CodeReadCursorStore } from "../code/useCodeController";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions } from "./threadRestRowActions";
 import { mergeThreadRowActions } from "../projects/mergeThreadRowActions";
+import { sidebarRowLayoutHasField, sidebarRowPropertiesFromLayouts } from "@octant/domain";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
@@ -808,6 +809,19 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                   rowProperties={settings.sidebarRowProperties}
                   onRowPropertiesChange={(sidebarRowProperties) => {
                     void updateSettings({ sidebarRowProperties });
+                  }}
+                  {...(settings.sidebarRowLayouts === undefined
+                    ? {}
+                    : { rowLayouts: settings.sidebarRowLayouts })}
+                  showThreadProviderIcons={settings.showThreadProviderIcons}
+                  onRowLayoutsChange={(sidebarRowLayouts) => {
+                    void updateSettings({
+                      sidebarRowLayouts,
+                      sidebarRowProperties: sidebarRowPropertiesFromLayouts(sidebarRowLayouts),
+                      showThreadProviderIcons:
+                        sidebarRowLayoutHasField(sidebarRowLayouts.projects, "provider") ||
+                        sidebarRowLayoutHasField(sidebarRowLayouts.activity, "provider"),
+                    });
                   }}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined

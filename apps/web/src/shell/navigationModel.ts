@@ -129,6 +129,8 @@ export interface ChatThreadNavigationSource {
   readonly restartContinuationOff?: boolean | undefined;
   /** Work: the thread's Wake when a message arrives switch is on. */
   readonly messageWake?: boolean | undefined;
+  /** Running child subagents owned by this thread; absent when zero. */
+  readonly runningSubagentCount?: number | undefined;
 }
 
 /**
@@ -287,6 +289,10 @@ export interface ChatThreadNavigationItem {
   readonly coordinatorWakeOff?: boolean;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean;
+  /** Running terminals owned by this thread (Code); absent when zero. */
+  readonly runningTerminalCount?: number;
+  /** Running child subagents owned by this thread; absent when zero. */
+  readonly runningSubagentCount?: number;
 }
 
 /** The same activity precedence applies in the Project tree and Activity view. */
@@ -392,6 +398,9 @@ export function buildChatThreadNavigation(
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
     ...(thread.messageWake === true ? { messageWake: true } : {}),
+    ...(thread.runningSubagentCount !== undefined && thread.runningSubagentCount > 0
+      ? { runningSubagentCount: thread.runningSubagentCount }
+      : {}),
   }));
 }
 

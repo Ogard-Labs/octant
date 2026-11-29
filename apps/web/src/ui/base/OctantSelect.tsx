@@ -62,6 +62,7 @@ export interface OctantSelectFieldProps {
   readonly placeholder?: ReactNode;
   readonly triggerClassName?: string;
   readonly value?: string;
+  readonly variant?: "default" | "bare";
 }
 
 /**
@@ -140,6 +141,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
           {...(props["data-testid"] === undefined ? {} : { "data-testid": props["data-testid"] })}
           className={cn("window-no-drag", props.triggerClassName, props.className)}
           {...(props.id === undefined ? {} : { id: props.id })}
+          {...(props.variant === undefined ? {} : { variant: props.variant })}
         >
           {/* The recipe encodes "" as a real value, so Base UI never sees an empty
               selection; show the placeholder whenever no option matches. With no
