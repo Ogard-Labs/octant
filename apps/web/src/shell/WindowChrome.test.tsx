@@ -823,7 +823,7 @@ describe("WindowChrome", () => {
       "--octant-window-surface: var(--octant-workspace-translucent);",
     );
     expect(cssRule(".shell.shell--material-translucent")).toContain(
-      "--octant-panel-surface: transparent;",
+      "--octant-panel-surface: var(--octant-sheet-veil);",
     );
     expect(cssRule('html[data-octant-native-host="true"]')).toContain("overflow: clip;");
     expect(cssRule(".shell.shell-frame--standalone")).toContain("position: fixed;");

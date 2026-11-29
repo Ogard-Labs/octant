@@ -6,13 +6,70 @@ const styles = join(process.cwd(), "src");
 const read = (name: string): string => readFileSync(join(styles, name), "utf8");
 
 describe("window glass", () => {
-  it("lays one coat on the window and leaves the panes clear", () => {
+  it("lays one coat on the window and one sheet veil on the framed panel, leaving the rail and band on the coat", () => {
     const shell = read("styles/shell.css");
     const rule = /\.shell\.shell--material-translucent \{([^}]*)\}/.exec(shell)?.[1] ?? "";
     expect(rule).toContain("--octant-window-surface: var(--octant-workspace-translucent);");
-    for (const surface of ["sheet", "stage", "panel"]) {
+    for (const surface of ["sheet", "stage"]) {
       expect(rule).toContain(`--octant-${surface}-surface: transparent;`);
     }
+    // The panel (sidebar and stage together) is one pane on the glass: the
+    // workspace colour at 55% by default, written per level by the provider so
+    // coat and veil stay under the muted ink's floor.
+    expect(rule.replace(/\s+/g, " ")).toContain(
+      "--octant-sheet-veil: var( --octant-workspace-sheet-veil-subtle, color-mix(in srgb, var(--octant-workspace) 55%, transparent) );",
+    );
+    expect(rule).toContain("--octant-panel-surface: var(--octant-sheet-veil);");
+    expect(shell).toMatch(
+      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-sheet-veil: var\(\s*--octant-workspace-sheet-veil-strong,/,
+    );
+    // The sidebar paints the same veil, under the band only.
+    expect(shell).toMatch(
+      /\.shell-frame > \.sidebar::before \{[^}]*inset: var\(--oct-title-rail-h\) 0 0;[^}]*background: var\(--octant-sheet-veil, var\(--octant-sidebar-fill\)\);/,
+    );
+    // The panel's edge on glass is 12% of the ink over the veil.
+    expect(rule).toContain("--octant-pane-line-ink: 12%;");
+    expect(rule).toContain("--octant-pane-line-under: transparent;");
+  });
+
+  it("frames the opaque window one step further from its panel", () => {
+    const shell = read("styles/shell.css").replace(/\s+/g, " ");
+    expect(shell).toContain(
+      ".shell.shell-frame { --octant-ground-opaque: color-mix(in srgb, var(--octant-sidebar-opaque) 62%, black);",
+    );
+    expect(shell).toMatch(
+      /html\[data-octant-theme-mode="light"\] \.shell\.shell-frame \{ --octant-ground-opaque: color-mix\( in srgb, var\(--octant-sidebar-opaque\) 89%, var\(--octant-text-primary\) \);/,
+    );
+    expect(shell).toContain(
+      "var(--octant-text-primary) calc(var(--octant-pane-line-ink, 11%) * var(--oct-contrast-scale, 1)), var(--octant-pane-line-under, var(--octant-panel-opaque))",
+    );
+  });
+
+  it("gives reduced transparency and increased contrast the Glass-off panel, line and frame", () => {
+    const shell = read("styles/shell.css");
+    const fallbacks = [
+      /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "",
+      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\.shell, [^)]*\) \{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "",
+    ];
+    for (const rule of fallbacks) {
+      expect(rule).toContain("--octant-window-surface: var(--octant-ground-opaque);");
+      expect(rule).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
+      // Clearing these drops the veil and the glass line, so the sidebar paints
+      // its opaque fill and the line is the Glass-off 11% mixed into the pane.
+      for (const token of ["sheet-veil", "pane-line-ink", "pane-line-under"]) {
+        expect(rule).toContain(`--octant-${token}: initial;`);
+      }
+    }
+    // The Glass-off frame is declared on the frame for every material, so it
+    // carries into both fallbacks, and increased contrast keeps its strong line.
+    expect(shell).not.toMatch(/shell--material-opaque[^{]*\{[^}]*--octant-ground-opaque/);
+    expect(shell).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \.shell\.shell-frame \{\s*--octant-pane-line: var\(--octant-border-strong\);/,
+    );
   });
 
   it("draws a float on host glass dense and without a backdrop filter", () => {
