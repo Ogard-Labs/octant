@@ -33,7 +33,8 @@ export function CountTile(props: CountTileProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        pressable: { flex: stacked ? 0 : 1, borderRadius: 16 },
+        // Side by side the tiles share the row; stacked each takes its height.
+        pressable: stacked ? { borderRadius: 16 } : { flex: 1, borderRadius: 16 },
         face: stacked
           ? {
               minHeight: 52,
@@ -70,7 +71,7 @@ export function CountTile(props: CountTileProps) {
           lineHeight: 28,
         },
         label: {
-          flex: stacked ? 1 : 0,
+          ...(stacked ? { flex: 1 } : null),
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
         },
