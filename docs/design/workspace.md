@@ -4104,7 +4104,12 @@ shows a Memory row only when memory is unavailable (maintainer request,
 rows to show is omitted with its caption. Every row has one grammar: a 26px
 glyph tile, the name, the row's state as a small neutral chip, and a trailing
 chevron where the row opens (a row's own action, such as All pull requests,
-wraps under it when the dock is narrow rather than squeezing the chip). Rows are 44px, lift their ink on hover
+wraps under it when the dock is narrow rather than squeezing the chip). A
+row's icon action (Automations' +) stands in that chevron column, so its value
+still ends on the edge every value ends on. A path is in the mono face
+wherever the panel shows one (the Project's folder after its name, a worktree),
+and the gap after the name is its only separator, with no "·" (maintainer
+request, 2026-11-29). Rows are 44px, lift their ink on hover
 rather than taking a fill, and an open row's content starts under its name.
 Other servers stay behind a nested disclosure; none are stopped or removed by
 hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present.

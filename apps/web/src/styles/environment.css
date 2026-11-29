@@ -360,6 +360,10 @@ button.environment-link:active {
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
+  /* A path is mono wherever the panel shows one: the Project's in sans sat
+     one row above the worktree's in mono (seen 2026-11-29). The row's gap is
+     the only separator; a leading "·" read as a stray mark. */
+  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -443,6 +447,33 @@ button.environment-link:hover .environment-row__trailing {
   align-items: center;
   margin-inline-start: auto;
   padding-inline-end: var(--oct-space-1);
+}
+
+/* An icon action (Automations' "+") stands in the rows' chevron column, and
+   the summary beside it ends on the value edge every row ends on. Beside the
+   chevron's own slot it stood 3px right of that column and pushed
+   "1 automation" 32px left of the values above and below (seen 2026-11-29).
+   The 24px trigger is centred on the 14px column, so its end inset and the
+   header's are each the row inset or gap less half the difference. The hover
+   chevron gives way to the action; the hover fill still says the row opens. */
+.environment-group__head:has(> .environment-group__head-action .environment-menu-trigger) {
+  column-gap: 0;
+}
+
+.environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
+  > .environment-group__header {
+  padding-inline-end: calc(var(--oct-space-2) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2);
+}
+
+.environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
+  .environment-group__chevron {
+  display: none;
+}
+
+.environment-group__head-action:has(.environment-menu-trigger) {
+  padding-inline-end: calc(
+    var(--environment-row-inset) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2
+  );
 }
 
 /* Every row keeps the trailing slot a chevron takes, whether or not it opens

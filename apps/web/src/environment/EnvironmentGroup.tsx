@@ -43,10 +43,7 @@ export function EnvironmentRow(props: {
       <EnvironmentTile icon={props.icon} />
       <span className="environment-row__title">{props.label}</span>
       {props.path === undefined ? null : (
-        <span className="environment-row__path">
-          <span aria-hidden="true"> · </span>
-          {props.path}
-        </span>
+        <span className="environment-row__path">{props.path}</span>
       )}
       {props.detail === undefined ? null : (
         <span className="environment-row__detail">{props.detail}</span>
