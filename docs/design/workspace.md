@@ -1394,9 +1394,11 @@ wording, and reads are specified in [Start screen](start-screen.md).
   you and Working now read on mount and on change signals and add no timer;
   signals that arrive during a read become one more read once it lands. Pull
   requests and CI failures read the cached pull-request snapshot once on mount
-  and never poll; only an explicit refresh or a Project's opt-in cadence moves
-  that snapshot. Running services (every five seconds) and Computers (about
-  every ten) poll only while mounted and the window is visible.
+  and never poll; only an explicit refresh, the Pull requests page's
+  first-visit fetch ([Boards and integrations](#boards-and-integrations)) or a
+  Project's opt-in cadence moves that snapshot. Running services (every five
+  seconds) and Computers (about every ten) poll only while mounted and the
+  window is visible.
 - **No authority.** Answers, Open, Stop, and Start a fix go through the commands
   and confirmations the open thread or Environment already uses. An option is
   words sent as the thread's next turn, never an action. Start a fix opens a
@@ -2581,12 +2583,20 @@ lists active open and draft pull requests from authorized connected Code
 Projects. The same cached read backs the right dock's Pull requests tool and
 each Code thread's Environment group, scoped to the active Code thread's
 Project. The list is a cached read of a
-private host-local snapshot: opening it, navigating, and ordinary board
-queries do not call GitHub. GitHub is reached
-only by an explicit Refresh all or per-Project refresh, or — for Projects that
-opted in — by a bounded background refresh cadence, all through the installed
-authenticated `gh` CLI. The cadence is a journaled per-Project setting, off by
-default, floored at 30 seconds with a conservative default interval, backs off
+private host-local snapshot: navigating, ordinary board queries, the dock's
+tool and a visit to the page with a cached check do not call GitHub. GitHub is
+reached only by an explicit Refresh all or per-Project refresh, by the page's
+first visit, or — for Projects that opted in — by a bounded background refresh
+cadence, all through the installed authenticated `gh` CLI. The first visit
+fetches once, as Refresh does (maintainer decision, 2026-11-29): when the Pull
+requests page opens with GitHub connected and its pull-request read allowed, at
+least one listed Project is on GitHub, and no listed Project has a cached
+check (a failed one counts), it starts the same Refresh all, through the same
+route, authority and rate-limit handling, and shows its refreshing state and
+any refusal as Refresh does. A window starts this at most once while it stays
+loaded; every later visit reads the cache. It is the person opening the page,
+not a background poll, and a refused fetch is not retried. The cadence is a
+journaled per-Project setting, off by default, floored at 30 seconds with a conservative default interval, backs off
 on failure without advancing its per-Project sync position, skips re-observing
 cached merged/closed identities, and stops with an honest `unavailable` state
 when `gh` is missing or unauthenticated. Independent repository reads run
@@ -2614,7 +2624,8 @@ count (below); then the rows and, once more than 50 are listed, a quiet **Show m
 A soft one-line note at the foot says when some Project repositories could not
 be refreshed and that their cached pull requests are still shown. The pane is
 described under **The Pull requests reading pane** below. Before any Project has been
-refreshed the page is one centred empty state, a single sentence and a **Refresh** button,
+refreshed (while the first-visit fetch runs, or when it cannot start) the page is one
+centred empty state, a single sentence and a **Refresh** button,
 without the header's menus, the count or the search field. With rows listed and none chosen,
 the pane holds the panes' one empty state, centred. Under 760px the page
 is one column, the list or the pull request, with a back button over the

@@ -512,8 +512,10 @@ storage, or a missing pull-request capability hides it, the same gate that
 refuses that destination's read. It lists open pull requests across every Code
 Project the window can access, from the cached Project pull-request snapshot.
 Opening the card reads that cached snapshot and does not poll; the existing
-per-Project refresh cadence, and an explicit refresh on the Pull requests
-workspace, are what move the list. Two groups: **Waiting on your review**
+per-Project refresh cadence, an explicit refresh on the Pull requests
+workspace, and that page's
+[first-visit fetch](workspace.md#boards-and-integrations) are what move the
+list. Two groups: **Waiting on your review**
 (a review was requested from the signed-in person) and **Yours** (authored by
 that person). A pull request that is both is listed once, under waiting.
 Anything that is neither is left out. A row shows the title, a short
@@ -526,8 +528,9 @@ snapshot, so a remote window sees only the Projects it was granted.
 
 The card says "Nothing is waiting on you." only when the read succeeded and a
 refresh has reached every connected Project. The snapshot moves only on an
-explicit refresh or a Project's opt-in cadence, which is off by default, so a
-host that has never refreshed has not looked. A read that fails or is refused
+explicit refresh, the Pull requests page's first-visit fetch or a Project's
+opt-in cadence, which is off by default, so a host where none of these has run
+has not looked. A read that fails or is refused
 says "Octant could not read pull requests." A snapshot no refresh has reached
 says "Pull requests have not been checked yet.", and one where some connected
 Project was never refreshed says "Some Projects have not been checked yet.";
