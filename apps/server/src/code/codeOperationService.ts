@@ -1854,12 +1854,11 @@ export class CodeOperationService {
   readonly #options: CodeOperationServiceOptions;
   readonly #terminalOwners = new Map<string, TerminalOwner>();
   /**
-   * Terminal starts that have begun and not yet answered, by thread. A start
-   * resolves the thread's access and checkout root before its owner exists, so
-   * a worktree cleanup that looked in that gap would find nothing running in a
-   * folder a shell is about to open in.
+   * Terminal starts that have begun and not yet answered, keyed by thread and
+   * terminal id. Tracking by terminal id prevents double-counting while the
+   * start operation has already registered its owner and is awaiting launch.
    */
-  readonly #startingTerminals = new Map<string, number>();
+  readonly #startingTerminals = new Map<string, Map<string, number>>();
   /** Live output streams each window holds open, so revoking the window ends them. */
   readonly #liveTerminalStreams = new Map<string, Set<LiveTerminalStream>>();
   /**
@@ -1929,18 +1928,30 @@ export class CodeOperationService {
   ): Promise<CodeOperationResult> {
     const command = decodeCodeOperationCommand(rawCommand);
     const release = this.#options.events.actingFor?.(command.operationId, options.actor);
-    const starting = command.kind === "start-terminal" ? String(command.threadId) : undefined;
+    const starting =
+      command.kind === "start-terminal"
+        ? { threadId: String(command.threadId), terminalId: command.terminalId }
+        : undefined;
     if (starting !== undefined) {
-      this.#startingTerminals.set(starting, (this.#startingTerminals.get(starting) ?? 0) + 1);
+      let threadStarts = this.#startingTerminals.get(starting.threadId);
+      if (threadStarts === undefined) {
+        threadStarts = new Map();
+        this.#startingTerminals.set(starting.threadId, threadStarts);
+      }
+      threadStarts.set(starting.terminalId, (threadStarts.get(starting.terminalId) ?? 0) + 1);
     }
     try {
       return await this.#executeAs(windowId, command, options);
     } finally {
       release?.();
       if (starting !== undefined) {
-        const left = (this.#startingTerminals.get(starting) ?? 1) - 1;
-        if (left > 0) this.#startingTerminals.set(starting, left);
-        else this.#startingTerminals.delete(starting);
+        const threadStarts = this.#startingTerminals.get(starting.threadId);
+        if (threadStarts !== undefined) {
+          const left = (threadStarts.get(starting.terminalId) ?? 1) - 1;
+          if (left > 0) threadStarts.set(starting.terminalId, left);
+          else threadStarts.delete(starting.terminalId);
+          if (threadStarts.size === 0) this.#startingTerminals.delete(starting.threadId);
+        }
       }
     }
   }
@@ -1952,7 +1963,7 @@ export class CodeOperationService {
    * is asked for, and an owner only while its process still runs.
    */
   threadTerminalRunning(threadId: string): boolean {
-    if ((this.#startingTerminals.get(threadId) ?? 0) > 0) return true;
+    if ((this.#startingTerminals.get(threadId)?.size ?? 0) > 0) return true;
     for (const [terminalId, owner] of this.#terminalOwners) {
       if (owner.threadId !== threadId) continue;
       if (owner.starting !== undefined) return true;
@@ -1971,11 +1982,22 @@ export class CodeOperationService {
    * out immediately without waiting for another terminal command.
    */
   runningTerminalCounts(): ReadonlyMap<string, number> {
-    const counts = new Map<string, number>();
-    for (const [threadId, startingCount] of this.#startingTerminals) {
-      if (startingCount > 0) counts.set(threadId, startingCount);
+    const activeByThread = new Map<string, Set<string>>();
+    const recordActive = (threadId: string, terminalId: string) => {
+      let active = activeByThread.get(threadId);
+      if (active === undefined) {
+        active = new Set();
+        activeByThread.set(threadId, active);
+      }
+      active.add(terminalId);
+    };
+    for (const [threadId, threadStarts] of this.#startingTerminals) {
+      for (const terminalId of threadStarts.keys()) {
+        recordActive(threadId, terminalId);
+      }
     }
     for (const [terminalId, owner] of this.#terminalOwners) {
+      if (activeByThread.get(owner.threadId)?.has(terminalId) === true) continue;
       let active = owner.starting !== undefined;
       if (!active) {
         try {
@@ -1984,9 +2006,11 @@ export class CodeOperationService {
           active = false;
         }
       }
-      if (active) {
-        counts.set(owner.threadId, (counts.get(owner.threadId) ?? 0) + 1);
-      }
+      if (active) recordActive(owner.threadId, terminalId);
+    }
+    const counts = new Map<string, number>();
+    for (const [threadId, active] of activeByThread) {
+      if (active.size > 0) counts.set(threadId, active.size);
     }
     return counts;
   }
