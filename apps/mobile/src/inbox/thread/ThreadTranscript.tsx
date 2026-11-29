@@ -92,12 +92,7 @@ function SteeredMessages(props: {
       <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: "right" }}>
         {MOBILE_COPY.steeredMessage}
       </Text>
-      <MessageBubble
-        body={entry.body}
-        replyDetail={props.replyDetail}
-        role="user"
-        showActions={false}
-      />
+      <MessageBubble body={entry.body} replyDetail={props.replyDetail} role="user" />
     </View>
   ));
 }
@@ -300,7 +295,6 @@ export function useThreadTranscriptRows(
             replyDetail={props.replyDetail}
             body={turn.prompt}
             role="user"
-            showActions={false}
             testID={`mobile-work-prompt-${String(turn.turnId)}`}
             turnActions={props.turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
           />
@@ -313,6 +307,7 @@ export function useThreadTranscriptRows(
           {turn.response !== undefined && turn.response.length > 0 ? (
             <MessageBubble
               {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
+              actionRow={index === workTurns.length - 1}
               replyDetail={props.replyDetail}
               body={turn.response}
               role="assistant"
@@ -375,7 +370,6 @@ export function useThreadTranscriptRows(
               replyDetail={props.replyDetail}
               body={turn.prompt}
               role="user"
-              showActions={false}
               testID={`mobile-code-prompt-${turn.operationId}`}
               turnActions={props.turnActionsFor(
                 mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
@@ -397,6 +391,7 @@ export function useThreadTranscriptRows(
               testID={`mobile-code-reply-${turn.operationId}-${index}`}
               {...(index === turn.assistant.length - 1
                 ? {
+                    actionRow: turnIndex === codeTurns.length - 1,
                     ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
                     turnActions: props.turnActionsFor(
                       mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
@@ -545,7 +540,7 @@ export function useThreadTranscriptRows(
             replyDetail={props.replyDetail}
             body={content.body}
             role={content.role}
-            showActions={isLastAssistant}
+            actionRow={isLastAssistant}
             testID={`mobile-message-${content.contentId}`}
             turnActions={props.turnActionsFor(targets)}
             {...(content.parts === undefined ? {} : { parts: content.parts })}

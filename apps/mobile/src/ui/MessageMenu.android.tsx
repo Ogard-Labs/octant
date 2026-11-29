@@ -4,8 +4,8 @@ import { useTheme } from "../../design-system";
 import type { MessageMenuProps } from "./MessageMenu";
 
 /**
- * A message with its actions in a Material 3 dropdown menu on long press.
- * The same actions stay under the message for one tap.
+ * A message with its actions in a Material 3 dropdown menu on long press; the
+ * long press also shows the message's row of actions for one tap afterwards.
  */
 export function MessageMenu(props: MessageMenuProps) {
   const { scheme } = useTheme();
@@ -19,6 +19,7 @@ export function MessageMenu(props: MessageMenuProps) {
         }),
       )}
       colorScheme={scheme}
+      {...(props.onReveal === undefined ? {} : { onOpenMenu: props.onReveal })}
       onPressAction={({ nativeEvent }) => {
         const action = props.actions.find((entry) => entry.id === nativeEvent.event);
         if (action !== undefined) void action.onPress();
