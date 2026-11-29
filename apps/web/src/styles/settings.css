@@ -208,11 +208,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   animation-timeline: scroll(self block), scroll(self block);
 }
 
+/* Each keyframe names one end; the other is the property's 0px rest. */
 @keyframes settings-rail-fade-top {
-  from {
-    --settings-rail-fade-top: 0px;
-  }
-
   to {
     --settings-rail-fade-top: var(--oct-space-6);
   }
@@ -221,10 +218,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 @keyframes settings-rail-fade-bottom {
   from {
     --settings-rail-fade-bottom: var(--oct-space-6);
-  }
-
-  to {
-    --settings-rail-fade-bottom: 0px;
   }
 }
 

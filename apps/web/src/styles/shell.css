@@ -3679,7 +3679,7 @@ form > .work-composer-adapter__attachments {
    (maintainer request, 2026-11-29). */
 .code-home__suggestion-icon {
   margin-bottom: var(--oct-space-1);
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg-2);
 }
 
 .code-home__suggestions .draft-thread__intent-label {
