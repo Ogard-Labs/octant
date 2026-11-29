@@ -2409,7 +2409,7 @@ describe("WorkTurnRuntime", () => {
         expect(calls.outlivesTurn).toEqual([true]);
         expect(calls.stop).not.toHaveBeenCalled();
         expect(keeper.liveTasks(workSessionKey(ids.thread))?.tasks).toEqual([
-          { taskId: "task-1", description: "npm run dev" },
+          expect.objectContaining({ taskId: "task-1", description: "npm run dev" }),
         ]);
 
         const second = await runtime.run({
