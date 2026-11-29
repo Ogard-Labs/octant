@@ -134,17 +134,18 @@ export async function readRemoteFinishWaitTarget(
     hasPendingDecision: false,
     hasQueuedMessage: false,
     done: response.state === "done",
+    ...(response.doneAt === undefined ? {} : { doneAt: response.doneAt }),
     ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
   };
   return {
     kind: "present",
     facts,
-    ...(latestCompletedTurn === undefined
+    ...(response.lastCompletedTurnId === undefined
       ? {}
-      : {
-          baselineTurnId: latestCompletedTurn.turnId,
-          baselineTurnAt: latestCompletedTurn.completedAt,
-        }),
+      : { baselineTurnId: response.lastCompletedTurnId }),
+    ...(response.lastCompletedTurnAt === undefined
+      ? {}
+      : { baselineTurnAt: response.lastCompletedTurnAt }),
     baselineDone: response.state === "done",
     ...(member === undefined ? {} : { memberName: member.name }),
   };

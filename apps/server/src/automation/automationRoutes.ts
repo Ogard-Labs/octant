@@ -921,12 +921,19 @@ async function handleCommand(
       return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
     }
     remoteFinishTarget = remote.verified;
+    const {
+      baselineTurnId: _clientBaselineId,
+      baselineTurnAt: _clientBaselineAt,
+      baselineDone: _clientBaselineDone,
+      targetMemberName: _clientMemberName,
+      ...cleanTrigger
+    } = trigger;
     command = {
       ...checked,
       definition: {
         ...checked.definition,
         trigger: decodeAutomationThreadFinishedTrigger({
-          ...trigger,
+          ...cleanTrigger,
           ...(remote.memberName === undefined ? {} : { targetMemberName: remote.memberName }),
           ...(remote.baselineTurnId === undefined ? {} : { baselineTurnId: remote.baselineTurnId }),
           ...(remote.baselineTurnAt === undefined ? {} : { baselineTurnAt: remote.baselineTurnAt }),
@@ -969,10 +976,17 @@ async function handleCommand(
       return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
     }
     remoteFinishTarget = remote.verified;
+    const {
+      baselineTurnId: _clientWaitBaselineId,
+      baselineTurnAt: _clientWaitBaselineAt,
+      baselineDone: _clientWaitBaselineDone,
+      targetMemberName: _clientWaitMemberName,
+      ...cleanWait
+    } = checked.wait;
     command = {
       ...checked,
       wait: decodeAutomationFinishWaitSpec({
-        ...checked.wait,
+        ...cleanWait,
         ...(remote.memberName === undefined ? {} : { targetMemberName: remote.memberName }),
         ...(remote.baselineTurnId === undefined ? {} : { baselineTurnId: remote.baselineTurnId }),
         ...(remote.baselineTurnAt === undefined ? {} : { baselineTurnAt: remote.baselineTurnAt }),

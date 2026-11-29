@@ -347,8 +347,9 @@ export function createPeerThreadsHostPort(
         }
         const works = deps.code.runtimeWorks(code.id);
         const latestCompleted = latestCompletedCodeTurn(works);
-        if (code.markedDoneAt !== undefined || code.completedAt !== undefined) {
-          return { state: "done", ...latestCompleted };
+        const doneAt = code.markedDoneAt ?? code.completedAt;
+        if (doneAt !== undefined) {
+          return { state: "done", doneAt: String(doneAt), ...latestCompleted };
         }
         const { state } = codeSiblingThreadState(code, deps.code);
         const mapped = mapSiblingStateToPeer(state);
@@ -367,7 +368,12 @@ export function createPeerThreadsHostPort(
         }
         const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
         if (work.completedAt !== undefined || work.completionConfirmed === true) {
-          return { state: "done", ...latestCompleted };
+          const doneAt = work.completedAt ?? work.updatedAt;
+          return {
+            state: "done",
+            ...(doneAt === undefined ? {} : { doneAt: String(doneAt) }),
+            ...latestCompleted,
+          };
         }
         const { state } = workSiblingThreadState(work, deps.work);
         const mapped = mapSiblingStateToPeer(state);

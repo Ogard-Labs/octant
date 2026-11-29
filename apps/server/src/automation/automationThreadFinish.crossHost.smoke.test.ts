@@ -318,13 +318,24 @@ function attachAutomationSide(
     },
   });
 
-  const makeWatcher = (targetProjection: AutomationProjection) =>
+  const makeWatcher = (
+    targetProjection: AutomationProjection,
+    overrides?: {
+      readonly readRemoteTarget?: ConstructorParameters<
+        typeof AutomationThreadFinishWatcher
+      >[0]["readRemoteTarget"];
+      readonly wake?: () => void;
+    },
+  ) =>
     new AutomationThreadFinishWatcher({
       store,
       projection: targetProjection,
       dispatch: dispatchService,
       readTarget: () => ({ kind: "unavailable", reason: "missing" }),
-      readRemoteTarget: (input) => readRemoteFinishWaitTarget(host.remoteThreads, input),
+      readRemoteTarget:
+        overrides?.readRemoteTarget ??
+        ((input) => readRemoteFinishWaitTarget(host.remoteThreads, input)),
+      ...(overrides?.wake === undefined ? {} : { wake: overrides.wake }),
       now: () => clockIso,
       ...(options?.remotePollInitialDelayMs === undefined
         ? {}
@@ -1373,5 +1384,174 @@ describe("cross-host thread finish waits over a hub", () => {
     await spokeAuto.flushDispatches();
     expect(postRecovery.firedRunIds).toHaveLength(0);
     expect(spokeAuto.dispatched).toHaveLength(2);
+  });
+
+  it("excludes in-flight polls from wake deadlines, expires before backoff polls, uses remote doneAt, and handles no-baseline clock skew", async () => {
+    const network = new HubTestNetwork();
+    // Brand-new thread on Hub: NO baseline completed turn yet!
+    const hubThread: MutableRemoteThreadState = {
+      deleted: false,
+      state: { state: "working" },
+    };
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.64.14.1",
+      network,
+      peerThreadsHost: fakeRemoteHost(hubThread),
+      cleanups,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const spoke = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.14.2",
+      network,
+      cleanups,
+    });
+    await joinSpoke(hub, spoke);
+    expect(
+      hub.hub.setReadThreads(
+        { projects: [REMOTE_PROJECT], depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+
+    const spokeAuto = attachAutomationSide(spoke);
+
+    // 1. In-flight slow poll exclusion & expiry before next backoff poll.
+    const shortExpiry = "2026-11-29T12:01:00.000Z" as UtcTimestamp;
+    const expiryWaitRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: FOLLOW_UP_THREAD,
+        mode: "work",
+        projectId: FOLLOW_UP_PROJECT,
+        taskPrompt: "Wait with short expiry.",
+        targetThreadId: String(REMOTE_THREAD),
+        targetMode: "code",
+        targetProjectId: String(REMOTE_PROJECT),
+        targetMemberId: hub.hostId,
+        condition: "turn-finished",
+        expiresAt: shortExpiry,
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(expiryWaitRes.body.kind).toBe("automation-created");
+    if (expiryWaitRes.body.kind !== "automation-created") throw new Error("expected created");
+    const expiryAutoId = expiryWaitRes.body.automation.id;
+
+    let releaseSlowPoll: (() => void) | undefined;
+    let wakeCalls = 0;
+    let delaySeenDuringWake: number | undefined;
+    let blockNextPoll = true;
+    const slowWatcher = spokeAuto.makeWatcher(spokeAuto.projection, {
+      wake: () => {
+        wakeCalls += 1;
+        delaySeenDuringWake = slowWatcher.nextCheckDelayMs();
+      },
+      readRemoteTarget: async (input) => {
+        if (blockNextPoll) {
+          blockNextPoll = false;
+          await new Promise<void>((resolve) => {
+            releaseSlowPoll = resolve;
+          });
+        }
+        return readRemoteFinishWaitTarget(spoke.remoteThreads, input);
+      },
+    });
+
+    // While the remote poll is in flight, nextCheckDelayMs MUST exclude it (no 1ms busy loop!).
+    const inFlightPromise = slowWatcher.reconcileRemote();
+    expect(slowWatcher.nextCheckDelayMs()).toBeUndefined();
+
+    // Release the slow poll: wake fires AFTER in-flight clears and schedules the 30s backoff.
+    releaseSlowPoll?.();
+    await inFlightPromise;
+    expect(wakeCalls).toBeGreaterThanOrEqual(1);
+    expect(delaySeenDuringWake).toBe(30_000);
+    expect(slowWatcher.nextCheckDelayMs()).toBe(30_000);
+
+    // Poll once more at +30s (still working -> backs off to 60s, nextPollAt = 12:01:30Z, AFTER expiresAt = 12:01:00Z!).
+    spokeAuto.setClock("2026-11-29T12:00:30.000Z");
+    await slowWatcher.reconcileRemote();
+    expect(slowWatcher.nextCheckDelayMs()).toBe(30_000); // 30s until expiresAt (12:01:00Z), before 60s backoff poll (12:01:30Z).
+
+    // At expiresAt (12:01:00Z), reconcileRemote MUST be eligible and expire the wait instead of spinning at 1ms.
+    spokeAuto.setClock(shortExpiry);
+    expect(slowWatcher.nextCheckDelayMs()).toBe(1);
+    const expiredSummary = await slowWatcher.reconcileRemote();
+    expect(expiredSummary.expiredAutomationIds).toEqual([expiryAutoId]);
+    expect(spokeAuto.projection.getFinishWait(expiryAutoId)?.state).toBe("expired");
+    expect(slowWatcher.nextCheckDelayMs()).toBeUndefined();
+
+    // 2. Remote clock 5 seconds behind local armedAt on a thread with NO baseline turn -> first turn still fires!
+    spokeAuto.setClock("2026-11-29T12:05:05.000Z");
+    const skewWaitRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: FOLLOW_UP_THREAD,
+        mode: "work",
+        projectId: FOLLOW_UP_PROJECT,
+        taskPrompt: "Continue after first skewed turn.",
+        targetThreadId: String(REMOTE_THREAD),
+        targetMode: "code",
+        targetProjectId: String(REMOTE_PROJECT),
+        targetMemberId: hub.hostId,
+        condition: "turn-finished",
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(skewWaitRes.body.kind).toBe("automation-created");
+    if (skewWaitRes.body.kind !== "automation-created") throw new Error("expected created");
+    const skewAutoId = skewWaitRes.body.automation.id;
+    expect(spokeAuto.projection.getFinishWait(skewAutoId)?.baselineTurnId).toBeUndefined();
+
+    // First turn completes 2s after arming on Hub, whose clock is 5s behind (12:05:02Z < local armedAt 12:05:05Z).
+    hubThread.state = {
+      state: "idle",
+      lastCompletedTurnId: FINISHING_TURN_ID,
+      lastCompletedTurnAt: "2026-11-29T12:05:02.000Z",
+    };
+    spokeAuto.setClock("2026-11-29T12:05:35.000Z");
+    const skewSummary = await spokeAuto.watcher.reconcileRemote();
+    await spokeAuto.flushDispatches();
+    expect(skewSummary.firedRunIds).toHaveLength(1);
+    expect(spokeAuto.projection.getFinishWait(skewAutoId)?.state).toBe("fired");
+
+    // 3. Remote done wait: turn completed 2 days ago, marked done just now with authoritative doneAt -> fires cleanly (not missed!).
+    const doneArmRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: FOLLOW_UP_THREAD,
+        mode: "work",
+        projectId: FOLLOW_UP_PROJECT,
+        taskPrompt: "Run when remote thread is marked done.",
+        targetThreadId: String(REMOTE_THREAD),
+        targetMode: "code",
+        targetProjectId: String(REMOTE_PROJECT),
+        targetMemberId: hub.hostId,
+        condition: "done",
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(doneArmRes.body.kind).toBe("automation-created");
+    if (doneArmRes.body.kind !== "automation-created") throw new Error("expected created");
+    const doneAutoId = doneArmRes.body.automation.id;
+
+    // Hub completes another turn right away, then 2 days later the person marks the thread done.
+    hubThread.state = {
+      state: "done",
+      lastCompletedTurnId: SECOND_FAKE_TURN_ID,
+      lastCompletedTurnAt: "2026-11-29T12:10:00.000Z",
+      doneAt: "2026-12-01T12:10:00.000Z",
+    };
+    spokeAuto.setClock("2026-12-01T12:10:30.000Z");
+    const doneSummary = await spokeAuto.watcher.reconcileRemote({ force: true });
+    await spokeAuto.flushDispatches();
+    expect(doneSummary.firedRunIds).toHaveLength(1);
+    expect(doneSummary.missedAutomationIds).toEqual([]);
+    expect(spokeAuto.projection.getFinishWait(doneAutoId)?.state).toBe("fired");
   });
 });

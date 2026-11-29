@@ -140,6 +140,21 @@ export class AutomationThreadFinishWatcher {
   }
 
   /**
+   * Clears any boot-time `not-ready` poll backoffs once hub remote transport
+   * finishes binding and wakes the scheduler so armed cross-host waits check
+   * immediately instead of waiting out the initial backoff.
+   */
+  notifyRemoteReady(): void {
+    if (this.#closed) return;
+    for (const [key, state] of this.#remotePollStates.entries()) {
+      if (state.lastObservedKey === "not-ready") {
+        this.#remotePollStates.delete(key);
+      }
+    }
+    this.#wake?.();
+  }
+
+  /**
    * Entry point wired to `journal.subscribeCommitted`. Performs an O(1) lookup
    * against currently armed local target thread ids so commits with no
    * matching local wait do no work.
@@ -224,17 +239,34 @@ export class AutomationThreadFinishWatcher {
     const missedAutomationIds: Array<AutomationId> = [];
     const expiredAutomationIds: Array<AutomationId> = [];
     const unavailableAutomationIds: Array<AutomationId> = [];
-    if (this.#closed || this.#readRemoteTarget === undefined) {
+    if (this.#closed) {
       return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
     }
     const armed = this.#projection.listArmedFinishWaits();
     this.#pruneRemotePollStates(armed);
     const nowMs = Date.parse(this.#now());
+    if (this.#readRemoteTarget === undefined) {
+      // Even without a configured remote transport, expire cross-host waits
+      // once their expiry arrives so `nextCheckDelayMs()` never spins.
+      for (const entry of armed) {
+        if (entry.wait.targetMemberId === undefined) continue;
+        if (nowMs < Date.parse(entry.wait.expiresAt)) continue;
+        const outcome = this.#applyEvaluation(entry.definition, entry.wait, { kind: "offline" });
+        recordOutcome(entry.definition.id, outcome, {
+          firedRunIds,
+          missedAutomationIds,
+          expiredAutomationIds,
+          unavailableAutomationIds,
+        });
+      }
+      return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
+    }
     const due = armed.filter((entry) => {
       if (entry.wait.targetMemberId === undefined) return false;
       const key = String(entry.definition.id);
       if (this.#inFlightRemote.has(key)) return false;
       if (options?.force === true) return true;
+      if (nowMs >= Date.parse(entry.wait.expiresAt)) return true;
       const schedule = this.#remotePollStates.get(key);
       return schedule === undefined || nowMs >= schedule.nextPollAtMs;
     });
@@ -270,11 +302,16 @@ export class AutomationThreadFinishWatcher {
         delay = delay === undefined ? candidate : Math.min(delay, candidate);
         continue;
       }
+      const key = String(entry.definition.id);
+      // An in-flight remote poll wakes the scheduler once it settles; keeping it
+      // in this deadline while network I/O runs would cause a 1 ms busy loop.
+      if (this.#inFlightRemote.has(key)) {
+        continue;
+      }
       if (this.#readRemoteTarget === undefined) {
         delay = delay === undefined ? untilExpiry : Math.min(delay, untilExpiry);
         continue;
       }
-      const key = String(entry.definition.id);
       const schedule = this.#remotePollStates.get(key);
       const untilPoll = schedule === undefined ? 1 : Math.max(1, schedule.nextPollAtMs - nowMs);
       const candidate = Math.min(untilPoll, untilExpiry);
@@ -311,14 +348,24 @@ export class AutomationThreadFinishWatcher {
     const key = String(automationId);
     if (this.#inFlightRemote.has(key)) return { kind: "none" };
     this.#inFlightRemote.add(key);
+    let shouldWake = false;
     try {
-      const read = await this.#readRemoteTarget({
-        memberId: String(memberId),
-        threadId: String(capturedWait.targetThreadId),
-        mode: capturedWait.targetMode,
-        projectId: String(capturedWait.targetProjectId),
-      });
-      if (this.#closed || read.kind === "not-ready") return { kind: "none" };
+      let read: RemoteFinishWaitPollRead;
+      try {
+        read = await this.#readRemoteTarget({
+          memberId: String(memberId),
+          threadId: String(capturedWait.targetThreadId),
+          mode: capturedWait.targetMode,
+          projectId: String(capturedWait.targetProjectId),
+        });
+      } catch {
+        read = {
+          kind: "offline",
+          reason: "unreachable",
+          message: "That computer is unreachable right now.",
+        };
+      }
+      if (this.#closed) return { kind: "none" };
       // Re-read after awaiting network I/O so a cancel, archive, or concurrent
       // fire is never clobbered by a stale poll response.
       const definition = this.#projection.getDefinition(automationId);
@@ -330,6 +377,27 @@ export class AutomationThreadFinishWatcher {
         String(wait.waitId) !== String(capturedWait.waitId)
       ) {
         this.#remotePollStates.delete(key);
+        return { kind: "none" };
+      }
+      if (read.kind === "not-ready") {
+        const nowMs = Date.parse(this.#now());
+        if (nowMs >= Date.parse(wait.expiresAt)) {
+          const outcome = this.#applyEvaluation(definition, wait, { kind: "offline" });
+          this.#remotePollStates.delete(key);
+          shouldWake = true;
+          return outcome;
+        }
+        this.#remotePollStates.set(
+          key,
+          nextRemoteFinishWaitPoll({
+            nowMs,
+            observedKey: "not-ready",
+            previous: this.#remotePollStates.get(key),
+            initialDelayMs: this.#remotePollInitialDelayMs,
+            maxDelayMs: this.#remotePollMaxDelayMs,
+          }),
+        );
+        shouldWake = true;
         return { kind: "none" };
       }
       const target = remoteReadToTargetFacts(read);
@@ -348,13 +416,19 @@ export class AutomationThreadFinishWatcher {
             maxDelayMs: this.#remotePollMaxDelayMs,
           }),
         );
-        this.#wake?.();
+        shouldWake = true;
       } else {
         this.#remotePollStates.delete(key);
+        shouldWake = true;
       }
       return outcome;
     } finally {
       this.#inFlightRemote.delete(key);
+      // Wake strictly after clearing `#inFlightRemote` so the scheduler computes
+      // the next backoff/expiry timer using the newly settled state.
+      if (shouldWake && !this.#closed) {
+        this.#wake?.();
+      }
     }
   }
 

@@ -368,11 +368,16 @@ function isCompletedTurnAfterBaseline(
   }
   const completedMs = Date.parse(latest.completedAt);
   if (!Number.isFinite(completedMs)) return false;
-  // Cross-host waits compare against the target host's own baseline turn
-  // timestamp when captured so slight clock skew between computers never hides
-  // a newly completed turn while still rejecting stale turns.
-  if (wait.targetMemberId !== undefined && wait.baselineTurnAt !== undefined) {
-    return completedMs >= Date.parse(wait.baselineTurnAt);
+  if (wait.targetMemberId !== undefined) {
+    // Cross-host waits compare in the target computer's own clock domain when a
+    // baseline turn timestamp was captured at arming; when arming confirmed no
+    // completed turn existed yet (`baselineTurnId === undefined`), any valid
+    // completed turn that subsequently appears is strictly newer than the empty
+    // baseline regardless of clock skew between the two computers.
+    if (wait.baselineTurnAt !== undefined) {
+      return completedMs >= Date.parse(wait.baselineTurnAt);
+    }
+    return wait.baselineTurnId === undefined;
   }
   return completedMs >= Date.parse(wait.armedAt);
 }
@@ -394,12 +399,18 @@ function matchFinishCondition(
     if (!target.done) return undefined;
     if (wait.targetMemberId !== undefined) {
       const latest = target.latestCompletedTurn;
-      if (latest !== undefined && isCompletedTurnAfterBaseline(latest, wait)) {
-        return { attestedTurnId: latest.turnId, finishedAt: latest.completedAt };
-      }
-      if (wait.baselineDone === true) return undefined;
-      const attestedTurnId = wait.waitId === undefined ? "done" : `done:${String(wait.waitId)}`;
-      return { attestedTurnId, finishedAt: target.doneAt ?? now };
+      const hasNewTurn = latest !== undefined && isCompletedTurnAfterBaseline(latest, wait);
+      if (wait.baselineDone === true && !hasNewTurn) return undefined;
+      const attestedTurnId = hasNewTurn
+        ? latest.turnId
+        : wait.waitId === undefined
+          ? "done"
+          : `done:${String(wait.waitId)}`;
+      // Prefer the remote host's authoritative done transition timestamp so a
+      // thread marked done days after its last turn does not falsely trigger
+      // the 24-hour lateness limit. Fall back cleanly for older hosts omitting `doneAt`.
+      const finishedAt = target.doneAt ?? (hasNewTurn ? latest.completedAt : now);
+      return { attestedTurnId, finishedAt };
     }
     const finishedAt = target.doneAt ?? target.latestCompletedTurn?.completedAt;
     if (finishedAt === undefined) return undefined;

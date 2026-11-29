@@ -1339,7 +1339,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       automationThreadFinishWatcher.onCommittedAppend(append),
     );
     unsubscribeRemoteThreadsBound = deps.hostSiblingThreadsSlot?.onRemoteBound(() =>
-      automationScheduler.poke(),
+      automationThreadFinishWatcher.notifyRemoteReady(),
     );
     automationScheduler.start();
   }

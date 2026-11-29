@@ -401,4 +401,98 @@ describe("thread-finished arming and evaluation policy", () => {
       }),
     ).toMatchObject({ kind: "unavailable", reason: "grant-removed" });
   });
+
+  it("evaluates remote done waits against doneAt rather than an older turn timestamp", () => {
+    const memberId = "77777777-7777-4777-8777-777777777777" as never;
+    const waitId = "88888888-8888-4888-8888-888888888889" as never;
+    const remoteDoneWait = {
+      waitId,
+      targetThreadId: TARGET_ID,
+      targetMode: "code" as const,
+      targetProjectId: PROJECT_ID,
+      targetMemberId: memberId,
+      condition: "done" as const,
+      armedAt: "2026-11-28T10:00:00.000Z" as UtcTimestamp,
+      expiresAt: "2026-12-05T10:00:00.000Z" as UtcTimestamp,
+      baselineTurnId: "turn-1" as AutomationOpaqueReference,
+      baselineTurnAt: "2026-11-28T09:50:00.000Z" as UtcTimestamp,
+      baselineDone: false,
+      state: "armed" as const,
+    };
+
+    // Turn finished 2 days ago, person marks the remote thread done just now -> fires cleanly (not missed!).
+    expect(
+      evaluateThreadFinishWait({
+        wait: remoteDoneWait,
+        target: presentTarget({
+          done: true,
+          doneAt: "2026-11-30T10:19:30.000Z" as UtcTimestamp,
+          latestCompletedTurn: {
+            turnId: "turn-2",
+            completedAt: "2026-11-28T10:15:00.000Z" as UtcTimestamp,
+          },
+        }),
+        now: "2026-11-30T10:20:00.000Z" as UtcTimestamp,
+      }),
+    ).toEqual({
+      kind: "fire",
+      attestedTurnId: "turn-2",
+      finishedAt: "2026-11-30T10:19:30.000Z",
+    });
+
+    // If doneAt itself is >24h old when observed after being offline -> held as missed.
+    expect(
+      evaluateThreadFinishWait({
+        wait: remoteDoneWait,
+        target: presentTarget({
+          done: true,
+          doneAt: "2026-11-28T10:16:00.000Z" as UtcTimestamp,
+          latestCompletedTurn: {
+            turnId: "turn-2",
+            completedAt: "2026-11-28T10:15:00.000Z" as UtcTimestamp,
+          },
+        }),
+        now: "2026-11-30T10:20:00.000Z" as UtcTimestamp,
+      }),
+    ).toMatchObject({
+      kind: "missed",
+      attestedTurnId: "turn-2",
+      finishedAt: "2026-11-28T10:16:00.000Z",
+    });
+  });
+
+  it("fires a cross-host wait with no baseline turn even when the remote clock lags behind local armedAt", () => {
+    const memberId = "77777777-7777-4777-8777-777777777777" as never;
+    const waitId = "88888888-8888-4888-8888-888888888890" as never;
+    const noBaselineWait = {
+      waitId,
+      targetThreadId: TARGET_ID,
+      targetMode: "code" as const,
+      targetProjectId: PROJECT_ID,
+      targetMemberId: memberId,
+      condition: "turn-finished" as const,
+      armedAt: "2026-11-28T10:00:05.000Z" as UtcTimestamp,
+      expiresAt: EXPIRES_AT,
+      baselineDone: false,
+      state: "armed" as const,
+    };
+
+    // Remote clock is 5s behind local armedAt: first turn completes 2s after arming at 10:00:02Z.
+    expect(
+      evaluateThreadFinishWait({
+        wait: noBaselineWait,
+        target: presentTarget({
+          latestCompletedTurn: {
+            turnId: "turn-first",
+            completedAt: "2026-11-28T10:00:02.000Z" as UtcTimestamp,
+          },
+        }),
+        now: "2026-11-28T10:00:35.000Z" as UtcTimestamp,
+      }),
+    ).toEqual({
+      kind: "fire",
+      attestedTurnId: "turn-first",
+      finishedAt: "2026-11-28T10:00:02.000Z",
+    });
+  });
 });
