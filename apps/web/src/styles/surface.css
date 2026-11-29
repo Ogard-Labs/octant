@@ -1494,12 +1494,21 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    destination page covers it and no tool pane (a browser, files, a diff)
    shares it, the fill goes clear the way it does for a start screen, so the
    ground stands beside the plate in either material; a tool pane in a split
-   keeps the solid fill under it. Reduced transparency and increased contrast
-   keep the fill, and a stage with no ground behind it is not touched. */
+   keeps the solid fill under it. A start screen goes clear the same way when
+   the ground runs behind everything: the start-only clearing above holds only
+   for the Start screens setting, so with Everything chosen Code Home showed
+   no ground at all, less than with Start screens. Reduced transparency and
+   increased contrast keep the fill, and a stage with no ground behind it is
+   not touched. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell-frame:has(
-      .workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"])
+      .workspace-pane:is(
+        [data-surface-kind="thread"],
+        [data-surface-kind="side-chat"],
+        [data-surface-kind="welcome"],
+        [data-surface-kind="draft-thread"]
+      )
     ):not(
       :has(
         .primary-workspace-layer

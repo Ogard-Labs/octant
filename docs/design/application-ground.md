@@ -168,7 +168,10 @@ decision 2026-11-28; [Thread view](thread-view.md)). A pane's veil is the window
 coat's own colour at 94% in either material; a destination page under Glass
 keeps the coat itself, and the ground steps down to an eighth while a page is
 up. A start screen (a welcome or a new thread) is the one exception and
-stays open on the ground, but only its stage. A tool's pane is never on the
+stays open on the ground, but only its stage, with the ground behind start
+screens or behind everything: behind everything never shows less than behind
+start screens (with Glass off the pane fill under a start screen hid the ground
+on Code Home, seen 2026-11-29). A tool's pane is never on the
 ground: a dock tile, the dock's overview and the bottom panel are the pane
 colour, opaque, wherever a ground is on (beside a start screen and beside a
 thread, on an opaque window and under Glass; `surface.css`). The Environment

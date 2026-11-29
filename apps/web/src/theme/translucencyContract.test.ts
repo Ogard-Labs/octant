@@ -65,7 +65,8 @@ describe("window glass", () => {
   it("draws a person's message and a glass card near opaque with no blur in the desktop app, and the composer only while Glass is off", () => {
     const css = read("styles/octant.css");
     const rule =
-      /html\[data-octant-desktop-window="true"\]\s*:is\([\s\S]*?\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+      /html\[data-octant-desktop-window="true"\]\s*:is\([\s\S]*?\)\s*\{([^}]*)\}/.exec(css)?.[1] ??
+      "";
     expect(rule).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");
     expect(rule).toContain("backdrop-filter: none;");
     const selectors =
@@ -346,13 +347,17 @@ describe("the ground behind a thread and Home", () => {
     }
   });
 
-  it("clears the pane fill under a thread over a ground, but not under a page, beside a tool pane, or where transparency is reduced", () => {
+  it("clears the pane fill under a thread or a start screen over a ground, but not under a page, beside a tool pane, or where transparency is reduced", () => {
     const surface = flat(read("styles/surface.css"));
     const clear =
       /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--app-backdrop\.shell-frame:has\( (\.workspace-pane:is\([^)]*\)) \):not\( :has\( \.primary-workspace-layer > :is\(([^)]*)\) \), :has\( \.workspace-pane:not\(([^)]*)\) \) \) > \.workspace-layer::before \{ background: transparent; \}/.exec(
         surface,
       );
-    expect(clear?.[1]).toBe(threadPane);
+    // A start screen too: with the ground behind everything, the opaque fill
+    // hid it on Code Home while the Start screens setting showed it.
+    expect(clear?.[1]).toBe(
+      '.workspace-pane:is( [data-surface-kind="thread"], [data-surface-kind="side-chat"], [data-surface-kind="welcome"], [data-surface-kind="draft-thread"] )',
+    );
     expect(clear?.[2]).toContain(".agents-center-layer");
     // Any pane that is not a thread or a start screen keeps the solid fill.
     expect(clear?.[3]?.trim()).toBe(
