@@ -42,7 +42,7 @@ function group(
     readiness: "ready",
     driverLabel: "Ollama",
     endpointHost: undefined,
-    executionHost: "Local host",
+    executionHost: "This computer",
     sections: [{ id: "all-models", label: "All models", models }],
   };
 }

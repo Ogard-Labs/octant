@@ -34,7 +34,7 @@ import {
 
 const driverLabels: Readonly<Record<Exclude<ProviderDriverKind, AcpAgentKind>, string>> = {
   codex: "Codex",
-  claude: "Claude Agent SDK",
+  claude: "Claude Code",
   opencode: "OpenCode",
   pi: "Pi RPC",
   "oh-my-pi": "Oh My Pi",
@@ -82,7 +82,7 @@ export function endpointHostOf(instance: ProviderInstance): string | undefined {
   }
 }
 
-const localExecutionHost = "Local host";
+const localExecutionHost = "This computer";
 
 export interface ModelBadge {
   readonly kind: "tools" | "vision" | "reasoning" | "local" | "context-limit";

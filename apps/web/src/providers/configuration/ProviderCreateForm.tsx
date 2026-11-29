@@ -434,7 +434,7 @@ export function ProviderCreateForm(
                 options={[
                   { id: "opencode", group: "Coding agents", label: "OpenCode" },
                   { id: "codex", group: "Coding agents", label: "Codex" },
-                  { id: "claude", group: "Coding agents", label: "Claude Agent SDK" },
+                  { id: "claude", group: "Coding agents", label: "Claude Code" },
                   { id: "pi", group: "Coding agents", label: "Pi RPC" },
                   { id: "oh-my-pi", group: "Coding agents", label: "Oh My Pi" },
                   ...ACP_AGENT_KINDS.map((kind) => ({
