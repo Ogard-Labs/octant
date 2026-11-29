@@ -66,6 +66,12 @@ function folderInTheWayMessage(path: string): string {
   return `The folder ${path} is in the way: Git no longer lists it as a worktree, but it is still there. Move it away, then restore again.`;
 }
 
+function locationUnavailableMessage(customRoot: string | undefined): string {
+  return customRoot === undefined
+    ? "The folder where this worktree was created is not available right now. Mount the drive or reconnect the folder, then restore again."
+    : `The folder ${customRoot} where this worktree was created is not available right now. Mount the drive or reconnect the folder, then restore again.`;
+}
+
 /** Where a receipt's cleanup stands, or nothing while the thread may use its folder. */
 export function cleanedUpStanding(
   receipt: Pick<ManagedWorktreeReceipt, "state" | "reclaim"> | undefined,
@@ -197,6 +203,11 @@ function mapRefusal(
       case "unverified":
       case "mismatched":
         return cleanedUpRefusal("unverified");
+      case "location-unavailable":
+        return cleanedUpRefusal(
+          "needs-attention",
+          locationUnavailableMessage(receipt.customWorktreeRoot),
+        );
       default:
         // Waiting would not help: the person has to look at the folder.
         return cleanedUpRefusal("needs-attention");

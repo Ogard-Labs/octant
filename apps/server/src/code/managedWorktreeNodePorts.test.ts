@@ -1190,20 +1190,58 @@ describe("managed worktree Node ports", () => {
 
     // Clearing the setting leaves the existing worktree in place and keeps it reclaimable/restorable.
     configuredLocation = undefined;
-    const reclaimService = new ManagedWorktreeReclaimService({
+    let customMountAvailable = true;
+    const guardedReclaimService = new ManagedWorktreeReclaimService({
       receipts,
       ...ports,
+      filesystem: {
+        ...ports.filesystem,
+        ensureParentDirectory: async (path, stop) =>
+          customMountAvailable
+            ? (ports.filesystem.ensureParentDirectory?.(path, stop) ?? { status: "ready" })
+            : { status: "unavailable" },
+      },
       authority,
     });
     await expect(
-      reclaimService.reclaim(
+      guardedReclaimService.reclaim(
         { receiptId: created.receipt.receiptId, trigger: "inactivity", isIdle: () => true },
         signal,
       ),
     ).resolves.toMatchObject({ status: "reclaimed" });
+
+    // Unmounting the recorded custom mount after cleanup must refuse restore without recreating the folder.
+    customMountAvailable = false;
     await expect(
-      reclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
+      guardedReclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
+    ).resolves.toEqual({ status: "refused", reason: "location-unavailable" });
+    expect(await ports.filesystem.pathExists(created.targetPath, signal)).toBe(false);
+    expect((await receipts.load(created.receipt.receiptId))?.state).toBe("reclaimed");
+
+    const cleanedUp = createCleanedUpWorktrees({
+      readCodeThreads: () => [
+        { id: threadId, projectId: "p", checkoutId, title: "custom" } as never,
+      ],
+      readCodeThread: () =>
+        ({ id: threadId, projectId: "p", checkoutId, title: "custom" }) as never,
+      readCodeCheckout: () =>
+        ({ kind: "managed-worktree", ownershipReceiptId: created.receipt.receiptId }) as never,
+      loadReceipt: (id) => receipts.load(id),
+      restore: (id, stop) => guardedReclaimService.restore({ receiptId: id }, stop),
+      abandon: (id, stop) => guardedReclaimService.abandon({ receiptId: id }, stop),
+    });
+    await expect(cleanedUp.restore(threadId)).resolves.toEqual({
+      kind: "cleaned-up-worktree-refused",
+      reason: "needs-attention",
+      message: `The folder ${canonicalCustomBase} where this worktree was created is not available right now. Mount the drive or reconnect the folder, then restore again.`,
+    });
+
+    // Once the drive is mounted again, restore succeeds at the recorded custom path.
+    customMountAvailable = true;
+    await expect(
+      guardedReclaimService.restore({ receiptId: created.receipt.receiptId }, signal),
     ).resolves.toMatchObject({ status: "restored" });
+    expect(await ports.filesystem.pathExists(created.targetPath, signal)).toBe(true);
 
     // Refuses a location inside the repository itself with location-unavailable.
     configuredLocation = fixture.repository;

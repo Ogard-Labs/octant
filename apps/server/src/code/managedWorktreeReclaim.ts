@@ -674,6 +674,26 @@ export class ManagedWorktreeReclaimService {
 
     const known = await this.#checkAuthority(receipt, signal);
     if (known !== undefined) return known;
+    // A worktree created under a custom root (such as an external drive) must
+    // verify its recorded root is mounted and available before dropping metadata
+    // or asking Git to recreate parent directories on the host filesystem.
+    if (
+      receipt.customWorktreeRoot !== undefined &&
+      this.#filesystem.ensureParentDirectory !== undefined
+    ) {
+      let ensured: Awaited<
+        ReturnType<NonNullable<ManagedWorktreeFileSystemPort["ensureParentDirectory"]>>
+      >;
+      try {
+        ensured = await this.#filesystem.ensureParentDirectory(receipt.customWorktreeRoot, signal);
+      } catch {
+        return { status: "interrupted", receipt };
+      }
+      if (ensured.status === "failed") return { status: "waiting", receipt };
+      if (ensured.status === "unavailable") {
+        return { status: "refused", reason: "location-unavailable" };
+      }
+    }
     // A registration left for a folder that is gone is dropped first, or Git
     // would refuse to put a worktree at the same path.
     const observed = await this.#observe(receipt, signal, "drop");
