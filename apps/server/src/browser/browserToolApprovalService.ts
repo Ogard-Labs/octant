@@ -8,6 +8,7 @@ import {
 import {
   ANY_BROWSER_ORIGIN,
   decodeToolApprovalId,
+  type EventActor,
   type RememberedBrowserTransfer,
   type StoredBrowserProfile,
   type ToolActionAuthority,
@@ -56,6 +57,7 @@ interface BrowserToolApprovalServiceOptions {
     origin: string,
     windowId: WindowId,
     profile: StoredBrowserProfile | undefined,
+    actor?: EventActor,
   ) => void;
   /**
    * Whether the origin already holds a remembered grant. Read live: a grant
@@ -69,7 +71,11 @@ interface BrowserToolApprovalServiceOptions {
    * Persist an "Always allow" answer to an upload or a download save, journaled
    * like a remembered origin. Absent, such an answer approves once.
    */
-  readonly rememberTransfer?: (transfer: RememberedBrowserTransfer, windowId: WindowId) => void;
+  readonly rememberTransfer?: (
+    transfer: RememberedBrowserTransfer,
+    windowId: WindowId,
+    actor?: EventActor,
+  ) => void;
   /** Whether an upload or a download save already holds such an answer; read live. */
   readonly isTransferRemembered?: (transfer: RememberedBrowserTransfer) => boolean;
   /**
@@ -295,7 +301,7 @@ export class BrowserToolApprovalService {
       .map((pending) => pending.view);
   }
 
-  decide(windowId: WindowId, decision: BrowserToolApprovalDecision): boolean {
+  decide(windowId: WindowId, decision: BrowserToolApprovalDecision, actor?: EventActor): boolean {
     const pending = this.#pending.get(String(decision.approvalId));
     if (pending === undefined || !this.#answerableBy(pending, windowId)) return false;
     if (!this.#options.authorityIsCurrent(pending.threadId, pending.authority, pending.windowId)) {
@@ -322,17 +328,16 @@ export class BrowserToolApprovalService {
       pending.workspaceRoot !== undefined &&
       !this.#isRestrictedDevice(windowId)
     ) {
-      this.#options.rememberTransfer?.(
-        {
-          direction,
-          origin: pending.view.origin,
-          workspaceRoot: pending.workspaceRoot,
-          ...(pending.view.profile === undefined
-            ? { privatePage: true as const }
-            : { profile: pending.view.profile }),
-        },
-        windowId,
-      );
+      const transfer: RememberedBrowserTransfer = {
+        direction,
+        origin: pending.view.origin,
+        workspaceRoot: pending.workspaceRoot,
+        ...(pending.view.profile === undefined
+          ? { privatePage: true as const }
+          : { profile: pending.view.profile }),
+      };
+      if (actor === undefined) this.#options.rememberTransfer?.(transfer, windowId);
+      else this.#options.rememberTransfer?.(transfer, windowId, actor);
     }
     if (
       decision.decision === "approved" &&
@@ -354,7 +359,9 @@ export class BrowserToolApprovalService {
       // The answering window journals the grant: for a routine it is the
       // person who saw the prompt, not the host scope that raised it.
       if (origin !== undefined) {
-        this.#options.rememberOrigin?.(origin, windowId, pending.view.profile);
+        if (actor === undefined)
+          this.#options.rememberOrigin?.(origin, windowId, pending.view.profile);
+        else this.#options.rememberOrigin?.(origin, windowId, pending.view.profile, actor);
       }
     }
     return true;

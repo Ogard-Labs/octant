@@ -1375,7 +1375,7 @@ export function wireRemote(deps: RemoteDependencies) {
       return status.membership === "member" ? status.alerts : [];
     },
     pairedAlerts: () => pairedDeviceAlerts.list(),
-    dismissPaired: (alertId) => pairedDeviceAlerts.dismiss(alertId),
+    dismissPaired: (alertId, actor) => pairedDeviceAlerts.dismiss(alertId, actor),
     windowAuthorityStore,
   });
   // This host's public entrance (decisions H29 and H30): off until a window turns

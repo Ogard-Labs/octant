@@ -1255,6 +1255,8 @@ export class BrowserAutomationService {
     readonly capturedBy?: BrowserCaptureTaker;
     /** Who took a person's capture, as the route resolved them; the capture is journaled as theirs. */
     readonly capturedByActor?: EventActor;
+    /** Who asked for the action, as the route resolved them. */
+    readonly actor?: EventActor;
     /** Trusted caller attribution for admission/idle only; never keeps a capture. */
     readonly activityBy?: BrowserCaptureTaker;
     /**
@@ -1445,6 +1447,7 @@ export class BrowserAutomationService {
       readonly request: BrowserActionRequest;
       readonly capturedBy?: BrowserCaptureTaker;
       readonly capturedByActor?: EventActor;
+      readonly actor?: EventActor;
       readonly activityBy?: BrowserCaptureTaker;
       readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
@@ -2191,6 +2194,7 @@ export class BrowserAutomationService {
       readonly request: BrowserActionRequest;
       readonly capturedBy?: BrowserCaptureTaker;
       readonly capturedByActor?: EventActor;
+      readonly actor?: EventActor;
       readonly discardRecording?: true;
     },
     observed: {
@@ -2231,7 +2235,9 @@ export class BrowserAutomationService {
         url: stopping ? recording?.url : observed.url,
         title: stopping ? recording?.title : observed.title,
         takenBy,
-        ...(input.capturedByActor === undefined ? {} : { takenByActor: input.capturedByActor }),
+        ...((input.capturedByActor ?? input.actor) === undefined
+          ? {}
+          : { takenByActor: input.capturedByActor ?? input.actor }),
         ...(storedBrowserProfile(owned.record.policy.profile) === undefined
           ? {}
           : { profile: storedBrowserProfile(owned.record.policy.profile) }),
@@ -2468,6 +2474,7 @@ export class BrowserAutomationService {
     readonly threadId: BrowserThreadId;
     readonly contextId: BrowserContextId;
     readonly cancellation: ToolActionCancellation;
+    readonly actor?: EventActor;
   }): Promise<BrowserAutomationSnapshot> {
     const owned = this.#contexts.get(input.contextId);
     if (owned === undefined) throw new Error("Browser context is stale or unknown.");
@@ -2483,7 +2490,7 @@ export class BrowserAutomationService {
       );
     }
     owned.abort.abort();
-    await this.#destroy(owned, input.cancellation.reason, "interrupted");
+    await this.#destroy(owned, input.cancellation.reason, "interrupted", undefined, input.actor);
     owned.failure = { category: "interrupted", message: "Browser automation was cancelled." };
     return snapshot(owned);
   }

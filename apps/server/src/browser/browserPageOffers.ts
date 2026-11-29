@@ -143,7 +143,11 @@ export class BrowserPageOffers {
   }
 
   /** Gives the reservation back: the open failed, was declined, or was abandoned. */
-  release(windowId: WindowId, command: BrowserPageOfferCommand): BrowserPageReleaseResult {
+  release(
+    windowId: WindowId,
+    command: BrowserPageOfferCommand,
+    _actor?: EventActor,
+  ): BrowserPageReleaseResult {
     if (!this.#options.canOpenBrowser(windowId, command.threadId, command.mode))
       return { status: "refused", reason: "not-allowed" };
     if (this.#reservations.get(String(command.pageId))?.holder === String(windowId))

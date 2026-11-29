@@ -856,7 +856,7 @@ export function wireContext(deps: ContextDependencies) {
               },
             ];
       }),
-    bindTask: (windowId, projectId, task) => {
+    bindTask: (windowId, projectId, task, actor) => {
       const facts = flowTaskFacts(windowId, projectId, task);
       if (facts === undefined) return undefined;
       let custody: BrowserFlowCustody | undefined;
@@ -880,15 +880,17 @@ export function wireContext(deps: ContextDependencies) {
           create: (command) =>
             browserAutomationService.create({
               ...command,
+              ...(actor === undefined ? {} : { actor }),
               ...(custody === undefined ? {} : { flowRun: custody }),
             }),
           act: (command) =>
             browserAutomationService.act({
               ...command,
+              ...(actor === undefined ? {} : { actor }),
               ...(custody === undefined ? {} : { flowRun: custody }),
             }),
-          releaseThread: (owner, threadId, endedBy, actor) =>
-            browserAutomationService.releaseThread(owner, threadId, endedBy, actor),
+          releaseThread: (owner, threadId, endedBy, releaseActor) =>
+            browserAutomationService.releaseThread(owner, threadId, endedBy, releaseActor ?? actor),
           snapshotRefs: (owner, threadId) => browserAutomationService.snapshotRefs(owner, threadId),
         },
       });

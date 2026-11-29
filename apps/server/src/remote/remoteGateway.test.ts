@@ -56,6 +56,13 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createAutomationRouteHandler } from "../automation/automationRoutes";
+import {
+  AUTOMATION_TEST_IDS,
+  automationDefinitionFixture,
+  automationRunForDefinition,
+} from "../automation/automationTestFixtures";
+import { createDiskCleanupRouteHandler } from "../diskCleanupRoutes";
 import { createVideoRouteHandler } from "../video/videoRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -2540,6 +2547,263 @@ describe("RemoteGateway — a paired device's access level and the pause", () =>
         [asking, "active"],
         [other, "revoked"],
       ]);
+    } finally {
+      await gateway.stop();
+    }
+  });
+
+  it("admits a Full host-person paired device and refuses restricted or hub-introduced devices on disk cleanup and rearm-file-automation", async () => {
+    const capturing = createCapturingServe();
+    const windowAuthority = new WindowAuthorityStore();
+    const projectId = AUTOMATION_TEST_IDS.project;
+    const automationId = AUTOMATION_TEST_IDS.automation;
+    const automationDefinition = automationDefinitionFixture();
+    const acceptedRun = automationRunForDefinition(automationDefinition);
+    const diskCleanup = createDiskCleanupRouteHandler({
+      scan: async () => ({ complete: true, repositories: [], problems: [] }),
+      remove: async () => ({ status: "removed" }),
+      derivedData: {
+        available: true,
+        list: async () => [],
+        remove: async () => ({ status: "removed" }),
+      },
+      windowAuthorityStore: windowAuthority,
+      now: () => nowMs,
+    });
+    const prepareFileRearm = vi.fn(async () => ({
+      current: () => true,
+      rearm: {} as never,
+    }));
+    const executeAutomationCommand = vi.fn(() => ({
+      kind: "automation-run-accepted" as const,
+      run: acceptedRun,
+    }));
+    const automationRoutes = createAutomationRouteHandler({
+      projection: {
+        getDefinition: () => automationDefinition,
+        listDefinitions: () => [automationDefinition],
+        getRun: () => undefined,
+        listRuns: () => [],
+        getFileSource: () => undefined,
+      } as never,
+      commands: {
+        execute: executeAutomationCommand,
+      } as never,
+      windowAuthorityStore: windowAuthority,
+      projects: {
+        bootstrap: async () => ({
+          active: [{ id: projectId, type: "work", lifecycle: "active" } as never],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      hostId: String(hostId),
+      now: () => nowMs,
+      personPairedDeviceCurrent: () => true,
+      prepareFileRearm,
+    });
+    const { gateway, connection } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({
+        dispatch: async (request) =>
+          (await diskCleanup(request)) ?? (await automationRoutes(request)),
+      }),
+    });
+    await gateway.start();
+    try {
+      const fetch = capturing.getFetch();
+      if (fetch === undefined) throw new Error("Expected captured gateway fetch");
+      const admin = gateway.localDeviceAdministration();
+      if (admin === undefined) throw new Error("Expected device administration");
+
+      const registerWithSession = (
+        deviceId: string,
+        deviceSessionId: string,
+        approvedByPerson: boolean,
+      ): KeyObject => {
+        const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+        const publicPem = keys.publicKey.export({ format: "pem", type: "spki" }).toString().trim();
+        const facts = canonicalDeviceKeyFacts(publicPem);
+        if (facts === undefined) throw new Error("Expected valid P-256 key facts");
+        connection
+          .prepare(
+            `INSERT INTO remote_device_projection (
+               device_id, host_id, device_key_fingerprint, device_public_key,
+               device_label, origin, protocol_floor, credential_generation,
+               created_at, expires_at, last_seen_at, state, revoked_at, revoked_reason
+             ) VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, 'active', NULL, NULL)`,
+          )
+          .run(
+            deviceId,
+            hostId,
+            facts.fingerprint,
+            publicPem,
+            "Device",
+            ORIGIN,
+            nowIso,
+            new Date(nowMs + 7 * 24 * 60 * 60_000).toISOString(),
+            nowIso,
+          );
+        if (approvedByPerson) {
+          connection
+            .prepare(
+              `INSERT INTO remote_security_audit_projection (
+                 event_kind, host_id, device_id, protocol_version, credential_generation,
+                 source_class, result_category, reason_code, correlation_id, occurred_at
+               ) VALUES ('device-approved', ?, ?, 1, 1, 'lan-private', 'approved', 'user-approved', ?, ?)`,
+            )
+            .run(hostId, deviceId, randomUUID(), nowIso);
+        }
+        connection
+          .prepare(
+            `INSERT INTO remote_session_store (
+               session_id_digest, host_id, device_id, credential_generation, origin,
+               protocol_version, capability_digest, issued_at, last_seen_at,
+               idle_expires_at, absolute_expires_at, csrf_digest, state
+             ) VALUES (?, ?, ?, 1, ?, 1, ?, ?, ?, ?, ?, ?, 'active')`,
+          )
+          .run(
+            createHash("sha256").update(deviceSessionId, "utf8").digest("hex"),
+            hostId,
+            deviceId,
+            ORIGIN,
+            "c".repeat(64),
+            nowMs,
+            nowMs,
+            nowMs + 15 * 60_000,
+            nowMs + 60 * 60_000,
+            csrfDigest,
+          );
+        return keys.privateKey;
+      };
+
+      const signed = (
+        privateKey: KeyObject,
+        deviceSessionId: string,
+        nonce: string,
+        method: "GET" | "POST",
+        path: string,
+        value?: unknown,
+      ): Request => {
+        const body = value === undefined ? "" : JSON.stringify(value);
+        const proof = {
+          method,
+          canonicalPathQuery: path,
+          timestamp: nowIso,
+          nonce,
+          bodyDigest: createHash("sha256").update(body, "utf8").digest("hex"),
+          ...(method === "POST" ? { csrfDigest } : {}),
+        };
+        const payload = buildRemoteRequestProofPayload({ sessionId: deviceSessionId, proof });
+        const signature = sign("sha256", Buffer.from(payload, "utf8"), {
+          key: privateKey,
+          dsaEncoding: "ieee-p1363",
+        }).toString("base64url");
+        return new Request(`${ORIGIN}${path}`, {
+          method,
+          headers: {
+            host: "192.168.1.20:9443",
+            origin: ORIGIN,
+            "sec-fetch-site": "same-origin",
+            ...(method === "POST"
+              ? {
+                  "content-type": "application/json",
+                  "x-octant-csrf": csrfToken,
+                  "x-octant-command-id": `66666666-6666-4666-8666-${nonce.padStart(12, "0")}`,
+                }
+              : {}),
+            cookie: `__Secure-octant-remote-session=${deviceSessionId}`,
+            "x-octant-device-proof": Buffer.from(
+              JSON.stringify({ ...proof, signature }),
+              "utf8",
+            ).toString("base64url"),
+          },
+          ...(method === "POST" ? { body } : {}),
+        });
+      };
+
+      const fullId = "22222222-2222-4222-8222-222222222231";
+      const restrictedId = "22222222-2222-4222-8222-222222222232";
+      const hubId = "22222222-2222-4222-8222-222222222233";
+      const fullSession = "33333333-3333-4333-8333-333333333331";
+      const restrictedSession = "33333333-3333-4333-8333-333333333332";
+      const hubSession = "33333333-3333-4333-8333-333333333333";
+      const fullKey = registerWithSession(fullId, fullSession, true);
+      const restrictedKey = registerWithSession(restrictedId, restrictedSession, true);
+      const hubKey = registerWithSession(hubId, hubSession, false);
+      admin.setDeviceAccessLevel({
+        deviceId: restrictedId,
+        accessLevel: "approve-and-steer",
+        actor: localPerson,
+      });
+
+      const rearmBody = {
+        kind: "rearm-file-automation",
+        automationId,
+        expectedVersion: 1,
+        sourceIdentity: "b".repeat(64),
+        observationRevision: 1,
+        batchDigest: "a".repeat(64),
+        disposition: "run-once",
+      };
+
+      // Full host-person paired device succeeds on all three endpoints.
+      const fullWorktrees = await fetch(
+        signed(fullKey, fullSession, "101", "GET", "/api/code/host-worktrees"),
+        lanFacts,
+      );
+      expect(fullWorktrees.status).toBe(200);
+      expect(await fullWorktrees.json()).toMatchObject({ kind: "host-worktrees" });
+
+      const fullXcode = await fetch(
+        signed(fullKey, fullSession, "102", "GET", "/api/apple/xcode-build-data"),
+        lanFacts,
+      );
+      expect(fullXcode.status).toBe(200);
+      expect(await fullXcode.json()).toMatchObject({ kind: "xcode-build-data" });
+
+      const fullRearm = await fetch(
+        signed(fullKey, fullSession, "103", "POST", "/api/automations/commands", rearmBody),
+        lanFacts,
+      );
+      expect(fullRearm.status).toBe(200);
+      expect(await fullRearm.json()).toMatchObject({ kind: "automation-run-accepted" });
+      expect(prepareFileRearm).toHaveBeenCalledTimes(1);
+      expect(executeAutomationCommand).toHaveBeenCalledTimes(1);
+
+      // Restricted (approve-and-steer) and hub-introduced devices are refused on all three.
+      for (const [label, key, tok, baseNonce] of [
+        ["restricted", restrictedKey, restrictedSession, 200],
+        ["hub-introduced", hubKey, hubSession, 300],
+      ] as const) {
+        const wt = await fetch(
+          signed(key, tok, String(baseNonce + 1), "GET", "/api/code/host-worktrees"),
+          lanFacts,
+        );
+        expect(wt.status, `${label} host-worktrees`).toBe(403);
+
+        const xc = await fetch(
+          signed(key, tok, String(baseNonce + 2), "GET", "/api/apple/xcode-build-data"),
+          lanFacts,
+        );
+        expect(xc.status, `${label} xcode-build-data`).toBe(403);
+
+        const rearm = await fetch(
+          signed(key, tok, String(baseNonce + 3), "POST", "/api/automations/commands", rearmBody),
+          lanFacts,
+        );
+        if (rearm.status === 200) {
+          expect(await rearm.json(), `${label} rearm`).toMatchObject({
+            kind: "automation-command-failed",
+            reason: "unauthorized",
+          });
+        } else {
+          expect(rearm.status, `${label} rearm`).toBe(403);
+        }
+      }
+      expect(prepareFileRearm).toHaveBeenCalledTimes(1);
+      expect(executeAutomationCommand).toHaveBeenCalledTimes(1);
     } finally {
       await gateway.stop();
     }

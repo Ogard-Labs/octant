@@ -7,6 +7,7 @@ import {
   decodeUtcTimestamp,
   sameToolActionAuthority,
   type AutomationId,
+  type EventActor,
   type StoredBrowserProfile,
   type WindowId,
   type ApprovedWorkingFolder,
@@ -53,7 +54,7 @@ interface Options {
   readonly canReview: (id: WindowId, target: BrowserSessionTarget) => boolean;
   readonly current: (id: AutomationId) => BrowserDownloadRecipient | undefined;
   readonly targets: () => ReadonlyArray<BrowserDownloadRecipient>;
-  readonly record: (event: BrowserDownloadPermissionChanged) => void;
+  readonly record: (event: BrowserDownloadPermissionChanged, actor?: EventActor) => void;
 }
 const refused = (reason: string, message: string): BrowserDownloadPermissionsResult => ({
   kind: "download-permission-refused",
@@ -90,6 +91,7 @@ export class BrowserDownloadPermissions {
   async execute(
     windowId: WindowId,
     command: BrowserDownloadPermissionsCommand,
+    actor?: EventActor,
   ): Promise<BrowserDownloadPermissionsResult> {
     if (!this.#options.isLocalWindow(windowId))
       return refused("not-local", "Download manifests are reviewed only on the execution host.");
@@ -118,7 +120,7 @@ export class BrowserDownloadPermissions {
       const row = this.#permissions.get(command.permissionId);
       if (row === undefined || !this.#options.canReview(windowId, row.permission.target))
         return refused("stale", "That download permission is no longer available.");
-      this.#remove(row, "revoked", windowId);
+      this.#remove(row, "revoked", windowId, actor);
       return { kind: "download-permission-revoked", permissionId: command.permissionId };
     }
     if (command.kind === "review") {
@@ -212,7 +214,7 @@ export class BrowserDownloadPermissions {
     )
       return refused("stale", "The destination, review or authority changed. Review again.");
     try {
-      this.#record(review.row, "granted", windowId);
+      this.#record(review.row, "granted", windowId, actor);
     } catch {
       return refused("record-failed", "The permission could not be recorded. Nothing was granted.");
     }
@@ -374,23 +376,35 @@ export class BrowserDownloadPermissions {
       return false;
     }
   }
-  #record(row: Row, kind: BrowserDownloadPermissionChanged["kind"], windowId?: WindowId): void {
-    this.#options.record({
+  #record(
+    row: Row,
+    kind: BrowserDownloadPermissionChanged["kind"],
+    windowId?: WindowId,
+    actor?: EventActor,
+  ): void {
+    const event: BrowserDownloadPermissionChanged = {
       kind,
       permission: row.permission,
       remainingFiles: row.remainingFiles,
       remainingBytes: row.remainingBytes,
       ...(windowId === undefined ? {} : { windowId }),
-    });
+    };
+    if (actor === undefined) this.#options.record(event);
+    else this.#options.record(event, actor);
   }
-  #remove(row: Row, kind: "revoked" | "expired" | "changed", windowId?: WindowId): void {
+  #remove(
+    row: Row,
+    kind: "revoked" | "expired" | "changed",
+    windowId?: WindowId,
+    actor?: EventActor,
+  ): void {
     if (this.#permissions.get(row.permission.permissionId) !== row) return;
     this.#permissions.delete(row.permission.permissionId);
     row.stop.abort();
     clearTimeout(this.#timers.get(row.permission.permissionId));
     this.#timers.delete(row.permission.permissionId);
     try {
-      this.#record(row, kind, windowId);
+      this.#record(row, kind, windowId, actor);
     } catch {
       /* Revocation wins over audit failure; restart restores no permission. */
     }

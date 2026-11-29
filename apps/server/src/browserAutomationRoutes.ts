@@ -194,7 +194,7 @@ export interface BrowserAutomationRouteDependencies {
   readonly authority: BrowserAuthorityResolver;
   readonly approvals?: {
     list(windowId: WindowId): ReadonlyArray<BrowserToolApproval>;
-    decide(windowId: WindowId, decision: BrowserToolApprovalDecision): boolean;
+    decide(windowId: WindowId, decision: BrowserToolApprovalDecision, actor?: EventActor): boolean;
   };
   /** Browsers a Work or Code Project owns without a thread; absent on a host without them. */
   readonly projectBrowsers?: Pick<ProjectBrowserService, "execute">;
@@ -647,7 +647,7 @@ export function createBrowserAutomationRouteHandler(
         // stored profiles) as a local window does; restricted devices stay refused.
         return success(
           decodeProjectBrowserResult(
-            await dependencies.projectBrowsers.execute(windowId, personCaller, command),
+            await dependencies.projectBrowsers.execute(windowId, personCaller, command, actor),
           ),
           origin,
         );
@@ -770,6 +770,7 @@ export function createBrowserAutomationRouteHandler(
                       mode: command.mode,
                     },
                     flowSessionFingerprint,
+                    actor,
                   )
                 : command.kind === "start-run"
                   ? await runs.start(
@@ -777,11 +778,12 @@ export function createBrowserAutomationRouteHandler(
                       command.runId,
                       command.values,
                       flowSessionFingerprint,
+                      actor,
                     )
                   : command.kind === "resume-run"
-                    ? await runs.resume(windowId, command.runId, flowSessionFingerprint)
+                    ? await runs.resume(windowId, command.runId, flowSessionFingerprint, actor)
                     : command.kind === "cancel-run"
-                      ? runs.cancel(windowId, command.runId, flowSessionFingerprint)
+                      ? runs.cancel(windowId, command.runId, flowSessionFingerprint, actor)
                       : runs.inspect(windowId, command.runId, flowSessionFingerprint);
           return success(decodeBrowserFlowsResult(result), origin);
         }
@@ -824,6 +826,7 @@ export function createBrowserAutomationRouteHandler(
             await dependencies.downloadPermissions.execute(
               windowId,
               decodeBrowserDownloadPermissionsCommand(decoded.value),
+              actor,
             ),
           ),
           origin,
@@ -850,6 +853,7 @@ export function createBrowserAutomationRouteHandler(
             await dependencies.uploadPermissions.execute(
               windowId,
               decodeBrowserUploadPermissionsCommand(decoded.value),
+              actor,
             ),
           ),
           origin,
@@ -876,6 +880,7 @@ export function createBrowserAutomationRouteHandler(
             await dependencies.sessionGrants.execute(
               windowId,
               decodeBrowserSessionGrantsCommand(decoded.value),
+              actor,
             ),
           ),
           origin,
@@ -925,7 +930,7 @@ export function createBrowserAutomationRouteHandler(
             return failure({ category: "unauthorized", message: refusal }, 403, origin);
           }
         }
-        const accepted = dependencies.approvals.decide(windowId, decision);
+        const accepted = dependencies.approvals.decide(windowId, decision, actor);
         return success({ accepted }, origin, accepted ? 200 : 409);
       }
       if (url.pathname === "/api/browser/scope") {
@@ -1085,7 +1090,7 @@ export function createBrowserAutomationRouteHandler(
           url.pathname === "/api/browser/page-offer/claim"
             ? await dependencies.pageOffers.claim(windowId, input)
             : url.pathname === "/api/browser/page-offer/release"
-              ? dependencies.pageOffers.release(windowId, input)
+              ? dependencies.pageOffers.release(windowId, input, actor)
               : dependencies.pageOffers.dismiss(windowId, input, actor),
           origin,
         );
@@ -1331,6 +1336,7 @@ export function createBrowserAutomationRouteHandler(
               await dependencies.service.act({
                 windowId,
                 request: pictured,
+                actor,
                 // The person's own typed address: a window of this computer,
                 // or a device the host's own person paired at Full, which is
                 // that person (maintainer decision, 2026-11-26). Its redirects
@@ -1349,7 +1355,7 @@ export function createBrowserAutomationRouteHandler(
         const input = decodeBrowserContextCancelCommand(decoded.value);
         return success(
           decodeBrowserAutomationSnapshot(
-            await dependencies.service.cancel({ windowId, ...input }),
+            await dependencies.service.cancel({ windowId, ...input, actor }),
           ),
           origin,
         );

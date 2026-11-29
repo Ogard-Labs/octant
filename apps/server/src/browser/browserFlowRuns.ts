@@ -1,4 +1,4 @@
-import { UtcTimestamp, type ProjectId, type WindowId } from "@octant/contracts";
+import { UtcTimestamp, type EventActor, type ProjectId, type WindowId } from "@octant/contracts";
 import { Schema } from "effect";
 import {
   decodeBrowserFlow,
@@ -31,6 +31,7 @@ export interface BrowserFlowRunsOptions {
     windowId: WindowId,
     projectId: ProjectId,
     task: BrowserFlowTask,
+    actor?: EventActor,
   ) => BrowserFlowTaskBinding | undefined;
   readonly uuid: () => string;
   readonly now: () => number;
@@ -39,6 +40,7 @@ export interface BrowserFlowRunsOptions {
 interface OwnedRun {
   readonly windowId: WindowId;
   readonly sessionFingerprint: string | undefined;
+  actor: EventActor | undefined;
   readonly fingerprint: string;
   readonly flowIdentity: string;
   readonly abort: AbortController;
@@ -80,6 +82,7 @@ export class BrowserFlowRuns {
     name: string,
     task: Pick<BrowserFlowTask, "threadId" | "mode">,
     sessionFingerprint?: string,
+    actor?: EventActor,
   ): BrowserFlowsResult {
     this.#expire();
     const selected = this.#options
@@ -89,7 +92,9 @@ export class BrowserFlowRuns {
           String(candidate.threadId) === String(task.threadId) && candidate.mode === task.mode,
       );
     const bound =
-      selected === undefined ? undefined : this.#options.bindTask(windowId, projectId, selected);
+      selected === undefined
+        ? undefined
+        : this.#options.bindTask(windowId, projectId, selected, actor);
     const saved = this.#options.readFlow(projectId, name);
     if (bound === undefined || selected === undefined)
       return refused("task-unavailable", "Choose an available Work or Code task in this Project.");
@@ -106,6 +111,7 @@ export class BrowserFlowRuns {
     const run: OwnedRun = {
       windowId,
       sessionFingerprint,
+      actor,
       fingerprint: bound.fingerprint,
       flowIdentity: JSON.stringify(flow),
       abort: new AbortController(),
@@ -146,12 +152,14 @@ export class BrowserFlowRuns {
     runId: string,
     values: ReadonlyArray<BrowserFlowRunValue>,
     sessionFingerprint?: string,
+    actor?: EventActor,
   ): Promise<BrowserFlowsResult> {
     const run = this.#owned(windowId, runId, sessionFingerprint);
     if (run === undefined)
       return refused("not-found", "This Browser flow run is no longer available.");
     if (run.view.state !== "review")
       return refused("run-stale", "Review this flow again before starting.");
+    if (actor !== undefined) run.actor = actor;
     const edited = new Set<number>();
     const steps = [...run.view.flow.steps];
     for (const value of values) {
@@ -192,10 +200,12 @@ export class BrowserFlowRuns {
     windowId: WindowId,
     runId: string,
     sessionFingerprint?: string,
+    actor?: EventActor,
   ): Promise<BrowserFlowsResult> {
     const run = this.#owned(windowId, runId, sessionFingerprint);
     if (run === undefined || run.view.state !== "paused")
       return refused("run-stale", "Only a paused, unchanged flow can resume.");
+    if (actor !== undefined) run.actor = actor;
     if (this.#current(run)?.resumeFingerprint !== run.resumeFingerprint) {
       this.#finish(run, "failed", "Site approval changed while paused. Review this flow again.");
       return refused("run-stale", "Site approval changed while paused. Review this flow again.");
@@ -203,10 +213,16 @@ export class BrowserFlowRuns {
     return this.#launch(run);
   }
 
-  cancel(windowId: WindowId, runId: string, sessionFingerprint?: string): BrowserFlowsResult {
+  cancel(
+    windowId: WindowId,
+    runId: string,
+    sessionFingerprint?: string,
+    actor?: EventActor,
+  ): BrowserFlowsResult {
     const run = this.#owned(windowId, runId, sessionFingerprint);
     if (run === undefined)
       return refused("not-found", "This Browser flow run is no longer available.");
+    if (actor !== undefined) run.actor = actor;
     if (run.view.state === "review" || active(run)) {
       run.abort.abort();
       this.#finish(
@@ -255,7 +271,12 @@ export class BrowserFlowRuns {
       run.flowIdentity
     )
       return undefined;
-    const binding = this.#options.bindTask(run.windowId, run.view.projectId, run.view.task);
+    const binding = this.#options.bindTask(
+      run.windowId,
+      run.view.projectId,
+      run.view.task,
+      run.actor,
+    );
     return binding?.fingerprint === run.fingerprint ? binding : undefined;
   }
 

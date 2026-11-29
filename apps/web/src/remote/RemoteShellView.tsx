@@ -274,7 +274,16 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         />
       ) : null}
 
-      <NewDeviceAlerts client={newDeviceAlerts} />
+      <NewDeviceAlerts
+        client={newDeviceAlerts}
+        {...(standing.actsAsHostPerson
+          ? {
+              onRemoveDevice: async (deviceId) => {
+                await pairedDevices.revokeDevice(deviceId);
+              },
+            }
+          : {})}
+      />
       {/* The host answers only a device paired at Full; any other shows none. */}
       {standing.actsAsHostPerson ? (
         <Suspense fallback={null}>

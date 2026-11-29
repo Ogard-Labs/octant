@@ -582,6 +582,9 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path === "/api/projects/bootstrap" ||
         path === "/api/replica-sync/status" ||
         path === "/api/active-work" ||
+        path === "/api/new-device-alerts" ||
+        path.startsWith("/api/new-device-alerts/") ||
+        path.startsWith("/api/remote/devices") ||
         path.startsWith("/api/speech/") ||
         path.startsWith("/api/agent-profiles") ||
         path.startsWith("/api/agent-grants") ||

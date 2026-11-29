@@ -462,10 +462,14 @@ describe("browser automation routes", () => {
       }),
     );
     expect(decided?.status).toBe(200);
-    expect(approvals.decide).toHaveBeenCalledWith(windowId, {
-      approvalId: "90000000-0000-4000-8000-000000000001",
-      decision: "approved",
-    });
+    expect(approvals.decide).toHaveBeenCalledWith(
+      windowId,
+      {
+        approvalId: "90000000-0000-4000-8000-000000000001",
+        decision: "approved",
+      },
+      expect.objectContaining({ kind: "local-user" }),
+    );
   });
 
   it("a hub-introduced device answers a Code or Work thread's Browser prompt only in a Project the member's Act item names", async () => {
@@ -1232,7 +1236,12 @@ describe("browser automation routes", () => {
 
     const response = await withProjects(post(command));
     expect(response?.status).toBe(200);
-    expect(projectBrowsers.execute).toHaveBeenCalledWith(windowId, "local-window", command);
+    expect(projectBrowsers.execute).toHaveBeenCalledWith(
+      windowId,
+      "local-window",
+      command,
+      expect.objectContaining({ kind: "local-user" }),
+    );
 
     // A caller cannot name a thread's context or its origin approval here.
     expect((await withProjects(post({ ...command, threadId })))?.status).toBe(400);
@@ -1254,8 +1263,23 @@ describe("browser automation routes", () => {
       }),
       scopeId: windowId,
     });
+    const pairedActor1 = {
+      kind: "remote-device",
+      actorId: "90000000-0000-4000-8000-000000000001",
+      deviceId: "90000000-0000-4000-8000-000000000001",
+    };
+    const pairedActor2 = {
+      kind: "remote-device",
+      actorId: "90000000-0000-4000-8000-000000000002",
+      deviceId: "90000000-0000-4000-8000-000000000002",
+    };
     await withProjects(paired);
-    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(windowId, "remote-device", command);
+    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(
+      windowId,
+      "remote-device",
+      command,
+      pairedActor1,
+    );
 
     // A device the host's own person paired opens the person's page as a window does.
     const person = post(command);
@@ -1273,7 +1297,12 @@ describe("browser automation routes", () => {
       scopeId: windowId,
     });
     await withProjects(person);
-    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(windowId, "local-window", command);
+    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(
+      windowId,
+      "local-window",
+      command,
+      pairedActor1,
+    );
     // A device the host's own person paired opens a profile page as a window does.
     const profiled = post({ ...command, profile: "personal" });
     bindPrincipalRouteContext(profiled, {
@@ -1290,10 +1319,15 @@ describe("browser automation routes", () => {
       scopeId: windowId,
     });
     await withProjects(profiled);
-    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(windowId, "local-window", {
-      ...command,
-      profile: "personal",
-    });
+    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(
+      windowId,
+      "local-window",
+      {
+        ...command,
+        profile: "personal",
+      },
+      pairedActor1,
+    );
     expect(projectBrowsers.execute).toHaveBeenCalledTimes(4);
 
     // A hub-introduced device stays held to the remote-device caller.
@@ -1312,10 +1346,15 @@ describe("browser automation routes", () => {
       scopeId: windowId,
     });
     await withProjects(hubProfiled);
-    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(windowId, "remote-device", {
-      ...command,
-      profile: "personal",
-    });
+    expect(projectBrowsers.execute).toHaveBeenLastCalledWith(
+      windowId,
+      "remote-device",
+      {
+        ...command,
+        profile: "personal",
+      },
+      pairedActor2,
+    );
 
     const without = await handler(post(command));
     expect(without?.status).toBe(503);
@@ -1532,7 +1571,11 @@ describe("browser automation routes", () => {
         expect(port.execute).not.toHaveBeenCalled();
         expect((await route(fromDevice(path, "host-person")))?.status).toBe(200);
         // The device's own scope is what the permission's record names.
-        expect(port.execute).toHaveBeenCalledWith(deviceId, { kind: "list" });
+        expect(port.execute).toHaveBeenCalledWith(deviceId, { kind: "list" }, {
+          kind: "remote-device",
+          actorId: deviceId,
+          deviceId,
+        });
       }
     });
 
@@ -2523,5 +2566,273 @@ describe("browser page offer routes", () => {
     expect(pageOffers.read).not.toHaveBeenCalled();
     expect(pageOffers.claim).not.toHaveBeenCalled();
     expect(pageOffers.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("propagates the paired device EventActor across browser mutation routes instead of local-user", async () => {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability: "A".repeat(43), now: 1_000 });
+    const deviceId = "90000000-0000-4000-8000-000000000001";
+    const expectedActor = {
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    };
+    const projectId = "41000000-0000-4000-8000-000000000001";
+    const ctxId = "25000000-0000-4000-8000-000000000001";
+    const runId = "26000000-0000-4000-8000-000000000001";
+    const approvalId = "27000000-0000-4000-8000-000000000001";
+    const permissionId = "28000000-0000-4000-8000-000000000001";
+    const grantId = "29000000-0000-4000-8000-000000000001";
+    const snap = {
+      threadId,
+      status: "ready",
+      evidence: [],
+      contexts: [],
+    };
+    const service = {
+      create: vi.fn(async () => snap),
+      act: vi.fn(async () => snap),
+      cancel: vi.fn(async () => snap),
+      stop: vi.fn(async () => snap),
+      inspect: vi.fn(() => snap),
+      inspectThread: vi.fn(() => snap),
+      releaseThread: vi.fn(async () => snap),
+    };
+    const downloadPermissions = {
+      execute: vi.fn(async () => ({
+        kind: "download-permission-revoked" as const,
+        permissionId: permissionId as never,
+      })),
+    };
+    const uploadPermissions = {
+      execute: vi.fn(async () => ({
+        kind: "upload-permission-revoked" as const,
+        permissionId: permissionId as never,
+      })),
+    };
+    const sessionGrants = {
+      execute: vi.fn(async () => ({
+        kind: "browser-session-revoked" as const,
+        grantId: grantId as never,
+      })),
+    };
+    const approvals = {
+      list: vi.fn(() => []),
+      decide: vi.fn(() => true),
+    };
+    const pageOffers = {
+      read: vi.fn(async () => undefined),
+      claim: vi.fn(async () => ({ status: "refused" as const, reason: "not-offered" as const })),
+      release: vi.fn(() => ({ status: "released" as const })),
+      dismiss: vi.fn(() => ({ status: "dismissed" as const })),
+      holdForOpen: vi.fn(() => "not-offered" as const),
+    };
+    const projectBrowsers = {
+      execute: vi.fn(async () => ({
+        kind: "project-browser" as const,
+        browser: {
+          projectId: projectId as never,
+          mode: "work" as const,
+          subjectId: threadId,
+        },
+      })),
+    };
+    const boundActors: Array<unknown> = [];
+    const flow = decodeBrowserFlow({
+      name: "Check",
+      savedAt: "2026-11-29T12:00:00.000Z",
+      steps: [
+        {
+          operation: "navigate",
+          input: { operation: "navigate", url: "https://example.com/" },
+          expect: { path: "/" },
+        },
+      ],
+    });
+    const flowRuns = new BrowserFlowRuns({
+      readFlow: () => flow,
+      tasks: () => [
+        {
+          threadId,
+          mode: "work",
+          title: "Flow thread",
+          modelId: "model-1" as never,
+          accessLabel: "Auto",
+          profileLabel: "Private",
+        },
+      ],
+      bindTask: (_w, _p, _t, actor) => {
+        boundActors.push(actor);
+        return {
+          fingerprint: "fp-1",
+          refs: () => [],
+          execute: async () => ({
+            isError: true,
+            result: {
+              failedStep: {
+                step: 1,
+                operation: "navigate",
+                reason: "person-handoff",
+              },
+            },
+          }),
+          claim: () => ({ release: () => undefined }),
+        };
+      },
+      uuid: () => runId,
+      now: () => 1_000,
+    });
+    const handler = createBrowserAutomationRouteHandler({
+      service: service as never,
+      authority: { canAccessWindow: () => true, resolve: () => authority },
+      downloadPermissions,
+      uploadPermissions,
+      sessionGrants,
+      approvals,
+      pageOffers,
+      projectBrowsers,
+      flows: { summaries: () => [], delete: () => true },
+      flowRuns,
+      windowAuthorityStore: store,
+      maxRequestBodySize: 64_000,
+    });
+
+    const fromPaired = (path: string, payload: unknown) => {
+      const request = new Request(`http://127.0.0.1${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "11111111-1111-4111-8111-111111111111" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+          admittedBy: "host-person",
+        }),
+        scopeId: windowId,
+      });
+      return handler(request);
+    };
+
+    try {
+      expect(
+        (await fromPaired("/api/browser/download-permissions", { kind: "revoke", permissionId }))
+          ?.status,
+      ).toBe(200);
+      expect(downloadPermissions.execute).toHaveBeenLastCalledWith(
+        windowId,
+        { kind: "revoke", permissionId },
+        expectedActor,
+      );
+
+      expect(
+        (await fromPaired("/api/browser/upload-permissions", { kind: "revoke", permissionId }))
+          ?.status,
+      ).toBe(200);
+      expect(uploadPermissions.execute).toHaveBeenLastCalledWith(
+        windowId,
+        { kind: "revoke", permissionId },
+        expectedActor,
+      );
+
+      expect(
+        (await fromPaired("/api/browser/session-grants", { kind: "revoke", grantId }))?.status,
+      ).toBe(200);
+      expect(sessionGrants.execute).toHaveBeenLastCalledWith(
+        windowId,
+        { kind: "revoke", grantId },
+        expectedActor,
+      );
+
+      expect(
+        (
+          await fromPaired("/api/browser/approvals", {
+            kind: "decide",
+            approvalId,
+            decision: "approved",
+            remember: true,
+          })
+        )?.status,
+      ).toBe(200);
+      expect(approvals.decide).toHaveBeenLastCalledWith(
+        windowId,
+        expect.objectContaining({ approvalId, decision: "approved", remember: true }),
+        expectedActor,
+      );
+
+      expect((await fromPaired("/api/browser/page-offer/release", command))?.status).toBe(200);
+      expect(pageOffers.release).toHaveBeenLastCalledWith(windowId, command, expectedActor);
+
+      expect(
+        (await fromPaired("/api/browser/project-contexts", { kind: "stop", projectId }))?.status,
+      ).toBe(200);
+      expect(projectBrowsers.execute).toHaveBeenLastCalledWith(
+        windowId,
+        "local-window",
+        { kind: "stop", projectId },
+        expectedActor,
+      );
+
+      expect(
+        (
+          await fromPaired("/api/browser/flows", {
+            kind: "review-run",
+            projectId,
+            threadId,
+            mode: "work",
+            name: "Check",
+          })
+        )?.status,
+      ).toBe(200);
+      expect(
+        (await fromPaired("/api/browser/flows", { kind: "start-run", runId, values: [] }))?.status,
+      ).toBe(200);
+      expect((await fromPaired("/api/browser/flows", { kind: "cancel-run", runId }))?.status).toBe(
+        200,
+      );
+      expect(boundActors.length).toBeGreaterThanOrEqual(2);
+      for (const actor of boundActors) expect(actor).toEqual(expectedActor);
+
+      expect(
+        (
+          await fromPaired("/api/browser/actions", {
+            actionId: "31000000-0000-4000-8000-000000000001",
+            contextId: ctxId,
+            correlationId: "32000000-0000-4000-8000-000000000001",
+            authority,
+            kind: "click",
+            point: { x: 0.5, y: 0.5 },
+          })
+        )?.status,
+      ).toBe(200);
+      expect(service.act).toHaveBeenLastCalledWith(
+        expect.objectContaining({ windowId, actor: expectedActor }),
+      );
+
+      expect(
+        (
+          await fromPaired("/api/browser/contexts/cancel", {
+            threadId,
+            contextId: ctxId,
+            cancellation: {
+              actionId: "31000000-0000-4000-8000-000000000001",
+              correlationId: "32000000-0000-4000-8000-000000000001",
+              authority,
+              reason: "user-requested",
+            },
+          })
+        )?.status,
+      ).toBe(200);
+      expect(service.cancel).toHaveBeenLastCalledWith(
+        expect.objectContaining({ windowId, threadId, contextId: ctxId, actor: expectedActor }),
+      );
+    } finally {
+      flowRuns.close();
+    }
   });
 });

@@ -14,6 +14,7 @@ import {
   REMOTE_ACCESS_EVENT_NAMES,
   UtcTimestamp,
   decodeDeviceAlertChangedV1,
+  type EventActor,
   type PairedDeviceAlert,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -87,10 +88,11 @@ export class PairedDeviceAlerts {
 
   dismiss(
     alertId: string,
+    actor?: EventActor,
   ): { readonly status: "dismissed" } | { readonly status: "refused"; readonly kind: "not-found" } {
     const alert = this.list().find((entry) => String(entry.alertId) === alertId);
     if (alert === undefined) return { status: "refused", kind: "not-found" };
-    this.#clear(alert);
+    this.#clear(alert, actor);
     return { status: "dismissed" };
   }
 
@@ -101,7 +103,7 @@ export class PairedDeviceAlerts {
     }
   }
 
-  #clear(alert: PairedDeviceAlert): void {
+  #clear(alert: PairedDeviceAlert, actor?: EventActor): void {
     const state = this.#options.state.load();
     this.#options.state.save({
       ...state,
@@ -109,10 +111,10 @@ export class PairedDeviceAlerts {
         (entry) => String(entry.alertId) !== String(alert.alertId),
       ),
     });
-    this.#record("dismissed", alert);
+    this.#record("dismissed", alert, actor);
   }
 
-  #record(change: "raised" | "dismissed", alert: PairedDeviceAlert): void {
+  #record(change: "raised" | "dismissed", alert: PairedDeviceAlert, actor?: EventActor): void {
     const aggregateId = this.#options.hostId();
     const head = this.#selectHead.get(DEVICE_ALERT_AGGREGATE, aggregateId) as
       | { readonly aggregate_version: number }
@@ -131,7 +133,7 @@ export class PairedDeviceAlerts {
             eventName: decodeEventName(REMOTE_ACCESS_EVENT_NAMES.deviceAlertChanged),
             eventVersion: 1,
             correlationId: decodeCorrelationId(this.#options.uuid()),
-            actor: { kind: "system", actorId: decodeActorId(this.#options.localActorId) },
+            actor: actor ?? { kind: "system", actorId: decodeActorId(this.#options.localActorId) },
             occurredAt,
             payload: decodeDeviceAlertChangedV1({
               change,

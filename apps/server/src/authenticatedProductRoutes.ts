@@ -151,6 +151,11 @@ export function classifyProductAction(request: Request): string | undefined {
     // reaches this catalogue; for every device session that does, no remote
     // action starts, controls, or observes a session, whatever the method.
     if (path.startsWith("/api/code/debug/")) return undefined;
+    // Host worktrees live on this computer's disk; only a local window or Full
+    // host-person paired device reaches them (bypassing this catalogue).
+    if (path === "/api/code/host-worktrees" || path.startsWith("/api/code/host-worktrees/")) {
+      return undefined;
+    }
     if (method === "POST" && path === "/api/code/board") return "project.overview.read";
     if (
       method === "POST" &&
@@ -470,6 +475,12 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/browser/actions") return "browser.interact";
     if (method === "POST" && path === "/api/browser/approvals") return "browser.interact";
     return method === "GET" || method === "HEAD" ? "settings.read-non-secret" : undefined;
+  }
+  if (
+    path === "/api/apple/xcode-build-data" ||
+    path.startsWith("/api/apple/xcode-build-data/")
+  ) {
+    return undefined;
   }
   if (
     path === "/api/agent-profiles" ||

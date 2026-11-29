@@ -40,11 +40,14 @@ export function browserSessionGrantJournal(options: {
   /** The paired device a reviewing scope is, when it is one; its record names the device. */
   readonly deviceActor?: (scopeId: WindowId) => EventActor | undefined;
 }) {
-  return (event: {
-    readonly kind: keyof typeof BROWSER_SESSION_EVENT_NAMES;
-    readonly grant: BrowserSessionGrant;
-    readonly windowId?: WindowId;
-  }): void => {
+  return (
+    event: {
+      readonly kind: keyof typeof BROWSER_SESSION_EVENT_NAMES;
+      readonly grant: BrowserSessionGrant;
+      readonly windowId?: WindowId;
+    },
+    actor?: EventActor,
+  ): void => {
     const aggregateType = SESSION_AGGREGATE;
     const aggregateId = decodeAggregateId(event.grant.grantId);
     options.journal.append({
@@ -59,9 +62,10 @@ export function browserSessionGrantJournal(options: {
           eventVersion: 1,
           correlationId: decodeCorrelationId(event.grant.grantId),
           actor:
-            event.windowId === undefined
+            actor ??
+            (event.windowId === undefined
               ? options.hostActor
-              : (options.deviceActor?.(event.windowId) ?? options.personActor),
+              : (options.deviceActor?.(event.windowId) ?? options.personActor)),
           occurredAt: decodeUtcTimestamp(new Date(options.now()).toISOString()),
           payload: event,
         },
@@ -100,7 +104,7 @@ export function heldBrowserSessionGrants(
           events.length !== aggregateVersion ||
           events.some((event, index) => event.aggregateVersion !== index + 1) ||
           first.eventName !== BROWSER_SESSION_EVENT_NAMES.granted ||
-          first.actor.kind !== "local-user"
+          (first.actor.kind !== "local-user" && first.actor.kind !== "remote-device")
         )
           return [];
         const { grant, windowId } = decodeGranted(first.payload);

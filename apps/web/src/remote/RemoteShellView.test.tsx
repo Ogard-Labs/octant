@@ -1356,4 +1356,93 @@ describe("RemoteShellView", () => {
     expect(screen.getByRole("button", { name: "New thread" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
   });
+
+  it("wires Remove on paired-device alerts to revokeDevice for a Full host-person paired browser and hides it when restricted", async () => {
+    const user = userEvent.setup();
+    const pairedAlert = {
+      kind: "paired-device",
+      alertId: "00000000-0000-4000-8000-000000000b01",
+      deviceId: "00000000-0000-4000-8000-000000000b02",
+      name: "Ada's phone",
+      deviceKeyFingerprint: "d".repeat(64),
+      raisedAt: "2026-11-29T12:00:00.000Z",
+      privateAddress: "192.168.1.20",
+    } as const;
+
+    const makeBridge = async (actsAsHostPerson: boolean) => {
+      const seen: ProductRequest[] = [];
+      let revoked = false;
+      const base = answerProduct(seen, false, false, false);
+      const handleProductRequest = (request: ProductRequest): Response => {
+        if (request.method === "GET" && request.path === "/api/new-device-alerts") {
+          seen.push(request);
+          return Response.json({
+            alerts: revoked ? [] : [pairedAlert],
+            removesHere: actsAsHostPerson,
+          });
+        }
+        if (request.method === "POST" && request.path === "/api/remote/devices/revoke") {
+          seen.push(request);
+          revoked = true;
+          return Response.json({ receipt: { status: "ok" } });
+        }
+        return base(request);
+      };
+      const server = createFakeRemoteServer({ handleProductRequest, actsAsHostPerson });
+      const pairingStore = createInMemoryDeviceKeyStore();
+      const keyPair = (await crypto.subtle.generateKey(
+        { name: "ECDSA", namedCurve: "P-256" },
+        false,
+        ["sign", "verify"],
+      )) as CryptoKeyPair;
+      const pem = await pemFromPublicKey(keyPair.publicKey);
+      const deviceId = "22222222-2222-4222-8222-222222222222";
+      server.registerDevice({
+        deviceId,
+        publicKeyPem: pem,
+        fingerprint: fingerprintFromPem(pem),
+      });
+      const deviceKeyId = await pairingStore.set(keyPair, { origin: ORIGIN, hostId, deviceId });
+      const bridge = createRemoteSessionBridge({
+        fetch: server.fetch,
+        deviceKeyStore: pairingStore,
+      });
+      bridge.connect({
+        ticketId: TICKET_ID,
+        hostId,
+        deviceId,
+        credentialGeneration: 1,
+        deviceKeyId,
+        origin: ORIGIN,
+        hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+        listenerTrust: PLATFORM_LISTENER_TRUST,
+      });
+      await waitUntil(() => bridge.getState().kind === "ready");
+      return { bridge, seen };
+    };
+
+    const full = await makeBridge(true);
+    const fullView = render(<RemoteShellView bridge={full.bridge} onReset={vi.fn()} />);
+    const removeButton = await screen.findByRole("button", {
+      name: "Remove Ada's phone from this computer",
+    });
+    await user.click(removeButton);
+    await waitFor(() =>
+      expect(
+        full.seen.some(
+          (req) =>
+            req.method === "POST" &&
+            req.path === "/api/remote/devices/revoke" &&
+            (req.body as { deviceId?: string })?.deviceId === pairedAlert.deviceId,
+        ),
+      ).toBe(true),
+    );
+    fullView.unmount();
+
+    const restricted = await makeBridge(false);
+    const restrictedView = render(<RemoteShellView bridge={restricted.bridge} onReset={vi.fn()} />);
+    expect(await screen.findByText("Ada's phone paired with this computer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remove Ada's phone/ })).toBeNull();
+    restrictedView.unmount();
+  });
 });

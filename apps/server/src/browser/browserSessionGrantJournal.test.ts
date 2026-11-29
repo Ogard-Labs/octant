@@ -203,9 +203,9 @@ function hostOverOneJournal() {
         targets: () => (state.current === undefined ? [] : [state.current]),
         current: () => state.current,
         profileLabel: async () => state.profile,
-        record: (event) => {
+        record: (event, actor) => {
           if (!state.journalWritable) throw Error("disk full");
-          write(event);
+          write(event, actor);
         },
         held: () => {
           if (!state.journalReadable) throw Error("journal unreadable");
@@ -477,5 +477,63 @@ describe("a routine's Browser grant across host restarts", () => {
       event_name: "browser.session-revoked@1",
       actor_kind: "system",
     });
+  });
+
+  it("records a Full paired device actor on grant and revoke and restores the grant across a clean restart", async () => {
+    const host = hostOverOneJournal();
+    const deviceId = "90000000-0000-4000-8000-000000000099";
+    const deviceActor = decodeEventActor({
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+    const first = host.start();
+    const review = await first.execute(routineWindow, routineReview, deviceActor);
+    if (review.kind !== "browser-session-review") throw Error(JSON.stringify(review));
+    const granted = await first.execute(
+      routineWindow,
+      { kind: "grant", reviewId: review.reviewId },
+      deviceActor,
+    );
+    if (granted.kind !== "browser-session-granted") throw Error(JSON.stringify(granted));
+    first.close();
+
+    const second = await restarted(host);
+    expect(await listed(second)).toEqual([granted.grant]);
+    expect(
+      await second.execute(
+        routineWindow,
+        { kind: "revoke", grantId: granted.grant.grantId },
+        deviceActor,
+      ),
+    ).toEqual({ kind: "browser-session-revoked", grantId: granted.grant.grantId });
+    expect(
+      host.connection
+        .prepare(
+          "SELECT event_name, actor_kind, actor_id FROM event_journal WHERE aggregate_type = 'browser-session-permission' ORDER BY global_sequence",
+        )
+        .all(),
+    ).toEqual([
+      {
+        event_name: "browser.session-granted@1",
+        actor_kind: "remote-device",
+        actor_id: deviceId,
+      },
+      {
+        event_name: "browser.session-held@1",
+        actor_kind: "system",
+        actor_id: "00000000-0000-4000-8000-000000000002",
+      },
+      {
+        event_name: "browser.session-resumed@1",
+        actor_kind: "system",
+        actor_id: "00000000-0000-4000-8000-000000000002",
+      },
+      {
+        event_name: "browser.session-revoked@1",
+        actor_kind: "remote-device",
+        actor_id: deviceId,
+      },
+    ]);
   });
 });
