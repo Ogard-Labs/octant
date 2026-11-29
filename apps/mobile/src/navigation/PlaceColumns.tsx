@@ -54,10 +54,9 @@ function rowKey(row: MobileInboxRow): string {
 
 /**
  * A list place (Threads, Inbox) as one column on a phone, and as the list
- * beside the open thread where the window is wide enough (`COLUMNS_MIN_WIDTH`).
- * On iOS 26+ this uses UIKit's native `UISplitViewController` (`Split.Host`)
- * with an inspector column for thread panes; earlier iOS and Android fall back
- * cleanly to drawn columns. Crossing width thresholds (folding/unfolding or
+ * beside the open thread where the window is wide enough (`COLUMNS_MIN_WIDTH`),
+ * with an inspector column for thread panes where that fits (`PlaceSplitHost`).
+ * Crossing width thresholds (folding/unfolding or
  * resizing on iPad) keeps the person's open thread and focused search hit.
  * The list is a new screen on each side of the crossing, so what the person
  * set on it lives in the place's store (`placeListState`).
@@ -210,10 +209,8 @@ export function PlaceColumns(props: {
 
   return (
     <PlaceSplitHost
-      hasOpenThread={open !== undefined}
       inspector={showInspector ? inspectorNode : <View style={styles.fill} />}
       list={listColumn}
-      onInspectorHide={() => setInspectorOpen(false)}
       showInspector={showInspector}
       thread={threadColumn}
       width={width}
