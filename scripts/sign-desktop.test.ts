@@ -1,3 +1,4 @@
+import { DESKTOP_NODE_RUNTIME_APP } from "../apps/desktop/src/runtimePaths";
 import { packagedNativePath } from "./desktop-client-runtime";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -294,20 +295,70 @@ describe("signAndNotarizeDesktop", () => {
     );
   });
 
-  it("signs the crash reporter before sealing its framework", async () => {
-    const argv = await record();
-    const framework = "/repo/out/Octant.app/Contents/Frameworks/Electron Framework.framework";
-    const crashpad = `${framework}/Versions/A/Helpers/chrome_crashpad_handler`;
-    const index = argv.findIndex(
-      (command) => command.includes("--sign") && command.includes(crashpad),
-    );
-    expect(index).toBeGreaterThanOrEqual(0);
-    expect(argv[index]).toEqual(
-      expect.arrayContaining(["--sign", "Developer ID", "--timestamp", "--options", "runtime"]),
-    );
-    expect(index).toBeLessThan(
-      argv.findIndex((command) => command.includes("--sign") && command.includes(framework)),
-    );
+  it("signs the Electron framework's own libraries and helpers before sealing it, in both apps", async () => {
+    // Electron 45 dropped libEGL and libGLESv2 and added app_shim_loader; the
+    // 29 November 2026 Nightly failed to package because the signing list still
+    // named the two that were gone.
+    const app = join(await mkdtemp(join(tmpdir(), "octant-sign-")), "Octant.app");
+    const runtime = join(app, DESKTOP_NODE_RUNTIME_APP);
+    const machO = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0]);
+    for (const bundle of [app, runtime]) {
+      const version = join(bundle, "Contents/Frameworks/Electron Framework.framework/Versions/A");
+      await mkdir(join(version, "Libraries"), { recursive: true });
+      await mkdir(join(version, "Helpers"), { recursive: true });
+      await writeFile(join(version, "Libraries/libffmpeg.dylib"), machO);
+      await writeFile(join(version, "Libraries/libvk_swiftshader.dylib"), machO);
+      await writeFile(join(version, "Libraries/vk_swiftshader_icd.json"), "{}\n");
+      await writeFile(join(version, "Helpers/chrome_crashpad_handler"), machO);
+      await writeFile(join(version, "Helpers/app_shim_loader"), machO);
+    }
+    try {
+      const signed: string[][] = [];
+      await signAndNotarizeDesktop({
+        repositoryRoot: "/repo",
+        appPath: app,
+        archivePath: `${app}.zip`,
+        credentials: { identity: "Developer ID", notaryProfile: "profile", teamId: "TEAM" },
+        run: async (command) => {
+          if (command.includes("--sign")) signed.push([...command]);
+        },
+        runForOutput: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({ id: "submission-id", status: "Accepted" }),
+          stderr: "",
+        }),
+      });
+      const targets = signed.map((command) => command[command.length - 1] ?? "");
+
+      for (const bundle of [app, runtime]) {
+        const framework = join(bundle, "Contents/Frameworks/Electron Framework.framework");
+        const sealed = targets.indexOf(framework);
+        expect(sealed).toBeGreaterThanOrEqual(0);
+        for (const payload of [
+          "Libraries/libffmpeg.dylib",
+          "Libraries/libvk_swiftshader.dylib",
+          "Helpers/chrome_crashpad_handler",
+          "Helpers/app_shim_loader",
+        ]) {
+          const index = targets.indexOf(join(framework, "Versions/A", payload));
+          expect(index, payload).toBeGreaterThanOrEqual(0);
+          expect(index, payload).toBeLessThan(sealed);
+          expect(signed[index]).toEqual(
+            expect.arrayContaining([
+              "--sign",
+              "Developer ID",
+              "--timestamp",
+              "--options",
+              "runtime",
+            ]),
+          );
+        }
+      }
+      expect(targets.some((target) => target.endsWith(".json"))).toBe(false);
+      expect(targets.some((target) => /lib(EGL|GLESv2)\.dylib$/.test(target))).toBe(false);
+    } finally {
+      await rm(join(app, ".."), { recursive: true, force: true });
+    }
   });
 
   it("verifies the finished bundle rather than trusting exit codes", async () => {

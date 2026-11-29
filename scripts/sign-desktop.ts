@@ -24,6 +24,22 @@ import { join, resolve } from "node:path";
 
 export const ENTITLEMENTS_PATH = "apps/desktop/resources/entitlements.plist";
 
+const ELECTRON_FRAMEWORK = "Contents/Frameworks/Electron Framework.framework";
+
+/**
+ * Where the Electron framework keeps its own libraries and helper executables.
+ *
+ * Apple notarization checks each of them apart from the framework seal, and
+ * the set changes with Electron: 45 dropped libEGL and libGLESv2 and added
+ * app_shim_loader, and the 29 November 2026 macOS Nightly failed to package
+ * because a fixed list still named the two that were gone. So they are found
+ * by content at signing time, as the vendored tools are.
+ */
+export const ELECTRON_FRAMEWORK_PAYLOAD_DIRECTORIES = [
+  `${ELECTRON_FRAMEWORK}/Versions/A/Libraries`,
+  `${ELECTRON_FRAMEWORK}/Versions/A/Helpers`,
+] as const;
+
 /** Signed innermost-first: a bundle's seal covers what is already inside it. */
 export const SIGNING_ORDER = [
   "Contents/Resources/native/octant-keychain-helper",
@@ -37,13 +53,8 @@ export const SIGNING_ORDER = [
   "Contents/Resources/app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
-  "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libEGL.dylib",
-  "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libGLESv2.dylib",
-  "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib",
-  "Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib",
-  // Apple notarization checks this executable separately from the framework seal.
-  "Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler",
-  "Contents/Frameworks/Electron Framework.framework",
+  // Its libraries and helpers are found inside it and signed just before it.
+  ELECTRON_FRAMEWORK,
   // The updater frameworks ship linker-adhoc signatures that strict
   // verification refuses ("code has no resources but signature indicates they
   // must be present" at ReactiveObjC), so they are re-signed like every other
@@ -123,6 +134,15 @@ export async function findMachOFiles(root: string): Promise<ReadonlyArray<string
     }
   }
   return found.sort((a, b) => b.split("/").length - a.split("/").length || a.localeCompare(b));
+}
+
+/** The Electron framework's own Mach-O files inside `bundle`, deepest first. */
+async function findElectronFrameworkPayloads(bundle: string): Promise<ReadonlyArray<string>> {
+  const found: Array<string> = [];
+  for (const directory of ELECTRON_FRAMEWORK_PAYLOAD_DIRECTORIES) {
+    found.push(...(await findMachOFiles(`${bundle}/${directory}`)));
+  }
+  return found;
 }
 
 export interface SigningCredentials {
@@ -316,6 +336,13 @@ export async function signAndNotarizeDesktop(input: {
   {
     const runtime = `${input.appPath}/${DESKTOP_NODE_RUNTIME_APP}`;
     for (const path of SIGNING_ORDER.filter((path) => path.startsWith("Contents/Frameworks/"))) {
+      if (path === ELECTRON_FRAMEWORK) {
+        for (const target of await findElectronFrameworkPayloads(runtime)) {
+          await input.run(
+            createCodesignArgv({ identity: input.credentials.identity, target, entitlements }),
+          );
+        }
+      }
       await input.run(
         createCodesignArgv({
           identity: input.credentials.identity,
@@ -348,6 +375,13 @@ export async function signAndNotarizeDesktop(input: {
     );
   }
   for (const relativePath of SIGNING_ORDER) {
+    if (relativePath === ELECTRON_FRAMEWORK) {
+      for (const target of await findElectronFrameworkPayloads(input.appPath)) {
+        await input.run(
+          createCodesignArgv({ identity: input.credentials.identity, target, entitlements }),
+        );
+      }
+    }
     await input.run(
       createCodesignArgv({
         identity: input.credentials.identity,
