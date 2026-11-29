@@ -1933,6 +1933,7 @@ export function startOctantServer(
         codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
       threadAwaitsHarnessApproval,
       coordinatorService,
+      hostSiblingThreadsSlot,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
@@ -2060,6 +2061,8 @@ export function startOctantServer(
       codeActiveWork: codeActiveWorkForWindow,
       workActiveWork: workActiveWorkForWindow,
       routineThreadIds,
+      hasQueuedMessage: (mode, threadId) =>
+        threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })),
     });
     const {
       artifactSyncService,

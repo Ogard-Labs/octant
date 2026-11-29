@@ -9,7 +9,12 @@ import {
   type AutomationThreadFinishedOccurrence,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { evaluateThreadFinishWait, type ThreadFinishTargetFacts } from "@octant/domain";
+import {
+  evaluateThreadFinishWait,
+  nextRemoteFinishWaitPoll,
+  type RemoteFinishWaitPollState,
+  type ThreadFinishTargetFacts,
+} from "@octant/domain";
 import type { CommittedFact } from "../remote/threadNotificationDeliveryService";
 import { threadNotificationFactOf } from "../remote/threadNotificationDeliveryService";
 import type { AutomationDispatchPort } from "./automationDispatchPort";
@@ -23,6 +28,9 @@ import {
   automationRunIdForOccurrence,
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
+import type { RemoteFinishWaitTargetRead } from "./automationThreadFinishRemote";
+
+export type RemoteFinishWaitPollRead = RemoteFinishWaitTargetRead | { readonly kind: "not-ready" };
 
 export interface AutomationThreadFinishWatcherOptions {
   readonly store: Pick<
@@ -37,11 +45,26 @@ export interface AutomationThreadFinishWatcherOptions {
     readonly mode: AutomationMode;
     readonly projectId: string;
   }) => ThreadFinishTargetFacts;
+  /**
+   * Polls another connected hub computer via `POST /api/hub/peer/threads/state`
+   * for one cross-host watched thread. Returns `not-ready` while hub transport
+   * is still starting so armed remote waits are never marked unavailable on boot.
+   */
+  readonly readRemoteTarget?: (input: {
+    readonly memberId: string;
+    readonly threadId: string;
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+  }) => Promise<RemoteFinishWaitPollRead>;
   readonly now: () => UtcTimestamp;
   /** Settings' `followUpLatenessLimitHours`; absent defaults to 24 hours. */
   readonly latenessLimitHours?: () => number;
   /** Wakes the scheduler loop after a wait fires or transitions. */
   readonly wake?: () => void;
+  /** Injectable initial remote poll interval (defaults to 30 seconds). */
+  readonly remotePollInitialDelayMs?: number;
+  /** Injectable maximum remote poll interval (defaults to 15 minutes). */
+  readonly remotePollMaxDelayMs?: number;
 }
 
 export interface ThreadFinishReconcileSummary {
@@ -65,41 +88,69 @@ const TARGET_STATE_EVENT_PREFIXES = [
   "native-harness-",
 ] as const;
 
+type EvaluationStepOutcome =
+  | { readonly kind: "none" }
+  | { readonly kind: "slot-busy" }
+  | { readonly kind: "fired"; readonly runId: AutomationRun["id"] }
+  | { readonly kind: "missed" }
+  | { readonly kind: "expired" }
+  | { readonly kind: "unavailable" };
+
 /**
  * Watches local committed journal facts (reusing `threadNotificationFactOf`)
- * and evaluates armed `thread-finished` waits against host-verified target
- * records. Fires each wait at most once using a deterministic run-first
- * occurrence claim, holds stale finishes as `missed`, expires past `expiresAt`,
- * and marks missing/deleted/moved targets `unavailable` without starting work.
+ * and polls cross-host `POST /api/hub/peer/threads/state` on the done-when
+ * backoff schedule (30 seconds backing off to 15 minutes). Evaluates armed
+ * `thread-finished` waits against host-verified target records, firing each
+ * wait at most once under a deterministic run-first occurrence claim, holding
+ * stale finishes as `missed`, expiring past `expiresAt`, and marking missing,
+ * deleted, moved, or ungranted targets `unavailable` without starting work.
  */
 export class AutomationThreadFinishWatcher {
   readonly #store: AutomationThreadFinishWatcherOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #dispatch: AutomationDispatchPort;
   readonly #readTarget: AutomationThreadFinishWatcherOptions["readTarget"];
+  readonly #readRemoteTarget: AutomationThreadFinishWatcherOptions["readRemoteTarget"];
   readonly #now: () => UtcTimestamp;
   readonly #latenessLimitHours: AutomationThreadFinishWatcherOptions["latenessLimitHours"];
   readonly #wake: AutomationThreadFinishWatcherOptions["wake"];
+  readonly #remotePollInitialDelayMs: number | undefined;
+  readonly #remotePollMaxDelayMs: number | undefined;
+  readonly #remotePollStates = new Map<string, RemoteFinishWaitPollState>();
+  readonly #inFlightRemote = new Set<string>();
+  #closed = false;
 
   constructor(options: AutomationThreadFinishWatcherOptions) {
     this.#store = options.store;
     this.#projection = options.projection;
     this.#dispatch = options.dispatch;
     this.#readTarget = options.readTarget;
+    this.#readRemoteTarget = options.readRemoteTarget;
     this.#now = options.now;
     this.#latenessLimitHours = options.latenessLimitHours;
     this.#wake = options.wake;
+    this.#remotePollInitialDelayMs = options.remotePollInitialDelayMs;
+    this.#remotePollMaxDelayMs = options.remotePollMaxDelayMs;
+  }
+
+  /** Stops in-flight remote poll completions from writing after host shutdown. */
+  close(): void {
+    this.#closed = true;
+    this.#remotePollStates.clear();
   }
 
   /**
    * Entry point wired to `journal.subscribeCommitted`. Performs an O(1) lookup
-   * against currently armed target thread ids so commits with no matching wait
-   * do no work.
+   * against currently armed local target thread ids so commits with no
+   * matching local wait do no work.
    */
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
-    const armed = this.#projection.listArmedFinishWaits();
-    if (armed.length === 0) return;
-    const watchedTargets = new Set(armed.map((entry) => String(entry.wait.targetThreadId)));
+    if (this.#closed) return;
+    const armedLocal = this.#projection
+      .listArmedFinishWaits()
+      .filter((entry) => entry.wait.targetMemberId === undefined);
+    if (armedLocal.length === 0) return;
+    const watchedTargets = new Set(armedLocal.map((entry) => String(entry.wait.targetThreadId)));
     const touchedTargets = new Set<string>();
     for (const event of append.events) {
       const fact = threadNotificationFactOf(event);
@@ -120,28 +171,37 @@ export class AutomationThreadFinishWatcher {
       }
     }
     if (touchedTargets.size === 0) return;
-    for (const entry of armed) {
+    for (const entry of armedLocal) {
       if (!touchedTargets.has(String(entry.wait.targetThreadId))) continue;
-      this.#evaluateOne(entry.definition.id);
+      this.#evaluateLocalOne(entry.definition.id);
     }
   }
 
   /**
-   * Reconciles every armed finish wait against current host records. Run on
-   * startup/restart and periodically by the scheduler so finishes that landed
-   * while offline, expiries, and removed targets are processed cleanly.
+   * Reconciles every armed local finish wait against current host records. Run
+   * on startup/restart and periodically by the scheduler so finishes that
+   * landed while offline, expiries, and removed local targets are processed
+   * cleanly. Cross-host waits reconcile via {@link reconcileRemote}.
    */
   reconcile(): ThreadFinishReconcileSummary {
     const firedRunIds: Array<AutomationRun["id"]> = [];
     const missedAutomationIds: Array<AutomationId> = [];
     const expiredAutomationIds: Array<AutomationId> = [];
     const unavailableAutomationIds: Array<AutomationId> = [];
-    for (const entry of this.#projection.listArmedFinishWaits()) {
-      const outcome = this.#evaluateOne(entry.definition.id);
-      if (outcome.kind === "fired") firedRunIds.push(outcome.runId);
-      else if (outcome.kind === "missed") missedAutomationIds.push(entry.definition.id);
-      else if (outcome.kind === "expired") expiredAutomationIds.push(entry.definition.id);
-      else if (outcome.kind === "unavailable") unavailableAutomationIds.push(entry.definition.id);
+    if (this.#closed) {
+      return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
+    }
+    const armed = this.#projection.listArmedFinishWaits();
+    this.#pruneRemotePollStates(armed);
+    for (const entry of armed) {
+      if (entry.wait.targetMemberId !== undefined) continue;
+      const outcome = this.#evaluateLocalOne(entry.definition.id);
+      recordOutcome(entry.definition.id, outcome, {
+        firedRunIds,
+        missedAutomationIds,
+        expiredAutomationIds,
+        unavailableAutomationIds,
+      });
     }
     return {
       firedRunIds,
@@ -151,40 +211,158 @@ export class AutomationThreadFinishWatcher {
     };
   }
 
-  /** Earliest delay until an armed wait expires (or a bounded poll check), if any exist. */
+  /**
+   * Polls due cross-host finish waits via `POST /api/hub/peer/threads/state`
+   * on the 30-second-to-15-minute backoff schedule. On startup/restart (no
+   * prior in-memory poll entry) or when `force` is true, due remote waits poll
+   * immediately so finishes that landed while offline are noticed right away.
+   */
+  async reconcileRemote(options?: {
+    readonly force?: boolean;
+  }): Promise<ThreadFinishReconcileSummary> {
+    const firedRunIds: Array<AutomationRun["id"]> = [];
+    const missedAutomationIds: Array<AutomationId> = [];
+    const expiredAutomationIds: Array<AutomationId> = [];
+    const unavailableAutomationIds: Array<AutomationId> = [];
+    if (this.#closed || this.#readRemoteTarget === undefined) {
+      return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
+    }
+    const armed = this.#projection.listArmedFinishWaits();
+    this.#pruneRemotePollStates(armed);
+    const nowMs = Date.parse(this.#now());
+    const due = armed.filter((entry) => {
+      if (entry.wait.targetMemberId === undefined) return false;
+      const key = String(entry.definition.id);
+      if (this.#inFlightRemote.has(key)) return false;
+      if (options?.force === true) return true;
+      const schedule = this.#remotePollStates.get(key);
+      return schedule === undefined || nowMs >= schedule.nextPollAtMs;
+    });
+    await Promise.all(
+      due.map(async (entry) => {
+        const outcome = await this.#evaluateRemoteOne(entry.definition.id, entry.wait);
+        recordOutcome(entry.definition.id, outcome, {
+          firedRunIds,
+          missedAutomationIds,
+          expiredAutomationIds,
+          unavailableAutomationIds,
+        });
+      }),
+    );
+    return {
+      firedRunIds,
+      missedAutomationIds,
+      expiredAutomationIds,
+      unavailableAutomationIds,
+    };
+  }
+
+  /** Earliest delay until an armed local check/expiry or a due remote poll, if any exist. */
   nextCheckDelayMs(): number | undefined {
     const armed = this.#projection.listArmedFinishWaits();
     if (armed.length === 0) return undefined;
     const nowMs = Date.parse(this.#now());
-    let delay = 15_000;
+    let delay: number | undefined;
     for (const entry of armed) {
-      const untilExpiry = Date.parse(entry.wait.expiresAt) - nowMs;
-      delay = Math.min(delay, Math.max(1, untilExpiry));
+      const untilExpiry = Math.max(1, Date.parse(entry.wait.expiresAt) - nowMs);
+      if (entry.wait.targetMemberId === undefined) {
+        const candidate = Math.min(15_000, untilExpiry);
+        delay = delay === undefined ? candidate : Math.min(delay, candidate);
+        continue;
+      }
+      if (this.#readRemoteTarget === undefined) {
+        delay = delay === undefined ? untilExpiry : Math.min(delay, untilExpiry);
+        continue;
+      }
+      const key = String(entry.definition.id);
+      const schedule = this.#remotePollStates.get(key);
+      const untilPoll = schedule === undefined ? 1 : Math.max(1, schedule.nextPollAtMs - nowMs);
+      const candidate = Math.min(untilPoll, untilExpiry);
+      delay = delay === undefined ? candidate : Math.min(delay, candidate);
     }
     return delay;
   }
 
-  #evaluateOne(
-    automationId: AutomationId,
-  ):
-    | { readonly kind: "none" }
-    | { readonly kind: "fired"; readonly runId: AutomationRun["id"] }
-    | { readonly kind: "missed" }
-    | { readonly kind: "expired" }
-    | { readonly kind: "unavailable" } {
+  #evaluateLocalOne(automationId: AutomationId): EvaluationStepOutcome {
     const definition = this.#projection.getDefinition(automationId);
     const wait = this.#projection.getFinishWait(automationId);
-    if (definition === undefined || definition.lifecycle !== "enabled" || wait?.state !== "armed") {
+    if (
+      definition === undefined ||
+      definition.lifecycle !== "enabled" ||
+      wait?.state !== "armed" ||
+      wait.targetMemberId !== undefined
+    ) {
       return { kind: "none" };
     }
-    const target: ThreadFinishTargetFacts =
-      wait.targetMemberId !== undefined
-        ? { kind: "offline" }
-        : this.#readTarget({
-            threadId: String(wait.targetThreadId),
-            mode: wait.targetMode,
-            projectId: String(wait.targetProjectId),
-          });
+    const target = this.#readTarget({
+      threadId: String(wait.targetThreadId),
+      mode: wait.targetMode,
+      projectId: String(wait.targetProjectId),
+    });
+    return this.#applyEvaluation(definition, wait, target);
+  }
+
+  async #evaluateRemoteOne(
+    automationId: AutomationId,
+    capturedWait: AutomationFinishWaitRecord,
+  ): Promise<EvaluationStepOutcome> {
+    const memberId = capturedWait.targetMemberId;
+    if (memberId === undefined || this.#readRemoteTarget === undefined) return { kind: "none" };
+    const key = String(automationId);
+    if (this.#inFlightRemote.has(key)) return { kind: "none" };
+    this.#inFlightRemote.add(key);
+    try {
+      const read = await this.#readRemoteTarget({
+        memberId: String(memberId),
+        threadId: String(capturedWait.targetThreadId),
+        mode: capturedWait.targetMode,
+        projectId: String(capturedWait.targetProjectId),
+      });
+      if (this.#closed || read.kind === "not-ready") return { kind: "none" };
+      // Re-read after awaiting network I/O so a cancel, archive, or concurrent
+      // fire is never clobbered by a stale poll response.
+      const definition = this.#projection.getDefinition(automationId);
+      const wait = this.#projection.getFinishWait(automationId);
+      if (
+        definition === undefined ||
+        definition.lifecycle !== "enabled" ||
+        wait?.state !== "armed" ||
+        String(wait.waitId) !== String(capturedWait.waitId)
+      ) {
+        this.#remotePollStates.delete(key);
+        return { kind: "none" };
+      }
+      const target = remoteReadToTargetFacts(read);
+      const outcome = this.#applyEvaluation(definition, wait, target);
+      if (outcome.kind === "none" || outcome.kind === "slot-busy") {
+        const nowMs = Date.parse(this.#now());
+        const observedKey =
+          outcome.kind === "slot-busy" ? "slot-busy" : observedKeyForRemoteRead(read);
+        this.#remotePollStates.set(
+          key,
+          nextRemoteFinishWaitPoll({
+            nowMs,
+            observedKey,
+            previous: this.#remotePollStates.get(key),
+            initialDelayMs: this.#remotePollInitialDelayMs,
+            maxDelayMs: this.#remotePollMaxDelayMs,
+          }),
+        );
+        this.#wake?.();
+      } else {
+        this.#remotePollStates.delete(key);
+      }
+      return outcome;
+    } finally {
+      this.#inFlightRemote.delete(key);
+    }
+  }
+
+  #applyEvaluation(
+    definition: AutomationDefinition,
+    wait: AutomationFinishWaitRecord,
+    target: ThreadFinishTargetFacts,
+  ): EvaluationStepOutcome {
     const now = this.#now();
     const latenessLimitHours = this.#latenessLimitHours?.();
     const evaluation = evaluateThreadFinishWait({
@@ -239,12 +417,18 @@ export class AutomationThreadFinishWatcher {
     attestedTurnId: string,
     finishedAt: UtcTimestamp,
     now: UtcTimestamp,
-  ): { readonly kind: "none" } | { readonly kind: "fired"; readonly runId: AutomationRun["id"] } {
+  ):
+    | { readonly kind: "none" }
+    | { readonly kind: "slot-busy" }
+    | { readonly kind: "fired"; readonly runId: AutomationRun["id"] } {
     const occurrence: AutomationThreadFinishedOccurrence = {
       kind: "thread-finished",
       automationId: definition.id,
       definitionRevision: definition.definitionRevision,
       targetThreadId: wait.targetThreadId,
+      ...(wait.targetMemberId === undefined
+        ? {}
+        : { targetMemberId: wait.targetMemberId, targetProjectId: wait.targetProjectId }),
       attestedTurnId: attestedTurnId as never,
       finishedAt,
       waitId: wait.waitId,
@@ -256,7 +440,7 @@ export class AutomationThreadFinishWatcher {
     }
     if (this.#projection.activeRun(definition.id) !== undefined) {
       // One active run per routine: keep waiting until the active slot frees up.
-      return { kind: "none" };
+      return { kind: "slot-busy" };
     }
     const runId = automationRunIdForOccurrence(occurrenceKey);
     let run = this.#projection.getRun(runId);
@@ -335,6 +519,58 @@ export class AutomationThreadFinishWatcher {
       if (!isConflict(error)) throw error;
     }
   }
+
+  #pruneRemotePollStates(
+    armed: ReadonlyArray<{
+      readonly definition: AutomationDefinition;
+      readonly wait: AutomationFinishWaitRecord;
+    }>,
+  ): void {
+    const liveKeys = new Set(
+      armed
+        .filter((entry) => entry.wait.targetMemberId !== undefined)
+        .map((entry) => String(entry.definition.id)),
+    );
+    for (const key of this.#remotePollStates.keys()) {
+      if (!liveKeys.has(key)) this.#remotePollStates.delete(key);
+    }
+  }
+}
+
+function remoteReadToTargetFacts(read: RemoteFinishWaitTargetRead): ThreadFinishTargetFacts {
+  switch (read.kind) {
+    case "present":
+      return read.facts;
+    case "offline":
+      return { kind: "offline" };
+    case "unsupported":
+      return { kind: "unavailable", reason: "grant-removed" };
+    case "unavailable":
+      return { kind: "unavailable", reason: read.reason };
+  }
+}
+
+function observedKeyForRemoteRead(read: RemoteFinishWaitTargetRead): string {
+  if (read.kind === "offline") return `offline:${read.reason}`;
+  if (read.kind !== "present") return read.kind;
+  const { working, hasOpenRequest, done, latestCompletedTurn } = read.facts;
+  return `present:${working ? "1" : "0"}:${hasOpenRequest ? "1" : "0"}:${done ? "1" : "0"}:${latestCompletedTurn?.turnId ?? ""}`;
+}
+
+function recordOutcome(
+  automationId: AutomationId,
+  outcome: EvaluationStepOutcome,
+  summary: {
+    readonly firedRunIds: Array<AutomationRun["id"]>;
+    readonly missedAutomationIds: Array<AutomationId>;
+    readonly expiredAutomationIds: Array<AutomationId>;
+    readonly unavailableAutomationIds: Array<AutomationId>;
+  },
+): void {
+  if (outcome.kind === "fired") summary.firedRunIds.push(outcome.runId);
+  else if (outcome.kind === "missed") summary.missedAutomationIds.push(automationId);
+  else if (outcome.kind === "expired") summary.expiredAutomationIds.push(automationId);
+  else if (outcome.kind === "unavailable") summary.unavailableAutomationIds.push(automationId);
 }
 
 function readThreadIdFromPayload(payload: unknown): string | undefined {

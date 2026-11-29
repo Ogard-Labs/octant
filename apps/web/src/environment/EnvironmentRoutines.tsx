@@ -86,7 +86,8 @@ export function arrangeThreadRoutines(
           item.targetPolicy === "same-thread" &&
           item.latestRunLifecycle !== undefined &&
           item.finishWait?.state !== "armed" &&
-          item.finishWait?.state !== "missed"
+          item.finishWait?.state !== "missed" &&
+          item.finishWait?.state !== "unavailable"
         ),
     )
     .map((item, index) => ({ item, index, place: PLACE_ORDER[placeOf(item, threadId)] }))
@@ -341,17 +342,22 @@ export function EnvironmentRoutines(props: {
             const followUpHere = place === "follow-up-here";
             const isThreadFinished = summary.trigger.kind === "thread-finished";
             const finishWait = summary.finishWait;
+            const remoteComputer =
+              finishWait?.targetMemberId === undefined
+                ? undefined
+                : (finishWait.targetMemberName ?? String(finishWait.targetMemberId).slice(0, 8));
+            const onRemote = remoteComputer === undefined ? "" : ` on ${remoteComputer}`;
             const finishWaitLabel =
               finishWait === undefined
                 ? undefined
                 : finishWait.state === "missed"
-                  ? "Missed — needs your decision"
+                  ? `Missed${onRemote} — needs your decision`
                   : finishWait.state === "unavailable"
-                    ? "Thread cannot be checked"
+                    ? `Cannot be checked${onRemote}`
                     : finishWait.state === "expired"
-                      ? "Expired"
+                      ? `Expired${onRemote}`
                       : finishWait.state === "armed"
-                        ? `Waiting on thread ${String(finishWait.targetThreadId).slice(0, 8)}`
+                        ? `Waiting on thread ${String(finishWait.targetThreadId).slice(0, 8)}${onRemote}`
                         : undefined;
             const schedule = isThreadFinished
               ? (finishWaitLabel ?? routineScheduleLine(summary.trigger, summary.nextDueAt, nowIso))

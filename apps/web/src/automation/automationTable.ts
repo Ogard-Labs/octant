@@ -147,29 +147,37 @@ export function nextRunCell(
     };
   }
   if (summary.finishWait !== undefined) {
+    const remoteComputer =
+      summary.finishWait.targetMemberId === undefined
+        ? undefined
+        : (summary.finishWait.targetMemberName ??
+          String(summary.finishWait.targetMemberId).slice(0, 8));
+    const secondary = remoteComputer ?? since;
     switch (summary.finishWait.state) {
       case "armed":
         return {
-          primary: "Waiting on thread",
+          primary:
+            remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
           ...(since === undefined ? {} : { secondary: since }),
           tone: "default",
         };
       case "missed":
         return {
           primary: "Missed",
-          secondary: "needs decision",
+          secondary:
+            remoteComputer === undefined ? "needs decision" : `${remoteComputer} · needs decision`,
           tone: "paused",
         };
       case "unavailable":
         return {
           primary: "Cannot be checked",
-          ...(since === undefined ? {} : { secondary: since }),
+          ...(secondary === undefined ? {} : { secondary }),
           tone: "quiet",
         };
       case "expired":
         return {
           primary: "Expired",
-          ...(since === undefined ? {} : { secondary: since }),
+          ...(secondary === undefined ? {} : { secondary }),
           tone: "quiet",
         };
       case "fired":
@@ -185,8 +193,12 @@ export function nextRunCell(
     }
   }
   if (summary.trigger.kind === "thread-finished") {
+    const remoteComputer =
+      summary.trigger.targetMemberId === undefined
+        ? undefined
+        : (summary.trigger.targetMemberName ?? String(summary.trigger.targetMemberId).slice(0, 8));
     return {
-      primary: "Waiting on thread",
+      primary: remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
       ...(since === undefined ? {} : { secondary: since }),
       tone: "default",
     };

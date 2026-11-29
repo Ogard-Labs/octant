@@ -54,6 +54,12 @@ import {
   type WorkThreadId,
 } from "@octant/contracts";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
+import {
+  listRemoteFinishWaitTargets,
+  readRemoteFinishWaitTarget,
+  REMOTE_FINISH_WAIT_UNREACHABLE_MESSAGE,
+} from "../automation/automationThreadFinishRemote";
+import type { HostSiblingThreadsSlot } from "../siblingThreads/hostSiblingThreadSource";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import type { CoordinatorService } from "../coordinator/coordinatorService";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
@@ -150,6 +156,7 @@ export type AutomationDependencies = {
   readonly threadAwaitsHarnessApproval?: (threadId: string) => boolean;
   readonly coordinatorService?: Pick<CoordinatorService, "isCoordinator">;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
+  readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
 } & Pick<ServerStart, "persistence" | "options"> &
   Pick<
     AuthorityWiring,
@@ -538,9 +545,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     };
   };
 
-  const listFinishWaitTargets = (input: {
+  const listFinishWaitTargets = async (input: {
     readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
-  }): ReadonlyArray<AutomationFinishWaitTargetCandidate> => {
+  }) => {
     const candidates: Array<AutomationFinishWaitTargetCandidate> = [];
     const projectName = (projectId: string): string =>
       persistence.readProject(projectId as never)?.name ??
@@ -615,7 +622,33 @@ export function wireAutomation(deps: AutomationDependencies) {
         hostId: LOCAL_HOST_ID,
       });
     }
-    return candidates.slice(0, 200);
+    const remote = deps.hostSiblingThreadsSlot?.currentRemote();
+    const remoteListed =
+      remote === undefined
+        ? { targets: [], remoteMembers: [] }
+        : await listRemoteFinishWaitTargets(remote);
+    const localBudget = Math.max(0, 200 - remoteListed.targets.length);
+    return {
+      targets: [...candidates.slice(0, localBudget), ...remoteListed.targets].slice(0, 200),
+      remoteMembers: remoteListed.remoteMembers,
+    };
+  };
+
+  const readRemoteTargetForRoute = async (input: {
+    readonly memberId: string;
+    readonly threadId: string;
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+  }) => {
+    const remote = deps.hostSiblingThreadsSlot?.currentRemote();
+    if (remote === undefined) {
+      return {
+        kind: "offline" as const,
+        reason: "unreachable" as const,
+        message: REMOTE_FINISH_WAIT_UNREACHABLE_MESSAGE,
+      };
+    }
+    return readRemoteFinishWaitTarget(remote, input);
   };
 
   const automationCommandService = new AutomationCommandService({
@@ -1187,6 +1220,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     projection: persistence.automationProjection,
     dispatch: automationDispatch,
     readTarget: readFinishWaitTarget,
+    readRemoteTarget: async (input) => {
+      const remote = deps.hostSiblingThreadsSlot?.currentRemote();
+      if (remote === undefined) return { kind: "not-ready" };
+      return readRemoteFinishWaitTarget(remote, input);
+    },
     now: () => new Date().toISOString() as UtcTimestamp,
     latenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
@@ -1194,12 +1232,14 @@ export function wireAutomation(deps: AutomationDependencies) {
     wake: () => automationScheduler.poke(),
   });
   let unsubscribeThreadFinishWatcher: (() => void) | undefined;
+  let unsubscribeRemoteThreadsBound: (() => void) | undefined;
   const automationScheduler = new AutomationSchedulerService({
     reconcileFileSources: () => {
       void automationFileSources.reconcile().catch(() => undefined);
       automationEventSources.reconcile();
       try {
         automationThreadFinishWatcher.reconcile();
+        void automationThreadFinishWatcher.reconcileRemote().catch(() => undefined);
       } catch {
         /* Finish-wait failure cannot stop timed routines. */
       }
@@ -1221,6 +1261,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     stopFileSources: () => {
       unsubscribeThreadFinishWatcher?.();
       unsubscribeThreadFinishWatcher = undefined;
+      unsubscribeRemoteThreadsBound?.();
+      unsubscribeRemoteThreadsBound = undefined;
+      automationThreadFinishWatcher.close();
       automationFileSources.close();
       automationEventSources.stop();
     },
@@ -1294,6 +1337,9 @@ export function wireAutomation(deps: AutomationDependencies) {
   if (automationHistoryAvailable) {
     unsubscribeThreadFinishWatcher = persistence.journal.subscribeCommitted((append) =>
       automationThreadFinishWatcher.onCommittedAppend(append),
+    );
+    unsubscribeRemoteThreadsBound = deps.hostSiblingThreadsSlot?.onRemoteBound(() =>
+      automationScheduler.poke(),
     );
     automationScheduler.start();
   }
@@ -1551,8 +1597,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       // cancel re-arm timers immediately instead of at the next poll.
       // Human-confirmed and Run-now runs offer with the person's window via
       // `onHumanConfirmedRun` first so the scheduler never races unattended.
-      execute: (command, provenance, source, eventSource) => {
-        const result = automationCommandService.execute(command, provenance, source, eventSource);
+      execute: (command, provenance, source, eventSource, remoteFinishTarget) => {
+        const result = automationCommandService.execute(
+          command,
+          provenance,
+          source,
+          eventSource,
+          remoteFinishTarget,
+        );
         if (
           result.kind !== "automation-run-confirmed" &&
           !(command.kind === "run-now-automation" && result.kind === "automation-run-accepted")
@@ -1613,6 +1665,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       draft: draftThreadRoutine,
     },
     readFinishWaitTarget,
+    readRemoteFinishWaitTarget: readRemoteTargetForRoute,
     listFinishWaitTargets,
   });
   // A routine the person asked a thread for is created at once, paused, as

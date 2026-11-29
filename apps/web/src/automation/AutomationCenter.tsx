@@ -1546,20 +1546,24 @@ function finishWaitDetailSummary(
   wait: NonNullable<AutomationDetailResponse["finishWait"]>,
   format: AutomationFormatOptions | undefined,
 ): string {
-  const target = `thread ${String(wait.targetThreadId).slice(0, 8)}`;
+  const computerSuffix =
+    wait.targetMemberId === undefined
+      ? ""
+      : ` on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
+  const watched = `thread ${String(wait.targetThreadId).slice(0, 8)}${computerSuffix}`;
   const condition = wait.condition === "done" ? "is marked done" : "finishes its turn";
   switch (wait.state) {
     case "armed":
-      return `Waiting for ${target} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
+      return `Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
     case "missed":
-      return `Missed: ${target} finished past the lateness window. Choose Run now or Cancel wait.`;
+      return `Missed: ${watched} finished past the lateness window. Choose Run now or Cancel wait.`;
     case "expired":
-      return `Expired: ${target} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
+      return `Expired: ${watched} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
     case "unavailable":
-      return `Cannot be checked: ${target} is missing, archived, or moved out of scope.`;
+      return `Cannot be checked: ${watched} is missing, archived, moved, or no longer shared.`;
     case "fired":
-      return `Triggered when ${target} finished.`;
+      return `Triggered when ${watched} finished.`;
     case "cancelled":
-      return `Wait for ${target} was cancelled.`;
+      return `Wait for ${watched} was cancelled.`;
   }
 }

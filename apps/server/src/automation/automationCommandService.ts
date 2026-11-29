@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import {
   decodeAutomationCancelRunRequestId,
   decodeAutomationCommand,
@@ -52,6 +53,7 @@ import {
   buildAutomationRunForOccurrence,
   deterministicAutomationUuid,
 } from "./automationRunIdentity";
+import type { VerifiedRemoteFinishWaitTarget } from "./automationThreadFinishRemote";
 
 export interface AutomationCommandServiceOptions {
   readonly store: Pick<
@@ -77,11 +79,12 @@ export interface AutomationCommandServiceOptions {
    */
   readonly readChildren?: AutomationFileActivityPorts["readChildren"];
   readonly uuid?: () => string;
-  /** Checks whether a waited-on local thread exists and belongs to the named Project/mode. */
+  /** Checks whether a waited-on thread exists and belongs to the named Project/mode. */
   readonly isTargetThreadAvailable?: (input: {
     readonly mode: AutomationMode;
     readonly threadId: string;
     readonly projectId: string;
+    readonly memberId?: string | undefined;
   }) => boolean;
   /** True when `candidateThreadId` is a delegated child run of `parentThreadId`. */
   readonly isChildThreadOf?: (parentThreadId: string, candidateThreadId: string) => boolean;
@@ -138,6 +141,7 @@ export class AutomationCommandService {
     provenance?: AutomationProvenance,
     source?: AutomationFileSourcePreparation | AutomationFileSourceRearmPreparation,
     eventSource?: AutomationEventSourcePreparation,
+    remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
   ): AutomationCommandResult {
     let command: AutomationCommand;
     try {
@@ -180,6 +184,7 @@ export class AutomationCommandService {
             provenance,
             source?.kind === "definition" ? source : undefined,
             eventSource,
+            remoteFinishTarget,
           );
         case "update-automation":
           return this.#update(
@@ -200,7 +205,7 @@ export class AutomationCommandService {
         case "cancel-current-automation-run":
           return this.#cancelCurrentRun(command);
         case "arm-finish-wait":
-          return this.#armFinishWait(command);
+          return this.#armFinishWait(command, remoteFinishTarget);
         case "cancel-finish-wait":
           return this.#cancelFinishWait(command);
         case "run-missed-finish-wait":
@@ -402,6 +407,7 @@ export class AutomationCommandService {
     provenance: AutomationProvenance | undefined,
     source: AutomationFileSourcePreparation | undefined,
     eventSource: AutomationEventSourcePreparation | undefined,
+    remoteFinishTarget: VerifiedRemoteFinishWaitTarget | undefined,
   ): AutomationCommandResult {
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions are owned by exactly one host.", {
@@ -434,14 +440,17 @@ export class AutomationCommandService {
       const originThreadId =
         provenance?.originThreadId === undefined ? undefined : String(provenance.originThreadId);
       const counts = this.#projection.countActiveFinishWaits(originThreadId);
-      const targetAvailable =
-        this.#isTargetThreadAvailable === undefined
-          ? true
-          : this.#isTargetThreadAvailable({
-              mode: trigger.targetMode,
-              threadId: String(trigger.targetThreadId),
-              projectId: String(trigger.targetProjectId),
-            });
+      const targetAvailable = this.#finishWaitTargetAvailable(
+        {
+          mode: trigger.targetMode,
+          threadId: String(trigger.targetThreadId),
+          projectId: String(trigger.targetProjectId),
+          ...(trigger.targetMemberId === undefined
+            ? {}
+            : { memberId: String(trigger.targetMemberId) }),
+        },
+        remoteFinishTarget,
+      );
       const isChild =
         originThreadId !== undefined && this.#isChildThreadOf !== undefined
           ? this.#isChildThreadOf(originThreadId, String(trigger.targetThreadId))
@@ -473,10 +482,15 @@ export class AutomationCommandService {
         targetMode: trigger.targetMode,
         targetProjectId: trigger.targetProjectId,
         ...(trigger.targetMemberId === undefined ? {} : { targetMemberId: trigger.targetMemberId }),
+        ...(trigger.targetMemberName === undefined
+          ? {}
+          : { targetMemberName: trigger.targetMemberName }),
         condition: trigger.condition,
         armedAt: trigger.armedAt,
         expiresAt: trigger.expiresAt,
         ...(trigger.baselineTurnId === undefined ? {} : { baselineTurnId: trigger.baselineTurnId }),
+        ...(trigger.baselineTurnAt === undefined ? {} : { baselineTurnAt: trigger.baselineTurnAt }),
+        ...(trigger.baselineDone === undefined ? {} : { baselineDone: trigger.baselineDone }),
         state: "armed",
         updatedAt: now,
         armedBy: command.principal,
@@ -918,6 +932,7 @@ export class AutomationCommandService {
 
   #armFinishWait(
     command: Extract<AutomationCommand, { readonly kind: "arm-finish-wait" }>,
+    remoteFinishTarget: VerifiedRemoteFinishWaitTarget | undefined,
   ): AutomationCommandResult {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
@@ -946,14 +961,17 @@ export class AutomationCommandService {
     const originThreadId =
       current.originThreadId === undefined ? undefined : String(current.originThreadId);
     const counts = this.#projection.countActiveFinishWaits(originThreadId);
-    const targetAvailable =
-      this.#isTargetThreadAvailable === undefined
-        ? true
-        : this.#isTargetThreadAvailable({
-            mode: command.wait.targetMode,
-            threadId: String(command.wait.targetThreadId),
-            projectId: String(command.wait.targetProjectId),
-          });
+    const targetAvailable = this.#finishWaitTargetAvailable(
+      {
+        mode: command.wait.targetMode,
+        threadId: String(command.wait.targetThreadId),
+        projectId: String(command.wait.targetProjectId),
+        ...(command.wait.targetMemberId === undefined
+          ? {}
+          : { memberId: String(command.wait.targetMemberId) }),
+      },
+      remoteFinishTarget,
+    );
     const isChild =
       originThreadId !== undefined && this.#isChildThreadOf !== undefined
         ? this.#isChildThreadOf(originThreadId, String(command.wait.targetThreadId))
@@ -1003,6 +1021,31 @@ export class AutomationCommandService {
       kind: "automation-updated",
       automation: this.#projection.getDefinition(current.id) ?? current,
     };
+  }
+
+  #finishWaitTargetAvailable(
+    target: {
+      readonly mode: AutomationMode;
+      readonly threadId: string;
+      readonly projectId: string;
+      readonly memberId?: string | undefined;
+    },
+    verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined,
+  ): boolean {
+    if (target.memberId !== undefined) {
+      if (
+        verifiedRemote !== undefined &&
+        verifiedRemote.memberId === target.memberId &&
+        verifiedRemote.projectId === target.projectId &&
+        verifiedRemote.threadId === target.threadId
+      ) {
+        return true;
+      }
+      return this.#isTargetThreadAvailable?.(target) === true;
+    }
+    return this.#isTargetThreadAvailable === undefined
+      ? true
+      : this.#isTargetThreadAvailable(target);
   }
 
   #cancelFinishWait(
@@ -1082,9 +1125,13 @@ export class AutomationCommandService {
       automationId: current.id,
       definitionRevision: current.definitionRevision,
       targetThreadId: wait.targetThreadId,
+      ...(wait.targetMemberId === undefined
+        ? {}
+        : { targetMemberId: wait.targetMemberId, targetProjectId: wait.targetProjectId }),
       attestedTurnId: wait.attestedTurnId,
       finishedAt: wait.finishedAt,
       waitId: wait.waitId,
+      armedBy: command.principal,
     };
     const occurrenceKey = deriveAutomationOccurrenceKey(occurrence);
     const runId = automationRunIdForOccurrence(occurrenceKey);
@@ -1250,7 +1297,8 @@ function isSchemaParseError(error: unknown): boolean {
 function actsAsHostPerson(principal: AutomationClientPrincipal): boolean {
   return (
     principal.kind === "local-window" ||
-    admittedDeviceAuthorityKind(principal) === "person-paired-device"
+    (admittedDeviceAuthorityKind(principal) === "person-paired-device" &&
+      principal.origin !== AGENT_ACCESS_ORIGIN)
   );
 }
 

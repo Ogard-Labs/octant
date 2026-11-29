@@ -1838,6 +1838,23 @@ offline member marks `list` `unreachable: true` and returns `unavailable` for
 computer does not answer this yet."`. `send` continues to require the
 local/tagged messaging rules below.
 
+**Cross-host thread finish waits (amended 2026-11-29).** A person on member A
+may arm a one-shot `thread-finished` follow-up or routine wait watching a
+thread on another connected member B (`targetMemberId`) using the same
+`readThreads` grant and `POST /api/hub/peer/threads/state` route — no new peer
+grant is introduced and no peer route starts work. B decides only its thread's
+state; A alone captures the baseline completed turn at arming, polls B on a
+30-second schedule backing off to 15 minutes, compares against baseline, and
+decides whether to start its own follow-up once under a deterministic occurrence
+key; the hub does neither. The follow-up turn opens with B's canonical thread
+reference (`<thread id>@<project id>@<member id>`) and never copies B's title or
+reply text (so A's waiting thread is never tainted). While B is offline, A stays
+armed and retries on schedule; if the `readThreads` grant is removed, B leaves
+the roster or swaps keys, or the thread is deleted, archived, or moved, A marks
+the wait `unavailable` ("cannot be checked") and starts nothing. An older member
+refusing `/api/hub/peer/threads/state` with 404/405 fails arming with `"That
+computer does not answer this yet."`.
+
 **Sending.** A's host admits the send under the local rules (Code, not Plan,
 the profile names `octant_threads.send`, at most four recipients, a 64 KiB
 body, eight messages waiting per sender), journals `agent.message-sent@1` with

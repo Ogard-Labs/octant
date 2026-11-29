@@ -24,10 +24,13 @@ export function routineScheduleLabel(
       return trigger.sourceLabel ?? "Integration events";
     case "file-arrival":
       return `File arrivals in ${trigger.directory}`;
-    case "thread-finished":
+    case "thread-finished": {
+      const onComputer =
+        trigger.targetMemberName === undefined ? "" : ` on ${trigger.targetMemberName}`;
       return trigger.condition === "done"
-        ? "When waited-on thread is marked done"
-        : "When waited-on thread finishes";
+        ? `When waited-on thread${onComputer} is marked done`
+        : `When waited-on thread${onComputer} finishes`;
+    }
     case "once":
       return `Once on ${routineDayLabel(trigger.scheduledAt, options)} at ${routineClockTime(trigger.scheduledAt, options)}`;
     case "interval": {

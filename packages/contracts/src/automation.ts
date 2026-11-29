@@ -292,11 +292,17 @@ export const AutomationThreadFinishedTrigger = Schema.Struct({
   targetProjectId: ProjectId,
   /** Optional hub member owning the target thread; omitted for local waits. */
   targetMemberId: Schema.optional(HostId),
+  /** Display name of the hub member from this computer's roster, captured at arming. */
+  targetMemberName: Schema.optional(boundedText(128)),
   condition: AutomationThreadFinishCondition,
   armedAt: UtcTimestamp,
   expiresAt: UtcTimestamp,
   /** Newest completed turn on the target when armed, so older turns do not fire. */
   baselineTurnId: Schema.optional(AutomationOpaqueReference),
+  /** Completion instant of the baseline turn at arming, on the target host's clock. */
+  baselineTurnAt: Schema.optional(UtcTimestamp),
+  /** Whether the target was already `done` when armed, preventing retroactive firing. */
+  baselineDone: Schema.optional(Schema.Boolean),
 })
 
   .check(Schema.makeFilter((trigger) => trigger.expiresAt > trigger.armedAt));
@@ -308,10 +314,13 @@ const AutomationFinishWaitSpecFields = {
   targetMode: Schema.Literals(["chat", "work", "code"]),
   targetProjectId: ProjectId,
   targetMemberId: Schema.optional(HostId),
+  targetMemberName: Schema.optional(boundedText(128)),
   condition: AutomationThreadFinishCondition,
   armedAt: UtcTimestamp,
   expiresAt: UtcTimestamp,
   baselineTurnId: Schema.optional(AutomationOpaqueReference),
+  baselineTurnAt: Schema.optional(UtcTimestamp),
+  baselineDone: Schema.optional(Schema.Boolean),
 } as const;
 
 export const AutomationFinishWaitSpec = Schema.Struct(AutomationFinishWaitSpecFields)
@@ -976,6 +985,8 @@ export const AutomationThreadFinishedOccurrence = Schema.Struct({
   automationId: AutomationId,
   definitionRevision: AutomationDefinitionRevision,
   targetThreadId: AutomationThreadId,
+  targetProjectId: Schema.optional(ProjectId),
+  targetMemberId: Schema.optional(HostId),
   attestedTurnId: AutomationOpaqueReference,
   finishedAt: UtcTimestamp,
   waitId: Schema.optional(AutomationFinishWaitId),
@@ -1643,6 +1654,7 @@ export const RoutineFinishWaitProposal = Schema.Struct({
   targetThreadId: AutomationThreadId,
   targetMode: AutomationMode,
   targetProjectId: ProjectId,
+  targetMemberId: Schema.optional(HostId),
   condition: AutomationThreadFinishCondition,
   expiresAt: UtcTimestamp,
   requestedAt: UtcTimestamp,

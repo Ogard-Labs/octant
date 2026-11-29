@@ -207,7 +207,9 @@ function RoutineFinishWaitCard(props: {
   readonly decide: (decision: "confirm" | "decline") => Promise<void>;
 }) {
   const { proposal, busy, decide } = props;
-  const targetRef = `thread ${String(proposal.targetThreadId).slice(0, 8)}`;
+  const watchedRef = `thread ${String(proposal.targetThreadId).slice(0, 8)}${
+    proposal.targetMemberId === undefined ? "" : " on another computer"
+  }`;
   const conditionText = proposal.condition === "done" ? "is marked done" : "finishes its turn";
   const kindLabel =
     proposal.action === "same-thread"
@@ -239,7 +241,7 @@ function RoutineFinishWaitCard(props: {
       </div>
       <p className="follow-up-card__title">{proposal.displayName}</p>
       <p className="follow-up-card__summary">
-        {`Once, when ${targetRef} ${conditionText}. ${effectText}`}
+        {`Once, when ${watchedRef} ${conditionText}. ${effectText}`}
       </p>
       {proposal.taskPrompt === undefined ? null : (
         <p className="follow-up-card__prompt">{proposal.taskPrompt}</p>

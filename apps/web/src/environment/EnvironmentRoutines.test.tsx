@@ -538,4 +538,83 @@ describe("EnvironmentRoutines", () => {
       }),
     );
   });
+
+  it("shows the remote computer name for armed, missed, and unavailable cross-host finish waits", async () => {
+    const armedRemote = automationSummaryFixture({
+      id: nextId(),
+      displayName: "Continue after Workstation build",
+      originThreadId: thisThread,
+      targetPolicy: "same-thread",
+      trigger: {
+        kind: "thread-finished",
+        targetThreadId: otherThread,
+        targetMode: "code",
+        targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+        targetMemberId: "host-workstation-01",
+        targetMemberName: "Workstation",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T10:00:00.000Z",
+        expiresAt: "2026-08-17T10:00:00.000Z",
+      },
+      nextDueAt: null,
+      finishWait: {
+        waitId: "cc000000-0000-4000-8000-000000000002",
+        targetThreadId: otherThread,
+        targetMode: "code",
+        targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+        targetMemberId: "host-workstation-01",
+        targetMemberName: "Workstation",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T10:00:00.000Z",
+        expiresAt: "2026-08-17T10:00:00.000Z",
+        state: "armed",
+        updatedAt: "2026-08-10T10:00:00.000Z",
+      },
+    } as never);
+    const unavailableRemote = automationSummaryFixture({
+      id: nextId(),
+      displayName: "Verify after Laptop tests",
+      originThreadId: thisThread,
+      targetPolicy: "same-thread",
+      trigger: {
+        kind: "thread-finished",
+        targetThreadId: otherThread,
+        targetMode: "code",
+        targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+        targetMemberId: "host-laptop-02",
+        targetMemberName: "Laptop",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T10:00:00.000Z",
+        expiresAt: "2026-08-17T10:00:00.000Z",
+      },
+      nextDueAt: null,
+      finishWait: {
+        waitId: "cc000000-0000-4000-8000-000000000003",
+        targetThreadId: otherThread,
+        targetMode: "code",
+        targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+        targetMemberId: "host-laptop-02",
+        targetMemberName: "Laptop",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T10:00:00.000Z",
+        expiresAt: "2026-08-17T10:00:00.000Z",
+        state: "unavailable",
+        updatedAt: "2026-08-10T11:00:00.000Z",
+      },
+    } as never);
+
+    renderRoutines(client([armedRemote, unavailableRemote]));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+
+    expect(
+      within(screen.getByRole("listitem", { name: "Continue after Workstation build" })).getByText(
+        /Waiting on thread bb000000 on Workstation/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("listitem", { name: "Verify after Laptop tests" })).getByText(
+        /Cannot be checked on Laptop/,
+      ),
+    ).toBeInTheDocument();
+  });
 });
