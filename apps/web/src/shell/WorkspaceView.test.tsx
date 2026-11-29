@@ -160,7 +160,11 @@ describe("WorkspaceView welcome", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    await userEvent.click(await screen.findByRole("button", { name: "Open created thread" }));
+    // The button appears only after the lazily loaded planner and its read
+    // settle; under CI load that took longer than the default one second.
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
+    );
     expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Code thread", project.id);
   });
 
