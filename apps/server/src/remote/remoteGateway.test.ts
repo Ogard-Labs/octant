@@ -2601,7 +2601,7 @@ describe("RemoteGateway — a paired device's access level and the pause", () =>
       hostId: String(hostId),
       now: () => nowMs,
       personPairedDeviceCurrent: () => true,
-      prepareFileRearm,
+      prepareFileRearm: prepareFileRearm as never,
     });
     const { gateway, connection } = setup({
       serve: capturing.serve,

@@ -310,7 +310,7 @@ describe("host task access facts", () => {
 
   it("reports mixed app-managed tool support for a Strict thread in a Project trusted for the provider", () => {
     const f = fixture();
-    f.setMixedTools(true);
+    f.setMixedTools();
     f.setStrict(true);
     expect(f.read()?.runtime.capabilities).toContainEqual({
       id: "appManagedTools",

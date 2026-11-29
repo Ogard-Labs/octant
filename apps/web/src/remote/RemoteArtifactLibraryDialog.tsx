@@ -53,7 +53,7 @@ export function RemoteArtifactLibraryDialog(props: RemoteArtifactLibraryDialogPr
               mode: openEntry.mode,
               title: openEntry.title,
               canvasId: openEntry.canvasId,
-              ...(openEntry.projectId === undefined ? {} : { projectId: openEntry.projectId }),
+              projectId: openEntry.projectId ?? null,
             }}
           />
         </div>

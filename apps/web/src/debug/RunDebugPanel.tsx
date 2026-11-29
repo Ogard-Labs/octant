@@ -311,7 +311,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
           ?.configuration ??
         (canStartUnconfirmed && listing.result.launchFile.status === "read"
           ? listing.result.launchFile.proposals.find(
-              (proposal) =>
+              (proposal): proposal is Extract<typeof proposal, { readonly status: "proposed" }> =>
                 proposal.status === "proposed" && proposal.configuration.name === endedByRestart,
             )?.configuration
           : undefined));

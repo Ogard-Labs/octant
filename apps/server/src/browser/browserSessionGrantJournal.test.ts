@@ -577,6 +577,7 @@ describe("a routine's Browser grant across host restarts", () => {
     // Delegated execution acquires a lease on the restarted background native owner.
     const createContext = vi.fn(async () => ({
       status: "created" as const,
+      ownerId: "b0000000-0000-4000-8000-000000000032" as never,
       leaseId: "b0000000-0000-4000-8000-000000000033" as never,
     }));
     const runtime: BrowserRuntimePort = {

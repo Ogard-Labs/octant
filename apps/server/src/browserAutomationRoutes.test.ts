@@ -2637,7 +2637,7 @@ describe("browser page offer routes", () => {
         browser: {
           projectId: projectId as never,
           mode: "work" as const,
-          subjectId: threadId,
+          subjectId: threadId as never,
         },
       })),
     };
@@ -2657,7 +2657,7 @@ describe("browser page offer routes", () => {
       readFlow: () => flow,
       tasks: () => [
         {
-          threadId,
+          threadId: threadId as never,
           mode: "work",
           title: "Flow thread",
           modelId: "model-1" as never,
