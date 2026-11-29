@@ -1174,15 +1174,14 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
                 {/* Both rows are always here, so a model without reasoning levels
                     or a faster tier leaves the frame as it was and says why. */}
                 <section className="composer-model-picker__reasoning">
-                  <div className="composer-model-picker__setting-head">
-                    <span className="composer-model-picker__setting-label">
-                      {levelOption?.displayName ?? "Reasoning"}
-                    </span>
-                    <span className="composer-model-picker__setting-value">{selectedLabel}</span>
-                  </div>
                   <SegmentedChoice
                     ariaLabel={`${levelOption?.displayName ?? "Reasoning"} level`}
                     clearable
+                    head={{
+                      label: levelOption?.displayName ?? "Reasoning",
+                      // No level chosen is the provider's own choice.
+                      unchosen: levelOption === undefined ? "" : "Default",
+                    }}
                     disabled={controlsDisabled}
                     onChoose={(segment) => {
                       if (levelOption !== undefined)
@@ -1263,6 +1262,12 @@ function SegmentedChoice(props: {
   readonly clearable?: boolean;
   /** Absent means the choice was cleared. */
   readonly onChoose: (segment: ChoiceSegment | undefined) => void;
+  /**
+   * The setting's name and, opposite it, the chosen segment's label (or
+   * `unchosen` while none is). The head named the model before, which the
+   * trigger already says, and left the level to be read off the segments.
+   */
+  readonly head?: { readonly label: string; readonly unchosen: string };
 }) {
   // The chosen segment shows at once. The thread's saved value comes back over
   // a round trip; reading only that made the highlight snap back to the old
@@ -1270,45 +1275,56 @@ function SegmentedChoice(props: {
   const [pending, setPending] = useState<{ readonly id: string | undefined } | undefined>();
   useEffect(() => setPending(undefined), [props.selectedId]);
   const selectedId = pending === undefined ? props.selectedId : pending.id;
+  const chosen = props.segments.find((segment) => segment.id === selectedId);
+  const head =
+    props.head === undefined ? null : (
+      <div className="composer-model-picker__setting-head">
+        <span className="composer-model-picker__setting-label">{props.head.label}</span>
+        <span className="composer-model-picker__setting-value">
+          {chosen?.label ?? props.head.unchosen}
+        </span>
+      </div>
+    );
   if (props.segments.length === 0) {
+    // A setting the model does not have is one quiet line saying so, on the
+    // track's height so the frame does not move. A disabled segment holding
+    // the sentence looked like a button that refused.
     return (
+      <>
+        {head}
+        <p className="composer-model-picker__unavailable">{props.unavailableReason}</p>
+      </>
+    );
+  }
+  return (
+    <>
+      {head}
       <div
         aria-label={props.ariaLabel}
         className="segmented composer-model-picker__segments"
         role="group"
       >
-        <OctantButton className="segment" disabled type="button" variant="bare">
-          {props.unavailableReason}
-        </OctantButton>
+        {props.segments.map((segment) => (
+          <OctantButton
+            aria-pressed={segment.id === selectedId}
+            className="segment"
+            disabled={props.disabled}
+            key={segment.id}
+            onClick={() => {
+              const chosen = segment.id === selectedId;
+              if (chosen && props.clearable !== true) return;
+              setPending({ id: chosen ? undefined : segment.id });
+              props.onChoose(chosen ? undefined : segment);
+            }}
+            type="button"
+            variant="bare"
+          >
+            {segment.fast === true ? <Lightning aria-hidden="true" size={14} /> : null}
+            {segment.label}
+          </OctantButton>
+        ))}
       </div>
-    );
-  }
-  return (
-    <div
-      aria-label={props.ariaLabel}
-      className="segmented composer-model-picker__segments"
-      role="group"
-    >
-      {props.segments.map((segment) => (
-        <OctantButton
-          aria-pressed={segment.id === selectedId}
-          className="segment"
-          disabled={props.disabled}
-          key={segment.id}
-          onClick={() => {
-            const chosen = segment.id === selectedId;
-            if (chosen && props.clearable !== true) return;
-            setPending({ id: chosen ? undefined : segment.id });
-            props.onChoose(chosen ? undefined : segment);
-          }}
-          type="button"
-          variant="bare"
-        >
-          {segment.fast === true ? <Lightning aria-hidden="true" size={14} /> : null}
-          {segment.label}
-        </OctantButton>
-      ))}
-    </div>
+    </>
   );
 }
 

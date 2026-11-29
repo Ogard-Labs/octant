@@ -1126,8 +1126,9 @@ load, opening the thumbnail shows a message with how to try again.
 
 The compact model picker is one float with 12px corners. From the top: a row
 of icon tabs (Favorites, Recent, then one tab per provider showing its mark;
-the current tab has a quiet filled square behind its icon, and a tooltip names
-each); the shared filled 32px search field, with no edge of its own; the model rows;
+the current tab has a quiet filled square behind its icon, and each tab's
+accessible name and tooltip are its name, a provider tab's being the
+provider's); the shared filled 32px search field, with no edge of its own; the model rows;
 a hairline and the Reasoning row; a hairline and the service-tier row. Sub-provider
 grouping stays as catalog chips under the search where a provider fronts several
 catalogs. The picker of a thread whose model can no longer
@@ -1163,13 +1164,17 @@ Reasoning and service-tier rows are always there for a picker whose caller can
 set model options, so the frame does not depend on the model. Reasoning is a
 segmented control of the levels the model declares, least to most, whose
 segments size to their words so six levels (Low to Ultra) all read in full, with the
-chosen level in accent ink on a raised segment, "Reasoning" on the left and
-the model's name on the right; pressing the chosen level again returns to the
-provider's default, and a chosen level shows at once and never snaps back
-while it saves. A model with no levels keeps the row, disabled, with one line
-saying so. The tier row is a segmented "Standard | Fast" (the provider's own
-names, with a bolt on the fast one); a model with no faster tier keeps the row
-disabled with its reason. The mode menu and
+chosen level in the primary ink on a raised segment, and the setting's name
+("Reasoning", or the provider's "Effort") on the left with the chosen level on
+the right, "Default" while none is chosen (maintainer request, 2026-11-29: the
+head named the model, which the trigger already says); pressing the chosen
+level again returns to the provider's default, and a chosen level shows at
+once, in the segment and the head, and never snaps back while it saves. A
+model with no levels keeps the row as one quiet meta line saying so, on the
+track's height. The tier row is a segmented "Standard | Fast" (the provider's
+own names, with a bolt on the fast one); a model with no faster tier keeps the
+row as one quiet meta line, "This model has no faster tier.", never a dimmed
+button that looks pressable. The mode menu and
 the other composer-row menus open above their button and never over it.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
