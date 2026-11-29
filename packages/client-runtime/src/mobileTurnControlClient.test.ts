@@ -273,4 +273,66 @@ describe("sending a message through the thread's queue", () => {
     expect(sent[0]?.body).toMatchObject({ kind: "edit", messageId, prompt: "Docs too" });
     expect(sent[1]?.body).toMatchObject({ kind: "send-now", messageId, expectedVersion: 5 });
   });
+
+  it("propagates fileMentionPaths on queued Work and Code messages and omits them on Chat", async () => {
+    const { sent, transport } = host((entry) =>
+      isCommand(entry)
+        ? Response.json({
+            status: "applied",
+            requestId: entry.body.requestId,
+            snapshot: snapshot(5, ["Check @src/app.ts"]),
+          })
+        : ready(4),
+    );
+    const result = await queueMobileMessage({
+      transport,
+      scope,
+      messageId,
+      prompt: "Check @src/app.ts",
+      fileMentionPaths: ["src/app.ts"],
+    });
+    expect(result.status).toBe("queued");
+    const command = sent.find(isCommand);
+    expect(command?.body).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "code", fileMentionPaths: ["src/app.ts"] },
+    });
+
+    const chatSent: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body: Record<string, unknown>;
+    }> = [];
+    const chatTransport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async ({ method, path, body }) => {
+        const parsed =
+          body === undefined ? {} : (JSON.parse(String(body)) as Record<string, unknown>);
+        chatSent.push({ method, path, body: parsed });
+        const chatScope = { mode: "chat", threadId };
+        return method === "GET"
+          ? Response.json({
+              status: "ready",
+              snapshot: { scope: chatScope, version: 1, paused: false, items: [] },
+            })
+          : Response.json({
+              status: "applied",
+              requestId: parsed.requestId,
+              snapshot: { scope: chatScope, version: 2, paused: false, items: [] },
+            });
+      },
+    };
+    const chatResult = await queueMobileMessage({
+      transport: chatTransport,
+      scope: { mode: "chat", threadId },
+      messageId,
+      prompt: "Hello",
+      fileMentionPaths: ["src/app.ts"],
+    });
+    expect(chatResult.status).toBe("queued");
+    const chatCommand = chatSent.find(
+      (entry) => entry.path === "/api/thread-message-queue/commands",
+    );
+    expect(chatCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
+  });
 });

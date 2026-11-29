@@ -68,6 +68,8 @@ export interface FloatingComposerProps {
   readonly fileMentionTransport?: MobileRemoteTransport | undefined;
   /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
   readonly fileMentionScope?: MobileMentionFileScope | undefined;
+  /** Called with the picked relative path whenever the person selects an `@` file mention. */
+  readonly onChooseFileMention?: (relativePath: string) => void;
 }
 
 export function FloatingComposer(props: FloatingComposerProps) {
@@ -199,8 +201,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
           />
           <FileMentionSuggestions
             draft={props.value}
-            onChoose={(nextDraft) => {
+            onChoose={(nextDraft, chosenPath) => {
               noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChooseFileMention?.(chosenPath);
               props.onChangeText?.(nextDraft);
               setSelectionEnd(undefined);
             }}

@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { act, createElement, forwardRef, useImperativeHandle, type ReactNode } from "react";
+import {
+  act,
+  createElement,
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
-import { ThreadScreen } from "./ThreadScreen";
+import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,6 +23,10 @@ const harness = vi.hoisted(() => {
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
+    latestComposerOnChooseFileMention: undefined as undefined | ((path: string) => void),
+    latestComposerOnSubmit: undefined as undefined | (() => void),
+    sentWorkMentions: [] as Array<ReadonlyArray<string> | undefined>,
+    sentCodeMentions: [] as Array<ReadonlyArray<string> | undefined>,
     pendingAttachments: [{ id: "att-1", displayName: "spec.pdf" }],
     threadChangedCount: 0,
     codeHasLater: false,
@@ -66,10 +78,23 @@ vi.mock("../navigation/ScreenHeader", () => ({
   },
 }));
 
+const stableFixtures = vi.hoisted(() => ({
+  transport: { hostId: "h1", authenticatedFetch: vi.fn() },
+  standing: { accessLevel: "full" as const, actsAsHostPerson: true },
+  codeThread: {
+    id: "t-code",
+    projectId: "proj-1",
+    checkoutId: "chk-1",
+    version: 1,
+    providerInstanceId: "p",
+    modelId: "m",
+  },
+}));
+
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => ({
     environment: { kind: "live", offlineDemo: false },
-    transportForHost: () => ({ hostId: "h1", authenticatedFetch: vi.fn() }),
+    transportForHost: () => stableFixtures.transport,
     hosts: [{ hostId: "h1", label: "Mac", origin: "https://mac.local", hostKeyFingerprint: "fp" }],
     health: [{ hostId: "h1", kind: "ready" }],
     hub: { supervisorForOrigin: () => undefined },
@@ -114,7 +139,7 @@ vi.mock("../session/usePlacementHostModels", () => ({
 }));
 
 vi.mock("./useRemoteSessionStanding", () => ({
-  useRemoteSessionStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
+  useRemoteSessionStanding: () => stableFixtures.standing,
 }));
 
 vi.mock("../voice/useVoiceDictation", () => ({
@@ -195,7 +220,7 @@ vi.mock("./thread/useChatThread", () => ({
 }));
 
 vi.mock("./thread/useWorkThread", () => ({
-  useWorkThread: () => ({
+  useWorkThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     thread: {
       id: "t-work",
       projectId: "proj-1",
@@ -221,7 +246,9 @@ vi.mock("./thread/useWorkThread", () => ({
     ],
     live: false,
     refresh: async () => undefined,
-    sendFollowUp: async () => undefined,
+    sendFollowUp: async () => {
+      harness.sentWorkMentions.push(input.fileMentionPaths);
+    },
     pendingAttachments: harness.pendingAttachments,
     attach: async () => undefined,
     pasteImage: async () => undefined,
@@ -231,16 +258,9 @@ vi.mock("./thread/useWorkThread", () => ({
 }));
 
 vi.mock("./thread/useCodeThread", () => ({
-  useCodeThread: () => ({
+  useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     policy: "full-access",
-    thread: {
-      id: "t-code",
-      projectId: "proj-1",
-      checkoutId: "chk-1",
-      version: 1,
-      providerInstanceId: "p",
-      modelId: "m",
-    },
+    thread: stableFixtures.codeThread,
     conversation: {
       hasEarlier: false,
       hasLater: harness.codeHasLater,
@@ -274,7 +294,9 @@ vi.mock("./thread/useCodeThread", () => ({
     noticeTurnStartedElsewhere: async () => undefined,
     refresh: async () => undefined,
     jumpToLatest: async () => undefined,
-    sendFollowUp: async () => undefined,
+    sendFollowUp: async () => {
+      harness.sentCodeMentions.push(input.fileMentionPaths);
+    },
     threadModel: undefined,
     pendingAttachments: harness.pendingAttachments,
     attach: async () => undefined,
@@ -309,9 +331,13 @@ vi.mock("../ui/FloatingComposer", () => ({
   FloatingComposer: (props: {
     readonly value?: string;
     readonly onChangeText?: (value: string) => void;
+    readonly onChooseFileMention?: (path: string) => void;
+    readonly onSubmit?: () => void;
   }) => {
     harness.latestComposerValue = props.value ?? "";
     harness.latestComposerOnChange = props.onChangeText;
+    harness.latestComposerOnChooseFileMention = props.onChooseFileMention;
+    harness.latestComposerOnSubmit = props.onSubmit;
     return null;
   },
 }));
@@ -412,6 +438,10 @@ beforeEach(() => {
   harness.onOpenBrowserView = undefined;
   harness.latestComposerValue = "";
   harness.latestComposerOnChange = undefined;
+  harness.latestComposerOnChooseFileMention = undefined;
+  harness.latestComposerOnSubmit = undefined;
+  harness.sentWorkMentions = [];
+  harness.sentCodeMentions = [];
   harness.codeHasLater = false;
   harness.shownSurface = "chat";
   container = document.createElement("div");
@@ -501,5 +531,84 @@ describe("iPad column search-hit invariants across Chat, Work, and Code", () => 
     expect(harness.scrollToIndexCalls).toEqual([0, 0, 1]);
     expect(harness.latestComposerValue).toBe("Keep this draft intact");
     expect(container.textContent).toContain("spec.pdf");
+  });
+
+  it("opens the hosted inspector column at >= 980pt without looping setContent", async () => {
+    let publishCalls = 0;
+    let nonNullPublishes = 0;
+
+    function HostedInspectorHarness() {
+      const [open, setOpen] = useState(false);
+      const [content, setContent] = useState<ReactNode>(null);
+      const inspectorHost = useMemo<ThreadInspectorHost>(
+        () => ({
+          open,
+          setOpen,
+          setContent: (next) => {
+            publishCalls += 1;
+            if (next !== null) nonNullPublishes += 1;
+            setContent(next);
+          },
+        }),
+        [open],
+      );
+      return createElement(
+        "div",
+        null,
+        createElement(ThreadScreen, {
+          selected: ROWS.code,
+          onOpenThread: () => undefined,
+          inspectorHost,
+        }),
+        open && content !== null
+          ? createElement("div", { "data-testid": "hosted-inspector" }, content)
+          : null,
+      );
+    }
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(HostedInspectorHarness),
+        }),
+      );
+    });
+
+    const publishesBeforeOpen = publishCalls;
+    await act(async () => {
+      harness.onToggleInspector?.();
+    });
+
+    expect(container.querySelector('[data-testid="hosted-inspector"]')).not.toBeNull();
+    expect(nonNullPublishes).toBe(1);
+    expect(publishCalls - publishesBeforeOpen).toBeLessThanOrEqual(2);
+  });
+
+  it("propagates picked @file mentions to Work and Code follow-ups and omits removed mentions", async () => {
+    await renderThread({ mode: "work" });
+    await act(async () => {
+      harness.latestComposerOnChooseFileMention?.("notes.md");
+      harness.latestComposerOnChooseFileMention?.("docs/plan.md");
+      harness.latestComposerOnChange?.("Review @notes.md and @docs/plan.md ");
+    });
+    // Removing @docs/plan.md from the draft prunes it before send.
+    await act(async () => {
+      harness.latestComposerOnChange?.("Review @notes.md only");
+    });
+    await act(async () => {
+      harness.latestComposerOnSubmit?.();
+    });
+    expect(harness.sentWorkMentions).toEqual([["notes.md"]]);
+
+    await renderThread({ mode: "code" });
+    await act(async () => {
+      harness.latestComposerOnChooseFileMention?.("src/index.ts");
+      harness.latestComposerOnChange?.("Explain @src/index.ts ");
+    });
+    await act(async () => {
+      harness.latestComposerOnSubmit?.();
+    });
+    expect(harness.sentCodeMentions).toEqual([["src/index.ts"]]);
   });
 });

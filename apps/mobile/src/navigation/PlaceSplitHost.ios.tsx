@@ -2,7 +2,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Split } from "react-native-screens/experimental";
 import { useTheme } from "../../design-system";
 import { inspectorColumnWidth, listColumnWidth, usesNativeSplitView } from "./columns";
-import { PlaceSplitHost as DrawnSplitHost, type PlaceSplitHostProps } from "./PlaceSplitHost";
+import { PlaceSplitHostDrawn, type PlaceSplitHostProps } from "./PlaceSplitHostDrawn";
 
 /**
  * Uses UIKit's native `UISplitViewController` (via `react-native-screens`
@@ -14,7 +14,7 @@ import { PlaceSplitHost as DrawnSplitHost, type PlaceSplitHostProps } from "./Pl
 export function PlaceSplitHost(props: PlaceSplitHostProps) {
   const { scheme } = useTheme();
   if (!usesNativeSplitView({ os: Platform.OS, version: Platform.Version }, props.width)) {
-    return <DrawnSplitHost {...props} />;
+    return <PlaceSplitHostDrawn {...props} />;
   }
   const listWidth = listColumnWidth(props.width);
   const inspectorWidth = inspectorColumnWidth(props.width);

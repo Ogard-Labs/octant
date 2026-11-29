@@ -17,7 +17,7 @@ export interface FileMentionSuggestionsProps {
   readonly selectionEnd?: number | undefined;
   readonly transport: MobileRemoteTransport | undefined;
   readonly scope: MobileMentionFileScope | undefined;
-  readonly onChoose: (nextDraft: string) => void;
+  readonly onChoose: (nextDraft: string, chosenPath: string) => void;
 }
 
 const MAX_VISIBLE_ROWS = 6;
@@ -108,7 +108,7 @@ export function FileMentionSuggestions(props: FileMentionSuggestionsProps) {
             key={candidate.path}
             onPress={() => {
               hapticSelect();
-              props.onChoose(applyFileMention(props.draft, active, candidate.path));
+              props.onChoose(applyFileMention(props.draft, active, candidate.path), candidate.path);
             }}
             style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
             testID={`mobile-file-mention-${candidate.path}`}

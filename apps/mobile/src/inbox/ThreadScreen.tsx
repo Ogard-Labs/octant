@@ -66,6 +66,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
+import { pruneFileMentionPaths, recordFileMentionPath } from "../ui/fileMentions";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
@@ -166,6 +167,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? ""
       : `${selectedHost?.hostKeyFingerprint ?? ""}:${selected.hostId}:${selected.mode}:${selected.threadId}`;
   const [prompt, setPrompt] = useState(() => drafts.read(draftKey));
+  const [selectedFileMentions, setSelectedFileMentions] = useState<ReadonlyArray<string>>(() =>
+    pruneFileMentionPaths(drafts.read(draftKey), drafts.readFileMentions(draftKey)),
+  );
+  const fileMentionPaths = useMemo(
+    () => pruneFileMentionPaths(prompt, selectedFileMentions),
+    [prompt, selectedFileMentions],
+  );
+  useEffect(() => {
+    if (fileMentionPaths !== selectedFileMentions) setSelectedFileMentions(fileMentionPaths);
+  }, [fileMentionPaths, selectedFileMentions]);
   const { handoffVersion, takeThreadHandoff, completeStagedShare, releaseStagedShare } =
     useMobileShare();
   const activeShareIdRef = useRef<string | undefined>(undefined);
@@ -183,6 +194,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const sentPrompt = (next: string) => {
     if (next === "") {
       drafts.sent(draftKey, prompt);
+      setSelectedFileMentions([]);
       const completedShareId = activeShareIdRef.current;
       if (completedShareId !== undefined) {
         activeShareIdRef.current = undefined;
@@ -195,11 +207,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(
     () =>
       drafts.onSent((thread, text) => {
-        if (thread === draftKey) setPrompt((current) => (current === text ? "" : current));
+        if (thread === draftKey) {
+          setPrompt((current) => {
+            if (current === text) {
+              setSelectedFileMentions([]);
+              return "";
+            }
+            return current;
+          });
+        }
       }),
     [draftKey, drafts],
   );
   useEffect(() => drafts.keep(draftKey, prompt), [draftKey, drafts, prompt]);
+  useEffect(
+    () => drafts.keepFileMentions(draftKey, fileMentionPaths),
+    [draftKey, drafts, fileMentionPaths],
+  );
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
@@ -248,8 +272,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const standing = useRemoteSessionStanding(transport, offlineDemo, 0, noteAnswered);
   const watchingOnly = standing.accessLevel === "read-only";
   const surfaces = useMemo(
-    () => listMobileThreadSurfaces({ mode: selected?.mode ?? "chat", session: standing }),
-    [selected?.mode, standing],
+    () =>
+      listMobileThreadSurfaces({
+        mode: selected?.mode ?? "chat",
+        session: standing,
+      }),
+    [selected?.mode, standing.accessLevel, standing.actsAsHostPerson],
   );
   const activeSurface = surfaces.some((entry) => entry.id === surface) ? surface : "chat";
   // A view can shrink to a small card over the conversation, so the person can
@@ -281,6 +309,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ui,
     gate: staleGate,
     prompt,
+    ...(fileMentionPaths.length === 0 ? {} : { fileMentionPaths }),
     typedScope,
     setPrompt: sentPrompt,
   });
@@ -308,11 +337,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
-  const threadTools = listMobileThreadTools({
-    mode: mode ?? "chat",
-    actsAsHostPerson: standing.actsAsHostPerson,
-    projectId: routinesProjectId,
-  });
+  const threadTools = useMemo(
+    () =>
+      listMobileThreadTools({
+        mode: mode ?? "chat",
+        actsAsHostPerson: standing.actsAsHostPerson,
+        projectId: routinesProjectId,
+      }),
+    [mode, standing.actsAsHostPerson, routinesProjectId],
+  );
 
   useEffect(() => {
     setError(undefined);
@@ -487,8 +520,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
           mode: selected.mode,
           threadId: selected.threadId,
         });
-  const keepForLater = (text: string, typedByPerson: boolean, unansweredId?: string): boolean => {
+  const keepForLater = (
+    text: string,
+    typedByPerson: boolean,
+    unansweredId?: string,
+    mentionPaths?: ReadonlyArray<string>,
+  ): boolean => {
     if (selected === undefined) return false;
+    const keptMentions =
+      (selected.mode === "work" || selected.mode === "code") &&
+      mentionPaths !== undefined &&
+      mentionPaths.length > 0
+        ? mentionPaths
+        : undefined;
     const refused = outbox.keep({
       id: unansweredId ?? globalThis.crypto.randomUUID(),
       hostId: selected.hostId,
@@ -498,6 +542,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       writtenAt: new Date().toISOString(),
       ...(unansweredId === undefined ? {} : { attempted: true }),
       ...(typedByPerson ? { typedByPerson: true } : {}),
+      ...(keptMentions === undefined ? {} : { fileMentionPaths: keptMentions }),
     });
     if (refused !== undefined && refused !== "") ui.setError(refused);
     return refused === undefined;
@@ -506,7 +551,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const sendLater = () => {
     const keepIt = () => {
       const typed = typedClaimFor(typedScope, prompt).typedByPerson === true;
-      if (keepForLater(prompt.trim(), typed, isUnanswered ? unanswered?.id : undefined)) {
+      if (
+        keepForLater(
+          prompt.trim(),
+          typed,
+          isUnanswered ? unanswered?.id : undefined,
+          fileMentionPaths,
+        )
+      ) {
         drafts.noteUnanswered(draftKey, undefined);
         drafts.noteMayBeSent(draftKey, undefined);
         sentPrompt("");
@@ -540,9 +592,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Words whose answer is still out are the same message, so they go the same
   // way, under the same id, whether or not a turn runs now.
   const unanswered = drafts.unanswered(draftKey);
+  const unansweredMentions =
+    (mode === "work" || mode === "code") && fileMentionPaths.length > 0
+      ? fileMentionPaths
+      : undefined;
   const isUnanswered =
     unanswered?.words ===
-    JSON.stringify([prompt.trim(), pendingAttachments.map((attachment) => attachment.id)]);
+    (unansweredMentions === undefined
+      ? JSON.stringify([prompt.trim(), pendingAttachments.map((attachment) => attachment.id)])
+      : JSON.stringify([
+          prompt.trim(),
+          pendingAttachments.map((attachment) => attachment.id),
+          unansweredMentions,
+        ]));
   const queueNow = () => {
     // A queued Chat message runs on the thread's model as it is then; a model
     // or setting chosen since goes only with a message sent once the turn ends.
@@ -604,7 +666,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       drafts.noteUnanswered(draftKey, message);
       drafts.noteMayBeSent(draftKey, message === undefined ? undefined : prompt);
     },
-    onUnanswered: ({ id, text, typedByPerson }) => keepForLater(text, typedByPerson, id),
+    onUnanswered: ({ id, text, typedByPerson, fileMentionPaths: mentionPaths }) =>
+      keepForLater(text, typedByPerson, id, mentionPaths),
   });
   // Where the queue cannot be read, a running turn still closes the composer.
   const queues = mayAct && turnLive && turnControl.queue !== undefined;
@@ -983,14 +1046,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   useEffect(() => {
     if (inspectorHost === undefined) return;
+    return () => {
+      inspectorHost.setContent(null);
+    };
+  }, [inspectorHost]);
+
+  useEffect(() => {
+    if (inspectorHost === undefined) return;
     if (usesInspectorColumn && panesOpen && inspectorPanel !== null) {
       inspectorHost.setContent(inspectorPanel);
     } else {
       inspectorHost.setContent(null);
     }
-    return () => {
-      inspectorHost.setContent(null);
-    };
   }, [
     activePane,
     code.thread,
@@ -1507,6 +1574,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ? {}
               : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
             onChangeText={setPrompt}
+            onChooseFileMention={(relativePath) =>
+              setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
+            }
             fileMentionScope={unreached ? undefined : fileMentionScope}
             fileMentionTransport={unreached ? undefined : transport}
             slashCommands={attachmentModel?.commands}

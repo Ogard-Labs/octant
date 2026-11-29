@@ -31,6 +31,8 @@ export interface WaitingMessage {
    * repeat under the same id only as the same message.
    */
   readonly typedByPerson?: boolean;
+  /** Relative `@file` paths picked in the composer for Work/Code turns. */
+  readonly fileMentionPaths?: ReadonlyArray<string>;
 }
 
 export interface Outbox {
@@ -165,7 +167,10 @@ function isMessage(value: unknown): value is WaitingMessage {
     (entry.mode === "chat" || entry.mode === "work" || entry.mode === "code") &&
     (entry.refused === undefined || typeof entry.refused === "string") &&
     (entry.attempted === undefined || typeof entry.attempted === "boolean") &&
-    (entry.typedByPerson === undefined || typeof entry.typedByPerson === "boolean")
+    (entry.typedByPerson === undefined || typeof entry.typedByPerson === "boolean") &&
+    (entry.fileMentionPaths === undefined ||
+      (Array.isArray(entry.fileMentionPaths) &&
+        entry.fileMentionPaths.every((path) => typeof path === "string")))
   );
 }
 

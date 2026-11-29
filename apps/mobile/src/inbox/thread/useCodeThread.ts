@@ -139,6 +139,9 @@ export function useCodeThread(
               prompt,
               ...typedClaim,
               attachmentIds: attachments.pending.map((attachment) => attachment.id),
+              ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+                ? {}
+                : { fileMentionPaths: input.fileMentionPaths }),
             }),
           onSent: () => {
             if (!guard.isSelected(identity)) return;

@@ -9,7 +9,15 @@ import {
   createNativeStackNavigator,
   type NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { space, typography, useTheme } from "../../design-system";
@@ -114,7 +122,7 @@ export function PlaceColumns(props: {
     navigation.setOptions({ headerShown: !columns });
   }, [columns, navigation]);
 
-  const inspectorHost = useCallback<() => ThreadInspectorHost | undefined>(
+  const inspectorHost = useMemo<ThreadInspectorHost | undefined>(
     () =>
       !inspectorFits
         ? undefined
@@ -124,7 +132,7 @@ export function PlaceColumns(props: {
             setContent: setInspectorNode,
           },
     [inspectorFits, inspectorOpen],
-  )();
+  );
 
   if (!columns) {
     return props.list((row, focusTurnId) => navigation.push("thread", { row, focusTurnId }));

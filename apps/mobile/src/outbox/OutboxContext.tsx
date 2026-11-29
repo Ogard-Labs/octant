@@ -44,6 +44,9 @@ export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, 
     scope: { mode: message.mode, threadId: message.threadId },
     messageId: message.id,
     prompt: message.text,
+    ...(message.fileMentionPaths === undefined || message.fileMentionPaths.length === 0
+      ? {}
+      : { fileMentionPaths: message.fileMentionPaths }),
     typedByPerson: message.typedByPerson === true,
     stillWanted,
   });

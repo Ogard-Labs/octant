@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { activeFileMentionQuery, applyFileMention } from "./fileMentions";
+import { MAX_FILE_MENTIONS_PER_TURN } from "@octant/contracts";
+import {
+  activeFileMentionQuery,
+  applyFileMention,
+  pruneFileMentionPaths,
+  recordFileMentionPath,
+} from "./fileMentions";
 
 describe("composer @ file mention detection and insertion", () => {
   it("recognizes @ at the start of a draft and after whitespace", () => {
@@ -31,5 +37,27 @@ describe("composer @ file mention detection and insertion", () => {
     expect(applyFileMention("Check @app", { start: 6, end: 10, query: "app" }, "src/App.tsx")).toBe(
       "Check @src/App.tsx ",
     );
+  });
+
+  it("records unique picked paths up to the contract limit and prunes paths removed from the draft", () => {
+    let paths: ReadonlyArray<string> = [];
+    paths = recordFileMentionPath(paths, "src/App.tsx");
+    paths = recordFileMentionPath(paths, "src/App.tsx");
+    paths = recordFileMentionPath(paths, "README.md");
+    expect(paths).toEqual(["src/App.tsx", "README.md"]);
+
+    expect(pruneFileMentionPaths("Check @src/App.tsx and @README.md.", paths)).toEqual([
+      "src/App.tsx",
+      "README.md",
+    ]);
+    // Deleting or editing one token drops only that path.
+    expect(pruneFileMentionPaths("Check @src/App.ts and @README.md", paths)).toEqual(["README.md"]);
+    expect(pruneFileMentionPaths("Check src/App.tsx only", paths)).toEqual([]);
+
+    let capped: ReadonlyArray<string> = [];
+    for (let i = 0; i < MAX_FILE_MENTIONS_PER_TURN + 3; i += 1) {
+      capped = recordFileMentionPath(capped, `file-${i}.ts`);
+    }
+    expect(capped).toHaveLength(MAX_FILE_MENTIONS_PER_TURN);
   });
 });

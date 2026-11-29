@@ -905,6 +905,31 @@ describe("mobile Code follow-through", () => {
       attachmentIds: [photoId],
     });
   });
+
+  it("sends picked @file mention paths with the Code follow-up and omits empty lists", async () => {
+    const requests: Array<{ method: string; path: string; body?: string }> = [];
+    const port = transport(requests);
+    await sendMobileCodeTurn({
+      transport: port,
+      threadId,
+      prompt: "Inspect @src/index.ts",
+      fileMentionPaths: ["src/index.ts"],
+    });
+    await sendMobileCodeTurn({
+      transport: port,
+      threadId,
+      prompt: "No mentions",
+      fileMentionPaths: [],
+    });
+    const commands = requests
+      .filter((request) => request.path === "/api/code/commands")
+      .map((request) => JSON.parse(request.body ?? "{}") as Record<string, unknown>);
+    expect(commands[0]).toMatchObject({
+      kind: "start-provider-turn",
+      fileMentionPaths: ["src/index.ts"],
+    });
+    expect(commands[1]).not.toHaveProperty("fileMentionPaths");
+  });
 });
 
 describe("a coordinator's proposals on a paired phone", () => {

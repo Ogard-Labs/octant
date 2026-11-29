@@ -77,6 +77,9 @@ export function useWorkThread(input: ThreadHookInput) {
           prompt,
           ...typedClaim,
           attachmentIds: attachments.pending.map((attachment) => attachment.id),
+          ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+            ? {}
+            : { fileMentionPaths: input.fileMentionPaths }),
         }),
       onDone: (turn) => {
         setTurns((current) => [...(current ?? []), turn]);

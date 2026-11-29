@@ -160,6 +160,8 @@ export async function sendMobileWorkTurn(input: {
   readonly prompt: string;
   /** Images already staged for this thread with `uploadMobileWorkAttachment`. */
   readonly attachmentIds?: ReadonlyArray<string>;
+  /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
+  readonly fileMentionPaths?: ReadonlyArray<string>;
 }): Promise<WorkTurnState> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -192,6 +194,9 @@ export async function sendMobileWorkTurn(input: {
       ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
         ? {}
         : { attachmentIds: [...input.attachmentIds] }),
+      ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+        ? {}
+        : { fileMentionPaths: [...input.fileMentionPaths] }),
     });
   } catch {
     throw new MobileInboxFailure("unavailable", "The Work turn could not be prepared.");
