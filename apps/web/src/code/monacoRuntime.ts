@@ -57,6 +57,9 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
     lineHeight: typography.lineHeight,
     fontLigatures: typography.fontLigatures,
     minimap: { enabled: false },
+    // The current line's box marks where typing goes; drawn on an editor
+    // without focus it boxed line 1 of every file just opened.
+    renderLineHighlightOnlyWhenFocus: true,
     ...editorScrollbarOptions(),
     glyphMargin: options.onToggleBreakpoint !== undefined,
     theme: OCTANT_EDITOR_THEME,

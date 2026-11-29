@@ -2411,11 +2411,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               <ShieldCheck aria-hidden="true" size={20} />
               <h2>Open a private Browser session</h2>
               <p>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
+              {/* The one action of a state in a pane is quiet: the accent
+                  fill was the loudest mark on the empty page. */}
               <OctantButton
                 aria-label="Start browser"
                 disabled={starting || url.trim() === ""}
                 onClick={() => void startFromAddress()}
                 type="button"
+                variant="secondary"
               >
                 {starting ? "Starting…" : "Open page"}
               </OctantButton>
