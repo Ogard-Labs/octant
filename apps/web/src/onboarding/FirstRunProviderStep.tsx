@@ -189,7 +189,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             disabled={props.scanning}
             onClick={props.onRescan}
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             {props.scanning ? "Checking…" : `Check ${computer} again`}
           </OctantButton>
