@@ -70,6 +70,7 @@ import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { AttachSourceSheet } from "../ui/AttachSourceSheet";
 import { pruneFileMentionPaths, recordFileMentionPath } from "../ui/fileMentions";
 import { FloatingComposer } from "../ui/FloatingComposer";
+import { usageLimitWait } from "../ui/turnTime";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
@@ -722,14 +723,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A turn the provider stopped at a usage limit still holds the thread, as on
   // the desktop, but nothing runs until the limit resets, so the composer must
   // not say the computer is working.
-  const latestTurnAtUsageLimit =
-    selected?.mode === "work"
-      ? work.turns?.at(-1)?.status === "waiting" &&
-        work.turns.at(-1)?.failure?.usageLimit !== undefined
-      : selected?.mode === "code"
-        ? code.conversation?.hasLater === false &&
-          code.conversation.turns.at(-1)?.usageLimit !== undefined
-        : false;
+  const usageLimitStop = (() => {
+    if (selected?.mode === "work") {
+      const last = work.turns?.at(-1);
+      const limit = last?.failure?.usageLimit;
+      return last?.status !== "waiting" || limit === undefined
+        ? undefined
+        : { resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
+    }
+    if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
+    const last = code.conversation.turns.at(-1);
+    return last?.usageLimit === undefined
+      ? undefined
+      : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
+  })();
+  const usageLimitPill =
+    usageLimitStop === undefined
+      ? undefined
+      : usageLimitWait(usageLimitStop.resetsAt, usageLimitStop.stoppedAt, new Date());
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ResumeOffer | undefined = (() => {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo)
@@ -1628,13 +1639,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <FloatingComposer
             busy={!unreached && (busy || workTurnLive || codeTurnLive)}
             busyLabel={
-              !busy && latestTurnAtUsageLimit
-                ? MOBILE_COPY.turnWaitingOnUsageLimit
+              !busy && usageLimitPill !== undefined
+                ? usageLimitPill.label
                 : subagentsWorking > 0
                   ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
                   : MOBILE_COPY.working
             }
-            busySince={runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt}
+            busySince={
+              !busy && usageLimitPill !== undefined
+                ? usageLimitPill.since
+                : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt)
+            }
+            busySpoken={!busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined}
             editable={composerEditable}
             footerHint={unreached ? undefined : composerAccess.reason}
             {...(levelLabel === undefined

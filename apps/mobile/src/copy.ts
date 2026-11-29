@@ -319,7 +319,11 @@ export const MOBILE_COPY = {
   queueWhileTurnRuns: "The turn is running. What you send now waits for the next turn.",
   queueKeepsAttachments:
     "The turn is running. Your words wait for the next turn; attachments stay here for a message after it.",
-  turnWaitingOnUsageLimit: "Waiting for the usage limit to reset",
+  // A held turn names when its limit resets; a clock beside the old words
+  // read as a countdown while it counted up from the turn's start.
+  turnUsageLimitResets: (time: string): string => `Usage limit resets ${time}`,
+  turnUsageLimitWaiting: "Waiting on the usage limit",
+  turnUsageLimitWaitingFor: "Waiting on the usage limit for",
   steeredMessage: "Sent while the turn ran",
   routineReceiptLabel: "Created automation",
   routineReceiptPaused: "created paused",

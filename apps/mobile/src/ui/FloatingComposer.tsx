@@ -56,6 +56,8 @@ export interface FloatingComposerProps {
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
+  /** What a screen reader hears of the busy label, where it differs. */
+  readonly busySpoken?: string | undefined;
   /** When the running turn started, where the thread says. */
   readonly busySince?: string | undefined;
   /** Dictation through the host; absent while the host is not ready for it. */
@@ -188,7 +190,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
   return (
     <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
       {props.busy === true ? (
-        <WorkingPill label={props.busyLabel ?? "Working"} since={props.busySince} />
+        <WorkingPill
+          label={props.busyLabel ?? "Working"}
+          since={props.busySince}
+          spoken={props.busySpoken}
+        />
       ) : null}
       {/* A composer that cannot send has no draft to write a command or mention into. */}
       {!editable || props.value === undefined || props.onChangeText === undefined ? null : (

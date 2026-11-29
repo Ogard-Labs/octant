@@ -410,9 +410,9 @@ export function useThreadTranscriptRows(
             steered={turn.steeredMessages}
             testID={`mobile-code-steered-${turn.operationId}`}
           />
-          {turn.status === "waiting" && turn.usageLimit !== undefined ? (
-            <Text style={styles.metaText}>{MOBILE_COPY.turnWaitingOnUsageLimit}</Text>
-          ) : turn.status === "failed" || turn.status === "interrupted" ? (
+          {/* A turn held at a usage limit says so once, in the working pill
+            over the composer, with its reset; a line here repeated it. */}
+          {turn.status === "failed" || turn.status === "interrupted" ? (
             <Text style={styles.warningText}>{chatAttemptStatusLabel(turn.status)}</Text>
           ) : null}
           <TurnFiles
