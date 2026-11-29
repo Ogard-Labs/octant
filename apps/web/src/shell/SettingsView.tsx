@@ -96,6 +96,7 @@ import {
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import { CodeSettingsView } from "../code/CodeSettingsView";
+import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection";
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
@@ -1120,17 +1121,6 @@ function ActiveSectionContent({
               settings={props.codeController.bootstrap.settings}
             />
           )}
-          <ArchivedWorktreesSettings
-            client={props.archivedWorktreesClient}
-            focusedSetting={focusedSetting}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-          />
-          <CleanedUpWorktreesSettings
-            client={props.archivedWorktreesClient}
-            focusedSetting={focusedSetting}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-          />
-          <HostWorktreesSettings client={props.diskCleanupClient} focusedSetting={focusedSetting} />
           <XcodeBuildDataSettings
             client={props.diskCleanupClient}
             focusedSetting={focusedSetting}
@@ -1165,6 +1155,30 @@ function ActiveSectionContent({
               </SettingRow>
             </div>
           </SettingsSection>
+        </div>
+      );
+    case "worktrees":
+      return (
+        <div className="settings-code-stack" id="settings-worktrees">
+          {props.codeController?.bootstrap === undefined ? null : (
+            <CodeWorktreeSettingsSection
+              codeProjects={props.codeProjects}
+              focusedSetting={focusedSetting}
+              onUpdate={props.codeController.updateSettings}
+              settings={props.codeController.bootstrap.settings}
+            />
+          )}
+          <ArchivedWorktreesSettings
+            client={props.archivedWorktreesClient}
+            focusedSetting={focusedSetting}
+            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+          />
+          <CleanedUpWorktreesSettings
+            client={props.archivedWorktreesClient}
+            focusedSetting={focusedSetting}
+            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+          />
+          <HostWorktreesSettings client={props.diskCleanupClient} focusedSetting={focusedSetting} />
         </div>
       );
     case "voice":

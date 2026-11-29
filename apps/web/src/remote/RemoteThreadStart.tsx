@@ -9,6 +9,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
 import { decodeWorkThreadId, type WorkThread } from "@octant/contracts/work-threads";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   deriveDeliveryBranch,
   defaultPermissionModeFor,
@@ -381,7 +382,11 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       prepared.checkout.head.kind === "branch"
         ? String(prepared.checkout.head.name)
         : PLAIN_FOLDER_BASE_BRANCH;
-    const branchPrefix = currentSettings.worktrees?.branchPrefix;
+    const projectWorktrees = resolveWorktreeSettingsForProject(
+      currentSettings.worktrees,
+      currentProject.id,
+    );
+    const branchPrefix = projectWorktrees.branchPrefix;
     // A worktree needs a repository, so a plain folder is worked in place.
     const workspace = plainFolder
       ? "current-checkout"
@@ -400,7 +405,8 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
         ...(access.autoApprove ? { autoApprove: true } : {}),
         workspace,
         worktreeSource: {
-          startFromOrigin: remote.status === "selected",
+          startFromOrigin:
+            projectWorktrees.startFromOrigin !== false && remote.status === "selected",
           remoteName: remote.status === "selected" ? remote.remoteName : "",
         },
         deliveryTarget: {

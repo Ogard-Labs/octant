@@ -2762,10 +2762,16 @@ checkout authority checks still precede both run and cancellation.
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are
 server-owned services; panes are their clients. Managed worktrees live under a
-sibling root that needs its own confirmed grant, get an ownership receipt
-before use, and are never silently reset or reused. Operations use
-checkout-relative targets, symlink and identity checks, atomic writes, bounded
-output, and structured verdicts.
+sibling root by default—or under a host-configured custom worktree location
+(global or per Project, with Stable and Nightly still isolated by host folder
+name and existing worktrees staying where they were created, tracked by
+`customWorktreeRoot` on their host-owned receipt; maintainer decision,
+2026-11-29)—need their own confirmed grant, get an ownership receipt before
+use, and are never silently reset or reused. When starting from remote, the
+host fetches and resolves the base branch's tracked upstream branch even when
+its remote branch name differs from local, falling back to `<remote>/<branch>`.
+Operations use checkout-relative targets, symlink and identity checks, atomic
+writes, bounded output, and structured verdicts.
 
 A **project scaffold** is a curated catalog entry with a pinned generator, run
 as an ordinary approval-gated Code operation. A moving version fails to
@@ -2972,16 +2978,25 @@ computer and removal deletes from its disk). The receipt's
 other cleanup callers. Cleanup on archive is on unless a person turns it off in
 Settings › Code › Worktrees.
 
-_Restorable cleanup (maintainer decision, 2026-11-25)._ A managed worktree folder can also be removed so that it can be brought back
-(`ManagedWorktreeReclaimService`). It runs for a person's choices in
+_Restorable cleanup (maintainer decision, 2026-11-25, extended 2026-11-29)._ A managed worktree folder can also be removed so that it can be brought back
+(`ManagedWorktreeReclaimService`). It runs for a person's global or per-Project choices in
 `worktrees.cleanup`: **inactivity** (a number of days without a turn or change,
 off by default; open and archived threads alike; a restore, or a cleanup the
 person's choices abandoned, counts as a change, through the receipt's
 `readyAgainAt`, so a worktree just restored is not removed again by the next
-pass) and **merged** (a day after the
-last activity, once the branch has a commit of its own that is pushed or merged;
-a worktree nobody committed to is only eligible for inactivity; off by default).
-With neither on the host removes nothing, and the timer reads no thread's
+pass), **settled** (a number of days after the thread's `completedAt`, `0` for
+the next pass; off by default), **merged** (a day after the
+last activity, once the branch has a commit of its own that is pushed, merged,
+or delivered by a merged pull request whose `headBranch` matches with no local
+commits newer than the merge, covering squash and rebase merges as well as
+archive cleanup; a worktree nobody committed to is not counted as delivered;
+off by default), and **unchanged** (after an hour idle when the worktree is
+clean and has zero commits beyond its starting commit; off by default). By
+default (`ignoredFiles: "keep"`), restorable cleanup refuses any worktree that
+holds ignored files; setting `ignoredFiles: "remove"` keeps uncommitted edits
+and untracked files refused while allowing `git worktree remove` to delete
+ignored files (such as `.env` and `node_modules`). With no automatic rule on
+(globally or per Project) the host removes nothing, and the timer reads no thread's
 activity: it looks at the receipts once at startup, to settle a cleanup a restart
 cut short, and then only while a cleanup it began is unsettled. The person's
 choices are read for each worktree, not once for the pass, and again right

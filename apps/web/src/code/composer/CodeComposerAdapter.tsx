@@ -63,6 +63,7 @@ import {
   type CodeFanOutResult,
 } from "./codeFanOut";
 import type { CodeStartResultsProps } from "./CodeStartResults";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   branchNameTaken,
   deriveDeliveryBranch,
@@ -625,7 +626,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const workspace: CodeNewThreadWorkspace = isServer
     ? (workspaceOverride ?? "current-checkout")
     : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
-  const startFromOrigin = startFromOriginOverride ?? defaultStartFromOrigin(worktreeRemoteFacts);
+  const effectiveWorktreeSettings = useMemo(
+    () => resolveWorktreeSettingsForProject(props.worktreeSettings, props.projectId),
+    [props.worktreeSettings, props.projectId],
+  );
+  const startFromOrigin =
+    startFromOriginOverride ??
+    defaultStartFromOrigin(worktreeRemoteFacts, effectiveWorktreeSettings.startFromOrigin);
   const [worktreeRemote, setWorktreeRemote] = useState<string | undefined>(
     storedCheckout?.worktreeRemote ??
       (preferredRemote.status === "selected" ? preferredRemote.remoteName : undefined),
@@ -914,19 +921,19 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   );
   // Words from the prompt are used only once every taken name is known: with a
   // name list that is missing or cut short the id name is the one that fails closed.
-  const namingNow = namesKnown ? props.worktreeSettings?.branchNaming : "short-id";
+  const namingNow = namesKnown ? effectiveWorktreeSettings.branchNaming : "short-id";
   const derivedBranch = useMemo(
     () =>
       deriveDeliveryBranch({
         baseBranch: submittedBaseBranch,
         shortId,
-        prefix: props.worktreeSettings?.branchPrefix,
+        prefix: effectiveWorktreeSettings.branchPrefix,
         naming: namingNow,
         prompt: trimmed,
         existingBranches: existingBranchNames,
       }),
     [
-      props.worktreeSettings?.branchPrefix,
+      effectiveWorktreeSettings.branchPrefix,
       namingNow,
       shortId,
       submittedBaseBranch,
@@ -1017,6 +1024,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     const generation = suggestionFor.current.generation + 1;
     suggestionFor.current = { generation, draft: currentQuestion, model: suggestModelKey };
     setBranchSuggestion("asking");
+    const semantic = effectiveWorktreeSettings.branchNaming === "semantic-model";
     void props
       .execute(
         {
@@ -1025,6 +1033,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           providerInstanceId: suggestModel.providerInstanceId,
           modelId: suggestModel.modelId,
           draft: suggestDraft,
+          ...(semantic ? { semantic: true } : {}),
         },
         call.signal,
       )
@@ -1047,8 +1056,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         const name = deriveDeliveryBranch({
           baseBranch: submittedBaseBranch,
           shortId,
-          prefix: props.worktreeSettings?.branchPrefix,
-          naming: namesKnown ? "prompt" : "short-id",
+          prefix: effectiveWorktreeSettings.branchPrefix,
+          naming: namesKnown
+            ? result.semanticPrefix !== undefined
+              ? "semantic-model"
+              : "prompt"
+            : "short-id",
+          ...(result.semanticPrefix === undefined ? {} : { semanticPrefix: result.semanticPrefix }),
           prompt: result.words,
           existingBranches: existingBranchNames,
         });
@@ -1058,6 +1072,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   }, [
     choiceScope,
     currentQuestion,
+    effectiveWorktreeSettings.branchNaming,
+    effectiveWorktreeSettings.branchPrefix,
     existingBranchNames,
     namesKnown,
     suggestDraft,
@@ -1110,8 +1126,52 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
       const sentPrompt = trimmed;
+      const resolveSemanticBranch = async (): Promise<string> => {
+        if (
+          workspace !== "managed-worktree" ||
+          effectiveWorktreeSettings.branchNaming !== "semantic-model" ||
+          branchChoice !== undefined ||
+          !namesKnown ||
+          props.execute === undefined ||
+          props.projectId === undefined ||
+          suggestModel === undefined ||
+          suggestDraft === ""
+        ) {
+          return worktreeBranch;
+        }
+        try {
+          const suggested = await props.execute(
+            {
+              kind: "suggest-code-worktree-branch",
+              projectId: props.projectId,
+              providerInstanceId: suggestModel.providerInstanceId,
+              modelId: suggestModel.modelId,
+              draft: suggestDraft,
+              semantic: true,
+            },
+            AbortSignal.timeout(5_000),
+          );
+          if (suggested?.kind === "worktree-branch-suggested") {
+            return deriveDeliveryBranch({
+              baseBranch: submittedBaseBranch,
+              shortId,
+              prefix: effectiveWorktreeSettings.branchPrefix,
+              naming: suggested.semanticPrefix !== undefined ? "semantic-model" : "prompt",
+              ...(suggested.semanticPrefix === undefined
+                ? {}
+                : { semanticPrefix: suggested.semanticPrefix }),
+              prompt: suggested.words,
+              existingBranches: existingBranchNames,
+            });
+          }
+        } catch {
+          // Fall back locally when the model is unavailable or times out.
+        }
+        return worktreeBranch;
+      };
       const input = (
         threadMentionIds: ReadonlyArray<MentionableThreadId>,
+        branchIntent: string = worktreeBranch,
       ): CodeComposerSubmitInput => ({
         prompt: sentPrompt,
         ...typedClaim,
@@ -1122,7 +1182,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         permissionPersistence: isServer ? "current-session" : permissionPersistence,
         ...(autoApprove ? { autoApprove: true } : {}),
         deliveryTarget: {
-          branchIntent: worktreeBranch,
+          branchIntent,
           remoteName: resolvedWorktreeRemote,
           proposedBaseRepository: baseRepository,
           proposedBaseBranch: submittedBaseBranch,
@@ -1142,10 +1202,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       });
       if (!stays) {
         setSubmitting(true);
-        void threadMentions
-          .resolveForSend()
-          .then(async (threadMentionIds) => {
-            const created = await props.onCreateThread(input(threadMentionIds));
+        void Promise.all([threadMentions.resolveForSend(), resolveSemanticBranch()])
+          .then(async ([threadMentionIds, branchIntent]) => {
+            const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
             if (created !== false) images.clearAfterAccepted();
             // A refused creation may be because the name was taken meanwhile; the
             // names are read again so the name shown is the one that would be tried.

@@ -788,6 +788,58 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "terminal shell windows powershell pwsh command prompt cmd",
         },
         {
+          id: settingId("code-editor-executable"),
+          label: "External editor",
+          scope: "app",
+          keywords: "external editor executable path open files vscode cursor zed",
+        },
+        {
+          id: settingId("code-editor-arguments"),
+          label: "External editor arguments",
+          scope: "app",
+          keywords: "external editor arguments flags open files",
+        },
+        {
+          id: settingId("xcode-build-data"),
+          label: "Xcode builds",
+          scope: "host",
+          nativeRequired: "diskCleanupAvailable",
+          keywords:
+            "xcode derived data deriveddata build folders cache stale orphaned disk space remove",
+        },
+        {
+          id: settingId("open-in-applications"),
+          label: "Open in applications",
+          scope: "app",
+          keywords: "open in applications editor finder terminal ide external",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.worktrees,
+      keywords:
+        "worktrees git worktree location folder path drive remote origin upstream branch naming semantic prefix cleanup archive merged squash inactive settled unchanged ignored env node_modules restore",
+      settings: [
+        {
+          id: settingId("code-worktree-scope"),
+          label: "Worktree settings scope",
+          scope: "app",
+          keywords: "worktree project override scope applies to per-project every project",
+        },
+        {
+          id: settingId("code-worktree-location"),
+          label: "Worktree location",
+          scope: "host",
+          keywords: "worktree location folder directory path drive volume external ssd disk custom",
+        },
+        {
+          id: settingId("code-worktree-start-from-origin"),
+          label: "Start from remote",
+          scope: "app",
+          keywords:
+            "worktree start from origin remote upstream base branch fetch latest commit local",
+        },
+        {
           id: settingId("code-worktree-branch-prefix"),
           label: "Branch prefix",
           scope: "app",
@@ -797,7 +849,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("code-worktree-branch-naming"),
           label: "Branch name",
           scope: "app",
-          keywords: "worktree branch name prompt words slug short id naming suggest",
+          keywords:
+            "worktree branch name prompt words slug short id semantic feat fix refactor model naming suggest",
         },
         {
           id: settingId("code-worktree-cleanup-archive"),
@@ -809,7 +862,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("code-worktree-cleanup-merged"),
           label: "Clean up merged worktrees",
           scope: "app",
-          keywords: "worktree cleanup merged remove folder disk space restore open thread",
+          keywords:
+            "worktree cleanup merged pull request squash rebase remove folder disk space restore open thread",
         },
         {
           id: settingId("code-worktree-cleanup-inactivity"),
@@ -824,16 +878,29 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "worktree cleanup inactivity days idle period",
         },
         {
-          id: settingId("code-editor-executable"),
-          label: "External editor",
+          id: settingId("code-worktree-cleanup-settled"),
+          label: "Clean up settled worktrees",
           scope: "app",
-          keywords: "external editor executable path open files vscode cursor zed",
+          keywords: "worktree cleanup settled completed done days remove folder restore advanced",
         },
         {
-          id: settingId("code-editor-arguments"),
-          label: "External editor arguments",
+          id: settingId("code-worktree-cleanup-settled-days"),
+          label: "Days after settling",
           scope: "app",
-          keywords: "external editor arguments flags open files",
+          keywords: "worktree cleanup settled days delay immediate zero advanced",
+        },
+        {
+          id: settingId("code-worktree-cleanup-unchanged"),
+          label: "Clean up unchanged worktrees",
+          scope: "app",
+          keywords: "worktree cleanup unchanged no commits clean empty remove folder advanced",
+        },
+        {
+          id: settingId("code-worktree-cleanup-ignored-files"),
+          label: "Ignored files on automatic cleanup",
+          scope: "app",
+          keywords:
+            "worktree cleanup ignored files local changes uncommitted untracked env node_modules build cache advanced",
         },
         {
           id: settingId("archived-worktrees"),
@@ -858,20 +925,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           nativeRequired: "diskCleanupAvailable",
           keywords:
             "worktrees agents stale scan computer home folder other tools git worktree remove prune disk space",
-        },
-        {
-          id: settingId("xcode-build-data"),
-          label: "Xcode builds",
-          scope: "host",
-          nativeRequired: "diskCleanupAvailable",
-          keywords:
-            "xcode derived data deriveddata build folders cache stale orphaned disk space remove",
-        },
-        {
-          id: settingId("open-in-applications"),
-          label: "Open in applications",
-          scope: "app",
-          keywords: "open in applications editor finder terminal ide external",
         },
       ],
     },

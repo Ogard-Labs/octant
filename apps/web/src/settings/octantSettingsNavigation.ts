@@ -10,6 +10,7 @@ export const octantSettingsNavigation = {
   keybindings: { id: "keybindings", label: "Keybindings", scope: "app" },
   "chat-work": { id: "chat-work", label: "Chat & Work", scope: "app" },
   code: { id: "code", label: "Code", scope: "app" },
+  worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
   harness: { id: "harness", label: "Octant Harness", scope: "app" },
   voice: { id: "voice", label: "Voice & images", scope: "app" },
