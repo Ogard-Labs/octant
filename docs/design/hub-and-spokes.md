@@ -1666,9 +1666,15 @@ A peer grant names:
   it for that peer and Project with a fresh unlock, and only where B's own
   Project allows Full access);
 - which provider profiles on B that work may use;
-- whether A may read B's status; and
+- whether A may read B's status;
 - whether A may list and message B's tagged threads (the Message item, see
-  [Messaging between members](#messaging-between-members)).
+  [Messaging between members](#messaging-between-members)); and
+- whether A may read open Work and Code thread status or transcripts in named
+  Projects on B (`readThreads`, with depth `status` or `status-and-text`,
+  bound to A's identity key fingerprint when granted; absent is off, never in
+  the full-member grant, changed only on B, and dropped on key swap). The hub
+  keeps no peer grants, so it holds its own `readThreads` Project list and
+  depth for full members, editable in Settings and via `octant hub read-threads`.
 
 The full-member grant lets A read B's status, message B's tagged threads, and
 delegate into every Project on B, at Work ask-first or Code approval-gated
@@ -1808,16 +1814,29 @@ there, so the hub's own threads can take part. Rationale: a compromised hub can
 already introduce a fake member that gets the full-member grant, so this adds
 no power a compromised hub lacked; a spoke that wants none unticks it.
 
-**Finding a thread.** `octant_threads list` takes an optional `member`, a roster
-member id. A's host then asks B with a signed member request
-(`POST /api/hub/peer/threads`), and B answers with its active tagged Code
-threads, at most 32, in the row shape of a local `list` (reference, title,
-state, when the state changed). A remote reference is
-`<thread id>@<project id>@<member id>`; the local form stays as it is. A `list`
-with no `member` stays local, and `read` and `wait` stay local only. B answers
-a member without the Message item, and one it does not hold, with an empty
-list, the same answer as a member with no tagged threads, so the answer
-reveals nothing.
+**Finding and reading threads across members (amended 2026-11-29).**
+`octant_threads list` takes an optional `member`, a roster member id. On a
+person-started or coordinator turn, A's host sends B a signed, pinned member
+request (`POST /api/hub/peer/threads`), and B answers with its open Work and
+Code threads in the Projects B's `readThreads` grant names for A (or the hub's
+own `readThreads` list when B is the hub), dropping any Project that carries a
+provider rule because B cannot verify the remote asking thread's model. Rows
+use the shared active-work row builder (at most 32, newest first, no PR or
+issue titles) and remote references `<thread id>@<project id>@<member id>`.
+With depth `status-and-text`, A may also `read` a remote reference via
+`POST /api/hub/peer/threads/read` (A taints the calling thread with
+`thread.external-content-ingested@1` and frames the body as data before
+returning it, journaling `thread.sibling-observed@2` with `targetMemberId`);
+with either `status` or `status-and-text`, A may `wait` via a bounded loop of
+`POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
+`idle`, or `done` plus the newest completed turn id and timestamp when
+present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
+without transcript text or titles, and collapses missing grants, provider-ruled
+Projects, and unknown threads into one uniform `unauthorized` refusal. An
+offline member marks `list` `unreachable: true` and returns `unavailable` for
+`read` (nothing cached); an older host answering 404/405 returns `"That
+computer does not answer this yet."`. `send` continues to require the
+local/tagged messaging rules below.
 
 **Sending.** A's host admits the send under the local rules (Code, not Plan,
 the profile names `octant_threads.send`, at most four recipients, a 64 KiB

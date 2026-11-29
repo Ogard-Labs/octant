@@ -279,6 +279,15 @@ interface Grant {
   readonly actProjects: ReadonlyArray<string>;
 }
 
+interface ReadThreadsScope {
+  readonly projects: ReadonlyArray<string>;
+  readonly depth: "status" | "status-and-text";
+}
+
+interface PeerReadThreadsEntry extends ReadThreadsScope {
+  readonly memberId: string;
+}
+
 interface HubStatus {
   readonly enabled: boolean;
   /** Whether a paired phone or web client's merge needs a fresh unlock on an owner device here. */
@@ -294,6 +303,8 @@ interface HubStatus {
   readonly acceptMovedThreads: boolean;
   /** The hub's own Act list: the Projects here a member's window may work in. */
   readonly actProjects: ReadonlyArray<string>;
+  /** The hub's own thread-read list: Projects here that full members may read. */
+  readonly readThreads?: ReadThreadsScope;
   readonly wake?: WakeView;
   readonly push?: PushView;
   readonly provision?: ProvisionView;
@@ -302,8 +313,10 @@ interface HubStatus {
   readonly delegationAccepting?: boolean;
   readonly link?: {
     readonly membership: "member" | "removed";
+    readonly hubMemberId?: string;
     readonly hubName: string;
     readonly grant: Grant;
+    readonly peerReadThreads: ReadonlyArray<PeerReadThreadsEntry>;
     /** This computer is a named standby: its own window may make it the hub for good. */
     readonly namedStandby: boolean;
     /** The roster this computer holds was signed by a standby because the hub is unreachable. */
@@ -500,6 +513,11 @@ export function HubSettingsSection({
   const [actDraft, setActDraft] = useState<ReadonlyArray<string>>();
   /** The hub's own Act list, as edited; absent while the list shows the saved one. */
   const [hubActDraft, setHubActDraft] = useState<ReadonlyArray<string>>();
+  /** The hub's own read-threads draft, and per-member drafts on a spoke. */
+  const [hubReadDraft, setHubReadDraft] = useState<ReadThreadsScope>();
+  const [peerReadDrafts, setPeerReadDrafts] = useState<Readonly<Record<string, ReadThreadsScope>>>(
+    {},
+  );
   const ownerId = useId();
   const codeId = useId();
   const removeOpener = useRef<HTMLButtonElement>(null);
@@ -750,6 +768,46 @@ export function HubSettingsSection({
         actProjects.length === 0
           ? "A member's window can see this hub but start nothing here."
           : "Saved. A member's window may work only in the Projects you ticked.",
+      );
+    }
+    await refresh();
+  };
+
+  const saveHubReadThreads = async (scope: ReadThreadsScope) => {
+    const reply = await act(
+      "read-threads",
+      { projects: scope.projects, depth: scope.depth },
+      "changed",
+      "Octant could not save thread-read sharing for this hub.",
+    );
+    if (reply !== undefined) {
+      setHubReadDraft(undefined);
+      setMessage(
+        scope.projects.length === 0
+          ? "Other computers can no longer read threads on this hub."
+          : "Saved. Full members may read only the Projects you ticked.",
+      );
+    }
+    await refresh();
+  };
+
+  const savePeerReadThreads = async (memberId: string, name: string, scope: ReadThreadsScope) => {
+    const reply = await act(
+      "peer-read-threads",
+      { memberId, projects: scope.projects, depth: scope.depth },
+      "changed",
+      `Octant could not save thread-read sharing for ${name}.`,
+    );
+    if (reply !== undefined) {
+      setPeerReadDrafts((current) => {
+        const next = { ...current };
+        delete next[memberId];
+        return next;
+      });
+      setMessage(
+        scope.projects.length === 0
+          ? `${name} can no longer read threads on this computer.`
+          : `Saved thread-read sharing for ${name}.`,
       );
     }
     await refresh();
@@ -1630,6 +1688,53 @@ export function HubSettingsSection({
       )}
 
       {!hubOn || status === undefined ? null : (
+        <SettingsSection title="Thread reads from other computers">
+          <p className="settings-section-line">
+            Let threads on your other hub computers check status or read recent messages from open
+            Work and Code threads in the Projects you tick. Projects with a provider access rule
+            never answer cross-computer reads. Off by default.
+          </p>
+          {(() => {
+            const current: ReadThreadsScope = hubReadDraft ??
+              status.readThreads ?? { projects: [], depth: "status" };
+            return (
+              <>
+                <label className="check">
+                  <OctantCheckbox
+                    checked={current.depth === "status-and-text"}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setHubReadDraft({
+                        projects: current.projects,
+                        depth: event.target.checked ? "status-and-text" : "status",
+                      })
+                    }
+                  />
+                  <span>Include recent transcript text (leave unticked for status only)</span>
+                </label>
+                {actProjectsEditor(
+                  current.projects,
+                  "Projects other hub computers may read",
+                  (projects) => setHubReadDraft({ projects, depth: current.depth }),
+                )}
+                <div className="host-settings__controls">
+                  <OctantButton
+                    disabled={busy || hubReadDraft === undefined}
+                    onClick={() => void saveHubReadThreads(current)}
+                    size="sm"
+                    type="button"
+                    variant="default"
+                  >
+                    Save thread reads
+                  </OctantButton>
+                </div>
+              </>
+            );
+          })()}
+        </SettingsSection>
+      )}
+
+      {!hubOn || status === undefined ? null : (
         <SettingsSection title="Wake service">
           <div className="setgroup">
             <SettingRow
@@ -1878,6 +1983,77 @@ export function HubSettingsSection({
               onSetConfirmNewMembers={(enabled) => void setConfirmNewMembers(enabled)}
             />
           </SettingsSection>
+          {linked.membership !== "member" ? null : (
+            <SettingsSection title="Thread reads from other computers">
+              <p className="settings-section-line">
+                Choose, per hub member, which Projects here its threads may inspect for status or
+                recent messages. Projects with a provider access rule never answer cross-computer
+                reads. Off by default.
+              </p>
+              {linked.roster
+                .filter(
+                  (member) =>
+                    member.role !== "guest" &&
+                    (member.accepted ||
+                      member.role === "hub" ||
+                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
+                )
+                .map((member) => {
+                  const saved = linked.peerReadThreads.find(
+                    (entry) => entry.memberId === member.memberId,
+                  );
+                  const draftEntry = peerReadDrafts[member.memberId];
+                  const current: ReadThreadsScope = draftEntry ??
+                    saved ?? { projects: [], depth: "status" };
+                  return (
+                    <div className="settings-panel__stack" key={member.memberId}>
+                      <strong>{member.name}</strong>
+                      <label className="check">
+                        <OctantCheckbox
+                          checked={current.depth === "status-and-text"}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setPeerReadDrafts((prev) => ({
+                              ...prev,
+                              [member.memberId]: {
+                                projects: current.projects,
+                                depth: event.target.checked ? "status-and-text" : "status",
+                              },
+                            }))
+                          }
+                        />
+                        <span>
+                          Include recent transcript text for {member.name} (leave unticked for
+                          status only)
+                        </span>
+                      </label>
+                      {actProjectsEditor(
+                        current.projects,
+                        `Projects ${member.name} may read`,
+                        (projects) =>
+                          setPeerReadDrafts((prev) => ({
+                            ...prev,
+                            [member.memberId]: { projects, depth: current.depth },
+                          })),
+                      )}
+                      <div className="host-settings__controls">
+                        <OctantButton
+                          disabled={busy || draftEntry === undefined}
+                          onClick={() =>
+                            void savePeerReadThreads(member.memberId, member.name, current)
+                          }
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Save for {member.name}
+                        </OctantButton>
+                      </div>
+                    </div>
+                  );
+                })}
+            </SettingsSection>
+          )}
         </>
       )}
 
@@ -2294,6 +2470,7 @@ function readStatus(body: unknown): HubStatus | undefined {
     ? orderRows.filter((id): id is string => typeof id === "string")
     : [];
   const membership = field(spoke, "membership");
+  const hubMemberId = field(field(spoke, "hub"), "memberId");
   const hubName = field(field(spoke, "hub"), "name");
   const grant = readGrant(field(spoke, "grant"));
   const wake = readWake(field(body, "wake"));
@@ -2319,6 +2496,7 @@ function readStatus(body: unknown): HubStatus | undefined {
     const startedAt = field(standIn, "startedAt");
     const added = field(standIn, "added");
     const removed = field(standIn, "removed");
+    const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
     return {
       enabled,
       pairedMergeUnlock,
@@ -2329,6 +2507,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       standbyOrder,
       acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
       actProjects: readProjectIds(field(hub, "actProjects")),
+      ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
       ...(wake === undefined ? {} : { wake }),
       ...(push === undefined ? {} : { push }),
       ...(provision === undefined ? {} : { provision }),
@@ -2336,8 +2515,10 @@ function readStatus(body: unknown): HubStatus | undefined {
       ...(typeof delegationAccepting === "boolean" ? { delegationAccepting } : {}),
       link: {
         membership,
+        ...(typeof hubMemberId === "string" ? { hubMemberId } : {}),
         hubName,
         grant,
+        peerReadThreads: readPeerReadThreads(field(spoke, "peerReadThreads")),
         namedStandby: field(spoke, "namedStandby") === true,
         followsStandby: field(spoke, "rosterSignedBy") === "standby",
         ...(typeof startedAt === "number" &&
@@ -2355,6 +2536,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       },
     };
   }
+  const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
   return {
     enabled,
     pairedMergeUnlock,
@@ -2365,11 +2547,31 @@ function readStatus(body: unknown): HubStatus | undefined {
     standbyOrder,
     acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
     actProjects: readProjectIds(field(hub, "actProjects")),
+    ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
     ...(wake === undefined ? {} : { wake }),
     ...(push === undefined ? {} : { push }),
     ...(provision === undefined ? {} : { provision }),
     ...(signIn === undefined ? {} : { signIn }),
   };
+}
+
+function readThreadsScope(value: unknown): ReadThreadsScope | undefined {
+  const depth = field(value, "depth");
+  if (depth !== "status" && depth !== "status-and-text") return undefined;
+  return { projects: readProjectIds(field(value, "projects")), depth };
+}
+
+function readPeerReadThreads(value: unknown): ReadonlyArray<PeerReadThreadsEntry> {
+  if (!Array.isArray(value)) return [];
+  const entries: PeerReadThreadsEntry[] = [];
+  for (const item of value) {
+    const memberId = field(item, "memberId");
+    const scope = readThreadsScope(item);
+    if (typeof memberId === "string" && scope !== undefined) {
+      entries.push({ memberId, ...scope });
+    }
+  }
+  return entries;
 }
 
 function readSignIn(value: unknown): SignInView | undefined {

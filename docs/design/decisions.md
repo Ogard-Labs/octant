@@ -1197,9 +1197,10 @@ Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architectu
 
 ### Messaging and sibling threads
 
-Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads its read-only companion, both in `octant_threads` (maintainer decision, 2026-11-05). Work and Code turns see their own Project's other open threads and may message them.
+Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads its read-only companion, both in `octant_threads` (maintainer decision, 2026-11-05; cross-Project and cross-hub read extension approved 2026-11-29). Work and Code turns see their own Project's other open threads and may message them; person-started and coordinator turns also read open Work and Code status across reachable same-host Projects (and transcripts where the person enabled **"Agents in other Projects may read threads here"**, off by default) and across connected hub members under each member's key-bound `readThreads` grant (off by default, dropping Projects with provider rules).
 
 - Messaging never crosses modes or Projects (maintainer request, 2026-11-12); a refusal reveals nothing about another thread, and sending grants nothing.
+- Same-host cross-Project reads require the target Project's provider rule to admit the caller's model; cross-hub reads drop any Project with a provider rule, taint the reader before return, journal `thread.sibling-observed@2` (reader) and `hub-and-spokes.threads-read@1` (asked host, without text), and reuse the shared active-work row builder (never PR or issue titles).
 - Reads mark the caller; delivery marks the recipient and frames the message as data. Bodies never enter the journal.
 - Under Strict a turn's reads, waits and asks are capped by settings; outside Strict none is capped (maintainer decision, 2026-11-19).
 - A message wakes an idle recipient only when a person at a local window turned its wake switch on, or as [Coordinator threads](#coordinator-threads) say, through ordinary admission within bounded rounds (maintainer requests, 2026-11-07 and 2026-11-13).

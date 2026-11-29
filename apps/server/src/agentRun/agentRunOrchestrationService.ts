@@ -148,6 +148,12 @@ export interface AgentRunOrchestrationServiceOptions {
    * read at each check so a change applies to helpers already waiting.
    */
   readonly providerSlotWaitLimitMs?: () => number;
+  /**
+   * Called when an in-memory wait state changes without journaling an event
+   * (such as lifting a restart hold on a child that still waits on siblings),
+   * so Active work refreshes at once.
+   */
+  readonly onWaitStateChanged?: () => void;
 }
 
 export interface AdmitAgentRunInput {
@@ -174,6 +180,7 @@ export class AgentRunOrchestrationService {
   readonly #parentSessions: AgentRunParentSessionPort | undefined;
   readonly #parentAuthority: AgentRunParentAuthorityPort | undefined;
   readonly #providerSlotWaitLimitMs: () => number;
+  readonly #onWaitStateChanged: (() => void) | undefined;
   readonly #reservations = new Map<AgentRunId, string>();
   /**
    * Runs already parked on their dependencies when this service was built,
@@ -215,6 +222,7 @@ export class AgentRunOrchestrationService {
     this.#parentAuthority = options.parentAuthority;
     this.#providerSlotWaitLimitMs =
       options.providerSlotWaitLimitMs ?? (() => AGENT_RUN_PROVIDER_SLOT_WAIT_LIMIT_MS);
+    this.#onWaitStateChanged = options.onWaitStateChanged;
     for (const run of this.#persistence.snapshot().values()) {
       if (
         run.lifecycleStatus === "waiting" &&
@@ -672,6 +680,8 @@ export class AgentRunOrchestrationService {
    * read from the same holds its start paths read:
    * - room under the subagent limit: the capacity queue starts it, unless the
    *   parent's session is held;
+   * - a scheduled automatic resume after a provider usage limit: the host
+   *   resumes it when the limit resets, unless the parent's session is held;
    * - a free request slot: retried until a slot frees, unless the parent's
    *   session is held;
    * - siblings: started once they all complete, unless held since the restart
@@ -718,6 +728,7 @@ export class AgentRunOrchestrationService {
       if (run.lifecycleStatus !== "waiting") return false;
       if (parentHeld(run)) return false;
       if (run.recoveryReason === AGENT_RUN_CAPACITY_WAITING_REASON) return true;
+      if (run.usageResume?.status === "scheduled") return true;
       if (run.recoveryReason !== AGENT_RUN_DEPENDENCY_WAITING_REASON) {
         return this.waitsForProviderSlot(run);
       }
@@ -994,12 +1005,18 @@ export class AgentRunOrchestrationService {
       };
     this.#assertAuthorityWithinLiveAuthority(current.authority, authority);
     // A person resuming the run is the release a restart waits for.
-    this.#heldSinceRestart.delete(runId);
+    const releasedRestartHold = this.#heldSinceRestart.delete(runId);
     if (waitingOnDependencies) {
       // A dependency-parked child has never opened a provider session. Keep
       // dependency and capacity admission rather than requiring a saved cursor.
       this.releaseDependencyWait(runId);
-      return { kind: "run-updated", run: this.#persistence.getById(runId) ?? current };
+      const after = this.#persistence.getById(runId) ?? current;
+      // Releasing a restart hold on a child that still waits on siblings writes
+      // nothing to the journal, so emit a live update for Active work now.
+      if (releasedRestartHold && after.lifecycleStatus === "waiting") {
+        this.#onWaitStateChanged?.();
+      }
+      return { kind: "run-updated", run: after };
     }
     if (waitingOnSlot) {
       // A person asking for the child now is asking for one more try; it keeps

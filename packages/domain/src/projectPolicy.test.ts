@@ -35,6 +35,7 @@ import {
   changeCodeProjectAgentPullRequestComments,
   changeCodeProjectPullRequestBackgroundRefresh,
   changeProjectAgentMemoryWrites,
+  changeProjectCrossProjectThreadReads,
   changeProjectImageGenerationChoice,
   changeProjectBrandKit,
   changeProjectColor,
@@ -408,6 +409,25 @@ describe("Project creation and lifecycle", () => {
         ProjectPolicyRejected,
       );
     }
+  });
+
+  it("lets Work and Code Projects allow cross-Project thread reads (off by default) and refuses Chat Projects", () => {
+    for (const type of ["work", "code"] as const) {
+      const project = makeProject(ids[type], "0/1", { type });
+      const allowed = changeProjectCrossProjectThreadReads(project, "enabled", updatedAt);
+      expect(allowed).toMatchObject({ type, crossProjectThreadReads: "enabled", version: 2 });
+      expect(changeProjectCrossProjectThreadReads(allowed, "disabled", updatedAt)).toMatchObject({
+        crossProjectThreadReads: "disabled",
+        version: 3,
+      });
+      expect(() => changeProjectCrossProjectThreadReads(project, "disabled", updatedAt)).toThrow(
+        ProjectPolicyRejected,
+      );
+    }
+    const chat = makeProject(ids.chat, "0/1", { type: "chat" });
+    expect(() => changeProjectCrossProjectThreadReads(chat, "enabled", updatedAt)).toThrow(
+      ProjectPolicyRejected,
+    );
   });
 
   it("lets a Code Project allow agent comments and default-branch pushes, each off until chosen", () => {

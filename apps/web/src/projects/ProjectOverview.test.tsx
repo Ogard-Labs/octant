@@ -871,6 +871,68 @@ describe("ProjectOverview", () => {
     // binding anyway must not be there to press.
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
+
+  it("shows the cross-Project thread-read switch for Work and Code Projects only and saves toggles", async () => {
+    const user = userEvent.setup();
+    const onCrossProjectThreadReadsChange = vi.fn(async () => true);
+    const { rerender } = render(
+      <ProjectOverview
+        onArchive={vi.fn()}
+        onCrossProjectThreadReadsChange={onCrossProjectThreadReadsChange}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000007",
+            name: "Billing",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/code-root" },
+          } as never
+        }
+      />,
+    );
+
+    const toggle = screen.getByRole("switch", {
+      name: "Agents in other Projects may read threads here",
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    expect(onCrossProjectThreadReadsChange).toHaveBeenCalledWith(
+      "20000000-0000-4000-8000-000000000007",
+      true,
+    );
+
+    rerender(
+      <ProjectOverview
+        onArchive={vi.fn()}
+        onCrossProjectThreadReadsChange={onCrossProjectThreadReadsChange}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000008",
+            name: "Chat only",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "chat",
+          } as never
+        }
+      />,
+    );
+    expect(
+      screen.queryByRole("switch", { name: "Agents in other Projects may read threads here" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("ProjectOverview threads and recent activity", () => {

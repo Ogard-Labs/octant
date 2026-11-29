@@ -4,6 +4,9 @@ import {
   NATIVE_HARNESS_SESSION_EVENT_NAMES,
   THREAD_LINKED_ISSUES_AGGREGATE,
   THREAD_RETENTION_EVENT_NAMES,
+  USAGE_RESUME_CANCELLED,
+  USAGE_RESUME_SCHEDULED,
+  USAGE_RESUME_SETTLED,
 } from "@octant/contracts";
 import { MachineChangeFeed } from "./machineChangeFeed";
 import { CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE } from "@octant/contracts/code-project-pull-request-switches";
@@ -572,6 +575,27 @@ describe("MachineChangeFeed", () => {
     await expect(stream.next()).resolves.toMatchObject({
       value: { kind: "changed", topics: ["code-navigation"] },
     });
+    controller.abort();
+  });
+
+  it("refreshes work lists when a subagent's usage-limit auto-resume is scheduled, cancelled, or settled", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+
+    for (const eventName of [
+      USAGE_RESUME_SCHEDULED,
+      USAGE_RESUME_CANCELLED,
+      USAGE_RESUME_SETTLED,
+    ]) {
+      feed.publishCommitted({ events: [{ aggregateType: "agent-run", eventName }] });
+      await expect(stream.next()).resolves.toMatchObject({
+        value: {
+          kind: "changed",
+          topics: ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"],
+        },
+      });
+    }
     controller.abort();
   });
 

@@ -18,6 +18,7 @@ import {
   type CodeProjectDelegatedCode,
   type CodeProjectOwnToolchain,
   type ProjectAgentMemoryWrites,
+  type ProjectCrossProjectThreadReads,
   type ProjectImageGenerationChoice,
   type CodeProjectAgentPullRequestComments,
   type CodeProjectPullRequestBackgroundRefresh,
@@ -710,6 +711,25 @@ export function changeProjectAgentMemoryWrites(
     reject("invalid-lifecycle", "Project agent memory writes is already selected");
   }
   return { ...project, agentMemoryWrites, version: nextVersion(project), updatedAt };
+}
+
+/**
+ * Let agents in other Projects on this host read transcripts of open Work or
+ * Code threads here, or stop that. Off by default; Chat Projects do not take
+ * part in cross-Project thread reads. Rejects a no-op change.
+ */
+export function changeProjectCrossProjectThreadReads(
+  project: Project,
+  crossProjectThreadReads: ProjectCrossProjectThreadReads,
+  updatedAt: UtcTimestamp,
+): BoundProject {
+  if (project.type === "chat") {
+    reject("binding-not-allowed", "Chat Projects do not support cross-Project thread reads");
+  }
+  if ((project.crossProjectThreadReads ?? "disabled") === crossProjectThreadReads) {
+    reject("invalid-lifecycle", "Project cross-Project thread reads is already selected");
+  }
+  return { ...project, crossProjectThreadReads, version: nextVersion(project), updatedAt };
 }
 
 /**

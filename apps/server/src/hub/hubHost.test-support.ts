@@ -87,6 +87,11 @@ import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createPeerDelegationRouteHandler } from "./peerDelegationRoutes";
 import { PeerDelegationService, type PeerDelegationHost } from "./peerDelegationService";
+import { createHubMemberSenders } from "./memberSenders";
+import { createPeerThreadsJournal } from "./peerThreadsJournal";
+import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
+import { PeerThreadsService, type PeerThreadsHostPort } from "./peerThreadsService";
+import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
 import { deviceLifecycleAt, SpokeLinkService } from "./spokeLinkService";
@@ -299,6 +304,10 @@ export interface HubTestHost {
   readonly delegationRecords: HubDelegationRecordedPayload[];
   /** The delegating side of this host: what its agents' remote child runs go through. */
   readonly delegating: DelegatingSpokeService;
+  /** The cross-computer thread status/read/state client of this host. */
+  readonly remoteThreads: RemoteThreadsPort;
+  readonly journal: Journal;
+  readonly connection: ReturnType<typeof openSqlite>;
   /** This host's switch for taking delegated work, as its window turns it. */
   readonly setDelegationAccepting: (accepting: boolean) => void;
   /** This host's credential broker: the sign-ins it holds and the provider rows that take one. */
@@ -397,6 +406,12 @@ export async function startHubTestHost(input: {
   readonly hubLinkTimeoutMs?: number;
   /** Serve this host's listener over the shipped Node HTTP/WebSocket adapter (`nodeServe`) instead of the test HTTPS upgrade bridge. */
   readonly useNodeServe?: boolean;
+  /** Asked-host thread provider for cross-computer thread status/read/state tests. */
+  readonly peerThreadsHost?: PeerThreadsHostPort;
+  /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
+  readonly peerThreadsDisabled?: boolean;
+  /** Optional rate limit override for `/api/hub/peer/threads*`. */
+  readonly peerThreadsMaxPerMinute?: number;
 }): Promise<HubTestHost> {
   const directory = mkdtempSync(join(tmpdir(), "octant-hub-"));
   input.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
@@ -1105,9 +1120,40 @@ export async function startHubTestHost(input: {
     record: (change) => delegationRecords.push(change),
     now: Date.now,
   });
+  const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
+  const peerThreadsJournal = createPeerThreadsJournal({
+    journal,
+    connection,
+    hostId: () => String(hostId),
+    localActorId: randomUUID(),
+    uuid: randomUUID,
+    clock: isoNow,
+  });
+  const peerThreadsRoutes =
+    input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
+      ? undefined
+      : createPeerThreadsRouteHandler({
+          peerThreads: new PeerThreadsService({
+            authenticate: memberSenders.authenticate,
+            host: input.peerThreadsHost,
+            record: peerThreadsJournal,
+            now: input.now ?? Date.now,
+            clock: isoNow,
+            ...(input.peerThreadsMaxPerMinute === undefined
+              ? {}
+              : { maxRequestsPerMinute: input.peerThreadsMaxPerMinute }),
+          }),
+        });
+  const remoteThreads = createRemoteThreadsClient({
+    senders: memberSenders,
+    identity: () => identity,
+    transport,
+    now: input.now ?? Date.now,
+  });
   const hubLink = async (request: Request, facts?: { readonly privateAddress?: string }) =>
     (await hubLinkRoutes(request, facts)) ??
     (await peerDelegationRoutes(request)) ??
+    (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await peerCredentialRoutes(request)) ??
     (await threadMoveRoutes(request)) ??
     hubOwnerRoutes(request);
@@ -1268,6 +1314,9 @@ export async function startHubTestHost(input: {
     delegationState,
     delegationRecords,
     delegating,
+    remoteThreads,
+    journal,
+    connection,
     setDelegationAccepting: (accepting: boolean) =>
       delegationAcceptingSwitch(delegationState).set(accepting),
     credentials,

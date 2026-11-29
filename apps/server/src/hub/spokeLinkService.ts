@@ -29,6 +29,9 @@ import {
   type NewMemberConfirmation,
   type OwnerCandidate,
   type OwnerListEntry,
+  type PeerGrant,
+  type PeerReadThreadsDepth,
+  type ProjectId,
   type RosterMember,
   type SignedHubRoster,
 } from "@octant/contracts";
@@ -47,9 +50,11 @@ import {
   introduceGuests,
   newDevicePrivateAddress,
   newMemberConfirmationSigningPayload,
+  peerGrantReadThreadsScope,
   reconcileHeldGrants,
   rosterMemberWebOrigin,
   type AuthorizedPeer,
+  type EffectiveReadThreadsScope,
   type HubFollowDecision,
   type NewMemberAdmission,
   type RosterReplacement,
@@ -206,7 +211,8 @@ export interface SpokeLinkOptions {
       | "new-member-removed"
       | "alert-dismissed"
       | "confirm-new-members-changed"
-      | "new-hub-accepted";
+      | "new-hub-accepted"
+      | "peer-read-threads-changed";
     readonly actingPrincipal: AuditActingPrincipal;
     readonly memberId?: HubMemberId;
     readonly sequence?: number;
@@ -262,6 +268,12 @@ export type SpokeLinkStatus =
       readonly roster: SignedHubRoster;
       /** The roster members this host accepted: the ones it gave a peer grant, so a guest among them may knock. */
       readonly acceptedMemberIds: ReadonlyArray<string>;
+      /** Active per-member `readThreads` grants (matching the member's current key fingerprint). */
+      readonly peerReadThreads: ReadonlyArray<{
+        readonly memberId: HubMemberId;
+        readonly projects: ReadonlyArray<ProjectId>;
+        readonly depth: PeerReadThreadsDepth;
+      }>;
       /** This host's own owner list, by name and fingerprint. */
       readonly owners: ReadonlyArray<OwnerListEntry>;
       /** Roster members that list an unlock key and are not on the owner list: a window confirms each by name and both fingerprints. */
@@ -329,6 +341,50 @@ export type HubRequestOutcome =
         | "unknown-sender"
         | "signature-invalid"
         | "replayed";
+    };
+
+export type MemberRequestOutcome =
+  | {
+      readonly status: "member";
+      readonly principal: PeerPrincipal | HubPrincipal;
+      readonly member: RosterMember;
+      readonly grant: PeerGrant | undefined;
+      readonly readThreads: EffectiveReadThreadsScope | undefined;
+      readonly selfMemberId: HubMemberId;
+    }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "not-a-spoke"
+        | "hub-revoked"
+        | "missing"
+        | "malformed"
+        | "stale"
+        | "unknown-sender"
+        | "key-mismatch"
+        | "signature-invalid"
+        | "replayed"
+        | "not-in-roster"
+        | "guest-not-allowed";
+    };
+
+export type PeerReadThreadsOutcome =
+  | {
+      readonly status: "changed";
+      readonly memberId: HubMemberId;
+      readonly readThreads: {
+        readonly projects: ReadonlyArray<ProjectId>;
+        readonly depth: PeerReadThreadsDepth;
+      } | null;
+    }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "not-a-spoke"
+        | "hub-revoked"
+        | "not-in-roster"
+        | "guest-not-allowed"
+        | "awaiting-confirmation";
     };
 
 export type PeerRequestOutcome =
@@ -429,6 +485,16 @@ export class SpokeLinkService {
       grant: link.grant,
       roster: link.roster,
       acceptedMemberIds: link.peerGrants.map((grant) => String(grant.memberId)),
+      peerReadThreads: link.peerGrants.flatMap((grant) => {
+        const member = link.roster.roster.members.find(
+          (entry) => String(entry.memberId) === String(grant.memberId),
+        );
+        if (member === undefined) return [];
+        const scope = peerGrantReadThreadsScope({ member, grant });
+        return scope === undefined
+          ? []
+          : [{ memberId: member.memberId, projects: scope.projects, depth: scope.depth }];
+      }),
       owners: ownerListView(link.owners ?? []),
       ...(link.removed === true
         ? { ownerCandidates: [], ownerKeyMismatches: [] }
@@ -751,6 +817,84 @@ export class SpokeLinkService {
   /** The peer grants this spoke has given, which a newer roster or Leave can end. */
   peerGrantCount(): number {
     return this.#options.state.load().link?.peerGrants.length ?? 0;
+  }
+
+  /**
+   * Sets or clears `PeerGrant.readThreads` for one full member in the roster
+   * (another spoke, standby, or the hub), bound to that member's current
+   * identity key fingerprint. Changed only on this host.
+   */
+  setPeerReadThreads(
+    input: {
+      readonly memberId: string;
+      readonly projects: ReadonlyArray<ProjectId>;
+      readonly depth: PeerReadThreadsDepth;
+    },
+    principal: AuditActingPrincipal,
+  ): PeerReadThreadsOutcome {
+    const state = this.#options.state.load();
+    const link = state.link;
+    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
+    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    const member = link.roster.roster.members.find(
+      (entry) => String(entry.memberId) === input.memberId,
+    );
+    if (member === undefined || String(member.memberId) === String(link.selfMemberId)) {
+      return { status: "refused", kind: "not-in-roster" };
+    }
+    if (member.role === "guest") return { status: "refused", kind: "guest-not-allowed" };
+    const existing = link.peerGrants.find(
+      (grant) => String(grant.memberId) === String(member.memberId),
+    );
+    // A member held status-only under Confirm new members must be confirmed first.
+    if (existing !== undefined && holdsOnlyStatusGrant(existing)) {
+      return { status: "refused", kind: "awaiting-confirmation" };
+    }
+
+    let nextGrants: PeerGrant[];
+    let resultScope: {
+      readonly projects: ReadonlyArray<ProjectId>;
+      readonly depth: PeerReadThreadsDepth;
+    } | null;
+
+    if (input.projects.length === 0) {
+      resultScope = null;
+      nextGrants = link.peerGrants.flatMap((grant) => {
+        if (String(grant.memberId) !== String(member.memberId)) return [grant];
+        const { readThreads: _cleared, ...withoutReadThreads } = grant;
+        // If this grant existed solely for readThreads (e.g. for the hub), drop
+        // it completely rather than leaving a status-only entry behind.
+        return holdsOnlyStatusGrant(withoutReadThreads) ? [] : [withoutReadThreads];
+      });
+    } else {
+      const readThreads = {
+        projects: [...input.projects],
+        depth: input.depth,
+        identityKeyFingerprint: member.identityKeyFingerprint,
+      };
+      resultScope = { projects: [...input.projects], depth: input.depth };
+      if (existing !== undefined) {
+        nextGrants = link.peerGrants.map((grant) =>
+          String(grant.memberId) === String(member.memberId) ? { ...grant, readThreads } : grant,
+        );
+      } else {
+        nextGrants = [
+          ...link.peerGrants,
+          { memberId: member.memberId, readStatus: true, readThreads },
+        ];
+      }
+    }
+
+    this.#options.state.save({
+      ...state,
+      link: { ...link, peerGrants: nextGrants },
+    });
+    this.#options.record({
+      change: "peer-read-threads-changed",
+      actingPrincipal: principal,
+      memberId: member.memberId,
+    });
+    return { status: "changed", memberId: member.memberId, readThreads: resultScope };
   }
 
   /**
@@ -1429,6 +1573,66 @@ export class SpokeLinkService {
       status: "peer",
       principal: { kind: "peer", memberId: member.memberId },
       peer: { member: authorized.member, grant: authorized.grant },
+      selfMemberId: link.selfMemberId,
+    };
+  }
+
+  /**
+   * Authenticates a signed request from any full roster member (another spoke,
+   * standby-hub, or the hub itself — never a guest or self). Unlike
+   * {@link authenticatePeer}, this does not reject hub/standby senders as
+   * `hub-cannot-delegate` and returns any active `readThreads` grant the spoke
+   * gave that member.
+   */
+  authenticateMember(input: {
+    readonly header: string | null;
+    readonly publicKey: string | null;
+    readonly method: string;
+    readonly path: string;
+    readonly body: string;
+  }): MemberRequestOutcome {
+    const link = this.#options.state.load().link;
+    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
+    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (input.header === null) return { status: "refused", kind: "missing" };
+    const claimed = input.header.split(".")[1];
+    if (claimed === undefined) return { status: "refused", kind: "malformed" };
+    const roster = link.roster.roster;
+    const member = roster.members.find((entry) => String(entry.memberId) === claimed);
+    if (member === undefined || claimed === String(link.selfMemberId)) {
+      return { status: "refused", kind: "not-in-roster" };
+    }
+    if (member.role === "guest") return { status: "refused", kind: "guest-not-allowed" };
+    if (input.publicKey === null) return { status: "refused", kind: "unknown-sender" };
+    if (publicKeyFingerprint(input.publicKey) !== member.identityKeyFingerprint) {
+      return { status: "refused", kind: "key-mismatch" };
+    }
+    const verified = this.#verifier.verify({
+      header: input.header,
+      method: input.method,
+      path: input.path,
+      body: input.body,
+      recipientMemberId: String(link.selfMemberId),
+      publicKeyFor: (sender) => (sender === claimed ? (input.publicKey ?? undefined) : undefined),
+    });
+    if (verified.status === "refused") return { status: "refused", kind: verified.kind };
+    const grant = link.peerGrants.find(
+      (entry) => String(entry.memberId) === String(member.memberId),
+    );
+    const readThreads =
+      grant === undefined || holdsOnlyStatusGrant(grant)
+        ? undefined
+        : peerGrantReadThreadsScope({ member, grant });
+    const principal: PeerPrincipal | HubPrincipal =
+      member.role === "hub"
+        ? { kind: "hub", memberId: member.memberId }
+        : { kind: "peer", memberId: member.memberId };
+    return {
+      status: "member",
+      principal,
+      member,
+      grant,
+      readThreads,
       selfMemberId: link.selfMemberId,
     };
   }

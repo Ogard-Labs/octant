@@ -623,6 +623,91 @@ describe("octant hub status, grant, leave and remove", () => {
 
     expect(host.errors()).toContain("Hub administration is unauthorized.");
   });
+
+  it("parses and runs hub read-threads on both hubs and spokes", async () => {
+    expect(resolveHubCliCommand(["read-threads"], {})).toEqual({
+      action: "read-threads",
+      projects: [],
+      clear: false,
+    });
+    expect(
+      resolveHubCliCommand(["read-threads", "p1", "p2"], { depth: "status-and-text" }),
+    ).toEqual({
+      action: "read-threads",
+      projects: ["p1", "p2"],
+      depth: "status-and-text",
+      clear: false,
+    });
+    expect(
+      resolveHubCliCommand(["read-threads", "p1"], { member: "Laptop", depth: "status" }),
+    ).toEqual({
+      action: "read-threads",
+      member: "Laptop",
+      projects: ["p1"],
+      depth: "status",
+      clear: false,
+    });
+    expect(resolveHubCliCommand(["read-threads"], { member: "Laptop", clear: true })).toEqual({
+      action: "read-threads",
+      member: "Laptop",
+      projects: [],
+      clear: true,
+    });
+    expect(resolveHubCliCommand(["read-threads", "p1"], { clear: true })).toBeUndefined();
+    expect(resolveHubCliCommand(["read-threads"], { depth: "status" })).toBeUndefined();
+    expect(resolveHubCliCommand(["read-threads", "p1"], { depth: "bad" })).toBeUndefined();
+
+    const hubHost = await fixture((request) =>
+      request.method === "GET"
+        ? ok({
+            ...status,
+            hub: { ...status.hub, readThreads: { projects: ["p1"], depth: "status" } },
+          })
+        : ok({ status: "changed", readThreads: { projects: ["p1"], depth: "status-and-text" } }),
+    );
+    expect(await hubHost.run({ action: "read-threads", projects: [], clear: false })).toBe(0);
+    expect(hubHost.text()).toContain("Hub thread-read sharing: status (p1)");
+
+    expect(
+      await hubHost.run({
+        action: "read-threads",
+        projects: ["p1"],
+        depth: "status-and-text",
+        clear: false,
+      }),
+    ).toBe(0);
+    expect(hubHost.sent[2]).toMatchObject({
+      path: "/api/desktop/hub/read-threads",
+      body: { projects: ["p1"], depth: "status-and-text" },
+    });
+
+    const spokeStatus = {
+      hub: { enabled: false },
+      spoke: {
+        membership: "member",
+        hub: { memberId: "22222222-2222-4222-8222-222222222222", name: "Mac mini" },
+        grant: DEFAULT_GRANT,
+        roster: status.hub.roster,
+        peerReadThreads: [{ memberId: MEMBER, projects: ["p1"], depth: "status" }],
+      },
+    };
+    const spokeHost = await fixture((request) =>
+      request.method === "GET" ? ok(spokeStatus) : ok({ status: "changed" }),
+    );
+    expect(
+      await spokeHost.run({
+        action: "read-threads",
+        member: "Laptop",
+        projects: ["p1", "p2"],
+        depth: "status",
+        clear: false,
+      }),
+    ).toBe(0);
+    expect(spokeHost.sent[1]).toMatchObject({
+      path: "/api/desktop/hub/peer-read-threads",
+      body: { memberId: MEMBER, projects: ["p1", "p2"], depth: "status" },
+    });
+  });
 });
 
 describe("octant hub offer", () => {

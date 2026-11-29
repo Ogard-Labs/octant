@@ -15,9 +15,11 @@ import {
   type HubJoinResponse,
   type HubGuestAdmissionRequest,
   type HubMembershipChangedPayload,
+  type HubReadThreadsScope,
   type HubStandInHandback,
   type OwnerCandidate,
   type OwnerListEntry,
+  type PeerReadThreadsDepth,
   type ProjectId,
   type RosterMember,
   type SignedHubRoster,
@@ -242,6 +244,10 @@ export type HubActProjectsOutcome =
   | { readonly status: "changed"; readonly actProjects: ReadonlyArray<ProjectId> }
   | { readonly status: "refused"; readonly kind: "hub-role-off" };
 
+export type HubReadThreadsOutcome =
+  | { readonly status: "changed"; readonly readThreads: HubReadThreadsScope | null }
+  | { readonly status: "refused"; readonly kind: "hub-role-off" };
+
 const publicKeyPem = (publicKey: string): string => {
   const body = Buffer.from(publicKey, "base64url").toString("base64");
   return `-----BEGIN PUBLIC KEY-----\n${body.match(/.{1,64}/g)?.join("\n") ?? body}\n-----END PUBLIC KEY-----`;
@@ -413,6 +419,37 @@ export class HubService {
     return { status: "changed", actProjects };
   }
 
+  /**
+   * The hub's own thread-reading list while the hub role is on: the Projects
+   * here full members may read, and at what depth. Undefined when off or when
+   * this host is not the hub.
+   */
+  ownReadThreads(): HubReadThreadsScope | undefined {
+    const hub = this.#options.state.load().hub;
+    return hub?.enabled === true ? hub.readThreads : undefined;
+  }
+
+  /** Only a window or local control on the hub changes its own thread-reading list. */
+  setReadThreads(
+    input: { readonly projects: ReadonlyArray<ProjectId>; readonly depth: PeerReadThreadsDepth },
+    principal: AuditActingPrincipal,
+  ): HubReadThreadsOutcome {
+    const state = this.#options.state.load();
+    const hub = state.hub;
+    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
+    const { readThreads: _previous, ...rest } = hub;
+    const nextScope: HubReadThreadsScope | undefined =
+      input.projects.length === 0
+        ? undefined
+        : { projects: [...input.projects], depth: input.depth };
+    this.#options.state.save({
+      ...state,
+      hub: nextScope === undefined ? rest : { ...rest, readThreads: nextScope },
+    });
+    this.#options.record({ change: "hub-read-threads-changed", actingPrincipal: principal });
+    return { status: "changed", readThreads: nextScope ?? null };
+  }
+
   enable(principal: AuditActingPrincipal): HubRoleOutcome {
     const reading = readPrivateListener(this.#options.listener());
     if (reading.status === "refused") return { status: "refused", kind: reading.kind };
@@ -459,6 +496,7 @@ export class HubService {
             }),
         ...(hub?.owners === undefined ? {} : { owners: hub.owners }),
         ...(hub?.actProjects === undefined ? {} : { actProjects: hub.actProjects }),
+        ...(hub?.readThreads === undefined ? {} : { readThreads: hub.readThreads }),
       },
     });
     this.#options.record({

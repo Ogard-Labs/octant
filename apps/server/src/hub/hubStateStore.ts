@@ -23,6 +23,7 @@ import {
   HubOfferId,
   HubProvisionReason,
   HubPushResult,
+  HubReadThreadsScope,
   HubSignInKind,
   HubSignInOutcome,
   HubSignInReason,
@@ -291,6 +292,12 @@ export const HubSideState = Schema.Struct({
    * absent or empty names none.
    */
   actProjects: Schema.optional(Schema.Array(ProjectId)),
+  /**
+   * The hub's own thread-reading list: the Projects here that full members may
+   * read through `octant_threads`, and at what depth. Set only on the hub;
+   * absent means off.
+   */
+  readThreads: Schema.optional(HubReadThreadsScope),
   /**
    * The members this hub removed, with the roster sequence of each removal. A
    * standby that stood in hands back its changes against a base sequence, and

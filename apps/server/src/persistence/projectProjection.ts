@@ -28,6 +28,7 @@ import {
   decodeProjectRenamed,
   decodeWorkProjectStatusFileChanged,
   decodeProjectAgentMemoryWritesChanged,
+  decodeProjectCrossProjectThreadReadsChanged,
   decodeProjectImageGenerationChoiceChanged,
   decodeProjectBrandKitChanged,
   decodeProjectDesignSystemChanged,
@@ -221,6 +222,8 @@ const projectDecoders = {
     decodeWorkProjectActionsChanged(payload).project,
   "project.agent-memory-writes-changed@1": (payload: unknown) =>
     decodeProjectAgentMemoryWritesChanged(payload).project,
+  "project.cross-project-thread-reads-changed@1": (payload: unknown) =>
+    decodeProjectCrossProjectThreadReadsChanged(payload).project,
   "project.image-generation-choice-changed@1": (payload: unknown) =>
     decodeProjectImageGenerationChoiceChanged(payload).project,
   "project.brand-kit-changed@1": (payload: unknown) =>

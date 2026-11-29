@@ -256,6 +256,9 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   threadMoveProjects: "hub-link-thread-move-projects",
   handoverNotice: "hub-link-handover-notice",
   handoverContinued: "hub-link-handover-continued",
+  peerThreadsList: "hub-link-peer-threads-list",
+  peerThreadsRead: "hub-link-peer-threads-read",
+  peerThreadsState: "hub-link-peer-threads-state",
 } as const;
 
 /**
@@ -872,6 +875,42 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
       maxResponseBytes: 16_384,
     }),
   ),
+  // Cross-computer thread status, transcript, and state reads from another hub
+  // member, signed with the asking member's identity key and gated by the
+  // receiving host's `readThreads` grant.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsList,
+    match: { kind: "exact", path: "/api/hub/peer/threads" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 131_072,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsRead,
+    match: { kind: "exact", path: "/api/hub/peer/threads/read" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 65_536,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsState,
+    match: { kind: "exact", path: "/api/hub/peer/threads/state" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 4_096,
+  },
   // An owner device's administration of a host, signed like the routes above
   // and checked against the host's own owner list and a fresh unlock.
   {

@@ -107,6 +107,7 @@ export * from "./hubAndSpokes";
 export * from "./agentAccess";
 export * from "./hubThreadMove";
 export * from "./hubDelegation";
+export * from "./hubPeerThreads";
 export * from "./hubMembership";
 export * from "./hubOwners";
 export * from "./hubProvision";
