@@ -1260,8 +1260,8 @@ to nothing. The
 tool is a file viewer: the open files (name and ×) are the tabs of its pane bar,
 where Refresh and the tree toggle are the bar's actions; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
-then the editor filling the tool, and the file tree as a column 260px wide
-at the right with its filter field on top in a 32px row on the pane's 12px inset.
+then the editor filling the tool, and the file tree as a column 260px wide,
+narrowing with the pane to 180px (28% of it), at the right with its filter field on top in a 32px row on the pane's 12px inset.
 With no file open the editor's place holds one quiet centred line. The tree
 toggle used to stand in a row of the editor's column, and in a pane under 480px
 that column collapsed to the toggle's 40px and stood as an empty gutter left of
@@ -1275,7 +1275,10 @@ line, Outline, Send selection to agent, Editor settings, Find references in
 checkout, Preview rename, Find quick fixes and **Open in main area** are items of
 one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
-draws the same actions in a slim header of its own. Binary files and files
+draws the same actions at the end of the path's row. The file's name is its
+tab's; the pane names it once more only in the quiet path (a title row of its
+own drew "package.json" three times). The editor boxes its current line only
+while it has the keyboard; an editor just opened boxed line 1. Binary files and files
 larger than 5 MiB open as a read-only metadata notice; on a local desktop window
 for a local checkout that notice offers **Open in default app** through the
 existing desktop file-open bridge (without requiring a configured external code
@@ -4413,7 +4416,8 @@ reads it uses and the gaps are in
 The Browser toolbar is one row under the tile bar and never wraps. It holds back,
 forward and reload as plain icon buttons (no capsule, no fill at rest, the
 standard hover fill and disabled look); then the address field, which takes the
-rest of the width; then icon-only buttons. The field is the system's text field:
+rest of the width up to 720px and stands centred in it past that (across a full
+window it ran 1,140px); then icon-only buttons. The field is the system's text field:
 the control corner (`--oct-radius-sm`, never a pill), the field border, the hover
 edge and the keyboard-focus fill, at the 28px rail height. It holds at most one
 mark: the connection mark (lock or globe) of a loaded page. With no page it is
@@ -4446,7 +4450,9 @@ profile's choices and its sign-out move into More as well. Back, forward and
 reload always stay. The row's inset follows the tile bar: its first glyph
 stands on the bar's 12px lead inset and its last button ends 8px from the edge,
 as the bar's does, with 4px between controls. With no page open the row is the history buttons, the
-empty field and the profile icon.
+empty field and the profile icon, and the page under it offers **Open page** as
+a secondary button, never the accent fill, which was the loudest mark on an
+empty page.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
@@ -4953,6 +4959,13 @@ The Project browser's agent-page strip is one `OctantTabs` rail whose tabs hold
 two lines (the page, then the thread that owns it, with an "Agent active"
 badge). In a narrow dock it wraps onto further rows rather than scrolling, so
 no tab hides past an edge.
+
+### Terminal actions
+
+A terminal's More terminal actions menu stands in the tile's bar where one
+hosts it. Where none does, it floats at the pane's top right corner and the
+output keeps a gutter as wide as the button and its inset, so no line runs
+under it: without the gutter the button covered the end of the first lines.
 
 ### Code editor and terminal scrollbars
 

@@ -1021,16 +1021,14 @@ describe("MonacoEditorPane", () => {
     );
   });
 
-  it("keeps the header's actions on one line beside the file name in a narrow pane", () => {
-    const narrow = /@container workspace \(max-width: 520px\) \{([\s\S]*?)\n\}/.exec(
-      codeStyles,
-    )?.[1];
-    expect(narrow).toBeDefined();
+  it("keeps the header's actions on one line beside the path in a narrow pane", () => {
     // Stacking the header put Save on a line of its own at phone width.
-    expect(narrow).not.toContain(".code-editor-pane__toolbar");
-    expect(codeStyles).toMatch(/\.code-editor-pane__toolbar > h1 \{[^}]*flex: 1 1 auto;/);
+    expect(codeStyles).not.toMatch(/@container[^{]*\{[^@]*\.code-editor-pane__head/);
     expect(codeStyles).toMatch(
-      /\.code-editor-pane__toolbar > \.code-editor-pane__actions \{[^}]*flex: none;/,
+      /\.code-editor-pane__head > \.code-editor-pane__crumbs \{[^}]*flex: 1 1 auto;/,
+    );
+    expect(codeStyles).toMatch(
+      /\.code-editor-pane__head > \.code-editor-pane__actions \{[^}]*flex: none;/,
     );
   });
 
