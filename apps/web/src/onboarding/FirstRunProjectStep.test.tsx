@@ -44,6 +44,13 @@ function Step(props: {
 }
 
 describe("FirstRunProjectStep mode choice", () => {
+  it("names the Work or Code choice Workspace, leaving Mode to the permission step", () => {
+    render(<Step initial="code" />);
+    expect(screen.getByRole("radiogroup", { name: "First thread workspace" })).toBeVisible();
+    expect(screen.getByText("Workspace")).toBeVisible();
+    expect(screen.queryByText("Mode")).toBeNull();
+  });
+
   it("wraps from the last mode to the first and selects the one it lands on", async () => {
     const user = userEvent.setup();
     render(<Step initial="code" />);
