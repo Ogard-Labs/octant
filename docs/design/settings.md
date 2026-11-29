@@ -191,6 +191,18 @@ the entrance is off, the hub did not name it a standby, or the window is a
 paired browser. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
 
+**Paired devices** on Settings › Remote access is Settings rows, not a form
+(maintainer request, 2026-11-29): Pause remote access is a row in a card of
+its own, then one card with a row per device (its name, then where it connects
+from and "Last seen 2h ago" in the meta ink, with its access select at the
+width of its longest level, Rename and Revoke trailing), and Revoke all in a
+last card of its own. A pairing request above is a row with its comparison
+code and key fingerprint in the code face and Access, Approve and Deny
+trailing. A device's name is said once; the controls repeat it only in their
+accessible names ("Revoke Living room laptop"). A paired browser's Computer
+settings draws the same rows, with a New device row (network and Pair another
+device) and an Every device row (revoke all, sign out the others, pause) last.
+
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
 device added at its level, changed from one level to another, or removed
