@@ -55,11 +55,7 @@ export function useInboxAssignedWork(source: {
 
   const unseenCount = useMemo(
     () =>
-      unseenAssignedItemCount(
-        githubAvailable ? github : [],
-        linearAvailable ? linear : [],
-        seen,
-      ),
+      unseenAssignedItemCount(githubAvailable ? github : [], linearAvailable ? linear : [], seen),
     [github, githubAvailable, linear, linearAvailable, seen],
   );
   return { loadGithub: readGithub, loadLinear: readLinear, unseenCount };

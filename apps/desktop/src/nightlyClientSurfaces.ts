@@ -167,7 +167,9 @@ export function installNightlyClientSurfaces(options: {
     );
   register(DESKTOP_IPC_CHANNELS.viewMenuShortcuts, (_event, value) => {
     const chord =
-      typeof value === "object" && value !== null ? Reflect.get(value, "toggle-sidebar") : undefined;
+      typeof value === "object" && value !== null
+        ? Reflect.get(value, "toggle-sidebar")
+        : undefined;
     const next = typeof chord === "string" && chord.length <= 64 ? chord : undefined;
     if (next === sidebarChord) return;
     sidebarChord = next;

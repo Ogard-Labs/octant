@@ -1479,9 +1479,10 @@ export function createHostBridge(
     setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => {
       const sidebar = shortcuts["toggle-sidebar"];
       void ipc
-        .invoke(IPC_CHANNELS.viewMenuShortcuts, {
-          ...(typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {}),
-        })
+        .invoke(
+          IPC_CHANNELS.viewMenuShortcuts,
+          typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {},
+        )
         .catch(() => undefined);
     },
     subscribeStartNewAgent: (listener: () => void) => {
