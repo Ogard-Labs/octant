@@ -240,8 +240,12 @@ export function DesignStudio({
       | undefined => {
       const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
       if (targetFrame === undefined) return undefined;
+      const normalizedTarget: CanvasDesignFrame = {
+        ...targetFrame,
+        html: ensureDesignLayerIds(targetFrame.html).html,
+      };
       const result = applyDesignFrameLayerOps({
-        frame: targetFrame,
+        frame: normalizedTarget,
         ops,
         declaredAssets: new Set((block.assets ?? []).map((asset) => String(asset.assetId))),
       });
@@ -404,7 +408,7 @@ export function DesignStudio({
       const nextFrame: CanvasDesignFrame = {
         frameId: nextId,
         title: `${preset.label} ${String(block.frames.length + 1)}`,
-        html: '<section style="padding:32px;display:flex;flex-direction:column;gap:16px"><h1>New frame</h1><p>Click or use Box / Text tools to build.</p></section>',
+        html: '<section data-octant-id="root" style="padding:32px;display:flex;flex-direction:column;gap:16px"><h1 data-octant-id="heading">New frame</h1><p data-octant-id="body">Click or use Box / Text tools to build.</p></section>',
         customSize: { width: preset.width, height: preset.height },
       };
       onUpdateBlock({ ...block, frames: [...block.frames, nextFrame] });
@@ -489,8 +493,12 @@ export function DesignStudio({
       );
       let nextFrames = block.frames;
       if (applyToLayerId !== undefined && activeFrame !== undefined) {
+        const normalizedTarget: CanvasDesignFrame = {
+          ...activeFrame,
+          html: ensureDesignLayerIds(activeFrame.html).html,
+        };
         const applied = applyDesignFrameLayerOps({
-          frame: activeFrame,
+          frame: normalizedTarget,
           ops: [
             {
               op: "set-style",

@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { canvasFixture } from "../test-fixtures";
 import { designAssetPlaceholder, type DesignAssetRuntime } from "./designDocument";
+import * as designFrameFonts from "./designFrameFonts";
 import {
   designRunRuntimeFor,
   readDesignBridgeMessage,
@@ -1586,6 +1587,72 @@ describe("design bridge messages", () => {
       ),
     ]) {
       expect(rejected).toBeUndefined();
+    }
+  });
+
+  it("installs resolved host fonts into already-loaded static and document frames when async font resolution completes late", async () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      let resolveFonts!: (
+        faces: ReadonlyArray<{
+          readonly family: string;
+          readonly status: "resolved";
+          readonly weight: string;
+          readonly style: "normal";
+          readonly mediaType: "font/woff2";
+          readonly data: string;
+        }>,
+      ) => void;
+      const runtime: DesignAssetRuntime = {
+        resolve: async () => [],
+        resolveFonts: () =>
+          new Promise((resolve) => {
+            resolveFonts = resolve;
+          }),
+      };
+      const docDesign = decodeCanvasBlock({
+        blockId: "editorial-doc",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Editorial",
+        size: "document",
+        fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [400] } }],
+        frames: [{ frameId: "f1", title: "Page", html: "<article><h1>Hello</h1></article>" }],
+      });
+      if (docDesign.kind !== "design") throw new Error("Expected design block.");
+
+      render(
+        <CanvasDocument
+          definition={{ ...canvasFixture, blocks: [docDesign] }}
+          designAssetRuntime={runtime}
+        />,
+      );
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Editorial, document");
+      fireEvent.load(iframe);
+
+      await act(async () => {
+        resolveFonts([
+          {
+            family: "Playfair Display",
+            status: "resolved",
+            weight: "400",
+            style: "normal",
+            mediaType: "font/woff2",
+            data: "d09GMg==",
+          },
+        ]);
+        await Promise.resolve();
+      });
+
+      expect(
+        spy.mock.calls.some(
+          ([target, faces]) =>
+            target === iframe &&
+            faces?.some((face) => face.family === "Playfair Display" && face.status === "resolved"),
+        ),
+      ).toBe(true);
+    } finally {
+      spy.mockRestore();
     }
   });
 });

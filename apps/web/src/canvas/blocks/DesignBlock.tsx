@@ -991,8 +991,14 @@ function FrameView({
       }),
     [assetUrls, block, frameKey, startFrameId, theme],
   );
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const sandbox = sandboxOverride ?? designFrameSandbox(block);
   const installsFonts = sandbox === "allow-same-origin";
+  useEffect(() => {
+    if (installsFonts && iframeRef.current !== null) {
+      installFrameFonts(iframeRef.current, resolvedFonts);
+    }
+  }, [installsFonts, resolvedFonts]);
   return (
     <iframe
       aria-hidden={beneath ? true : undefined}
@@ -1002,6 +1008,7 @@ function FrameView({
       onLoad={
         installsFonts ? (event) => installFrameFonts(event.currentTarget, resolvedFonts) : undefined
       }
+      ref={iframeRef}
       referrerPolicy="no-referrer"
       sandbox={sandbox}
       srcDoc={srcDoc}
@@ -1030,15 +1037,25 @@ function DocumentFrame({
   readonly frame: DesignFrameInputs;
 }) {
   const [height, setHeight] = useState(DESIGN_DOCUMENT_MIN_HEIGHT);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
   useEffect(() => () => observer.current?.disconnect(), []);
   const srcDoc = useMemo(
     () => designDocument(block, { ...(theme === undefined ? {} : { theme }), assetUrls }),
     [assetUrls, block, theme],
   );
+  const sandbox = designFrameSandbox(block);
   const installsFonts =
-    designFrameTheme(block) === "workspace" ||
-    (block.fonts !== undefined && block.fonts.length > 0);
+    sandbox === "allow-same-origin" &&
+    (designFrameTheme(block) === "workspace" ||
+      (block.fonts !== undefined && block.fonts.length > 0) ||
+      (resolvedFonts !== undefined && resolvedFonts.length > 0));
+
+  useEffect(() => {
+    if (installsFonts && iframeRef.current !== null) {
+      installFrameFonts(iframeRef.current, resolvedFonts);
+    }
+  }, [installsFonts, resolvedFonts]);
 
   const onLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
     const frame = event.currentTarget;
@@ -1067,8 +1084,9 @@ function DocumentFrame({
     <iframe
       className="canvas-design__document"
       onLoad={onLoad}
+      ref={iframeRef}
       referrerPolicy="no-referrer"
-      sandbox={designFrameSandbox(block)}
+      sandbox={sandbox}
       srcDoc={srcDoc}
       style={{ height }}
       title={`${block.title}, document`}

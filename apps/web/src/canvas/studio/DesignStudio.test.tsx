@@ -238,4 +238,43 @@ describe("DesignStudio", () => {
     expect(screen.queryByTestId("design-studio-tool-box")).toBeNull();
     expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
   });
+
+  it("normalizes missing layer IDs before applying Studio edits to unlabelled frames", () => {
+    const unlabelled = decodeCanvasBlock({
+      blockId: "unlabelled",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Unlabelled",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "f1",
+          title: "Frame 1",
+          html: "<section><h1>Title</h1><p>Body</p></section>",
+        },
+      ],
+    });
+    if (unlabelled.kind !== "design") throw new Error("Expected design block.");
+    let current = unlabelled;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const headingButton = screen.getByRole("button", { name: /^h1\s*Title$/i });
+    fireEvent.click(headingButton);
+    fireEvent.change(screen.getByTestId("design-inspector-text"), {
+      target: { value: "Updated title" },
+    });
+    expect(onUpdateBlock).toHaveBeenCalled();
+    expect(current.frames[0]?.html).toContain("Updated title");
+    expect(current.frames[0]?.html).toContain("data-octant-id=");
+  });
 });

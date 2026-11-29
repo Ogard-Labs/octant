@@ -515,6 +515,28 @@ function cloneWithFreshIds(
   };
 }
 
+function reserveExplicitFragmentIds(
+  nodes: ReadonlyArray<DesignHtmlNode>,
+  used: Set<string>,
+): string | undefined {
+  for (const node of nodes) {
+    if (node.kind !== "element") continue;
+    const rawId = getAttr(node, "data-octant-id");
+    if (rawId !== undefined) {
+      const id = rawId.trim();
+      if (id.length > 0) {
+        if (used.has(id)) {
+          return `layer id "${id}" already exists in this frame.`;
+        }
+        used.add(id);
+      }
+    }
+    const childErr = reserveExplicitFragmentIds(node.children, used);
+    if (childErr !== undefined) return childErr;
+  }
+  return undefined;
+}
+
 function stampMissingIds(
   nodes: ReadonlyArray<DesignHtmlNode>,
   used: Set<string>,
@@ -746,6 +768,10 @@ export function applyDesignFrameLayerOps(input: {
       const parsedFragment = parseDesignHtmlTree(op.html);
       if (parsedFragment.length === 0) {
         return { ok: false, message: `${step} has empty HTML.` };
+      }
+      const idCollision = reserveExplicitFragmentIds(parsedFragment, usedIds);
+      if (idCollision !== undefined) {
+        return { ok: false, message: `${step} refused: ${idCollision}` };
       }
       const newlyAssigned: string[] = [];
       const stampedFragment = stampMissingIds(parsedFragment, usedIds, newlyAssigned, false);

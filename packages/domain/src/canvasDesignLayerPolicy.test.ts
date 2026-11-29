@@ -120,4 +120,29 @@ describe("canvasDesignLayerPolicy", () => {
     expect(parsed).toEqual({ background: "rgba(0, 0, 0, 0.5)", "font-size": "16px" });
     expect(serializeInlineStyle(parsed)).toBe("background: rgba(0, 0, 0, 0.5); font-size: 16px");
   });
+
+  it("reserves explicit fragment IDs before stamping missing IDs and refuses colliding IDs", () => {
+    const frame = sampleFrame('<main data-octant-id="root"></main>');
+    const inserted = applyDesignFrameLayerOps({
+      frame,
+      ops: [
+        { op: "insert-html", parentId: "root", html: '<p data-octant-id="p-2">A</p>' },
+        { op: "insert-html", parentId: "root", html: "<p>B</p>" },
+      ],
+    });
+    expect(inserted.ok).toBe(true);
+    if (!inserted.ok) return;
+    const layers = readDesignFrameLayers(inserted.frame.html);
+    const ids = layers.map((layer) => layer.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("p-2");
+
+    const collision = applyDesignFrameLayerOps({
+      frame: inserted.frame,
+      ops: [{ op: "insert-html", parentId: "root", html: '<p data-octant-id="p-2">Dup</p>' }],
+    });
+    expect(collision.ok).toBe(false);
+    if (collision.ok) return;
+    expect(collision.message).toContain('layer id "p-2" already exists');
+  });
 });
