@@ -1,5 +1,7 @@
 import {
   type ActivateNativeHarnessFollowUp,
+  type DismissThreadFollowUps,
+  FollowUpDismissalResult,
   FollowUpThreadLineage,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -26,6 +28,16 @@ export interface FollowUpSuggestionClient {
     activation: ActivateNativeHarnessFollowUp,
     signal?: AbortSignal,
   ): Promise<NativeHarnessFollowUpActivationResult>;
+  /**
+   * Dismisses the set a reply offered, so no surface offers it again.
+   * `not-offered`: a newer reply replaced the set, or the host predates
+   * dismissing and answers as it would for a suggestion it does not know.
+   */
+  dismiss(
+    threadId: string,
+    dismissal: DismissThreadFollowUps,
+    signal?: AbortSignal,
+  ): Promise<"dismissed" | "not-offered">;
   /** Which thread each started follow-up came from, for the threads this window may read. */
   lineage(signal?: AbortSignal): Promise<FollowUpThreadLineage>;
 }
@@ -95,6 +107,15 @@ export function createFollowUpSuggestionClient(
       return decodeHostAnswer(NativeHarnessFollowUpActivationResult)(
         await post(threadId, "activate", activation, signal),
       );
+    },
+    async dismiss(threadId, dismissal, signal) {
+      const body = await post(threadId, "dismiss", dismissal, signal);
+      try {
+        decodeHostAnswer(FollowUpDismissalResult)(body);
+        return "dismissed";
+      } catch {
+        return "not-offered";
+      }
     },
   };
 }

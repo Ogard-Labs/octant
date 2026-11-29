@@ -884,6 +884,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
     | "threadAwaitsHarnessApproval"
+    | "threadFollowUpSuggestions"
     | "threadUnfinishedWork"
   > &
   Pick<
@@ -937,6 +938,7 @@ export function wireCode(deps: CodeDependencies) {
   const {
     threadAwaitsHarnessApproval,
     threadUnfinishedWork,
+    threadFollowUpSuggestions,
     bindingReceiptStore,
     cacheStats,
     codeBoardEventStore,
@@ -1396,6 +1398,7 @@ export function wireCode(deps: CodeDependencies) {
           ...(threadsWaitingSince === undefined ? {} : { threadsWaitingSince }),
           awaitsHarnessApproval: threadAwaitsHarnessApproval,
           unfinishedWork: threadUnfinishedWork,
+          openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>

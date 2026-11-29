@@ -2381,6 +2381,26 @@ describe("WorkThreadService", () => {
     });
   });
 
+  it("does not settle a Work thread by itself while it holds an open follow-up suggestion, though Mark done does", async () => {
+    const held = serviceFixture({
+      threads: [thread()],
+      putAwayWhenDone: () => true,
+      openFollowUps: () => true,
+    });
+    await expect(held.service.settleFinishedThread(ids.thread)).resolves.toEqual({
+      status: "skipped",
+      reason: "follow-ups-open",
+    });
+    const marked = await held.service.execute(ids.window, {
+      kind: "confirm-work-thread-completion",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      deliveryTarget: "Draft brief",
+    });
+    if (!("thread" in marked)) throw new Error("Expected the marked thread.");
+    expect(marked.thread.completedAt).toBeDefined();
+  });
+
   it("keeps a person's snooze when a side task's report starts a Work turn, and brings a settled thread back", () => {
     const at = decodeUtcTimestamp(now);
     const snooze = { until: decodeUtcTimestamp("2099-01-01T00:00:00.000Z"), at };
@@ -2970,6 +2990,7 @@ function serviceFixture(
     readonly readLatestFinishedReceipt?: WorkThreadServiceDependencies["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: WorkThreadServiceDependencies["putAwayWhenDone"];
     readonly unfinishedWork?: WorkThreadServiceDependencies["unfinishedWork"];
+    readonly openFollowUps?: WorkThreadServiceDependencies["openFollowUps"];
     readonly threadsWaitingSince?: WorkThreadServiceDependencies["threadsWaitingSince"];
     readonly uuid?: () => string;
     readonly serverProjects?: WorkThreadServiceDependencies["serverProjects"];
@@ -3072,6 +3093,7 @@ function serviceFixture(
     ...(options.observeRuntime === undefined ? {} : { observeRuntime: options.observeRuntime }),
     ...(options.putAwayWhenDone === undefined ? {} : { putAwayWhenDone: options.putAwayWhenDone }),
     ...(options.unfinishedWork === undefined ? {} : { unfinishedWork: options.unfinishedWork }),
+    ...(options.openFollowUps === undefined ? {} : { openFollowUps: options.openFollowUps }),
     ...(options.threadsWaitingSince === undefined
       ? {}
       : { threadsWaitingSince: options.threadsWaitingSince }),

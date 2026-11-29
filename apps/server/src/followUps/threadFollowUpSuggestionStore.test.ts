@@ -76,10 +76,10 @@ function uuidFactory() {
   return () => `aaaaaaaa-aaaa-4aaa-8aaa-${(++counter).toString(16).padStart(12, "0")}`;
 }
 
-function storeOn(connection: SqliteConnection) {
+function storeOn(connection: SqliteConnection, uuid = uuidFactory()) {
   return new ThreadFollowUpSuggestionStore({
     journal: journalFor(connection),
-    uuid: uuidFactory(),
+    uuid,
     actor,
     clock: () => now,
   });
@@ -441,5 +441,98 @@ describe("thread follow-up suggestions", () => {
         threadId,
       )?.session.mode,
     ).toBe("work");
+  });
+
+  it("keeps a dismissed set dismissed across a restart, and shows a later reply's set again", () => {
+    const connection = openConnection();
+    // One run of ids, so a store opened after a restart never repeats one.
+    const uuid = uuidFactory();
+    const store = storeOn(connection, uuid);
+    const reply = { threadId, mode: "code", suggestedBy: claude } as const;
+    store.recordReply({ ...reply, followUps: suggestions() });
+    expect(store.holdsSettle(threadId)).toBe(true);
+
+    expect(store.dismiss(threadId, "00000000-0000-4000-8000-0000000000ff")).toBe(
+      "suggestion-not-found",
+    );
+    expect(store.dismiss(threadId, suggestions().turnId)).toBe("dismissed");
+    // A repeat answers the same and writes nothing more.
+    expect(store.dismiss(threadId, suggestions().turnId)).toBe("dismissed");
+
+    const restarted = storeOn(connection, uuid);
+    expect(restarted.read(threadId)?.dismissed).toBe(true);
+    expect(restarted.holdsSettle(threadId)).toBe(false);
+
+    restarted.recordReply({ ...reply, followUps: suggestions("Add docs") });
+    expect(restarted.read(threadId)).not.toHaveProperty("dismissed");
+    expect(storeOn(connection).holdsSettle(threadId)).toBe(true);
+  });
+
+  it("says a thread's suggestions are closed once the last one starts elsewhere or the set is dismissed, never when one is used in the thread itself", () => {
+    const store = storeOn(openConnection());
+    const closed: string[] = [];
+    store.subscribeClosed((id) => closed.push(id));
+    const second = "00000000-0000-4000-8000-000000000042";
+    const two = {
+      ...suggestions(),
+      suggestions: [
+        ...suggestions().suggestions,
+        { id: second, title: "Add docs", prompt: "Document it.", target: "same-thread" },
+      ],
+    } as never;
+    const reply = { threadId, mode: "code", suggestedBy: claude, followUps: two } as const;
+    store.recordReply(reply);
+
+    // Use prompt puts the suggestion in this thread's composer: the work goes
+    // on here, so taking the last one must not let the host settle it.
+    store.activate(threadId, suggestionId as never, { kind: "same-thread", threadId } as never);
+    store.activate(threadId, second as never, { kind: "same-thread", threadId } as never);
+    expect(closed).toEqual([]);
+    // The hold stays until the next reply: the merge pass runs on a timer and
+    // would otherwise put the thread away with the prompt still unsent.
+    expect(store.holdsSettle(threadId)).toBe(true);
+
+    // Started as threads of their own, the suggestions leave this one done.
+    store.recordReply(reply);
+    store.activate(
+      threadId,
+      suggestionId as never,
+      { kind: "new-thread", mode: "code", title: "Fix it", threadId: suggestionId } as never,
+    );
+    expect(closed).toEqual([]);
+    store.activate(
+      threadId,
+      second as never,
+      { kind: "new-thread", mode: "code", title: "Add docs", threadId: second } as never,
+    );
+    expect(closed).toEqual([threadId]);
+
+    store.recordReply(reply);
+    store.dismiss(threadId, suggestions().turnId);
+    expect(closed).toEqual([threadId, threadId]);
+  });
+
+  it("dismisses a set through the same action route that takes a suggestion", async () => {
+    const store = storeOn(openConnection());
+    store.recordReply({ threadId, mode: "code", suggestedBy: claude, followUps: suggestions() });
+    const act = (body: unknown) =>
+      settleFollowUpSuggestion(
+        { store },
+        { threadId, windowId: "window", action: "dismiss", body },
+      );
+
+    await expect(act({})).resolves.toMatchObject({ status: 400 });
+    // A set a newer reply replaced is refused the way a window reads as
+    // "no longer offered", not as a failure to put the cards back for.
+    await expect(act({ turnId: "00000000-0000-4000-8000-0000000000ff" })).resolves.toMatchObject({
+      status: 404,
+      body: { kind: "follow-up-refused", reason: "suggestion-not-found" },
+    });
+    expect(store.holdsSettle(threadId)).toBe(true);
+    await expect(act({ turnId: suggestions().turnId })).resolves.toEqual({
+      status: 200,
+      body: { dismissed: true },
+    });
+    expect(store.holdsSettle(threadId)).toBe(false);
   });
 });

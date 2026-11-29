@@ -799,9 +799,9 @@ counts by its last report since this host started, because a report is not
 proof of a process and a host that stopped took its children along. A finished
 child run whose result is only unread does not refuse a person's Settle; the
 two passes still leave such a thread alone. Done is a child that is quiet with
-no report owed, or archived, deleted or purged. Only the thread's own children
-count, an offer nobody started never holds it, and stopping a child's reports
-does not make a working child done. A report the parent's own state keeps from
+no report owed, or archived, deleted or purged. Only the thread's own
+children count, a side-task offer nobody started never holds it, and stopping a
+child's reports does not make a working child done. A report the parent's own state keeps from
 being delivered (a Work thread marked Done, a mode that is off, a Code worktree
 that was cleaned up) does not hold the settle, so there is always a way out; a
 report waiting only for the thread's running turn does, since that turn's end
@@ -831,11 +831,12 @@ they're done**, `putAwayThreadsWhenDone`, on by default; maintainer request,
 without a second click. The agent settles its own thread: when a Work or Code
 lead's `octant_report_finished` passes, the host settles the thread, as the
 `system` actor, once the turn that filed the report completes, since a thread
-cannot settle while its turn runs. It acts once, on that completion, and only
+cannot settle while its turn runs. It acts on that completion, and again only as
+described under open follow-up suggestions below, and only
 when the completed turn is the one the thread's latest finished report names
 (the Work turn id or the Code operation id) and that report is still fresh (a
 later file change leaves its checks unproven), so a person who un-settles the
-thread keeps it: nothing re-reads an old report. A turn that failed, was
+thread keeps it. A turn that failed, was
 cancelled or stopped to wait settles nothing. The host retries for a few
 seconds while the runtime still reports the just-completed turn as live, and
 stops once a newer turn starts, the report goes stale or the switch is turned
@@ -872,6 +873,24 @@ approval that outlived a restart, keeps its row: Mark done still marks it, and
 the host tries again on its next pass. Settling never marks a thread Done;
 with the setting off nothing settles on its own and the host reads nothing
 for it.
+
+**The host does not settle a thread that holds an open follow-up suggestion**
+(maintainer request, 2026-11-29), because a thread left the list as soon as its
+work merged while its next step still waited. A suggestion is open while it is
+in the latest reply's set and the person has neither started it as a thread of
+its own nor dismissed the set; the predicted next message is not a suggestion, and a later reply
+replaces the set. This holds both of the host's own passes, finished report and
+merged pull request, and no other way of settling: a person's Settle and **Mark
+done** settle at once. Dismissing is journaled on the thread, so it reaches
+every window and survives a restart. When the person dismisses the set, or
+starts the last open suggestion as a thread of its own, the host looks again at
+once through the same settle path and rules: a merge the thread has not accounted for settles it, and so does a
+fresh finished report whose turn is still the latest one and completed, unless
+the thread has been settled since that report, which means the person brought it
+back. **Use prompt** puts a suggestion in this thread's composer, so the work
+goes on here: the suggestion stays open, and keeps holding the host's own
+settle, merge pass included, until the next reply replaces the set; the host
+does not look again for it.
 
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner

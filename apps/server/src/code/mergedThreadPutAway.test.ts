@@ -320,4 +320,37 @@ describe("merged thread put-away", () => {
     expect(project).not.toHaveBeenCalled();
     expect(putAway).not.toHaveBeenCalled();
   });
+
+  it("looks at one thread again at once, under the same rules as a pass", async () => {
+    const { pass, putAway } = fixture({
+      threads: [codeThread("released"), codeThread("other")],
+      evidence: {
+        released: { linkedPullRequest: merged },
+        other: { linkedPullRequest: merged },
+      },
+    });
+    await pass.recheck("released");
+    expect(putAway).toHaveBeenCalledExactlyOnceWith(
+      "released",
+      [{ baseRepository: "acme/app", number: 42 }],
+      expect.any(Function),
+    );
+
+    for (const held of [
+      { threads: [codeThread("released")], enabled: false },
+      { threads: [codeThread("released", { coordinator: true })] },
+      { threads: [codeThread("released")], decisionPending: ["released"] },
+      {
+        threads: [
+          codeThread("released", {
+            putAwayForPullRequests: [{ baseRepository: "acme/app", number: 42 }],
+          }),
+        ],
+      },
+    ]) {
+      const other = fixture({ ...held, evidence: { released: { linkedPullRequest: merged } } });
+      await other.pass.recheck("released");
+      expect(other.putAway).not.toHaveBeenCalled();
+    }
+  });
 });

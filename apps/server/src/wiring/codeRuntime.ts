@@ -14,6 +14,8 @@ import {
   FinishedReportSettle,
   managedChildWorkPending,
 } from "../finishedReceipts/finishedReportSettle";
+import { threadSettledSince } from "../finishedReceipts/threadSettledSince";
+import { finishedReportStillStands } from "@octant/domain/thread-completion-policy";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
 import {
@@ -169,7 +171,7 @@ import {
   readShieldWatcherLabels,
   readThreadExternalContentTaint,
 } from "../context/externalContentTaintProjection";
-import { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
+import { CodeTurnDecisions, latestProviderTurn } from "../turnDecisions/codeTurnDecisions";
 import { createSideTaskTools } from "../sideTasks/sideTaskTools";
 import {
   createReportFinishedTool,
@@ -456,6 +458,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "sideTasks"
     | "sideTaskReportAdmission"
     | "finishedReceipts"
+    | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
     | "turnMetrics"
@@ -678,6 +681,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     sideTasks,
     sideTaskReportAdmission,
     finishedReceipts,
+    threadFollowUpSuggestions,
     gitObservationPort,
     goalService,
     simulatorInputGrants,
@@ -3167,6 +3171,30 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               const latest = finishedReceipts.latest(threadId);
               return latest === undefined || latest.stale ? undefined : latest.receipt.turnId;
             },
+            reportStillStands: (threadId, reportTurnId) => {
+              const latest = latestProviderTurn(
+                persistence.readCodeRuntimeWorks(decodeCodeThreadId(threadId)),
+              );
+              const report = finishedReceipts.latest(threadId);
+              return (
+                report !== undefined &&
+                finishedReportStillStands({
+                  reportTurnId,
+                  latestTurn:
+                    latest === undefined
+                      ? undefined
+                      : {
+                          turnId: String(latest.work.id),
+                          completed: latest.work.state === "completed",
+                        },
+                  settledSinceReport: threadSettledSince(persistence.journal, {
+                    aggregateType: "code-thread",
+                    threadId,
+                    since: report.receipt.recordedAt,
+                  }),
+                })
+              );
+            },
             enabled: () =>
               (persistence.readShellSettings()?.settings ?? defaultShellSettings())
                 .putAwayThreadsWhenDone,
@@ -3208,6 +3236,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         : persistence.journal.subscribeCommitted((append) =>
             finishedReportSettle.onCommittedEvents(append.events),
           );
+    // The last open suggestion closing lets go of a settle it held; each pass
+    // looks again under its own rules, so an id of another mode matches nothing.
+    const unsubscribeFollowUpsClosed = threadFollowUpSuggestions.subscribeClosed((threadId) => {
+      finishedReportSettle?.recheck(threadId);
+      void mergedThreadPutAway
+        ?.recheck(threadId)
+        .catch((error: unknown) =>
+          console.error("[code-settle] A merged thread could not be looked at again.", error),
+        );
+    });
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
     continueWorkerOnFallback.current = (threadId, availability, stopped) =>
       coordinatorService.continueOnFallback(String(threadId), availability, stopped);
@@ -3216,6 +3254,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       Effect.sync(() => {
         unsubscribeCoordinator();
         unsubscribeFinishedReportSettle();
+        unsubscribeFollowUpsClosed();
         coordinatorDoneWhenAbort.abort();
         coordinatorService.stop();
       }),

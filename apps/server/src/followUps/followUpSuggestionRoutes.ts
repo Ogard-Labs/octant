@@ -1,6 +1,7 @@
 import type { EventActor } from "@octant/contracts";
 import {
   decodeActivateNativeHarnessFollowUp,
+  decodeDismissThreadFollowUps,
   MAX_FOLLOW_UP_LINEAGE_LINKS,
   decodeNativeHarnessFollowUpPreview,
   type NativeHarnessFollowUpActivationResult,
@@ -22,7 +23,10 @@ const HEADERS = "content-type, x-octant-window-capability";
 const PREFIX = "/api/follow-up-suggestions/";
 
 export interface FollowUpSuggestionActionDependencies {
-  readonly store: Pick<ThreadFollowUpSuggestionStore, "read" | "activate" | "activation" | "links">;
+  readonly store: Pick<
+    ThreadFollowUpSuggestionStore,
+    "read" | "activate" | "activation" | "dismiss" | "links"
+  >;
   /**
    * Creates what a confirmed follow-up names, on the confirming window. Absent
    * on a host that only records the activation.
@@ -57,8 +61,8 @@ export interface FollowUpSuggestionRouteDependencies extends FollowUpSuggestionA
 const activating = new Set<string>();
 
 /**
- * Previews or activates one suggestion on a thread the caller is already
- * authorized for. Activation refuses a repeat before anything is created,
+ * Previews or activates one suggestion, or dismisses the set, on a thread the
+ * caller is already authorized for. Activation refuses a repeat before anything is created,
  * then creates through the mode's ordinary command and only then records
  * the decision, so a refused creation leaves the chip available.
  */
@@ -73,6 +77,7 @@ export async function settleFollowUpSuggestion(
     readonly actor?: EventActor;
   },
 ): Promise<{ readonly status: number; readonly body: unknown }> {
+  if (input.action === "dismiss") return dismissFollowUps(dependencies, input);
   const view = dependencies.store.read(input.threadId);
   const record = (input.body ?? {}) as Record<string, unknown>;
   const suggestion = view?.followUps.suggestions.find(
@@ -150,6 +155,32 @@ export async function settleFollowUpSuggestion(
   return { status: 200, body: activated(suggestion.id, creation.created) };
 }
 
+function dismissFollowUps(
+  dependencies: FollowUpSuggestionActionDependencies,
+  input: { readonly threadId: string; readonly body: unknown; readonly actor?: EventActor },
+): { readonly status: number; readonly body: unknown } {
+  let dismissal;
+  try {
+    dismissal = decodeDismissThreadFollowUps(input.body);
+  } catch {
+    return { status: 400, body: { error: "Dismissing follow-ups requires the set's turn." } };
+  }
+  const outcome = dependencies.store.dismiss(input.threadId, String(dismissal.turnId), input.actor);
+  return outcome === "dismissed"
+    ? { status: 200, body: { dismissed: true } }
+    : // A refusal, like an unknown suggestion's: a window reads it as a set a
+      // newer reply replaced and keeps its own hide, where a bare error would
+      // put the cards back and say the dismissal failed.
+      {
+        status: 404,
+        body: {
+          kind: "follow-up-refused",
+          reason: "suggestion-not-found",
+          message: "Those follow-up suggestions are no longer offered.",
+        },
+      };
+}
+
 function activated(
   suggestionId: NativeHarnessFollowUpActivationResult["suggestionId"],
   created: NativeHarnessFollowUpCreation,
@@ -174,7 +205,8 @@ function json(data: unknown, status: number, origin: string | null): Response {
 
 /**
  * A thread's follow-up suggestions on every provider: read them, preview what
- * one would create, and activate it with an explicit confirmation.
+ * one would create, activate it with an explicit confirmation, or dismiss the
+ * set.
  */
 export function createFollowUpSuggestionRouteHandler(
   dependencies: FollowUpSuggestionRouteDependencies,

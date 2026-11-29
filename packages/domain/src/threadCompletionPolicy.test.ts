@@ -12,6 +12,8 @@ import {
   snoozeWakeLabel,
   threadShelf,
   threadWoke,
+  finishedReportStillStands,
+  holdsHostSettle,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -261,5 +263,47 @@ describe("restAfterReport", () => {
     expect(restAfterReport({ id: "t", snooze: { ...snooze, duringTurn: true } })).toEqual({
       id: "t",
     });
+  });
+});
+
+describe("follow-up suggestions and the host's own settle", () => {
+  const offer = (activated: ReadonlyArray<string>, dismissed?: boolean) => ({
+    followUps: { suggestions: [{ id: "first" }, { id: "second" }] },
+    activatedFollowUpIds: activated,
+    ...(dismissed === undefined ? {} : { dismissed }),
+  });
+
+  it("holds the settle while one suggestion is neither acted on nor dismissed", () => {
+    expect(holdsHostSettle(offer([]))).toBe(true);
+    expect(holdsHostSettle(offer(["first"]))).toBe(true);
+    expect(holdsHostSettle(offer(["first", "second"]))).toBe(false);
+    expect(holdsHostSettle(offer([], true))).toBe(false);
+    expect(holdsHostSettle(undefined)).toBe(false);
+    expect(holdsHostSettle({ followUps: { suggestions: [] }, activatedFollowUpIds: [] })).toBe(
+      false,
+    );
+  });
+
+  it("lets an earlier finished report settle a thread only while nothing has happened since", () => {
+    const standing = {
+      reportTurnId: "turn-2",
+      latestTurn: { turnId: "turn-2", completed: true },
+      settledSinceReport: false,
+    };
+    expect(finishedReportStillStands(standing)).toBe(true);
+    expect(finishedReportStillStands({ ...standing, settledSinceReport: true })).toBe(false);
+    expect(
+      finishedReportStillStands({
+        ...standing,
+        latestTurn: { turnId: "turn-3", completed: true },
+      }),
+    ).toBe(false);
+    expect(
+      finishedReportStillStands({
+        ...standing,
+        latestTurn: { turnId: "turn-2", completed: false },
+      }),
+    ).toBe(false);
+    expect(finishedReportStillStands({ ...standing, latestTurn: undefined })).toBe(false);
   });
 });

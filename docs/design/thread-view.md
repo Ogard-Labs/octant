@@ -869,7 +869,12 @@ here"), a dismiss control, the title at medium weight, two clamped lines of the
 prompt in secondary ink, and one outline **Start…** (or **Use here…**) button.
 Start… expands that card into a preview sentence of exactly what it would
 create, with Cancel and **Start** (or **Use prompt**); nothing is created
-before that. The same open suggestions also stand in a "Suggested threads" card
+before that. A card's dismiss control dismisses the reply's whole set; the host
+journals it, so it stays dismissed in every window and after a restart. A
+dismissal that fails (offline, or the window may not act on the thread) brings
+the cards back and says so; a set a newer reply already replaced, or a host from
+before dismissing, leaves the cards hidden in that window without an error. The same open
+suggestions also stand in a "Suggested threads" card
 at the top of the thread's Environment panel, without a second border, so an
 offer the conversation has scrolled past stays in reach; it shows only while a
 suggestion is open. A thread started from a suggested task nests one step in

@@ -20,6 +20,7 @@ export type FinishedReportSettleOutcome =
         | "busy"
         | "decision-pending"
         | "child-work"
+        | "follow-ups-open"
         | "coordinator";
     };
 
@@ -31,6 +32,11 @@ export interface FinishedReportSettlePorts {
    * report is still fresh: a later file change leaves its checks unproven.
    */
   readonly latestReportTurnId: (threadId: string) => string | undefined;
+  /**
+   * Whether a report whose turn completed earlier may still settle the thread:
+   * nothing has run since, and the thread has not been settled since the report.
+   */
+  readonly reportStillStands: (threadId: string, turnId: string) => boolean;
   /**
    * Settles the thread as the host, re-deciding against its authoritative
    * record and keeping it in view while anything still needs the person.
@@ -56,10 +62,11 @@ const BUSY_WAIT_MS = 2_000;
  * finished report completes. The report is filed while the turn still runs,
  * when a thread cannot settle, so the host acts on the turn's completion.
  *
- * Acting once, on that completion, is what lets a person Un-settle a thread
- * and keep it: nothing re-reads an old report later. A turn that failed, was
- * cancelled or stopped to wait never settles its thread, and neither does a
- * report filed in an earlier turn than the one that completed.
+ * Acting on that completion, and again only when the thread's last open
+ * follow-up suggestion is closed, is what lets a person Un-settle a thread and
+ * keep it: the second look refuses a thread settled since the report. A turn
+ * that failed, was cancelled or stopped to wait never settles its thread, and
+ * neither does a report filed in an earlier turn than the one that completed.
  */
 export class FinishedReportSettle {
   readonly #ports: FinishedReportSettlePorts;
@@ -93,23 +100,41 @@ export class FinishedReportSettle {
       }
       if (!update.completed || !this.#ports.enabled()) continue;
       if (this.#ports.latestReportTurnId(update.threadId) !== update.turnId) continue;
-      const { threadId, turnId } = update;
-      this.#latestTurn.set(threadId, turnId);
-      this.#attempts.set(threadId, (this.#attempts.get(threadId) ?? 0) + 1);
-      void this.#settle(threadId, turnId)
-        .catch((error: unknown) =>
-          this.#ports.onError?.("A finished thread could not be settled.", error),
-        )
-        .finally(() => {
-          const left = (this.#attempts.get(threadId) ?? 1) - 1;
-          if (left > 0) {
-            this.#attempts.set(threadId, left);
-            return;
-          }
-          this.#attempts.delete(threadId);
-          this.#latestTurn.delete(threadId);
-        });
+      this.#attempt(update.threadId, update.turnId);
     }
+  }
+
+  /**
+   * What held the thread's settle is gone, so the report is looked at again.
+   * It settles through the same path, and only while the report still stands.
+   */
+  recheck(threadId: string): void {
+    try {
+      if (!this.#ports.enabled()) return;
+      const turnId = this.#ports.latestReportTurnId(threadId);
+      if (turnId === undefined || !this.#ports.reportStillStands(threadId, turnId)) return;
+      this.#attempt(threadId, turnId);
+    } catch (error) {
+      this.#ports.onError?.("A finished thread could not be looked at again.", error);
+    }
+  }
+
+  #attempt(threadId: string, turnId: string): void {
+    this.#latestTurn.set(threadId, turnId);
+    this.#attempts.set(threadId, (this.#attempts.get(threadId) ?? 0) + 1);
+    void this.#settle(threadId, turnId)
+      .catch((error: unknown) =>
+        this.#ports.onError?.("A finished thread could not be settled.", error),
+      )
+      .finally(() => {
+        const left = (this.#attempts.get(threadId) ?? 1) - 1;
+        if (left > 0) {
+          this.#attempts.set(threadId, left);
+          return;
+        }
+        this.#attempts.delete(threadId);
+        this.#latestTurn.delete(threadId);
+      });
   }
 
   /** Settles the thread, trying again while only the turn's own wind-down keeps it busy. */
