@@ -379,6 +379,29 @@ describe("runRemoteAccessCliCommand", () => {
     expect(test.out.join("")).not.toContain("octant-pair-");
   });
 
+  it("prints the pairing link the phone app and a browser read for a listener serving a pasted certificate", async () => {
+    // The phone app takes a pasted certificate's pairing as one link; it has
+    // no fields to type a token and its proof into separately.
+    const test = fixture((request) =>
+      request.path === "/api/desktop/private-listener/status"
+        ? { status: 200, body: { status: { ...READY_STATUS, certificateSource: "pasted" } } }
+        : { status: 201, body: MINTED },
+    );
+    expect(await test.run({ action: "pair" })).toBe(0);
+    // The device claims over the listener itself, so the ticket names its network.
+    expect(test.sent[1]).toEqual({
+      path: "/api/desktop/remote/pairing-tickets",
+      method: "POST",
+      body: { sourceClass: "tailscale" },
+    });
+    const out = test.out.join("");
+    expect(out).toContain(
+      `Open https://station.example.ts.net:8455/#ticketId=${TICKET}&ticketProof=${TICKET_PROOF}\n`,
+    );
+    expect(out).toContain(`octant pair approve ${TICKET}`);
+    expect(out).not.toContain("Pairing token");
+  });
+
   it("prints a pairing code and its QR for a listener serving its own certificate", async () => {
     const test = fixture((request) =>
       request.path === "/api/desktop/private-listener/status"

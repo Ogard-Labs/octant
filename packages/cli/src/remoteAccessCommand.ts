@@ -467,6 +467,20 @@ async function runDeviceCommand(
       const ticket = await printPairingCode(input, command, listener, { approveHint: true });
       return ticket === undefined ? 1 : 0;
     }
+    // A listener serving a pasted certificate gets the link the one-line start
+    // prints: a browser opens it, and the phone app reads it whole. A token and
+    // proof on lines of their own fit neither; the phone has no fields for them.
+    if (
+      listener.state === "ready" &&
+      (command.sourceClass === undefined || command.sourceClass === listener.exposureClass)
+    ) {
+      const ticket = await printBrowserPairing(input, listener);
+      if (ticket === undefined) return 1;
+      input.stdout.write(
+        `The link is single-use. Approve the device's request on this host with \`octant pair approve ${ticket.ticketId}\`.\n`,
+      );
+      return 0;
+    }
     const sourceClass = command.sourceClass ?? "loopback";
     const response = await session.send({
       path: "/api/desktop/remote/pairing-tickets",
