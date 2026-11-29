@@ -4,7 +4,7 @@ import { DEFAULT_SIDEBAR_ROW_PROPERTIES, type SidebarRowProperties } from "@octa
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
   SidebarThreadDragContext,
@@ -25,13 +25,19 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
 
 type Arrangement = "Status" | "Project tree" | "Activity feed";
 
+// Pre-load the lazy filter menu chunk so CI transform contention cannot trip
+// findByRole's 1s default timeout on the first menu open.
+beforeAll(async () => {
+  await import("./ProjectViewFilterMenuItems");
+});
+
 // The arrangement is the first group of the list's filter menu; with no
 // Project views to filter, the same group sits behind a lone glyph.
 async function openArrangementMenu(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
     screen.getByRole("button", { name: /^(Project view filters|Thread list view)/ }),
   );
-  return screen.findByRole("group", { name: "Show threads as" });
+  return screen.findByRole("group", { name: "Show threads as" }, { timeout: 5_000 });
 }
 
 async function chooseArrangement(

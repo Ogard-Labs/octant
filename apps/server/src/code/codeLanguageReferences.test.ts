@@ -579,6 +579,23 @@ describe("current document references through real companion and controlled stdi
     });
   });
 
+  it("redacts quoted multi-word secrets spanning past the 512-character log bound before storing them", async () => {
+    const f = fixture();
+    expect((await f.open()).status).toBe("synced");
+
+    const padding = "p".repeat(490);
+    f.notify("window/logMessage", {
+      type: 1,
+      message: `${padding} password="alpha beta gamma delta epsilon zeta" ${f.checkout}/secret.ts`,
+    });
+    await vi.waitFor(() => expect(f.service.diagnostics().logs).toHaveLength(1));
+    const stored = f.service.diagnostics().logs[0]?.message ?? "";
+    expect(stored.length).toBeLessThanOrEqual(512);
+    for (const leaked of ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", f.checkout]) {
+      expect(stored).not.toContain(leaked);
+    }
+  });
+
   it("removes a server's private cache directory when its checkout is removed or its component is uninstalled", async () => {
     const f = fixture();
     expect((await f.open()).status).toBe("synced");

@@ -314,4 +314,52 @@ describe("language server connection", () => {
     expect(logs[1]?.level).toBe("warning");
     expect(logs[1]?.message.length).toBe(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH);
   });
+
+  it("redacts quoted multi-word secrets and caller paths before truncating at 512 characters", async () => {
+    const fromServer = new PassThrough();
+    const toServer = new PassThrough();
+    const logs: LanguageServerLogEntry[] = [];
+    const checkoutPath = "/Users/dev/very-private-customer-checkout";
+    const connection = new LanguageServerConnection({
+      input: fromServer,
+      output: toServer,
+      requestDeadlineMs: 1_000,
+      onViolation: () => undefined,
+      redactLogMessage: (message) => message.replaceAll(checkoutPath, "<checkout>"),
+      onLogMessage: (entry) => logs.push(entry),
+    });
+
+    const prefix = "x".repeat(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH - 32);
+    fromServer.write(
+      frame({
+        jsonrpc: "2.0",
+        method: "window/logMessage",
+        params: {
+          type: 1,
+          message: `${prefix} password="private passphrase spanning well past the cutoff value" trailing`,
+        },
+      }),
+    );
+    fromServer.write(
+      frame({
+        jsonrpc: "2.0",
+        method: "window/logMessage",
+        params: {
+          type: 2,
+          message: `${"y".repeat(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH - 20)} ${checkoutPath}/src/app.ts`,
+        },
+      }),
+    );
+    await settle();
+    connection.close();
+
+    expect(logs).toHaveLength(2);
+    for (const secretWord of ["private", "passphrase", "spanning", "cutoff"]) {
+      expect(logs[0]?.message).not.toContain(secretWord);
+    }
+    expect(logs[0]?.message.length).toBeLessThanOrEqual(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH);
+    expect(logs[1]?.message).toContain("<checkout>");
+    expect(logs[1]?.message).not.toContain("very-private-customer-checkout");
+    expect(logs[1]?.message.length).toBeLessThanOrEqual(MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH);
+  });
 });

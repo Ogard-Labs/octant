@@ -323,6 +323,66 @@ describe("exportSupportBundle", () => {
     expect(lsLog.message).not.toContain(SEEDED_KEY);
   });
 
+  it("exports no fragments of a quoted multi-word secret spanning past the language-server log cutoff", async () => {
+    const base = store();
+    const { PassThrough } = await import("node:stream");
+    const { LanguageServerConnection, MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH } =
+      await import("./code/languageServerConnection");
+    const fromServer = new PassThrough();
+    const toServer = new PassThrough();
+    const recorded: Array<{
+      timestamp: string;
+      level: "error" | "warning" | "info" | "log" | "debug";
+      launchClass: "static";
+      message: string;
+    }> = [];
+    const connection = new LanguageServerConnection({
+      input: fromServer,
+      output: toServer,
+      requestDeadlineMs: 1_000,
+      onViolation: () => undefined,
+      onLogMessage: (entry) => recorded.push({ timestamp: NOW, launchClass: "static", ...entry }),
+    });
+    const secretBody = `canary-passphrase ${"middle-secret-word ".repeat(30)}final-cutoff-secret`;
+    const body = Buffer.from(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "window/logMessage",
+        params: {
+          type: 1,
+          message: `auth failed: password="${secretBody}" done`,
+        },
+      }),
+      "utf8",
+    );
+    fromServer.write(
+      Buffer.concat([Buffer.from(`Content-Length: ${body.byteLength}\r\n\r\n`), body]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    connection.close();
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.message).toContain("[redacted-credential]");
+
+    const outcome = await exportSupportBundle(
+      { destinationCategory: "downloads" },
+      sources(base, {
+        languageServerDiagnostics: () => ({
+          running: 1,
+          starts: 1,
+          crashes: 0,
+          refusals: [],
+          logs: recorded,
+        }),
+      }),
+    );
+    const exportedText = filesOf(outcome)
+      .map((file) => file.contents)
+      .join("\n");
+    for (const secretWord of ["canary-passphrase", "middle-secret-word", "final-cutoff-secret"]) {
+      expect(exportedText).not.toContain(secretWord);
+    }
+  });
+
   it("leaves a section that cannot be read marked not available and still saves the rest", async () => {
     const base = store();
     const outcome = await exportSupportBundle(

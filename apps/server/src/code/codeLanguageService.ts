@@ -19,7 +19,6 @@ import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promise
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Schema } from "effect";
-import { redactHostRuntimeText } from "@octant/host-runtime";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
@@ -622,12 +621,9 @@ export class CodeLanguageService {
   }
 
   #recordLogMessage(record: ServerRecord, entry: LanguageServerLogEntry): void {
-    const installRoot = installRootOf(record);
-    const withoutPaths = entry.message
-      .replaceAll(record.rootPath, "<checkout>")
-      .replaceAll(installRoot, "<install>");
-    const redacted = redactHostRuntimeText(withoutPaths);
-    if (redacted.trim().length === 0) return;
+    // Path and secret redaction already ran inside `LanguageServerConnection`
+    // before length bounding so truncation cannot split a path or quoted secret.
+    if (entry.message.trim().length === 0) return;
     if (this.#logs.length >= MAX_LANGUAGE_SERVER_LOG_ENTRIES) {
       this.#logs.shift();
     }
@@ -635,7 +631,7 @@ export class CodeLanguageService {
       timestamp: new Date(this.#now()).toISOString(),
       level: entry.level,
       launchClass: record.component.launchClass,
-      message: redacted,
+      message: entry.message,
     });
   }
 
@@ -2298,6 +2294,12 @@ export class CodeLanguageService {
         if (version !== undefined && version < document.version) return;
         record.pushed.set(document.uri, diagnostics);
         wakePushedWaiters(record, document.uri);
+      },
+      redactLogMessage: (message) => {
+        const installRoot = installRootOf(record);
+        return message
+          .replaceAll(record.rootPath, "<checkout>")
+          .replaceAll(installRoot, "<install>");
       },
       onLogMessage: (entry) => this.#recordLogMessage(record, entry),
     });

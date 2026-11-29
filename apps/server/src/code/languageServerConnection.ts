@@ -1,4 +1,6 @@
 import type { Readable, Writable } from "node:stream";
+import { redactDiagnosticText } from "@octant/domain";
+import { redactHostRuntimeText } from "@octant/host-runtime";
 import {
   ContentLengthFrames,
   frameHeader,
@@ -108,7 +110,7 @@ export interface LanguageServerLogEntry {
   readonly message: string;
 }
 
-/** Upper bound for one raw `window/logMessage` text before the service stores it. */
+/** Upper bound for one sanitized `window/logMessage` text before the service stores it. */
 export const MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH = 512;
 
 export interface LanguageServerConnectionOptions {
@@ -124,7 +126,13 @@ export interface LanguageServerConnectionOptions {
     diagnostics: ReadonlyArray<unknown>,
     version?: number,
   ) => void;
-  /** A bounded `window/logMessage` notification for the host's in-memory diagnostics log. */
+  /**
+   * Optional caller-supplied redactor applied to raw `window/logMessage` text
+   * before secret redaction, whitespace collapsing, and length bounding so
+   * truncation cannot break path or quoted-secret redaction.
+   */
+  readonly redactLogMessage?: (message: string) => string;
+  /** A bounded, redacted `window/logMessage` notification for the host's in-memory diagnostics log. */
   readonly onLogMessage?: (entry: LanguageServerLogEntry) => void;
 }
 
@@ -140,6 +148,7 @@ export class LanguageServerConnection {
   readonly #onPublishedDiagnostics:
     | ((uri: string, diagnostics: ReadonlyArray<unknown>, version?: number) => void)
     | undefined;
+  readonly #redactLogMessage: ((message: string) => string) | undefined;
   readonly #onLogMessage: ((entry: LanguageServerLogEntry) => void) | undefined;
   readonly #pending = new Map<number, PendingRequest>();
   readonly #registrations = new Map<
@@ -155,6 +164,7 @@ export class LanguageServerConnection {
     this.#requestDeadlineMs = options.requestDeadlineMs;
     this.#onViolation = options.onViolation;
     this.#onPublishedDiagnostics = options.onPublishedDiagnostics;
+    this.#redactLogMessage = options.redactLogMessage;
     this.#onLogMessage = options.onLogMessage;
     this.#frames = new ContentLengthFrames(
       LANGUAGE_SERVER_FRAME_CAP_BYTES,
@@ -294,7 +304,7 @@ export class LanguageServerConnection {
       } else if (method === "window/logMessage" && isRecord(message.params)) {
         const rawMessage = message.params.message;
         if (typeof rawMessage === "string") {
-          const sanitized = sanitizeLogMessage(rawMessage);
+          const sanitized = sanitizeLogMessage(rawMessage, this.#redactLogMessage);
           if (sanitized.length > 0) {
             this.#onLogMessage?.({
               level: logLevelOf(message.params.type),
@@ -423,9 +433,15 @@ function logLevelOf(type: unknown): LanguageServerLogLevel {
   }
 }
 
-/** Strips control characters, collapses newlines, and bounds one server log line. */
-function sanitizeLogMessage(raw: string): string {
-  const collapsed = raw
+/**
+ * Redacts caller-supplied paths and sensitive values before collapsing
+ * newlines, stripping control characters, and bounding length so truncation
+ * cannot cut off a closing quote or path suffix needed for redaction.
+ */
+function sanitizeLogMessage(raw: string, redact?: (message: string) => string): string {
+  const callerRedacted = redact === undefined ? raw : redact(raw);
+  const secretRedacted = redactDiagnosticText(redactHostRuntimeText(callerRedacted)).text;
+  const collapsed = secretRedacted
     .replace(/[\r\n]+/g, " ")
     // Strip ASCII control characters other than space/tab.
     // oxlint-disable-next-line no-control-regex
