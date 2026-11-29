@@ -80,7 +80,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   border: 1px solid var(--oct-border);
   background: var(--oct-fill-4);
   color: var(--oct-muted);
@@ -93,7 +93,7 @@
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   border: 1px solid color-mix(in srgb, var(--oct-accent) 40%, transparent);
   background: color-mix(in srgb, var(--oct-accent) 12%, transparent);
   color: var(--oct-fg);
@@ -538,7 +538,7 @@
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
   background: color-mix(in srgb, var(--oct-surface) 94%, transparent);
   backdrop-filter: blur(10px);
@@ -599,7 +599,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   border: 1px solid var(--oct-border);
   background: var(--oct-fill-4);
   color: var(--oct-fg);

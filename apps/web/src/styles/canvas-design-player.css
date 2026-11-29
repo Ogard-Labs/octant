@@ -24,7 +24,6 @@
 .canvas-design[data-agent-editing="true"] .canvas-design__preview,
 .canvas-design[data-agent-editing="true"] .canvas-design__document {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--oct-accent) 70%, transparent);
-  transition: box-shadow var(--oct-motion-base) var(--oct-ease-standard);
 }
 
 .canvas-design__heading {
