@@ -6,6 +6,7 @@ import {
   loadMobileCoordinatorProposals,
   loadMobilePullRequestMergeState,
   mergeMobilePullRequest,
+  mergeMobilePullRequestStack,
   setMobileMergeWhenReady,
   observeMobilePullRequest,
   readMobileCodeNewestTurn,
@@ -237,6 +238,58 @@ describe("mobile pull-request merge", () => {
         repositoryName: "octant",
         number: 12,
       },
+    });
+  });
+
+  it("sends a stack merge with confirmed heads, destination branch, and owner unlock", async () => {
+    const sent: Array<{ path: string; body: string | undefined; proof: string | undefined }> = [];
+    const hostMemberId = "11111111-1111-4111-8111-111111111111";
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (request: {
+        path: string;
+        body?: string;
+        headers?: Record<string, string>;
+      }) => {
+        const proof = request.headers?.["x-octant-owner-unlock"];
+        sent.push({ path: request.path, body: request.body, proof });
+        return jsonResponse(
+          proof === undefined
+            ? { status: "owner-unlock-required", reason: "missing", hostMemberId }
+            : { status: "merged", merged: [12, 13] },
+        );
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const unlock = vi.fn(async () => ({ status: "signed" as const, proof: "c3RhY2s" }));
+    const outcome = await mergeMobilePullRequestStack(
+      transport,
+      {
+        projectId: target.projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        method: "squash",
+        baseBranch: "main",
+        items: [
+          { number: 12, headSha: head },
+          { number: 13, headSha: "b".repeat(40) },
+        ],
+      },
+      unlock,
+    );
+    expect(outcome).toEqual({ status: "merged", merged: [12, 13] });
+    expect(sent.map((entry) => entry.path)).toEqual([
+      "/api/code/project-pull-requests/merge-stack",
+      "/api/code/project-pull-requests/merge-stack",
+    ]);
+    expect(sent.map((entry) => entry.proof)).toEqual([undefined, "c3RhY2s"]);
+    expect(JSON.parse(sent[0]?.body ?? "{}")).toMatchObject({
+      confirmed: true,
+      baseBranch: "main",
+      method: "squash",
+      items: [
+        { number: 12, headSha: head },
+        { number: 13, headSha: "b".repeat(40) },
+      ],
     });
   });
 

@@ -1,8 +1,14 @@
 import {
+  CodeProjectPullRequestActionContext,
+  CodeProjectPullRequestActionOutcome,
+  CodeProjectPullRequestDetailView,
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
+  GithubAuthenticationSnapshot,
+  type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
+  type CodeProjectPullRequestConnection,
   decodeHostAnswer,
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestRow,
@@ -18,13 +24,38 @@ export type MobilePullRequestList =
   | {
       readonly status: "ready";
       readonly hostId: string;
+      readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
       readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
       readonly freshness: CodeProjectPullRequestFreshness;
       /** The host listed only part of what it knows of. */
       readonly truncated: boolean;
     }
   | { readonly status: "refused"; readonly hostId: string; readonly message: string }
-  | { readonly status: "unavailable"; readonly hostId: string; readonly message: string };
+  | {
+      readonly status: "unavailable";
+      readonly hostId: string;
+      readonly message: string;
+      /** Distinguishes an unreachable host from a host-side or decode error. */
+      readonly reason?: "unreachable" | "unavailable" | "error";
+    };
+
+async function readHostFailureMessage(response: Response): Promise<string | undefined> {
+  try {
+    const parsed: unknown = await response.json();
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "message" in parsed &&
+      typeof parsed.message === "string" &&
+      parsed.message.trim().length > 0
+    ) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Fall back to the caller's plain sentence when the body is not JSON.
+  }
+  return undefined;
+}
 
 /**
  * Reads the host's cached overview, or, with `refresh`, asks the host to read
@@ -50,20 +81,30 @@ export async function listMobilePullRequests(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch {
-    return { status: "unavailable", hostId, message: "This computer could not be reached." };
+    return {
+      status: "unavailable",
+      hostId,
+      reason: "unreachable",
+      message: "This computer could not be reached.",
+    };
   }
   if (response.status === 401 || response.status === 403) {
     return {
       status: "refused",
       hostId,
-      message: "This computer does not share its pull requests with this phone.",
+      message:
+        (await readHostFailureMessage(response)) ??
+        "This computer does not share its pull requests with this phone.",
     };
   }
   if (!response.ok) {
     return {
       status: "unavailable",
       hostId,
-      message: "This computer cannot list pull requests right now.",
+      reason: response.status === 503 ? "unavailable" : "error",
+      message:
+        (await readHostFailureMessage(response)) ??
+        "This computer cannot list pull requests right now.",
     };
   }
   try {
@@ -71,6 +112,7 @@ export async function listMobilePullRequests(
     return {
       status: "ready",
       hostId,
+      projects: view.projects,
       rows: view.rows,
       freshness: view.freshness,
       truncated: view.repositoriesTruncated || view.pullRequestsTruncated,
@@ -79,8 +121,31 @@ export async function listMobilePullRequests(
     return {
       status: "unavailable",
       hostId,
+      reason: "error",
       message: "This computer sent a pull request list the phone cannot read.",
     };
+  }
+}
+
+/**
+ * The signed-in GitHub login on this computer, used only to answer "Needs my
+ * review" against `reviewRequestedFrom`. Returns undefined when unavailable.
+ */
+export async function readMobileGithubLogin(
+  transport: MobileRemoteTransport,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/github/authentication",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (!response.ok) return undefined;
+    const snapshot = decodeHostAnswer(GithubAuthenticationSnapshot)(await response.json());
+    return snapshot.account?.login;
+  } catch {
+    return undefined;
   }
 }
 
@@ -186,7 +251,6 @@ export async function setMobilePullRequestBabysit(
   }
 }
 
-/** Whether Babysit runs for the pull request now, and for which thread; undefined when unreadable. */
 /**
  * Babysit and Merge when ready as the computer holds them now. The overview's
  * row may predate either, so a pull request's page reads them when it opens.
@@ -213,5 +277,173 @@ export async function readMobilePullRequestSwitches(
     return { autoFix: view.autoFix, mergeWhenReadyOn: view.mergeWhenReady.status === "on" };
   } catch {
     return undefined;
+  }
+}
+
+export type MobilePullRequestDetailRead =
+  | { readonly status: "ready"; readonly view: CodeProjectPullRequestDetailView }
+  | { readonly status: "refused"; readonly message: string }
+  | { readonly status: "unavailable"; readonly message: string };
+
+/**
+ * Reads one pull request's full detail snapshot from the computer, either its
+ * cached snapshot or a fresh read from GitHub.
+ */
+export async function loadMobilePullRequestDetail(
+  transport: MobileRemoteTransport,
+  target: MobilePullRequestSwitchTarget,
+  options: { readonly refresh?: boolean; readonly signal?: AbortSignal } = {},
+): Promise<MobilePullRequestDetailRead> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path:
+        options.refresh === true
+          ? "/api/code/project-pull-requests/detail/refresh"
+          : "/api/code/project-pull-requests/detail",
+      contentType: "application/json",
+      body: JSON.stringify({
+        projectId: target.projectId,
+        repositoryOwner: target.repositoryOwner,
+        repositoryName: target.repositoryName,
+        number: target.number,
+      }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+  } catch {
+    return { status: "unavailable", message: "This computer could not be reached." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return {
+      status: "refused",
+      message:
+        (await readHostFailureMessage(response)) ??
+        "This computer does not share this pull request with this phone.",
+    };
+  }
+  if (!response.ok) {
+    return {
+      status: "unavailable",
+      message:
+        (await readHostFailureMessage(response)) ??
+        "This pull request could not be read right now.",
+    };
+  }
+  try {
+    return {
+      status: "ready",
+      view: decodeHostAnswer(CodeProjectPullRequestDetailView)(await response.json()),
+    };
+  } catch {
+    return {
+      status: "unavailable",
+      message: "This computer sent pull request details the phone cannot read.",
+    };
+  }
+}
+
+export type MobilePullRequestActionContextRead =
+  | CodeProjectPullRequestActionContext
+  | {
+      readonly status: "refused";
+      readonly reason: "not-authorized";
+      readonly hostMessage?: string;
+    };
+
+/**
+ * Reads the labels and open review threads for one pull request so the phone's
+ * controls name only what the repository and pull request actually hold.
+ */
+export async function readMobilePullRequestActionContext(
+  transport: MobileRemoteTransport,
+  target: MobilePullRequestSwitchTarget,
+  signal?: AbortSignal,
+): Promise<MobilePullRequestActionContextRead> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/project-pull-requests/action-context",
+      contentType: "application/json",
+      body: JSON.stringify({
+        projectId: target.projectId,
+        repositoryOwner: target.repositoryOwner,
+        repositoryName: target.repositoryName,
+        number: target.number,
+      }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  } catch {
+    return { status: "unavailable", reason: "disconnected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "refused",
+      reason: "not-authorized",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  if (!response.ok) {
+    return { status: "unavailable", reason: "unavailable" };
+  }
+  try {
+    return decodeHostAnswer(CodeProjectPullRequestActionContext)(await response.json());
+  } catch {
+    return { status: "unavailable", reason: "unavailable" };
+  }
+}
+
+export type MobilePullRequestActionResult =
+  | CodeProjectPullRequestActionOutcome
+  | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "disconnected" | "unavailable";
+      readonly hostMessage?: string;
+    };
+
+/**
+ * Sends one pull-request action (comment, reply, approve, request changes,
+ * close, reopen, or labels) through the computer's existing action route.
+ */
+export async function actOnMobilePullRequest(
+  transport: MobileRemoteTransport,
+  command: CodeProjectPullRequestActionCommand,
+  signal?: AbortSignal,
+): Promise<MobilePullRequestActionResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/project-pull-requests/actions",
+      contentType: "application/json",
+      body: JSON.stringify(command),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  } catch {
+    return { status: "unavailable", reason: "disconnected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "refused",
+      reason: "not-authorized",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  if (!response.ok) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "unavailable",
+      reason: "unavailable",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  try {
+    return decodeHostAnswer(CodeProjectPullRequestActionOutcome)(await response.json());
+  } catch {
+    return { status: "unavailable", reason: "unavailable" };
   }
 }

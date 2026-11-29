@@ -1,10 +1,35 @@
-import type { CodeProjectPullRequestRow, PullRequestBabysitStatus } from "@octant/contracts";
+import type {
+  MobilePullRequestActionContextRead,
+  MobilePullRequestActionResult,
+  MobilePullRequestList,
+} from "@octant/client-runtime";
+import type {
+  CodeProjectPullRequestConnection,
+  CodeProjectPullRequestRow,
+  PullRequestBabysitStatus,
+  PullRequestStackPlace,
+} from "@octant/contracts";
+import {
+  derivePullRequestStacks,
+  keepStacksTogether,
+  pullRequestStackPlaces,
+} from "@octant/domain/pull-request-stack-policy";
 import { MOBILE_COPY } from "../copy";
+import type { MobileHostHealth } from "../session/MobileHostSessionHub";
+import type {
+  PullRequestGroupBy,
+  PullRequestSort,
+  PullRequestViewFilter,
+} from "./savedPullRequestViews";
 
 /** One pull request as the phone lists it: the row a computer sent, and which computer. */
 export interface MobilePullRequest {
   readonly hostId: string;
   readonly row: CodeProjectPullRequestRow;
+  /** Set when the host is stale or unreachable and this row is kept read-only. */
+  readonly stale?: boolean;
+  /** Stack position when this open pull request is part of a same-repository stack. */
+  readonly stack?: PullRequestStackPlace;
 }
 
 export type MobilePullRequestGroupId = "needs-you" | "in-progress" | "ready" | "done";
@@ -19,9 +44,181 @@ export const MOBILE_PULL_REQUEST_GROUPS: ReadonlyArray<{
   { id: "done", label: MOBILE_COPY.pullRequestsDone },
 ];
 
+export interface MobilePullRequestGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly pullRequests: ReadonlyArray<MobilePullRequest>;
+}
+
+export type MobilePullRequestHostState =
+  | "loaded"
+  | "refreshing"
+  | "stale"
+  | "rate-limited"
+  | "empty"
+  | "unavailable"
+  | "error"
+  | "refused";
+
+/** Per-computer pull-request snapshot kept on the phone so stale hosts remain readable. */
+export interface HostPullRequestSnapshot {
+  readonly hostId: string;
+  readonly state: MobilePullRequestHostState;
+  readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
+  readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
+  readonly stale: boolean;
+  readonly truncated: boolean;
+  readonly notice?: string;
+}
+
+const STALE_HEALTH_KINDS: ReadonlySet<MobileHostHealth["kind"]> = new Set([
+  "stale",
+  "unavailable",
+  "unauthorized",
+  "incompatible",
+]);
+
+export function hostHealthIsStale(
+  hostId: string,
+  health: ReadonlyArray<MobileHostHealth>,
+): boolean {
+  const entry = health.find((item) => item.hostId === hostId);
+  return entry !== undefined && STALE_HEALTH_KINDS.has(entry.kind);
+}
+
+function formatRetryAfter(retryAfter: string | undefined): string | undefined {
+  if (retryAfter === undefined) return undefined;
+  const parsed = Date.parse(retryAfter);
+  if (!Number.isFinite(parsed)) return undefined;
+  try {
+    return new Date(parsed).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return retryAfter;
+  }
+}
+
+/**
+ * Reconciles fresh per-computer reads against previously loaded snapshots and
+ * host health. A computer that goes stale or unreachable keeps its last read
+ * pull requests listed, read-only, and marked stale.
+ */
+export function reconcileHostPullRequestLists(input: {
+  readonly previous: ReadonlyMap<string, HostPullRequestSnapshot>;
+  readonly incoming: ReadonlyArray<MobilePullRequestList>;
+  readonly hostIds: ReadonlyArray<string>;
+  readonly health: ReadonlyArray<MobileHostHealth>;
+}): ReadonlyMap<string, HostPullRequestSnapshot> {
+  const byHost = new Map<string, MobilePullRequestList>(
+    input.incoming.map((entry) => [entry.hostId, entry] as const),
+  );
+  const next = new Map<string, HostPullRequestSnapshot>();
+  for (const hostId of input.hostIds) {
+    const prior = input.previous.get(hostId);
+    const list = byHost.get(hostId);
+    const healthStale = hostHealthIsStale(hostId, input.health);
+    if (list === undefined) {
+      if (prior !== undefined) {
+        next.set(hostId, {
+          ...prior,
+          state: "stale",
+          stale: true,
+          notice: MOBILE_COPY.pullRequestsHostStale,
+        });
+      } else if (healthStale) {
+        next.set(hostId, {
+          hostId,
+          state: "unavailable",
+          rows: [],
+          projects: [],
+          stale: true,
+          truncated: false,
+          notice: MOBILE_COPY.pullRequestsHostStale,
+        });
+      }
+      continue;
+    }
+    if (list.status === "ready") {
+      const rateLimited =
+        list.freshness.status === "stale" && list.freshness.staleReason === "rate-limited";
+      const stale = healthStale || list.freshness.status === "stale";
+      const retryTime = formatRetryAfter(list.freshness.retryAfter);
+      const notice = rateLimited
+        ? retryTime === undefined
+          ? MOBILE_COPY.pullRequestsRateLimited
+          : MOBILE_COPY.pullRequestsRateLimitedUntil(retryTime)
+        : healthStale
+          ? MOBILE_COPY.pullRequestsHostStale
+          : list.freshness.status === "stale"
+            ? MOBILE_COPY.pullRequestsStale
+            : undefined;
+      const state: MobilePullRequestHostState = rateLimited
+        ? "rate-limited"
+        : stale
+          ? "stale"
+          : list.freshness.status === "empty" || list.rows.length === 0
+            ? "empty"
+            : "loaded";
+      next.set(hostId, {
+        hostId,
+        state,
+        rows: stale && list.rows.length === 0 && prior !== undefined ? prior.rows : list.rows,
+        projects:
+          stale && list.projects.length === 0 && prior !== undefined
+            ? prior.projects
+            : list.projects,
+        stale,
+        truncated: list.truncated,
+        ...(notice === undefined ? {} : { notice }),
+      });
+      continue;
+    }
+    // Failed/unreachable/refused read: keep previously loaded rows marked stale
+    // (except when refused, where the host explicitly withdrew read access).
+    if (list.status === "refused") {
+      next.set(hostId, {
+        hostId,
+        state: "refused",
+        rows: [],
+        projects: [],
+        stale: false,
+        truncated: false,
+        notice: list.message,
+      });
+      continue;
+    }
+    if (prior !== undefined && prior.rows.length > 0) {
+      next.set(hostId, {
+        ...prior,
+        state: "stale",
+        stale: true,
+        notice: list.message,
+      });
+    } else {
+      next.set(hostId, {
+        hostId,
+        state: list.reason === "error" ? "error" : "unavailable",
+        rows: [],
+        projects: [],
+        stale: true,
+        truncated: false,
+        notice: list.message,
+      });
+    }
+  }
+  return next;
+}
+
 export function pullRequestKey(pullRequest: MobilePullRequest): string {
   const { row } = pullRequest;
   return `${pullRequest.hostId}:${row.projectId}:${row.repositoryOwner}/${row.repositoryName}#${row.number}`;
+}
+
+export function pullRequestRepository(row: CodeProjectPullRequestRow): string {
+  return `${row.repositoryOwner}/${row.repositoryName}`;
+}
+
+function repoGroupSlug(owner: string, name: string): string {
+  return `repo-${owner.toLowerCase()}-${name.toLowerCase()}`.replace(/[^a-z0-9-]+/g, "-");
 }
 
 // A watch that stopped and waits on the person, rather than one still at work.
@@ -67,24 +264,261 @@ export function pullRequestGroup(row: CodeProjectPullRequestRow): MobilePullRequ
   return "in-progress";
 }
 
-/** The groups that hold a pull request, in list order, each newest first. */
-export function groupPullRequests(pullRequests: ReadonlyArray<MobilePullRequest>): ReadonlyArray<{
-  readonly id: MobilePullRequestGroupId;
-  readonly label: string;
-  readonly pullRequests: ReadonlyArray<MobilePullRequest>;
-}> {
+function timeOf(iso: string | undefined): number {
+  if (iso === undefined) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function createdTimeOf(row: CodeProjectPullRequestRow): number | undefined {
+  if (row.createdAt === undefined) return undefined;
+  const parsed = Date.parse(row.createdAt);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** Sorts pull requests in place on a fresh copy (Hermes has no `toSorted`). */
+export function sortMobilePullRequests(
+  pullRequests: ReadonlyArray<MobilePullRequest>,
+  sort: PullRequestSort,
+): ReadonlyArray<MobilePullRequest> {
+  const newestFirst = (a: MobilePullRequest, b: MobilePullRequest) =>
+    timeOf(b.row.updatedAt) - timeOf(a.row.updatedAt) || b.row.number - a.row.number;
+  const copy = [...pullRequests];
+  if (sort === "stalest") return copy.sort((a, b) => -newestFirst(a, b));
+  if (sort === "newest" || sort === "oldest") {
+    const direction = sort === "newest" ? -1 : 1;
+    return copy.sort((a, b) => {
+      const createdA = createdTimeOf(a.row);
+      const createdB = createdTimeOf(b.row);
+      if (createdA === undefined || createdB === undefined) {
+        return Number(createdA === undefined) - Number(createdB === undefined) || newestFirst(a, b);
+      }
+      return direction * (createdA - createdB) || newestFirst(a, b);
+    });
+  }
+  if (sort === "repository") {
+    return copy.sort(
+      (a, b) =>
+        pullRequestRepository(a.row).localeCompare(pullRequestRepository(b.row), undefined, {
+          sensitivity: "base",
+        }) || newestFirst(a, b),
+    );
+  }
+  return copy.sort(newestFirst);
+}
+
+/** Whether a pull request asks the signed-in person for a review. */
+export function pullRequestNeedsMyReview(
+  row: CodeProjectPullRequestRow,
+  viewerLogin: string | undefined,
+): boolean {
+  if (row.state !== "open" || row.reviewRequestedFrom === undefined) return false;
+  if (viewerLogin === undefined || viewerLogin.trim().length === 0) return false;
+  const wanted = viewerLogin.trim().toLowerCase();
+  return row.reviewRequestedFrom.some((login) => login.toLowerCase() === wanted);
+}
+
+/**
+ * Applies search, scope (computer + Project), state, and review filters, sorts,
+ * annotates stack places from each host's full open rows, and keeps stacks
+ * together bottom-first.
+ */
+export function filterAndSortMobilePullRequests(input: {
+  readonly snapshots: ReadonlyMap<string, HostPullRequestSnapshot>;
+  readonly filter: PullRequestViewFilter;
+  readonly viewerLogins: ReadonlyMap<string, string>;
+}): ReadonlyArray<MobilePullRequest> {
+  const { snapshots, filter, viewerLogins } = input;
+  const wanted = filter.query.trim().toLowerCase();
+  const stackPlaceByKey = new Map<string, PullRequestStackPlace>();
+  const stacksByHost = new Map<string, ReadonlyArray<ReadonlyArray<CodeProjectPullRequestRow>>>();
+  const matched: MobilePullRequest[] = [];
+
+  for (const snapshot of snapshots.values()) {
+    const stacks = derivePullRequestStacks(snapshot.rows);
+    stacksByHost.set(snapshot.hostId, stacks);
+    const places = pullRequestStackPlaces(stacks);
+    for (const [row, place] of places) {
+      stackPlaceByKey.set(pullRequestKey({ hostId: snapshot.hostId, row }), place);
+    }
+
+    if (filter.hostId !== "all" && snapshot.hostId !== filter.hostId) continue;
+    const viewerLogin = viewerLogins.get(snapshot.hostId);
+    for (const row of snapshot.rows) {
+      if (
+        filter.project !== "all" &&
+        (snapshot.hostId !== filter.project.hostId ||
+          String(row.projectId) !== filter.project.projectId)
+      ) {
+        continue;
+      }
+      if (wanted.length > 0) {
+        const repo = pullRequestRepository(row).toLowerCase();
+        const hay =
+          row.title.toLowerCase().includes(wanted) ||
+          repo.includes(wanted) ||
+          `#${row.number}`.includes(wanted) ||
+          row.author.toLowerCase().includes(wanted) ||
+          row.headBranch.toLowerCase().includes(wanted) ||
+          row.baseBranch.toLowerCase().includes(wanted) ||
+          row.projectName.toLowerCase().includes(wanted);
+        if (!hay) continue;
+      }
+      if (filter.stateFilter === "open" && (row.state !== "open" || row.draft)) continue;
+      if (filter.stateFilter === "draft" && !(row.state === "open" && row.draft)) continue;
+      if (filter.stateFilter === "needs-you" && pullRequestGroup(row) !== "needs-you") continue;
+      if (filter.stateFilter === "ready" && pullRequestGroup(row) !== "ready") continue;
+      if (filter.stateFilter === "done" && pullRequestGroup(row) !== "done") continue;
+
+      if (
+        filter.reviewFilter === "needs-my-review" &&
+        !pullRequestNeedsMyReview(row, viewerLogin)
+      ) {
+        continue;
+      }
+      if (filter.reviewFilter === "pending" && row.review !== "pending") continue;
+      if (filter.reviewFilter === "changes-requested" && row.review !== "changes-requested") {
+        continue;
+      }
+      if (filter.reviewFilter === "approved" && row.review !== "approved") continue;
+
+      const key = pullRequestKey({ hostId: snapshot.hostId, row });
+      const stack = stackPlaceByKey.get(key);
+      matched.push({
+        hostId: snapshot.hostId,
+        row,
+        ...(snapshot.stale ? { stale: true } : {}),
+        ...(stack === undefined ? {} : { stack }),
+      });
+    }
+  }
+
+  const sorted = sortMobilePullRequests(matched, filter.sort);
+  const allStacks = [...stacksByHost.entries()].flatMap(([hostId, stacks]) =>
+    stacks.map((stack) =>
+      stack
+        .map((row) => sorted.find((item) => item.hostId === hostId && item.row === row))
+        .filter((item): item is MobilePullRequest => item !== undefined),
+    ),
+  );
+  return keepStacksTogether(
+    sorted,
+    allStacks.filter((stack) => stack.length > 1),
+  );
+}
+
+/** The groups that hold a pull request, in status order, preserving incoming sort order. */
+export function groupPullRequests(
+  pullRequests: ReadonlyArray<MobilePullRequest>,
+): ReadonlyArray<MobilePullRequestGroup> {
   return MOBILE_PULL_REQUEST_GROUPS.flatMap((group) => {
-    // A copy sorted in place: Hermes has no `toSorted`.
-    const held = pullRequests
-      .filter((entry) => pullRequestGroup(entry.row) === group.id)
-      .sort((a, b) => b.row.updatedAt.localeCompare(a.row.updatedAt));
-    return held.length === 0 ? [] : [{ ...group, pullRequests: held }];
+    const held = pullRequests.filter((entry) => pullRequestGroup(entry.row) === group.id);
+    return held.length === 0 ? [] : [{ id: group.id, label: group.label, pullRequests: held }];
   });
+}
+
+/**
+ * Groups pull requests by repository (`owner/name`), keeping the order each
+ * repository first appears in the sorted list.
+ */
+export function groupPullRequestsByRepository(
+  pullRequests: ReadonlyArray<MobilePullRequest>,
+): ReadonlyArray<MobilePullRequestGroup> {
+  const groups: Array<{
+    readonly id: string;
+    readonly key: string;
+    readonly label: string;
+    readonly pullRequests: MobilePullRequest[];
+  }> = [];
+  for (const entry of pullRequests) {
+    const label = pullRequestRepository(entry.row);
+    const key = label.toLowerCase();
+    const existing = groups.find((group) => group.key === key);
+    if (existing === undefined) {
+      groups.push({
+        id: repoGroupSlug(entry.row.repositoryOwner, entry.row.repositoryName),
+        key,
+        label,
+        pullRequests: [entry],
+      });
+    } else {
+      existing.pullRequests.push(entry);
+    }
+  }
+  return groups.map(({ id, label, pullRequests: held }) => ({
+    id,
+    label,
+    pullRequests: held,
+  }));
+}
+
+export function groupMobilePullRequests(
+  pullRequests: ReadonlyArray<MobilePullRequest>,
+  groupBy: PullRequestGroupBy,
+): ReadonlyArray<MobilePullRequestGroup> {
+  return groupBy === "repository"
+    ? groupPullRequestsByRepository(pullRequests)
+    : groupPullRequests(pullRequests);
+}
+
+/** Finds the stack (bottom-first) containing `row` among one host's rows, or empty if unstacked. */
+export function pullRequestStackForRow(
+  row: Pick<
+    CodeProjectPullRequestRow,
+    "projectId" | "repositoryOwner" | "repositoryName" | "number"
+  >,
+  sameHostRows: ReadonlyArray<CodeProjectPullRequestRow>,
+): ReadonlyArray<CodeProjectPullRequestRow> {
+  const stacks = derivePullRequestStacks(sameHostRows);
+  return (
+    stacks.find((stack) =>
+      stack.some(
+        (entry) =>
+          String(entry.projectId) === String(row.projectId) &&
+          entry.repositoryOwner.toLowerCase() === row.repositoryOwner.toLowerCase() &&
+          entry.repositoryName.toLowerCase() === row.repositoryName.toLowerCase() &&
+          entry.number === row.number,
+      ),
+    ) ?? []
+  );
+}
+
+/** Connected Projects across paired computers for the Project scope picker. */
+export interface PullRequestProjectOption {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly name: string;
+}
+
+export function listPullRequestProjects(
+  snapshots: ReadonlyMap<string, HostPullRequestSnapshot>,
+  hostFilter: "all" | string,
+): ReadonlyArray<PullRequestProjectOption> {
+  const seen = new Set<string>();
+  const options: PullRequestProjectOption[] = [];
+  const add = (hostId: string, projectId: string, name: string) => {
+    const key = `${hostId}:${projectId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    options.push({ hostId, projectId, name });
+  };
+  for (const snapshot of snapshots.values()) {
+    if (hostFilter !== "all" && snapshot.hostId !== hostFilter) continue;
+    for (const project of snapshot.projects) {
+      if (project.kind === "connected") {
+        add(snapshot.hostId, String(project.projectId), project.projectName);
+      }
+    }
+    for (const row of snapshot.rows) {
+      add(snapshot.hostId, String(row.projectId), row.projectName);
+    }
+  }
+  return options.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
 export type PullRequestTone = "success" | "danger" | "warning" | "merged" | "neutral";
 
-export function pullRequestStateChip(row: CodeProjectPullRequestRow): {
+export function pullRequestStateChip(row: Pick<CodeProjectPullRequestRow, "state" | "draft">): {
   readonly label: string;
   readonly tone: PullRequestTone;
 } {
@@ -92,6 +526,34 @@ export function pullRequestStateChip(row: CodeProjectPullRequestRow): {
   if (row.state === "closed") return { label: MOBILE_COPY.pullRequestClosed, tone: "danger" };
   if (row.draft) return { label: MOBILE_COPY.pullRequestDraft, tone: "neutral" };
   return { label: MOBILE_COPY.pullRequestOpen, tone: "success" };
+}
+
+/**
+ * The single quiet trailing attention chip matching desktop's row anatomy:
+ * only the one fact that holds the pull request back, or undefined when ready.
+ */
+export function pullRequestRowAttention(
+  row: CodeProjectPullRequestRow,
+): { readonly label: string; readonly tone: PullRequestTone } | undefined {
+  if (row.state === "merged") return { label: MOBILE_COPY.pullRequestMerged, tone: "merged" };
+  if (row.state === "closed") return { label: MOBILE_COPY.pullRequestClosed, tone: "danger" };
+  if (row.draft) return undefined;
+  if (row.mergeability === "conflicting") {
+    return { label: MOBILE_COPY.pullRequestConflicting, tone: "danger" };
+  }
+  if (row.checks === "failing") {
+    return { label: MOBILE_COPY.pullRequestChecksFailing, tone: "danger" };
+  }
+  if (row.review === "changes-requested") {
+    return { label: MOBILE_COPY.pullRequestReviewChanges, tone: "danger" };
+  }
+  if (row.checks === "pending") {
+    return { label: MOBILE_COPY.pullRequestChecksPending, tone: "warning" };
+  }
+  if (row.review === "pending") {
+    return { label: MOBILE_COPY.pullRequestReviewPending, tone: "warning" };
+  }
+  return undefined;
 }
 
 export function pullRequestChecks(row: CodeProjectPullRequestRow): {
@@ -193,4 +655,52 @@ export function pullRequestMergeWhenReadyOn(input: {
   readonly row: Pick<CodeProjectPullRequestRow, "merging">;
 }): boolean {
   return input.turnedHere ?? (input.switchRead || input.row.merging === "auto-merge");
+}
+
+/** Action context refusal or unavailability wording, preserving the host's own words. */
+export function pullRequestActionContextCopy(
+  context: Exclude<MobilePullRequestActionContextRead, { readonly status: "read" }>,
+): string {
+  if ("hostMessage" in context && context.hostMessage !== undefined) return context.hostMessage;
+  if (context.status === "refused") {
+    return "This computer does not allow pull-request actions from this phone.";
+  }
+  return context.reason === "unauthenticated"
+    ? "GitHub authentication is unavailable, so labels and review threads could not be read."
+    : context.reason === "disconnected"
+      ? "GitHub could not be reached, so labels and review threads could not be read."
+      : "Labels and review threads could not be read.";
+}
+
+/** Action refusal or unavailability wording, preserving the host's own words. */
+export function pullRequestActionRefusalCopy(
+  outcome: Exclude<MobilePullRequestActionResult, { readonly status: "done" }>,
+): string {
+  if ("hostMessage" in outcome && outcome.hostMessage !== undefined) return outcome.hostMessage;
+  if (outcome.status === "unavailable") {
+    return outcome.reason === "unauthenticated"
+      ? "That did not go through: GitHub authentication is unavailable."
+      : outcome.reason === "disconnected"
+        ? "That did not go through: GitHub could not be reached."
+        : "That did not go through: the GitHub command is unavailable.";
+  }
+  const reason =
+    outcome.reason === "not-authorized"
+      ? "this computer does not allow this action from this phone"
+      : outcome.reason === "not-open"
+        ? "the pull request is not open"
+        : outcome.reason === "not-closed"
+          ? "the pull request is not closed"
+          : outcome.reason === "merged"
+            ? "the pull request is already merged"
+            : outcome.reason === "stale"
+              ? "the pull request has a newer commit than the one you read; refresh and check it"
+              : outcome.reason === "own-pull-request"
+                ? "GitHub does not let you review your own pull request"
+                : outcome.reason === "label-not-found"
+                  ? "the repository does not have that label"
+                  : outcome.reason === "invalid"
+                    ? "GitHub did not accept that text or thread"
+                    : "GitHub rejected it";
+  return `That did not go through: ${reason}.`;
 }

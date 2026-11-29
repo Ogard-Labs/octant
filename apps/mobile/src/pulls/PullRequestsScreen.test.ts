@@ -2,13 +2,17 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
 import { RootNavigator } from "../navigation/RootNavigator";
-import { pullRequestMergeWhenReadyOn } from "./pullRequestPresentation";
+import {
+  pullRequestMergeWhenReadyOn,
+  reconcileHostPullRequestLists,
+} from "./pullRequestPresentation";
 
 const context = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -30,6 +34,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileCodeProjects: async () => [],
 }));
 vi.mock("react-native-screens", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -73,12 +78,38 @@ vi.mock("../inbox/CodeDeliveryTargetSheet", () => ({ CodeDeliveryTargetSheet: ()
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/HomeComposerSheet", () => ({ HomeComposerSheet: () => null }));
 vi.mock("../inbox/ThreadScreen", () => ({
-  ThreadScreen: (props: { readonly selected?: MobileInboxRow }) =>
-    createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
+  ThreadScreen: (props: {
+    readonly selected?: MobileInboxRow;
+    readonly onOpenPullRequest?: (pullRequest: unknown) => void;
+  }) =>
+    createElement(
+      "div",
+      null,
+      createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
+      props.selected?.pullRequests !== undefined && props.onOpenPullRequest !== undefined
+        ? createElement(
+            "button",
+            {
+              "data-testid": "mobile-thread-pull-request-open",
+              onClick: () =>
+                props.onOpenPullRequest?.({
+                  hostId: props.selected?.hostId ?? "",
+                  target: {
+                    projectId: props.selected?.pullRequests?.projectId ?? "",
+                    repositoryOwner: props.selected?.pullRequests?.repositoryOwner ?? "",
+                    repositoryName: props.selected?.pullRequests?.repositoryName ?? "",
+                    number: props.selected?.pullRequests?.number ?? 0,
+                  },
+                }),
+            },
+            "Open pull request",
+          )
+        : null,
+    ),
 }));
 vi.mock("../ui/CountTile", () => ({ CountTile: () => null }));
 
-const scenario = createMobileMockScenario("full");
+let scenario = createMobileMockScenario("full");
 const studio = "11111111-1111-4111-8111-111111111111";
 const reviewThread = "60000000-0000-4000-8000-000000000001";
 const resumeThread = "60000000-0000-4000-8000-000000000002";
@@ -119,6 +150,8 @@ function rowsIn(group: string): ReadonlyArray<string> {
 }
 
 beforeEach(async () => {
+  globalThis.localStorage?.clear();
+  scenario = createMobileMockScenario("full");
   context.session = {
     environment: { kind: "mock", scenarioId: "full", label: "Full", offlineDemo: true },
     hosts: scenario.hosts,
@@ -142,6 +175,18 @@ beforeEach(async () => {
       title: "Polish the mobile review loop",
       status: "active",
       freshness: "2026-08-10T09:30:00.000Z",
+      projectId: "20000000-0000-4000-8000-000000000002",
+      pullRequests: {
+        number: 812,
+        count: 1,
+        state: "open",
+        projectId: "20000000-0000-4000-8000-000000000002",
+        repositoryOwner: "octocat",
+        repositoryName: "octant",
+        checks: "passing",
+        mergeability: "mergeable",
+        readyToMerge: true,
+      },
     },
   ];
   await mount();
@@ -260,6 +305,307 @@ describe("the phone's pull requests", () => {
     expect(seen(`mobile-pr-babysit-on-${resumeThread}`)).toBeUndefined();
     expect(asked).toEqual(["Turn off Babysit?", "Turn on Babysit?"]);
     vi.restoreAllMocks();
+  });
+
+  it("lists pull requests from two computers in one list, grouped by repository", async () => {
+    await press("mobile-prs-group-by");
+    await press("mobile-prs-group-by-repository");
+    expect(rowsIn("repo-octocat-octant")).toEqual([
+      "mobile-pr-row-812",
+      "mobile-pr-row-815",
+      "mobile-pr-row-809",
+    ]);
+    expect(rowsIn("repo-octocat-octant-site")).toEqual(["mobile-pr-row-44", "mobile-pr-row-47"]);
+  });
+
+  it("a stale computer's pull requests stay listed, marked stale", async () => {
+    const travel = "22222222-2222-4222-8222-222222222222";
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      health: [{ hostId: travel, kind: "stale", label: "Travel Mac" }],
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+    expect(seen("mobile-pr-row-44")).toBeDefined();
+    expect(seen("mobile-pr-stale-44")?.textContent).toContain("Stale");
+    expect(seen("mobile-pr-row-44")?.getAttribute("aria-label")).toContain("Stale");
+  });
+
+  it("a saved view restores its search, filters, sort and scope", async () => {
+    await press("mobile-prs-group-by");
+    await press("mobile-prs-group-by-repository");
+    await press("mobile-prs-filter-state");
+    await press("mobile-prs-filter-state-draft");
+    await press("mobile-prs-sort");
+    await press("mobile-prs-sort-stalest");
+    await press("mobile-prs-filter-host");
+    await press(`mobile-prs-filter-host-${studio}`);
+    expect(seen("mobile-pr-row-809")).toBeDefined();
+    expect(seen("mobile-pr-row-812")).toBeUndefined();
+
+    await press("mobile-prs-views");
+    const nameInput = seen("mobile-prs-view-name-input") as HTMLInputElement | undefined;
+    if (nameInput === undefined) throw new Error("mobile-prs-view-name-input is not shown");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(nameInput, "Studio drafts");
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+    await press("mobile-prs-view-save");
+
+    // Reset back to default, confirming all PRs show again.
+    await press("mobile-prs-views");
+    await press("mobile-prs-view-reset");
+    expect(seen("mobile-pr-row-812")).toBeDefined();
+    expect(seen("mobile-pr-row-44")).toBeDefined();
+
+    // Restore the saved view and confirm scope, filter, sort, and grouping return.
+    await press("mobile-prs-views");
+    await press("mobile-prs-saved-view-0");
+    expect(seen("mobile-pr-row-809")).toBeDefined();
+    expect(seen("mobile-pr-row-812")).toBeUndefined();
+    expect(seen("mobile-pr-row-44")).toBeUndefined();
+  });
+
+  it("approving sends the approve action and shows the host's answer", async () => {
+    await press("mobile-pr-row-815");
+    await press("mobile-pr-tab-conversation");
+    await press("mobile-pr-action-approve");
+    expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
+  });
+
+  it("merge sends the head the person reviewed, and a moved head is refused with the reason", async () => {
+    const movedHead = "f".repeat(40);
+    const sentHeads: string[] = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (request.path === "/api/code/project-pull-requests/detail/refresh") {
+          const response = await baseStudio.authenticatedFetch(request);
+          const json = (await response.json()) as {
+            detail: Record<string, unknown>;
+          };
+          json.detail.headSha = movedHead;
+          return Response.json(json);
+        }
+        if (request.path === "/api/code/project-pull-requests/merge") {
+          const parsed = JSON.parse(String(request.body ?? "{}")) as { headSha?: string };
+          if (parsed.headSha !== undefined) sentHeads.push(parsed.headSha);
+          return Response.json({ status: "refused", reason: "stale" });
+        }
+        return baseStudio.authenticatedFetch(request);
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+
+    await press("mobile-pr-row-812");
+    await press("mobile-pr-merge-open");
+    await press("mobile-pr-merge-confirm");
+    expect(sentHeads).toEqual([movedHead]);
+    expect(seen("mobile-pr-merge-notice")?.textContent).toContain("changed since you reviewed it");
+  });
+
+  it("a thread's linked pull request opens the same page as the PRs tab", async () => {
+    await press("mobile-pr-row-812");
+    await press(`mobile-pr-thread-${reviewThread}`);
+    expect(seen("thread")?.textContent).toContain(reviewThread);
+    await press("mobile-thread-pull-request-open");
+    expect(seen("mobile-pr-detail")).toBeDefined();
+    expect(seen("mobile-pr-detail")?.textContent).toContain("Polish the native mobile review loop");
+  });
+
+  it("filters to pull requests waiting on the person's review", async () => {
+    await press("mobile-prs-filter-review");
+    await press("mobile-prs-filter-review-needs-my-review");
+    expect(seen("mobile-pr-row-815")).toBeDefined();
+    expect(seen("mobile-pr-row-812")).toBeUndefined();
+    expect(seen("mobile-pr-row-44")).toBeUndefined();
+  });
+
+  it("renders the description task list and opens a changed file in the native diff view", async () => {
+    await press("mobile-pr-row-812");
+    const description = seen("mobile-pr-description")?.textContent ?? "";
+    expect(description).toContain("☑");
+    expect(description).toContain("☐");
+    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+
+    await press("mobile-pr-tab-changes");
+    expect(seen("mobile-pr-commit-0")).toBeDefined();
+    await press("mobile-pr-file-0");
+    expect(seen("mobile-pr-unified-diff")).toBeDefined();
+    await press("mobile-pr-file-diff-back");
+    expect(seen("mobile-pr-files")).toBeDefined();
+  });
+
+  it("merges a pull request stack from the bottom layer with every reviewed head", async () => {
+    const stackBodies: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (request.path === "/api/code/project-pull-requests") {
+          const response = await baseStudio.authenticatedFetch(request);
+          const json = (await response.json()) as {
+            rows: Array<Record<string, unknown>>;
+          };
+          for (const entry of json.rows) {
+            if (entry.number === 815) {
+              entry.baseBranch = "feature/issue-812-mobile-polish-mock";
+              entry.mergeability = "mergeable";
+            }
+          }
+          return Response.json(json);
+        }
+        if (request.path === "/api/code/project-pull-requests/detail/refresh") {
+          const response = await baseStudio.authenticatedFetch(request);
+          const json = (await response.json()) as {
+            detail: Record<string, unknown>;
+          };
+          const reqBody = JSON.parse(String(request.body ?? "{}")) as { number?: number };
+          if (reqBody.number === 815) {
+            json.detail.baseBranch = "feature/issue-812-mobile-polish-mock";
+            json.detail.mergeability = "mergeable";
+            json.detail.checks = [{ name: "CI", state: "success" }];
+          }
+          return Response.json(json);
+        }
+        if (request.path === "/api/code/project-pull-requests/merge-stack") {
+          stackBodies.push(JSON.parse(String(request.body ?? "{}")) as Record<string, unknown>);
+          return Response.json({ status: "merged", mergedCount: 2, totalCount: 2 });
+        }
+        return baseStudio.authenticatedFetch(request);
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await mount();
+
+    await press("mobile-pr-row-812");
+    expect(seen("mobile-pr-stack")).toBeDefined();
+    await press("mobile-pr-merge-stack-open");
+    await press("mobile-pr-merge-stack-confirm");
+    expect(stackBodies).toHaveLength(1);
+    expect(stackBodies[0]?.confirmed).toBe(true);
+    expect(stackBodies[0]?.baseBranch).toBe("main");
+    const items = stackBodies[0]?.items as ReadonlyArray<Record<string, unknown>> | undefined;
+    expect(items?.map((item) => item.number)).toEqual([812, 815]);
+    expect(
+      items?.every((item) => typeof item.headSha === "string" && item.headSha.length === 40),
+    ).toBe(true);
+  });
+});
+
+describe("host pull request reconciliation", () => {
+  it("retains previously loaded pull requests as stale when a host hits a rate limit", () => {
+    const initialView = decodeCodeProjectPullRequestView({
+      version: 1,
+      query: { version: 1 },
+      projects: [
+        {
+          kind: "connected",
+          projectId: "20000000-0000-4000-8000-000000000002",
+          projectName: "Octant",
+          repositoryOwner: "octocat",
+          repositoryName: "octant",
+        },
+      ],
+      rows: [
+        {
+          projectId: "20000000-0000-4000-8000-000000000002",
+          projectName: "Octant",
+          repositoryOwner: "octocat",
+          repositoryName: "octant",
+          number: 812,
+          title: "Keep stale rows visible",
+          author: "octocat",
+          baseBranch: "main",
+          headBranch: "feat/keep-stale",
+          draft: false,
+          state: "open",
+          checks: "passing",
+          mergeability: "mergeable",
+          review: "approved",
+          updatedAt: "2026-08-10T09:20:00.000Z",
+          linkedThreads: [],
+        },
+      ],
+      repositoriesTruncated: false,
+      pullRequestsTruncated: false,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-10T09:30:00.000Z" },
+      generatedAt: "2026-08-10T09:30:00.000Z",
+    });
+    const initial = reconcileHostPullRequestLists({
+      previous: new Map(),
+      hostIds: [studio],
+      health: [],
+      incoming: [
+        {
+          hostId: studio,
+          status: "ready",
+          projects: initialView.projects,
+          rows: initialView.rows,
+          freshness: initialView.freshness,
+          truncated: false,
+        },
+      ],
+    });
+    const rateLimitedView = decodeCodeProjectPullRequestView({
+      version: 1,
+      query: { version: 1 },
+      projects: [],
+      rows: [],
+      repositoriesTruncated: false,
+      pullRequestsTruncated: false,
+      freshness: {
+        status: "stale",
+        staleReason: "rate-limited",
+        lastSuccessfulRefreshAt: "2026-08-10T09:30:00.000Z",
+        retryAfter: "2026-08-10T09:45:00.000Z",
+      },
+      generatedAt: "2026-08-10T09:31:00.000Z",
+    });
+    const afterRateLimit = reconcileHostPullRequestLists({
+      previous: initial,
+      hostIds: [studio],
+      health: [],
+      incoming: [
+        {
+          hostId: studio,
+          status: "ready",
+          projects: initialView.projects,
+          rows: rateLimitedView.rows,
+          freshness: rateLimitedView.freshness,
+          truncated: false,
+        },
+      ],
+    });
+    const entry = afterRateLimit.get(studio);
+    expect(entry?.state).toBe("rate-limited");
+    expect(entry?.stale).toBe(true);
+    expect(entry?.rows.map((row) => row.number)).toEqual([812]);
   });
 });
 

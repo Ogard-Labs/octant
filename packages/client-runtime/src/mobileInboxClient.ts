@@ -71,6 +71,12 @@ export interface MobileRowPullRequests {
   readonly number: number;
   readonly count: number;
   readonly state: ThreadBoardPullRequestSummary["state"];
+  /** Repository identity for opening the pull request directly from the thread. */
+  readonly projectId?: string;
+  readonly repositoryOwner?: string;
+  readonly repositoryName?: string;
+  readonly baseBranch?: string;
+  readonly headBranch?: string;
   /** The first one's checks, mergeability and merge state; absent when only the delivery link is known. */
   readonly checks?: ThreadBoardPullRequestSummary["checks"];
   readonly mergeability?: ThreadBoardPullRequestSummary["mergeability"];
@@ -438,6 +444,19 @@ function rowsFromMobileInboxBootstrap(
   });
 }
 
+function splitRepository(baseRepository: string):
+  | {
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+    }
+  | undefined {
+  const [owner, name, ...rest] = baseRepository.split("/");
+  if (owner === undefined || name === undefined || rest.length > 0 || owner === "" || name === "") {
+    return undefined;
+  }
+  return { repositoryOwner: owner, repositoryName: name };
+}
+
 /** A delivery branch's linked pull request stands in until the board has summaries. */
 function cardPullRequests(card: CodeBoardView["cards"][number]): MobileRowPullRequests | undefined {
   const [first] = card.pullRequestSummaries.items;
@@ -446,15 +465,26 @@ function cardPullRequests(card: CodeBoardView["cards"][number]): MobileRowPullRe
       number: first.identity.number,
       count: card.pullRequestSummaries.items.length + card.pullRequestSummaries.hiddenCount,
       state: first.state,
+      projectId: String(first.identity.projectId),
+      repositoryOwner: first.identity.repositoryOwner,
+      repositoryName: first.identity.repositoryName,
       checks: first.checks,
       mergeability: first.mergeability,
       readyToMerge: first.readyToMerge,
       ...(first.merging === undefined ? {} : { merging: first.merging }),
     };
   }
-  return card.linkedPullRequest.kind === "linked"
-    ? { number: card.linkedPullRequest.number, count: 1, state: card.linkedPullRequest.state }
-    : undefined;
+  if (card.linkedPullRequest.kind !== "linked") return undefined;
+  const repo = splitRepository(card.linkedPullRequest.baseRepository);
+  return {
+    number: card.linkedPullRequest.number,
+    count: 1,
+    state: card.linkedPullRequest.state,
+    projectId: String(card.projectId),
+    ...(repo === undefined ? {} : repo),
+    baseBranch: card.linkedPullRequest.baseBranch,
+    headBranch: card.linkedPullRequest.headBranch,
+  };
 }
 
 /** Fan-out Chat/Work/Code bootstraps over an authenticated remote transport. */

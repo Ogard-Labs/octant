@@ -1,8 +1,24 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
+import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 
 /** What a Home count lists. */
 export type CountedThreads = "attention" | "working" | "review";
+
+export type PullRequestDetailTab = "overview" | "changes" | "conversation";
+
+/**
+ * Route params for the phone's one pull request page, opened either from the
+ * PRs tab (with its full list row and sibling rows for stack detection) or from
+ * a thread's linked pull request (by repository target).
+ */
+export interface MobilePullRequestRouteParams {
+  readonly hostId: string;
+  readonly target: MobilePullRequestSwitchTarget;
+  readonly row?: CodeProjectPullRequestRow | undefined;
+  readonly hostStale?: boolean | undefined;
+  readonly initialTab?: PullRequestDetailTab | undefined;
+  readonly siblingRows?: ReadonlyArray<CodeProjectPullRequestRow> | undefined;
+}
 
 export type MobileStackParams = {
   // Each place's first screen. Their names differ from the places that hold them.
@@ -11,7 +27,7 @@ export type MobileStackParams = {
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
   readonly counted: { readonly view: CountedThreads };
-  readonly pullRequest: { readonly hostId: string; readonly row: CodeProjectPullRequestRow };
+  readonly pullRequest: MobilePullRequestRouteParams;
   readonly thread: { readonly row: MobileInboxRow; readonly focusTurnId?: string | undefined };
   readonly settings: {
     readonly notice?: string | undefined;
