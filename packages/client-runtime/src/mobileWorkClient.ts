@@ -365,10 +365,10 @@ export async function listMobileWorkRequests(
   thread: { readonly threadId: string; readonly projectId: string },
   signal?: AbortSignal,
 ): Promise<ReadonlyArray<WorkRequest>> {
-  const query = new URLSearchParams({
+  const query = `?${new URLSearchParams({
     projectId: thread.projectId,
     threadId: thread.threadId,
-  }).toString();
+  }).toString()}`;
   const list = await decodeJson(
     await transport.authenticatedFetch({
       method: "GET",

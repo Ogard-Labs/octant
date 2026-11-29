@@ -443,6 +443,8 @@ describe("mobile Work level-change asks", () => {
       pendingLevelChange.requestId,
     ]);
     expect(calls[0]?.path).toBe("/api/work/requests");
+    // The transport appends the query to the path as given, so it carries its own "?".
+    expect(calls[0]?.query?.startsWith("?")).toBe(true);
     expect(Object.fromEntries(new URLSearchParams(calls[0]?.query))).toEqual({
       projectId,
       threadId,
