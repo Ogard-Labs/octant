@@ -215,7 +215,10 @@ function mockup(block: Extract<Block, { readonly kind: "mockup" }>): string {
 
 function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderContext): string {
   const id = String(block.blockId);
-  const viewport = block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewport =
+    block.size === "document"
+      ? undefined
+      : (block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size]);
   const dimensions = `${viewport === undefined ? "" : ` width="${String(viewport.width)}"`} height="${String(
     viewport?.height ?? 900,
   )}"`;

@@ -192,7 +192,10 @@ export function renderDesignFramePage(
     });
   const isDocument = block.size === "document";
   const themed = (block.theme ?? (isDocument ? "workspace" : "none")) === "workspace";
-  const viewport = block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewport =
+    block.size === "document"
+      ? undefined
+      : (block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size]);
   const first = String(block.frames[0]?.frameId ?? "");
   const styles = draw(block.styles ?? "", "css");
   const frames = block.frames

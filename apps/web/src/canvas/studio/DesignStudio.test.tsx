@@ -463,4 +463,96 @@ describe("DesignStudio", () => {
     expect(onUpdateBlock).not.toHaveBeenCalled();
     expect(screen.getByRole("status").textContent).toContain("24 frames");
   });
+
+  it("refuses a ninth declared font family before modifying layer styles and allows removing an existing font", async () => {
+    const eightFonts = Array.from({ length: 8 }, (_, idx) => ({
+      family: `Font ${String(idx + 1)}`,
+      source: { kind: "google-font" as const, weights: [400] },
+    }));
+    const fullFontsBlock = decodeCanvasBlock({
+      blockId: "font-cap",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Font Cap",
+      size: "desktop",
+      fonts: eightFonts,
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><h1 data-octant-id="title">Title</h1></section>',
+        },
+      ],
+    });
+    if (fullFontsBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = fullFontsBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const downloadGoogleFont = vi.fn<DesignFontRuntime["downloadGoogleFont"]>(async () => ({
+      kind: "ready",
+      family: "Playfair Display",
+      cached: false,
+      faces: [
+        {
+          family: "Playfair Display",
+          weight: "400",
+          style: "normal",
+          status: "resolved",
+          mediaType: "font/woff2",
+          data: "d09GMg==",
+        },
+      ],
+    }));
+    const fontRuntime: DesignFontRuntime = {
+      listCatalog: async () => ({ kind: "ready", fonts: [] }),
+      downloadGoogleFont,
+    };
+
+    const { rerender } = render(
+      <DesignStudio
+        allowProjectFonts
+        assetUrls={new Map()}
+        block={current}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-layer-select-title"));
+    fireEvent.change(screen.getByTestId("design-google-font-input"), {
+      target: { value: "Playfair Display" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("design-google-font-download"));
+    });
+
+    expect(downloadGoogleFont).not.toHaveBeenCalled();
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("design-font-status").textContent).toContain("8 font families");
+    expect(current.frames[0]?.html).not.toContain("Playfair Display");
+
+    // Removing one declared font opens a slot so the ninth font can now be added.
+    fireEvent.click(screen.getByRole("button", { name: "Remove font Font 1" }));
+    expect(current.fonts?.length).toBe(7);
+    rerender(
+      <DesignStudio
+        allowProjectFonts
+        assetUrls={new Map()}
+        block={current}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("design-google-font-download"));
+    });
+    expect(downloadGoogleFont).toHaveBeenCalledTimes(1);
+    expect(current.fonts?.some((f) => f.family === "Playfair Display")).toBe(true);
+    expect(current.frames[0]?.html).toContain("Playfair Display");
+  });
 });

@@ -560,9 +560,13 @@ function DesignBoard({
   const [boardRef, board] = useSize();
   const viewport = CANVAS_DESIGN_VIEWPORT[size];
   const count = block.frames.length;
+  const singleFrameDims =
+    count === 1 && block.frames[0] !== undefined
+      ? designFrameDimensions(block, block.frames[0])
+      : viewport;
   // One desktop window is the whole design, so it takes the board's width
   // instead of the thumbnail width a row of screens shares.
-  const cap = size === "desktop" && count === 1 ? viewport.width : BOARD_FRAME_WIDTH[size];
+  const cap = size === "desktop" && count === 1 ? singleFrameDims.width : BOARD_FRAME_WIDTH[size];
   // The stylesheet draws each box as wide as the board allows, up to its cap,
   // from the first paint. The page inside is scaled to the same width once the
   // board is measured, and waits until then: a page scaled for the cap in a
@@ -1547,7 +1551,7 @@ function RunningFrame({
       </div>
     );
   }
-  const viewport = CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewport = block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size];
   const scale =
     stage === undefined
       ? 1

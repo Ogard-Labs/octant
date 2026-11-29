@@ -1,6 +1,7 @@
 import "../../styles/canvas-design-studio.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CANVAS_MAX_DESIGN_FONTS,
   CANVAS_MAX_DESIGN_FRAMES,
   CanvasDesignFrameId,
   type CanvasDesignBlock,
@@ -497,13 +498,7 @@ export function DesignStudio({
       applyToLayerId?: string,
       downloadedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
       targetFrameId?: string,
-    ) => {
-      if (downloadedFaces !== undefined && downloadedFaces.length > 0) {
-        setSessionFonts((previous) => {
-          const seen = new Set(downloadedFaces.map(fontFaceKey));
-          return [...downloadedFaces, ...previous.filter((face) => !seen.has(fontFaceKey(face)))];
-        });
-      }
+    ): { readonly ok: true } | { readonly ok: false; readonly message: string } => {
       // Read the latest block draft so an async Google Font download never
       // overwrites concurrent layer edits or newly added frames.
       const {
@@ -515,6 +510,17 @@ export function DesignStudio({
       const deduped = existing.filter(
         (entry) => entry.family.toLowerCase() !== font.family.toLowerCase(),
       );
+      if (deduped.length >= CANVAS_MAX_DESIGN_FONTS) {
+        const message = `A design can declare at most ${String(CANVAS_MAX_DESIGN_FONTS)} font families. Remove or replace an existing font first.`;
+        setNotice(message);
+        return { ok: false, message };
+      }
+      if (downloadedFaces !== undefined && downloadedFaces.length > 0) {
+        setSessionFonts((previous) => {
+          const seen = new Set(downloadedFaces.map(fontFaceKey));
+          return [...downloadedFaces, ...previous.filter((face) => !seen.has(fontFaceKey(face)))];
+        });
+      }
       let nextFrames = latestBlock.frames;
       const resolvedFrameId = targetFrameId ?? latestActiveFrameId;
       const targetFrame = latestBlock.frames.find(
@@ -542,14 +548,28 @@ export function DesignStudio({
           );
         }
       }
+      setNotice(undefined);
       latestOnUpdateBlock({
         ...latestBlock,
-        fonts: [...deduped, font].slice(0, 8),
+        fonts: [...deduped, font],
         frames: nextFrames,
       });
+      return { ok: true };
     },
     [],
   );
+
+  const handleRemoveDesignFont = useCallback((family: string) => {
+    const lower = family.toLowerCase();
+    const { block: latestBlock, onUpdateBlock: latestOnUpdateBlock } = latestBlockRef.current;
+    const remaining = (latestBlock.fonts ?? []).filter(
+      (entry) => entry.family.toLowerCase() !== lower,
+    );
+    setSessionFonts((previous) => previous.filter((face) => face.family.toLowerCase() !== lower));
+    setNotice(undefined);
+    const { fonts: _removed, ...rest } = latestBlock;
+    latestOnUpdateBlock(remaining.length === 0 ? rest : { ...rest, fonts: remaining });
+  }, []);
 
   const focusFrame = useCallback(
     (frameId: string) => {
@@ -1039,6 +1059,7 @@ export function DesignStudio({
             onAddDesignFont={handleAddDesignFont}
             onDeleteLayer={handleDeleteLayer}
             onDuplicateLayer={handleDuplicateLayer}
+            onRemoveDesignFont={handleRemoveDesignFont}
             onSetLayerStyle={handleSetLayerStyle}
             onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
             onUpdateFrameMeta={handleUpdateFrameMeta}

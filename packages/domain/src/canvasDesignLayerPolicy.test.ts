@@ -231,4 +231,46 @@ describe("canvasDesignLayerPolicy", () => {
     const layers = readDesignFrameLayers(normalized);
     expect(layers.map((layer) => layer.tag)).toEqual(["section", "textarea"]);
   });
+
+  it("honors HTML implicit end tags so sibling list items, paragraphs, and table cells stay siblings", () => {
+    const normalizedList = ensureDesignLayerIds("<ul><li>One<li>Two</ul>").html;
+    const listLayers = readDesignFrameLayers(normalizedList);
+    expect(
+      listLayers.map((layer) => ({ id: layer.id, tag: layer.tag, parentId: layer.parentId })),
+    ).toEqual([
+      { id: "ul-1", tag: "ul", parentId: undefined },
+      { id: "li-2", tag: "li", parentId: "ul-1" },
+      { id: "li-3", tag: "li", parentId: "ul-1" },
+    ]);
+
+    const deletedSecond = applyDesignFrameLayerOps({
+      frame: sampleFrame(normalizedList),
+      ops: [{ op: "delete", targetId: "li-3" }],
+    });
+    expect(deletedSecond.ok).toBe(true);
+    if (!deletedSecond.ok) return;
+    expect(deletedSecond.frame.html).toContain(">One</li>");
+    expect(deletedSecond.frame.html).not.toContain("Two");
+
+    const paragraphLayers = readDesignFrameLayers(
+      ensureDesignLayerIds("<p>First<p>Second<div>Third</div>").html,
+    );
+    expect(paragraphLayers.map((layer) => ({ tag: layer.tag, depth: layer.depth }))).toEqual([
+      { tag: "p", depth: 0 },
+      { tag: "p", depth: 0 },
+      { tag: "div", depth: 0 },
+    ]);
+
+    const tableLayers = readDesignFrameLayers(
+      ensureDesignLayerIds("<table><tr><td>A<td>B<tr><td>C</table>").html,
+    );
+    expect(tableLayers.map((layer) => ({ tag: layer.tag, depth: layer.depth }))).toEqual([
+      { tag: "table", depth: 0 },
+      { tag: "tr", depth: 1 },
+      { tag: "td", depth: 2 },
+      { tag: "td", depth: 2 },
+      { tag: "tr", depth: 1 },
+      { tag: "td", depth: 2 },
+    ]);
+  });
 });

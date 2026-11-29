@@ -4,6 +4,7 @@ import {
   CANVAS_DESIGN_FRAME_MAX_WIDTH,
   CANVAS_DESIGN_FRAME_MIN_HEIGHT,
   CANVAS_DESIGN_FRAME_MIN_WIDTH,
+  CANVAS_MAX_DESIGN_FONTS,
   type CanvasDesignBlock,
   type CanvasDesignFont,
   type CanvasDesignFontCatalogEntry,
@@ -17,7 +18,7 @@ import {
   type DesignLayerSummary,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
-import { Copy, Download, Paperclip, Trash2 } from "../../ui/icons";
+import { Copy, Download, Paperclip, Trash2, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
@@ -45,7 +46,8 @@ export interface DesignInspectorPanelProps {
     applyToLayerId?: string,
     resolvedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
     targetFrameId?: string,
-  ) => void;
+  ) => { readonly ok: true } | { readonly ok: false; readonly message: string };
+  readonly onRemoveDesignFont?: (family: string) => void;
   readonly onUpdateFrameMeta: (
     frameId: string,
     patch: {
@@ -136,6 +138,7 @@ export function DesignInspectorPanel({
   onDeleteLayer,
   onAttachLayer,
   onAddDesignFont,
+  onRemoveDesignFont,
   onUpdateFrameMeta,
   onQuickExport,
 }: DesignInspectorPanelProps) {
@@ -232,6 +235,16 @@ export function DesignInspectorPanel({
       );
       return;
     }
+    const existingFonts = block.fonts ?? [];
+    const replacesExisting = existingFonts.some(
+      (entry) => entry.family.toLowerCase() === family.toLowerCase(),
+    );
+    if (!replacesExisting && existingFonts.length >= CANVAS_MAX_DESIGN_FONTS) {
+      setFontStatus(
+        `A design can declare at most ${String(CANVAS_MAX_DESIGN_FONTS)} font families. Remove or replace an existing font first.`,
+      );
+      return;
+    }
     const targetFrameId = String(activeFrame.frameId);
     const targetLayerId = selectedLayer?.id;
     setFontBusy(true);
@@ -252,7 +265,16 @@ export function DesignInspectorPanel({
           weights: [400, 500, 600, 700],
         },
       };
-      onAddDesignFontRef.current(fontDecl, targetLayerId, outcome.faces, targetFrameId);
+      const added = onAddDesignFontRef.current(
+        fontDecl,
+        targetLayerId,
+        outcome.faces,
+        targetFrameId,
+      );
+      if (!added.ok) {
+        setFontStatus(added.message);
+        return;
+      }
       setFontStatus(
         outcome.cached
           ? `${outcome.family} applied from local cache.`
@@ -275,7 +297,7 @@ export function DesignInspectorPanel({
       setFontStatus("Provide a font family name and a Project-relative .woff2 path.");
       return;
     }
-    onAddDesignFontRef.current(
+    const added = onAddDesignFontRef.current(
       {
         family,
         source: { kind: "project-file", path: relativePath, weight: "100 900", style: "normal" },
@@ -284,6 +306,10 @@ export function DesignInspectorPanel({
       undefined,
       String(activeFrame.frameId),
     );
+    if (!added.ok) {
+      setFontStatus(added.message);
+      return;
+    }
     setProjectFontFamily("");
     setProjectFontPath("");
     setFontStatus(`Added Project font ${family}.`);
@@ -674,15 +700,6 @@ export function DesignInspectorPanel({
               {fontStatus}
             </p>
           )}
-          {(block.fonts ?? []).length === 0 ? null : (
-            <div className="design-studio__declared-fonts" aria-label="Attached design fonts">
-              {(block.fonts ?? []).map((font) => (
-                <span className="design-studio__font-badge" key={font.family}>
-                  {font.family}
-                </span>
-              ))}
-            </div>
-          )}
         </section>
       ) : null}
 
@@ -716,8 +733,48 @@ export function DesignInspectorPanel({
           >
             Add Project font
           </OctantButton>
+          {fontRuntime === undefined && fontStatus !== undefined ? (
+            <p
+              className="design-studio__status-note"
+              data-testid="design-font-status"
+              role="status"
+            >
+              {fontStatus}
+            </p>
+          ) : null}
         </section>
       ) : null}
+
+      {(block.fonts ?? []).length === 0 ? null : (
+        <section className="design-studio__section">
+          <header className="design-studio__section-header">
+            <span className="design-studio__section-title">
+              {`Declared fonts (${String((block.fonts ?? []).length)}/${String(CANVAS_MAX_DESIGN_FONTS)})`}
+            </span>
+          </header>
+          <div className="design-studio__declared-fonts" aria-label="Attached design fonts">
+            {(block.fonts ?? []).map((font) => (
+              <span className="design-studio__font-badge" key={font.family}>
+                <span>{font.family}</span>
+                {onRemoveDesignFont === undefined ? null : (
+                  <OctantButton
+                    aria-label={`Remove font ${font.family}`}
+                    onClick={() => {
+                      onRemoveDesignFont(font.family);
+                      setFontStatus(undefined);
+                    }}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X aria-hidden="true" size={11} />
+                  </OctantButton>
+                )}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="design-studio__section">
         <header className="design-studio__section-header">

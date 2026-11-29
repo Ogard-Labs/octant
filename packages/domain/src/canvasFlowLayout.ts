@@ -49,7 +49,11 @@ export interface CanvasFlowDesignSource extends BlockShape {
   readonly title: string;
   readonly size: string;
   readonly runsScript?: boolean | undefined;
-  readonly frames: ReadonlyArray<{ readonly frameId: string; readonly title: string }>;
+  readonly frames: ReadonlyArray<{
+    readonly frameId: string;
+    readonly title: string;
+    readonly customSize?: { readonly width: number; readonly height: number } | undefined;
+  }>;
 }
 
 export type CanvasFlowScreenSourceBlock = CanvasFlowMockupSource | CanvasFlowDesignSource;
@@ -85,7 +89,10 @@ const BACK_EDGE_DROP = 48;
  * policy refuses every screen this cannot answer for, so a caller that holds
  * a validated definition always finds its block here.
  */
-export function canvasFlowScreenIntrinsicSize(block: CanvasFlowScreenSourceBlock): {
+export function canvasFlowScreenIntrinsicSize(
+  block: CanvasFlowScreenSourceBlock,
+  frameId?: string,
+): {
   readonly width: number;
   readonly height: number;
 } {
@@ -99,6 +106,16 @@ export function canvasFlowScreenIntrinsicSize(block: CanvasFlowScreenSourceBlock
       return { width: device.width, height: device.height ?? DOCK_PANEL_NOMINAL_HEIGHT };
     }
     return { width: MAX_SCREEN_BOARD_WIDTH, height: DOCK_PANEL_NOMINAL_HEIGHT };
+  }
+  const referencedFrame =
+    frameId === undefined
+      ? block.frames[0]
+      : block.frames.find((candidate) => String(candidate.frameId) === String(frameId));
+  if (referencedFrame?.customSize !== undefined) {
+    return {
+      width: referencedFrame.customSize.width,
+      height: referencedFrame.customSize.height,
+    };
   }
   const viewport =
     CANVAS_DESIGN_VIEWPORT[block.size as keyof typeof CANVAS_DESIGN_VIEWPORT] ??
@@ -278,10 +295,18 @@ export function layoutCanvasFlow(
     const intrinsic =
       block === undefined
         ? { width: MAX_SCREEN_BOARD_WIDTH, height: DOCK_PANEL_NOMINAL_HEIGHT }
-        : canvasFlowScreenIntrinsicSize(block);
+        : canvasFlowScreenIntrinsicSize(block, screen.frameId);
+    const hasCustomDesignFrameSize =
+      block?.kind === "design" &&
+      (screen.frameId === undefined
+        ? block.frames[0]?.customSize !== undefined
+        : block.frames.find((candidate) => String(candidate.frameId) === String(screen.frameId))
+            ?.customSize !== undefined);
     const device =
       block?.kind === "mockup" ? block.device : block?.kind === "design" ? block.size : "desktop";
-    const cap = SCREEN_BOARD_WIDTH[device] ?? MAX_SCREEN_BOARD_WIDTH;
+    const cap = hasCustomDesignFrameSize
+      ? MAX_SCREEN_BOARD_WIDTH
+      : (SCREEN_BOARD_WIDTH[device] ?? MAX_SCREEN_BOARD_WIDTH);
     const width = Math.min(cap, intrinsic.width);
     const scale = intrinsic.width === 0 ? 1 : width / intrinsic.width;
     const height = intrinsic.height * scale;

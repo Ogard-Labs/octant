@@ -28,6 +28,130 @@ const VOID_HTML_TAGS = new Set([
 /** HTML raw-text and RCDATA elements whose contents are literal text, never child elements. */
 const RAW_TEXT_HTML_TAGS = new Set(["style", "script", "textarea", "title", "xmp"]);
 
+/** Start tags that implicitly close an open `<p>` element in HTML5 tree construction. */
+const P_CLOSING_TAGS = new Set([
+  "address",
+  "article",
+  "aside",
+  "blockquote",
+  "details",
+  "dialog",
+  "div",
+  "dl",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "main",
+  "menu",
+  "nav",
+  "ol",
+  "p",
+  "pre",
+  "search",
+  "section",
+  "table",
+  "ul",
+]);
+const P_TARGETS = new Set(["p"]);
+const P_SCOPE_BARRIERS = new Set([
+  "applet",
+  "button",
+  "caption",
+  "html",
+  "marquee",
+  "math",
+  "object",
+  "svg",
+  "table",
+  "td",
+  "template",
+  "th",
+]);
+const LI_TARGETS = new Set(["li"]);
+const LI_SCOPE_BARRIERS = new Set([
+  "caption",
+  "math",
+  "menu",
+  "ol",
+  "svg",
+  "table",
+  "td",
+  "template",
+  "th",
+  "ul",
+]);
+const DL_ITEM_TARGETS = new Set(["dd", "dt"]);
+const DL_SCOPE_BARRIERS = new Set([
+  "caption",
+  "dl",
+  "math",
+  "svg",
+  "table",
+  "td",
+  "template",
+  "th",
+]);
+const OPTION_TARGETS = new Set(["option"]);
+const OPTION_SCOPE_BARRIERS = new Set([
+  "datalist",
+  "math",
+  "optgroup",
+  "select",
+  "svg",
+  "template",
+]);
+const OPTION_OPTGROUP_TARGETS = new Set(["optgroup", "option"]);
+const SELECT_SCOPE_BARRIERS = new Set(["math", "select", "svg", "template"]);
+const RUBY_ITEM_TARGETS = new Set(["rb", "rp", "rt"]);
+const RUBY_ITEM_BARRIERS = new Set(["math", "rtc", "ruby", "svg", "template"]);
+const RUBY_ALL_TARGETS = new Set(["rb", "rp", "rt", "rtc"]);
+const RUBY_GROUP_BARRIERS = new Set(["math", "ruby", "svg", "template"]);
+const TABLE_CELL_TARGETS = new Set(["caption", "colgroup", "td", "th"]);
+const TABLE_ROW_BARRIERS = new Set([
+  "math",
+  "svg",
+  "table",
+  "tbody",
+  "template",
+  "tfoot",
+  "thead",
+  "tr",
+]);
+const TABLE_ROW_TARGETS = new Set(["caption", "colgroup", "td", "th", "tr"]);
+const TABLE_SECTION_BARRIERS = new Set([
+  "math",
+  "svg",
+  "table",
+  "tbody",
+  "template",
+  "tfoot",
+  "thead",
+]);
+const TABLE_CHILD_TARGETS = new Set([
+  "caption",
+  "colgroup",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "tr",
+]);
+const TABLE_BARRIERS = new Set(["math", "svg", "table", "template"]);
+const CAPTION_TARGETS = new Set(["caption"]);
+const COL_BARRIERS = new Set(["colgroup", "math", "svg", "table", "template"]);
+
 export interface DesignHtmlAttribute {
   readonly name: string;
   readonly value: string | null;
@@ -300,6 +424,66 @@ type MutableNode =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "comment"; readonly text: string };
 
+function popImplicitScope(
+  stack: MutableElement[],
+  targets: ReadonlySet<string>,
+  barriers: ReadonlySet<string>,
+  deepest: boolean,
+): void {
+  let matchIdx = -1;
+  for (let idx = stack.length - 1; idx >= 0; idx -= 1) {
+    const tag = stack[idx]?.tag.toLowerCase();
+    if (tag === undefined) break;
+    if (targets.has(tag)) {
+      matchIdx = idx;
+      if (!deepest) break;
+    } else if (barriers.has(tag)) {
+      break;
+    }
+  }
+  if (matchIdx !== -1) {
+    stack.length = matchIdx;
+  }
+}
+
+function closeImplicitlyEndedTags(stack: MutableElement[], lowerTag: string): void {
+  if (stack.length === 0) return;
+  for (const open of stack) {
+    const openLower = open.tag.toLowerCase();
+    if (openLower === "svg" || openLower === "math") return;
+  }
+  if (P_CLOSING_TAGS.has(lowerTag)) {
+    popImplicitScope(stack, P_TARGETS, P_SCOPE_BARRIERS, false);
+  }
+  if (lowerTag === "li") {
+    popImplicitScope(stack, LI_TARGETS, LI_SCOPE_BARRIERS, false);
+  } else if (lowerTag === "dt" || lowerTag === "dd") {
+    popImplicitScope(stack, DL_ITEM_TARGETS, DL_SCOPE_BARRIERS, false);
+  } else if (lowerTag === "option") {
+    popImplicitScope(stack, OPTION_TARGETS, OPTION_SCOPE_BARRIERS, false);
+  } else if (lowerTag === "optgroup" || lowerTag === "hr") {
+    popImplicitScope(stack, OPTION_OPTGROUP_TARGETS, SELECT_SCOPE_BARRIERS, true);
+  } else if (lowerTag === "rt" || lowerTag === "rp") {
+    popImplicitScope(stack, RUBY_ITEM_TARGETS, RUBY_ITEM_BARRIERS, false);
+  } else if (lowerTag === "rb" || lowerTag === "rtc") {
+    popImplicitScope(stack, RUBY_ALL_TARGETS, RUBY_GROUP_BARRIERS, true);
+  } else if (lowerTag === "td" || lowerTag === "th") {
+    popImplicitScope(stack, TABLE_CELL_TARGETS, TABLE_ROW_BARRIERS, true);
+  } else if (lowerTag === "tr") {
+    popImplicitScope(stack, TABLE_ROW_TARGETS, TABLE_SECTION_BARRIERS, true);
+  } else if (
+    lowerTag === "thead" ||
+    lowerTag === "tbody" ||
+    lowerTag === "tfoot" ||
+    lowerTag === "caption" ||
+    lowerTag === "colgroup"
+  ) {
+    popImplicitScope(stack, TABLE_CHILD_TARGETS, TABLE_BARRIERS, true);
+  } else if (lowerTag === "col") {
+    popImplicitScope(stack, CAPTION_TARGETS, COL_BARRIERS, false);
+  }
+}
+
 /**
  * Parse a design frame's HTML/SVG fragment into a deterministic element tree
  * suitable for layer inspection and targeted edits.
@@ -371,6 +555,7 @@ export function parseDesignHtmlTree(html: string): ReadonlyArray<DesignHtmlNode>
       explicitSelfClosing ? trimmed.length - 1 : trimmed.length,
     );
     const selfClosing = explicitSelfClosing || VOID_HTML_TAGS.has(lowerTag);
+    closeImplicitlyEndedTags(stack, lowerTag);
     const element: MutableElement = {
       kind: "element",
       tag,
