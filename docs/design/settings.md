@@ -100,7 +100,15 @@ were pages of one and two controls, and Access was the other half of the
 question Permissions answers, so the rail listed three pages a person rarely
 needed alone; links to those pages open the page that holds them now. Data &
 storage holds what the host keeps (data map, caches, backup, recovery, export,
-retention, purge). AI
+retention, purge). Its data map names things for what they hold: **History**
+is the record of everything that happened on this computer, and **Workspace**,
+read from it, is listed only when it is a separate file (both were "Journal"
+and "Projections", one file listed twice); credentials read "Keychain · 9
+items" ("Credential store" off a Mac) with the service names behind a
+disclosure; paths and service names are in the code face; and every Project
+sits in one **Projects** section, so the On this page row names only the page's
+own sections. That row fades at whichever edge has more, so a cut chip reads as
+more to scroll to (maintainer request, 2026-11-29). AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the
