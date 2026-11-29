@@ -20939,6 +20939,10 @@ approval-gated` command that undoes it. The terminal shows no one-time
     Settings and the CLI share: an in-tree encoder would be more code than
     the rest of one-step pairing. Settings shows the code in the host's own
     window or on a device the host's own person paired (maintainer decision, 2026-11-12).
+    While a code is shown, Settings re-reads the listener and the waiting
+    pairing requests every five seconds and when its window gains focus, and
+    goes on re-reading the requests while one waits, so a phone's request
+    appears without leaving the page.
   - **Reading a code.** A reader accepts only the exact text the builder
     makes, so one ticket has one code. A later code version or a pin
     algorithm other than `sha256` is refused as needing a newer Octant,
@@ -21234,7 +21238,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
       a data URL inside a response), so no native image loader reaches a
       pinned host. iOS asks once before the app reaches a private LAN
       address, with the reason "Octant connects to computers you pair with on
-      your local network."; no Bonjour service is declared. Android needs no
+      your local network."; no Bonjour service is declared. While it asks,
+      iOS holds the connection back, so the module waits up to 15 seconds for
+      it to become ready before it calls the computer unreachable, and the
+      phone's unreachable pairing message says to allow local network access
+      and try again. Android needs no
       permission beyond network access for a private address.
 - **Adding a computer in one step.** Partly built: the host certificate,
   pairing code, client trust rule, desktop and phone pinning above, and the

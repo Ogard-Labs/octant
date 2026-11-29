@@ -54,6 +54,8 @@ export const MOBILE_COPY = {
   threadsNone: "No threads yet. Start one with New.",
   allProjects: "All Projects",
   newThread: "New thread",
+  // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
+  newTab: "New",
   newConversation: "New conversation",
   newCodeQuestion: "What's next for",
   newWorkQuestion: "What needs doing in",
