@@ -345,11 +345,11 @@ describe("AgentsCenter", () => {
     expect(head).toHaveTextContent("AgentStatusStartedRun timeUsage");
     expect(open).toHaveTextContent("Completed");
     expect(open).toHaveTextContent("15k");
-    // A stopped run carries no end time, so its run time stays blank.
-    expect(container.querySelector("[id$='-time']")).toHaveTextContent(/^$/);
+    // A stopped run carries no end time, so its run time is a dash that says so.
+    expect(container.querySelector("[id$='-time']")).toHaveTextContent("—No run time");
   });
 
-  it("leaves usage blank for a run whose provider reported none", async () => {
+  it("shows a dash, never zero, for a run whose provider reported no usage", async () => {
     const unreported = decodeAgentRunCenterSummary({ ...summary, usageQuality: "unavailable" });
     const { container } = render(
       <AgentsCenter
@@ -357,7 +357,7 @@ describe("AgentsCenter", () => {
       />,
     );
     await screen.findByRole("button", { name: summary.task });
-    expect(container.querySelector("[id$='-usage']")).toHaveTextContent(/^$/);
+    expect(container.querySelector("[id$='-usage']")).toHaveTextContent("—No usage reported");
   });
 
   it("keeps the rows on screen while a changed filter is in flight", async () => {

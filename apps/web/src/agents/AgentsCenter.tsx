@@ -289,7 +289,11 @@ function AgentsCenterToolbar(props: {
     controller.setModeFilter("all");
   };
   return (
-    <div aria-label="Agents controls" className="surface-toolbar" role="group">
+    <div
+      aria-label="Agents controls"
+      className="surface-toolbar surface-toolbar--table"
+      role="group"
+    >
       <label className="surface-toolbar__search agents-center__search">
         <span className="sr-only">Search agent runs</span>
         <Search aria-hidden="true" size={14} />
@@ -485,6 +489,7 @@ function AgentsCenterListBody(props: {
           const needsAcknowledgement =
             summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
           const usage = usageCell(summary);
+          const runTime = runTimeCell(summary, now);
           return (
             <li className="surface-table__row agents-center-row" key={String(summary.runId)}>
               <OctantButton
@@ -517,7 +522,10 @@ function AgentsCenterListBody(props: {
                     className="agents-center-row__state"
                     data-lifecycle={summary.lifecycleStatus}
                   >
-                    <OctantStatusDot tone={agentStatusTone(summary.lifecycleStatus)} />
+                    <OctantStatusDot
+                      live={summary.lifecycleStatus === "running"}
+                      tone={agentStatusTone(summary.lifecycleStatus)}
+                    />
                     {agentRunLifecycleLabel(summary.lifecycleStatus)}
                   </span>
                   <span className="agents-center-row__quiet">
@@ -528,11 +536,17 @@ function AgentsCenterListBody(props: {
                   {startedCell(summary.createdAt, now)}
                 </span>
                 <span className="agents-center-row__figure" id={`${rowId}-time`}>
-                  {runTimeCell(summary, now)}
+                  {runTime === "" ? <EmptyFigure spoken="No run time" /> : runTime}
                 </span>
                 <span className="agents-center-row__figure" id={`${rowId}-usage`}>
-                  <span>{usage.primary}</span>
-                  <span className="agents-center-row__quiet">{usage.secondary}</span>
+                  {usage.primary === "" ? (
+                    <EmptyFigure spoken="No usage reported" />
+                  ) : (
+                    <>
+                      <span>{usage.primary}</span>
+                      <span className="agents-center-row__quiet">{usage.secondary}</span>
+                    </>
+                  )}
                 </span>
               </OctantButton>
               <span className="agents-center-row__actions">
@@ -573,6 +587,22 @@ function AgentsCenterListBody(props: {
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * A cell with nothing to report: a dash in the meta ink, so the column reads
+ * as answered. Blank cells left two of five columns empty on most rows and
+ * the table looked unfinished (maintainer request, 2026-11-29).
+ */
+function EmptyFigure(props: { readonly spoken: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="agents-center-row__quiet">
+        —
+      </span>
+      <span className="sr-only">{props.spoken}</span>
+    </>
   );
 }
 

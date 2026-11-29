@@ -205,9 +205,8 @@
   background: color-mix(in oklab, var(--oct-fg) 22%, transparent);
 }
 
-.automation-row__run[data-tone="empty"] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+.automation-row__no-runs {
+  white-space: nowrap;
 }
 
 .automation-row__next {
@@ -217,6 +216,9 @@
 }
 
 .automation-row__next-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
@@ -230,11 +232,10 @@
   white-space: nowrap;
 }
 
-.automation-row__next[data-tone="paused"] .automation-row__next-primary {
-  color: var(--oct-warn-fg);
-}
-
-.automation-row__next[data-tone="quiet"] .automation-row__next-primary {
+/* Paused is a resting state, not a warning: the word in the meta ink beside a
+   neutral dot, as Agents marks its states. In the warning hue it was the one
+   coloured word in a calm table (maintainer request, 2026-11-29). */
+.automation-row__next:is([data-tone="paused"], [data-tone="quiet"]) .automation-row__next-primary {
   color: var(--oct-meta);
 }
 
@@ -288,7 +289,8 @@
   }
 
   .automation-table__head > :nth-child(2),
-  .automation-row__runs {
+  .automation-row__runs,
+  .automation-row__no-runs {
     display: none;
   }
 

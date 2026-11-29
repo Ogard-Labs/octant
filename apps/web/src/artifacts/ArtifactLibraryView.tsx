@@ -10,12 +10,11 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Layers, LayoutGrid, List, Plus, Search } from "../ui/icons";
+import { Layers, Plus, Search } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
-import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ArtifactCard } from "./ArtifactCard";
 import { ArtifactTableHead, ArtifactTableRow } from "./ArtifactTableRow";
@@ -232,7 +231,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
 
       {nothingMade ? null : (
         <>
-          <div className="surface-toolbar">
+          <div className="surface-toolbar surface-toolbar--table">
             <label className="surface-toolbar__search">
               <span className="sr-only">Search artifacts</span>
               <Search aria-hidden="true" size={14} />
@@ -245,8 +244,20 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
             </label>
 
             <FilterMenu count={filterCount} onReset={resetFilters}>
+              {/* How the list is arranged rides in the menu, as Group does on
+                  Automations: a row of tabs of its own put the table one row
+                  lower than on its sibling pages (maintainer request,
+                  2026-11-29). It arranges rather than filters, so it is not
+                  counted on the button and Reset leaves it. */}
+              <FilterMenuGroup<ArtifactLibraryTab>
+                label="Show"
+                onChange={(tab) => change({ tab })}
+                options={TABS.map((tab) => ({ value: tab.id, label: tab.label }))}
+                value={filters.tab}
+              />
               <FilterMenuGroup<string>
                 label="Source"
+                separated
                 onChange={(value) =>
                   value === ANY
                     ? clear("source")
@@ -355,38 +366,17 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
             </FilterMenu>
 
             <OctantToggleGroup<LibraryViewMode>
-              aria-label="Artifact view"
+              aria-label="View"
               onValueChange={(value) => {
                 const next = value[0];
                 if (next === "gallery" || next === "list") props.onViewChange(next);
               }}
               value={[props.view]}
             >
-              <OctantToggleGroupItem aria-label="Gallery view" value="gallery">
-                <LayoutGrid aria-hidden="true" size={14} />
-              </OctantToggleGroupItem>
-              <OctantToggleGroupItem aria-label="List view" value="list">
-                <List aria-hidden="true" size={14} />
-              </OctantToggleGroupItem>
+              <OctantToggleGroupItem value="gallery">Grid</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
             </OctantToggleGroup>
           </div>
-
-          <OctantTabs
-            onValueChange={(value) => {
-              if (TABS.some((tab) => tab.id === value)) {
-                change({ tab: value as ArtifactLibraryTab });
-              }
-            }}
-            value={filters.tab}
-          >
-            <OctantTabsList aria-label="Artifact groups">
-              {TABS.map((tab) => (
-                <OctantTabsTab key={tab.id} value={tab.id}>
-                  {tab.label}
-                </OctantTabsTab>
-              ))}
-            </OctantTabsList>
-          </OctantTabs>
         </>
       )}
 

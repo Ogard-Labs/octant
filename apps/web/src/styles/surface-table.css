@@ -88,3 +88,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The three page tables (Agents, Artifacts, Automations) share one toolbar:
+   the search field at one width from the content's left edge, and the rest
+   (totals, Filter, the view switch, More) ending on the right edge. A search
+   that grew into whatever its neighbours left ended at a different x on each
+   page (maintainer request, 2026-11-29). */
+.surface-toolbar--table > .surface-toolbar__search {
+  flex: 0 1 20rem;
+}
+
+.surface-toolbar--table > .surface-toolbar__search + * {
+  margin-inline-start: auto;
+}

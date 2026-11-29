@@ -1454,14 +1454,17 @@ caller's visible Automations, so the page shows a run strip per row and a header
 summary without a request per Automation (maintainer request, 2026-11-17).
 
 The Automations list is one table under a quiet head of column names
-(Automation, Last 7 runs, Next run, On). A row leads with a mark for what
+(Automation, Recent runs, Next run, On). A row leads with a mark for what
 starts the routine (a clock for a schedule, a hook for an event, a folder for
 new files), then its name and one plain line of what it runs on and its
-Project, the last seven runs as small blocks (green completed, red failed or
-interrupted, grey running or skipped, outlined where there is no run yet, oldest
-on the left), the next run as a day and time with "in 21h 55m" under it ("On
-event", "On new files", "Paused" or "Done" where there is no time, with when it
-last ran), its on switch, which pauses and resumes it, and a "…" menu (Open
+Project, up to its last seven runs as small blocks (green completed, red failed
+or interrupted, grey running or skipped, oldest on the left; only runs there
+were, and "No runs yet" in the meta ink for a routine that has not run: seven
+outlined blocks on every new row read as a loading skeleton, maintainer
+request, 2026-11-29), the next run as a day and time with "in 21h 55m" under it
+("On event", "On new files", "Paused" or "Done" where there is no time, with
+when it last ran; Paused is the meta ink beside a neutral dot, never the
+warning hue), its on switch, which pauses and resumes it, and a "…" menu (Open
 details, Run now, Archive). A paused routine's name, mark and runs step back
 while its switch stays at full strength. The toolbar shows the 30-day totals
 ("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded") and New
@@ -1473,15 +1476,30 @@ The Agents List view and the Artifacts list view are tables of the same kind:
 one quiet head of column names over the rows, each row one press that opens the
 item and is named for it, and the row's other cells read as its description.
 Agents shows Agent (the task, with its thread, mode, Project, and provider and
-model on a quiet second line), Status, Started, Run time and Usage. Run time
-counts only while a run is live: a run summary has no end time, and its last
-update moves when its result is acknowledged or delivered. Usage the provider
-did not report is left blank, never zero, and an estimate says Estimated. Artifacts shows Name (with Project and kind under it), Tags, Shared
-and Edited, with sync state, Export and Versions in a trailing cell. Controls
+model on a quiet second line), Status, Started, Run time and Usage. Started is
+the app's short age ("18h ago", "2d ago"), and a running run's dot is the
+accent and breathes, apart from a cancelled run's grey. Run time counts only
+while a run is live: a run summary has no end time, and its last update moves
+when its result is acknowledged or delivered. A cell with nothing to report (a
+stopped run's time, usage the provider did not report) is a dash in the meta
+ink, never zero, and says "No run time" or "No usage reported" to a screen
+reader; an estimate says Estimated. Blank, two of the five columns were empty
+on most rows (maintainer request, 2026-11-29). Artifacts shows Name (with
+Project and kind under it), Tags, Shared and Edited, with sync state, Export and Versions in a trailing cell. Controls
 that act on a row (Open thread, Acknowledge, tag editing, sync choices) sit
 beside the row's press, never inside it. In a narrow list the figure columns
 give way first, and their head cells with them (maintainer request,
 2026-11-17).
+
+The three pages share one toolbar: the search field 20rem wide on the content's
+left edge, then the rest (Automations' totals, Filter, the view switch in words,
+More) ending on the right edge. Artifacts' switch reads Grid and List, and how
+its list is arranged (By Project, All, By tag, Shared) is the Show group at the
+top of its Filter menu, as Group is on Automations, so every table starts one
+row under the toolbar. Show arranges rather than filters, so it is not counted
+on the Filter button and Reset filters leaves it. Before, Artifacts had an icon
+switch and a row of tabs of its own, and the search ended at a different x on
+each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
