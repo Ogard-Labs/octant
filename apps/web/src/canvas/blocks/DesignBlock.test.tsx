@@ -1687,4 +1687,33 @@ describe("design bridge messages", () => {
     expect(playerIframe.style.width).toBe("390px");
     expect(playerIframe.style.height).toBe("844px");
   });
+
+  it("installs bundled offline fonts during unthemed static viewing and playback when referenced", () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      const unthemedBundled = decodeCanvasBlock({
+        blockId: "editorial-card",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Editorial Card",
+        size: "desktop",
+        frames: [
+          {
+            frameId: "f1",
+            title: "Card",
+            html: "<section><h1 style=\"font-family: 'Fraunces', Georgia, serif\">Display</h1></section>",
+          },
+        ],
+      });
+      if (unthemedBundled.kind !== "design") throw new Error("Expected design block.");
+
+      render(<CanvasDocument definition={{ ...canvasFixture, blocks: [unthemedBundled] }} />);
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Card, Desktop screen");
+      expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin");
+      fireEvent.load(iframe);
+      expect(spy).toHaveBeenCalledWith(iframe, undefined);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -376,4 +376,33 @@ describe("a brand design's export", () => {
     expect(page).not.toContain("example.com");
     expect(page).toContain("--brand-radius-card: 12px;");
   });
+
+  it("honors per-frame customSize dimensions in server-side export frames", () => {
+    const mixed = {
+      blockId: "mixed",
+      kind: "design",
+      title: "Mixed",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "desk",
+          title: "Desktop",
+          customSize: { width: 1200, height: 900 },
+          html: "<section>Desktop</section>",
+        },
+        {
+          frameId: "phone",
+          title: "Phone",
+          customSize: { width: 390, height: 844 },
+          html: "<section>Phone</section>",
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const exported = renderCanvasDesignExportFrames(mixed);
+    expect(exported).toHaveLength(2);
+    expect(exported?.[0]).toMatchObject({ width: 1200, height: 900 });
+    expect(exported?.[0]?.page).toContain('content="width=1200"');
+    expect(exported?.[1]).toMatchObject({ width: 390, height: 844 });
+    expect(exported?.[1]?.page).toContain('content="width=390"');
+  });
 });

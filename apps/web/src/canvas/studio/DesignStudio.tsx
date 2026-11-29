@@ -197,6 +197,8 @@ export function DesignStudio({
   );
 
   const activeFrameId = activeFrame === undefined ? firstFrameId : String(activeFrame.frameId);
+  const latestBlockRef = useRef({ block, activeFrameId, onUpdateBlock });
+  latestBlockRef.current = { block, activeFrameId, onUpdateBlock };
   const activeFrameDims = useMemo(
     () => designFrameDimensions(block, activeFrame),
     [activeFrame, block],
@@ -483,6 +485,7 @@ export function DesignStudio({
       font: CanvasDesignFont,
       applyToLayerId?: string,
       downloadedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+      targetFrameId?: string,
     ) => {
       if (downloadedFaces !== undefined && downloadedFaces.length > 0) {
         setSessionFonts((previous) => {
@@ -490,15 +493,26 @@ export function DesignStudio({
           return [...downloadedFaces, ...previous.filter((face) => !seen.has(fontFaceKey(face)))];
         });
       }
-      const existing = block.fonts ?? [];
+      // Read the latest block draft so an async Google Font download never
+      // overwrites concurrent layer edits or newly added frames.
+      const {
+        block: latestBlock,
+        activeFrameId: latestActiveFrameId,
+        onUpdateBlock: latestOnUpdateBlock,
+      } = latestBlockRef.current;
+      const existing = latestBlock.fonts ?? [];
       const deduped = existing.filter(
         (entry) => entry.family.toLowerCase() !== font.family.toLowerCase(),
       );
-      let nextFrames = block.frames;
-      if (applyToLayerId !== undefined && activeFrame !== undefined) {
+      let nextFrames = latestBlock.frames;
+      const resolvedFrameId = targetFrameId ?? latestActiveFrameId;
+      const targetFrame = latestBlock.frames.find(
+        (frame) => String(frame.frameId) === resolvedFrameId,
+      );
+      if (applyToLayerId !== undefined && targetFrame !== undefined) {
         const normalizedTarget: CanvasDesignFrame = {
-          ...activeFrame,
-          html: ensureDesignLayerIds(activeFrame.html).html,
+          ...targetFrame,
+          html: ensureDesignLayerIds(targetFrame.html).html,
         };
         const applied = applyDesignFrameLayerOps({
           frame: normalizedTarget,
@@ -509,21 +523,21 @@ export function DesignStudio({
               styles: { "font-family": `"${font.family}", sans-serif` },
             },
           ],
-          declaredAssets: new Set((block.assets ?? []).map((asset) => String(asset.assetId))),
+          declaredAssets: new Set((latestBlock.assets ?? []).map((asset) => String(asset.assetId))),
         });
         if (applied.ok) {
-          nextFrames = block.frames.map((frame) =>
-            String(frame.frameId) === activeFrameId ? applied.frame : frame,
+          nextFrames = latestBlock.frames.map((frame) =>
+            String(frame.frameId) === resolvedFrameId ? applied.frame : frame,
           );
         }
       }
-      onUpdateBlock({
-        ...block,
+      latestOnUpdateBlock({
+        ...latestBlock,
         fonts: [...deduped, font].slice(0, 8),
         frames: nextFrames,
       });
     },
-    [activeFrame, activeFrameId, block, onUpdateBlock],
+    [],
   );
 
   const focusFrame = useCallback(

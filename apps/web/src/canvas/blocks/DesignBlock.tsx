@@ -44,6 +44,7 @@ import {
   designFrameSandbox,
   designFrameTheme,
   readWorkspaceFrameTheme,
+  usesBundledDesignFont,
   type DesignAssetRuntime,
   type DesignFontRuntime,
   type DesignFrameThemeValues,
@@ -1057,7 +1058,8 @@ function DocumentFrame({
     sandbox === "allow-same-origin" &&
     (designFrameTheme(block) === "workspace" ||
       (block.fonts !== undefined && block.fonts.length > 0) ||
-      (resolvedFonts !== undefined && resolvedFonts.length > 0));
+      (resolvedFonts !== undefined && resolvedFonts.length > 0) ||
+      usesBundledDesignFont(block));
 
   useEffect(() => {
     if (installsFonts && iframeRef.current !== null) {

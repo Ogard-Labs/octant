@@ -14,6 +14,7 @@ import {
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import { getDefaultToken } from "@octant/theme";
 import {
+  BUNDLED_DESIGN_FONTS,
   DESIGN_FRAME_KIT,
   DESIGN_FRAME_THEME_TOKENS,
   designBrandDeclarations,
@@ -80,19 +81,39 @@ export function designFrameTheme(
   return block.theme ?? (block.size === "document" ? "workspace" : "none");
 }
 
+const BUNDLED_FONT_FAMILIES_LOWER = BUNDLED_DESIGN_FONTS.map((font) => font.family.toLowerCase());
+
+/**
+ * Whether a static design references any of Octant's offline bundled font
+ * families in its styles or frame markup, so unthemed playback can install
+ * those same faces via `FontFace` bytes.
+ */
+export function usesBundledDesignFont(
+  block: Pick<CanvasDesignBlock, "styles" | "frames">,
+): boolean {
+  const stylesLower = (block.styles ?? "").toLowerCase();
+  if (BUNDLED_FONT_FAMILIES_LOWER.some((family) => stylesLower.includes(family))) return true;
+  for (const frame of block.frames) {
+    const htmlLower = frame.html.toLowerCase();
+    if (BUNDLED_FONT_FAMILIES_LOWER.some((family) => htmlLower.includes(family))) return true;
+  }
+  return false;
+}
+
 /**
  * The sandbox a design's frame is drawn in. It never includes
- * `allow-scripts`. A document, a themed frame, or a frame declaring custom
- * `.woff2` fonts is same-origin so the host can measure its page and hand it
- * Octant's bundled and host-resolved fonts; with no script, the page itself
- * can use none of that. Every other frame keeps an empty sandbox.
+ * `allow-scripts`. A document, a themed frame, or a frame using bundled or
+ * custom `.woff2` fonts is same-origin so the host can measure its page and
+ * hand it Octant's bundled and host-resolved fonts; with no script, the page
+ * itself can use none of that. Every other frame keeps an empty sandbox.
  */
 export function designFrameSandbox(
-  block: Pick<CanvasDesignBlock, "size" | "theme" | "fonts">,
+  block: Pick<CanvasDesignBlock, "size" | "theme" | "fonts" | "styles" | "frames">,
 ): "" | "allow-same-origin" {
   return block.size === "document" ||
     designFrameTheme(block) === "workspace" ||
-    (block.fonts !== undefined && block.fonts.length > 0)
+    (block.fonts !== undefined && block.fonts.length > 0) ||
+    usesBundledDesignFont(block)
     ? "allow-same-origin"
     : "";
 }

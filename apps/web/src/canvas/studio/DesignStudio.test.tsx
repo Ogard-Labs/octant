@@ -336,4 +336,73 @@ describe("DesignStudio", () => {
     fireEvent.keyDown(window, { key: "z", metaKey: true });
     expect(onUndo).not.toHaveBeenCalled();
   });
+
+  it("applies an async Google Font download against the latest draft without clobbering concurrent edits", async () => {
+    let current = studioFixture();
+    let resolveDownload!: (
+      outcome: Awaited<ReturnType<DesignFontRuntime["downloadGoogleFont"]>>,
+    ) => void;
+    const fontRuntime: DesignFontRuntime = {
+      listCatalog: async () => ({ kind: "ready", fonts: [] }),
+      downloadGoogleFont: () =>
+        new Promise((resolve) => {
+          resolveDownload = resolve;
+        }),
+    };
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-google-font-input"), {
+      target: { value: "Playfair Display" },
+    });
+    fireEvent.click(screen.getByTestId("design-google-font-download"));
+
+    // While the download is pending, add a new frame and edit the headline text.
+    fireEvent.click(screen.getByTestId("design-studio-add-frame"));
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    expect(current.frames).toHaveLength(2);
+
+    await act(async () => {
+      resolveDownload({
+        kind: "ready",
+        family: "Playfair Display",
+        cached: false,
+        faces: [
+          {
+            family: "Playfair Display",
+            weight: "400",
+            style: "normal",
+            status: "resolved",
+            mediaType: "font/woff2",
+            data: "d09GMg==",
+          },
+        ],
+      });
+      await Promise.resolve();
+    });
+
+    // Both the concurrently added frame and the newly downloaded font survive.
+    expect(current.frames).toHaveLength(2);
+    expect(current.fonts?.some((font) => font.family === "Playfair Display")).toBe(true);
+    expect(current.frames[0]?.html).toContain("Playfair Display");
+  });
 });

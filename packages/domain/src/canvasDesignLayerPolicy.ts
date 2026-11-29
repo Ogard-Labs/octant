@@ -402,6 +402,12 @@ export function serializeDesignHtmlTree(nodes: ReadonlyArray<DesignHtmlNode>): s
   return parts.join("");
 }
 
+function normalizeCssPropertyName(raw: string): string {
+  const trimmed = raw.trim();
+  // CSS custom properties (`--brandColor`) are case-sensitive by spec.
+  return trimmed.startsWith("--") ? trimmed : trimmed.toLowerCase();
+}
+
 /** Parse an inline CSS `style="..."` string into a normalized property map. */
 export function parseInlineStyle(raw: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -411,7 +417,7 @@ export function parseInlineStyle(raw: string): Record<string, string> {
   const pushDecl = (segment: string) => {
     const colon = segment.indexOf(":");
     if (colon === -1) return;
-    const prop = segment.slice(0, colon).trim().toLowerCase();
+    const prop = normalizeCssPropertyName(segment.slice(0, colon));
     const val = segment.slice(colon + 1).trim();
     if (prop.length > 0 && val.length > 0) {
       result[prop] = val;
@@ -880,7 +886,7 @@ export function applyDesignFrameLayerOps(input: {
       const mapped = mapElementById(tree, op.targetId, (el) => {
         const currentStyle = parseInlineStyle(getAttr(el, "style") ?? "");
         for (const [prop, value] of Object.entries(op.styles)) {
-          const key = prop.trim().toLowerCase();
+          const key = normalizeCssPropertyName(prop);
           if (value === null || value.trim().length === 0) {
             delete currentStyle[key];
           } else {

@@ -155,4 +155,26 @@ describe("canvasDesignLayerPolicy", () => {
     expect(subcopy?.textPreview).toHaveLength(64);
     expect(subcopy?.textContent).toBe(longText);
   });
+
+  it("preserves case-sensitive CSS custom property names across parseInlineStyle and set-style", () => {
+    const frame = sampleFrame(
+      '<div data-octant-id="card" style="--brandColor: red; color: var(--brandColor); Padding-Top: 8px">Hi</div>',
+    );
+    const updated = applyDesignFrameLayerOps({
+      frame,
+      ops: [
+        {
+          op: "set-style",
+          targetId: "card",
+          styles: { width: "320px", "--accentInk": "#111" },
+        },
+      ],
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.frame.html).toContain("--brandColor: red");
+    expect(updated.frame.html).toContain("color: var(--brandColor)");
+    expect(updated.frame.html).toContain("--accentInk: #111");
+    expect(updated.frame.html).toContain("padding-top: 8px");
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CanvasDesignBlock,
   CanvasDesignFont,
@@ -40,6 +40,7 @@ export interface DesignInspectorPanelProps {
     font: CanvasDesignFont,
     applyToLayerId?: string,
     resolvedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+    targetFrameId?: string,
   ) => void;
   readonly onUpdateFrameMeta: (
     frameId: string,
@@ -140,6 +141,8 @@ export function DesignInspectorPanel({
   const [fontStatus, setFontStatus] = useState<string | undefined>(undefined);
   const [projectFontFamily, setProjectFontFamily] = useState("");
   const [projectFontPath, setProjectFontPath] = useState("");
+  const onAddDesignFontRef = useRef(onAddDesignFont);
+  onAddDesignFontRef.current = onAddDesignFont;
 
   useEffect(() => {
     if (fontRuntime === undefined) return;
@@ -225,6 +228,8 @@ export function DesignInspectorPanel({
       );
       return;
     }
+    const targetFrameId = String(activeFrame.frameId);
+    const targetLayerId = selectedLayer?.id;
     setFontBusy(true);
     setFontStatus(`Downloading ${family}…`);
     try {
@@ -243,7 +248,7 @@ export function DesignInspectorPanel({
           weights: [400, 500, 600, 700],
         },
       };
-      onAddDesignFont(fontDecl, selectedLayer?.id, outcome.faces);
+      onAddDesignFontRef.current(fontDecl, targetLayerId, outcome.faces, targetFrameId);
       setFontStatus(
         outcome.cached
           ? `${outcome.family} applied from local cache.`
@@ -266,12 +271,14 @@ export function DesignInspectorPanel({
       setFontStatus("Provide a font family name and a Project-relative .woff2 path.");
       return;
     }
-    onAddDesignFont(
+    onAddDesignFontRef.current(
       {
         family,
         source: { kind: "project-file", path: relativePath, weight: "100 900", style: "normal" },
       },
       selectedLayer?.id,
+      undefined,
+      String(activeFrame.frameId),
     );
     setProjectFontFamily("");
     setProjectFontPath("");

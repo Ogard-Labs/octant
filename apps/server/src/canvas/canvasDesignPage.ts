@@ -438,8 +438,14 @@ export function renderCanvasDesignPage(
   networkBase?: string,
 ): string {
   const isDocument = block.size === "document";
+  const startFrame =
+    block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
   const viewportWidth =
-    block.size === "document" ? "device-width" : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
+    startFrame?.customSize !== undefined
+      ? String(startFrame.customSize.width)
+      : block.size === "document"
+        ? "device-width"
+        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const urls = new Map<string, string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -548,9 +554,16 @@ export function renderCanvasDesignExportFrames(
         ].join("")
       : `<style>${UNTHEMED_PAGE}</style>`;
   const isDocument = block.size === "document";
-  const viewport = block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const defaultViewport =
+    block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewportOf = (frame?: CanvasDesignBlock["frames"][number]) =>
+    frame?.customSize ?? defaultViewport;
   const running = block.runsScript === true;
-  const page = (frames: CanvasDesignBlock["frames"], startFrameId: string): string => {
+  const page = (
+    frames: CanvasDesignBlock["frames"],
+    startFrameId: string,
+    frameViewport: { readonly width: number; readonly height: number } | undefined,
+  ): string => {
     const budget = images?.forDesign(block) ?? new PageAssetBudget(new Map());
     const body = frames
       .map((frame) => {
@@ -563,26 +576,37 @@ export function renderCanvasDesignExportFrames(
       "<!doctype html>",
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
-      `<meta name="viewport" content="width=${viewport === undefined ? "device-width" : String(viewport.width)}">`,
+      `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
       `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
       `</head><body>${body}</body></html>`,
     ].join("");
   };
-  const size = { width: viewport?.width, height: viewport?.height ?? EXPORT_DOCUMENT_HEIGHT };
   if (running) {
-    const first = String(block.frames[0]?.frameId ?? "");
+    const firstFrame = block.frames[0];
+    const first = String(firstFrame?.frameId ?? "");
+    const firstViewport = viewportOf(firstFrame);
     return [
-      { title: block.title, sandbox: "allow-scripts", ...size, page: page(block.frames, first) },
+      {
+        title: block.title,
+        sandbox: "allow-scripts",
+        width: firstViewport?.width,
+        height: firstViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
+        page: page(block.frames, first, firstViewport),
+      },
     ];
   }
-  return block.frames.map((frame) => ({
-    title: frame.title,
-    sandbox: "",
-    ...size,
-    page: page([frame], String(frame.frameId)),
-  }));
+  return block.frames.map((frame) => {
+    const frameViewport = viewportOf(frame);
+    return {
+      title: frame.title,
+      sandbox: "",
+      width: frameViewport?.width,
+      height: frameViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
+      page: page([frame], String(frame.frameId), frameViewport),
+    };
+  });
 }
 
 /**
