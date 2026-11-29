@@ -91,7 +91,7 @@ function twoModelGroup(): PickerGroup {
     readiness: "ready",
     driverLabel: "Codex",
     endpointHost: undefined,
-    executionHost: "Local host",
+    executionHost: "This computer",
     sections: [
       {
         id: "all-models",
@@ -530,7 +530,7 @@ describe("CodeComposerAdapter", () => {
       readiness: "ready",
       driverLabel: "Codex",
       endpointHost: undefined,
-      executionHost: "Local host",
+      executionHost: "This computer",
       sections: [
         {
           id: "all-models",
@@ -2068,7 +2068,7 @@ describe("CodeComposerAdapter interactions", () => {
       readiness: "ready",
       driverLabel: displayName,
       endpointHost: undefined,
-      executionHost: "Local host",
+      executionHost: "This computer",
       sections: [
         {
           id: "all-models",

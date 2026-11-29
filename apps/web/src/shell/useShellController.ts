@@ -597,7 +597,7 @@ export function useShellController(options: ShellControllerOptions) {
       setAuthoritative(committedShell.current);
       setErrorMessage(failure.message);
       setStatus("ready");
-      announce(`Shell command rejected. ${failure.message}`);
+      announce(`Octant could not do that. ${failure.message}`);
       return;
     }
     if (failure.category === "cross-context") {
@@ -1119,7 +1119,6 @@ export function useShellController(options: ShellControllerOptions) {
       setStatus("ready");
       setErrorMessage(undefined);
       setCrossContextOffer(undefined);
-      announce("Shell settings saved.");
       return true;
     } catch (error) {
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
