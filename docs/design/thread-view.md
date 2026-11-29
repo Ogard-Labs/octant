@@ -728,8 +728,12 @@ example while a turn is running), its head reads one line in place of the
 counts, "Waiting on <A>, <B>
 and N others" ("and 1 other" for one more; "Waiting on <A>" or "Waiting on <A>
 and <B>" for one or two). The names are the longest-working children's task
-first lines, oldest first, cut with an ellipsis to fit, each a link-styled
-button that opens that child as the rows do. The head keeps its height and one
+first lines, oldest first, each cut in words to about 30 characters with an
+ellipsis (so the comma after it follows its last letter), in the primary ink
+against the line's secondary ink, and each a button that opens that child as
+the rows do. A name is not underlined at rest, only under the pointer (seen
+2026-11-29: underlined names made the head read as a web page); its accessible
+name and tooltip keep the whole line. The head keeps its height and one
 line, so swapping it for the counts moves nothing; expanded, with anything
 needing attention, or while the idle thread's waiting row already owns the
 working children (maintainer decision, 2026-11-26), the head shows the counts
@@ -765,7 +769,8 @@ left-aligned child-result card in the thread's measure: a status mark and
 "<Role> agent finished" (or the state it stopped in), the provider and
 model, the task in meta ink, then the reply as Markdown, folded after about
 eight lines behind Show full result. A child that finished is not drawn as that
-card at rest: its delivered result reads as one quiet centred line, "<Role>
+card at rest: its delivered result reads as one quiet line on the column's
+left edge, where the turn's subagent rows start, "<Role>
 agent finished · worked 48s" (the run time by the rows' rule, left out when
 no times are known), with the reply behind Show result, a disclosure that opens
 the card in place and works from the keyboard. A subagent that stopped or
