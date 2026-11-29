@@ -42,6 +42,18 @@ it("keeps sample interactions offline and resets them on a new demo visit", asyn
   expect(network).not.toHaveBeenCalled();
 });
 
+it("places the sample workspace at the device's time", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-03-01T08:00:00.000Z"));
+  const { rows } = await listAllHostsMobileInbox(createOfflineMobileDemo().transports);
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    const age = Date.now() - Date.parse(row.freshness);
+    expect(age).toBeGreaterThanOrEqual(0);
+    expect(age).toBeLessThan(30 * 86_400_000);
+  }
+});
+
 it("keeps an offline sample thread connected when native responses cannot expose a stream body", async () => {
   class NativeResponse extends Response {
     constructor(body?: BodyInit | null, init?: ResponseInit) {

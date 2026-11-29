@@ -143,7 +143,7 @@ export default function App() {
     // Development configuration never enables a production scenario. The public
     // offline demo loads the same fixtures only after an explicit entry choice.
     const dev: typeof import("./dev/mobileMockScenario") = require("./dev/mobileMockScenario");
-    return dev.createMobileMockScenario(id, { now: new Date() });
+    return dev.createMobileMockScenario(id, { clock: () => new Date() });
   }, []);
   // Fonts load before the theme provider mounts, so follow the system setting
   // to avoid a light flash on dark phones.
@@ -249,7 +249,7 @@ function OfflineDemo(props: {
   }, [props.scenario, props.onReady]);
   if (props.scenario === undefined) return null;
   return (
-    <MobileSessionProvider mockScenario={props.scenario}>
+    <MobileSessionProvider mockScenario={props.scenario} onLeaveDemo={props.onLeave}>
       <AppShell
         mockScenario={props.scenario}
         onLeaveDemo={props.onLeave}

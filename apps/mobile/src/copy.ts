@@ -509,9 +509,19 @@ export const MOBILE_COPY = {
   pullRequestLineCommentEdit: "Edit line comment",
   pullRequestLineCommentRemove: "Remove",
   pullRequestLineCommentSave: "Save draft",
+  pullRequestLineCommentReanchor: "Re-anchor on diff",
+  pullRequestLineCommentReanchorConfirm: "Confirm on current commit",
+  pullRequestLineCommentReanchorPickLine:
+    "This line is no longer in the diff. Tap a line below to move the comment.",
+  pullRequestLineCommentReanchorHint: (shortSha: string): string =>
+    `Written on older commit ${shortSha}. Tap a line below to move it, or confirm on this commit.`,
   pullRequestLineCommentPlaceholder: "Write a line comment",
   pullRequestDraftCommentsCount: (count: number): string =>
     count === 1 ? "1 draft line comment" : `${count} draft line comments`,
+  pullRequestDraftCommentsStaleNotice:
+    "Some draft comments were written on an older commit. Re-anchor or remove them before submitting your review.",
+  pullRequestDraftCommentOlderCommit: (shortSha: string): string =>
+    `Written on older commit ${shortSha} — re-anchor before submitting`,
   pullRequestDraftCommentsDiscard: "Discard drafts",
   pullRequestSubmitCommentReview: "Submit comment review",
   pullRequestSectionReviewers: "Reviewers",
@@ -524,6 +534,9 @@ export const MOBILE_COPY = {
   pullRequestEditTitleLabel: "Title",
   pullRequestEditBodyLabel: "Description",
   pullRequestEditSave: "Save changes",
+  pullRequestEditRemoteChanged:
+    "This pull request changed on GitHub since you opened the editor. Saving checks against the version you opened.",
+  pullRequestEditReloadLatest: "Reload latest",
   pullRequestWorkOnPr: "Work on this pull request",
   pullRequestWorkOnPrHelp:
     "Creates a dedicated worktree on this pull request's branch and opens a linked Code thread.",

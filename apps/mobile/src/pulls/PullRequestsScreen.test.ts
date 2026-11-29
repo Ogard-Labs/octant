@@ -202,7 +202,7 @@ beforeEach(async () => {
         count: 1,
         state: "open",
         projectId: "20000000-0000-4000-8000-000000000002",
-        repositoryOwner: "octocat",
+        repositoryOwner: "acme",
         repositoryName: "octant",
         checks: "passing",
         mergeability: "mergeable",
@@ -331,12 +331,12 @@ describe("the phone's pull requests", () => {
   it("lists pull requests from two computers in one list, grouped by repository", async () => {
     await press("mobile-prs-group-by");
     await press("mobile-prs-group-by-repository");
-    expect(rowsIn("repo-octocat-octant")).toEqual([
+    expect(rowsIn("repo-acme-octant")).toEqual([
       "mobile-pr-row-812",
       "mobile-pr-row-815",
       "mobile-pr-row-809",
     ]);
-    expect(rowsIn("repo-octocat-octant-site")).toEqual(["mobile-pr-row-44", "mobile-pr-row-47"]);
+    expect(rowsIn("repo-acme-octant-site")).toEqual(["mobile-pr-row-44", "mobile-pr-row-47"]);
   });
 
   it("a stale computer's pull requests stay listed, marked stale", async () => {
@@ -486,7 +486,7 @@ describe("the phone's pull requests", () => {
           };
           for (const entry of json.rows) {
             if (entry.number === 815) {
-              entry.baseBranch = "feature/issue-812-mobile-polish-mock";
+              entry.baseBranch = "feature/mobile-review-loop";
               entry.mergeability = "mergeable";
             }
           }
@@ -499,7 +499,7 @@ describe("the phone's pull requests", () => {
           };
           const reqBody = JSON.parse(String(request.body ?? "{}")) as { number?: number };
           if (reqBody.number === 815) {
-            json.detail.baseBranch = "feature/issue-812-mobile-polish-mock";
+            json.detail.baseBranch = "feature/mobile-review-loop";
             json.detail.mergeability = "mergeable";
             json.detail.checks = [{ name: "CI", state: "success" }];
           }
@@ -834,6 +834,280 @@ describe("the phone's pull requests", () => {
     await press("mobile-pr-tab-overview");
     await press("mobile-pr-work-on-pr");
     expect(seen("thread")?.textContent).toBe("60000000-0000-4000-8000-000000000812");
+  });
+
+  it("binds inline drafts to their source head, blocks submitting stale-head drafts across review actions, and allows submitting after re-anchoring", async () => {
+    let appStateListener: ((state: string) => void) | undefined;
+    const addListenerSpy = vi.spyOn(AppState, "addEventListener").mockImplementation(((
+      _type: string,
+      listener: (state: string) => void,
+    ) => {
+      appStateListener = listener;
+      return { remove: vi.fn() };
+    }) as typeof AppState.addEventListener);
+
+    let headSha = "a".repeat(40);
+    const postedActions: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (
+          request.path === "/api/code/project-pull-requests/actions" &&
+          typeof request.body === "string"
+        ) {
+          const parsed = JSON.parse(request.body) as Record<string, unknown>;
+          postedActions.push(parsed);
+          if (parsed.headSha === headSha) {
+            return Response.json({ status: "done" });
+          }
+        }
+        const response = await baseStudio.authenticatedFetch(request);
+        if (
+          (request.path === "/api/code/project-pull-requests/detail" ||
+            request.path === "/api/code/project-pull-requests/detail/refresh") &&
+          response.ok
+        ) {
+          const json = (await response.json()) as {
+            detail: {
+              headSha: string;
+              commits: Array<{ oid: string; messageHeadline: string; author: string }>;
+            };
+          };
+          json.detail.headSha = headSha;
+          json.detail.commits = [
+            {
+              oid: headSha,
+              messageHeadline: `Commit at ${headSha.slice(0, 7)}`,
+              author: "alex",
+            },
+          ];
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    try {
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      await mount();
+
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      await press("mobile-diff-line-RIGHT-2");
+      const input = seen("mobile-pr-line-comment-input") as HTMLTextAreaElement | undefined;
+      if (input === undefined) throw new Error("mobile-pr-line-comment-input missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          input,
+          "Check this boundary",
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-diff-review-drafts");
+
+      // Advance head on GitHub and click "Load new commits".
+      headSha = "9".repeat(40);
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
+      await press("mobile-pr-load-new-commits");
+
+      // Draft text stays preserved, flagged as written on the older commit.
+      expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain("Check this boundary");
+      expect(seen("mobile-pr-draft-comments-stale-notice")).toBeDefined();
+      expect(seen("mobile-pr-draft-comment-stale-0")?.textContent).toContain("aaaaaaa");
+
+      // Comment, Approve, and Request changes must all refuse to submit stale-head drafts.
+      await press("mobile-pr-action-review-comment");
+      await press("mobile-pr-action-approve");
+      await press("mobile-pr-action-request-changes");
+      expect(postedActions).toHaveLength(0);
+
+      // Re-anchor the draft on the new diff, moving it to line 3 and confirming on the new head.
+      await press("mobile-pr-draft-comment-reanchor-0");
+      expect(seen("mobile-pr-line-comment-reanchor-hint")).toBeDefined();
+      await press("mobile-diff-line-RIGHT-3");
+      await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-diff-review-drafts");
+
+      expect(seen("mobile-pr-draft-comments-stale-notice")).toBeUndefined();
+      expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain(":3 (RIGHT)");
+
+      // Now submitting the review succeeds against the new head with the re-anchored line.
+      await press("mobile-pr-action-review-comment");
+      expect(postedActions).toHaveLength(1);
+      expect(postedActions[0]).toMatchObject({
+        kind: "review-comment",
+        headSha: "9".repeat(40),
+        comments: [
+          {
+            path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+            side: "RIGHT",
+            line: 3,
+            body: "Check this boundary",
+          },
+        ],
+      });
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+
+  it("snapshots edit base text and conflict tokens on open so remote refreshes do not clobber descriptions or resend untouched bodies", async () => {
+    let appStateListener: ((state: string) => void) | undefined;
+    const addListenerSpy = vi.spyOn(AppState, "addEventListener").mockImplementation(((
+      _type: string,
+      listener: (state: string) => void,
+    ) => {
+      appStateListener = listener;
+      return { remove: vi.fn() };
+    }) as typeof AppState.addEventListener);
+
+    let headSha = "a".repeat(40);
+    let remoteDescription = "Original description";
+    let remoteBodySha256 = "1".repeat(64);
+    let remoteUpdatedAt = "2026-11-29T10:00:00.000Z";
+    const postedEdits: Array<Record<string, unknown>> = [];
+    const baseStudio = scenario.transports[0];
+    if (baseStudio === undefined) throw new Error("studio transport missing");
+    const wrappedStudio = {
+      ...baseStudio,
+      authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
+        if (
+          request.path === "/api/code/project-pull-requests/actions" &&
+          typeof request.body === "string"
+        ) {
+          const parsed = JSON.parse(request.body) as Record<string, unknown>;
+          if (parsed.kind === "edit") {
+            postedEdits.push(parsed);
+            if (typeof parsed.body === "string" && parsed.expectedBodySha256 !== remoteBodySha256) {
+              return Response.json({ status: "refused", reason: "stale" });
+            }
+            return Response.json({ status: "done" });
+          }
+        }
+        const response = await baseStudio.authenticatedFetch(request);
+        if (
+          (request.path === "/api/code/project-pull-requests/detail" ||
+            request.path === "/api/code/project-pull-requests/detail/refresh") &&
+          response.ok
+        ) {
+          const json = (await response.json()) as {
+            detail: {
+              headSha: string;
+              description: string;
+              bodySha256: string;
+              updatedAt: string;
+            };
+          };
+          json.detail.headSha = headSha;
+          json.detail.description = remoteDescription;
+          json.detail.bodySha256 = remoteBodySha256;
+          json.detail.updatedAt = remoteUpdatedAt;
+          return Response.json(json);
+        }
+        return response;
+      },
+    };
+    const nextTransports = [wrappedStudio, ...scenario.transports.slice(1)];
+    context.session = {
+      ...(context.session as Record<string, unknown>),
+      transport: wrappedStudio,
+      transports: nextTransports,
+      transportForHost: (hostId: string) =>
+        nextTransports.find((transport) => transport.hostId === hostId),
+    };
+    try {
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      await mount();
+
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-edit-open");
+
+      // Remote description changes and detail reloads while the edit form is open.
+      headSha = "b".repeat(40);
+      remoteDescription = "Edited remotely on GitHub";
+      remoteBodySha256 = "2".repeat(64);
+      remoteUpdatedAt = "2026-11-29T10:05:00.000Z";
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      await press("mobile-pr-load-new-commits");
+
+      expect(seen("mobile-pr-edit-remote-changed")).toBeDefined();
+
+      // 1. Editing ONLY the title must not resend the untouched body.
+      const titleInput = seen("mobile-pr-edit-title") as HTMLInputElement | undefined;
+      if (titleInput === undefined) throw new Error("mobile-pr-edit-title missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          titleInput,
+          "Title-only edit",
+        );
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-edit-save");
+
+      expect(postedEdits).toHaveLength(1);
+      expect(postedEdits[0]).toMatchObject({
+        kind: "edit",
+        title: "Title-only edit",
+      });
+      expect(postedEdits[0]).not.toHaveProperty("body");
+
+      // 2. Re-open editor on the 2222... snapshot, then change remote again before saving a body edit.
+      await press("mobile-pr-edit-open");
+      headSha = "c".repeat(40);
+      remoteDescription = "Another remote edit";
+      remoteBodySha256 = "3".repeat(64);
+      remoteUpdatedAt = "2026-11-29T10:10:00.000Z";
+      await act(async () => {
+        appStateListener?.("active");
+      });
+      await settle();
+      await press("mobile-pr-load-new-commits");
+
+      const bodyInput = seen("mobile-pr-edit-body") as HTMLTextAreaElement | undefined;
+      if (bodyInput === undefined) throw new Error("mobile-pr-edit-body missing");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          bodyInput,
+          "My local body edit",
+        );
+        bodyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      await press("mobile-pr-edit-save");
+
+      // Must send the original snapshot's conflict tokens (2222... / 10:05), not the refreshed ones (3333... / 10:10).
+      expect(postedEdits).toHaveLength(2);
+      expect(postedEdits[1]).toMatchObject({
+        kind: "edit",
+        body: "My local body edit",
+        expectedBodySha256: "2".repeat(64),
+        expectedUpdatedAt: "2026-11-29T10:05:00.000Z",
+      });
+    } finally {
+      addListenerSpy.mockRestore();
+    }
   });
 });
 
