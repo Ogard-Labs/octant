@@ -52,6 +52,8 @@ export interface HostSiblingThreadsDependencies {
   readonly codeActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly workActiveWork: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly routineThreadIds: () => ReadonlySet<string>;
+  /** True while a queued user message waits to run on the thread. */
+  readonly hasQueuedMessage?: (mode: "code" | "work", threadId: string) => boolean;
 }
 
 /**
@@ -63,20 +65,31 @@ export interface HostSiblingThreadsSlot {
   readonly bindRemote: (remote: RemoteThreadsPort) => void;
   readonly currentHost: () => HostSiblingThreadsDependencies | undefined;
   readonly currentRemote: () => RemoteThreadsPort | undefined;
+  /** Runs when `bindRemote` attaches the hub remote-threads client (or immediately if already bound). */
+  readonly onRemoteBound: (listener: () => void) => () => void;
 }
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
   let host: HostSiblingThreadsDependencies | undefined;
   let remote: RemoteThreadsPort | undefined;
+  const remoteListeners = new Set<() => void>();
   return {
     bindHost: (deps) => {
       host = deps;
     },
     bindRemote: (port) => {
       remote = port;
+      for (const listener of remoteListeners) listener();
     },
     currentHost: () => host,
     currentRemote: () => remote,
+    onRemoteBound: (listener) => {
+      remoteListeners.add(listener);
+      if (remote !== undefined) listener();
+      return () => {
+        remoteListeners.delete(listener);
+      };
+    },
   };
 }
 
@@ -334,12 +347,17 @@ export function createPeerThreadsHostPort(
         }
         const works = deps.code.runtimeWorks(code.id);
         const latestCompleted = latestCompletedCodeTurn(works);
-        if (code.completedAt !== undefined) {
-          return { state: "done", ...latestCompleted };
+        const doneAt = code.markedDoneAt ?? code.completedAt;
+        if (doneAt !== undefined) {
+          return { state: "done", doneAt: String(doneAt), ...latestCompleted };
         }
         const { state } = codeSiblingThreadState(code, deps.code);
+        const mapped = mapSiblingStateToPeer(state);
         return {
-          state: mapSiblingStateToPeer(state),
+          state:
+            mapped === "idle" && deps.hasQueuedMessage?.("code", String(code.id)) === true
+              ? "working"
+              : mapped,
           ...latestCompleted,
         };
       }
@@ -350,11 +368,20 @@ export function createPeerThreadsHostPort(
         }
         const latestCompleted = latestCompletedWorkTurn(deps.work.turnUpdates(work.id));
         if (work.completedAt !== undefined || work.completionConfirmed === true) {
-          return { state: "done", ...latestCompleted };
+          const doneAt = work.completedAt ?? work.updatedAt;
+          return {
+            state: "done",
+            ...(doneAt === undefined ? {} : { doneAt: String(doneAt) }),
+            ...latestCompleted,
+          };
         }
         const { state } = workSiblingThreadState(work, deps.work);
+        const mapped = mapSiblingStateToPeer(state);
         return {
-          state: mapSiblingStateToPeer(state),
+          state:
+            mapped === "idle" && deps.hasQueuedMessage?.("work", String(work.id)) === true
+              ? "working"
+              : mapped,
           ...latestCompleted,
         };
       }

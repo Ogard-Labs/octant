@@ -47,6 +47,7 @@ import { automationChatSubmissionId, automationCodeOperationId } from "./automat
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
+  automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationFinishWaitRecord,
 } from "@octant/contracts";
@@ -547,7 +548,7 @@ export class AutomationSchedulerService {
       run.occurrence.kind === "thread-finished"
         ? automationThreadFinishedTurnPrompt(
             snapshot.taskPrompt,
-            String(run.occurrence.targetThreadId),
+            automationThreadFinishedTargetReference(run.occurrence),
           )
         : snapshot.targetPolicy === "same-thread"
           ? automationFollowUpTurnPrompt(snapshot.taskPrompt)

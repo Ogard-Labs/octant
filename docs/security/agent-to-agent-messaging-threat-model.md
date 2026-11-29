@@ -142,6 +142,39 @@ records how its read path meets the threats above.
   stream, which names reader, target, action, and bytes returned, never text
   (T5). The tool is therefore offered in Plan.
 
+## Cross-host thread finish waits
+
+A person on host A may arm a one-shot `thread-finished` follow-up or routine
+wait watching a thread on another connected hub member B (`targetMemberId`).
+Cross-host finish waits reuse `PeerGrant.readThreads` and the signed, pinned
+`POST /api/hub/peer/threads/state` route without adding a peer grant or any peer
+route that starts work.
+
+- **No peer start route and strict arming authority (T1, T9).** Only a local
+  window or a device paired directly at Full access on the waiting host A can
+  arm a wait; hub-introduced devices, narrower paired devices, agent grants,
+  routines, and peer requests are refused. B decides only its thread's state; A
+  alone decides whether to start work; the hub does neither.
+- **Lying or compromised watched member containment (T1, T2).** Even if B lies
+  and reports a completed turn early, A starts only the person's own
+  pre-authorized prompt at most once at the routine ceiling (`ask-first`, never
+  unattended Full access), opening with a reference-only host sentence
+  (`<threadId>@<projectId>@<memberId>`) that carries no remote title or reply
+  text and therefore never taints or injects instructions into A's thread.
+- **Fail-closed on revoked access or ambiguous state (T6, T11).** Revoking
+  `readThreads`, removing the member or swapping its key, or deleting,
+  archiving, or moving the watched thread produces `unauthorized`, which moves
+  the wait to `unavailable` ("cannot be checked") and starts nothing. Ambiguous
+  states (`working`, `waiting`, or missing/stale turn metadata) never fire; an
+  offline watched member stays armed and retries on the 30-second-to-15-minute
+  backoff schedule.
+- **At-most-once firing across crashes and replay (T8).** Each finish wait
+  captures a baseline completed turn at arming and claims occurrences under the
+  deterministic key `(automation, revision, watchedThread, finishingTurnId)` in
+  A's journal, so repeated polls, restarts, and mid-claim crashes never start a
+  second run. Finishes noticed past A's lateness limit after A returns from
+  offline hold as `missed` for the person's explicit decision.
+
 ## Acceptance sketch
 
 | Criterion                        | Evidence                                                                               |

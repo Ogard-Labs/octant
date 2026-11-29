@@ -221,7 +221,8 @@ describe("the sibling threads contract", () => {
         state: "done",
         lastCompletedTurnId: "e0000000-0000-4000-8000-000000000005",
         lastCompletedTurnAt: "2026-10-14T07:00:00.000Z",
+        doneAt: "2026-10-16T09:30:00.000Z",
       }),
-    ).toMatchObject({ state: "done" });
+    ).toMatchObject({ state: "done", doneAt: "2026-10-16T09:30:00.000Z" });
   });
 });

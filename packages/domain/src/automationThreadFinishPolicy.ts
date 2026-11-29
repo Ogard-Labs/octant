@@ -97,6 +97,45 @@ export type ThreadFinishWaitArmDecision =
       readonly message: string;
     };
 
+/** Initial poll interval for a cross-host finish wait (matches coordinator done-when). */
+export const THREAD_FINISH_REMOTE_POLL_INITIAL_MS = 30_000;
+
+/** Maximum poll interval for a cross-host finish wait under exponential backoff. */
+export const THREAD_FINISH_REMOTE_POLL_MAX_MS = 15 * 60_000;
+
+export interface RemoteFinishWaitPollState {
+  readonly attempts: number;
+  readonly nextPollAtMs: number;
+  readonly lastObservedKey: string;
+}
+
+/**
+ * Advances the cross-host poll schedule after one `/api/hub/peer/threads/state`
+ * check. Starts at 30 seconds and doubles on each unchanged observation up to
+ * 15 minutes; resets to 30 seconds whenever the remote thread's observed state
+ * changes (for example coming back online or moving between `working` and
+ * `waiting`).
+ */
+export function nextRemoteFinishWaitPoll(input: {
+  readonly nowMs: number;
+  readonly observedKey: string;
+  readonly previous?: RemoteFinishWaitPollState | undefined;
+  readonly initialDelayMs?: number | undefined;
+  readonly maxDelayMs?: number | undefined;
+}): RemoteFinishWaitPollState {
+  const initialDelayMs = input.initialDelayMs ?? THREAD_FINISH_REMOTE_POLL_INITIAL_MS;
+  const maxDelayMs = input.maxDelayMs ?? THREAD_FINISH_REMOTE_POLL_MAX_MS;
+  const unchanged =
+    input.previous !== undefined && input.previous.lastObservedKey === input.observedKey;
+  const attempts = unchanged ? input.previous.attempts + 1 : 1;
+  const delay = Math.min(initialDelayMs * 2 ** (attempts - 1), maxDelayMs);
+  return {
+    attempts,
+    nextPollAtMs: input.nowMs + delay,
+    lastObservedKey: input.observedKey,
+  };
+}
+
 /**
  * Pure arming bounds and structural checks for a wait-on-thread trigger.
  * Enforces:
@@ -116,21 +155,21 @@ export function decideThreadFinishWaitArming(input: {
   readonly armedAt: UtcTimestamp;
   readonly expiresAt: UtcTimestamp;
 }): ThreadFinishWaitArmDecision {
-  if (input.targetMemberId !== undefined) {
-    return {
-      kind: "refused",
-      reason: "cross-host-unsupported",
-      message: "Waiting on a thread on another computer requires peer thread-state support.",
-    };
-  }
   if (!input.targetAvailable) {
     return {
       kind: "refused",
       reason: "target-unavailable",
-      message: "The waited-on thread is unavailable on this host.",
+      message:
+        input.targetMemberId === undefined
+          ? "The waited-on thread is unavailable on this host."
+          : "The waited-on thread cannot be checked on that computer.",
     };
   }
-  if (input.originThreadId !== undefined && input.originThreadId === input.targetThreadId) {
+  if (
+    input.targetMemberId === undefined &&
+    input.originThreadId !== undefined &&
+    input.originThreadId === input.targetThreadId
+  ) {
     return {
       kind: "refused",
       reason: "self-wait",
@@ -225,10 +264,16 @@ export function evaluateThreadFinishWait(input: {
     | "armedAt"
     | "expiresAt"
     | "baselineTurnId"
+    | "baselineTurnAt"
+    | "baselineDone"
     | "targetThreadId"
     | "targetMode"
     | "targetProjectId"
-  > & { readonly state?: AutomationFinishWaitRecord["state"] };
+    | "targetMemberId"
+  > & {
+    readonly waitId?: AutomationFinishWaitRecord["waitId"];
+    readonly state?: AutomationFinishWaitRecord["state"];
+  };
   readonly target: ThreadFinishTargetFacts;
   readonly now: UtcTimestamp;
   /** Settings' `followUpLatenessLimitHours`; absent defaults to 24 hours. */
@@ -268,7 +313,7 @@ export function evaluateThreadFinishWait(input: {
     };
   }
 
-  const matched = matchFinishCondition(wait, target);
+  const matched = matchFinishCondition(wait, target, now);
   if (matched === undefined) {
     if (nowMs >= expiresMs) {
       return {
@@ -311,12 +356,62 @@ export function evaluateThreadFinishWait(input: {
   };
 }
 
+function isCompletedTurnAfterBaseline(
+  latest: { readonly turnId: string; readonly completedAt: UtcTimestamp },
+  wait: Pick<
+    AutomationFinishWaitSpec,
+    "armedAt" | "baselineTurnId" | "baselineTurnAt" | "targetMemberId"
+  >,
+): boolean {
+  if (wait.baselineTurnId !== undefined && latest.turnId === String(wait.baselineTurnId)) {
+    return false;
+  }
+  const completedMs = Date.parse(latest.completedAt);
+  if (!Number.isFinite(completedMs)) return false;
+  if (wait.targetMemberId !== undefined) {
+    // Cross-host waits compare in the target computer's own clock domain when a
+    // baseline turn timestamp was captured at arming; when arming confirmed no
+    // completed turn existed yet (`baselineTurnId === undefined`), any valid
+    // completed turn that subsequently appears is strictly newer than the empty
+    // baseline regardless of clock skew between the two computers.
+    if (wait.baselineTurnAt !== undefined) {
+      return completedMs >= Date.parse(wait.baselineTurnAt);
+    }
+    return wait.baselineTurnId === undefined;
+  }
+  return completedMs >= Date.parse(wait.armedAt);
+}
+
 function matchFinishCondition(
-  wait: Pick<AutomationFinishWaitSpec, "condition" | "armedAt" | "baselineTurnId">,
+  wait: Pick<
+    AutomationFinishWaitSpec,
+    | "condition"
+    | "armedAt"
+    | "baselineTurnId"
+    | "baselineTurnAt"
+    | "baselineDone"
+    | "targetMemberId"
+  > & { readonly waitId?: AutomationFinishWaitSpec["waitId"] },
   target: Extract<ThreadFinishTargetFacts, { readonly kind: "present" }>,
+  now: UtcTimestamp,
 ): { readonly attestedTurnId: string; readonly finishedAt: UtcTimestamp } | undefined {
   if (wait.condition === "done") {
     if (!target.done) return undefined;
+    if (wait.targetMemberId !== undefined) {
+      const latest = target.latestCompletedTurn;
+      const hasNewTurn = latest !== undefined && isCompletedTurnAfterBaseline(latest, wait);
+      if (wait.baselineDone === true && !hasNewTurn) return undefined;
+      const attestedTurnId = hasNewTurn
+        ? latest.turnId
+        : wait.waitId === undefined
+          ? "done"
+          : `done:${String(wait.waitId)}`;
+      // Prefer the remote host's authoritative done transition timestamp so a
+      // thread marked done days after its last turn does not falsely trigger
+      // the 24-hour lateness limit. Fall back cleanly for older hosts omitting `doneAt`.
+      const finishedAt = target.doneAt ?? (hasNewTurn ? latest.completedAt : now);
+      return { attestedTurnId, finishedAt };
+    }
     const finishedAt = target.doneAt ?? target.latestCompletedTurn?.completedAt;
     if (finishedAt === undefined) return undefined;
     if (Date.parse(finishedAt) < Date.parse(wait.armedAt)) return undefined;
@@ -340,10 +435,7 @@ function matchFinishCondition(
   }
   const latest = target.latestCompletedTurn;
   if (latest === undefined) return undefined;
-  if (wait.baselineTurnId !== undefined && latest.turnId === String(wait.baselineTurnId)) {
-    return undefined;
-  }
-  if (Date.parse(latest.completedAt) < Date.parse(wait.armedAt)) {
+  if (!isCompletedTurnAfterBaseline(latest, wait)) {
     return undefined;
   }
   return { attestedTurnId: latest.turnId, finishedAt: latest.completedAt };

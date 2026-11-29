@@ -90,6 +90,8 @@ export const PeerThreadStateResponse = Schema.Struct({
   state: PeerThreadState,
   lastCompletedTurnId: Schema.optional(GuidString),
   lastCompletedTurnAt: Schema.optional(UtcTimestamp),
+  /** Authoritative timestamp when the thread was marked done/settled, when `state === "done"`. */
+  doneAt: Schema.optional(UtcTimestamp),
 });
 export type PeerThreadStateResponse = typeof PeerThreadStateResponse.Type;
 

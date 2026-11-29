@@ -1,5 +1,6 @@
 import {
   automationFollowUpTurnPrompt,
+  automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   type AggregateVersion,
   type AutomationRun,
@@ -163,7 +164,7 @@ async function startOrRecover(
           input.run.occurrence.kind === "thread-finished"
             ? automationThreadFinishedTurnPrompt(
                 snapshot.taskPrompt,
-                String(input.run.occurrence.targetThreadId),
+                automationThreadFinishedTargetReference(input.run.occurrence),
               )
             : followUp
               ? automationFollowUpTurnPrompt(snapshot.taskPrompt)

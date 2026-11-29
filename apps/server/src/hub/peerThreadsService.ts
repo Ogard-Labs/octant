@@ -61,6 +61,7 @@ export interface PeerThreadsStateSummary {
   readonly state: PeerThreadState;
   readonly lastCompletedTurnId?: string;
   readonly lastCompletedTurnAt?: string;
+  readonly doneAt?: string;
 }
 
 /** Host-side facts this service reads on every request. */
@@ -239,6 +240,7 @@ export class PeerThreadsService {
       ...(summary.lastCompletedTurnAt === undefined
         ? {}
         : { lastCompletedTurnAt: summary.lastCompletedTurnAt }),
+      ...(summary.doneAt === undefined ? {} : { doneAt: summary.doneAt }),
     });
     const recorded = this.#record({
       action: "state",

@@ -194,10 +194,15 @@ export function automationTriggerSummary(
         .join(", ");
       return `Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
     }
-    case "thread-finished":
+    case "thread-finished": {
+      const computerSuffix =
+        trigger.targetMemberId === undefined
+          ? ""
+          : ` on ${trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8)}`;
       return trigger.condition === "done"
-        ? "When thread is marked done"
-        : "When thread finishes its turn";
+        ? `When thread is marked done${computerSuffix}`
+        : `When thread finishes its turn${computerSuffix}`;
+    }
   }
 }
 

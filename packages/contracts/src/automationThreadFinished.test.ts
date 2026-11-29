@@ -3,9 +3,11 @@ import {
   AutomationDefinitionSnapshot,
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
   automationLevelFitsTrigger,
+  automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationDefinitionDraft,
   decodeAutomationFinishWaitChanged,
+  decodeAutomationFinishWaitTargetsResponse,
   decodeAutomationOccurrence,
   decodeAutomationThreadFinishedTrigger,
   decodeRoutineFinishWaitProposal,
@@ -228,5 +230,83 @@ describe("thread-finished automation contracts", () => {
         requestedAt: "2026-11-28T10:00:00.000Z",
       }),
     ).toThrow();
+  });
+
+  it("encodes cross-host trigger baselines, remote target listings, and canonical reference-only turn headings", () => {
+    const remoteMemberId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const remoteTrigger = decodeAutomationThreadFinishedTrigger({
+      kind: "thread-finished",
+      targetThreadId: IDS.targetThread,
+      targetMode: "code",
+      targetProjectId: IDS.project,
+      targetMemberId: remoteMemberId,
+      targetMemberName: "Workstation",
+      condition: "turn-finished",
+      armedAt: "2026-11-28T10:00:00.000Z",
+      expiresAt: "2026-12-05T10:00:00.000Z",
+      baselineTurnId: "turn-0",
+      baselineTurnAt: "2026-11-28T09:55:00.000Z",
+      baselineDone: false,
+    });
+    expect(remoteTrigger.targetMemberId).toBe(remoteMemberId);
+    expect(remoteTrigger.targetMemberName).toBe("Workstation");
+    expect(remoteTrigger.baselineTurnAt).toBe("2026-11-28T09:55:00.000Z");
+
+    const occurrence = decodeAutomationOccurrence({
+      kind: "thread-finished",
+      automationId: IDS.automation,
+      definitionRevision: 1,
+      targetThreadId: IDS.targetThread,
+      targetProjectId: IDS.project,
+      targetMemberId: remoteMemberId,
+      attestedTurnId: "turn-7",
+      finishedAt: "2026-11-28T10:15:00.000Z",
+      waitId: IDS.wait,
+    });
+    expect(deriveAutomationOccurrenceKey(occurrence)).toBe(
+      `thread-finished:${IDS.automation}:1:${IDS.targetThread}:turn-7`,
+    );
+    const ref = automationThreadFinishedTargetReference(
+      occurrence as Extract<typeof occurrence, { readonly kind: "thread-finished" }>,
+    );
+    expect(ref).toBe(`${IDS.targetThread}@${IDS.project}@${remoteMemberId}`);
+    const framed = automationThreadFinishedTurnPrompt("Deploy staging.", ref);
+    expect(framed).toBe(
+      `Follow-up started after thread ${IDS.targetThread}@${IDS.project}@${remoteMemberId} finished:\n\nDeploy staging.`,
+    );
+    expect(parseAutomationThreadFinishedTurnPrompt(framed)).toEqual({
+      targetThreadId: `${IDS.targetThread}@${IDS.project}@${remoteMemberId}`,
+      prompt: "Deploy staging.",
+    });
+    expect(parseAutomationFollowUpTurnPrompt(framed)).toBe("Deploy staging.");
+
+    const targets = decodeAutomationFinishWaitTargetsResponse({
+      kind: "automation-finish-wait-targets",
+      targets: [
+        {
+          threadId: IDS.targetThread,
+          mode: "code",
+          projectId: IDS.project,
+          projectName: "Remote repo",
+          title: "Fix build",
+          status: "working",
+          alreadyTurnFinished: false,
+          alreadyDone: false,
+          hostId: remoteMemberId,
+          memberId: remoteMemberId,
+          memberName: "Workstation",
+        },
+      ],
+      remoteMembers: [
+        { memberId: remoteMemberId, name: "Workstation", status: "available" },
+        {
+          memberId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          name: "Laptop",
+          status: "unreachable",
+        },
+      ],
+    });
+    expect(targets.targets[0]?.memberName).toBe("Workstation");
+    expect(targets.remoteMembers).toHaveLength(2);
   });
 });

@@ -57,7 +57,7 @@ export const AutomationFinishWaitTargetStatus = Schema.Literals([
 ]);
 export type AutomationFinishWaitTargetStatus = typeof AutomationFinishWaitTargetStatus.Type;
 
-/** One local thread a person may pick as the waited-on target in the arm sheet. */
+/** One local or remote hub thread a person may pick as the waited-on target in the arm sheet. */
 export const AutomationFinishWaitTargetCandidate = Schema.Struct({
   threadId: GuidString,
   mode: Schema.Literals(["chat", "work", "code"]),
@@ -68,12 +68,27 @@ export const AutomationFinishWaitTargetCandidate = Schema.Struct({
   alreadyTurnFinished: Schema.Boolean,
   alreadyDone: Schema.Boolean,
   hostId: HostId,
+  /** Connected hub member id when the thread lives on another computer; omitted for local threads. */
+  memberId: Schema.optional(HostId),
+  /** Display name of the connected hub member from this computer's roster. */
+  memberName: Schema.optional(boundedText(128)),
 });
 export type AutomationFinishWaitTargetCandidate = typeof AutomationFinishWaitTargetCandidate.Type;
+
+/** Summary of another connected hub computer shown in the finish-wait picker. */
+export const AutomationFinishWaitRemoteMember = Schema.Struct({
+  memberId: HostId,
+  name: boundedText(128),
+  status: Schema.Literals(["available", "unreachable", "unsupported", "unauthorized"]),
+});
+export type AutomationFinishWaitRemoteMember = typeof AutomationFinishWaitRemoteMember.Type;
 
 export const AutomationFinishWaitTargetsResponse = Schema.Struct({
   kind: Schema.Literal("automation-finish-wait-targets"),
   targets: Schema.Array(AutomationFinishWaitTargetCandidate).check(Schema.isMaxLength(200)),
+  remoteMembers: Schema.optional(
+    Schema.Array(AutomationFinishWaitRemoteMember).check(Schema.isMaxLength(64)),
+  ),
 });
 export type AutomationFinishWaitTargetsResponse = typeof AutomationFinishWaitTargetsResponse.Type;
 
@@ -90,20 +105,36 @@ const THREAD_FINISHED_HEADING_PREFIX = "Follow-up started after thread ";
 const THREAD_FINISHED_HEADING_SUFFIX = " finished:";
 
 /**
+ * Opaque thread reference for a finish-wait heading: `<threadId>` locally, or
+ * canonical `<threadId>@<projectId>@<memberId>` when waiting on another hub
+ * computer. Never contains titles, computer names, or reply text.
+ */
+export function automationThreadFinishedTargetReference(input: {
+  readonly targetThreadId: string;
+  readonly targetProjectId?: string | undefined;
+  readonly targetMemberId?: string | undefined;
+}): string {
+  if (input.targetMemberId !== undefined && input.targetProjectId !== undefined) {
+    return `${String(input.targetThreadId)}@${String(input.targetProjectId)}@${String(input.targetMemberId)}`;
+  }
+  return String(input.targetThreadId);
+}
+
+/**
  * The host-authored first line of a turn triggered when another thread
  * finishes. It names the target thread by opaque reference only (never its
  * title or reply text) so the follow-up thread is never marked with content
  * from the target.
  */
-export function automationThreadFinishedTurnHeading(targetThreadId: string): string {
-  return `${THREAD_FINISHED_HEADING_PREFIX}${targetThreadId}${THREAD_FINISHED_HEADING_SUFFIX}`;
+export function automationThreadFinishedTurnHeading(targetReference: string): string {
+  return `${THREAD_FINISHED_HEADING_PREFIX}${targetReference}${THREAD_FINISHED_HEADING_SUFFIX}`;
 }
 
 export function automationThreadFinishedTurnPrompt(
   taskPrompt: string,
-  targetThreadId: string,
+  targetReference: string,
 ): string {
-  return `${automationThreadFinishedTurnHeading(targetThreadId)}\n\n${taskPrompt}`;
+  return `${automationThreadFinishedTurnHeading(targetReference)}\n\n${taskPrompt}`;
 }
 
 export function parseAutomationThreadFinishedTurnPrompt(

@@ -405,6 +405,23 @@ describe("createAutomationClient", () => {
             alreadyDone: false,
             hostId: "local",
           },
+          {
+            threadId: "aa000000-0000-4000-8000-00000000009a",
+            mode: "code",
+            projectId,
+            projectName: "Remote repo",
+            title: "Nightly tests",
+            status: "idle",
+            alreadyTurnFinished: true,
+            alreadyDone: false,
+            hostId: "host-remote-1",
+            memberId: "host-remote-1",
+            memberName: "Workstation",
+          },
+        ],
+        remoteMembers: [
+          { memberId: "host-remote-1", name: "Workstation", status: "available" },
+          { memberId: "host-remote-2", name: "Laptop", status: "unreachable" },
         ],
       });
     });
@@ -413,7 +430,10 @@ describe("createAutomationClient", () => {
     await api.get(automationId as never);
     await api.listProposals();
     const targets = await api.listFinishWaitTargets?.();
-    expect(targets?.targets).toHaveLength(1);
+    expect(targets?.targets).toHaveLength(2);
+    expect(targets?.targets[1]?.memberId).toBe("host-remote-1");
+    expect(targets?.remoteMembers).toHaveLength(2);
+    expect(targets?.remoteMembers?.[1]?.status).toBe("unreachable");
     expect(new URL(requestedUrls[0]!).searchParams.get("reads")).toBe("thread-finished");
     expect(new URL(requestedUrls[1]!).searchParams.get("reads")).toBe("thread-finished");
     expect(new URL(requestedUrls[2]!).searchParams.get("reads")).toBe("thread-finished");

@@ -1,6 +1,7 @@
 import "../styles/environment-details.css";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
+  AutomationFinishWaitRemoteMember,
   AutomationFinishWaitTargetCandidate,
   AutomationFollowUpRequest,
   AutomationSummary,
@@ -14,6 +15,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 
 type FinishWaitAction = "same-thread" | "new-thread" | "run-routine";
 
+const LOCAL_COMPUTER_ID = "__this-computer__";
 const DEFAULT_FINISH_WAIT_PROMPT = "Review what that thread finished and continue from here.";
 
 const TARGET_STATUS_LABEL: Record<AutomationFinishWaitTargetCandidate["status"], string> = {
@@ -24,11 +26,56 @@ const TARGET_STATUS_LABEL: Record<AutomationFinishWaitTargetCandidate["status"],
   unavailable: "unavailable",
 };
 
+function remoteMemberLabel(member: AutomationFinishWaitRemoteMember): string {
+  switch (member.status) {
+    case "available":
+      return member.name;
+    case "unreachable":
+      return `${member.name} (unreachable)`;
+    case "unsupported":
+      return `${member.name} (needs update)`;
+    case "unauthorized":
+      return `${member.name} (no thread access)`;
+  }
+}
+
+function remoteMemberNotice(member: AutomationFinishWaitRemoteMember): string | undefined {
+  switch (member.status) {
+    case "available":
+      return undefined;
+    case "unreachable":
+      return `${member.name} is unreachable right now. You can pick a thread once it reconnects.`;
+    case "unsupported":
+      return `${member.name} does not answer this yet. Update Octant on that computer to wait on its threads.`;
+    case "unauthorized":
+      return `This computer does not have thread-read access on ${member.name}. Grant thread-read access in Hub settings on that computer.`;
+  }
+}
+
+function emptyThreadLabel(
+  loading: boolean,
+  remoteMember: AutomationFinishWaitRemoteMember | undefined,
+): string {
+  if (loading) return "Loading threads…";
+  if (remoteMember === undefined) return "No other threads available on this computer";
+  switch (remoteMember.status) {
+    case "unreachable":
+      return "Computer is unreachable";
+    case "unsupported":
+      return "Computer does not answer this yet";
+    case "unauthorized":
+      return "No shared threads on this computer";
+    case "available":
+      return "No shared threads available on that computer";
+  }
+}
+
 /**
  * Compact picker for arming a one-shot follow-up or routine run when another
- * thread on this host finishes. Lists only local threads the person can open,
- * excludes this thread itself, and warns if the chosen thread already satisfies
- * the condition so the person can either run now or wait for its next turn.
+ * thread on this computer or a connected hub computer finishes. Lists only
+ * threads the person can open (or read across the hub), excludes this thread
+ * itself, and warns if the chosen thread already satisfies the condition so
+ * the person can either run now or wait for its next turn.
  */
 export function EnvironmentFinishWaitPicker(props: {
   readonly client: AutomationClient;
@@ -43,6 +90,7 @@ export function EnvironmentFinishWaitPicker(props: {
 }) {
   const { client, threadId, projectId, mode, existingRoutines } = props;
   const ids = {
+    computer: useId(),
     target: useId(),
     condition: useId(),
     action: useId(),
@@ -50,6 +98,10 @@ export function EnvironmentFinishWaitPicker(props: {
     prompt: useId(),
   };
   const [targets, setTargets] = useState<ReadonlyArray<AutomationFinishWaitTargetCandidate>>([]);
+  const [remoteMembers, setRemoteMembers] = useState<
+    ReadonlyArray<AutomationFinishWaitRemoteMember>
+  >([]);
+  const [computerId, setComputerId] = useState(LOCAL_COMPUTER_ID);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [targetId, setTargetId] = useState("");
@@ -77,16 +129,40 @@ export function EnvironmentFinishWaitPicker(props: {
     const load = client.listFinishWaitTargets;
     if (load === undefined) {
       setTargets([]);
+      setRemoteMembers([]);
       setLoading(false);
       return;
     }
     void load(controller.signal)
       .then((response) => {
         if (!active) return;
-        const eligible = response.targets.filter((entry) => String(entry.threadId) !== threadId);
+        const eligible = response.targets.filter(
+          (entry) => !(entry.memberId === undefined && String(entry.threadId) === threadId),
+        );
+        const membersById = new Map<string, AutomationFinishWaitRemoteMember>();
+        for (const member of response.remoteMembers ?? []) {
+          membersById.set(String(member.memberId), member);
+        }
+        for (const entry of eligible) {
+          if (entry.memberId !== undefined && !membersById.has(String(entry.memberId))) {
+            membersById.set(String(entry.memberId), {
+              memberId: entry.memberId,
+              name: entry.memberName ?? String(entry.memberId).slice(0, 8),
+              status: "available",
+            });
+          }
+        }
         setTargets(eligible);
-        if (eligible.length > 0 && eligible[0] !== undefined) {
-          setTargetId((current) => current || String(eligible[0]?.threadId ?? ""));
+        setRemoteMembers([...membersById.values()]);
+        const localFirst = eligible.find((entry) => entry.memberId === undefined);
+        const first = localFirst ?? eligible[0];
+        if (first !== undefined) {
+          const initialComputer =
+            first.memberId === undefined ? LOCAL_COMPUTER_ID : String(first.memberId);
+          setComputerId((current) =>
+            current === LOCAL_COMPUTER_ID && localFirst === undefined ? initialComputer : current,
+          );
+          setTargetId((current) => current || String(first.threadId));
         }
       })
       .catch(() => {
@@ -102,13 +178,34 @@ export function EnvironmentFinishWaitPicker(props: {
     };
   }, [client, threadId]);
 
+  const visibleTargets = useMemo(
+    () =>
+      computerId === LOCAL_COMPUTER_ID
+        ? targets.filter((entry) => entry.memberId === undefined)
+        : targets.filter(
+            (entry) => entry.memberId !== undefined && String(entry.memberId) === computerId,
+          ),
+    [computerId, targets],
+  );
+
+  useEffect(() => {
+    if (visibleTargets.some((entry) => String(entry.threadId) === targetId)) return;
+    setTargetId(visibleTargets[0] === undefined ? "" : String(visibleTargets[0].threadId));
+  }, [visibleTargets, targetId]);
+
   useEffect(() => {
     if (action === "run-routine" && routineId === "" && selectableRoutines[0] !== undefined) {
       setRoutineId(String(selectableRoutines[0].id));
     }
   }, [action, routineId, selectableRoutines]);
 
-  const selectedTarget = targets.find((entry) => String(entry.threadId) === targetId);
+  const selectedRemoteMember =
+    computerId === LOCAL_COMPUTER_ID
+      ? undefined
+      : remoteMembers.find((member) => String(member.memberId) === computerId);
+  const remoteNotice =
+    selectedRemoteMember === undefined ? undefined : remoteMemberNotice(selectedRemoteMember);
+  const selectedTarget = visibleTargets.find((entry) => String(entry.threadId) === targetId);
   const selectedRoutine = selectableRoutines.find((item) => String(item.id) === routineId);
   const alreadyMet =
     selectedTarget !== undefined &&
@@ -120,6 +217,8 @@ export function EnvironmentFinishWaitPicker(props: {
 
   function handleSubmit() {
     if (!ready || selectedTarget === undefined) return;
+    const memberField =
+      selectedTarget.memberId === undefined ? {} : { targetMemberId: selectedTarget.memberId };
     if (action === "run-routine") {
       if (selectedRoutine === undefined) return;
       props.onSubmit({
@@ -129,6 +228,7 @@ export function EnvironmentFinishWaitPicker(props: {
         targetThreadId: selectedTarget.threadId as never,
         targetMode: selectedTarget.mode,
         targetProjectId: selectedTarget.projectId,
+        ...memberField,
         condition,
       });
       return;
@@ -142,6 +242,7 @@ export function EnvironmentFinishWaitPicker(props: {
       targetThreadId: selectedTarget.threadId as never,
       targetMode: selectedTarget.mode,
       targetProjectId: selectedTarget.projectId,
+      ...memberField,
       condition,
       taskPrompt: prompt.trim(),
     });
@@ -157,24 +258,42 @@ export function EnvironmentFinishWaitPicker(props: {
         handleSubmit();
       }}
     >
+      {remoteMembers.length > 0 ? (
+        <div className="environment-follow-up-picker__field">
+          <label htmlFor={ids.computer}>Computer</label>
+          <OctantSelectField
+            aria-label="Computer"
+            disabled={loading || props.busy}
+            id={ids.computer}
+            onValueChange={setComputerId}
+            options={[
+              { id: LOCAL_COMPUTER_ID, label: "This computer" },
+              ...remoteMembers.map((member) => ({
+                id: String(member.memberId),
+                label: remoteMemberLabel(member),
+              })),
+            ]}
+            value={computerId}
+          />
+        </div>
+      ) : null}
+
       <div className="environment-follow-up-picker__field">
         <label htmlFor={ids.target}>Watch thread</label>
         <OctantSelectField
           aria-label="Watch thread"
-          disabled={loading || props.busy || targets.length === 0}
+          disabled={loading || props.busy || visibleTargets.length === 0}
           id={ids.target}
           onValueChange={setTargetId}
           options={
-            targets.length === 0
+            visibleTargets.length === 0
               ? [
                   {
                     id: "",
-                    label: loading
-                      ? "Loading threads…"
-                      : "No other threads available on this computer",
+                    label: emptyThreadLabel(loading, selectedRemoteMember),
                   },
                 ]
-              : targets.map((entry) => ({
+              : visibleTargets.map((entry) => ({
                   id: String(entry.threadId),
                   label: `${entry.title} (${entry.mode} · ${TARGET_STATUS_LABEL[entry.status]})`,
                 }))
@@ -183,6 +302,7 @@ export function EnvironmentFinishWaitPicker(props: {
         />
       </div>
 
+      {remoteNotice === undefined ? null : <OctantAlert tone="warning">{remoteNotice}</OctantAlert>}
       {loadError === undefined ? null : <OctantAlert tone="warning">{loadError}</OctantAlert>}
 
       <div className="environment-follow-up-picker__field">
@@ -274,9 +394,13 @@ export function EnvironmentFinishWaitPicker(props: {
       )}
 
       <p className="environment-follow-up-picker__note">
-        {mode === "chat"
-          ? "Runs once in this thread using its model and account. Expires after 7 days."
-          : "Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."}
+        {selectedTarget?.memberId !== undefined
+          ? mode === "chat"
+            ? "Checks that computer periodically. Runs once in this thread using its model and account. Expires after 7 days."
+            : "Checks that computer periodically. Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."
+          : mode === "chat"
+            ? "Runs once in this thread using its model and account. Expires after 7 days."
+            : "Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."}
       </p>
 
       <div className="environment-routine__actions">

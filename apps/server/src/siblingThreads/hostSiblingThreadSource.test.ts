@@ -21,7 +21,11 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { createHostSiblingThreadsSlot, hostSiblingThreadSource } from "./hostSiblingThreadSource";
+import {
+  createHostSiblingThreadsSlot,
+  createPeerThreadsHostPort,
+  hostSiblingThreadSource,
+} from "./hostSiblingThreadSource";
 import { SiblingThreadsService } from "./siblingThreadTools";
 
 const cleanups: Array<() => void> = [];
@@ -249,7 +253,7 @@ function fixture(options: {
     },
   });
 
-  return { service, source };
+  return { service, source, slot, codeThreads, workThreads };
 }
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
@@ -380,6 +384,35 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       status: "refused",
       reason: "unauthorized",
       message: SIBLING_THREAD_UNREACHABLE,
+    });
+  });
+
+  it("reports authoritative doneAt timestamps in peer thread state for done Code and Work threads", () => {
+    const { slot, codeThreads, workThreads } = fixture({ widerView: true });
+    const hostDeps = slot.currentHost();
+    if (hostDeps === undefined) throw new Error("expected host deps");
+    const port = createPeerThreadsHostPort(hostDeps);
+
+    codeThreads[1] = {
+      ...codeThreads[1],
+      markedDoneAt: "2026-11-29T12:45:00.000Z",
+    } as unknown as CodeThread;
+    workThreads[0] = {
+      ...workThreads[0],
+      completedAt: "2026-11-29T12:50:00.000Z",
+    } as unknown as WorkThread;
+
+    expect(
+      port.readThreadState(projectB, decodeSiblingThreadId(String(threadBCode))),
+    ).toMatchObject({
+      state: "done",
+      doneAt: "2026-11-29T12:45:00.000Z",
+    });
+    expect(
+      port.readThreadState(projectB, decodeSiblingThreadId(String(threadBWork))),
+    ).toMatchObject({
+      state: "done",
+      doneAt: "2026-11-29T12:50:00.000Z",
     });
   });
 });
