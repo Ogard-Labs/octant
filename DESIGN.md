@@ -286,7 +286,13 @@ host takes the glass away or puts it back when those settings change. Mica start
 from the opaque frame colour, and the window's background turns clear only once
 Mica is set, so it never flashes black or sharp. The renderer relaxes its
 opaque wash only on the host's word that one of these materials is applied
-(`html[data-octant-host-vibrancy="active"]`), whichever it is.
+(`html[data-octant-host-vibrancy="active"]`), whichever it is. Until then the
+page paints the application background under the whole desktop window, macOS
+full screen included: the rule keys on the desktop window's mark
+(`html[data-octant-desktop-window="true"]`), not the titlebar inset's, which
+drops in full screen. Keyed on the inset, the transparent window showed white
+unpainted strips there wherever the shell did not reach (packaged app, macOS 27,
+2026-11-29).
 
 The native material sits above the application ground, which the renderer
 draws inside the page: it never blurs, recolours, re-tints or covers the
