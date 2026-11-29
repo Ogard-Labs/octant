@@ -1,5 +1,7 @@
 import {
   type ActivateNativeHarnessFollowUp,
+  type DismissThreadFollowUps,
+  FollowUpDismissalResult,
   FollowUpThreadLineage,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -26,6 +28,8 @@ export interface FollowUpSuggestionClient {
     activation: ActivateNativeHarnessFollowUp,
     signal?: AbortSignal,
   ): Promise<NativeHarnessFollowUpActivationResult>;
+  /** Dismisses the set a reply offered, so no surface offers it again. */
+  dismiss(threadId: string, dismissal: DismissThreadFollowUps, signal?: AbortSignal): Promise<void>;
   /** Which thread each started follow-up came from, for the threads this window may read. */
   lineage(signal?: AbortSignal): Promise<FollowUpThreadLineage>;
 }
@@ -95,6 +99,9 @@ export function createFollowUpSuggestionClient(
       return decodeHostAnswer(NativeHarnessFollowUpActivationResult)(
         await post(threadId, "activate", activation, signal),
       );
+    },
+    async dismiss(threadId, dismissal, signal) {
+      decodeHostAnswer(FollowUpDismissalResult)(await post(threadId, "dismiss", dismissal, signal));
     },
   };
 }

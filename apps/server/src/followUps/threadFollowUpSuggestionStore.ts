@@ -12,6 +12,7 @@ import {
   THREAD_SIDE_TASKS_AGGREGATE_TYPE,
   ThreadFollowUpActivated,
   ThreadFollowUpNextMessageSpent,
+  ThreadFollowUpsDismissed,
   ThreadFollowUpsSuggested,
   type SideTaskStarted,
   decodeNativeHarnessSession,
@@ -27,6 +28,7 @@ import {
   type ProjectId,
   type ThreadFollowUpSuggestions,
 } from "@octant/contracts";
+import { holdsHostSettle, type ThreadFollowUpOffer } from "@octant/domain/thread-completion-policy";
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
@@ -48,7 +50,8 @@ export function registerFollowUpSuggestionEvents(registry: EventRegistry): Event
       THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.nextMessageSpent,
       1,
       ThreadFollowUpNextMessageSpent,
-    );
+    )
+    .register(THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.dismissed, 1, ThreadFollowUpsDismissed);
 }
 
 interface SuggestionRecord {
@@ -56,6 +59,8 @@ interface SuggestionRecord {
   activated: NativeHarnessFollowUpId[];
   /** The person sent a message after this reply, so its predicted next message is gone. */
   nextMessageSpent: boolean;
+  /** The person dismissed this set. */
+  dismissed: boolean;
   /** What each activation created, so a retried confirmation gets the same answer. */
   created: Map<string, NativeHarnessFollowUpCreation>;
   /** Frames on this thread's own aggregate; harness frames replayed below do not count. */
@@ -74,6 +79,7 @@ export class ThreadFollowUpSuggestionStore {
   readonly #actor: typeof EventActor.Type;
   readonly #clock: () => string;
   readonly #records = new Map<string, SuggestionRecord>();
+  readonly #closedListeners = new Set<(threadId: string) => void>();
   /**
    * The thread each started follow-up or side task came from, by the thread it
    * created. Unlike the offer itself this outlives later replies: it is what
@@ -137,7 +143,48 @@ export class ThreadFollowUpSuggestionStore {
       ...current,
       ...(nextMessage === undefined || record.nextMessageSpent ? {} : { nextMessage }),
       activatedFollowUpIds: record.activated,
+      ...(record.dismissed ? { dismissed: true } : {}),
     });
+  }
+
+  /** Whether an open suggestion keeps the host from settling the thread by itself. */
+  holdsSettle(threadId: string): boolean {
+    return holdsHostSettle(offerOf(this.#records.get(threadId)));
+  }
+
+  /**
+   * Hears when a person acts on or dismisses the last open suggestion on a
+   * thread, after it is journaled. A later reply replacing the set says
+   * nothing: that turn's own completion decides what happens next.
+   */
+  subscribeClosed(listener: (threadId: string) => void): () => void {
+    this.#closedListeners.add(listener);
+    return () => this.#closedListeners.delete(listener);
+  }
+
+  /** Dismisses the current set; `turnId` names the one the person saw. */
+  dismiss(
+    threadId: string,
+    turnId: string,
+    actor?: typeof EventActor.Type,
+  ): "dismissed" | "suggestion-not-found" {
+    const record = this.#records.get(threadId);
+    if (record === undefined || String(record.current.followUps.turnId) !== turnId) {
+      return "suggestion-not-found";
+    }
+    if (record.dismissed) return "dismissed";
+    const held = holdsHostSettle(offerOf(record));
+    this.#append(
+      threadId,
+      record.version,
+      THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.dismissed,
+      { turnId: record.current.followUps.turnId },
+      actor,
+    );
+    record.version += 1;
+    record.dismissed = true;
+    if (held) this.#announceClosed(threadId);
+    return "dismissed";
   }
 
   /**
@@ -155,10 +202,7 @@ export class ThreadFollowUpSuggestionStore {
   }): void {
     const record = this.#records.get(input.threadId);
     if (input.followUps === undefined && input.nextMessage === undefined) {
-      const open =
-        record?.current.followUps.suggestions.some(
-          (suggestion) => !record.activated.includes(suggestion.id),
-        ) === true || hasOpenNextMessage(record);
+      const open = holdsHostSettle(offerOf(record)) || hasOpenNextMessage(record);
       if (!open) return;
     }
     const suggested = decodeThreadFollowUpsSuggested({
@@ -186,6 +230,7 @@ export class ThreadFollowUpSuggestionStore {
       current: suggested,
       activated: [],
       nextMessageSpent: false,
+      dismissed: false,
       created: new Map(),
       version: version + 1,
     });
@@ -226,6 +271,7 @@ export class ThreadFollowUpSuggestionStore {
     if (record === undefined || suggestion === undefined) return "suggestion-not-found";
     if (record.activated.some((id) => String(id) === String(suggestionId)))
       return "already-activated";
+    const held = holdsHostSettle(offerOf(record));
     this.#append(
       threadId,
       record.version,
@@ -237,7 +283,18 @@ export class ThreadFollowUpSuggestionStore {
     record.activated.push(suggestion.id);
     record.created.set(String(suggestion.id), created);
     this.#rememberParent(threadId, created);
+    if (held && !holdsHostSettle(offerOf(record))) this.#announceClosed(threadId);
     return "activated";
+  }
+
+  #announceClosed(threadId: string): void {
+    for (const listener of this.#closedListeners) {
+      try {
+        listener(threadId);
+      } catch {
+        // The person's choice is journaled; a listener's failure cannot undo it.
+      }
+    }
   }
 
   #append(
@@ -305,6 +362,7 @@ export class ThreadFollowUpSuggestionStore {
         current: payload as ThreadFollowUpsSuggested,
         activated: [],
         nextMessageSpent: false,
+        dismissed: false,
         created: new Map(),
         version: (record?.version ?? 0) + 1,
       });
@@ -314,6 +372,12 @@ export class ThreadFollowUpSuggestionStore {
     ) {
       record.version += 1;
       record.nextMessageSpent = true;
+    } else if (
+      eventName === THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.dismissed &&
+      record !== undefined
+    ) {
+      record.version += 1;
+      record.dismissed = true;
     } else if (
       eventName === THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activated &&
       record !== undefined
@@ -356,6 +420,7 @@ export class ThreadFollowUpSuggestionStore {
         current: { threadId, ...origin, followUps: payload as NativeHarnessFollowUpSet },
         activated: [],
         nextMessageSpent: false,
+        dismissed: false,
         created: new Map(),
         version,
       });
@@ -364,6 +429,16 @@ export class ThreadFollowUpSuggestionStore {
       if (record !== undefined) this.#rememberParent(threadId, applyActivation(record, payload));
     }
   }
+}
+
+function offerOf(record: SuggestionRecord | undefined): ThreadFollowUpOffer | undefined {
+  return record === undefined
+    ? undefined
+    : {
+        followUps: record.current.followUps,
+        activatedFollowUpIds: record.activated,
+        dismissed: record.dismissed,
+      };
 }
 
 function hasOpenNextMessage(record: SuggestionRecord | undefined): boolean {

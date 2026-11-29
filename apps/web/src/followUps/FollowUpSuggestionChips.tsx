@@ -37,7 +37,10 @@ import "./follow-up-suggestions.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface FollowUpSuggestionChipsProps {
-  readonly client: Pick<FollowUpSuggestionClient, "suggestions" | "preview" | "activate">;
+  readonly client: Pick<
+    FollowUpSuggestionClient,
+    "suggestions" | "preview" | "activate" | "dismiss"
+  >;
   readonly threadId: string;
   readonly mode: OctantMode;
   /**
@@ -184,7 +187,7 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   if (!nextMessageSuggestionsOn({ nextMessageSuggestions: setting }, context.mode))
     return undefined;
   const turnId = suggestions.followUps.turnId;
-  if (String(turnId) === dismissedTurnId) return undefined;
+  if (suggestions.dismissed === true || String(turnId) === dismissedTurnId) return undefined;
   if (suggestions.nextMessage !== undefined) {
     return { prompt: suggestions.nextMessage, markUsed: () => undefined };
   }
@@ -335,15 +338,16 @@ function refreshThreadFollowUps(threadId: string): Promise<void> {
 
 /**
  * Which suggestion set the person dismissed on each thread, shared by every
- * surface that shows it: dismissing at the foot of the thread also hides the
- * Environment copy, and a remount does not bring it back. It lives for the
- * window; a later reply's new set shows again.
+ * surface that shows it, so the cards go at once while the host journals the
+ * dismissal; the host's answer is what other windows and a restart read. A
+ * later reply's new set shows again.
  */
 const dismissedTurnByThread = new Map<string, string>();
 const dismissalListeners = new Set<() => void>();
 
-function dismissFollowUps(threadId: string, turnId: string): void {
-  dismissedTurnByThread.set(threadId, turnId);
+function hideFollowUps(threadId: string, turnId: string | undefined): void {
+  if (turnId === undefined) dismissedTurnByThread.delete(threadId);
+  else dismissedTurnByThread.set(threadId, turnId);
   for (const listener of dismissalListeners) listener();
 }
 
@@ -405,11 +409,29 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   if (
     suggestions === null ||
     open.length === 0 ||
+    suggestions.dismissed === true ||
     String(suggestions.followUps.turnId) === dismissedTurnId
   ) {
     return null;
   }
   const turnId = suggestions.followUps.turnId;
+
+  const dismiss = async () => {
+    setError(undefined);
+    hideFollowUps(threadId, String(turnId));
+    try {
+      await client.dismiss(threadId, { turnId });
+      await load();
+    } catch (failure) {
+      // The host still offers them, and still holds the thread's settle.
+      hideFollowUps(threadId, undefined);
+      setError(
+        failure instanceof FollowUpSuggestionClientFailure
+          ? failure.message
+          : "These suggestions could not be dismissed.",
+      );
+    }
+  };
 
   const choose = async (suggestion: NativeHarnessFollowUpSuggestion) => {
     setError(undefined);
@@ -482,7 +504,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
               <span className="follow-up-card__kind">{targetLabel(suggestion)}</span>
               <OctantIconButton
                 label={`Dismiss ${suggestion.title}`}
-                onClick={() => dismissFollowUps(threadId, String(turnId))}
+                onClick={() => void dismiss()}
                 size="icon-xs"
                 type="button"
               >

@@ -175,6 +175,7 @@ describe("FollowUpSuggestionChips", () => {
       suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
       preview: vi.fn(),
       activate: vi.fn(),
+      dismiss: vi.fn(async () => undefined),
     };
     const value = {
       client: client as never,
@@ -193,6 +194,52 @@ describe("FollowUpSuggestionChips", () => {
     await userEvent.click(dismiss!);
     expect(screen.queryByRole("group", { name: "Suggested threads" })).toBeNull();
     expect(screen.queryAllByRole("region", { name: "Suggested follow-ups" })).toHaveLength(0);
+    // The host is told, so the dismissal outlives the window.
+    expect(client.dismiss).toHaveBeenCalledExactlyOnceWith(otherThread, { turnId });
+  });
+
+  it("brings the cards back, saying why, when the host does not take the dismissal", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000022";
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(),
+      dismiss: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    };
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Add tests" }));
+    expect(await screen.findByText("These suggestions could not be dismissed.")).toBeVisible();
+    expect(screen.getByRole("article", { name: "Add tests" })).toBeVisible();
+  });
+
+  it("shows no cards for a set the host says was dismissed", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000023";
+    const client = {
+      suggestions: vi.fn(async () => ({
+        ...suggestions(),
+        threadId: otherThread,
+        dismissed: true,
+      })),
+    };
+    const { container } = render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+    await waitFor(() => expect(client.suggestions).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("stays out of the composer when the latest reply suggested nothing", async () => {

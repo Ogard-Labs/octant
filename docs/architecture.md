@@ -13231,7 +13231,9 @@ message parser leaves the block out of the reply a person reads.
 `/api/follow-up-suggestions/:threadId` reads the set, previews what one
 suggestion would create — a new thread in the same mode and Project, or a
 worktree only for a Code thread in a Project — and activates it with an
-explicit confirmation, refusing a repeat before anything is created. A
+explicit confirmation, refusing a repeat before anything is created. It also
+dismisses the set, named by its turn so a late click never dismisses a newer
+one, journaled as `thread-follow-ups-dismissed@1`. A
 confirmed follow-up is created by `createFollowUp` through the mode's ordinary
 creation command on the confirming window, on the model that suggested it; the
 prompt is never sent on the person's behalf. The web shows the set as chips at

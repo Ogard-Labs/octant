@@ -64,6 +64,8 @@ export const ThreadFollowUpSuggestions = Schema.Struct({
   activatedFollowUpIds: Schema.Array(NativeHarnessFollowUpId).check(
     Schema.isMaxLength(MAX_NATIVE_HARNESS_FOLLOW_UPS),
   ),
+  /** The person dismissed this set; a later reply's set shows again. */
+  dismissed: Schema.optional(Schema.Boolean),
 });
 export type ThreadFollowUpSuggestions = typeof ThreadFollowUpSuggestions.Type;
 
@@ -89,6 +91,23 @@ export const ThreadFollowUpActivated = Schema.Struct({
 });
 export type ThreadFollowUpActivated = typeof ThreadFollowUpActivated.Type;
 
+/**
+ * The person dismissed the set a reply offered, named by its turn so a late
+ * click never dismisses a newer reply's set.
+ */
+export const DismissThreadFollowUps = Schema.Struct({
+  turnId: NativeHarnessTurnId,
+});
+export type DismissThreadFollowUps = typeof DismissThreadFollowUps.Type;
+
+export const ThreadFollowUpsDismissed = DismissThreadFollowUps;
+export type ThreadFollowUpsDismissed = typeof ThreadFollowUpsDismissed.Type;
+
+export const FollowUpDismissalResult = Schema.Struct({
+  dismissed: Schema.Literal(true),
+});
+export type FollowUpDismissalResult = typeof FollowUpDismissalResult.Type;
+
 /** How many follow-up links one lineage answer carries, newest first: a sidebar's worth. */
 export const MAX_FOLLOW_UP_LINEAGE_LINKS = 500;
 
@@ -110,10 +129,15 @@ export const THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES = {
   suggested: "thread-follow-ups-suggested@1",
   activated: "thread-follow-up-activated@1",
   nextMessageSpent: "thread-follow-up-next-message-spent@1",
+  dismissed: "thread-follow-ups-dismissed@1",
 } as const;
 
 export const decodeThreadFollowUpSuggestions = Schema.decodeUnknownSync(
   ThreadFollowUpSuggestions,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDismissThreadFollowUps = Schema.decodeUnknownSync(
+  DismissThreadFollowUps,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeThreadFollowUpsSuggested = Schema.decodeUnknownSync(
