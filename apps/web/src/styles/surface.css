@@ -1339,14 +1339,20 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    without the wash's dark stain on the glass.
 
    The same glow holds every line of text the start screen sets straight on
-   the ground, in either material: the hint, the Project and branch tray above
-   the composer, and the list's section headers. Under Glass Strong, Ridges'
+   the ground, in either material: the hint, the row of controls under the
+   composer's box (Project, branch and Create from… through the model and the
+   mode), and the list's section headers. Under Glass Strong, Ridges'
    full-strength dither ran straight under "Needs you", and in a 900px window
    the characters ran behind "Just start typing" and the tray's chips
    (maintainer request, 2026-11-29). Nothing else is covered, blurred or
    recoloured: the ground keeps its strength around the letters. */
 .shell--app-backdrop.shell-frame
-  :is(.welcome__question, .welcome__status, .composer-tray--start, .home-list__head) {
+  :is(
+    .welcome__question,
+    .welcome__status,
+    .composer-under:has(.composer-tray--start),
+    .home-list__head
+  ) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-app-background),
     0 0 var(--oct-space-3) var(--octant-app-background);

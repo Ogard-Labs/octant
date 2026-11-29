@@ -175,7 +175,8 @@ html[data-octant-reduced-transparency="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast
+    .toast,
+    .composer-card:not(.canvas-choice *)
   ),
 html[data-octant-increased-contrast="true"]
   :is(
@@ -196,7 +197,8 @@ html[data-octant-increased-contrast="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast
+    .toast,
+    .composer-card:not(.canvas-choice *)
   ) {
   background: var(--octant-float);
   backdrop-filter: none;
@@ -222,7 +224,8 @@ html[data-octant-increased-contrast="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast
+    .toast,
+    .composer-card:not(.canvas-choice *)
   ) {
     background: var(--octant-float);
     backdrop-filter: none;
@@ -403,6 +406,20 @@ html[data-octant-increased-contrast="true"]
     .thread-column > .callout
   ) {
   border: 1px solid var(--octant-border-strong);
+}
+
+/* The cards above the composer are opaque floats under reduced transparency
+   too, so they keep the strong edge there: without the frost or the see-through
+   fill, the faint outline alone no longer parts them from the page. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .composer-card:not(.canvas-choice *) {
+  outline-color: var(--octant-border-strong);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .composer-card:not(.canvas-choice *) {
+    outline-color: var(--octant-border-strong);
+  }
 }
 
 /* A pending approval keeps its warning edge: the colour is its meaning. */
