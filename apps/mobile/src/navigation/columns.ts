@@ -21,19 +21,6 @@ export function showsInspectorColumn(width: number): boolean {
   return width >= INSPECTOR_MIN_WIDTH;
 }
 
-/**
- * Uses UIKit's native `UISplitViewController` (via `react-native-screens`
- * `Split.Host`) on iOS 26 and later where columns are active. Earlier iOS
- * releases, Android tablets/foldables, and web fall back to drawn columns.
- */
-export function usesNativeSplitView(
-  platform: { readonly os: string; readonly version: string | number },
-  width: number,
-): boolean {
-  if (!showsColumns(width) || platform.os !== "ios") return false;
-  return Number.parseInt(String(platform.version), 10) >= 26;
-}
-
 /** The list column's width: wide enough for a row, never more than it needs. */
 export function listColumnWidth(width: number): number {
   return Math.round(Math.min(380, Math.max(300, width * 0.38)));

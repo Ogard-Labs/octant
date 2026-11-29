@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   columnsChange,
@@ -5,8 +8,9 @@ import {
   listColumnWidth,
   showsColumns,
   showsInspectorColumn,
-  usesNativeSplitView,
 } from "./columns";
+
+const appSource = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("list, thread, and inspector columns", () => {
   it("shows columns on an iPad and iPhone Duo's inner screen, and one column on a phone", () => {
@@ -27,13 +31,19 @@ describe("list, thread, and inspector columns", () => {
     expect(inspectorColumnWidth(1366)).toBe(380);
   });
 
-  it("uses native UISplitViewController on iOS 26+ wide windows and falls back below iOS 26 and on Android", () => {
-    expect(usesNativeSplitView({ os: "ios", version: "26.1" }, 1024)).toBe(true);
-    expect(usesNativeSplitView({ os: "ios", version: "27.0" }, 768)).toBe(true);
-    expect(usesNativeSplitView({ os: "ios", version: "26.1" }, 393)).toBe(false);
-    expect(usesNativeSplitView({ os: "ios", version: "18.5" }, 1024)).toBe(false);
-    expect(usesNativeSplitView({ os: "android", version: 35 }, 1024)).toBe(false);
-    expect(usesNativeSplitView({ os: "web", version: "" }, 1280)).toBe(false);
+  it("never uses the experimental native split, whose native side the app does not build", () => {
+    // The experimental native components are compiled only when the pods are
+    // installed with RNS_GAMMA_ENABLED=1; without it they are empty stubs, and
+    // the native split threw as an iPad opened Threads or Inbox, taking the
+    // whole app down (iPad mini Simulator, iOS 27.2, 2026-11-29).
+    const sources = readdirSync(appSource, { recursive: true, encoding: "utf8" }).filter(
+      (file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file),
+    );
+    const importers = sources.filter((file) =>
+      readFileSync(join(appSource, file), "utf8").includes("react-native-screens/experimental"),
+    );
+    expect(sources.length).toBeGreaterThan(0);
+    expect(importers).toEqual([]);
   });
 
   it("puts the open thread and focused turn on the stack when a foldable is folded", () => {
