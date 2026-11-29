@@ -383,14 +383,18 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
           <div className="setgroup">
             {modes.length > 1 ? (
               <SettingRow
-                description="The mode your first thread starts in."
-                label="Mode"
+                // Not "Mode": in Octant's vocabulary a mode is Auto, Ask
+                // first and the rest, which the fourth step chooses, and two
+                // steps named "Mode" meant two things (maintainer request,
+                // 2026-11-29).
+                description="Where your first thread starts: Work or Code."
+                label="Workspace"
                 scope="app"
                 settingId="first-run-task-mode"
               >
                 <OctantRadioGroup
                   appearance="segmented"
-                  aria-label="First thread mode"
+                  aria-label="First thread workspace"
                   disabled={importing}
                   onValueChange={(next) => {
                     if (importing) return;
@@ -456,7 +460,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
               <p className="first-run__caveat" role="status">
                 Could not scan provider folders on this computer.
               </p>
-              <OctantButton onClick={() => void runScan()} type="button" variant="ghost">
+              <OctantButton onClick={() => void runScan()} type="button" variant="secondary">
                 Scan again
               </OctantButton>
             </div>
@@ -569,7 +573,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
                   disabled={importing}
                   onClick={() => void runScan()}
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   Scan again
                 </OctantButton>
