@@ -984,7 +984,7 @@ describe("the public-block visual language", () => {
     expect(emptyPicker).toMatch(/background:\s*transparent/);
   });
 
-  it("holds the shared context row as plain chips above the composer on every welcome", () => {
+  it("holds the shared context as plain chips in the row under the composer on every welcome", () => {
     const surface = readFileSync(join(webRoot, "styles/surface.css"), "utf8");
     const stack = surface.match(/\.composer-stack \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     const strip = surface.match(/\.composer-tray--start \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
@@ -997,8 +997,8 @@ describe("the public-block visual language", () => {
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
 
     expect(stack).toMatch(/flex-direction:\s*column/);
-    // Where the thread runs is one row above the card, as small chips with no
-    // band behind them, so the card holds only the prompt and a control
+    // Where the thread runs leads the row under the card, as quiet chips with
+    // no band behind them, so the card holds only the prompt and a control
     // opening a list can never push the prompt down the page.
     expect(strip).toMatch(/display:\s*flex/);
     expect(strip).not.toMatch(/box-shadow/);

@@ -159,15 +159,16 @@ export interface ThreadComposerProps {
   /** Appended after `composer`; positions the frame within the surface. */
   readonly className?: string | undefined;
   /**
-   * Where a new thread will run (Project, branch, Environment), as one quiet
-   * row on the page just above a start screen's card. A thread's own composer
-   * never takes it: its context is already fixed.
+   * Where a new thread will run (Project, branch, Environment, "Create
+   * from…"), leading the row under a start screen's box, before the model and
+   * the mode. A thread's own composer never takes it: its context is already
+   * fixed.
    */
   readonly startContext?: ReactNode;
   /**
-   * The provider a new thread will send to. Its remaining plan usage stands
-   * at the right of the start context's row. A thread's own composer never
-   * takes it: the Environment panel's Usage row says it.
+   * The provider a new thread will send to. Its remaining plan usage is one
+   * quiet line above a start screen's box, at its right edge. A thread's own
+   * composer never takes it: the Environment panel's Usage row says it.
    */
   readonly planUsage?: {
     readonly providerInstanceId: string | undefined;
@@ -265,20 +266,15 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const followUp = props.presentation === "follow-up";
   useReportOutsideContentBusy(props.threadBusy === true);
   const frameClassName = `${baseClassName} composer--carded${followUp ? " composer--follow-up" : ""}`;
-  // Where a new thread runs and how much of the plan is left stand in the
-  // tray above the card, so the card holds only the prompt. Inside the card
-  // the row sat between the person and the prompt, and a control with more
-  // than a label (a folder form) grew the card instead of opening over the
-  // page.
+  // How much of the plan is left is one quiet line above a start screen's
+  // box, at its right edge. It is a fact about the provider, not a control,
+  // so it stays out of the row of controls under the box.
   const startRow =
-    props.startContext === undefined ? null : (
+    props.startContext === undefined || props.planUsage === undefined ? null : (
       <div className="composer-start">
-        {props.startContext}
-        {props.planUsage === undefined ? null : (
-          <div className="composer-start__usage" data-slot="plan-usage">
-            <ComposerPlanUsage providerInstanceId={props.planUsage.providerInstanceId} />
-          </div>
-        )}
+        <div className="composer-start__usage" data-slot="plan-usage">
+          <ComposerPlanUsage providerInstanceId={props.planUsage.providerInstanceId} />
+        </div>
       </div>
     );
   // One group of cards directly above the box, under the start row: what the
@@ -431,8 +427,17 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // surface's controls are inside `.composer-row`: the row restyles every
   // control in it to one quiet treatment, which the info panel's fields and
   // a server thread's Git actions must not take.
+  //
+  // On a start screen the same row also says where the new thread runs: the
+  // Project, its branch and "Create from…" lead it, the model and the mode end
+  // it. Above the box those chips and the model below it were two loose rows
+  // around one prompt (maintainer request, 2026-11-29).
   const under = (
-    <div className="composer-under">
+    <div
+      className="composer-under"
+      {...(props.startContext === undefined || held ? {} : { "data-start": "true" })}
+    >
+      {held || followUp ? null : props.startContext}
       {held || !followUp || props.context === undefined ? null : (
         <div className="thread-composer__context">{props.context}</div>
       )}

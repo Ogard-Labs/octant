@@ -24,9 +24,24 @@ function partLabel(window: ComposerLimitWindow, countdown: string | undefined): 
 }
 
 /**
+ * What a part says on the line. The figures alone ("85% 4d 21h") left a
+ * person to guess what was measured, so the words say it: "85% left, resets
+ * in 4d 21h" (maintainer request, 2026-11-29).
+ */
+function partText(window: ComposerLimitWindow, countdown: string | undefined, first: boolean) {
+  const standing =
+    window.level === "spent"
+      ? first
+        ? "Limit reached"
+        : "limit reached"
+      : `${String(window.percent)}% left`;
+  return countdown === undefined ? standing : `${standing}, resets in ${countdown}`;
+}
+
+/**
  * How much of the plan is left, as one quiet line of text: every window the
  * provider reported, each with the share left and the time to its reset
- * ("100% 4h 59m · 70% 1d 19h"). It is text, not a bar, so it reads the same at
+ * ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h"). It is text, not a bar, so it reads the same at
  * any width and never shifts the controls beside it while the numbers tick
  * (tabular figures). A window close to its limit takes the warning ink and a
  * spent one the danger ink, and each part's tooltip and accessible name say
@@ -61,11 +76,7 @@ export function PlanUsageLine(props: {
                 data-level={window.level}
                 role="img"
               >
-                {[
-                  `${String(window.percent)}%`,
-                  ...(window.level === "spent" ? ["limit"] : []),
-                  ...(countdown === undefined ? [] : [countdown]),
-                ].join(" ")}
+                {partText(window, countdown, index === 0)}
               </span>
             </OctantTooltip>
           </Fragment>

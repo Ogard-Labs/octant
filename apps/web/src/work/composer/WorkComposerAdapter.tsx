@@ -60,7 +60,7 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
-import { ComposerRowSlot, ComposerStartTray } from "../../composer/ComposerStartTray";
+import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
@@ -623,7 +623,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   }
                 />
               ),
-              leading: <ComposerRowSlot />,
               trailing: (
                 <>
                   <ComposerModelPicker
