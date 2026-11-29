@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Icon } from "../ui/Icon";
 import { radii, space, useTheme } from "../../design-system";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
@@ -118,8 +126,10 @@ export function AppVaultGate(props: {
       StyleSheet.create({
         // The system lock screen's shape: a centred lock, a title and one
         // sentence, and the unlock action at the bottom within thumb reach.
+        // It scrolls, so at the largest text sizes the actions below the
+        // sentence stay reachable instead of falling off the screen.
         shell: {
-          flex: 1,
+          flexGrow: 1,
           justifyContent: "space-between",
           paddingHorizontal: space.lg,
           paddingTop: space.xxl * 2,
@@ -170,7 +180,7 @@ export function AppVaultGate(props: {
   if (state === "unlocked") return props.children;
 
   return (
-    <View style={styles.shell} testID="mobile-vault-locked">
+    <ScrollView contentContainerStyle={styles.shell} testID="mobile-vault-locked">
       <View style={styles.intro}>
         <Icon color={colors.accent} name="lock-closed" size={44} />
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
@@ -196,6 +206,6 @@ export function AppVaultGate(props: {
         </Pressable>
         <WelcomeReturnLink testID="mobile-vault-welcome-return" />
       </View>
-    </View>
+    </ScrollView>
   );
 }
