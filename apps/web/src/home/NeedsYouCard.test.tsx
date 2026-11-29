@@ -205,7 +205,7 @@ describe("the Needs you card", () => {
     renderCard(
       createNeedsYouCard(
         source({
-          pendingRequestClient: reader([codeQuestion, codeApproval, workApproval, chatQuestion]),
+          pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
           threadProviders: new Map([
             ["code-thread", { displayName: "Codex", driverKind: "codex" }],
           ]),
@@ -243,7 +243,7 @@ describe("the Needs you card", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Trip ideas", "Reply…"]);
-    expect(within(card).getByText("4")).toBeInTheDocument();
+    expect(within(card).getByText("3")).toBeInTheDocument();
     // Oldest waiting first.
     expect(
       within(card)
@@ -252,7 +252,6 @@ describe("the Needs you card", () => {
     ).toEqual([
       "Pick a database is waiting for you",
       "Fix the flaky build is waiting for you",
-      "Quarterly notes is waiting for you",
       "Trip ideas is waiting for you",
     ]);
   });
@@ -699,7 +698,7 @@ describe("the Needs you card", () => {
     expect(client.list).toHaveBeenCalledTimes(2);
   });
 
-  it("shows five rows, counts them all, and opens the Inbox from See all", async () => {
+  it("shows three rows, counts them all, and opens the Inbox from See all", async () => {
     const user = userEvent.setup();
     const onOpenInbox = vi.fn();
     const many = [1, 2, 3, 4, 5, 6, 7].map(
@@ -715,9 +714,9 @@ describe("the Needs you card", () => {
     renderCard(createNeedsYouCard(source({ onOpenInbox, pendingRequestClient: reader(many) })));
     const card = await findCard();
     await within(card).findByText("Task 1");
-    expect(within(card).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
     expect(within(card).getByText("7")).toBeInTheDocument();
-    expect(within(card).queryByText("Task 6")).toBeNull();
+    expect(within(card).queryByText("Task 4")).toBeNull();
     await user.click(within(card).getByRole("button", { name: "See all in Needs you" }));
     expect(onOpenInbox).toHaveBeenCalledTimes(1);
   });

@@ -37,6 +37,7 @@ import {
 import { foldCodeTurnUsage } from "@octant/domain";
 import { appendReasoning, applyActivityEvent } from "./transcriptActivity";
 import { EMPTY_TURN_ACTIVITY, type TurnActivity } from "../transcript/turnActivity";
+import { toolKind, type ToolKind } from "../transcript/toolKinds";
 import { samePollingData } from "../polling/samePollingData";
 import { createReadCursorStore, type ReadCursorStore } from "../threads/readCursorStore";
 
@@ -791,17 +792,34 @@ function approvalCallPreview(
   activity: ReadonlyMap<string, TurnActivity>,
   toolCallId: string | undefined,
 ): string | undefined {
+  return approvalCallRow(activity, toolCallId)?.argument;
+}
+
+/** What kind of call an approval gates, from the tool its row names; nothing when no row is on screen. */
+function approvalCallKind(
+  activity: ReadonlyMap<string, TurnActivity>,
+  toolCallId: string | undefined,
+): ToolKind | undefined {
+  const row = approvalCallRow(activity, toolCallId);
+  return row === undefined ? undefined : toolKind(row.toolName);
+}
+
+function approvalCallRow(
+  activity: ReadonlyMap<string, TurnActivity>,
+  toolCallId: string | undefined,
+) {
   if (toolCallId === undefined) return undefined;
   for (const turn of activity.values()) {
     const row = turn.rows.find(
       (candidate) => candidate.kind === "tool" && candidate.id === toolCallId,
     );
-    if (row?.kind === "tool") return row.argument;
+    if (row?.kind === "tool") return row;
   }
   return undefined;
 }
 
 export {
+  approvalCallKind,
   approvalCallPreview,
   providerRequestFromEvent,
   readOperationText,

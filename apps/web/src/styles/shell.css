@@ -108,20 +108,37 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-panel-keep: 99.5%;
 }
 
-/* One coat. The window paints the workspace colour at the glass level's alpha;
-   the rail, band, sidebar, stage, panes and tiles are clear over it, so the
-   window reads as one tone and the panel's hairline is the only edge between
-   frame and panel. Stacking a second coat in the panes made two tones and
-   about 93% / 78% / 49% in dark. Everything that sits on the coat is an ink
-   wash with no blur: the packaged window's material is not re-blurred by a
-   backdrop filter, so a blur here lays a second copy of the coat under the
-   surface. A ground's veil is the one place a second tint is kept, so a picture
-   stays readable. */
+/* One coat, and the window on the glass. The window paints the workspace
+   colour at the glass level's alpha, and the rail and the band are clear over
+   it. The framed panel (the sidebar and the stage together, with every tile
+   and the bottom panel) lays one sheet veil of the workspace colour over the
+   coat, so it reads as one pane sitting on the glass: with the panel clear,
+   the rail, sidebar and stage measured one grey in the packaged app and the
+   window had no structure (maintainer decision, 2026-11-29: variant
+   A, window on the glass). The veil is 55% and never more than keeps the
+   stacked sheet under the muted ink's floor (90% dark, 92% light), so the
+   panel stays glass rather than nearly opaque; the theme provider writes it
+   per level, and this fallback is the default dark Subtle value. Stacking
+   further coats inside the panel made about 93% / 78% / 49% in dark, so no
+   pane paints another. Everything that sits on the sheet is an ink wash with
+   no blur: the packaged window's material is not re-blurred by a backdrop
+   filter, so a blur here lays a second copy of the coat under the surface. A
+   ground's veil is the one place a further tint is kept, so a picture stays
+   readable. */
 .shell.shell--material-translucent {
   --octant-window-surface: var(--octant-workspace-translucent);
   --octant-sheet-surface: transparent;
   --octant-stage-surface: transparent;
-  --octant-panel-surface: transparent;
+  --octant-sheet-veil: var(
+    --octant-workspace-sheet-veil-subtle,
+    color-mix(in srgb, var(--octant-workspace) 55%, transparent)
+  );
+  --octant-panel-surface: var(--octant-sheet-veil);
+  /* The panel's edge is a step stronger on glass, and translucent: the sidebar
+     and the stage now carry one veil, so the line reads at one strength along
+     the whole outline. */
+  --octant-pane-line-ink: 12%;
+  --octant-pane-line-under: transparent;
   --octant-veil-surface: var(--octant-window-surface);
   --octant-card: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
   --card: var(--octant-card);
@@ -134,6 +151,10 @@ html[data-octant-theme-mode="light"] .shell {
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
   --octant-window-surface: var(--octant-workspace-translucent-strong);
+  --octant-sheet-veil: var(
+    --octant-workspace-sheet-veil-strong,
+    color-mix(in srgb, var(--octant-workspace) 55%, transparent)
+  );
 }
 
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
@@ -177,6 +198,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-sheet-surface: var(--octant-workspace);
   --octant-stage-surface: var(--octant-app-background);
   --octant-panel-surface: var(--octant-panel-opaque);
+  /* The window is opaque here, so the panel takes the Glass-off tones: no
+     sheet veil (the sidebar paints its own opaque fill again) and the pane
+     line mixed into the pane's colour at the Glass-off step. */
+  --octant-sheet-veil: initial;
+  --octant-pane-line-ink: initial;
+  --octant-pane-line-under: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
   /* The thread's plate covers its whole pane, with no feather to show as a
@@ -194,6 +221,9 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-sheet-surface: var(--octant-workspace);
     --octant-stage-surface: var(--octant-app-background);
     --octant-panel-surface: var(--octant-panel-opaque);
+    --octant-sheet-veil: initial;
+    --octant-pane-line-ink: initial;
+    --octant-pane-line-under: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
     --octant-reading-plate-pad: 50%;
@@ -2216,17 +2246,37 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      takes. It is a tenth of the ink, not the theme's border: on a near-black
      preset the border is a shade off the page and the panes ran together,
      and under Window glass it is lost on the tint. A share of the ink shows
-     on any fill, in dark, in light and on glass (7%, a faint line). It is mixed into the pane's
-     opaque colour instead of left translucent: over the sidebar's material,
-     the stage's fill and the ground a translucent line read three different
-     strengths, and an edge drawn twice read as double. */
+     on any fill, in dark, in light and on glass. With the window opaque it is
+     11% mixed into the pane's opaque colour instead of left translucent: over
+     the sidebar's material, the stage's fill and the ground a translucent line
+     read three different strengths, and an edge drawn twice read as double.
+     Under Glass the panel carries one veil, so there it is 12% over it (see
+     the one-coat rule above).
+
+     The frame ground (the rail and the band with the window opaque) sits one
+     step further from the panel than the sidebar colour does, so the window's
+     edge reads: at the sidebar colour itself the frame stood 1.09 to 1.12:1
+     from the panel in dark, and the panel barely stood off it.
+     Mixed toward black in dark and toward the ink in light it measures 1.14:1
+     in dark and about 1.25:1 in light (maintainer decision, 2026-11-29:
+     variant A, window on the glass). */
   .shell.shell-frame {
+    --octant-ground-opaque: color-mix(in srgb, var(--octant-sidebar-opaque) 62%, black);
     --octant-pane-line: color-mix(
       in oklab,
-      var(--octant-text-primary) calc(7% * var(--oct-contrast-scale, 1)),
-      var(--octant-panel-opaque)
+      var(--octant-text-primary)
+        calc(var(--octant-pane-line-ink, 11%) * var(--oct-contrast-scale, 1)),
+      var(--octant-pane-line-under, var(--octant-panel-opaque))
     );
     isolation: isolate;
+  }
+
+  html[data-octant-theme-mode="light"] .shell.shell-frame {
+    --octant-ground-opaque: color-mix(
+      in srgb,
+      var(--octant-sidebar-opaque) 89%,
+      var(--octant-text-primary)
+    );
   }
 
   html[data-octant-increased-contrast="true"] .shell.shell-frame {
@@ -2376,13 +2426,18 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   }
 
   /* Inside the panel, under the band's line, the sidebar paints its own fill,
-     rounded to the outline's inner corner on its left side. */
-  .shell-frame:not(.shell--material-translucent) > .sidebar::before {
+     rounded to the outline's inner corner on its left side. Under Glass the
+     fill is the panel's sheet veil, the same one the stage paints, so the
+     sidebar and the stage read as one pane on the glass; with the window
+     opaque (reduced transparency and increased contrast included) it is the
+     sidebar fill. It starts under the band, so nothing is drawn across the
+     rail or the band. */
+  .shell-frame > .sidebar::before {
     position: absolute;
     z-index: -1;
     inset: var(--oct-title-rail-h) 0 0;
     border-radius: calc(var(--oct-radius-md) - 1px) 0 0 calc(var(--oct-radius-md) - 1px);
-    background: var(--octant-sidebar-fill);
+    background: var(--octant-sheet-veil, var(--octant-sidebar-fill));
     content: "";
     pointer-events: none;
   }
@@ -3674,9 +3729,12 @@ form > .work-composer-adapter__attachments {
   visibility: hidden;
 }
 
+/* The glyph is the secondary ink: in the accent, four coloured marks under
+   the composer competed with its send and read as four calls to action
+   (maintainer request, 2026-11-29). */
 .code-home__suggestion-icon {
   margin-bottom: var(--oct-space-1);
-  color: var(--oct-accent);
+  color: var(--oct-fg-2);
 }
 
 .code-home__suggestions .draft-thread__intent-label {

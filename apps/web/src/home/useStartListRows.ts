@@ -37,6 +37,8 @@ type AssignedRead =
   | { readonly kind: "failed"; readonly message: string }
   | {
       readonly kind: "ready";
+      /** False when GitHub is not connected here, so only Linear answered. */
+      readonly githubRead: boolean;
       readonly github: ReadonlyArray<GithubAssignedWorkItem>;
       readonly linear: ReadonlyArray<HomeLinearIssueRow>;
     };
@@ -77,6 +79,7 @@ export function useAssignedWorkRows(source: AssignedWorkSource): HomeListRead {
       }
       setRead({
         kind: "ready",
+        githubRead: github.kind === "ready",
         github: github.kind === "ready" ? github.items : [],
         linear,
       });
@@ -94,6 +97,7 @@ export function useAssignedWorkRows(source: AssignedWorkSource): HomeListRead {
     const now = Date.now();
     return {
       status: "ready",
+      ...(read.githubRead ? { readsGithubAccount: true as const } : {}),
       ...(onOpenInbox === undefined
         ? {}
         : { seeAll: { "needs-you": { label: "See all", onSelect: onOpenInbox } } }),

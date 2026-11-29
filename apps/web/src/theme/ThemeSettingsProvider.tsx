@@ -86,6 +86,24 @@ function thinGlassLevels(mode: "light" | "dark", tint: number | undefined): stri
   return thin.join(" ");
 }
 
+/**
+ * Under Glass the framed panel lays one sheet veil of the workspace colour over
+ * the coat, so the window reads as one pane on the glass (maintainer decision,
+ * 2026-11-29). Coat and veil together stay under the coat at which muted ink
+ * holds 4.5:1 on its own (90% dark, 92% light, DESIGN.md: Translucency): over
+ * that the stacked sheet reads nearly opaque, which one coat exists to prevent.
+ * So the veil is 55% or what is left under that floor, whichever is less, and
+ * none once the coat alone reaches it (a high Tint).
+ */
+const SHEET_VEIL_SHARE = 55;
+const SHEET_COAT_CEILING = { light: 92, dark: 90 } as const;
+
+function sheetVeil(mode: "light" | "dark", coat: number): number {
+  const ceiling = SHEET_COAT_CEILING[mode];
+  if (coat >= ceiling) return 0;
+  return Math.min(SHEET_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+}
+
 const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
 
 // Settings renders its own provider inside the window's. Closing Settings used
@@ -216,6 +234,14 @@ export function ThemeSettingsProvider(props: {
             `--octant-${role}-translucent-strong`,
             `color-mix(in srgb, ${color} ${opacity.strong}%, transparent)`,
           );
+          if (role === "workspace") {
+            for (const level of ["subtle", "strong"] as const) {
+              root.style.setProperty(
+                `--octant-workspace-sheet-veil-${level}`,
+                `color-mix(in srgb, ${color} ${sheetVeil(resolved.mode, opacity[level])}%, transparent)`,
+              );
+            }
+          }
         }
       }
       root.dataset.octantThemeMode = resolved.mode;
@@ -276,6 +302,8 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-translucent");
       root.style.removeProperty("--octant-workspace-translucent-subtle");
       root.style.removeProperty("--octant-workspace-translucent-strong");
+      root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
+      root.style.removeProperty("--octant-workspace-sheet-veil-strong");
       delete root.dataset.octantThemeMode;
       delete root.dataset.octantGlassThin;
       delete root.dataset.octantDensity;

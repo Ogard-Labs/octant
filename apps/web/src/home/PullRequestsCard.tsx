@@ -87,6 +87,7 @@ function usePullRequestsListRows(source: PullRequestsCardSource): HomeListRead {
               ? "Pull requests have not been checked yet."
               : "Some Projects have not been checked yet.",
           action: { label: "Open Pull requests", onSelect: onOpenAll },
+          unlessGithubAccountRead: true as const,
         }
       : checkedAt === undefined
         ? undefined

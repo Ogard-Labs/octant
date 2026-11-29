@@ -3,7 +3,8 @@ import type { Questionnaire } from "@octant/contracts";
 import { QuestionnaireCard } from "./QuestionnaireCard";
 import { useState } from "react";
 
-import { Eye, EyeOff } from "../ui/icons";
+import { CircleHelp, Eye, EyeOff } from "../ui/icons";
+import { ComposerCardHeader } from "../ui/base/OctantApprovalCard";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
@@ -76,12 +77,14 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       // Numbers pick from anywhere in the card, Submit included; arrows stay
       // on the choice group.
       onKeyDown={chooseByNumber}
-      className={`provider-question-card${props.className === undefined ? "" : ` ${props.className}`}`}
+      className={`provider-question-card composer-card${props.className === undefined ? "" : ` ${props.className}`}`}
     >
-      <p className="provider-question-card__prompt">{props.prompt}</p>
-      {count > 1 ? (
-        <p className="provider-question-card__progress">{`Question ${String(index)} of ${String(count)}`}</p>
-      ) : null}
+      <ComposerCardHeader
+        {...(count > 1 ? { detail: `Question ${String(index)} of ${String(count)}` } : {})}
+        icon={CircleHelp}
+        title={props.prompt}
+        titleClassName="provider-question-card__prompt"
+      />
       <OctantRadioGroup
         className="provider-question-card__choices"
         onValueChange={setSelected}
@@ -165,7 +168,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       ) : null}
       <footer className="provider-question-card__actions">
         {props.onDismiss === undefined ? null : (
-          <OctantButton onClick={props.onDismiss} size="sm" type="button" variant="ghost">
+          <OctantButton onClick={props.onDismiss} size="sm" type="button" variant="secondary">
             Dismiss
           </OctantButton>
         )}

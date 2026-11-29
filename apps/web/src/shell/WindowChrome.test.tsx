@@ -823,7 +823,7 @@ describe("WindowChrome", () => {
       "--octant-window-surface: var(--octant-workspace-translucent);",
     );
     expect(cssRule(".shell.shell--material-translucent")).toContain(
-      "--octant-panel-surface: transparent;",
+      "--octant-panel-surface: var(--octant-sheet-veil);",
     );
     expect(cssRule('html[data-octant-native-host="true"]')).toContain("overflow: clip;");
     expect(cssRule(".shell.shell-frame--standalone")).toContain("position: fixed;");
@@ -950,10 +950,12 @@ describe("WindowChrome", () => {
   it("clears the start screens and the Pull requests and Issues pages under Glass with no ground, but not under reduced transparency or increased contrast", () => {
     // Each paints the opaque page colour on its own: under Glass alone Code
     // Home stood as a dark stage beside the clear sidebar. Reduced
-    // transparency and increased contrast keep that colour.
+    // transparency and increased contrast keep that colour. The guard sits in
+    // :where() so it adds no weight: counted, it outranked the start screen's
+    // wash over a ground and the question lost its backing under Glass.
     const flattened = styles.replace(/\s+/g, " ");
     const rule =
-      /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent\.shell-frame :is\(([^)]*)\) \{ background: transparent; \}/.exec(
+      /:where\( html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.shell--material-translucent\.shell-frame :is\(([^)]*)\) \{ background: transparent; \}/.exec(
         flattened,
       );
     const cleared = rule?.[1] ?? "";

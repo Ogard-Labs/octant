@@ -147,7 +147,7 @@ in a fixed order and each is drawn only while it has rows:
 Each item appears **once** across the sections. Items are matched by identity
 (a pull request by repository and number, a thread by its id; a request waiting
 on a thread stands for that thread), the sections claim them in the order above,
-and Needs you wins. Matching runs before the five-row limit, so a row the limit
+and Needs you wins. Matching runs before the row limit, so a row the limit
 hides still keeps its item out of a later section.
 
 A section header is the title in 12px meta ink with its count right-aligned; the
@@ -167,10 +167,12 @@ glass variant, whose blur would frost the ground behind it. A row is the Pull re
 and Project). A pull request names its author only when it is someone else's, and
 no row says what its section already says ("Your pull request"). A state needing
 the person is one word at the title's edge ("Failing", "Waiting"); the glyph's
-colour is never its only carrier. At most **five** rows show per section; when
-more exist the section ends in a **See all** link to the full page (Needs you the
-Inbox, In progress the Running view, Your pull requests the Pull requests page,
-Open issues the Issues page).
+colour is never its only carrier. At most **three** rows show under Needs you
+and Your pull requests, and **five** under the other sections (with five each the
+two lists filled Code's first view; maintainer request, 2026-11-29); when more
+exist the section ends in a **See all** button (`secondary`, never bare text) to
+the full page (Needs you the Inbox, In progress the Running view, Your pull
+requests the Pull requests page, Open issues the Issues page).
 
 A source that has not looked or failed is said in one quiet line under the list
 (or, when nothing else is there, instead of "Nothing waiting on you"): the
@@ -194,7 +196,7 @@ one, and every section is laid out from the first frame in the fixed order:
   settled list is stored again.
 - **First start.** With nothing stored, Needs you, Your pull requests and
   Continue (where a source feeds them) draw their heading and skeleton rows
-  (four, five for Your pull requests) with the same spinner. Once, when the rows
+  (three for Needs you and Your pull requests, four elsewhere) with the same spinner. Once, when the rows
   land, the sections below shift; the composer and anything above never do.
 - **Order and collapse.** A section sits where the order puts it and goes live
   when its own sources have answered, so a fast section does not wait for a slow
@@ -268,7 +270,8 @@ draft; it does not send.
 Code's four prompt suggestions are one line of cards directly under the composer
 they fill in, above the list, on the composer's edges: the suggestion card (the
 card fill, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
-the accent on top, the label (14/500, one line) and one line in the muted ink
+the secondary ink on top (in the accent, four coloured marks competed with the
+composer's send; maintainer request, 2026-11-29), the label (14/500, one line) and one line in the muted ink
 saying what the agent will do (two lines at most). As label-only chips they were
 four grey words, and what each would do was only in a tooltip (maintainer
 request, 2026-11-16). Four stand on one line; under 664px of column they stand
@@ -528,7 +531,14 @@ host that has never refreshed has not looked. A read that fails or is refused
 says "Octant could not read pull requests." A snapshot no refresh has reached
 says "Pull requests have not been checked yet.", and one where some connected
 Project was never refreshed says "Some Projects have not been checked yet.";
-both offer **Open Pull requests**, where the refresh is. When the latest
+both offer **Open Pull requests**, where the refresh is, and that page's own
+never-refreshed state says "Pull requests have not been checked yet" in the same
+words. These caveats speak only for the Project snapshot: when the start screen's
+read of the GitHub account itself (its assigned issues, review requests and own
+pull requests, across every repository) has answered, GitHub has been looked at
+and the list drops them, because one listed the account's pull requests right
+above "Pull requests have not been checked yet." (maintainer report,
+2026-11-29). When the latest
 refresh failed, the snapshot is as old as the last one that succeeded, and the
 card says so from the snapshot's own freshness: "Last checked 3h ago." under
 the rows, or "Nothing was waiting on you when checked 3h ago." Pull requests
@@ -638,7 +648,12 @@ the range. The release list is ordered by creation, so the walk stops 30
 days before the range begins, and a draft created earlier than that and
 published inside the range is not counted. A card reads partial only when a repository could not be read
 or a range holds more than 200 matches per repository, and it says so when
-its read is partial, stale or unavailable.
+its read is partial, stale or unavailable. A signed-out account is the Octant
+fallback with its own line ("GitHub is not connected — showing what Octant
+recorded."); a connected account whose read reached nothing (GitHub activity
+off, a missing read scope, or no Project on GitHub) says "GitHub activity is not
+available for your Projects.", never "Not connected.", which sat beside that
+account's own issues and pull requests (maintainer report, 2026-11-29).
 
 The choices are per device and travel inside the existing card
 order/visibility store: every card follows one shared timeframe, **This
@@ -802,9 +817,11 @@ composer. Starter actions appear only when recent work does not already give
 the person a next step. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
 as a sunken field. Code welcome keeps one stable question while Project and
-Environment sit on the context row above the composer
-(`.composer-tray--start`, rendered before the card inside `.composer-stack`),
-on the page ground with no band chrome. The **Where** chip joins that row
+Environment lead the one row of controls under the composer's box
+(`.composer-tray--start`, the first child of `.composer-under`), with the
+model and the mode at its end, on the page ground with no band chrome
+(maintainer request, 2026-11-29; the rule is in
+[DESIGN.md: Composer row](../../DESIGN.md#composer-row)). The **Where** chip joins that row
 once a Project is chosen, beside the Project chip and drawn the same way: a
 quiet chip with its icon, its words and a chevron. It names the branch, such
 as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
@@ -868,11 +885,13 @@ image is a composer affordance and is available here.
 ## Plan usage line
 
 **Plan usage line.** On a start screen the chosen account's plan usage is one
-quiet line of text at the right of the context chips, in the meta ink with
+quiet line of text above the box at its right edge, in the meta ink with
 tabular figures: every observed window with the share left and the time to its
-reset ("100% 4h 59m · 70% 1d 19h"). A window at 80% used or more takes the
-warning ink, and one that is spent takes the danger ink and reads "limit" in
-place of nothing but its figure ("0% limit 2h 26m"), so the standing is never
+reset, in words ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h").
+The figures alone ("85% 4d 21h") left the person to guess what they measured
+(maintainer request, 2026-11-29). A window at 80% used or more takes the
+warning ink, and one that is spent takes the danger ink and reads "Limit
+reached, resets in 2h 26m", so the standing is never
 colour alone; each part's tooltip and accessible name give the window and its
 standing in words ("5-hour window, codex: 8% left, close to its limit, resets
 in 3h 17m"). No notice floats above the box, because one covered the heading on
@@ -928,16 +947,21 @@ task. Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step's body is the one scroller; Back, Skip setup and Continue stand
-below it, outside, so a long step never carries them out of view. A group of
+below it, outside, so a long step never carries them out of view. Back, Skip
+setup, Check this Mac again and Scan again are `secondary` buttons with their
+fill at rest, never bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
 step's choices are left-aligned rows that each lead with a radio mark. A
 check means the person moved forward from that step and the host holds its
 answer. A step nobody has reached stays pending even when its answer already
 exists, such as a Project made earlier, and so does a step walked past without
 one. The
-Project step chooses the first task's mode (Work or Code; Code alone when Work
-is off; Chat Projects have no folder and are not offered) and its folder with
-`OctantToggleGroup`; Choose a folder… opens the same Project create surface as
+Project step chooses the first thread's **Workspace** (Work or Code; Code alone
+when Work is off; Chat Projects have no folder and are not offered) and its
+folder with `OctantToggleGroup`. The choice is never labelled "Mode": that word
+is the fourth step's (Auto, Ask first and the rest, as in the design system's
+vocabulary), and two steps named "Mode" meant two things (maintainer request,
+2026-11-29); Choose a folder… opens the same Project create surface as
 the empty Work and Code pages, so making the folder a Git repository stays an
 explicit choice there, and a folder created that way becomes the first task's
 Project. The Model step writes to what a new task in that mode already starts

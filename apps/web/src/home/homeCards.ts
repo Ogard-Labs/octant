@@ -39,9 +39,21 @@ export type HomeListRead =
       readonly status: "ready";
       readonly rows: ReadonlyArray<HomeListRow>;
       readonly seeAll?: Readonly<Partial<Record<HomeListSectionId, HomeListSeeAll>>>;
+      /**
+       * This read asked GitHub for the signed-in account's own pull requests
+       * and review requests, across every repository, and got an answer.
+       */
+      readonly readsGithubAccount?: true;
       readonly caveat?: {
         readonly text: string;
         readonly action?: { readonly label: string; readonly onSelect: () => void };
+        /**
+         * The caveat only warns that GitHub has not been looked at, so a
+         * read of the account itself answers it. The Code start screen listed
+         * the account's pull requests right above "Pull requests have not been
+         * checked yet." (maintainer report, 2026-11-29).
+         */
+        readonly unlessGithubAccountRead?: true;
       };
     };
 

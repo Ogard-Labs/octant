@@ -4,7 +4,9 @@ import { useId, useRef, useState } from "react";
 import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { ComposerCardHeader } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
+import { CircleHelp } from "../ui/icons";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -121,7 +123,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
   return (
     <form
       aria-label="Questionnaire"
-      className={`provider-question-card questionnaire${props.className === undefined ? "" : ` ${props.className}`}`}
+      className={`provider-question-card questionnaire composer-card${props.className === undefined ? "" : ` ${props.className}`}`}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -129,15 +131,25 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       }}
     >
       <header className="questionnaire__heading">
-        <p className="questionnaire__eyebrow">
-          {questions.length === 1 ? "Your input" : `Your input · ${questions.length} questions`}
-        </p>
-        {titleIsQuestion && questions[0]?.header !== undefined ? (
-          <span aria-hidden="true" className="questionnaire__header">
-            {questions[0].header}
-          </span>
-        ) : null}
-        <p className="provider-question-card__prompt questionnaire__title">{props.prompt}</p>
+        <ComposerCardHeader
+          detail={
+            <>
+              <span className="questionnaire__eyebrow">
+                {questions.length === 1
+                  ? "Your input"
+                  : `Your input · ${questions.length} questions`}
+              </span>
+              {titleIsQuestion && questions[0]?.header !== undefined ? (
+                <span aria-hidden="true" className="questionnaire__header">
+                  {questions[0].header}
+                </span>
+              ) : null}
+            </>
+          }
+          icon={CircleHelp}
+          title={props.prompt}
+          titleClassName="provider-question-card__prompt questionnaire__title"
+        />
       </header>
       {/* The questions scroll inside the card, so its Send stays in view. */}
       <div className="questionnaire__body">
@@ -287,15 +299,13 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       </div>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
       <footer className="provider-question-card__actions questionnaire__actions">
-        {props.onDismiss === undefined ? (
-          <span />
-        ) : (
+        {props.onDismiss === undefined ? null : (
           <OctantButton
             disabled={busy}
             onClick={props.onDismiss}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             Dismiss
           </OctantButton>

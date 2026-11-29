@@ -3069,8 +3069,11 @@ the question that has focus. A key never sends, and digits typed into a text
 field stay text. It creates no Canvas.
 More than four decisions belong in a Canvas [choice block](canvas.md#choice-block),
 which has no question limit; the tool's description tells agents so.
-The card names what it needs ("Your input", with the count of questions when
-there are several), then its title. Each question shows its short header above
+The card is one of the [cards above the composer](../../DESIGN.md#cards-above-the-composer):
+its header is a question-mark tile, its title, and what it needs on the line
+under the title ("Your input", with the count of questions when there are
+several), and its answers sit at the trailing edge, **Dismiss** before
+**Send answers** (maintainer request, 2026-11-29). Each question shows its short header above
 its prompt, and its choices as cards, each with its description; a chosen card
 takes the accent. Each question offers one choice or several choices, and an
 always-visible field for a written answer where the question takes one;

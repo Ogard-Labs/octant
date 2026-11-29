@@ -205,27 +205,32 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
         </SettingsState>
       ) : (
         <>
-          <SettingRow
-            settingId="sandbox-restrictions"
-            scope={
-              snapshot?.scope.kind === "project"
-                ? "project"
-                : snapshot?.scope.kind === "session"
-                  ? "thread"
-                  : "host"
-            }
-            focused={props.focusedSetting === "sandbox-restrictions"}
-            label="Applies to"
-            description="Session choices override Project choices, which override Settings."
-          >
-            <OctantSelectField
-              aria-label="Sandbox policy scope"
-              value={scopeId}
-              options={scopes.map((item) => ({ id: item.id, label: item.label }))}
-              disabled={busy}
-              onValueChange={setScopeId}
-            />
-          </SettingRow>
+          {/* Rows sit in the section's card, like every other Settings page;
+              drawn straight on the page they read as loose text (maintainer
+              request, 2026-11-29). */}
+          <div className="setgroup">
+            <SettingRow
+              settingId="sandbox-restrictions"
+              scope={
+                snapshot?.scope.kind === "project"
+                  ? "project"
+                  : snapshot?.scope.kind === "session"
+                    ? "thread"
+                    : "host"
+              }
+              focused={props.focusedSetting === "sandbox-restrictions"}
+              label="Applies to"
+              description="Session choices override Project choices, which override Settings."
+            >
+              <OctantSelectField
+                aria-label="Sandbox policy scope"
+                value={scopeId}
+                options={scopes.map((item) => ({ id: item.id, label: item.label }))}
+                disabled={busy}
+                onValueChange={setScopeId}
+              />
+            </SettingRow>
+          </div>
           {snapshot === undefined ? (
             <SettingsState kind={loadFailed ? "error" : "loading"}>
               {loadFailed
@@ -241,291 +246,295 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   and limitations; saved restrictions remain enforced.
                 </SettingsState>
               ) : null}
-              <p className="oct-meta">
+              <p className="settings-section-line">
                 {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
                 {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
                 Saved protections apply when Strict is on; required approvals remain.
               </p>
-              <SettingRow
-                settingId="sandbox-policy-summary"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Effective protection"
-                description={snapshot.summary}
-              >
-                <span className="oct-meta">
-                  {snapshot.running
-                    ? snapshot.activeStrict === undefined
-                      ? "Multiple running protection states"
-                      : snapshot.activeStrict === true
-                        ? snapshot.activeLegacyStrict
-                          ? "Legacy sandbox active"
-                          : "Strict active"
-                        : "Strict off for this turn"
-                    : snapshot.strict === true
-                      ? snapshot.legacyStrict
-                        ? "Legacy sandbox on"
-                        : "Strict on"
-                      : "Strict off"}
-                  {snapshot.pending === true ? " · changes pending" : ""}
-                </span>
-              </SettingRow>
               {snapshot.running ? (
-                <p className="oct-meta">
+                <p className="settings-section-line">
                   Running work keeps its admitted policy. Stop the affected turn or terminal and
                   start a new run to apply changes; changing settings cannot alter a running
                   process.
                 </p>
               ) : null}
-              <SettingRow
-                settingId="sandbox-policy-folders"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Allowed folders"
-                description="The Project remains writable; add only the extra folders this work needs."
-              >
-                <span className="oct-meta">{folders.length} extra folders</span>
-              </SettingRow>
-              {folders.map(({ root, field, label }) => (
-                <SettingsCompactRow labelWraps key={`${field}:${root}`} label={root} meta={label}>
-                  <OctantButton
-                    disabled={busy}
-                    variant="ghost"
-                    onClick={() =>
-                      updateDraft({
-                        ...draft,
-                        filesystem: {
-                          ...draft.filesystem,
-                          [field]: draft.filesystem[field].filter((item) => item !== root),
-                        },
-                      })
-                    }
-                    aria-label={`Remove ${label.toLowerCase()} folder ${root}`}
-                  >
-                    Remove
-                  </OctantButton>
-                </SettingsCompactRow>
-              ))}
-              <SettingRow
-                settingId="sandbox-policy-add-folder"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Add folder"
-                description="Use the exact folder on this computer."
-              >
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-                  <label className="sr-only" htmlFor={pathId}>
-                    Allowed folder path
-                  </label>
-                  <OctantInput
-                    id={pathId}
-                    value={path}
-                    onChange={(event) => setPath(event.target.value)}
-                    disabled={busy}
-                    placeholder="/path/to/shared-library"
-                  />
-                  <OctantSelectField
-                    aria-label="Folder access"
-                    value={access}
-                    onValueChange={setAccess}
-                    disabled={busy}
-                    options={[
-                      { id: "read-only", label: "Read only" },
-                      { id: "read-write", label: "Read and write" },
-                    ]}
-                  />
-                  <OctantButton disabled={busy || path.trim() === ""} onClick={addFolder}>
-                    Add
-                  </OctantButton>
-                </div>
-              </SettingRow>
-              <SettingRow
-                settingId="sandbox-policy-blocked-actions"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Blocked actions"
-                description="Writes outside allowed folders and Octant administration stay confined."
-              >
-                <span className="oct-meta">
-                  {snapshot.strict === true ? "Strict boundary" : "Saved for Strict"}
-                </span>
-              </SettingRow>
-              <SettingRow
-                settingId="sandbox-policy-network"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Network"
-                description="The model connection and Octant's tool bridges remain separate channels."
-              >
-                <OctantSelectField
-                  aria-label="Sandbox network"
-                  value={draft.network}
-                  disabled={busy}
-                  options={[
-                    { id: "existing-policy", label: "Follow Safe networks settings" },
-                    { id: "deny", label: "Block network access" },
-                    ...(draft.network === "unrestricted"
-                      ? [
-                          {
-                            id: "unrestricted",
-                            label:
-                              "Unrestricted (previous choice; cannot bypass Strict Network limits)",
-                          },
-                        ]
-                      : []),
-                  ]}
-                  onValueChange={(network) => {
-                    if (
-                      network === "deny" ||
-                      network === "unrestricted" ||
-                      network === "existing-policy"
-                    )
-                      updateDraft({ ...draft, network });
-                  }}
-                />
-              </SettingRow>
-              <SettingRow
-                settingId="sandbox-policy-services"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Local services"
-                description="Configure whether Strict blocks ambient local services."
-                more="Provider and Octant control bridges remain separate."
-              >
-                <OctantSelectField
-                  aria-label="Strict local services"
-                  value={draft.hostServices}
-                  disabled={busy || !snapshot.capabilities.blockedHostServices}
-                  options={[
-                    { id: "existing-policy", label: "Standard Strict rules" },
-                    { id: "blocked", label: "Block ambient local services" },
-                  ]}
-                  onValueChange={(hostServices) => {
-                    if (hostServices === "existing-policy" || hostServices === "blocked")
-                      updateDraft({
-                        ...draft,
-                        hostServices,
-                        ...(hostServices === "existing-policy" ? { localServices: [] } : {}),
-                      });
-                  }}
-                />
-              </SettingRow>
-              <SettingRow
-                settingId="sandbox-policy-local-services"
-                scope={
-                  snapshot.scope.kind === "project"
-                    ? "project"
-                    : snapshot.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Local service exceptions"
-                description="Allow an exact address and port through the proxy while blocking other ambient local services."
-                more="The service's effects are a separate authority."
-              >
-                <div className="settings-section-stack">
-                  {(draft.localServices ?? []).map((service) => {
-                    const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
-                    return (
-                      <SettingsCompactRow key={endpoint} label={endpoint}>
-                        <OctantButton
-                          variant="ghost"
-                          disabled={busy}
-                          aria-label={`Remove local service ${endpoint}`}
-                          onClick={() =>
-                            updateDraft({
-                              ...draft,
-                              localServices: draft.localServices?.filter(
-                                (entry) => entry !== service,
-                              ),
-                            })
-                          }
-                        >
-                          Remove
-                        </OctantButton>
-                      </SettingsCompactRow>
-                    );
-                  })}
-                  <label htmlFor={serviceId}>Local service address and port</label>
-                  <div className="settings-view__actions">
-                    <OctantInput
-                      id={serviceId}
-                      ref={serviceInput}
-                      value={serviceAddress}
-                      onChange={(event) => {
-                        setServiceAddress(event.target.value);
-                        setServiceProblem(undefined);
-                      }}
-                      disabled={busy || !snapshot.capabilities.blockedHostServices}
-                      placeholder="127.0.0.1:5173"
-                      aria-invalid={serviceProblem !== undefined}
-                      aria-describedby={
-                        serviceProblem === undefined ? undefined : `${serviceId}-error`
-                      }
-                    />
+              <div className="setgroup">
+                <SettingRow
+                  settingId="sandbox-policy-summary"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Effective protection"
+                  description={snapshot.summary}
+                >
+                  <span className="oct-meta">
+                    {snapshot.running
+                      ? snapshot.activeStrict === undefined
+                        ? "Multiple running protection states"
+                        : snapshot.activeStrict === true
+                          ? snapshot.activeLegacyStrict
+                            ? "Legacy sandbox active"
+                            : "Strict active"
+                          : "Strict off for this turn"
+                      : snapshot.strict === true
+                        ? snapshot.legacyStrict
+                          ? "Legacy sandbox on"
+                          : "Strict on"
+                        : "Strict off"}
+                    {snapshot.pending === true ? " · changes pending" : ""}
+                  </span>
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-folders"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Allowed folders"
+                  description="The Project remains writable; add only the extra folders this work needs."
+                >
+                  <span className="oct-meta">{folders.length} extra folders</span>
+                </SettingRow>
+                {folders.map(({ root, field, label }) => (
+                  <SettingsCompactRow labelWraps key={`${field}:${root}`} label={root} meta={label}>
                     <OctantButton
-                      disabled={
-                        busy ||
-                        !snapshot.capabilities.blockedHostServices ||
-                        serviceAddress.trim() === ""
+                      disabled={busy}
+                      variant="ghost"
+                      onClick={() =>
+                        updateDraft({
+                          ...draft,
+                          filesystem: {
+                            ...draft.filesystem,
+                            [field]: draft.filesystem[field].filter((item) => item !== root),
+                          },
+                        })
                       }
-                      onClick={addService}
+                      aria-label={`Remove ${label.toLowerCase()} folder ${root}`}
                     >
-                      Add local service
+                      Remove
+                    </OctantButton>
+                  </SettingsCompactRow>
+                ))}
+                <SettingRow
+                  settingId="sandbox-policy-add-folder"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Add folder"
+                  description="Use the exact folder on this computer."
+                >
+                  <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor={pathId}>
+                      Allowed folder path
+                    </label>
+                    <OctantInput
+                      id={pathId}
+                      value={path}
+                      onChange={(event) => setPath(event.target.value)}
+                      disabled={busy}
+                      placeholder="/path/to/shared-library"
+                    />
+                    <OctantSelectField
+                      aria-label="Folder access"
+                      value={access}
+                      onValueChange={setAccess}
+                      disabled={busy}
+                      options={[
+                        { id: "read-only", label: "Read only" },
+                        { id: "read-write", label: "Read and write" },
+                      ]}
+                    />
+                    <OctantButton disabled={busy || path.trim() === ""} onClick={addFolder}>
+                      Add
                     </OctantButton>
                   </div>
-                  {serviceProblem === undefined ? null : (
-                    <OctantFieldError id={`${serviceId}-error`}>{serviceProblem}</OctantFieldError>
-                  )}
-                </div>
-              </SettingRow>
-              <SettingRow
-                settingId="sandbox-policy-credentials"
-                scope={
-                  snapshot?.scope.kind === "project"
-                    ? "project"
-                    : snapshot?.scope.kind === "session"
-                      ? "thread"
-                      : "host"
-                }
-                label="Personal files and credentials"
-                description="Protected-file rules stay active."
-                more="Provider sign-in uses its scoped channel; saved credential commands keep their separate one-use recipient and account review in Secret stores."
-              >
-                <span className="oct-meta">
-                  {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}
-                </span>
-              </SettingRow>
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-blocked-actions"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Blocked actions"
+                  description="Writes outside allowed folders and Octant administration stay confined."
+                >
+                  <span className="oct-meta">
+                    {snapshot.strict === true ? "Strict boundary" : "Saved for Strict"}
+                  </span>
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-network"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Network"
+                  description="The model connection and Octant's tool bridges remain separate channels."
+                >
+                  <OctantSelectField
+                    aria-label="Sandbox network"
+                    value={draft.network}
+                    disabled={busy}
+                    options={[
+                      { id: "existing-policy", label: "Follow Safe networks settings" },
+                      { id: "deny", label: "Block network access" },
+                      ...(draft.network === "unrestricted"
+                        ? [
+                            {
+                              id: "unrestricted",
+                              label:
+                                "Unrestricted (previous choice; cannot bypass Strict Network limits)",
+                            },
+                          ]
+                        : []),
+                    ]}
+                    onValueChange={(network) => {
+                      if (
+                        network === "deny" ||
+                        network === "unrestricted" ||
+                        network === "existing-policy"
+                      )
+                        updateDraft({ ...draft, network });
+                    }}
+                  />
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-services"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Local services"
+                  description="Configure whether Strict blocks ambient local services."
+                  more="Provider and Octant control bridges remain separate."
+                >
+                  <OctantSelectField
+                    aria-label="Strict local services"
+                    value={draft.hostServices}
+                    disabled={busy || !snapshot.capabilities.blockedHostServices}
+                    options={[
+                      { id: "existing-policy", label: "Standard Strict rules" },
+                      { id: "blocked", label: "Block ambient local services" },
+                    ]}
+                    onValueChange={(hostServices) => {
+                      if (hostServices === "existing-policy" || hostServices === "blocked")
+                        updateDraft({
+                          ...draft,
+                          hostServices,
+                          ...(hostServices === "existing-policy" ? { localServices: [] } : {}),
+                        });
+                    }}
+                  />
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-local-services"
+                  scope={
+                    snapshot.scope.kind === "project"
+                      ? "project"
+                      : snapshot.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Local service exceptions"
+                  description="Allow an exact address and port through the proxy while blocking other ambient local services."
+                  more="The service's effects are a separate authority."
+                >
+                  <div className="settings-section-stack">
+                    {(draft.localServices ?? []).map((service) => {
+                      const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
+                      return (
+                        <SettingsCompactRow key={endpoint} label={endpoint}>
+                          <OctantButton
+                            variant="ghost"
+                            disabled={busy}
+                            aria-label={`Remove local service ${endpoint}`}
+                            onClick={() =>
+                              updateDraft({
+                                ...draft,
+                                localServices: draft.localServices?.filter(
+                                  (entry) => entry !== service,
+                                ),
+                              })
+                            }
+                          >
+                            Remove
+                          </OctantButton>
+                        </SettingsCompactRow>
+                      );
+                    })}
+                    <label htmlFor={serviceId}>Local service address and port</label>
+                    <div className="settings-view__actions">
+                      <OctantInput
+                        id={serviceId}
+                        ref={serviceInput}
+                        value={serviceAddress}
+                        onChange={(event) => {
+                          setServiceAddress(event.target.value);
+                          setServiceProblem(undefined);
+                        }}
+                        disabled={busy || !snapshot.capabilities.blockedHostServices}
+                        placeholder="127.0.0.1:5173"
+                        aria-invalid={serviceProblem !== undefined}
+                        aria-describedby={
+                          serviceProblem === undefined ? undefined : `${serviceId}-error`
+                        }
+                      />
+                      <OctantButton
+                        disabled={
+                          busy ||
+                          !snapshot.capabilities.blockedHostServices ||
+                          serviceAddress.trim() === ""
+                        }
+                        onClick={addService}
+                      >
+                        Add local service
+                      </OctantButton>
+                    </div>
+                    {serviceProblem === undefined ? null : (
+                      <OctantFieldError id={`${serviceId}-error`}>
+                        {serviceProblem}
+                      </OctantFieldError>
+                    )}
+                  </div>
+                </SettingRow>
+                <SettingRow
+                  settingId="sandbox-policy-credentials"
+                  scope={
+                    snapshot?.scope.kind === "project"
+                      ? "project"
+                      : snapshot?.scope.kind === "session"
+                        ? "thread"
+                        : "host"
+                  }
+                  label="Personal files and credentials"
+                  description="Protected-file rules stay active."
+                  more="Provider sign-in uses its scoped channel; saved credential commands keep their separate one-use recipient and account review in Secret stores."
+                >
+                  <span className="oct-meta">
+                    {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}
+                  </span>
+                </SettingRow>
+              </div>
               <details>
                 <summary>Advanced protections and limitations</summary>
                 {snapshot.limitations.map((limitation) => (

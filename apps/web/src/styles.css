@@ -2859,6 +2859,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   box-shadow: var(--oct-elev-subtle);
 }
 
+/* A setting the model does not have says so as one meta line on the track's
+   own height, on the rows' text edge, so the frame keeps its size. */
+.composer-model-picker__unavailable {
+  display: flex;
+  align-items: center;
+  /* The track is the segment's height and its 2px padding above and below. */
+  min-height: calc(var(--oct-tray-segment-h) + 4px);
+  margin: 0;
+  padding-inline: var(--oct-menu-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .composer-model-picker__segments > .segment:disabled {
   color: var(--octant-text-muted);
   cursor: default;
@@ -4154,8 +4167,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   user-select: none;
 }
 
-/* Above a start screen's composer the host sits in a row of tray controls,
-   which are 12px at weight 500. At its own 14px it was the one larger word in
+/* Under a start screen's box the host sits in the row of controls, which are
+   12px at the regular weight. At its own 14px it was the one larger word in
    the row on every start screen. */
 .composer-tray .host-selector,
 .draft-thread__context-strip .host-selector,
@@ -4164,7 +4177,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .composer-tray .host-selector__select,
 .draft-thread__context-strip .host-selector__select {
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .host-selector__health {

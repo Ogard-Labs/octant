@@ -169,12 +169,56 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   overflow: clip;
 }
 
+/* The page list fades at an edge only while more of it lies past that edge:
+   cut off hard at the sheet's foot, "Limits" read as the last page rather
+   than as a list that scrolls (maintainer request, 2026-11-29). A scroll
+   timeline drives each fade, so a list that fits draws none, and the top one
+   comes in only once the list has moved. */
+@property --settings-rail-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --settings-rail-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .settings-view__navigation-scroll {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--settings-rail-fade-top),
+    var(--oct-fg) calc(100% - var(--settings-rail-fade-bottom)),
+    transparent
+  );
+  animation:
+    settings-rail-fade-top linear both,
+    settings-rail-fade-bottom linear both;
+  animation-range:
+    0 var(--oct-space-6),
+    calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block), scroll(self block);
+}
+
+/* Each keyframe names one end; the other is the property's 0px rest. */
+@keyframes settings-rail-fade-top {
+  to {
+    --settings-rail-fade-top: var(--oct-space-6);
+  }
+}
+
+@keyframes settings-rail-fade-bottom {
+  from {
+    --settings-rail-fade-bottom: var(--oct-space-6);
+  }
 }
 
 .settings-view__sidebar-footer {
@@ -1311,6 +1355,11 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
+}
+
+/* A card that follows a line between two cards keeps the line's own gap. */
+.settings-card-section--open > .settings-section-line + .setgroup {
+  margin-top: var(--oct-space-3);
 }
 
 .settings-view__content-inner .provider-settings__intro h2,

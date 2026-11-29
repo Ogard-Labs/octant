@@ -146,7 +146,7 @@ describe("the start list's cached paint", () => {
     renderList(late.definition, memoryStorage());
 
     const needs = await screen.findByRole("region", { name: "Needs you" });
-    expect(needs.querySelectorAll(".home-list__row--skeleton")).toHaveLength(HOME_LIST_COLD_ROWS);
+    expect(needs.querySelectorAll(".home-list__row--skeleton")).toHaveLength(3);
     expect(within(needs).getByText("Loading Needs you")).toBeInTheDocument();
 
     await late.answer({ status: "ready", rows: [row("a", "needs-you", "Fresh title")] });
@@ -172,6 +172,41 @@ describe("the start list's cached paint", () => {
     expect(within(needs).getByRole("button", { name: /Fresh title/ })).toBeEnabled();
     const next = screen.getByRole("region", { name: "Continue" });
     expect(next.querySelectorAll(".home-list__row--skeleton")).toHaveLength(HOME_LIST_COLD_ROWS);
+  });
+
+  it("does not say pull requests are unchecked once the GitHub account's own read has answered", async () => {
+    const snapshot = lateCard("pull-requests");
+    const account = lateCard("needs-you");
+    render(
+      <HomeDashboard
+        cacheScope={SCOPE}
+        cacheStorage={memoryStorage()}
+        cards={[snapshot.definition, account.definition]}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={vi.fn()}
+      />,
+    );
+    await screen.findByRole("region", { name: "Needs you" });
+    await snapshot.answer({
+      status: "ready",
+      rows: [],
+      caveat: {
+        text: "Pull requests have not been checked yet.",
+        unlessGithubAccountRead: true,
+      },
+    });
+    await account.answer({
+      status: "ready",
+      rows: [row("a", "your-pull-requests", "Account pull request")],
+    });
+    expect(screen.getByText("Pull requests have not been checked yet.")).toBeInTheDocument();
+
+    await account.answer({
+      status: "ready",
+      readsGithubAccount: true,
+      rows: [row("a", "your-pull-requests", "Account pull request")],
+    });
+    expect(screen.queryByText("Pull requests have not been checked yet.")).toBeNull();
   });
 
   it("lays a skeleton row and a loaded row out at one fixed height", () => {

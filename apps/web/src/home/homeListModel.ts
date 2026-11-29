@@ -29,6 +29,20 @@ export const HOME_LIST_SECTIONS: ReadonlyArray<{
 /** More than a glance holds; the rest are a "See all" away. */
 export const HOME_LIST_ROW_LIMIT = 5;
 
+/**
+ * Needs you and Your pull requests show three: with five each they filled the
+ * Code start screen with lists and pushed Activity off the first view
+ * (maintainer request, 2026-11-29). Each has a full page behind See all.
+ */
+const SHORT_SECTION_LIMIT = 3;
+
+/** How many rows a section shows before its See all. */
+export function homeListRowLimit(id: HomeListSectionId): number {
+  return id === "needs-you" || id === "your-pull-requests"
+    ? SHORT_SECTION_LIMIT
+    : HOME_LIST_ROW_LIMIT;
+}
+
 export type HomeListGlyph =
   | "pull-request"
   | "pull-request-draft"
@@ -75,7 +89,7 @@ export interface HomeListSeeAll {
 export interface HomeListSection {
   readonly id: HomeListSectionId;
   readonly title: string;
-  /** At most {@link HOME_LIST_ROW_LIMIT}. */
+  /** At most {@link homeListRowLimit} for the section. */
   readonly rows: ReadonlyArray<HomeListRow>;
   /** Every row the section has after dedupe, shown or not. */
   readonly total: number;
@@ -106,7 +120,7 @@ export function buildHomeList(input: {
     }
     if (kept.length === 0) continue;
     const seeAll = input.seeAll[definition.id];
-    const shown = kept.slice(0, HOME_LIST_ROW_LIMIT);
+    const shown = kept.slice(0, homeListRowLimit(definition.id));
     sections.push({
       id: definition.id,
       title: definition.title,

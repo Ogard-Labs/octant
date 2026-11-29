@@ -17,15 +17,10 @@ import {
   ChevronRight,
   Circle,
   Clock3,
-  FileText,
-  Globe,
-  Pencil,
-  Plug,
   Search,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
-  Terminal,
   Wrench,
   X,
 } from "../ui/icons";
@@ -53,6 +48,7 @@ import {
   toolPreview,
   type ToolKind,
 } from "./toolKinds";
+import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { PublishedPageCard } from "./PublishedPageCard";
@@ -182,23 +178,11 @@ function StatusMark(props: { readonly icon: IconComponent | "running" }) {
   return <Icon aria-hidden="true" className="turn-activity__status-icon" size={14} />;
 }
 
-/** The leading mark of a tool row: what kind of work it was, in the muted ink. */
-const KIND_ICONS: Readonly<Record<ToolKind, IconComponent>> = {
-  command: Terminal,
-  read: FileText,
-  edit: Pencil,
-  search: Search,
-  web: Globe,
-  mcp: Plug,
-  agent: Bot,
-  other: Wrench,
-};
-
 /** The kinds a collapsed group names before it says "+n" for the rest. */
 const GROUP_KINDS_SHOWN = 4;
 
 function rowKindIcon(row: DisclosureRow): IconComponent {
-  return row.kind === "tool" ? KIND_ICONS[toolKind(row.toolName)] : Bot;
+  return row.kind === "tool" ? TOOL_KIND_ICONS[toolKind(row.toolName)] : Bot;
 }
 
 type PublishedToolRow = Extract<TurnActivityRow, { kind: "tool" }> & {
@@ -609,7 +593,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
               {kindCounts.length === 0 ? null : (
                 <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
                   {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
-                    const Icon = KIND_ICONS[kind];
+                    const Icon = TOOL_KIND_ICONS[kind];
                     return (
                       <span className="turn-activity__kind-count" key={kind}>
                         <Icon className="turn-activity__kind-icon" size={14} />

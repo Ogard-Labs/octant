@@ -1093,7 +1093,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                     change this in Code settings.
                   </p>
                   {props.onOpenCodeSettings === undefined ? null : (
-                    <OctantButton onClick={props.onOpenCodeSettings} size="sm" variant="link">
+                    <OctantButton
+                      onClick={props.onOpenCodeSettings}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
                       Open Code settings
                     </OctantButton>
                   )}

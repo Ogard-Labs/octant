@@ -609,47 +609,35 @@
   margin: 0;
 }
 
-/* Where the thread runs is one quiet row in the tray above the card, so the
-   card holds only the prompt and its toolbar. The row wraps rather than
-   grows, and a control that opens a list floats over the page. Inside the
-   card the row stood between the person and the prompt; an in-card band read
-   as a second box, and a rear tray peeking out above had let a repository
-   list push the prompt down the page. Plain chips above the card avoid all
-   three. The chips sit together from the left; spread to both ends they read
-   as two unrelated groups with a hole in the middle. */
+/* Where a new thread runs leads the row under the box, the model and the
+   mode end it (maintainer request, 2026-11-29). Above the box these chips and
+   the model under it were two loose rows around one prompt. The chips stand
+   together from the left with "Create from…" after the branch, and a control
+   that opens a list floats over the page, so the prompt never moves. They are
+   the row's own quiet controls: 28px, meta ink, a fill only under the pointer
+   or while open. */
 .composer-tray--start {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-start;
+  min-width: 0;
   gap: var(--oct-space-1);
   color: var(--oct-meta);
 }
 
-/* "Create from…" stands at the row's end, so a chip that only some modes show
-   never decides where it sits. */
-.composer-tray--start .composer-tray__trailing {
-  margin-left: auto;
-}
-
-/* The Project's cell is reserved in every mode: a mode without a Project here
-   (Chat keeps its chooser under the box) leaves it empty, not collapsed. */
+/* A mode without a Project here (Chat keeps its folder control later in the
+   row) collapses the cell: the model and mode sit at the row's far end, so
+   nothing after the gap moves when the thread kind changes. */
 .composer-tray__slot {
   display: inline-flex;
-  min-width: 8.5rem;
-  min-height: 24px;
+  min-width: 0;
   align-items: center;
 }
 
 .composer-tray__slot[data-held="true"] {
-  visibility: hidden;
-}
-
-.composer-row__slot {
-  display: inline-flex;
-  min-width: 7rem;
-  min-height: 28px;
-  visibility: hidden;
+  display: none;
 }
 
 .composer-tray__leading,
@@ -657,9 +645,15 @@
   display: inline-flex;
   min-width: 0;
   flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--oct-space-1);
+}
+
+/* "Create from…" keeps its whole word; the Project and branch names shorten
+   first. */
+.composer-tray__trailing {
+  flex-shrink: 0;
 }
 
 .composer-tray .host-selector__health {
@@ -671,23 +665,27 @@
   white-space: nowrap;
 }
 
-/* Every tray control shares one trigger size: icon, label, chevron. */
+/* Every tray control shares the row's one trigger size: icon, label. */
 .composer-tray__item,
 .composer-tray .create-from-issue-control__bar > [data-slot="popover-trigger"] {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  min-height: 24px;
-  height: 24px;
+  min-width: 0;
+  max-width: 16rem;
+  min-height: var(--oct-composer-cell);
+  height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-2);
+  overflow: hidden;
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .composer-tray [role="combobox"] {
-  min-height: 24px;
-  height: 24px;
+  min-height: var(--oct-composer-cell);
+  height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-2);
   border-color: transparent;
   background: transparent;
@@ -697,12 +695,11 @@
 }
 
 /* Each control is a quiet chip: the meta tone at rest, a fill only under the
-   pointer or while its menu is open, the same as the access and model
-   controls in the row under the prompt. Filled chips at rest made the row
-   louder than the message, and a filled "Create from…" beside ghost ones
-   looked like a second kind of control. */
+   pointer or while its menu is open, the same as the model and mode at the
+   row's end. Filled chips at rest made the row louder than the message. */
 .composer-tray--start .composer-tray__leading > *,
 .composer-tray--start .composer-tray__trailing > * {
+  min-width: 0;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -715,8 +712,27 @@
 /* The Environment is a plain span rather than a trigger, so the chip draws
    its own inset and height to match the triggers beside it. */
 .composer-tray--start .host-selector {
-  min-height: 24px;
+  min-height: var(--oct-composer-cell);
   padding-inline: var(--oct-space-2);
+}
+
+/* The row under a start screen's box carries both groups. It stays one line
+   while the names can shorten; at a phone's width the model and mode take a
+   line of their own, still ending under send. */
+.composer-under[data-start="true"] > .composer-row {
+  flex: 1 0 auto;
+}
+
+@container composer-under (max-width: 520px) {
+  .composer-under[data-start="true"] {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 0;
+  }
+
+  .composer-under[data-start="true"] > .composer-tray--start {
+    flex: 1 1 100%;
+  }
 }
 
 .welcome__hint {
@@ -727,25 +743,7 @@
   text-align: center;
 }
 
-/* At phone width the tray stays on one row while it fits, which keeps
-   "This computer" from sitting alone under two chips in Work. The leading
-   chips wrap inside their own box when they cannot fit: Code carries three
-   (Project, branch, host) and a no-wrap scrolling row still counted its full
-   393px toward the pane's minimum width, so the whole start screen grew to
-   425px and the composer, send button and cards ran off a 390px phone. */
 @media (max-width: 680px) {
-  .composer-tray--start {
-    flex-wrap: nowrap;
-  }
-
-  /* On one row the shrinking falls to the leading chips, which can wrap.
-     The trailing cell keeps its widest chip: at min-width 0 it gave up its
-     width to the leading chips, and "Create from…" in Work ran 28px past
-     the right edge of a 390px card. */
-  .composer-tray--start .composer-tray__trailing {
-    min-width: auto;
-  }
-
   /* The two labels name the choice on their own; their icons cost about 40px,
      which is what pushed "This computer" off the end of a 390px card. */
   .composer-tray--start .work-kind-switch svg {
@@ -1257,7 +1255,11 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    Reduced transparency and increased contrast keep the page colour, as the
    panes under them do. */
 @media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  /* The guard weighs nothing: counted, it outranked the start screen's wash
+     over a ground (above), and under Glass the question lost its backing. */
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
     .shell--material-translucent.shell-frame
     :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
     background: transparent;
@@ -1338,9 +1340,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* The ground runs through the question itself: Code Home's question sits
    high on the page, outside where a centred clearing would fall. A glow the
    width of a stroke in the page colour lifts the letters off the ground
-   without the wash's dark stain on the glass. */
-.shell--app-backdrop.shell--material-translucent.shell-frame
-  :is(.welcome__question, .welcome__status) {
+   without the wash's dark stain on the glass.
+
+   The same glow holds every line of text the start screen sets straight on
+   the ground, in either material: the hint, the row of controls under the
+   composer's box (Project, branch and Create from… through the model and the
+   mode), and the list's section headers. Under Glass Strong, Ridges'
+   full-strength dither ran straight under "Needs you", and in a 900px window
+   the characters ran behind "Just start typing" and the tray's chips
+   (maintainer request, 2026-11-29). Nothing else is covered, blurred or
+   recoloured: the ground keeps its strength around the letters. */
+.shell--app-backdrop.shell-frame
+  :is(
+    .welcome__question,
+    .welcome__status,
+    .composer-under:has(.composer-tray--start),
+    .home-list__head
+  ) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-app-background),
     0 0 var(--oct-space-3) var(--octant-app-background);

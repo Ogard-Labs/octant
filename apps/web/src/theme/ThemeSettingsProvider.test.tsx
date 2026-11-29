@@ -108,6 +108,37 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantGlassThin).toBeUndefined();
   });
 
+  it("lays the panel's sheet veil at 55% under Glass, and never so much that coat and veil pass the muted ink's floor", () => {
+    const root = document.documentElement;
+    const veil = (level: "subtle" | "strong") =>
+      root.style.getPropertyValue(`--octant-workspace-sheet-veil-${level}`);
+    const result = render(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark" }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // Dark: 74% and 58% coats take the full 55% (88% and 81% stacked, under 90%).
+    expect(veil("subtle")).toMatch(/ 55%, transparent\)$/);
+    expect(veil("strong")).toMatch(/ 55%, transparent\)$/);
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // Light Subtle's 88% coat leaves room for 33% under the 92% floor.
+    expect(veil("subtle")).toBe("color-mix(in srgb, #ffffff 33%, transparent)");
+    expect(veil("strong")).toMatch(/ 55%, transparent\)$/);
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark", glassTint: 90 }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // A Tint at or over the floor already holds muted ink: no veil on top.
+    expect(veil("subtle")).toMatch(/ 0%, transparent\)$/);
+    result.unmount();
+    expect(veil("subtle")).toBe("");
+  });
+
   it("paints the dark window coat at 74% for Subtle and 58% for Strong, and a saved low Tint at the floor", () => {
     const root = document.documentElement;
     const result = render(

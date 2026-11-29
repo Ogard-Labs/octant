@@ -154,7 +154,7 @@ in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
 may instead put the ground behind every page, from the workspace's leading
-edge, and under the sidebar too when they ask for it (see [Depth and material](../../DESIGN.md#depth-and-material)). Every
+edge, and under the sidebar too when they ask for it (see [Depth and material](../../DESIGN.md#depth-and-material)); under Glass it keeps a quarter of its strength there, beneath the framed panel's sheet veil, which quiets it a little more and leaves the stage's ground unchanged ([Translucency](../../DESIGN.md#translucency), maintainer decision 2026-11-29: variant A, window on the glass). Every
 surface that shows text or information softens it beneath one continuous
 reading veil, the sheet colour at 94% (`--octant-reading-surface-keep`, also the
 sidebar's fill; at 80% and 82% a photo still ran through the letters, maintainer
@@ -191,8 +191,13 @@ Background. The phone shares the same pictures and print effect under
 Appearance › Background.
 When the ground runs behind everything, a start screen's reading column
 carries a soft wash of the page colour that fades out before the edges (under
-Glass the wash is the window coat's own colour, and the question and its hint
-also carry a thin glow in the page colour; until v7 the ground stepped down to
-half instead, maintainer decision 2026-11-28), and a
+Glass the wash is the window coat's own colour; until v7 the ground stepped down to
+half instead, maintainer decision 2026-11-28). Every line of text the start
+screen sets straight on the ground (the question, its hint, the row of controls
+under the composer's box, and the list's section headers) also carries a
+thin glow in the page colour, in either material: under Glass Strong, Ridges'
+full-strength dither ran under "Needs you", and at a 900px window the
+characters ran behind the hint and the tray (maintainer request, 2026-11-29).
+The glow covers, blurs and recolours nothing else. A
 conversation pane's title rail shares the conversation's reading surface, so
 no text sits straight on a busy photo.

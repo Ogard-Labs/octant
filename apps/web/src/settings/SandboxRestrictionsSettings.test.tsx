@@ -62,6 +62,14 @@ function fixture() {
   return { settings, change };
 }
 describe("sandbox restrictions settings", () => {
+  it("draws every setting row inside the section's card, as other Settings pages do", async () => {
+    render(<SandboxRestrictionsSettings client={fixture()} />);
+    await screen.findByText("Effective protection");
+    const rows = screen.getAllByTestId("setting-row");
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
+  });
+
   it("shows mixed active protection separately from the saved default", async () => {
     const client = fixture();
     client.settings.mockImplementation(async (scope) => ({

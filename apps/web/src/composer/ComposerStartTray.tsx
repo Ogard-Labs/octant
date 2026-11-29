@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 
 /**
- * The row above a new thread's box: the thread kind, the Project, where it
- * runs, and "Create from…" at the row's end. Every start surface draws it, so
- * choosing Chat or a folder never moves a chip: a chip only some modes use
- * keeps its slot (hidden, not collapsed), and "Create from…" stands at the
- * row's end rather than after whichever chips happen to be present.
+ * Where a new thread runs, leading the row under a start screen's box: the
+ * thread kind, the Project, its branch and Environment, then "Create from…".
+ * The model and the mode end the same row. "Create from…" follows the branch
+ * because it too says what the thread starts from; at the row's far end it
+ * stood against the model and read as a setting of the next message.
  */
 export function ComposerStartTray(props: {
   readonly kind?: ReactNode;
-  /** The Project chooser. Chat keeps its own under the box, so the slot stays empty there. */
+  /** The Project chooser. Chat keeps its own folder control later in the row, so the slot stays empty there. */
   readonly project?: ReactNode;
   readonly branch?: ReactNode;
   readonly environment?: ReactNode;
@@ -19,7 +19,11 @@ export function ComposerStartTray(props: {
 }) {
   const held = props.project === undefined || props.project === null;
   return (
-    <div className="composer-tray composer-tray--start" aria-label="Thread context">
+    <div
+      className="composer-tray composer-tray--start"
+      aria-label="Where the thread runs"
+      role="group"
+    >
       <div className="composer-tray__leading">
         {props.kind}
         <div
@@ -39,13 +43,4 @@ export function ComposerStartTray(props: {
       </div>
     </div>
   );
-}
-
-/**
- * The cell under the box where Chat shows its Project. A mode that keeps its
- * Project in the row above leaves it empty rather than collapsed, so the model
- * and the rest of the row stay put when the thread kind changes.
- */
-export function ComposerRowSlot() {
-  return <span aria-hidden="true" className="composer-row__slot" data-slot="project-row" />;
 }

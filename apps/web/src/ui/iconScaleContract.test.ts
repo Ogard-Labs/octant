@@ -118,9 +118,10 @@ describe("icon scale contract", () => {
   });
 
   it("sees the icons the composer menus build without JSX", () => {
-    for (const file of ["composer/useComposerAtMenu.ts", "composer/useComposerSlashCommands.ts"]) {
-      expect(objectSizes(readFileSync(resolve(sourceRoot, file), "utf8"))).toEqual([12]);
-    }
+    // The `/` menu's rows carry no icon: their group label names them.
+    expect(
+      objectSizes(readFileSync(resolve(sourceRoot, "composer/useComposerAtMenu.ts"), "utf8")),
+    ).toEqual([12]);
   });
 
   it("draws a tick inside a small filled mark heavier than the one stroke", () => {

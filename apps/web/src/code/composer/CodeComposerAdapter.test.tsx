@@ -736,7 +736,7 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("puts Project, branch, and Environment on the context row above the composer card", () => {
+  it("puts Project, branch, and Environment at the start of the row under the composer card", () => {
     const { container } = render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
     const dock = container.querySelector(".composer-tray");
@@ -749,14 +749,15 @@ describe("CodeComposerAdapter", () => {
     if (frame === null || dock === null || row === null) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The card holds the prompt; where the thread runs is a row of the
-    // composer's tray above it.
-    expect(frame.contains(dock)).toBe(true);
+    // The card holds the prompt; where the thread runs leads the row under
+    // it, before the model and the mode.
+    expect(container.querySelector(".composer-under")?.firstElementChild).toBe(dock);
     expect(container.querySelector(".thread-composer__surface")?.contains(dock)).toBe(false);
     expect(
       dock.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
+    expect(dock.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.querySelector(".host-selector")).toBeNull();
     expect(dock?.textContent).toContain("My Repo");
     expect(dock?.querySelector(".host-selector")).not.toBeNull();
