@@ -45,8 +45,8 @@ export interface ScreenHeaderAction {
 /**
  * Which of a screen's actions stand in the bar and which fold into its one
  * system menu. A screen's first action stays a button and the rest share the
- * menu, so a long title keeps its room: at 390 points a Code thread's four
- * buttons left its title six letters. A place keeps every action as a button,
+ * menu, so a long title keeps its room: at 402 points a Code thread's four
+ * buttons left its title ten letters. A place keeps every action as a button,
  * since its short name stands at the leading edge, and two actions stay two
  * buttons, since a menu of one would cost a tap and save no room.
  */
@@ -112,7 +112,7 @@ export function ScreenHeader(props: {
   // column's bar. The stack measures itself; no view is added to the screen,
   // whose first view the system follows to find the list under the bar.
   const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
-  const room = titleRoom(barWidth, items, pad);
+  const room = titleRoom(barWidth, items, pad && leadingTitles);
   const styles = useMemo(
     () =>
       StyleSheet.create({

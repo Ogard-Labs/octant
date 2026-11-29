@@ -112,8 +112,8 @@ export function PlaceTabs(props: PlaceTabsProps) {
           tabBarTintColor: colors.accent,
           // The bar shrinks to the current place while a page scrolls down and
           // comes back on the way up; it never leaves. The system shrinks it for
-          // a list it finds as the screen's first view (Settings, Usage), not
-          // yet for a place's list under its filter row.
+          // a list it finds as the screen's first view (Settings), not yet for
+          // a place's list under its filter row or a thread's transcript.
           ...(hasLiquidGlass() ? { tabBarMinimizeBehavior: "onScrollDown" as const } : {}),
         }}
         navStateRequest={request}
