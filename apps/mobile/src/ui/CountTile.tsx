@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "./Icon";
+import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import { typography, useTheme, withAlpha } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
 
@@ -24,7 +25,7 @@ export interface CountTileProps {
  * screen. Stacked, a tile is one row: icon, label, count.
  */
 export function CountTile(props: CountTileProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   // A place with nothing in it steps back to a plain glass tile in the muted
   // ink, so the tiles that do hold something are what the eye lands on.
   const quiet = props.count === 0;
@@ -34,28 +35,22 @@ export function CountTile(props: CountTileProps) {
     () =>
       StyleSheet.create({
         // Side by side the tiles share the row; stacked each takes its height.
-        pressable: stacked ? { borderRadius: 16 } : { flex: 1, borderRadius: 16 },
+        pressable: stacked ? { borderRadius: 18 } : { flex: 1, borderRadius: 18 },
         face: stacked
           ? {
-              minHeight: 52,
+              minHeight: 54,
               flexDirection: "row",
               alignItems: "center",
               gap: 10,
               paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 16,
-              borderWidth: StyleSheet.hairlineWidth,
-              overflow: "hidden",
+              paddingVertical: 10,
             }
           : {
-              minHeight: 74,
+              minHeight: 78,
               justifyContent: "space-between",
-              gap: 4,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              borderRadius: 16,
-              borderWidth: StyleSheet.hairlineWidth,
-              overflow: "hidden",
+              gap: 6,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
             },
         top: {
           flexDirection: "row",
@@ -110,19 +105,14 @@ export function CountTile(props: CountTileProps) {
       style={({ pressed }) => [styles.pressable, pressed ? { opacity: 0.82 } : null]}
       testID={props.testID}
     >
-      <View
-        style={[
-          styles.face,
-          quiet
-            ? { backgroundColor: colors.glassFillThin, borderColor: colors.glassStroke }
-            : {
-                backgroundColor: withAlpha(props.hue, 0.12),
-                borderColor: withAlpha(props.hue, 0.22),
-              },
-        ]}
+      <LiquidGlassSurface
+        contentStyle={styles.face}
+        interactive
+        radius={18}
+        tintColor={quiet ? undefined : withAlpha(props.hue, scheme === "dark" ? 0.16 : 0.12)}
       >
         {content}
-      </View>
+      </LiquidGlassSurface>
     </Pressable>
   );
 }

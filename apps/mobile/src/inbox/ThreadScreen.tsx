@@ -29,7 +29,12 @@ import {
   stopMobileLiveTasks,
   stopMobileSubagent,
 } from "@octant/client-runtime";
-import { ScreenHeader } from "../navigation/ScreenHeader";
+import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
+import {
+  STAGE_BAR_HEIGHT,
+  StageHeaderBar,
+  type StageBarControls,
+} from "../navigation/StageHeaderBar";
 import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
 import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
@@ -139,6 +144,8 @@ export interface ThreadScreenProps {
   readonly focusNonce?: number | undefined;
   /** When inside a wide split host, thread panes render in its inspector column. */
   readonly inspectorHost?: ThreadInspectorHost | undefined;
+  /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
+  readonly stageBar?: StageBarControls | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -980,12 +987,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
       void turnControl.stop();
     }
   };
-  useThreadKeyboardShortcuts({
-    toggleInspector:
-      offlineDemo || transport === undefined ? undefined : () => setPanesOpen(!panesOpen),
-    stopTurn: triggerStop,
-    send: triggerSubmit,
-  });
+  useThreadKeyboardShortcuts(
+    {
+      toggleInspector:
+        offlineDemo || transport === undefined ? undefined : () => setPanesOpen(!panesOpen),
+      stopTurn: triggerStop,
+      send: triggerSubmit,
+    },
+    // A thread opened beside the main one leaves the keys to the main thread,
+    // or Command-Return there would send this one's draft.
+    props.stageBar?.onCloseBeside === undefined,
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -1001,11 +1013,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
         content: {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
+          // On the workbench the bar floats over the transcript, which starts below it.
+          paddingTop:
+            props.stageBar === undefined
+              ? mobileSpacing.sm
+              : (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
           gap: mobileSpacing.sm,
           flexGrow: 1,
-          maxWidth: 720,
+          maxWidth: 760,
           width: "100%",
+          alignSelf: "center",
+        },
+        composerColumn: {
+          width: "100%",
+          maxWidth: 760,
           alignSelf: "center",
         },
         help: {
@@ -1092,12 +1114,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const inspectorPanel =
     offlineDemo || transport === undefined || selected === undefined ? null : (
       <View
-        style={{ flex: 1, backgroundColor: colors.canvas }}
+        style={{ flex: 1, backgroundColor: colors.sidebar }}
         testID="mobile-thread-inspector-panel"
       >
         <View
           style={{
-            minHeight: 48,
+            minHeight: (props.stageBar?.topInset ?? 0) + 54,
+            paddingTop: props.stageBar?.topInset ?? 0,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
@@ -1213,122 +1236,136 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   const standaloneInspector =
     usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
+  const headerSubtitle = [
+    project,
+    hostLabel,
+    selected.pullRequests === undefined
+      ? undefined
+      : threadPullRequestStatus(selected.pullRequests),
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  const headerActions: ReadonlyArray<ScreenHeaderAction> =
+    offlineDemo || transport === undefined
+      ? []
+      : [
+          ...(threadTools.includes("terminal")
+            ? [
+                {
+                  label: MOBILE_COPY.projectTerminalTitle,
+                  icon: "terminal-outline" as const,
+                  onPress: () => setOpenTool("terminal"),
+                  testID: "mobile-thread-terminal-open",
+                },
+              ]
+            : []),
+          ...(selected.mode === "code" && selected.pullRequests !== undefined
+            ? [
+                {
+                  label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
+                  icon: "git-pull-request-outline" as const,
+                  onPress: () => {
+                    const linked = selected.pullRequests;
+                    if (linked === undefined || props.onOpenPullRequest === undefined) {
+                      setDetailsOpen(true);
+                      return;
+                    }
+                    if (
+                      linked.projectId !== undefined &&
+                      linked.repositoryOwner !== undefined &&
+                      linked.repositoryName !== undefined
+                    ) {
+                      props.onOpenPullRequest({
+                        hostId: selected.hostId,
+                        target: {
+                          projectId: linked.projectId,
+                          repositoryOwner: linked.repositoryOwner,
+                          repositoryName: linked.repositoryName,
+                          number: linked.number,
+                        },
+                      });
+                      return;
+                    }
+                    void listMobilePullRequests(transport).then((list) => {
+                      const matched =
+                        list.status === "ready"
+                          ? list.rows.find(
+                              (entry) =>
+                                entry.number === linked.number &&
+                                (selected.projectId === undefined ||
+                                  String(entry.projectId) === selected.projectId),
+                            )
+                          : undefined;
+                      if (matched !== undefined) {
+                        props.onOpenPullRequest?.({
+                          hostId: selected.hostId,
+                          target: {
+                            projectId: String(matched.projectId),
+                            repositoryOwner: matched.repositoryOwner,
+                            repositoryName: matched.repositoryName,
+                            number: matched.number,
+                          },
+                          row: matched,
+                          siblingRows: list.status === "ready" ? list.rows : undefined,
+                        });
+                      } else {
+                        setDetailsOpen(true);
+                      }
+                    });
+                  },
+                  testID: "mobile-thread-pull-request-open",
+                },
+              ]
+            : []),
+          ...(selected.mode === "code"
+            ? [
+                {
+                  label: MOBILE_COPY.threadChanges,
+                  icon: "git-branch-outline" as const,
+                  onPress: () => openPanes("review"),
+                  testID: "mobile-thread-changes-open",
+                  // Where the panes have no column of their own, Changes is a
+                  // Code thread's everyday one.
+                  prominent: !usesInspectorColumn,
+                },
+              ]
+            : []),
+          ...(usesInspectorColumn
+            ? [
+                {
+                  label: MOBILE_COPY.threadViewsAndPanes,
+                  icon: "grid-outline" as const,
+                  onPress: () => setPanesOpen(!panesOpen),
+                  testID: "mobile-thread-inspector-toggle",
+                  prominent: true,
+                },
+              ]
+            : []),
+          {
+            label: MOBILE_COPY.threadDetails,
+            icon: "ellipsis-horizontal",
+            onPress: () => setDetailsOpen(true),
+            testID: "mobile-thread-details-open",
+          },
+        ];
 
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
       <View style={styles.shell} testID="mobile-thread-screen">
-        <ScreenHeader
-          actions={
-            offlineDemo || transport === undefined
-              ? []
-              : [
-                  ...(threadTools.includes("terminal")
-                    ? [
-                        {
-                          label: MOBILE_COPY.projectTerminalTitle,
-                          icon: "terminal-outline" as const,
-                          onPress: () => setOpenTool("terminal"),
-                          testID: "mobile-thread-terminal-open",
-                        },
-                      ]
-                    : []),
-                  ...(selected.mode === "code" && selected.pullRequests !== undefined
-                    ? [
-                        {
-                          label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(selected.pullRequests)}`,
-                          icon: "git-pull-request-outline" as const,
-                          onPress: () => {
-                            const linked = selected.pullRequests;
-                            if (linked === undefined || props.onOpenPullRequest === undefined) {
-                              setDetailsOpen(true);
-                              return;
-                            }
-                            if (
-                              linked.projectId !== undefined &&
-                              linked.repositoryOwner !== undefined &&
-                              linked.repositoryName !== undefined
-                            ) {
-                              props.onOpenPullRequest({
-                                hostId: selected.hostId,
-                                target: {
-                                  projectId: linked.projectId,
-                                  repositoryOwner: linked.repositoryOwner,
-                                  repositoryName: linked.repositoryName,
-                                  number: linked.number,
-                                },
-                              });
-                              return;
-                            }
-                            void listMobilePullRequests(transport).then((list) => {
-                              const matched =
-                                list.status === "ready"
-                                  ? list.rows.find(
-                                      (entry) =>
-                                        entry.number === linked.number &&
-                                        (selected.projectId === undefined ||
-                                          String(entry.projectId) === selected.projectId),
-                                    )
-                                  : undefined;
-                              if (matched !== undefined) {
-                                props.onOpenPullRequest?.({
-                                  hostId: selected.hostId,
-                                  target: {
-                                    projectId: String(matched.projectId),
-                                    repositoryOwner: matched.repositoryOwner,
-                                    repositoryName: matched.repositoryName,
-                                    number: matched.number,
-                                  },
-                                  row: matched,
-                                  siblingRows: list.status === "ready" ? list.rows : undefined,
-                                });
-                              } else {
-                                setDetailsOpen(true);
-                              }
-                            });
-                          },
-                          testID: "mobile-thread-pull-request-open",
-                        },
-                      ]
-                    : []),
-                  ...(selected.mode === "code"
-                    ? [
-                        {
-                          label: MOBILE_COPY.threadChanges,
-                          icon: "git-branch-outline" as const,
-                          onPress: () => openPanes("review"),
-                          testID: "mobile-thread-changes-open",
-                        },
-                      ]
-                    : []),
-                  ...(usesInspectorColumn
-                    ? [
-                        {
-                          label: MOBILE_COPY.threadViewsAndPanes,
-                          icon: "grid-outline" as const,
-                          onPress: () => setPanesOpen(!panesOpen),
-                          testID: "mobile-thread-inspector-toggle",
-                        },
-                      ]
-                    : []),
-                  {
-                    label: MOBILE_COPY.threadDetails,
-                    icon: "ellipsis-horizontal",
-                    onPress: () => setDetailsOpen(true),
-                    testID: "mobile-thread-details-open",
-                  },
-                ]
-          }
-          subtitle={[
-            project,
-            hostLabel,
-            selected.pullRequests === undefined
-              ? undefined
-              : threadPullRequestStatus(selected.pullRequests),
-          ]
-            .filter((part) => part !== undefined)
-            .join(" · ")}
-          title={title}
-        />
+        {props.stageBar !== undefined ? (
+          <StageHeaderBar
+            actions={headerActions}
+            controls={props.stageBar}
+            floating
+            subtitle={headerSubtitle}
+            title={title}
+          />
+        ) : (
+          <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
+        )}
+        {props.stageBar !== undefined && fullView ? (
+          <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
+        ) : null}
 
         {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes
@@ -1619,128 +1656,134 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
-          {pendingAttachments.length > 0 ? (
-            <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
-              {pendingAttachments.map((attachment) => (
-                <Text key={attachment.id} style={styles.pendingChip}>
-                  {MOBILE_COPY.attachPending}: {attachment.displayName}
-                </Text>
-              ))}
-            </View>
-          ) : null}
-          {selected.mode === "code" && code.conversation?.hasLater === true ? (
-            <ResumeBar
-              busy={false}
-              offer={{
-                label: MOBILE_COPY.threadEarlierPage,
-                actionLabel: MOBILE_COPY.threadJumpToLatest,
-                onPress: () => void code.jumpToLatest(),
-              }}
+          <View style={styles.composerColumn}>
+            {pendingAttachments.length > 0 ? (
+              <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
+                {pendingAttachments.map((attachment) => (
+                  <Text key={attachment.id} style={styles.pendingChip}>
+                    {MOBILE_COPY.attachPending}: {attachment.displayName}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {selected.mode === "code" && code.conversation?.hasLater === true ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label: MOBILE_COPY.threadEarlierPage,
+                  actionLabel: MOBILE_COPY.threadJumpToLatest,
+                  onPress: () => void code.jumpToLatest(),
+                }}
+              />
+            ) : null}
+            {turnControl.queue === undefined ? null : (
+              <QueuedMessages
+                actions={threadQueueActions(
+                  {
+                    offlineDemo,
+                    composerEditable: composerAccess.editable,
+                    allowProductMutations: staleGate.allowProductMutations,
+                  },
+                  {
+                    onEdit: turnControl.editQueued,
+                    onRemove: (messageId) => void turnControl.removeQueued(messageId),
+                    onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
+                  },
+                )}
+                changing={turnControl.pending}
+                queue={turnControl.queue}
+              />
+            )}
+            {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
+            <SubagentsPill
+              liveTasks={threadAgents.liveTasks}
+              onPress={() => setAgentsOpen(true)}
+              subagents={threadAgents.subagents}
             />
-          ) : null}
-          {turnControl.queue === undefined ? null : (
-            <QueuedMessages
-              actions={threadQueueActions(
-                {
-                  offlineDemo,
-                  composerEditable: composerAccess.editable,
-                  allowProductMutations: staleGate.allowProductMutations,
-                },
-                {
-                  onEdit: turnControl.editQueued,
-                  onRemove: (messageId) => void turnControl.removeQueued(messageId),
-                  onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
-                },
-              )}
-              changing={turnControl.pending}
-              queue={turnControl.queue}
-            />
-          )}
-          {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
-          <SubagentsPill
-            liveTasks={threadAgents.liveTasks}
-            onPress={() => setAgentsOpen(true)}
-            subagents={threadAgents.subagents}
-          />
-          {selected.mode === "chat" ? (
-            <>
+            {selected.mode === "chat" ? (
+              <>
+                <FloatingComposer
+                  busy={!unreached && liveBusy}
+                  busyLabel={
+                    chat.activeAttempt !== undefined
+                      ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
+                      : MOBILE_COPY.working
+                  }
+                  busySince={
+                    chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt
+                  }
+                  editable={composerEditable}
+                  footerHint={unreached ? undefined : composerAccess.reason}
+                  modelDriverKind={selectedModel?.driverKind}
+                  modelLabel={modelLabel}
+                  onChangeText={setPrompt}
+                  onPressModel={() => setModelOpen(true)}
+                  slashCommands={attachmentModel?.commands}
+                  slashProviderLabel={attachmentModel?.detail}
+                  onSubmit={() =>
+                    unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
+                  }
+                  queues={queues}
+                  sending={turnControl.pending}
+                  {...(chat.activeAttempt === undefined ? attachProps : {})}
+                  {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
+                    ? { onStop: () => void chat.stop() }
+                    : {})}
+                  placeholder={
+                    unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp
+                  }
+                  testID="mobile-thread-composer"
+                  typedScope={typedScope}
+                  value={prompt}
+                  voice={voice}
+                />
+              </>
+            ) : (
               <FloatingComposer
-                busy={!unreached && liveBusy}
+                busy={!unreached && (busy || workTurnLive || codeTurnLive)}
                 busyLabel={
-                  chat.activeAttempt !== undefined
-                    ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
-                    : MOBILE_COPY.working
+                  !busy && usageLimitPill !== undefined
+                    ? usageLimitPill.label
+                    : subagentsWorking > 0
+                      ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
+                      : MOBILE_COPY.working
                 }
                 busySince={
-                  chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt
+                  !busy && usageLimitPill !== undefined
+                    ? usageLimitPill.since
+                    : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt)
+                }
+                busySpoken={
+                  !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                 }
                 editable={composerEditable}
                 footerHint={unreached ? undefined : composerAccess.reason}
-                modelDriverKind={selectedModel?.driverKind}
-                modelLabel={modelLabel}
+                {...(levelLabel === undefined
+                  ? {}
+                  : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
                 onChangeText={setPrompt}
-                onPressModel={() => setModelOpen(true)}
+                onChooseFileMention={(relativePath) =>
+                  setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
+                }
+                fileMentionScope={unreached ? undefined : fileMentionScope}
+                fileMentionTransport={unreached ? undefined : transport}
                 slashCommands={attachmentModel?.commands}
                 slashProviderLabel={attachmentModel?.detail}
-                onSubmit={() =>
-                  unreached ? sendLater() : void (mayQueue ? queueNow() : sendNow(chat.send))
-                }
+                onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
                 queues={queues}
                 sending={turnControl.pending}
-                {...(chat.activeAttempt === undefined ? attachProps : {})}
-                {...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
-                  ? { onStop: () => void chat.stop() }
-                  : {})}
+                {...(turnControl.stop === undefined
+                  ? {}
+                  : { onStop: () => void turnControl.stop?.() })}
+                {...(workTurnLive || codeTurnLive ? {} : attachProps)}
                 placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
                 testID="mobile-thread-composer"
                 typedScope={typedScope}
                 value={prompt}
                 voice={voice}
               />
-            </>
-          ) : (
-            <FloatingComposer
-              busy={!unreached && (busy || workTurnLive || codeTurnLive)}
-              busyLabel={
-                !busy && usageLimitPill !== undefined
-                  ? usageLimitPill.label
-                  : subagentsWorking > 0
-                    ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
-                    : MOBILE_COPY.working
-              }
-              busySince={
-                !busy && usageLimitPill !== undefined
-                  ? usageLimitPill.since
-                  : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt)
-              }
-              busySpoken={!busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined}
-              editable={composerEditable}
-              footerHint={unreached ? undefined : composerAccess.reason}
-              {...(levelLabel === undefined
-                ? {}
-                : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
-              onChangeText={setPrompt}
-              onChooseFileMention={(relativePath) =>
-                setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
-              }
-              fileMentionScope={unreached ? undefined : fileMentionScope}
-              fileMentionTransport={unreached ? undefined : transport}
-              slashCommands={attachmentModel?.commands}
-              slashProviderLabel={attachmentModel?.detail}
-              onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}
-              queues={queues}
-              sending={turnControl.pending}
-              {...(turnControl.stop === undefined
-                ? {}
-                : { onStop: () => void turnControl.stop?.() })}
-              {...(workTurnLive || codeTurnLive ? {} : attachProps)}
-              placeholder={unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp}
-              testID="mobile-thread-composer"
-              typedScope={typedScope}
-              value={prompt}
-              voice={voice}
-            />
-          )}
+            )}
+          </View>
         </KeyboardRoom>
         <SubagentsSheet
           liveTasks={threadAgents.liveTasks}

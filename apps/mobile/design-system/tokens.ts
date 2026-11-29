@@ -13,6 +13,10 @@ export type ThemeColors = {
   /** Workspace canvas (light) / app ground (dark). */
   canvas: string;
   canvasSoft: string;
+  /** Tonal sidebar and inspector pane ground, one step off the reading stage. */
+  sidebar: string;
+  /** Active/selected row highlight fill (DESIGN.md › Selection). */
+  selection: string;
   /** Primary ink. */
   ink: string;
   body: string;
@@ -107,6 +111,8 @@ function shared(role: string, scheme: ThemeScheme): string {
 export const lightColors: ThemeColors = {
   canvas: shared("workspace", "light"),
   canvasSoft: shared("app-background", "light"),
+  sidebar: "#F5F5F4",
+  selection: shared("selection", "light"),
   ink: shared("text-primary", "light"),
   body: shared("text-secondary", "light"),
   bodyStrong: shared("text-primary", "light"),
@@ -187,6 +193,8 @@ export const darkColors: ThemeColors = {
   // raised from it. The desktop's panes are greys because they sit on one.
   canvas: "#0A0A0A",
   canvasSoft: "#0A0A0A",
+  sidebar: "#121212",
+  selection: shared("selection", "dark"),
   ink: shared("text-primary", "dark"),
   body: shared("text-secondary", "dark"),
   bodyStrong: shared("text-primary", "dark"),

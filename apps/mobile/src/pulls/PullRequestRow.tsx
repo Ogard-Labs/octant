@@ -1,7 +1,14 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
-import { space, typography, useTheme, withAlpha, type ThemeColors } from "../../design-system";
+import {
+  radii,
+  space,
+  typography,
+  useTheme,
+  withAlpha,
+  type ThemeColors,
+} from "../../design-system";
 import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -58,6 +65,8 @@ export function PullRequestRow(props: {
   readonly hostLabel: string | undefined;
   readonly hideRepository?: boolean;
   readonly last: boolean;
+  readonly selected?: boolean | undefined;
+  readonly inset?: boolean | undefined;
   readonly onOpen: (pullRequest: MobilePullRequest) => void;
   readonly onSwipeReview?: ((pullRequest: MobilePullRequest) => void) | undefined;
   readonly onSwipeChanges?: ((pullRequest: MobilePullRequest) => void) | undefined;
@@ -65,6 +74,8 @@ export function PullRequestRow(props: {
   readonly onSwipeRefresh?: ((pullRequest: MobilePullRequest) => void) | undefined;
 }) {
   const { row, stale, stack } = props.pullRequest;
+  const selected = props.selected === true;
+  const inset = props.inset === true;
   const { colors } = useTheme();
   const state = pullRequestStateChip(row);
   const attention = pullRequestRowAttention(row);
@@ -81,10 +92,21 @@ export function PullRequestRow(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        row: { minHeight: 56, flexDirection: "row", paddingLeft: space.md },
+        row: {
+          minHeight: 56,
+          flexDirection: "row",
+          paddingLeft: inset ? 10 : space.md,
+          ...(inset
+            ? {
+                marginHorizontal: space.sm,
+                borderRadius: radii.sm,
+              }
+            : null),
+        },
+        selected: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
         glyph: { width: 20, marginTop: 10, marginRight: 10, alignItems: "center" },
-        body: { flex: 1, paddingVertical: 8, paddingRight: space.md, gap: 3 },
+        body: { flex: 1, paddingVertical: 8, paddingRight: inset ? 10 : space.md, gap: 3 },
         line: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
         title: { flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: "500" },
         trailing: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 1 },
@@ -114,14 +136,14 @@ export function PullRequestRow(props: {
         },
         separator: {
           position: "absolute",
-          left: space.md + 30,
-          right: 0,
+          left: inset ? 10 + 30 : space.md + 30,
+          right: inset ? 10 : 0,
           bottom: 0,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
         },
       }),
-    [colors],
+    [colors, inset],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const repository = pullRequestRepository(row);
@@ -199,8 +221,13 @@ export function PullRequestRow(props: {
         .filter((part) => part.length > 0)
         .join(", ")}
       accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={() => props.onOpen(props.pullRequest)}
-      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [
+        styles.row,
+        selected ? styles.selected : null,
+        pressed ? styles.pressed : null,
+      ]}
       testID={`mobile-pr-row-${row.number}`}
     >
       <View style={styles.glyph}>
@@ -270,12 +297,18 @@ export function PullRequestRow(props: {
           </View>
         ) : null}
       </View>
-      {props.last ? null : <View pointerEvents="none" style={styles.separator} />}
+      {inset || props.last || selected ? null : (
+        <View pointerEvents="none" style={styles.separator} />
+      )}
     </Pressable>
   );
 
   return (
-    <ThreadRowSwipe leading={leadingSwipe} trailing={trailingSwipe}>
+    <ThreadRowSwipe
+      leading={leadingSwipe}
+      surfaceColor={inset ? colors.sidebar : undefined}
+      trailing={trailingSwipe}
+    >
       {rowContent}
     </ThreadRowSwipe>
   );

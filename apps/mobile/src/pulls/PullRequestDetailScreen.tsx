@@ -42,6 +42,7 @@ import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
 import { diffstatText, numberedDiffLines } from "../panes/threadPanesPresentation";
 import {
   mergeConfirmationCopy,
@@ -208,6 +209,8 @@ export function PullRequestDetailScreen(props: {
   readonly pullRequest: MobilePullRequestRouteParams;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
+  /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
+  readonly stageBar?: StageBarControls | undefined;
 }) {
   const { colors } = useTheme();
   const { health, transportForHost } = useMobileSession();
@@ -870,7 +873,13 @@ export function PullRequestDetailScreen(props: {
     () =>
       StyleSheet.create({
         fill: { flex: 1 },
-        content: { paddingTop: space.sm, paddingBottom: space.xl },
+        content: {
+          paddingTop: space.sm,
+          paddingBottom: space.xl,
+          width: "100%",
+          maxWidth: 820,
+          alignSelf: "center",
+        },
         lead: { paddingHorizontal: space.md + 4, paddingBottom: space.md, gap: 6 },
         stateRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
         stateBadge: {
@@ -1050,10 +1059,18 @@ export function PullRequestDetailScreen(props: {
       lineCommentDraft.trim().length === 0 || reviewedHead.length === 0 || !editingTargetLineValid;
     return (
       <View style={styles.fill} testID="mobile-pr-file-diff">
-        <ScreenHeader
-          subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-          title={`#${switchTarget.number}`}
-        />
+        {props.stageBar !== undefined ? (
+          <StageHeaderBar
+            controls={props.stageBar}
+            subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
+            title={`#${switchTarget.number}`}
+          />
+        ) : (
+          <ScreenHeader
+            subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
+            title={`#${switchTarget.number}`}
+          />
+        )}
         {pendingNewHeadSha !== undefined ? (
           <ListSection testID="mobile-pr-new-commits-banner">
             <ListNote text={MOBILE_COPY.pullRequestNewCommitsBanner} tone={colors.accent} />
@@ -1239,1181 +1256,1259 @@ export function PullRequestDetailScreen(props: {
         observed.bodySha256 !== editSnapshot.expectedBodySha256));
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
-      refreshControl={
-        <RefreshControl
-          onRefresh={() => void loadAll(true)}
-          refreshing={refreshing}
-          tintColor={colors.accent}
+    <View style={styles.fill}>
+      {props.stageBar !== undefined ? (
+        <StageHeaderBar
+          actions={[
+            {
+              label: "Refresh",
+              icon: "refresh-outline",
+              onPress: () => void loadAll(true),
+              disabled: refreshing,
+              testID: "mobile-pr-stage-refresh",
+            },
+          ]}
+          controls={props.stageBar}
+          subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
+          title={`#${switchTarget.number}`}
         />
-      }
-      testID="mobile-pr-detail"
-    >
-      <ScreenHeader
-        subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-        title={`#${switchTarget.number}`}
-      />
-      <View style={styles.lead}>
-        <View style={styles.stateRow}>
-          <Text style={[styles.stateBadge, { backgroundColor: stateFill }]}>{stateChip.label}</Text>
-          {additions !== undefined && deletions !== undefined ? (
-            <View style={styles.deltaRow} testID="mobile-pr-delta">
-              <Text style={styles.added}>{`+${additions}`}</Text>
-              <Text style={styles.removed}>{`−${deletions}`}</Text>
+      ) : (
+        <ScreenHeader
+          subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
+          title={`#${switchTarget.number}`}
+        />
+      )}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={
+          <RefreshControl
+            onRefresh={() => void loadAll(true)}
+            refreshing={refreshing}
+            tintColor={colors.accent}
+          />
+        }
+        testID="mobile-pr-detail"
+      >
+        <View style={styles.lead}>
+          <View style={styles.stateRow}>
+            <Text style={[styles.stateBadge, { backgroundColor: stateFill }]}>
+              {stateChip.label}
+            </Text>
+            {additions !== undefined && deletions !== undefined ? (
+              <View style={styles.deltaRow} testID="mobile-pr-delta">
+                <Text style={styles.added}>{`+${additions}`}</Text>
+                <Text style={styles.removed}>{`−${deletions}`}</Text>
+              </View>
+            ) : null}
+            {hostStale ? (
+              <Text style={[styles.stateBadge, { backgroundColor: colors.warning }]}>
+                {MOBILE_COPY.pullRequestStaleBadge}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={styles.title}>
+            {formatScreenshotSafeLabel(title)}{" "}
+            <Text style={styles.titleNumber}>{`#${switchTarget.number}`}</Text>
+          </Text>
+          {headBranch.length > 0 || baseBranch.length > 0 ? (
+            <View style={styles.branches}>
+              <Text style={styles.branchChip}>{headBranch}</Text>
+              <Text style={styles.meta}>→</Text>
+              <Text style={styles.branchChip}>{baseBranch}</Text>
             </View>
           ) : null}
-          {hostStale ? (
-            <Text style={[styles.stateBadge, { backgroundColor: colors.warning }]}>
-              {MOBILE_COPY.pullRequestStaleBadge}
-            </Text>
+          {author.length > 0 ? (
+            <Text style={styles.meta}>{formatScreenshotSafeLabel(author)}</Text>
           ) : null}
         </View>
-        <Text style={styles.title}>
-          {formatScreenshotSafeLabel(title)}{" "}
-          <Text style={styles.titleNumber}>{`#${switchTarget.number}`}</Text>
-        </Text>
-        {headBranch.length > 0 || baseBranch.length > 0 ? (
-          <View style={styles.branches}>
-            <Text style={styles.branchChip}>{headBranch}</Text>
-            <Text style={styles.meta}>→</Text>
-            <Text style={styles.branchChip}>{baseBranch}</Text>
-          </View>
-        ) : null}
-        {author.length > 0 ? (
-          <Text style={styles.meta}>{formatScreenshotSafeLabel(author)}</Text>
-        ) : null}
-      </View>
 
-      {hostStale ? (
-        <ListSection testID="mobile-pr-host-stale">
-          <ListNote
-            last={transport === undefined}
-            text={MOBILE_COPY.pullRequestHostStaleReadOnly}
-            tone={colors.warning}
-          />
-          {transport !== undefined ? (
+        {hostStale ? (
+          <ListSection testID="mobile-pr-host-stale">
+            <ListNote
+              last={transport === undefined}
+              text={MOBILE_COPY.pullRequestHostStaleReadOnly}
+              tone={colors.warning}
+            />
+            {transport !== undefined ? (
+              <ListRow
+                accessory="none"
+                icon="refresh-outline"
+                label={MOBILE_COPY.pullRequestSwipeRefresh}
+                labelTone={colors.accent}
+                last
+                onPress={refreshing ? undefined : () => void loadAll(true)}
+                testID="mobile-pr-refresh"
+              />
+            ) : null}
+          </ListSection>
+        ) : null}
+
+        {detailError !== undefined ? (
+          <ListSection testID="mobile-pr-detail-error">
+            <ListNote last text={detailError} tone={colors.warning} />
+          </ListSection>
+        ) : null}
+
+        {pendingNewHeadSha !== undefined ? (
+          <ListSection testID="mobile-pr-new-commits-banner">
+            <ListNote text={MOBILE_COPY.pullRequestNewCommitsBanner} tone={colors.accent} />
             <ListRow
               accessory="none"
               icon="refresh-outline"
-              label={MOBILE_COPY.pullRequestSwipeRefresh}
+              label={MOBILE_COPY.pullRequestLoadNewCommits}
               labelTone={colors.accent}
               last
               onPress={refreshing ? undefined : () => void loadAll(true)}
-              testID="mobile-pr-refresh"
+              testID="mobile-pr-load-new-commits"
             />
-          ) : null}
-        </ListSection>
-      ) : null}
+          </ListSection>
+        ) : null}
 
-      {detailError !== undefined ? (
-        <ListSection testID="mobile-pr-detail-error">
-          <ListNote last text={detailError} tone={colors.warning} />
-        </ListSection>
-      ) : null}
-
-      {pendingNewHeadSha !== undefined ? (
-        <ListSection testID="mobile-pr-new-commits-banner">
-          <ListNote text={MOBILE_COPY.pullRequestNewCommitsBanner} tone={colors.accent} />
-          <ListRow
-            accessory="none"
-            icon="refresh-outline"
-            label={MOBILE_COPY.pullRequestLoadNewCommits}
-            labelTone={colors.accent}
-            last
-            onPress={refreshing ? undefined : () => void loadAll(true)}
-            testID="mobile-pr-load-new-commits"
+        <View style={styles.tabs}>
+          <SegmentedControl
+            onSelect={setTab}
+            optionTestID={(id) => `mobile-pr-tab-${id}`}
+            options={DETAIL_TABS}
+            selected={tab}
+            testID="mobile-pr-tabs"
           />
-        </ListSection>
-      ) : null}
+        </View>
 
-      <View style={styles.tabs}>
-        <SegmentedControl
-          onSelect={setTab}
-          optionTestID={(id) => `mobile-pr-tab-${id}`}
-          options={DETAIL_TABS}
-          selected={tab}
-          testID="mobile-pr-tabs"
-        />
-      </View>
-
-      {tab === "overview" ? (
-        <>
-          <ListSection
-            testID="mobile-pr-description"
-            title={MOBILE_COPY.pullRequestSectionDescription}
-          >
-            {detailLoading && observed === undefined ? (
-              <View style={{ paddingVertical: space.md }}>
-                <ActivityIndicator color={colors.accent} />
-              </View>
-            ) : observed !== undefined && descriptionSegments.length > 0 ? (
-              <View style={styles.prose} testID="mobile-pr-description-blocks">
-                {descriptionSegments.map((segment, segIndex) =>
-                  segment.kind === "markdown" ? (
-                    <MessageBlocks key={`md-${segIndex}`} text={segment.text} tone="assistant" />
-                  ) : (
-                    <View key={`tasks-${segIndex}`} style={{ gap: 2 }}>
-                      {segment.items.map((task) => (
+        {tab === "overview" ? (
+          <>
+            <ListSection
+              testID="mobile-pr-description"
+              title={MOBILE_COPY.pullRequestSectionDescription}
+            >
+              {detailLoading && observed === undefined ? (
+                <View style={{ paddingVertical: space.md }}>
+                  <ActivityIndicator color={colors.accent} />
+                </View>
+              ) : observed !== undefined && descriptionSegments.length > 0 ? (
+                <View style={styles.prose} testID="mobile-pr-description-blocks">
+                  {descriptionSegments.map((segment, segIndex) =>
+                    segment.kind === "markdown" ? (
+                      <MessageBlocks key={`md-${segIndex}`} text={segment.text} tone="assistant" />
+                    ) : (
+                      <View key={`tasks-${segIndex}`} style={{ gap: 2 }}>
+                        {segment.items.map((task) => (
+                          <Pressable
+                            accessibilityLabel={`${task.checked ? "Checked" : "Unchecked"}: ${task.text}`}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: task.checked }}
+                            disabled={hostStale || actionBusy}
+                            key={`task-${task.taskIndex}`}
+                            onPress={() => toggleTaskCheckbox(task.taskIndex)}
+                            style={styles.taskRow}
+                            testID={`mobile-pr-task-item-${task.taskIndex}`}
+                          >
+                            <Text style={styles.taskText}>
+                              {`${task.checked ? "☑ " : "☐ "}${formatScreenshotSafeLabel(task.text)}`}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    ),
+                  )}
+                  <PullRequestReactionsRow
+                    disabled={hostStale || actionBusy}
+                    onToggle={toggleReaction}
+                    reactions={observed.reactions}
+                    subjectId={observed.pullRequestNodeId}
+                    testID="mobile-pr-body-reactions"
+                  />
+                </View>
+              ) : (
+                <>
+                  <ListNote
+                    last={hostStale || observed === undefined}
+                    text={MOBILE_COPY.pullRequestNoDescription}
+                    tone={colors.textSecondary}
+                  />
+                  {observed !== undefined ? (
+                    <View style={styles.prose}>
+                      <PullRequestReactionsRow
+                        disabled={hostStale || actionBusy}
+                        onToggle={toggleReaction}
+                        reactions={observed.reactions}
+                        subjectId={observed.pullRequestNodeId}
+                        testID="mobile-pr-body-reactions"
+                      />
+                    </View>
+                  ) : null}
+                </>
+              )}
+              {!hostStale && observed !== undefined ? (
+                editOpen ? (
+                  <View style={styles.formBox} testID="mobile-pr-edit-sheet">
+                    {editRemoteChanged ? (
+                      <Text
+                        style={[styles.meta, { color: colors.danger }]}
+                        testID="mobile-pr-edit-remote-changed"
+                      >
+                        {MOBILE_COPY.pullRequestEditRemoteChanged}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.meta}>{MOBILE_COPY.pullRequestEditTitleLabel}</Text>
+                    <TextInput
+                      accessibilityLabel={MOBILE_COPY.pullRequestEditTitleLabel}
+                      onChangeText={setEditTitle}
+                      placeholder={MOBILE_COPY.pullRequestEditTitleLabel}
+                      placeholderTextColor={colors.textTertiary}
+                      style={styles.inputSingle}
+                      testID="mobile-pr-edit-title"
+                      value={editTitle}
+                    />
+                    <Text style={styles.meta}>{MOBILE_COPY.pullRequestEditBodyLabel}</Text>
+                    <TextInput
+                      accessibilityLabel={MOBILE_COPY.pullRequestEditBodyLabel}
+                      multiline
+                      onChangeText={setEditBody}
+                      placeholder={MOBILE_COPY.pullRequestEditBodyLabel}
+                      placeholderTextColor={colors.textTertiary}
+                      style={styles.textarea}
+                      testID="mobile-pr-edit-body"
+                      value={editBody}
+                    />
+                    <View style={styles.actionBar}>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={actionBusy || editTitle.trim().length === 0}
+                        onPress={saveEdit}
+                        style={[
+                          styles.button,
+                          styles.buttonPrimary,
+                          actionBusy || editTitle.trim().length === 0
+                            ? styles.buttonDisabled
+                            : null,
+                        ]}
+                        testID="mobile-pr-edit-save"
+                      >
+                        <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                          {MOBILE_COPY.pullRequestEditSave}
+                        </Text>
+                      </Pressable>
+                      {editRemoteChanged ? (
                         <Pressable
-                          accessibilityLabel={`${task.checked ? "Checked" : "Unchecked"}: ${task.text}`}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: task.checked }}
-                          disabled={hostStale || actionBusy}
-                          key={`task-${task.taskIndex}`}
-                          onPress={() => toggleTaskCheckbox(task.taskIndex)}
-                          style={styles.taskRow}
-                          testID={`mobile-pr-task-item-${task.taskIndex}`}
+                          accessibilityRole="button"
+                          disabled={actionBusy}
+                          onPress={openEditForm}
+                          style={styles.button}
+                          testID="mobile-pr-edit-reload"
                         >
-                          <Text style={styles.taskText}>
-                            {`${task.checked ? "☑ " : "☐ "}${formatScreenshotSafeLabel(task.text)}`}
+                          <Text style={styles.buttonText}>
+                            {MOBILE_COPY.pullRequestEditReloadLatest}
                           </Text>
                         </Pressable>
-                      ))}
-                    </View>
-                  ),
-                )}
-                <PullRequestReactionsRow
-                  disabled={hostStale || actionBusy}
-                  onToggle={toggleReaction}
-                  reactions={observed.reactions}
-                  subjectId={observed.pullRequestNodeId}
-                  testID="mobile-pr-body-reactions"
-                />
-              </View>
-            ) : (
-              <>
-                <ListNote
-                  last={hostStale || observed === undefined}
-                  text={MOBILE_COPY.pullRequestNoDescription}
-                  tone={colors.textSecondary}
-                />
-                {observed !== undefined ? (
-                  <View style={styles.prose}>
-                    <PullRequestReactionsRow
-                      disabled={hostStale || actionBusy}
-                      onToggle={toggleReaction}
-                      reactions={observed.reactions}
-                      subjectId={observed.pullRequestNodeId}
-                      testID="mobile-pr-body-reactions"
-                    />
-                  </View>
-                ) : null}
-              </>
-            )}
-            {!hostStale && observed !== undefined ? (
-              editOpen ? (
-                <View style={styles.formBox} testID="mobile-pr-edit-sheet">
-                  {editRemoteChanged ? (
-                    <Text
-                      style={[styles.meta, { color: colors.danger }]}
-                      testID="mobile-pr-edit-remote-changed"
-                    >
-                      {MOBILE_COPY.pullRequestEditRemoteChanged}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.meta}>{MOBILE_COPY.pullRequestEditTitleLabel}</Text>
-                  <TextInput
-                    accessibilityLabel={MOBILE_COPY.pullRequestEditTitleLabel}
-                    onChangeText={setEditTitle}
-                    placeholder={MOBILE_COPY.pullRequestEditTitleLabel}
-                    placeholderTextColor={colors.textTertiary}
-                    style={styles.inputSingle}
-                    testID="mobile-pr-edit-title"
-                    value={editTitle}
-                  />
-                  <Text style={styles.meta}>{MOBILE_COPY.pullRequestEditBodyLabel}</Text>
-                  <TextInput
-                    accessibilityLabel={MOBILE_COPY.pullRequestEditBodyLabel}
-                    multiline
-                    onChangeText={setEditBody}
-                    placeholder={MOBILE_COPY.pullRequestEditBodyLabel}
-                    placeholderTextColor={colors.textTertiary}
-                    style={styles.textarea}
-                    testID="mobile-pr-edit-body"
-                    value={editBody}
-                  />
-                  <View style={styles.actionBar}>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={actionBusy || editTitle.trim().length === 0}
-                      onPress={saveEdit}
-                      style={[
-                        styles.button,
-                        styles.buttonPrimary,
-                        actionBusy || editTitle.trim().length === 0 ? styles.buttonDisabled : null,
-                      ]}
-                      testID="mobile-pr-edit-save"
-                    >
-                      <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                        {MOBILE_COPY.pullRequestEditSave}
-                      </Text>
-                    </Pressable>
-                    {editRemoteChanged ? (
+                      ) : null}
                       <Pressable
                         accessibilityRole="button"
                         disabled={actionBusy}
-                        onPress={openEditForm}
+                        onPress={() => setEditSnapshot(undefined)}
                         style={styles.button}
-                        testID="mobile-pr-edit-reload"
+                        testID="mobile-pr-edit-cancel"
                       >
-                        <Text style={styles.buttonText}>
-                          {MOBILE_COPY.pullRequestEditReloadLatest}
+                        <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestMergeCancel}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <ListRow
+                    accessory="none"
+                    icon="create-outline"
+                    label={MOBILE_COPY.pullRequestEditAction}
+                    labelTone={colors.accent}
+                    last={actionNotice === undefined}
+                    onPress={openEditForm}
+                    testID="mobile-pr-edit-open"
+                  />
+                )
+              ) : null}
+              {actionNotice !== undefined ? (
+                <ListNote
+                  last
+                  testID="mobile-pr-overview-action-notice"
+                  text={actionNotice.text}
+                  tone={actionNotice.tone === "done" ? colors.success : colors.danger}
+                />
+              ) : null}
+            </ListSection>
+
+            <ListSection title={MOBILE_COPY.pullRequestSectionStatus}>
+              <ListRow
+                icon={merged ? "git-merge-outline" : "git-pull-request-outline"}
+                label={stateChip.label}
+                labelTone={toneInk(stateChip.tone, colors)}
+                last={!open && badges.length === 0}
+              />
+              {open && review !== undefined && mergeability !== undefined ? (
+                <>
+                  <ListRow
+                    icon="eye-outline"
+                    label={review.label}
+                    labelTone={toneInk(review.tone, colors)}
+                  />
+                  <ListRow
+                    icon="git-branch-outline"
+                    label={mergeability.label}
+                    labelTone={toneInk(mergeability.tone, colors)}
+                    last={badges.length === 0}
+                  />
+                </>
+              ) : null}
+              {badges.map((badge, index) => (
+                <ListRow
+                  icon="time-outline"
+                  key={badge}
+                  label={badge}
+                  labelTone={colors.accent}
+                  last={index === badges.length - 1}
+                />
+              ))}
+            </ListSection>
+
+            <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
+              {checks !== undefined ? (
+                <ListRow
+                  icon={CHECKS_ICON[checks.tone]}
+                  label={checks.label}
+                  labelTone={toneInk(checks.tone, colors)}
+                  last={sortedObservedChecks.length === 0 && failing.length === 0}
+                />
+              ) : null}
+              {sortedObservedChecks.length > 0 ? (
+                sortedObservedChecks.map((check, index) => (
+                  <ListRow
+                    icon={CHECKS_ICON[CHECK_TONE[check.state]]}
+                    key={`${check.name}:${index}`}
+                    label={formatScreenshotSafeLabel(check.name)}
+                    last={index === sortedObservedChecks.length - 1}
+                    value={CHECK_WORD[check.state]}
+                    valueTone={toneInk(CHECK_TONE[check.state], colors)}
+                  />
+                ))
+              ) : failing.length > 0 ? (
+                failing.map((check, index) => (
+                  <ListRow
+                    icon="close-circle-outline"
+                    key={check.name}
+                    label={formatScreenshotSafeLabel(check.name)}
+                    last={index === failing.length - 1}
+                    value={MOBILE_COPY.pullRequestFailingCheck}
+                    valueTone={colors.danger}
+                  />
+                ))
+              ) : checks === undefined ? (
+                <ListNote last text="No checks observed." tone={colors.textSecondary} />
+              ) : null}
+            </ListSection>
+
+            {stackLayers.length > 1 ? (
+              <ListSection
+                testID="mobile-pr-stack"
+                title={MOBILE_COPY.pullRequestSectionStack(stackLayers.length)}
+              >
+                {stackLayers.map((layer, index) => {
+                  const isCurrent = layer.number === switchTarget.number;
+                  return (
+                    <ListRow
+                      accessory={isCurrent ? "check" : props.onOpenPullRequest ? "chevron" : "none"}
+                      icon="layers-outline"
+                      key={layer.number}
+                      label={`#${layer.number} ${formatScreenshotSafeLabel(layer.title)}`}
+                      last={index === stackLayers.length - 1 && (hostStale || !open)}
+                      onPress={
+                        isCurrent || props.onOpenPullRequest === undefined
+                          ? undefined
+                          : () =>
+                              props.onOpenPullRequest?.({
+                                hostId,
+                                target: {
+                                  projectId: String(layer.projectId),
+                                  repositoryOwner: layer.repositoryOwner,
+                                  repositoryName: layer.repositoryName,
+                                  number: layer.number,
+                                },
+                                row: layer,
+                                hostStale,
+                                siblingRows,
+                              })
+                      }
+                      testID={`mobile-pr-stack-layer-${layer.number}`}
+                    />
+                  );
+                })}
+                {open && !hostStale ? (
+                  !isStackBottom && stackBottom !== undefined ? (
+                    <ListNote
+                      last
+                      text={`Merge the stack from its bottom, #${stackBottom.number}.`}
+                      tone={colors.textSecondary}
+                    />
+                  ) : stackTooLong ? (
+                    <ListNote
+                      last
+                      text={`A stack merges up to ${MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.`}
+                      tone={colors.textSecondary}
+                    />
+                  ) : merge.step?.kind === "confirm-stack" ? (
+                    <>
+                      <ListNote text={stackMergeConfirmationCopy(merge.step.stack, merge.method)} />
+                      <ListRow
+                        accessory="none"
+                        label={MOBILE_COPY.pullRequestMergeStackConfirm}
+                        labelTone={colors.danger}
+                        onPress={() => void merge.confirm()}
+                        testID="mobile-pr-merge-stack-confirm"
+                      />
+                      <ListRow
+                        accessory="none"
+                        label={MOBILE_COPY.pullRequestMergeCancel}
+                        labelTone={colors.textSecondary}
+                        last
+                        onPress={merge.cancel}
+                        testID="mobile-pr-merge-stack-cancel"
+                      />
+                    </>
+                  ) : (
+                    <ListRow
+                      accessory="none"
+                      label={MOBILE_COPY.pullRequestMergeStackAction}
+                      labelTone={colors.accent}
+                      last
+                      onPress={
+                        merge.step !== undefined
+                          ? undefined
+                          : () =>
+                              void merge.beginStack(
+                                stackLayers.map((layer) => ({
+                                  projectId: String(layer.projectId),
+                                  repositoryOwner: layer.repositoryOwner,
+                                  repositoryName: layer.repositoryName,
+                                  number: layer.number,
+                                })),
+                              )
+                      }
+                      testID="mobile-pr-merge-stack-open"
+                    />
+                  )
+                ) : null}
+              </ListSection>
+            ) : null}
+
+            {!hostStale || requestedReviewers.length > 0 ? (
+              <ListSection
+                testID="mobile-pr-reviewers"
+                title={MOBILE_COPY.pullRequestSectionReviewers}
+              >
+                {requestedReviewers.length === 0 ? (
+                  <ListNote
+                    last={hostStale || merged}
+                    text={MOBILE_COPY.pullRequestNoReviewers}
+                    tone={colors.textSecondary}
+                  />
+                ) : (
+                  <View style={styles.labelsWrap}>
+                    {requestedReviewers.map((login) => (
+                      <Pressable
+                        accessibilityLabel={`Remove reviewer ${login}`}
+                        accessibilityRole="button"
+                        disabled={hostStale || actionBusy || merged}
+                        key={login}
+                        onPress={() =>
+                          void runAction(
+                            {
+                              kind: "request-reviewers",
+                              ...targetPayload,
+                              add: [],
+                              remove: [login],
+                            },
+                            `Removed reviewer ${login}.`,
+                          )
+                        }
+                        style={styles.labelChip}
+                        testID={`mobile-pr-reviewer-remove-${login}`}
+                      >
+                        <Text style={styles.labelChipText}>
+                          {!hostStale && !merged
+                            ? `${formatScreenshotSafeLabel(login)} ×`
+                            : formatScreenshotSafeLabel(login)}
                         </Text>
                       </Pressable>
-                    ) : null}
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={actionBusy}
-                      onPress={() => setEditSnapshot(undefined)}
-                      style={styles.button}
-                      testID="mobile-pr-edit-cancel"
-                    >
-                      <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestMergeCancel}</Text>
-                    </Pressable>
+                    ))}
                   </View>
-                </View>
-              ) : (
-                <ListRow
-                  accessory="none"
-                  icon="create-outline"
-                  label={MOBILE_COPY.pullRequestEditAction}
-                  labelTone={colors.accent}
-                  last={actionNotice === undefined}
-                  onPress={openEditForm}
-                  testID="mobile-pr-edit-open"
-                />
-              )
+                )}
+                {!hostStale && !merged ? (
+                  <>
+                    <ListRow
+                      accessory="none"
+                      icon="person-add-outline"
+                      label={MOBILE_COPY.pullRequestRequestReviewers(candidateReviewers.length)}
+                      labelTone={colors.accent}
+                      last={!reviewersExpanded}
+                      onPress={() => setReviewersExpanded((current) => !current)}
+                      testID="mobile-pr-reviewers-expand"
+                    />
+                    {reviewersExpanded ? (
+                      <View style={styles.formBox} testID="mobile-pr-reviewers-picker">
+                        {candidateReviewers.length > 0 ? (
+                          <View style={styles.actionBar}>
+                            {candidateReviewers.map((login) => (
+                              <Pressable
+                                accessibilityLabel={`Request review from ${login}`}
+                                accessibilityRole="button"
+                                disabled={actionBusy}
+                                key={login}
+                                onPress={() =>
+                                  void runAction(
+                                    {
+                                      kind: "request-reviewers",
+                                      ...targetPayload,
+                                      add: [login],
+                                      remove: [],
+                                    },
+                                    `Requested review from ${login}.`,
+                                  )
+                                }
+                                style={styles.labelChip}
+                                testID={`mobile-pr-reviewer-add-${login}`}
+                              >
+                                <Text style={styles.labelChipText}>
+                                  {`+ ${formatScreenshotSafeLabel(login)}`}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : null}
+                        <View style={styles.actionBar}>
+                          <TextInput
+                            accessibilityLabel={MOBILE_COPY.pullRequestReviewerPlaceholder}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            onChangeText={setReviewerInput}
+                            placeholder={MOBILE_COPY.pullRequestReviewerPlaceholder}
+                            placeholderTextColor={colors.textTertiary}
+                            style={[styles.inputSingle, { flex: 1 }]}
+                            testID="mobile-pr-reviewer-input"
+                            value={reviewerInput}
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={actionBusy || reviewerInput.trim().length === 0}
+                            onPress={() => {
+                              const login = reviewerInput.trim().replace(/^@/, "");
+                              if (login.length === 0) return;
+                              void runAction(
+                                {
+                                  kind: "request-reviewers",
+                                  ...targetPayload,
+                                  add: [login],
+                                  remove: [],
+                                },
+                                `Requested review from ${login}.`,
+                                () => setReviewerInput(""),
+                              );
+                            }}
+                            style={[
+                              styles.button,
+                              styles.buttonPrimary,
+                              actionBusy || reviewerInput.trim().length === 0
+                                ? styles.buttonDisabled
+                                : null,
+                            ]}
+                            testID="mobile-pr-reviewer-submit"
+                          >
+                            <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                              {MOBILE_COPY.pullRequestReviewerAdd}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+              </ListSection>
             ) : null}
-            {actionNotice !== undefined ? (
-              <ListNote
-                last
-                testID="mobile-pr-overview-action-notice"
-                text={actionNotice.text}
-                tone={actionNotice.tone === "done" ? colors.success : colors.danger}
-              />
-            ) : null}
-          </ListSection>
 
-          <ListSection title={MOBILE_COPY.pullRequestSectionStatus}>
-            <ListRow
-              icon={merged ? "git-merge-outline" : "git-pull-request-outline"}
-              label={stateChip.label}
-              labelTone={toneInk(stateChip.tone, colors)}
-              last={!open && badges.length === 0}
-            />
-            {open && review !== undefined && mergeability !== undefined ? (
-              <>
-                <ListRow
-                  icon="eye-outline"
-                  label={review.label}
-                  labelTone={toneInk(review.tone, colors)}
-                />
-                <ListRow
-                  icon="git-branch-outline"
-                  label={mergeability.label}
-                  labelTone={toneInk(mergeability.tone, colors)}
-                  last={badges.length === 0}
-                />
-              </>
-            ) : null}
-            {badges.map((badge, index) => (
-              <ListRow
-                icon="time-outline"
-                key={badge}
-                label={badge}
-                labelTone={colors.accent}
-                last={index === badges.length - 1}
-              />
-            ))}
-          </ListSection>
-
-          <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
-            {checks !== undefined ? (
-              <ListRow
-                icon={CHECKS_ICON[checks.tone]}
-                label={checks.label}
-                labelTone={toneInk(checks.tone, colors)}
-                last={sortedObservedChecks.length === 0 && failing.length === 0}
-              />
-            ) : null}
-            {sortedObservedChecks.length > 0 ? (
-              sortedObservedChecks.map((check, index) => (
-                <ListRow
-                  icon={CHECKS_ICON[CHECK_TONE[check.state]]}
-                  key={`${check.name}:${index}`}
-                  label={formatScreenshotSafeLabel(check.name)}
-                  last={index === sortedObservedChecks.length - 1}
-                  value={CHECK_WORD[check.state]}
-                  valueTone={toneInk(CHECK_TONE[check.state], colors)}
-                />
-              ))
-            ) : failing.length > 0 ? (
-              failing.map((check, index) => (
-                <ListRow
-                  icon="close-circle-outline"
-                  key={check.name}
-                  label={formatScreenshotSafeLabel(check.name)}
-                  last={index === failing.length - 1}
-                  value={MOBILE_COPY.pullRequestFailingCheck}
-                  valueTone={colors.danger}
-                />
-              ))
-            ) : checks === undefined ? (
-              <ListNote last text="No checks observed." tone={colors.textSecondary} />
-            ) : null}
-          </ListSection>
-
-          {stackLayers.length > 1 ? (
             <ListSection
-              testID="mobile-pr-stack"
-              title={MOBILE_COPY.pullRequestSectionStack(stackLayers.length)}
+              footer={
+                hostStale
+                  ? undefined
+                  : open
+                    ? MOBILE_COPY.pullRequestWorkOnPrHelp
+                    : MOBILE_COPY.pullRequestStartCodeThreadHelp
+              }
+              testID="mobile-pr-threads"
+              title={MOBILE_COPY.pullRequestSectionThreads}
             >
-              {stackLayers.map((layer, index) => {
-                const isCurrent = layer.number === switchTarget.number;
+              {threads.map((thread, index) => {
+                const found = thread.row;
                 return (
                   <ListRow
-                    accessory={isCurrent ? "check" : props.onOpenPullRequest ? "chevron" : "none"}
-                    icon="layers-outline"
-                    key={layer.number}
-                    label={`#${layer.number} ${formatScreenshotSafeLabel(layer.title)}`}
-                    last={index === stackLayers.length - 1 && (hostStale || !open)}
-                    onPress={
-                      isCurrent || props.onOpenPullRequest === undefined
-                        ? undefined
-                        : () =>
-                            props.onOpenPullRequest?.({
-                              hostId,
-                              target: {
-                                projectId: String(layer.projectId),
-                                repositoryOwner: layer.repositoryOwner,
-                                repositoryName: layer.repositoryName,
-                                number: layer.number,
-                              },
-                              row: layer,
-                              hostStale,
-                              siblingRows,
-                            })
+                    detail={
+                      found === undefined ? MOBILE_COPY.pullRequestThreadElsewhere : undefined
                     }
-                    testID={`mobile-pr-stack-layer-${layer.number}`}
+                    icon="code-slash-outline"
+                    key={String(thread.linked.threadId)}
+                    label={formatScreenshotSafeLabel(thread.linked.title)}
+                    last={hostStale && index === threads.length - 1}
+                    onPress={found === undefined ? undefined : () => props.onOpenThread(found)}
+                    testID={`mobile-pr-thread-${String(thread.linked.threadId)}`}
                   />
                 );
               })}
-              {open && !hostStale ? (
-                !isStackBottom && stackBottom !== undefined ? (
-                  <ListNote
-                    last
-                    text={`Merge the stack from its bottom, #${stackBottom.number}.`}
-                    tone={colors.textSecondary}
+              {!hostStale && open ? (
+                <ListRow
+                  accessory="none"
+                  icon="git-branch-outline"
+                  label={MOBILE_COPY.pullRequestWorkOnPr}
+                  labelTone={colors.accent}
+                  onPress={workThreadBusy ? undefined : () => void startWorkOnPullRequest()}
+                  testID="mobile-pr-work-on-pr"
+                />
+              ) : null}
+              {workThreadNotice !== undefined ? (
+                <ListNote
+                  last={hostStale}
+                  testID="mobile-pr-work-on-pr-notice"
+                  text={workThreadNotice}
+                  tone={colors.danger}
+                />
+              ) : null}
+              {!hostStale ? (
+                <ListRow
+                  accessory="none"
+                  icon="add-circle-outline"
+                  label={MOBILE_COPY.pullRequestStartCodeThread}
+                  labelTone={colors.accent}
+                  last
+                  onPress={() =>
+                    startCodeThreadFromPullRequest({
+                      hostId,
+                      projectId: switchTarget.projectId,
+                      repositoryOwner: switchTarget.repositoryOwner,
+                      repositoryName: switchTarget.repositoryName,
+                      number: switchTarget.number,
+                      title,
+                      headBranch,
+                      baseBranch,
+                      url: observed?.url,
+                    })
+                  }
+                  testID="mobile-pr-start-code-thread"
+                />
+              ) : null}
+            </ListSection>
+
+            {row !== undefined ? (
+              <ListSection
+                footer={MOBILE_COPY.pullRequestBabysitHelp}
+                testID="mobile-pr-babysit-section"
+                title={MOBILE_COPY.pullRequestSectionBabysit}
+              >
+                <ListRow
+                  icon="construct-outline"
+                  label={babysitStatusLabel(row)}
+                  last={babysitOffers.length === 0 && babysitNotice === undefined}
+                  testID="mobile-pr-babysit"
+                />
+                {babysitOffers.map((offer, index) => (
+                  <ListRow
+                    accessory="none"
+                    key={`${offer.kind}:${offer.threadId}`}
+                    label={
+                      offer.kind === "off"
+                        ? MOBILE_COPY.pullRequestBabysitTurnOff
+                        : MOBILE_COPY.pullRequestBabysitTurnOn(
+                            formatScreenshotSafeLabel(offer.title),
+                          )
+                    }
+                    labelTone={offer.kind === "off" ? colors.danger : colors.accent}
+                    last={index === babysitOffers.length - 1 && babysitNotice === undefined}
+                    onPress={babysitBusy ? undefined : () => askBabysit(offer)}
+                    testID={`mobile-pr-babysit-${offer.kind}-${offer.threadId}`}
                   />
-                ) : stackTooLong ? (
-                  <ListNote
-                    last
-                    text={`A stack merges up to ${MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.`}
-                    tone={colors.textSecondary}
+                ))}
+                {babysitNotice === undefined ? null : <ListNote last text={babysitNotice} />}
+              </ListSection>
+            ) : null}
+
+            {mergeTarget === undefined || transport === undefined ? null : (
+              <ListSection
+                footer={MOBILE_COPY.pullRequestMergeHelp}
+                testID="mobile-pr-merge"
+                title={MOBILE_COPY.pullRequestSectionMerge}
+              >
+                <View style={styles.methodWrap}>
+                  <ChoicePill
+                    onSelect={merge.setMethod}
+                    options={MERGE_METHODS}
+                    selected={merge.method}
+                    testID="mobile-pr-merge-method"
+                    title={MOBILE_COPY.pullRequestMergeMethodLabel}
                   />
-                ) : merge.step?.kind === "confirm-stack" ? (
+                </View>
+                {merge.step?.kind === "confirm" ? (
                   <>
-                    <ListNote text={stackMergeConfirmationCopy(merge.step.stack, merge.method)} />
+                    <ListNote
+                      text={mergeConfirmationCopy(
+                        merge.step.mode,
+                        switchTarget.number,
+                        merge.step.state.headSha,
+                        merge.method,
+                      )}
+                    />
                     <ListRow
                       accessory="none"
-                      label={MOBILE_COPY.pullRequestMergeStackConfirm}
-                      labelTone={colors.danger}
+                      label={
+                        merge.step.mode === "merge"
+                          ? MOBILE_COPY.pullRequestMergeConfirm
+                          : MOBILE_COPY.pullRequestMergeWhenReadyConfirm
+                      }
+                      labelTone={colors.accent}
                       onPress={() => void merge.confirm()}
-                      testID="mobile-pr-merge-stack-confirm"
+                      testID="mobile-pr-merge-confirm"
                     />
                     <ListRow
                       accessory="none"
                       label={MOBILE_COPY.pullRequestMergeCancel}
                       labelTone={colors.textSecondary}
-                      last
+                      last={merge.notice === undefined}
                       onPress={merge.cancel}
-                      testID="mobile-pr-merge-stack-cancel"
+                      testID="mobile-pr-merge-cancel"
                     />
                   </>
-                ) : (
-                  <ListRow
-                    accessory="none"
-                    label={MOBILE_COPY.pullRequestMergeStackAction}
-                    labelTone={colors.accent}
-                    last
-                    onPress={
-                      merge.step !== undefined
-                        ? undefined
-                        : () =>
-                            void merge.beginStack(
-                              stackLayers.map((layer) => ({
-                                projectId: String(layer.projectId),
-                                repositoryOwner: layer.repositoryOwner,
-                                repositoryName: layer.repositoryName,
-                                number: layer.number,
-                              })),
-                            )
-                    }
-                    testID="mobile-pr-merge-stack-open"
-                  />
-                )
-              ) : null}
-            </ListSection>
-          ) : null}
+                ) : merge.step === undefined ? (
+                  <>
+                    <ListRow
+                      accessory="none"
+                      label={MOBILE_COPY.pullRequestMergeAction}
+                      labelTone={colors.accent}
+                      onPress={() => void merge.begin("merge")}
+                      testID="mobile-pr-merge-open"
+                    />
+                    <ListRow
+                      accessory="none"
+                      label={MOBILE_COPY.pullRequestMergeWhenReadyAction}
+                      labelTone={colors.accent}
+                      last={!mergeWhenReadyOn && merge.notice === undefined}
+                      onPress={() => void merge.begin("when-ready")}
+                      testID="mobile-pr-merge-when-ready-open"
+                    />
+                    {mergeWhenReadyOn ? (
+                      <ListRow
+                        accessory="none"
+                        label={MOBILE_COPY.pullRequestMergeWhenReadyOff}
+                        labelTone={colors.danger}
+                        last={merge.notice === undefined}
+                        onPress={() => void merge.turnOffMergeWhenReady()}
+                        testID="mobile-pr-merge-when-ready-off"
+                      />
+                    ) : null}
+                  </>
+                ) : merge.step.kind === "confirm-stack" ? null : (
+                  <View style={{ paddingVertical: space.md }}>
+                    <ActivityIndicator color={colors.accent} />
+                  </View>
+                )}
+                {merge.notice === undefined ? null : (
+                  <ListNote last testID="mobile-pr-merge-notice" text={merge.notice} />
+                )}
+              </ListSection>
+            )}
+          </>
+        ) : null}
 
-          {!hostStale || requestedReviewers.length > 0 ? (
+        {tab === "changes" ? (
+          <>
             <ListSection
-              testID="mobile-pr-reviewers"
-              title={MOBILE_COPY.pullRequestSectionReviewers}
+              footer={
+                observed?.diffTruncated === true
+                  ? "The diff hit the host's limit; later lines or files may be missing."
+                  : undefined
+              }
+              testID="mobile-pr-files"
+              title={
+                observed !== undefined && observed.files.length > 0
+                  ? `${MOBILE_COPY.pullRequestSectionFiles} (${observed.files.length})`
+                  : MOBILE_COPY.pullRequestSectionFiles
+              }
             >
-              {requestedReviewers.length === 0 ? (
+              {detailLoading && observed === undefined ? (
+                <View style={{ paddingVertical: space.md }}>
+                  <ActivityIndicator color={colors.accent} />
+                </View>
+              ) : observed === undefined || observed.files.length === 0 ? (
+                <ListNote last text={MOBILE_COPY.pullRequestNoFiles} tone={colors.textSecondary} />
+              ) : (
+                observed.files.map((file, index) => (
+                  <ListRow
+                    key={file.path}
+                    label={file.path}
+                    last={index === observed.files.length - 1}
+                    onPress={() => setOpenedDiffPath(file.path)}
+                    testID={`mobile-pr-file-${index}`}
+                    value={diffstatText(file.additions, file.deletions)}
+                  />
+                ))
+              )}
+            </ListSection>
+
+            <ListSection
+              testID="mobile-pr-commits"
+              title={
+                observed !== undefined && observed.commits.length > 0
+                  ? `${MOBILE_COPY.pullRequestSectionCommits} (${observed.commits.length})`
+                  : MOBILE_COPY.pullRequestSectionCommits
+              }
+            >
+              {observed === undefined || observed.commits.length === 0 ? (
                 <ListNote
-                  last={hostStale || merged}
-                  text={MOBILE_COPY.pullRequestNoReviewers}
+                  last
+                  text={MOBILE_COPY.pullRequestNoCommits}
                   tone={colors.textSecondary}
                 />
               ) : (
-                <View style={styles.labelsWrap}>
-                  {requestedReviewers.map((login) => (
-                    <Pressable
-                      accessibilityLabel={`Remove reviewer ${login}`}
-                      accessibilityRole="button"
-                      disabled={hostStale || actionBusy || merged}
-                      key={login}
-                      onPress={() =>
-                        void runAction(
-                          { kind: "request-reviewers", ...targetPayload, add: [], remove: [login] },
-                          `Removed reviewer ${login}.`,
-                        )
-                      }
-                      style={styles.labelChip}
-                      testID={`mobile-pr-reviewer-remove-${login}`}
-                    >
-                      <Text style={styles.labelChipText}>
-                        {!hostStale && !merged
-                          ? `${formatScreenshotSafeLabel(login)} ×`
-                          : formatScreenshotSafeLabel(login)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-              {!hostStale && !merged ? (
-                <>
+                observed.commits.map((commit, index) => (
                   <ListRow
-                    accessory="none"
-                    icon="person-add-outline"
-                    label={MOBILE_COPY.pullRequestRequestReviewers(candidateReviewers.length)}
-                    labelTone={colors.accent}
-                    last={!reviewersExpanded}
-                    onPress={() => setReviewersExpanded((current) => !current)}
-                    testID="mobile-pr-reviewers-expand"
+                    detail={
+                      commit.author.length > 0
+                        ? `${commit.oid.slice(0, 7)} · ${formatScreenshotSafeLabel(commit.author)}`
+                        : commit.oid.slice(0, 7)
+                    }
+                    icon="git-commit-outline"
+                    key={commit.oid}
+                    label={formatScreenshotSafeLabel(commit.messageHeadline)}
+                    last={index === observed.commits.length - 1}
+                    testID={`mobile-pr-commit-${index}`}
                   />
-                  {reviewersExpanded ? (
-                    <View style={styles.formBox} testID="mobile-pr-reviewers-picker">
-                      {candidateReviewers.length > 0 ? (
-                        <View style={styles.actionBar}>
-                          {candidateReviewers.map((login) => (
-                            <Pressable
-                              accessibilityLabel={`Request review from ${login}`}
-                              accessibilityRole="button"
-                              disabled={actionBusy}
-                              key={login}
-                              onPress={() =>
-                                void runAction(
-                                  {
-                                    kind: "request-reviewers",
-                                    ...targetPayload,
-                                    add: [login],
-                                    remove: [],
-                                  },
-                                  `Requested review from ${login}.`,
-                                )
-                              }
-                              style={styles.labelChip}
-                              testID={`mobile-pr-reviewer-add-${login}`}
-                            >
-                              <Text style={styles.labelChipText}>
-                                {`+ ${formatScreenshotSafeLabel(login)}`}
-                              </Text>
-                            </Pressable>
-                          ))}
-                        </View>
+                ))
+              )}
+            </ListSection>
+          </>
+        ) : null}
+
+        {tab === "conversation" ? (
+          <>
+            <ListSection
+              testID="mobile-pr-conversation"
+              title={MOBILE_COPY.pullRequestSectionConversation}
+            >
+              {detailLoading && observed === undefined ? (
+                <View style={{ paddingVertical: space.md }}>
+                  <ActivityIndicator color={colors.accent} />
+                </View>
+              ) : observed === undefined ||
+                (observed.reviews.length === 0 && observed.comments.length === 0) ? (
+                <ListNote
+                  last
+                  text={MOBILE_COPY.pullRequestNoConversation}
+                  tone={colors.textSecondary}
+                />
+              ) : (
+                <>
+                  {observed.reviews.map((item, index) => (
+                    <View key={`review-${item.author}-${index}`} style={styles.timelineItem}>
+                      <View style={styles.timelineWho}>
+                        <Text style={styles.timelineAuthor}>
+                          {formatScreenshotSafeLabel(
+                            item.author.length === 0 ? "Unknown reviewer" : item.author,
+                          )}
+                        </Text>
+                        <Text style={styles.timelineState}>{REVIEW_WORD[item.state]}</Text>
+                      </View>
+                      {item.body.trim().length > 0 ? (
+                        <MessageBlocks text={item.body} tone="assistant" />
                       ) : null}
-                      <View style={styles.actionBar}>
+                      <PullRequestReactionsRow
+                        disabled={hostStale || actionBusy}
+                        onToggle={toggleReaction}
+                        reactions={item.reactions}
+                        subjectId={item.id}
+                        testID={`mobile-pr-review-reactions-${index}`}
+                      />
+                    </View>
+                  ))}
+                  {observed.comments.map((item, index) => (
+                    <View key={`comment-${item.author}-${index}`} style={styles.timelineItem}>
+                      <View style={styles.timelineWho}>
+                        <Text style={styles.timelineAuthor}>
+                          {formatScreenshotSafeLabel(
+                            item.author.length === 0 ? "Unknown author" : item.author,
+                          )}
+                        </Text>
+                        <Text style={styles.timelineState}>commented</Text>
+                      </View>
+                      {item.body.trim().length > 0 ? (
+                        <MessageBlocks text={item.body} tone="assistant" />
+                      ) : null}
+                      <PullRequestReactionsRow
+                        disabled={hostStale || actionBusy}
+                        onToggle={toggleReaction}
+                        reactions={item.reactions}
+                        subjectId={item.id}
+                        testID={`mobile-pr-comment-reactions-${index}`}
+                      />
+                    </View>
+                  ))}
+                </>
+              )}
+            </ListSection>
+
+            {!hostStale && openReviewThreads.length > 0 ? (
+              <ListSection
+                testID="mobile-pr-review-threads"
+                title={MOBILE_COPY.pullRequestOpenReviewThreads}
+              >
+                {openReviewThreads.map((thread, index) => (
+                  <View key={thread.id} style={styles.timelineItem}>
+                    <Text style={styles.meta}>
+                      {[
+                        thread.path === "" ? "General" : thread.path,
+                        thread.outdated ? "outdated" : undefined,
+                        thread.author === "" ? undefined : formatScreenshotSafeLabel(thread.author),
+                      ]
+                        .filter((part): part is string => part !== undefined)
+                        .join(" · ")}
+                    </Text>
+                    {thread.excerpt.length > 0 ? (
+                      <Text style={styles.buttonText}>
+                        {formatScreenshotSafeLabel(thread.excerpt)}
+                      </Text>
+                    ) : null}
+                    {replyThreadId === thread.id ? (
+                      <View style={{ gap: space.xs }}>
                         <TextInput
-                          accessibilityLabel={MOBILE_COPY.pullRequestReviewerPlaceholder}
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          onChangeText={setReviewerInput}
-                          placeholder={MOBILE_COPY.pullRequestReviewerPlaceholder}
+                          accessibilityLabel={MOBILE_COPY.pullRequestReplyPlaceholder}
+                          multiline
+                          onChangeText={setReplyDraft}
+                          placeholder={MOBILE_COPY.pullRequestReplyPlaceholder}
                           placeholderTextColor={colors.textTertiary}
-                          style={[styles.inputSingle, { flex: 1 }]}
-                          testID="mobile-pr-reviewer-input"
-                          value={reviewerInput}
+                          style={styles.textarea}
+                          testID={`mobile-pr-reply-input-${index}`}
+                          value={replyDraft}
                         />
+                        <View style={styles.actionBar}>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={actionBusy || replyDraft.trim().length === 0}
+                            onPress={() =>
+                              void runAction(
+                                {
+                                  kind: "reply",
+                                  ...targetPayload,
+                                  reviewThreadId: thread.id,
+                                  body: replyDraft.trim(),
+                                },
+                                "Posted your reply.",
+                                () => {
+                                  setReplyDraft("");
+                                  setReplyThreadId(undefined);
+                                },
+                              )
+                            }
+                            style={[
+                              styles.button,
+                              styles.buttonPrimary,
+                              actionBusy || replyDraft.trim().length === 0
+                                ? styles.buttonDisabled
+                                : null,
+                            ]}
+                            testID={`mobile-pr-reply-send-${index}`}
+                          >
+                            <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                              {MOBILE_COPY.pullRequestPostReply}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={actionBusy}
+                            onPress={() => {
+                              setReplyThreadId(undefined);
+                              setReplyDraft("");
+                            }}
+                            style={styles.button}
+                          >
+                            <Text style={styles.buttonText}>
+                              {MOBILE_COPY.pullRequestMergeCancel}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.actionBar}>
                         <Pressable
                           accessibilityRole="button"
-                          disabled={actionBusy || reviewerInput.trim().length === 0}
+                          disabled={actionBusy}
                           onPress={() => {
-                            const login = reviewerInput.trim().replace(/^@/, "");
-                            if (login.length === 0) return;
+                            setReplyThreadId(thread.id);
+                            setReplyDraft("");
+                          }}
+                          style={styles.button}
+                          testID={`mobile-pr-reply-open-${index}`}
+                        >
+                          <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestReply}</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </ListSection>
+            ) : null}
+
+            {!hostStale && showLabelsSection && readContext !== undefined ? (
+              <ListSection testID="mobile-pr-labels" title={MOBILE_COPY.pullRequestSectionLabels}>
+                {readContext.labels.length === 0 ? (
+                  <ListNote text={MOBILE_COPY.pullRequestNoLabels} tone={colors.textSecondary} />
+                ) : (
+                  <View style={styles.labelsWrap}>
+                    {readContext.labels.map((labelName) => (
+                      <Pressable
+                        accessibilityLabel={`Remove label ${labelName}`}
+                        accessibilityRole="button"
+                        disabled={actionBusy || merged}
+                        key={labelName}
+                        onPress={() =>
+                          void runAction(
+                            { kind: "labels", ...targetPayload, add: [], remove: [labelName] },
+                            `Removed label ${labelName}.`,
+                          )
+                        }
+                        style={styles.labelChip}
+                        testID={`mobile-pr-label-remove-${labelName}`}
+                      >
+                        <Text style={styles.labelChipText}>{`${labelName} ×`}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+                {availableLabels.length > 0 && !merged ? (
+                  <>
+                    <ListRow
+                      accessory="none"
+                      label={MOBILE_COPY.pullRequestAddLabel(availableLabels.length)}
+                      labelTone={colors.accent}
+                      last={!labelsExpanded}
+                      onPress={() => setLabelsExpanded((openLabels) => !openLabels)}
+                      testID="mobile-pr-labels-expand"
+                    />
+                    {labelsExpanded ? (
+                      <View style={styles.labelsWrap}>
+                        {availableLabels.map((labelName) => (
+                          <Pressable
+                            accessibilityLabel={`Add label ${labelName}`}
+                            accessibilityRole="button"
+                            disabled={actionBusy}
+                            key={labelName}
+                            onPress={() =>
+                              void runAction(
+                                { kind: "labels", ...targetPayload, add: [labelName], remove: [] },
+                                `Added label ${labelName}.`,
+                              )
+                            }
+                            style={styles.labelChip}
+                            testID={`mobile-pr-label-add-${labelName}`}
+                          >
+                            <Text style={styles.labelChipText}>{`+ ${labelName}`}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+              </ListSection>
+            ) : null}
+
+            {!hostStale ? (
+              <ListSection testID="mobile-pr-actions" title={MOBILE_COPY.pullRequestSectionActions}>
+                {actionContext !== undefined && actionContext.status !== "read" ? (
+                  <ListNote
+                    text={pullRequestActionContextCopy(actionContext)}
+                    tone={colors.textSecondary}
+                  />
+                ) : null}
+
+                <View style={styles.formBox}>
+                  <TextInput
+                    accessibilityLabel={MOBILE_COPY.pullRequestCommentPlaceholder}
+                    multiline
+                    onChangeText={setCommentDraft}
+                    placeholder={MOBILE_COPY.pullRequestCommentPlaceholder}
+                    placeholderTextColor={colors.textTertiary}
+                    style={styles.textarea}
+                    testID="mobile-pr-comment-input"
+                    value={commentDraft}
+                  />
+                  <View style={styles.actionBar}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={actionBusy || commentDraft.trim().length === 0}
+                      onPress={() =>
+                        void runAction(
+                          { kind: "comment", ...targetPayload, body: commentDraft.trim() },
+                          "Posted your comment.",
+                          () => setCommentDraft(""),
+                        )
+                      }
+                      style={[
+                        styles.button,
+                        styles.buttonPrimary,
+                        actionBusy || commentDraft.trim().length === 0
+                          ? styles.buttonDisabled
+                          : null,
+                      ]}
+                      testID="mobile-pr-action-comment"
+                    >
+                      <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                        {MOBILE_COPY.pullRequestPostComment}
+                      </Text>
+                    </Pressable>
+                    <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
+                  </View>
+                </View>
+
+                {open && reviewedHead.length > 0 ? (
+                  <View style={styles.formBox}>
+                    {draftLineComments.length > 0 ? (
+                      <View style={{ gap: space.xs }} testID="mobile-pr-draft-comments">
+                        <View style={styles.actionBar}>
+                          <Text style={styles.draftSummaryText}>
+                            {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={actionBusy}
+                            onPress={() => setDraftLineComments([])}
+                            style={styles.button}
+                            testID="mobile-pr-draft-comments-discard"
+                          >
+                            <Text style={styles.buttonText}>
+                              {MOBILE_COPY.pullRequestDraftCommentsDiscard}
+                            </Text>
+                          </Pressable>
+                        </View>
+                        {hasStaleDraftLineComments ? (
+                          <Text
+                            style={[styles.meta, { color: colors.danger }]}
+                            testID="mobile-pr-draft-comments-stale-notice"
+                          >
+                            {MOBILE_COPY.pullRequestDraftCommentsStaleNotice}
+                          </Text>
+                        ) : null}
+                        {draftLineComments.map((draft, draftIndex) => {
+                          const draftStale = isDraftStale(draft);
+                          return (
+                            <View
+                              key={draft.id}
+                              style={styles.timelineItem}
+                              testID={`mobile-pr-draft-comment-${draftIndex}`}
+                            >
+                              <Text style={styles.meta}>
+                                {`${draft.path}:${draft.line} (${draft.side})`}
+                              </Text>
+                              {draftStale ? (
+                                <Text
+                                  style={[styles.meta, { color: colors.danger }]}
+                                  testID={`mobile-pr-draft-comment-stale-${draftIndex}`}
+                                >
+                                  {MOBILE_COPY.pullRequestDraftCommentOlderCommit(
+                                    draft.headSha.slice(0, 7),
+                                  )}
+                                </Text>
+                              ) : null}
+                              <Text style={styles.buttonText}>{draft.body}</Text>
+                              <View style={styles.actionBar}>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  disabled={actionBusy}
+                                  onPress={() => {
+                                    openDraftLineEditor(draft);
+                                    setOpenedDiffPath(draft.path);
+                                  }}
+                                  style={styles.button}
+                                  testID={
+                                    draftStale
+                                      ? `mobile-pr-draft-comment-reanchor-${draftIndex}`
+                                      : `mobile-pr-draft-comment-edit-${draftIndex}`
+                                  }
+                                >
+                                  <Text style={styles.buttonText}>
+                                    {draftStale
+                                      ? MOBILE_COPY.pullRequestLineCommentReanchor
+                                      : MOBILE_COPY.pullRequestLineCommentEdit}
+                                  </Text>
+                                </Pressable>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  disabled={actionBusy}
+                                  onPress={() => removeDraftLineComment(draft.id)}
+                                  style={[styles.button, styles.buttonDanger]}
+                                  testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
+                                >
+                                  <Text style={[styles.buttonText, styles.buttonDangerText]}>
+                                    {MOBILE_COPY.pullRequestLineCommentRemove}
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+                    <TextInput
+                      accessibilityLabel={MOBILE_COPY.pullRequestReviewNotePlaceholder}
+                      multiline
+                      onChangeText={setReviewNote}
+                      placeholder={MOBILE_COPY.pullRequestReviewNotePlaceholder}
+                      placeholderTextColor={colors.textTertiary}
+                      style={styles.textarea}
+                      testID="mobile-pr-review-note-input"
+                      value={reviewNote}
+                    />
+                    <View style={styles.actionBar}>
+                      {draftLineComments.length > 0 ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={actionBusy || hasStaleDraftLineComments}
+                          onPress={() => {
+                            if (hasStaleDraftLineComments) return;
                             void runAction(
                               {
-                                kind: "request-reviewers",
+                                kind: "review-comment",
                                 ...targetPayload,
-                                add: [login],
-                                remove: [],
+                                headSha: reviewedHead,
+                                ...(reviewNote.trim().length === 0
+                                  ? {}
+                                  : { body: reviewNote.trim() }),
+                                comments: currentHeadDraftLineComments.map(
+                                  ({ path, side, line, body }) => ({
+                                    path,
+                                    side,
+                                    line,
+                                    body,
+                                  }),
+                                ),
                               },
-                              `Requested review from ${login}.`,
-                              () => setReviewerInput(""),
+                              "Submitted review comments.",
+                              () => {
+                                setReviewNote("");
+                                setDraftLineComments([]);
+                              },
                             );
                           }}
                           style={[
                             styles.button,
                             styles.buttonPrimary,
-                            actionBusy || reviewerInput.trim().length === 0
-                              ? styles.buttonDisabled
-                              : null,
+                            actionBusy || hasStaleDraftLineComments ? styles.buttonDisabled : null,
                           ]}
-                          testID="mobile-pr-reviewer-submit"
+                          testID="mobile-pr-action-review-comment"
                         >
                           <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                            {MOBILE_COPY.pullRequestReviewerAdd}
+                            {MOBILE_COPY.pullRequestSubmitCommentReview}
                           </Text>
                         </Pressable>
-                      </View>
-                    </View>
-                  ) : null}
-                </>
-              ) : null}
-            </ListSection>
-          ) : null}
-
-          <ListSection
-            footer={
-              hostStale
-                ? undefined
-                : open
-                  ? MOBILE_COPY.pullRequestWorkOnPrHelp
-                  : MOBILE_COPY.pullRequestStartCodeThreadHelp
-            }
-            testID="mobile-pr-threads"
-            title={MOBILE_COPY.pullRequestSectionThreads}
-          >
-            {threads.map((thread, index) => {
-              const found = thread.row;
-              return (
-                <ListRow
-                  detail={found === undefined ? MOBILE_COPY.pullRequestThreadElsewhere : undefined}
-                  icon="code-slash-outline"
-                  key={String(thread.linked.threadId)}
-                  label={formatScreenshotSafeLabel(thread.linked.title)}
-                  last={hostStale && index === threads.length - 1}
-                  onPress={found === undefined ? undefined : () => props.onOpenThread(found)}
-                  testID={`mobile-pr-thread-${String(thread.linked.threadId)}`}
-                />
-              );
-            })}
-            {!hostStale && open ? (
-              <ListRow
-                accessory="none"
-                icon="git-branch-outline"
-                label={MOBILE_COPY.pullRequestWorkOnPr}
-                labelTone={colors.accent}
-                onPress={workThreadBusy ? undefined : () => void startWorkOnPullRequest()}
-                testID="mobile-pr-work-on-pr"
-              />
-            ) : null}
-            {workThreadNotice !== undefined ? (
-              <ListNote
-                last={hostStale}
-                testID="mobile-pr-work-on-pr-notice"
-                text={workThreadNotice}
-                tone={colors.danger}
-              />
-            ) : null}
-            {!hostStale ? (
-              <ListRow
-                accessory="none"
-                icon="add-circle-outline"
-                label={MOBILE_COPY.pullRequestStartCodeThread}
-                labelTone={colors.accent}
-                last
-                onPress={() =>
-                  startCodeThreadFromPullRequest({
-                    hostId,
-                    projectId: switchTarget.projectId,
-                    repositoryOwner: switchTarget.repositoryOwner,
-                    repositoryName: switchTarget.repositoryName,
-                    number: switchTarget.number,
-                    title,
-                    headBranch,
-                    baseBranch,
-                    url: observed?.url,
-                  })
-                }
-                testID="mobile-pr-start-code-thread"
-              />
-            ) : null}
-          </ListSection>
-
-          {row !== undefined ? (
-            <ListSection
-              footer={MOBILE_COPY.pullRequestBabysitHelp}
-              testID="mobile-pr-babysit-section"
-              title={MOBILE_COPY.pullRequestSectionBabysit}
-            >
-              <ListRow
-                icon="construct-outline"
-                label={babysitStatusLabel(row)}
-                last={babysitOffers.length === 0 && babysitNotice === undefined}
-                testID="mobile-pr-babysit"
-              />
-              {babysitOffers.map((offer, index) => (
-                <ListRow
-                  accessory="none"
-                  key={`${offer.kind}:${offer.threadId}`}
-                  label={
-                    offer.kind === "off"
-                      ? MOBILE_COPY.pullRequestBabysitTurnOff
-                      : MOBILE_COPY.pullRequestBabysitTurnOn(formatScreenshotSafeLabel(offer.title))
-                  }
-                  labelTone={offer.kind === "off" ? colors.danger : colors.accent}
-                  last={index === babysitOffers.length - 1 && babysitNotice === undefined}
-                  onPress={babysitBusy ? undefined : () => askBabysit(offer)}
-                  testID={`mobile-pr-babysit-${offer.kind}-${offer.threadId}`}
-                />
-              ))}
-              {babysitNotice === undefined ? null : <ListNote last text={babysitNotice} />}
-            </ListSection>
-          ) : null}
-
-          {mergeTarget === undefined || transport === undefined ? null : (
-            <ListSection
-              footer={MOBILE_COPY.pullRequestMergeHelp}
-              testID="mobile-pr-merge"
-              title={MOBILE_COPY.pullRequestSectionMerge}
-            >
-              <View style={styles.methodWrap}>
-                <ChoicePill
-                  onSelect={merge.setMethod}
-                  options={MERGE_METHODS}
-                  selected={merge.method}
-                  testID="mobile-pr-merge-method"
-                  title={MOBILE_COPY.pullRequestMergeMethodLabel}
-                />
-              </View>
-              {merge.step?.kind === "confirm" ? (
-                <>
-                  <ListNote
-                    text={mergeConfirmationCopy(
-                      merge.step.mode,
-                      switchTarget.number,
-                      merge.step.state.headSha,
-                      merge.method,
-                    )}
-                  />
-                  <ListRow
-                    accessory="none"
-                    label={
-                      merge.step.mode === "merge"
-                        ? MOBILE_COPY.pullRequestMergeConfirm
-                        : MOBILE_COPY.pullRequestMergeWhenReadyConfirm
-                    }
-                    labelTone={colors.accent}
-                    onPress={() => void merge.confirm()}
-                    testID="mobile-pr-merge-confirm"
-                  />
-                  <ListRow
-                    accessory="none"
-                    label={MOBILE_COPY.pullRequestMergeCancel}
-                    labelTone={colors.textSecondary}
-                    last={merge.notice === undefined}
-                    onPress={merge.cancel}
-                    testID="mobile-pr-merge-cancel"
-                  />
-                </>
-              ) : merge.step === undefined ? (
-                <>
-                  <ListRow
-                    accessory="none"
-                    label={MOBILE_COPY.pullRequestMergeAction}
-                    labelTone={colors.accent}
-                    onPress={() => void merge.begin("merge")}
-                    testID="mobile-pr-merge-open"
-                  />
-                  <ListRow
-                    accessory="none"
-                    label={MOBILE_COPY.pullRequestMergeWhenReadyAction}
-                    labelTone={colors.accent}
-                    last={!mergeWhenReadyOn && merge.notice === undefined}
-                    onPress={() => void merge.begin("when-ready")}
-                    testID="mobile-pr-merge-when-ready-open"
-                  />
-                  {mergeWhenReadyOn ? (
-                    <ListRow
-                      accessory="none"
-                      label={MOBILE_COPY.pullRequestMergeWhenReadyOff}
-                      labelTone={colors.danger}
-                      last={merge.notice === undefined}
-                      onPress={() => void merge.turnOffMergeWhenReady()}
-                      testID="mobile-pr-merge-when-ready-off"
-                    />
-                  ) : null}
-                </>
-              ) : merge.step.kind === "confirm-stack" ? null : (
-                <View style={{ paddingVertical: space.md }}>
-                  <ActivityIndicator color={colors.accent} />
-                </View>
-              )}
-              {merge.notice === undefined ? null : (
-                <ListNote last testID="mobile-pr-merge-notice" text={merge.notice} />
-              )}
-            </ListSection>
-          )}
-        </>
-      ) : null}
-
-      {tab === "changes" ? (
-        <>
-          <ListSection
-            footer={
-              observed?.diffTruncated === true
-                ? "The diff hit the host's limit; later lines or files may be missing."
-                : undefined
-            }
-            testID="mobile-pr-files"
-            title={
-              observed !== undefined && observed.files.length > 0
-                ? `${MOBILE_COPY.pullRequestSectionFiles} (${observed.files.length})`
-                : MOBILE_COPY.pullRequestSectionFiles
-            }
-          >
-            {detailLoading && observed === undefined ? (
-              <View style={{ paddingVertical: space.md }}>
-                <ActivityIndicator color={colors.accent} />
-              </View>
-            ) : observed === undefined || observed.files.length === 0 ? (
-              <ListNote last text={MOBILE_COPY.pullRequestNoFiles} tone={colors.textSecondary} />
-            ) : (
-              observed.files.map((file, index) => (
-                <ListRow
-                  key={file.path}
-                  label={file.path}
-                  last={index === observed.files.length - 1}
-                  onPress={() => setOpenedDiffPath(file.path)}
-                  testID={`mobile-pr-file-${index}`}
-                  value={diffstatText(file.additions, file.deletions)}
-                />
-              ))
-            )}
-          </ListSection>
-
-          <ListSection
-            testID="mobile-pr-commits"
-            title={
-              observed !== undefined && observed.commits.length > 0
-                ? `${MOBILE_COPY.pullRequestSectionCommits} (${observed.commits.length})`
-                : MOBILE_COPY.pullRequestSectionCommits
-            }
-          >
-            {observed === undefined || observed.commits.length === 0 ? (
-              <ListNote last text={MOBILE_COPY.pullRequestNoCommits} tone={colors.textSecondary} />
-            ) : (
-              observed.commits.map((commit, index) => (
-                <ListRow
-                  detail={
-                    commit.author.length > 0
-                      ? `${commit.oid.slice(0, 7)} · ${formatScreenshotSafeLabel(commit.author)}`
-                      : commit.oid.slice(0, 7)
-                  }
-                  icon="git-commit-outline"
-                  key={commit.oid}
-                  label={formatScreenshotSafeLabel(commit.messageHeadline)}
-                  last={index === observed.commits.length - 1}
-                  testID={`mobile-pr-commit-${index}`}
-                />
-              ))
-            )}
-          </ListSection>
-        </>
-      ) : null}
-
-      {tab === "conversation" ? (
-        <>
-          <ListSection
-            testID="mobile-pr-conversation"
-            title={MOBILE_COPY.pullRequestSectionConversation}
-          >
-            {detailLoading && observed === undefined ? (
-              <View style={{ paddingVertical: space.md }}>
-                <ActivityIndicator color={colors.accent} />
-              </View>
-            ) : observed === undefined ||
-              (observed.reviews.length === 0 && observed.comments.length === 0) ? (
-              <ListNote
-                last
-                text={MOBILE_COPY.pullRequestNoConversation}
-                tone={colors.textSecondary}
-              />
-            ) : (
-              <>
-                {observed.reviews.map((item, index) => (
-                  <View key={`review-${item.author}-${index}`} style={styles.timelineItem}>
-                    <View style={styles.timelineWho}>
-                      <Text style={styles.timelineAuthor}>
-                        {formatScreenshotSafeLabel(
-                          item.author.length === 0 ? "Unknown reviewer" : item.author,
-                        )}
-                      </Text>
-                      <Text style={styles.timelineState}>{REVIEW_WORD[item.state]}</Text>
-                    </View>
-                    {item.body.trim().length > 0 ? (
-                      <MessageBlocks text={item.body} tone="assistant" />
-                    ) : null}
-                    <PullRequestReactionsRow
-                      disabled={hostStale || actionBusy}
-                      onToggle={toggleReaction}
-                      reactions={item.reactions}
-                      subjectId={item.id}
-                      testID={`mobile-pr-review-reactions-${index}`}
-                    />
-                  </View>
-                ))}
-                {observed.comments.map((item, index) => (
-                  <View key={`comment-${item.author}-${index}`} style={styles.timelineItem}>
-                    <View style={styles.timelineWho}>
-                      <Text style={styles.timelineAuthor}>
-                        {formatScreenshotSafeLabel(
-                          item.author.length === 0 ? "Unknown author" : item.author,
-                        )}
-                      </Text>
-                      <Text style={styles.timelineState}>commented</Text>
-                    </View>
-                    {item.body.trim().length > 0 ? (
-                      <MessageBlocks text={item.body} tone="assistant" />
-                    ) : null}
-                    <PullRequestReactionsRow
-                      disabled={hostStale || actionBusy}
-                      onToggle={toggleReaction}
-                      reactions={item.reactions}
-                      subjectId={item.id}
-                      testID={`mobile-pr-comment-reactions-${index}`}
-                    />
-                  </View>
-                ))}
-              </>
-            )}
-          </ListSection>
-
-          {!hostStale && openReviewThreads.length > 0 ? (
-            <ListSection
-              testID="mobile-pr-review-threads"
-              title={MOBILE_COPY.pullRequestOpenReviewThreads}
-            >
-              {openReviewThreads.map((thread, index) => (
-                <View key={thread.id} style={styles.timelineItem}>
-                  <Text style={styles.meta}>
-                    {[
-                      thread.path === "" ? "General" : thread.path,
-                      thread.outdated ? "outdated" : undefined,
-                      thread.author === "" ? undefined : formatScreenshotSafeLabel(thread.author),
-                    ]
-                      .filter((part): part is string => part !== undefined)
-                      .join(" · ")}
-                  </Text>
-                  {thread.excerpt.length > 0 ? (
-                    <Text style={styles.buttonText}>
-                      {formatScreenshotSafeLabel(thread.excerpt)}
-                    </Text>
-                  ) : null}
-                  {replyThreadId === thread.id ? (
-                    <View style={{ gap: space.xs }}>
-                      <TextInput
-                        accessibilityLabel={MOBILE_COPY.pullRequestReplyPlaceholder}
-                        multiline
-                        onChangeText={setReplyDraft}
-                        placeholder={MOBILE_COPY.pullRequestReplyPlaceholder}
-                        placeholderTextColor={colors.textTertiary}
-                        style={styles.textarea}
-                        testID={`mobile-pr-reply-input-${index}`}
-                        value={replyDraft}
-                      />
-                      <View style={styles.actionBar}>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={actionBusy || replyDraft.trim().length === 0}
-                          onPress={() =>
-                            void runAction(
-                              {
-                                kind: "reply",
-                                ...targetPayload,
-                                reviewThreadId: thread.id,
-                                body: replyDraft.trim(),
-                              },
-                              "Posted your reply.",
-                              () => {
-                                setReplyDraft("");
-                                setReplyThreadId(undefined);
-                              },
-                            )
-                          }
-                          style={[
-                            styles.button,
-                            styles.buttonPrimary,
-                            actionBusy || replyDraft.trim().length === 0
-                              ? styles.buttonDisabled
-                              : null,
-                          ]}
-                          testID={`mobile-pr-reply-send-${index}`}
-                        >
-                          <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                            {MOBILE_COPY.pullRequestPostReply}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={actionBusy}
-                          onPress={() => {
-                            setReplyThreadId(undefined);
-                            setReplyDraft("");
-                          }}
-                          style={styles.button}
-                        >
-                          <Text style={styles.buttonText}>
-                            {MOBILE_COPY.pullRequestMergeCancel}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.actionBar}>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={actionBusy}
-                        onPress={() => {
-                          setReplyThreadId(thread.id);
-                          setReplyDraft("");
-                        }}
-                        style={styles.button}
-                        testID={`mobile-pr-reply-open-${index}`}
-                      >
-                        <Text style={styles.buttonText}>{MOBILE_COPY.pullRequestReply}</Text>
-                      </Pressable>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </ListSection>
-          ) : null}
-
-          {!hostStale && showLabelsSection && readContext !== undefined ? (
-            <ListSection testID="mobile-pr-labels" title={MOBILE_COPY.pullRequestSectionLabels}>
-              {readContext.labels.length === 0 ? (
-                <ListNote text={MOBILE_COPY.pullRequestNoLabels} tone={colors.textSecondary} />
-              ) : (
-                <View style={styles.labelsWrap}>
-                  {readContext.labels.map((labelName) => (
-                    <Pressable
-                      accessibilityLabel={`Remove label ${labelName}`}
-                      accessibilityRole="button"
-                      disabled={actionBusy || merged}
-                      key={labelName}
-                      onPress={() =>
-                        void runAction(
-                          { kind: "labels", ...targetPayload, add: [], remove: [labelName] },
-                          `Removed label ${labelName}.`,
-                        )
-                      }
-                      style={styles.labelChip}
-                      testID={`mobile-pr-label-remove-${labelName}`}
-                    >
-                      <Text style={styles.labelChipText}>{`${labelName} ×`}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-              {availableLabels.length > 0 && !merged ? (
-                <>
-                  <ListRow
-                    accessory="none"
-                    label={MOBILE_COPY.pullRequestAddLabel(availableLabels.length)}
-                    labelTone={colors.accent}
-                    last={!labelsExpanded}
-                    onPress={() => setLabelsExpanded((openLabels) => !openLabels)}
-                    testID="mobile-pr-labels-expand"
-                  />
-                  {labelsExpanded ? (
-                    <View style={styles.labelsWrap}>
-                      {availableLabels.map((labelName) => (
-                        <Pressable
-                          accessibilityLabel={`Add label ${labelName}`}
-                          accessibilityRole="button"
-                          disabled={actionBusy}
-                          key={labelName}
-                          onPress={() =>
-                            void runAction(
-                              { kind: "labels", ...targetPayload, add: [labelName], remove: [] },
-                              `Added label ${labelName}.`,
-                            )
-                          }
-                          style={styles.labelChip}
-                          testID={`mobile-pr-label-add-${labelName}`}
-                        >
-                          <Text style={styles.labelChipText}>{`+ ${labelName}`}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-                </>
-              ) : null}
-            </ListSection>
-          ) : null}
-
-          {!hostStale ? (
-            <ListSection testID="mobile-pr-actions" title={MOBILE_COPY.pullRequestSectionActions}>
-              {actionContext !== undefined && actionContext.status !== "read" ? (
-                <ListNote
-                  text={pullRequestActionContextCopy(actionContext)}
-                  tone={colors.textSecondary}
-                />
-              ) : null}
-
-              <View style={styles.formBox}>
-                <TextInput
-                  accessibilityLabel={MOBILE_COPY.pullRequestCommentPlaceholder}
-                  multiline
-                  onChangeText={setCommentDraft}
-                  placeholder={MOBILE_COPY.pullRequestCommentPlaceholder}
-                  placeholderTextColor={colors.textTertiary}
-                  style={styles.textarea}
-                  testID="mobile-pr-comment-input"
-                  value={commentDraft}
-                />
-                <View style={styles.actionBar}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={actionBusy || commentDraft.trim().length === 0}
-                    onPress={() =>
-                      void runAction(
-                        { kind: "comment", ...targetPayload, body: commentDraft.trim() },
-                        "Posted your comment.",
-                        () => setCommentDraft(""),
-                      )
-                    }
-                    style={[
-                      styles.button,
-                      styles.buttonPrimary,
-                      actionBusy || commentDraft.trim().length === 0 ? styles.buttonDisabled : null,
-                    ]}
-                    testID="mobile-pr-action-comment"
-                  >
-                    <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                      {MOBILE_COPY.pullRequestPostComment}
-                    </Text>
-                  </Pressable>
-                  <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
-                </View>
-              </View>
-
-              {open && reviewedHead.length > 0 ? (
-                <View style={styles.formBox}>
-                  {draftLineComments.length > 0 ? (
-                    <View style={{ gap: space.xs }} testID="mobile-pr-draft-comments">
-                      <View style={styles.actionBar}>
-                        <Text style={styles.draftSummaryText}>
-                          {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
-                        </Text>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={actionBusy}
-                          onPress={() => setDraftLineComments([])}
-                          style={styles.button}
-                          testID="mobile-pr-draft-comments-discard"
-                        >
-                          <Text style={styles.buttonText}>
-                            {MOBILE_COPY.pullRequestDraftCommentsDiscard}
-                          </Text>
-                        </Pressable>
-                      </View>
-                      {hasStaleDraftLineComments ? (
-                        <Text
-                          style={[styles.meta, { color: colors.danger }]}
-                          testID="mobile-pr-draft-comments-stale-notice"
-                        >
-                          {MOBILE_COPY.pullRequestDraftCommentsStaleNotice}
-                        </Text>
                       ) : null}
-                      {draftLineComments.map((draft, draftIndex) => {
-                        const draftStale = isDraftStale(draft);
-                        return (
-                          <View
-                            key={draft.id}
-                            style={styles.timelineItem}
-                            testID={`mobile-pr-draft-comment-${draftIndex}`}
-                          >
-                            <Text style={styles.meta}>
-                              {`${draft.path}:${draft.line} (${draft.side})`}
-                            </Text>
-                            {draftStale ? (
-                              <Text
-                                style={[styles.meta, { color: colors.danger }]}
-                                testID={`mobile-pr-draft-comment-stale-${draftIndex}`}
-                              >
-                                {MOBILE_COPY.pullRequestDraftCommentOlderCommit(
-                                  draft.headSha.slice(0, 7),
-                                )}
-                              </Text>
-                            ) : null}
-                            <Text style={styles.buttonText}>{draft.body}</Text>
-                            <View style={styles.actionBar}>
-                              <Pressable
-                                accessibilityRole="button"
-                                disabled={actionBusy}
-                                onPress={() => {
-                                  openDraftLineEditor(draft);
-                                  setOpenedDiffPath(draft.path);
-                                }}
-                                style={styles.button}
-                                testID={
-                                  draftStale
-                                    ? `mobile-pr-draft-comment-reanchor-${draftIndex}`
-                                    : `mobile-pr-draft-comment-edit-${draftIndex}`
-                                }
-                              >
-                                <Text style={styles.buttonText}>
-                                  {draftStale
-                                    ? MOBILE_COPY.pullRequestLineCommentReanchor
-                                    : MOBILE_COPY.pullRequestLineCommentEdit}
-                                </Text>
-                              </Pressable>
-                              <Pressable
-                                accessibilityRole="button"
-                                disabled={actionBusy}
-                                onPress={() => removeDraftLineComment(draft.id)}
-                                style={[styles.button, styles.buttonDanger]}
-                                testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
-                              >
-                                <Text style={[styles.buttonText, styles.buttonDangerText]}>
-                                  {MOBILE_COPY.pullRequestLineCommentRemove}
-                                </Text>
-                              </Pressable>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-                  <TextInput
-                    accessibilityLabel={MOBILE_COPY.pullRequestReviewNotePlaceholder}
-                    multiline
-                    onChangeText={setReviewNote}
-                    placeholder={MOBILE_COPY.pullRequestReviewNotePlaceholder}
-                    placeholderTextColor={colors.textTertiary}
-                    style={styles.textarea}
-                    testID="mobile-pr-review-note-input"
-                    value={reviewNote}
-                  />
-                  <View style={styles.actionBar}>
-                    {draftLineComments.length > 0 ? (
                       <Pressable
                         accessibilityRole="button"
                         disabled={actionBusy || hasStaleDraftLineComments}
@@ -2421,22 +2516,26 @@ export function PullRequestDetailScreen(props: {
                           if (hasStaleDraftLineComments) return;
                           void runAction(
                             {
-                              kind: "review-comment",
+                              kind: "approve",
                               ...targetPayload,
                               headSha: reviewedHead,
                               ...(reviewNote.trim().length === 0
                                 ? {}
                                 : { body: reviewNote.trim() }),
-                              comments: currentHeadDraftLineComments.map(
-                                ({ path, side, line, body }) => ({
-                                  path,
-                                  side,
-                                  line,
-                                  body,
-                                }),
-                              ),
+                              ...(currentHeadDraftLineComments.length === 0
+                                ? {}
+                                : {
+                                    comments: currentHeadDraftLineComments.map(
+                                      ({ path, side, line, body }) => ({
+                                        path,
+                                        side,
+                                        line,
+                                        body,
+                                      }),
+                                    ),
+                                  }),
                             },
-                            "Submitted review comments.",
+                            "Approved the pull request.",
                             () => {
                               setReviewNote("");
                               setDraftLineComments([]);
@@ -2448,155 +2547,115 @@ export function PullRequestDetailScreen(props: {
                           styles.buttonPrimary,
                           actionBusy || hasStaleDraftLineComments ? styles.buttonDisabled : null,
                         ]}
-                        testID="mobile-pr-action-review-comment"
+                        testID="mobile-pr-action-approve"
                       >
                         <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                          {MOBILE_COPY.pullRequestSubmitCommentReview}
+                          {MOBILE_COPY.pullRequestApprove}
                         </Text>
                       </Pressable>
-                    ) : null}
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={actionBusy || hasStaleDraftLineComments}
-                      onPress={() => {
-                        if (hasStaleDraftLineComments) return;
-                        void runAction(
-                          {
-                            kind: "approve",
-                            ...targetPayload,
-                            headSha: reviewedHead,
-                            ...(reviewNote.trim().length === 0 ? {} : { body: reviewNote.trim() }),
-                            ...(currentHeadDraftLineComments.length === 0
-                              ? {}
-                              : {
-                                  comments: currentHeadDraftLineComments.map(
-                                    ({ path, side, line, body }) => ({
-                                      path,
-                                      side,
-                                      line,
-                                      body,
-                                    }),
-                                  ),
-                                }),
-                          },
-                          "Approved the pull request.",
-                          () => {
-                            setReviewNote("");
-                            setDraftLineComments([]);
-                          },
-                        );
-                      }}
-                      style={[
-                        styles.button,
-                        styles.buttonPrimary,
-                        actionBusy || hasStaleDraftLineComments ? styles.buttonDisabled : null,
-                      ]}
-                      testID="mobile-pr-action-approve"
-                    >
-                      <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-                        {MOBILE_COPY.pullRequestApprove}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={
-                        actionBusy ||
-                        hasStaleDraftLineComments ||
-                        (reviewNote.trim().length === 0 && draftLineComments.length === 0)
-                      }
-                      onPress={() => {
-                        if (hasStaleDraftLineComments) return;
-                        void runAction(
-                          {
-                            kind: "request-changes",
-                            ...targetPayload,
-                            headSha: reviewedHead,
-                            ...(reviewNote.trim().length === 0 ? {} : { body: reviewNote.trim() }),
-                            ...(currentHeadDraftLineComments.length === 0
-                              ? {}
-                              : {
-                                  comments: currentHeadDraftLineComments.map(
-                                    ({ path, side, line, body }) => ({
-                                      path,
-                                      side,
-                                      line,
-                                      body,
-                                    }),
-                                  ),
-                                }),
-                          },
-                          "Requested changes.",
-                          () => {
-                            setReviewNote("");
-                            setDraftLineComments([]);
-                          },
-                        );
-                      }}
-                      style={[
-                        styles.button,
-                        styles.buttonDanger,
-                        actionBusy ||
-                        hasStaleDraftLineComments ||
-                        (reviewNote.trim().length === 0 && draftLineComments.length === 0)
-                          ? styles.buttonDisabled
-                          : null,
-                      ]}
-                      testID="mobile-pr-action-request-changes"
-                    >
-                      <Text style={[styles.buttonText, styles.buttonDangerText]}>
-                        {MOBILE_COPY.pullRequestRequestChanges}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : null}
-
-              {!merged ? (
-                <ListRow
-                  accessory="none"
-                  label={
-                    closed
-                      ? MOBILE_COPY.pullRequestReopenAction
-                      : MOBILE_COPY.pullRequestCloseAction
-                  }
-                  labelTone={closed ? colors.accent : colors.danger}
-                  last={actionNotice === undefined}
-                  onPress={
-                    actionBusy
-                      ? undefined
-                      : () =>
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={
+                          actionBusy ||
+                          hasStaleDraftLineComments ||
+                          (reviewNote.trim().length === 0 && draftLineComments.length === 0)
+                        }
+                        onPress={() => {
+                          if (hasStaleDraftLineComments) return;
                           void runAction(
-                            closed
-                              ? { kind: "reopen", ...targetPayload }
-                              : { kind: "close", ...targetPayload },
-                            closed ? "Reopened the pull request." : "Closed the pull request.",
-                          )
-                  }
-                  testID={closed ? "mobile-pr-action-reopen" : "mobile-pr-action-close"}
-                />
-              ) : null}
+                            {
+                              kind: "request-changes",
+                              ...targetPayload,
+                              headSha: reviewedHead,
+                              ...(reviewNote.trim().length === 0
+                                ? {}
+                                : { body: reviewNote.trim() }),
+                              ...(currentHeadDraftLineComments.length === 0
+                                ? {}
+                                : {
+                                    comments: currentHeadDraftLineComments.map(
+                                      ({ path, side, line, body }) => ({
+                                        path,
+                                        side,
+                                        line,
+                                        body,
+                                      }),
+                                    ),
+                                  }),
+                            },
+                            "Requested changes.",
+                            () => {
+                              setReviewNote("");
+                              setDraftLineComments([]);
+                            },
+                          );
+                        }}
+                        style={[
+                          styles.button,
+                          styles.buttonDanger,
+                          actionBusy ||
+                          hasStaleDraftLineComments ||
+                          (reviewNote.trim().length === 0 && draftLineComments.length === 0)
+                            ? styles.buttonDisabled
+                            : null,
+                        ]}
+                        testID="mobile-pr-action-request-changes"
+                      >
+                        <Text style={[styles.buttonText, styles.buttonDangerText]}>
+                          {MOBILE_COPY.pullRequestRequestChanges}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
 
-              {actionNotice === undefined ? null : (
-                <ListNote
-                  last
-                  testID="mobile-pr-action-notice"
-                  text={actionNotice.text}
-                  tone={actionNotice.tone === "done" ? colors.success : colors.danger}
-                />
-              )}
-            </ListSection>
-          ) : null}
-        </>
-      ) : null}
+                {!merged ? (
+                  <ListRow
+                    accessory="none"
+                    label={
+                      closed
+                        ? MOBILE_COPY.pullRequestReopenAction
+                        : MOBILE_COPY.pullRequestCloseAction
+                    }
+                    labelTone={closed ? colors.accent : colors.danger}
+                    last={actionNotice === undefined}
+                    onPress={
+                      actionBusy
+                        ? undefined
+                        : () =>
+                            void runAction(
+                              closed
+                                ? { kind: "reopen", ...targetPayload }
+                                : { kind: "close", ...targetPayload },
+                              closed ? "Reopened the pull request." : "Closed the pull request.",
+                            )
+                    }
+                    testID={closed ? "mobile-pr-action-reopen" : "mobile-pr-action-close"}
+                  />
+                ) : null}
 
-      {tab === "guide" ? (
-        <PullRequestGuideSection
-          error={guideError}
-          loading={guideLoading}
-          onOpenFile={(path) => setOpenedDiffPath(path)}
-          view={guideView}
-        />
-      ) : null}
-    </ScrollView>
+                {actionNotice === undefined ? null : (
+                  <ListNote
+                    last
+                    testID="mobile-pr-action-notice"
+                    text={actionNotice.text}
+                    tone={actionNotice.tone === "done" ? colors.success : colors.danger}
+                  />
+                )}
+              </ListSection>
+            ) : null}
+          </>
+        ) : null}
+
+        {tab === "guide" ? (
+          <PullRequestGuideSection
+            error={guideError}
+            loading={guideLoading}
+            onOpenFile={(path) => setOpenedDiffPath(path)}
+            view={guideView}
+          />
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }

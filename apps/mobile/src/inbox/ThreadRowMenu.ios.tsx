@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Alert, StyleSheet } from "react-native";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { systemSymbol } from "../ui/symbols";
+import { MOBILE_COPY } from "../copy";
+import { OPEN_BESIDE_ACTION, OpenBesideContext } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
@@ -20,6 +22,7 @@ function item(action: ThreadRowAction): MenuAction {
 /** A thread row with its actions in the system's menu, the row lifted over it. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const [open, setOpen] = useState(false);
+  const openBeside = useContext(OpenBesideContext);
   const offers = threadRowActions(props.row, new Date());
   const { busy, run } = useThreadRowAction({
     row: props.row,
@@ -30,23 +33,38 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   return (
     <>
       <MenuView
-        actions={offers.map((offer): MenuAction => {
-          if (offer.kind === "action") return item(offer.action);
-          if (offer.kind === "choice")
+        actions={[
+          ...(openBeside === undefined
+            ? []
+            : [
+                {
+                  id: OPEN_BESIDE_ACTION,
+                  title: MOBILE_COPY.openBeside,
+                  image: "rectangle.split.2x1",
+                } satisfies MenuAction,
+              ]),
+          ...offers.map((offer): MenuAction => {
+            if (offer.kind === "action") return item(offer.action);
+            if (offer.kind === "choice")
+              return {
+                id: offer.label,
+                title: offer.label,
+                image: "clock",
+                subactions: offer.actions.map(item),
+              };
+            const symbol = systemSymbol(offer.icon);
             return {
-              id: offer.label,
+              id: offer.id,
               title: offer.label,
-              image: "clock",
-              subactions: offer.actions.map(item),
+              ...(symbol === undefined ? {} : { image: symbol }),
             };
-          const symbol = systemSymbol(offer.icon);
-          return {
-            id: offer.id,
-            title: offer.label,
-            ...(symbol === undefined ? {} : { image: symbol }),
-          };
-        })}
+          }),
+        ]}
         onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === OPEN_BESIDE_ACTION) {
+            openBeside?.(props.row);
+            return;
+          }
           const refused = offers.find(
             (offer) => offer.kind === "refused" && offer.id === nativeEvent.event,
           );

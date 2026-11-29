@@ -1,4 +1,5 @@
-// Native iOS Quick Look file previews and hardware keyboard shortcut discovery.
+// Native iOS Quick Look file previews, hardware keyboard shortcut discovery,
+// and the iPad pointer's hover effect on workbench controls and rows.
 // Quick Look only opens files strictly inside the app's own Caches directory
 // whose name starts with `octant-preview-`, matching the cache confinement used
 // for video playback copies. Hardware keyboard shortcuts are exposed through
@@ -37,6 +38,44 @@ public final class OctantNativeUiModule: Module {
         view.returnToSend = enabled
       }
     }
+
+    View(OctantPointerView.self) {
+      Prop("pointerEffect") { (view: OctantPointerView, effect: String) in
+        view.effect = effect
+      }
+
+      Prop("pointerRadius") { (view: OctantPointerView, radius: Double) in
+        view.radius = CGFloat(radius)
+      }
+    }
+  }
+}
+
+/// A React Native view the iPad pointer reacts to as it does to a system
+/// control: a round button takes the highlight effect, a list row a hover
+/// tint. React Native draws plain views, which the pointer passes over unseen.
+public final class OctantPointerView: ExpoView, UIPointerInteractionDelegate {
+  var effect: String = "hover"
+  var radius: CGFloat = 12
+
+  public required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    addInteraction(UIPointerInteraction(delegate: self))
+  }
+
+  public func pointerInteraction(
+    _ interaction: UIPointerInteraction,
+    styleFor region: UIPointerRegion
+  ) -> UIPointerStyle? {
+    let parameters = UIPreviewParameters()
+    parameters.visiblePath = UIBezierPath(roundedRect: bounds, cornerRadius: radius)
+    let preview = UITargetedPreview(view: self, parameters: parameters)
+    if effect == "highlight" {
+      return UIPointerStyle(effect: .highlight(preview))
+    }
+    return UIPointerStyle(
+      effect: .hover(preview, preferredTintMode: .overlay, prefersShadow: false, prefersScaledContent: false)
+    )
   }
 }
 
@@ -133,6 +172,7 @@ public final class OctantKeyboardView: ExpoView {
       commands.append(contentsOf: [
         makeCommand(input: "n", modifiers: .command, title: "New thread", id: "new-thread"),
         makeCommand(input: "f", modifiers: .command, title: "Search threads", id: "search"),
+        makeCommand(input: "k", modifiers: .command, title: "Go to anything", id: "quick-open"),
         makeCommand(input: "1", modifiers: .command, title: "Home", id: "tab-home"),
         makeCommand(input: "2", modifiers: .command, title: "Threads", id: "tab-threads"),
         makeCommand(input: "3", modifiers: .command, title: "Pull requests", id: "tab-prs"),

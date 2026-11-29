@@ -19,7 +19,12 @@ const context = vi.hoisted(() => {
       disconnect() {}
     },
   });
-  return { session: undefined as unknown, rows: [] as ReadonlyArray<unknown>, sheetOpen: false };
+  return {
+    session: undefined as unknown,
+    rows: [] as ReadonlyArray<unknown>,
+    sheetOpen: false,
+    detailsOpened: 0,
+  };
 });
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
@@ -79,10 +84,38 @@ vi.mock("../inbox/HomeComposerSheet", () => ({
   HomeComposerSheet: (props: { readonly visible: boolean }) =>
     props.visible ? createElement("div", { "data-testid": "new-thread-sheet" }) : null,
 }));
-vi.mock("../inbox/ThreadScreen", () => ({
-  ThreadScreen: (props: { readonly selected?: MobileInboxRow }) =>
-    createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
-}));
+vi.mock("../inbox/ThreadScreen", async () => {
+  // The real bar, so an open thread on the workbench hands More its actions.
+  const { StageHeaderBar } =
+    await vi.importActual<typeof import("./StageHeaderBar")>("./StageHeaderBar");
+  return {
+    ThreadScreen: (props: {
+      readonly selected?: MobileInboxRow;
+      readonly stageBar?: import("./StageHeaderBar").StageBarControls;
+    }) =>
+      createElement(
+        "div",
+        null,
+        props.stageBar === undefined
+          ? null
+          : createElement(StageHeaderBar, {
+              controls: props.stageBar,
+              title: props.selected?.title ?? "",
+              actions: [
+                {
+                  label: "Details",
+                  icon: "ellipsis-horizontal",
+                  onPress: () => {
+                    context.detailsOpened += 1;
+                  },
+                  testID: "mobile-thread-details-open",
+                },
+              ],
+            }),
+        createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
+      ),
+  };
+});
 vi.mock("../ui/CountTile", () => ({
   CountTile: (props: {
     readonly testID: string;
@@ -237,10 +270,71 @@ describe("the phone's navigation", () => {
       await render();
       await press("mobile-tab-threads");
       expect(seen("mobile-place-columns")).toBeDefined();
-      expect(seen("mobile-place-columns-empty")).toBeDefined();
+      // With no thread open the stage is Home's overview.
+      expect(seen("mobile-stage-overview")).toBeDefined();
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");
       expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("keeps an iPad's sidebar to the list and puts New, More, the places and Settings in the trailing column", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(1024);
+    try {
+      await render();
+      const inside = (parent: string, child: string) =>
+        seen(parent)?.querySelector(`[data-testid="${child}"]`) ?? null;
+      for (const control of [
+        "mobile-new-thread",
+        "mobile-stage-more",
+        "mobile-tab-bar",
+        "mobile-home-settings",
+      ]) {
+        expect(inside("mobile-pad-controls", control), control).not.toBeNull();
+        expect(inside("mobile-pad-sidebar", control), control).toBeNull();
+      }
+      // Home is the stage itself while no thread is open, so it has no button.
+      expect(inside("mobile-pad-controls", "mobile-tab-home")).toBeNull();
+      await press("mobile-home-thread-row-code-code");
+      await press("mobile-stage-more");
+      // The open thread's own actions lead, and To-dos is reached from every place.
+      expect(seen("mobile-stage-more-app-todos")).toBeDefined();
+      await press("mobile-stage-more-page-mobile-thread-details-open");
+      expect(context.detailsOpened).toBe(1);
+      // The wordmark closes the thread and shows the overview again.
+      await press("mobile-sidebar-brand");
+      expect(seen("mobile-stage-overview")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("slides the sidebar over the stage on a narrow iPad window and steps it aside once a thread opens", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(744);
+    try {
+      await render();
+      expect(seen("mobile-sidebar-scrim")).toBeDefined();
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")?.textContent).toBe("code");
+      // The slide out ends before the dimmed stage leaves.
+      await act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      });
+      expect(seen("mobile-sidebar-scrim")).toBeUndefined();
     } finally {
       resize(width);
     }
@@ -274,6 +368,7 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-tile-review")?.textContent).toBe("0");
     context.rows = [row("turn", { lastSequence: 9 })];
     await press("mobile-tab-threads");
+    expect(seen("mobile-thread-row-unread-code-turn")).toBeDefined();
     await press("mobile-tab-home");
     expect(seen("mobile-tile-review")?.textContent).toBe("1");
     await press("mobile-tile-review");

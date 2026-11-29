@@ -15,6 +15,7 @@ export interface MobileKeyboardShortcutDescriptor {
 export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDescriptor> = [
   { id: "new-thread", key: "⌘N", title: "New thread" },
   { id: "search", key: "⌘F", title: "Search threads" },
+  { id: "quick-open", key: "⌘K", title: "Go to anything" },
   { id: "tab-home", key: "⌘1", title: "Home" },
   { id: "tab-threads", key: "⌘2", title: "Threads" },
   { id: "tab-prs", key: "⌘3", title: "Pull requests" },
@@ -49,6 +50,8 @@ export function KeyboardShortcutsProvider(props: {
   readonly onNewThread: () => void;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly onSearch: () => void;
+  /** Opens Go to anything; absent where the layout has none (the phone). */
+  readonly onQuickOpen?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   const threadActionsRef = useRef<ThreadShortcutActions>({});
@@ -56,11 +59,13 @@ export function KeyboardShortcutsProvider(props: {
     onNewThread: props.onNewThread,
     onSelectPlace: props.onSelectPlace,
     onSearch: props.onSearch,
+    onQuickOpen: props.onQuickOpen,
   });
   callbacksRef.current = {
     onNewThread: props.onNewThread,
     onSelectPlace: props.onSelectPlace,
     onSearch: props.onSearch,
+    onQuickOpen: props.onQuickOpen,
   };
 
   const bus = useMemo<KeyboardShortcutsBus>(
@@ -80,6 +85,10 @@ export function KeyboardShortcutsProvider(props: {
         }
         if (id === "search") {
           callbacksRef.current.onSearch();
+          return;
+        }
+        if (id === "quick-open") {
+          callbacksRef.current.onQuickOpen?.();
           return;
         }
         const place = placeForShortcut(id);
@@ -107,17 +116,20 @@ export function useKeyboardShortcutDispatch(): (id: MobileKeyboardShortcutId) =>
   return bus?.dispatch ?? (() => undefined);
 }
 
-/** Registers the active thread screen's keyboard shortcut handlers while mounted. */
-export function useThreadKeyboardShortcuts(actions: ThreadShortcutActions): void {
+/**
+ * Registers the active thread screen's keyboard shortcut handlers while
+ * mounted and `enabled`: one thread at a time answers the keys.
+ */
+export function useThreadKeyboardShortcuts(actions: ThreadShortcutActions, enabled = true): void {
   const bus = useContext(KeyboardShortcutsContext);
   const latest = useRef(actions);
   latest.current = actions;
   useEffect(() => {
-    if (bus === undefined) return;
+    if (bus === undefined || !enabled) return;
     return bus.registerThread({
       toggleInspector: () => latest.current.toggleInspector?.(),
       stopTurn: () => latest.current.stopTurn?.(),
       send: () => latest.current.send?.(),
     });
-  }, [bus]);
+  }, [bus, enabled]);
 }

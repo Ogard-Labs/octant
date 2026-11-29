@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -29,7 +30,8 @@ import {
   pairingStatusFailureKeepsClaim,
 } from "./pairingStatusPolicy";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
-import { GlassSurface, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
+import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { finishLiveMobilePairing } from "../session/mobileSessionLifecycle";
 import type { MobileHostRegistry } from "./HostRegistry";
@@ -133,7 +135,9 @@ export function PairingPanel(props: PairingPanelProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: mobileSpacing.sm,
-          backgroundColor: colors.surfaceElevated,
+          backgroundColor: colors.control,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
           borderRadius: mobileRadii.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: 12,
@@ -146,28 +150,35 @@ export function PairingPanel(props: PairingPanelProps) {
         },
         button: {
           backgroundColor: colors.accent,
-          paddingVertical: 14,
+          minHeight: 48,
+          paddingVertical: 13,
+          paddingHorizontal: mobileSpacing.md,
           alignItems: "center",
-          borderRadius: mobileRadii.pill,
+          justifyContent: "center",
+          borderRadius: mobileRadii.md,
         },
         buttonLabel: {
           color: colors.sendLabel,
-          fontWeight: "500",
+          fontWeight: "600",
           fontSize: mobileTypography.body.fontSize,
           textAlign: "center",
         },
         buttonDisabled: { opacity: 0.4 },
         buttonSecondary: {
           marginTop: mobileSpacing.sm,
+          backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.accent,
-          paddingVertical: mobileSpacing.sm,
+          borderColor: colors.hairlineStrong,
+          minHeight: 46,
+          paddingVertical: 12,
+          paddingHorizontal: mobileSpacing.md,
           alignItems: "center",
-          borderRadius: mobileRadii.pill,
+          justifyContent: "center",
+          borderRadius: mobileRadii.md,
         },
         buttonSecondaryLabel: {
-          color: colors.accent,
-          fontWeight: "500",
+          color: colors.textPrimary,
+          fontWeight: "600",
         },
         link: { alignItems: "center", paddingVertical: mobileSpacing.xs },
         linkLabel: {
@@ -202,6 +213,12 @@ export function PairingPanel(props: PairingPanelProps) {
     [colors],
   );
 
+  const defaultDeviceLabel =
+    props.deviceLabel ??
+    (Platform.OS === "ios" && Platform.isPad
+      ? `${MOBILE_PRODUCT_NAME} on iPad`
+      : `${MOBILE_PRODUCT_NAME} Mobile`);
+
   const startPairingFromCode = async (code: string) => {
     setPhase({ kind: "working", message: MOBILE_COPY.pairContacting });
     try {
@@ -215,7 +232,7 @@ export function PairingPanel(props: PairingPanelProps) {
         setPhase({ kind: "failed", message: opened.message });
         return;
       }
-      const claimed = await opened.claim(props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`);
+      const claimed = await opened.claim(defaultDeviceLabel);
       if (claimed.status !== "claimed") {
         setPhase({ kind: "failed", message: claimed.message });
         return;
@@ -259,7 +276,7 @@ export function PairingPanel(props: PairingPanelProps) {
       const hostHello = await client.requestHostHello();
       const claim = await client.claimPairing({
         ticket: read.ticket,
-        deviceLabel: props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`,
+        deviceLabel: defaultDeviceLabel,
         hostHello,
       });
       setPhase({ kind: "pending", claim, ticketProof: read.ticket.ticketProof });
@@ -538,9 +555,9 @@ export function PairingPanel(props: PairingPanelProps) {
         <>
           <Text style={styles.headline}>{MOBILE_COPY.pairHostHeadline}</Text>
           <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text>
-          <GlassSurface contentStyle={styles.card} material="regular" radius={mobileRadii.lg}>
+          <LiquidGlassSurface contentStyle={styles.card} radius={mobileRadii.lg}>
             {body}
-          </GlassSurface>
+          </LiquidGlassSurface>
         </>
       ) : (
         <>

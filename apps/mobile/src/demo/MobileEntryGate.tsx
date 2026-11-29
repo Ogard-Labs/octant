@@ -1,9 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { createMobileHostRegistry, type MobileHostRegistryRead } from "../hosts/HostRegistry";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
+import { showsColumns } from "../navigation/columns";
+import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 
 const readHosts = () =>
   createMobileHostRegistry(createExpoSecureStringStorage({ persistWeb: true })).list();
@@ -84,6 +94,7 @@ export function MobileEntryGate(props: {
   readonly readHosts?: () => Promise<MobileHostRegistryRead>;
 }) {
   const { colors } = useTheme();
+  const wide = showsColumns(useWindowDimensions().width);
   const [entry, setEntry] = useState<"checking" | "welcome" | "live" | "demo">("checking");
   useEffect(() => {
     let current = true;
@@ -115,27 +126,33 @@ export function MobileEntryGate(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        // A native welcome: the words at the top, the two choices at the
-        // bottom within thumb reach, and no card framing the whole screen.
-        // The choices are pinned and only the words scroll: at the largest
-        // text sizes the buttons had fallen below the fold.
+        // On a phone, the words sit at the top and the two choices stay pinned
+        // at the bottom within thumb reach. On an iPad/wide screen, centering
+        // them together avoids a 900pt void between the title and the buttons.
         screen: { flex: 1, backgroundColor: colors.canvas },
         words: {
           flexGrow: 1,
+          justifyContent: wide ? "center" : "flex-start",
           paddingHorizontal: space.lg,
-          paddingTop: space.xxl * 2,
+          paddingTop: wide ? space.xxl : space.xxl * 2,
           paddingBottom: space.lg,
+        },
+        wideGroup: {
+          gap: space.xl,
+          width: "100%",
+          maxWidth: 440,
+          alignSelf: "center",
         },
         checking: { flex: 1, justifyContent: "center", alignItems: "center" },
         intro: { gap: space.md, width: "100%", maxWidth: 420, alignSelf: "center" },
         actions: {
           gap: space.sm,
           width: "100%",
-          maxWidth: 420 + space.lg * 2,
+          maxWidth: wide ? 440 : 420 + space.lg * 2,
           alignSelf: "center",
-          paddingHorizontal: space.lg,
+          paddingHorizontal: wide ? 0 : space.lg,
           paddingTop: space.sm,
-          paddingBottom: space.xl,
+          paddingBottom: wide ? 0 : space.xl,
         },
         title: {
           color: colors.textPrimary,
@@ -143,20 +160,27 @@ export function MobileEntryGate(props: {
           fontWeight: "700",
           letterSpacing: -0.9,
           lineHeight: 40,
+          textAlign: wide ? "center" : "left",
         },
-        body: { color: colors.textSecondary, fontSize: 17, lineHeight: 24 },
+        body: {
+          color: colors.textSecondary,
+          fontSize: 17,
+          lineHeight: 24,
+          textAlign: wide ? "center" : "left",
+        },
         // A minimum height, not a fixed one: at the largest text sizes the
         // label wraps and the button grows with it instead of overflowing.
         button: {
           minHeight: 50,
           alignItems: "center",
           justifyContent: "center",
-          borderRadius: radii.md,
+          borderRadius: radii.pill,
           paddingHorizontal: space.lg,
           paddingVertical: space.sm,
-          backgroundColor: colors.accent,
         },
-        secondary: { backgroundColor: "transparent" },
+        buttonFill: {
+          width: "100%",
+        },
         label: { color: colors.sendLabel, fontSize: 17, fontWeight: "600", textAlign: "center" },
         secondaryLabel: { color: colors.accent },
         note: {
@@ -167,7 +191,7 @@ export function MobileEntryGate(props: {
           marginTop: space.xs,
         },
       }),
-    [colors],
+    [colors, wide],
   );
   if (entry === "live") {
     return (
@@ -184,21 +208,26 @@ export function MobileEntryGate(props: {
       </View>
     );
   }
-  return (
-    <View style={styles.screen} testID="mobile-entry">
-      <ScrollView contentContainerStyle={styles.words}>
-        <View style={styles.intro}>
-          {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
-          <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
-            {MOBILE_COPY.entryTitle}
-          </Text>
-          <Text style={styles.body}>
-            Connect to Octant on your own computer, or explore a sample workspace first. No Octant
-            account is needed.
-          </Text>
-        </View>
-      </ScrollView>
-      <View style={styles.actions}>
+  const introBlock = (
+    <View style={styles.intro}>
+      {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
+        {MOBILE_COPY.entryTitle}
+      </Text>
+      <Text style={styles.body}>
+        Connect to Octant on your own computer, or explore a sample workspace first. No Octant
+        account is needed.
+      </Text>
+    </View>
+  );
+  const actionsBlock = (
+    <LiquidGlassGroup style={styles.actions}>
+      <LiquidGlassSurface
+        interactive
+        radius={radii.pill}
+        style={styles.buttonFill}
+        tintColor={colors.accent}
+      >
         <Pressable
           accessibilityRole="button"
           onPress={() => setEntry("live")}
@@ -207,22 +236,37 @@ export function MobileEntryGate(props: {
         >
           <Text style={styles.label}>Connect a computer</Text>
         </Pressable>
+      </LiquidGlassSurface>
+      <LiquidGlassSurface interactive radius={radii.pill} style={styles.buttonFill}>
         <Pressable
           accessibilityRole="button"
           onPress={() => setEntry("demo")}
-          style={({ pressed }) => [
-            styles.button,
-            styles.secondary,
-            pressed ? { opacity: 0.5 } : null,
-          ]}
+          style={({ pressed }) => [styles.button, pressed ? { opacity: 0.6 } : null]}
           testID="mobile-entry-demo"
         >
           <Text style={[styles.label, styles.secondaryLabel]}>Explore offline demo</Text>
         </Pressable>
-        <Text style={styles.note}>
-          The demo uses sample data. It never connects to a computer or changes your accounts.
-        </Text>
-      </View>
+      </LiquidGlassSurface>
+      <Text style={styles.note}>
+        The demo uses sample data. It never connects to a computer or changes your accounts.
+      </Text>
+    </LiquidGlassGroup>
+  );
+  return (
+    <View style={styles.screen} testID="mobile-entry">
+      {wide ? (
+        <ScrollView contentContainerStyle={styles.words}>
+          <View style={styles.wideGroup}>
+            {introBlock}
+            {actionsBlock}
+          </View>
+        </ScrollView>
+      ) : (
+        <>
+          <ScrollView contentContainerStyle={styles.words}>{introBlock}</ScrollView>
+          {actionsBlock}
+        </>
+      )}
     </View>
   );
 }

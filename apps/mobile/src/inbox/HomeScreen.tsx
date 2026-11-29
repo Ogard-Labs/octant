@@ -38,12 +38,16 @@ export interface HomeScreenProps {
   /** Opens the pairing screen with the QR scanner already open. */
   readonly onScanToPair: () => void;
   readonly onOpenThread: (row: MobileInboxRow) => void;
+  /** Rendered inside the iPad/tablet workbench stage (no full-width system bar). */
+  readonly embeddedInStage?: boolean | undefined;
 }
 
 /** Enough to show what needs the person without pushing Computers off the first screen. */
 const HOME_RECENT_LIMIT = 5;
+const STAGE_RECENT_LIMIT = 3;
 
 export function HomeScreen(props: HomeScreenProps) {
+  const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
   const { rows, loading, refresh } = useMobileThreads();
@@ -57,7 +61,10 @@ export function HomeScreen(props: HomeScreenProps) {
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
   const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
-  const priorityRows = useMemo(() => inboxPriorityRows(rows, HOME_RECENT_LIMIT), [rows]);
+  const priorityRows = useMemo(
+    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT),
+    [embedded, rows],
+  );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);
     return tone === "danger"
@@ -70,7 +77,36 @@ export function HomeScreen(props: HomeScreenProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        content: {
+          paddingBottom: embedded ? space.xxl : NEW_BUTTON_CLEARANCE,
+          paddingTop: embedded ? 64 : 0,
+          flexGrow: 1,
+        },
+        stageColumn: {
+          width: "100%",
+          maxWidth: 680,
+          alignSelf: "center",
+          paddingHorizontal: space.md,
+          gap: space.md,
+        },
+        stageHero: {
+          paddingHorizontal: space.md,
+          paddingBottom: space.xs,
+          gap: 4,
+        },
+        stageTitle: {
+          color: colors.textPrimary,
+          fontSize: 28,
+          fontWeight: "700",
+          letterSpacing: -0.6,
+        },
+        stageSubtitle: {
+          color: colors.textSecondary,
+          fontSize: typography.body.fontSize,
+        },
+        stageCard: {
+          marginHorizontal: 0,
+        },
         tiles: {
           flexDirection: stacked ? "column" : "row",
           gap: stacked ? space.sm : 10,
@@ -81,6 +117,10 @@ export function HomeScreen(props: HomeScreenProps) {
           gap: space.md,
           padding: space.lg,
           marginHorizontal: space.md,
+          marginTop: embedded ? space.xl : 0,
+          width: embedded ? "100%" : undefined,
+          maxWidth: embedded ? 460 : undefined,
+          alignSelf: embedded ? "center" : undefined,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairline,
@@ -145,177 +185,191 @@ export function HomeScreen(props: HomeScreenProps) {
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
-    [colors, stacked],
+    [colors, embedded, stacked],
   );
 
   return (
     <View style={{ flex: 1 }} testID="mobile-inbox-home">
-      <ScreenHeader
-        actions={[
-          {
-            label: "Search threads",
-            icon: "search",
-            onPress: props.onOpenThreads,
-            testID: "mobile-home-search",
-          },
-          {
-            label: MOBILE_SCREEN_TITLES.todos,
-            icon: "checkmark-circle-outline",
-            onPress: props.onOpenTodos,
-            testID: "mobile-home-open-todos",
-          },
-          {
-            label: "Settings",
-            icon: "settings-outline",
-            onPress: props.onOpenSettings,
-            testID: "mobile-home-settings",
-          },
-        ]}
-        place
-        title={MOBILE_SCREEN_TITLES.home}
-      />
+      {embedded ? null : (
+        <ScreenHeader
+          actions={[
+            {
+              label: "Search threads",
+              icon: "search",
+              onPress: props.onOpenThreads,
+              testID: "mobile-home-search",
+            },
+            {
+              label: MOBILE_SCREEN_TITLES.todos,
+              icon: "checkmark-circle-outline",
+              onPress: props.onOpenTodos,
+              testID: "mobile-home-open-todos",
+            },
+            {
+              label: "Settings",
+              icon: "settings-outline",
+              onPress: props.onOpenSettings,
+              testID: "mobile-home-settings",
+            },
+          ]}
+          place
+          title={MOBILE_SCREEN_TITLES.home}
+        />
+      )}
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
       >
-        <ThreadListNotices />
-        {emptyState !== undefined ? (
-          <View style={styles.firstRun} testID="mobile-home-first-run">
-            <Text style={styles.firstRunTitle}>{emptyState.title}</Text>
-            <Text style={styles.firstRunBody}>{emptyState.body}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={props.onScanToPair}
-              style={styles.firstRunButton}
-              testID="mobile-home-scan-to-pair"
-            >
-              <Text style={styles.firstRunButtonLabel}>{emptyState.actionLabel}</Text>
-            </Pressable>
-            <WelcomeReturnLink testID="mobile-home-welcome-return" />
-          </View>
-        ) : (
-          <View>
-            <View style={styles.tiles} testID="mobile-home-count-tiles">
-              <CountTile
-                count={counts.needsAttention}
-                hue={colors.paletteBlue}
-                icon="file-tray"
-                label={MOBILE_COPY.needsAttention}
-                onPress={() => props.onOpenCounted("attention")}
-                stacked={stacked}
-                testID="mobile-tile-attention"
-              />
-              <CountTile
-                count={counts.working}
-                hue={colors.paletteOrange}
-                icon="play-circle"
-                label={MOBILE_COPY.working}
-                onPress={() => props.onOpenCounted("working")}
-                stacked={stacked}
-                testID="mobile-tile-working"
-              />
-              <CountTile
-                count={counts.toReview}
-                hue={colors.palettePurple}
-                icon="eye"
-                label={MOBILE_COPY.toReview}
-                onPress={() => props.onOpenCounted("review")}
-                stacked={stacked}
-                testID="mobile-tile-review"
-              />
-            </View>
-
-            {priorityRows.length > 0 ? (
-              <View testID="mobile-home-recent">
-                <ThreadGroup
-                  label={MOBILE_COPY.homeRecent}
-                  onOpen={props.onOpenThread}
-                  rows={priorityRows}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={props.onOpenThreads}
-                  style={styles.seeAll}
-                  testID="mobile-home-see-all"
-                >
-                  <Text style={styles.seeAllLabel}>{MOBILE_COPY.homeSeeAll}</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
-            <View accessibilityRole="header" accessible style={styles.heading}>
-              <Text style={styles.headingLabel}>{MOBILE_COPY.workspaces}</Text>
-            </View>
-            {hosts.map((host) => {
-              const kind = health.find((entry) => entry.hostId === host.hostId);
-              const ready = kind?.kind === "ready";
-              const detail = `${mobileHostHealthLabel(kind?.kind ?? "idle")}${
-                kind?.detail !== undefined ? ` · ${kind.detail}` : ""
-              }`;
-              return (
-                <Pressable
-                  accessibilityLabel={`${host.label}, ${detail}`}
-                  accessibilityRole="button"
-                  key={host.hostId}
-                  onPress={() => props.onOpenWorkspace(host.hostId)}
-                  style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-                  testID={`mobile-workspace-${host.hostId}`}
-                >
-                  <View style={styles.computerIcon}>
-                    <Icon color={colors.textSecondary} name="desktop-outline" size={18} />
-                  </View>
-                  <View style={styles.computerBody}>
-                    <Text numberOfLines={1} style={styles.computerName}>
-                      {host.label}
-                    </Text>
-                    <View style={styles.computerState}>
-                      <View
-                        style={[
-                          styles.dot,
-                          {
-                            backgroundColor: ready
-                              ? colors.success
-                              : hostToneColor(kind?.kind ?? "idle"),
-                          },
-                        ]}
-                      />
-                      <Text numberOfLines={1} style={styles.computerDetail}>
-                        {detail}
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
-            {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
+        <View style={embedded ? styles.stageColumn : undefined}>
+          <ThreadListNotices />
+          {emptyState !== undefined ? (
+            <View style={styles.firstRun} testID="mobile-home-first-run">
+              <Text style={styles.firstRunTitle}>{emptyState.title}</Text>
+              <Text style={styles.firstRunBody}>{emptyState.body}</Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => props.onOpenCloneRepos?.()}
-                style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-                testID="mobile-home-clone-repos"
+                onPress={props.onScanToPair}
+                style={styles.firstRunButton}
+                testID="mobile-home-scan-to-pair"
               >
-                <View style={styles.computerIcon}>
-                  <Icon color={colors.accent} name="git-branch-outline" size={18} />
-                </View>
-                <Text style={styles.add}>{MOBILE_COPY.cloneRepositories}</Text>
+                <Text style={styles.firstRunButtonLabel}>{emptyState.actionLabel}</Text>
               </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={props.onAddWorkspace}
-              style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-              testID="mobile-workspace-add"
-            >
-              <View style={styles.computerIcon}>
-                <Icon color={colors.accent} name="add" size={20} />
+              <WelcomeReturnLink testID="mobile-home-welcome-return" />
+            </View>
+          ) : (
+            <View>
+              {embedded ? (
+                <View style={styles.stageHero}>
+                  <Text accessibilityRole="header" style={styles.stageTitle}>
+                    {MOBILE_SCREEN_TITLES.home}
+                  </Text>
+                  <Text style={styles.stageSubtitle}>{MOBILE_COPY.homeOverviewSubtitle}</Text>
+                </View>
+              ) : null}
+              <View style={styles.tiles} testID="mobile-home-count-tiles">
+                <CountTile
+                  count={counts.needsAttention}
+                  hue={colors.paletteBlue}
+                  icon="file-tray"
+                  label={MOBILE_COPY.needsAttention}
+                  onPress={() => props.onOpenCounted("attention")}
+                  stacked={stacked}
+                  testID="mobile-tile-attention"
+                />
+                <CountTile
+                  count={counts.working}
+                  hue={colors.paletteOrange}
+                  icon="play-circle"
+                  label={MOBILE_COPY.working}
+                  onPress={() => props.onOpenCounted("working")}
+                  stacked={stacked}
+                  testID="mobile-tile-working"
+                />
+                <CountTile
+                  count={counts.toReview}
+                  hue={colors.palettePurple}
+                  icon="eye"
+                  label={MOBILE_COPY.toReview}
+                  onPress={() => props.onOpenCounted("review")}
+                  stacked={stacked}
+                  testID="mobile-tile-review"
+                />
               </View>
-              <Text style={styles.add}>{MOBILE_COPY.addWorkspace}</Text>
-            </Pressable>
-          </View>
-        )}
+
+              {priorityRows.length > 0 ? (
+                <View testID="mobile-home-recent">
+                  <ThreadGroup
+                    label={MOBILE_COPY.homeRecent}
+                    onOpen={props.onOpenThread}
+                    rows={priorityRows}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={props.onOpenThreads}
+                    style={styles.seeAll}
+                    testID="mobile-home-see-all"
+                  >
+                    <Text style={styles.seeAllLabel}>{MOBILE_COPY.homeSeeAll}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
+              <View accessibilityRole="header" accessible style={styles.heading}>
+                <Text style={styles.headingLabel}>{MOBILE_COPY.workspaces}</Text>
+              </View>
+              <View style={embedded ? styles.stageCard : undefined}>
+                {hosts.map((host) => {
+                  const kind = health.find((entry) => entry.hostId === host.hostId);
+                  const ready = kind?.kind === "ready";
+                  const detail = `${mobileHostHealthLabel(kind?.kind ?? "idle")}${
+                    kind?.detail !== undefined ? ` · ${kind.detail}` : ""
+                  }`;
+                  return (
+                    <Pressable
+                      accessibilityLabel={`${host.label}, ${detail}`}
+                      accessibilityRole="button"
+                      key={host.hostId}
+                      onPress={() => props.onOpenWorkspace(host.hostId)}
+                      style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
+                      testID={`mobile-workspace-${host.hostId}`}
+                    >
+                      <View style={styles.computerIcon}>
+                        <Icon color={colors.textSecondary} name="desktop-outline" size={18} />
+                      </View>
+                      <View style={styles.computerBody}>
+                        <Text numberOfLines={1} style={styles.computerName}>
+                          {host.label}
+                        </Text>
+                        <View style={styles.computerState}>
+                          <View
+                            style={[
+                              styles.dot,
+                              {
+                                backgroundColor: ready
+                                  ? colors.success
+                                  : hostToneColor(kind?.kind ?? "idle"),
+                              },
+                            ]}
+                          />
+                          <Text numberOfLines={1} style={styles.computerDetail}>
+                            {detail}
+                          </Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+                {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => props.onOpenCloneRepos?.()}
+                    style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
+                    testID="mobile-home-clone-repos"
+                  >
+                    <View style={styles.computerIcon}>
+                      <Icon color={colors.accent} name="git-branch-outline" size={18} />
+                    </View>
+                    <Text style={styles.add}>{MOBILE_COPY.cloneRepositories}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={props.onAddWorkspace}
+                  style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
+                  testID="mobile-workspace-add"
+                >
+                  <View style={styles.computerIcon}>
+                    <Icon color={colors.accent} name="add" size={20} />
+                  </View>
+                  <Text style={styles.add}>{MOBILE_COPY.addWorkspace}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </View>
       </ScrollView>
     </View>
   );

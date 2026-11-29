@@ -28,11 +28,13 @@ vi.mock("react-native", () => ({
     createElement("div", { "data-testid": props.testID }, props.children),
   ActivityIndicator: () => createElement("span", null, "Checking"),
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../../design-system", () => ({
   useTheme: () => ({ colors: {} }),
-  radii: { md: 12 },
+  GlassSurface: (props: ElementProps) => createElement("div", null, props.children),
+  radii: { md: 12, pill: 999 },
   space: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 },
   typography: { meta: { fontSize: 12 } },
 }));

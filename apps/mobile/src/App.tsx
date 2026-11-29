@@ -25,6 +25,7 @@ import type {
   MobileQuickActionTarget,
 } from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
+import { LiquidGlassSurface } from "./ui/LiquidGlassSurface";
 import { AppVaultGate } from "./security/AppVaultGate";
 import { mobileScreenshotPrivacy } from "./security/deviceProtection";
 import { createExpoBiometricAuthenticator } from "./security/expoBiometricAuthenticator";
@@ -56,19 +57,17 @@ function AppShell(props: {
           flex: 1,
           backgroundColor: colors.canvas,
         },
-        mockBanner: {
+        mockBannerWrap: {
           alignSelf: "center",
+          marginTop: 2,
+          marginBottom: 2,
+        },
+        mockBanner: {
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
-          marginTop: 2,
-          marginBottom: 2,
-          borderRadius: 999,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.surfaceElevated,
-          paddingHorizontal: 12,
-          paddingVertical: 5,
+          paddingHorizontal: 14,
+          paddingVertical: 6,
         },
         demoExit: { color: colors.accent, fontWeight: "600" },
         // A 44-point target around words drawn at the banner's size: it reaches
@@ -95,27 +94,34 @@ function AppShell(props: {
         <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
         {props.mockScenario !== undefined ? (
           <SafeAreaView edges={["top"]}>
-            <View accessibilityRole="text" style={styles.mockBanner} testID="mobile-mock-banner">
-              <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
-                {props.onLeaveDemo === undefined
-                  ? `Mock data · ${props.mockScenario.label}`
-                  : "Offline demo · sample data"}
-              </Text>
-              {props.onLeaveDemo === undefined ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={props.onLeaveDemo}
-                  style={styles.demoLeave}
-                  testID="mobile-demo-leave"
-                >
-                  <Text
-                    maxFontSizeMultiplier={1.3}
-                    style={[styles.mockBannerText, styles.demoExit]}
+            <View accessibilityRole="text" style={styles.mockBannerWrap}>
+              <LiquidGlassSurface
+                contentStyle={styles.mockBanner}
+                interactive
+                radius={999}
+                testID="mobile-mock-banner"
+              >
+                <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
+                  {props.onLeaveDemo === undefined
+                    ? `Mock data · ${props.mockScenario.label}`
+                    : "Offline demo · sample data"}
+                </Text>
+                {props.onLeaveDemo === undefined ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={props.onLeaveDemo}
+                    style={styles.demoLeave}
+                    testID="mobile-demo-leave"
                   >
-                    Leave demo
-                  </Text>
-                </Pressable>
-              )}
+                    <Text
+                      maxFontSizeMultiplier={1.3}
+                      style={[styles.mockBannerText, styles.demoExit]}
+                    >
+                      Leave demo
+                    </Text>
+                  </Pressable>
+                )}
+              </LiquidGlassSurface>
             </View>
           </SafeAreaView>
         ) : null}

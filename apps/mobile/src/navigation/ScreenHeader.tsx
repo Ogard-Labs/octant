@@ -42,6 +42,8 @@ export interface ScreenHeaderAction {
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly testID?: string;
+  /** On the wide workbench, its own round button under More instead of a menu item. */
+  readonly prominent?: boolean | undefined;
 }
 
 /**

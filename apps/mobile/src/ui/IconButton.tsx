@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Icon } from "./Icon";
+import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import type { MobileIconName } from "./symbols";
-import { GlassSurface, useTheme, withAlpha } from "../../design-system";
+import { useTheme, withAlpha } from "../../design-system";
 
 const MIN_TAP_TARGET = 44;
 
@@ -93,14 +94,14 @@ export function IconButton(props: IconButtonProps) {
         ]}
         testID={props.testID}
       >
-        <GlassSurface
+        <LiquidGlassSurface
           contentStyle={styles.chromeFill}
-          material="chrome"
+          interactive
           radius={size / 2}
           style={{ width: size, height: size, borderRadius: size / 2 }}
         >
           {body}
-        </GlassSurface>
+        </LiquidGlassSurface>
       </Pressable>
     );
   }

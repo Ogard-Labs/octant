@@ -16,8 +16,9 @@ import {
   type MobileInboxRow,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -28,6 +29,7 @@ import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
+import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
@@ -88,7 +90,15 @@ const SORT_OPTIONS: ReadonlyArray<{ readonly id: PullRequestSort; readonly label
 export function PullRequestsScreen(props: {
   readonly onOpen: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread?: (row: MobileInboxRow) => void;
+  /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
+  readonly embeddedInSidebar?: boolean | undefined;
+  /** Key of the pull request currently open in the stage (`pullRequestKey`). */
+  readonly selectedKey?: string | undefined;
+  /** Search query owned by the workbench sidebar inline field. */
+  readonly externalQuery?: string | undefined;
+  readonly onExternalQueryChange?: ((query: string) => void) | undefined;
 }) {
+  const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { transports, hosts, health } = useMobileSession();
   const { rows: threadRows } = useMobileThreads();
@@ -216,20 +226,32 @@ export function PullRequestsScreen(props: {
   );
   const severalHosts = hostIds.length > 1;
 
-  const updateFilter = useCallback((patch: Partial<PullRequestViewFilter>) => {
-    setFilter((current) => {
-      const nextHostId = patch.hostId ?? current.hostId;
-      const nextProject =
-        patch.project !== undefined
-          ? patch.project
-          : current.project !== "all" &&
-              nextHostId !== "all" &&
-              current.project.hostId !== nextHostId
-            ? "all"
-            : current.project;
-      return { ...current, ...patch, hostId: nextHostId, project: nextProject };
-    });
-  }, []);
+  const updateFilter = useCallback(
+    (patch: Partial<PullRequestViewFilter>) => {
+      if (patch.query !== undefined) props.onExternalQueryChange?.(patch.query);
+      setFilter((current) => {
+        const nextHostId = patch.hostId ?? current.hostId;
+        const nextProject =
+          patch.project !== undefined
+            ? patch.project
+            : current.project !== "all" &&
+                nextHostId !== "all" &&
+                current.project.hostId !== nextHostId
+              ? "all"
+              : current.project;
+        return { ...current, ...patch, hostId: nextHostId, project: nextProject };
+      });
+    },
+    [props.onExternalQueryChange],
+  );
+
+  useEffect(() => {
+    const externalQuery = props.externalQuery;
+    if (externalQuery === undefined) return;
+    setFilter((current) =>
+      current.query === externalQuery ? current : { ...current, query: externalQuery },
+    );
+  }, [props.externalQuery]);
 
   const hasReviewRequestsPayload = useMemo(() => {
     if (viewerLogins.size === 0) return false;
@@ -377,10 +399,13 @@ export function PullRequestsScreen(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
+        content: {
+          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          flexGrow: 1,
+        },
         pills: {
           gap: space.sm,
-          paddingHorizontal: space.md,
+          paddingHorizontal: embedded ? space.sm + 4 : space.md,
           paddingTop: space.xs,
           paddingBottom: space.sm,
         },
@@ -411,12 +436,8 @@ export function PullRequestsScreen(props: {
           alignItems: "center",
           gap: 5,
           paddingHorizontal: 13,
-          borderRadius: radii.pill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.control,
         },
-        pillButtonActive: { borderColor: colors.accent },
+        pillButtonActive: {},
         pillLabel: {
           maxWidth: 160,
           color: colors.textSecondary,
@@ -455,7 +476,7 @@ export function PullRequestsScreen(props: {
           fontWeight: "600",
         },
       }),
-    [colors],
+    [colors, embedded],
   );
 
   const firstRead = loading && snapshots.size === 0;
@@ -464,14 +485,16 @@ export function PullRequestsScreen(props: {
 
   return (
     <View style={{ flex: 1 }} testID="mobile-pull-requests">
-      <ScreenHeader
-        place
-        search={{
-          placeholder: MOBILE_COPY.searchPullRequests,
-          onChangeText: (query) => updateFilter({ query }),
-        }}
-        title={MOBILE_SCREEN_TITLES.pullRequests}
-      />
+      {embedded ? null : (
+        <ScreenHeader
+          place
+          search={{
+            placeholder: MOBILE_COPY.searchPullRequests,
+            onChangeText: (query) => updateFilter({ query }),
+          }}
+          title={MOBILE_SCREEN_TITLES.pullRequests}
+        />
+      )}
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
@@ -489,17 +512,27 @@ export function PullRequestsScreen(props: {
             accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
             accessibilityRole="button"
             onPress={() => setViewsOpen(true)}
-            style={[styles.pillButton, activeView !== undefined ? styles.pillButtonActive : null]}
             testID="mobile-prs-views"
           >
-            <Icon color={colors.textTertiary} name="bookmark-outline" size={14} />
-            <Text
-              numberOfLines={1}
-              style={[styles.pillLabel, activeView !== undefined ? styles.pillLabelActive : null]}
+            <LiquidGlassSurface
+              contentStyle={styles.pillButton}
+              interactive
+              radius={17}
+              tintColor={activeView !== undefined ? withAlpha(colors.accent, 0.14) : undefined}
             >
-              {viewsButtonLabel}
-            </Text>
-            <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+              <Icon
+                color={activeView !== undefined ? colors.accent : colors.textTertiary}
+                name="bookmark-outline"
+                size={14}
+              />
+              <Text
+                numberOfLines={1}
+                style={[styles.pillLabel, activeView !== undefined ? styles.pillLabelActive : null]}
+              >
+                {viewsButtonLabel}
+              </Text>
+              <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+            </LiquidGlassSurface>
           </Pressable>
           <ChoicePill
             onSelect={(groupBy) => updateFilter({ groupBy })}
@@ -571,17 +604,24 @@ export function PullRequestsScreen(props: {
               title={MOBILE_COPY.projects}
             />
           ) : null}
-          {filter.query.trim().length > 0 ? (
+          {/* The sidebar's own search field already shows its words. */}
+          {!embedded && filter.query.trim().length > 0 ? (
             <Pressable
               accessibilityLabel={`Clear search ${filter.query.trim()}`}
               accessibilityRole="button"
               onPress={() => updateFilter({ query: "" })}
-              style={[styles.pillButton, styles.pillButtonActive]}
               testID="mobile-prs-active-query"
             >
-              <Text numberOfLines={1} style={[styles.pillLabel, styles.pillLabelActive]}>
-                {`“${filter.query.trim()}” ×`}
-              </Text>
+              <LiquidGlassSurface
+                contentStyle={styles.pillButton}
+                interactive
+                radius={17}
+                tintColor={withAlpha(colors.accent, 0.14)}
+              >
+                <Text numberOfLines={1} style={[styles.pillLabel, styles.pillLabelActive]}>
+                  {`“${filter.query.trim()}” ×`}
+                </Text>
+              </LiquidGlassSurface>
             </Pressable>
           ) : null}
         </ChipStrip>
@@ -641,6 +681,7 @@ export function PullRequestsScreen(props: {
             }
             hideRepository={filter.groupBy === "repository"}
             hostLabel={severalHosts ? label : undefined}
+            inset={embedded}
             key={group.id}
             label={group.label}
             onOpen={(pullRequest) => openPullRequest(pullRequest)}
@@ -656,6 +697,7 @@ export function PullRequestsScreen(props: {
                   }
             }
             pullRequests={group.pullRequests}
+            selectedKey={props.selectedKey}
             testID={`mobile-pr-group-${group.id}`}
           />
         ))}

@@ -7,6 +7,7 @@ describe("mobile hardware keyboard shortcuts", () => {
     expect(ids).toEqual([
       "new-thread",
       "search",
+      "quick-open",
       "tab-home",
       "tab-threads",
       "tab-prs",

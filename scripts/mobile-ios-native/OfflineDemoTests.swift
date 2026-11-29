@@ -91,8 +91,8 @@ final class OfflineDemoTests: XCTestCase {
         menu.lifetime = .keepAlways
         add(menu)
         XCTAssertTrue(offered)
-        // Outside the menu and the lifted row, which closes it and changes nothing.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        // Outside the menu, the lifted row, and the Dynamic Island, which closes it and changes nothing.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
         XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
         tap(app.tabBars.buttons["Home"])
     }
@@ -267,7 +267,10 @@ final class OfflineDemoTests: XCTestCase {
                     if demo.waitForExistence(timeout: 30) && demo.isHittable { demo.tap() }
                     _ = element("mobile-mock-banner").waitForExistence(timeout: 30)
                 }
-                XCTAssertTrue(element("mobile-inbox-home").waitForExistence(timeout: 30))
+                XCTAssertTrue(
+                    element("mobile-inbox-home").waitForExistence(timeout: 30)
+                        || element("mobile-place-columns").waitForExistence(timeout: 5)
+                )
             case "tap": _ = control.waitForExistence(timeout: 10); control.tap()
             case "tab": tap(app.tabBars.buttons[target])
             case "press": _ = control.waitForExistence(timeout: 10); control.press(forDuration: 1.2)
@@ -281,7 +284,9 @@ final class OfflineDemoTests: XCTestCase {
                 XCUIDevice.shared.orientation =
                     target == "left" ? .landscapeLeft : target == "right" ? .landscapeRight : .portrait
             case "shot":
-                let picture = XCTAttachment(screenshot: app.screenshot())
+                // The whole screen: an iPad turned to landscape gave the
+                // app's picture in a portrait frame, cutting off its right side.
+                let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
                 picture.name = target
                 picture.lifetime = .keepAlways
                 add(picture)

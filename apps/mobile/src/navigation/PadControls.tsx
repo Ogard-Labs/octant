@@ -1,0 +1,264 @@
+import { useMemo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useTheme, withAlpha } from "../../design-system";
+import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { Icon } from "../ui/Icon";
+import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
+import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
+import { PointerHover } from "../ui/PointerHover";
+import type { MobileIconName } from "../ui/symbols";
+import type { ScreenHeaderAction } from "./ScreenHeader";
+import { shippedMobilePlaces, type MobilePlaceId } from "./places";
+
+/** Width of the trailing column the workbench keeps for its controls. */
+export const PAD_CONTROLS_WIDTH = 72;
+
+const ROUND = 48;
+const PLACE = 44;
+
+export interface PadControlsProps {
+  readonly topInset: number;
+  readonly bottomInset: number;
+  readonly activePlace: MobilePlaceId;
+  /** Settings is on top of the stage, so its button reads as the one chosen. */
+  readonly settingsOpen: boolean;
+  readonly inboxCount: number;
+  readonly onSelectPlace: (place: MobilePlaceId) => void;
+  readonly onOpenSettings: () => void;
+  readonly onNewThread: () => void;
+  readonly newDisabled: boolean;
+  readonly moreSections: ReadonlyArray<MoreMenuSection>;
+  /** The open page's everyday action, one tap away under More. */
+  readonly prominentAction?: ScreenHeaderAction | undefined;
+  /**
+   * A paired computer reconnecting or needing attention, or none paired yet:
+   * a dot on Settings, where the computers are, in place of a sidebar row.
+   */
+  readonly settingsNotice?: { readonly label: string; readonly tone: string } | undefined;
+}
+
+/**
+ * The workbench's controls in one trailing column on the stage's own ground,
+ * with no rail or border: New and More round buttons at the top (with the open
+ * page's everyday action under them), and Threads, Pull requests, Inbox and
+ * Settings in one vertical Liquid Glass capsule at the foot. The sidebar keeps
+ * only the list and its filters and search; with the places, the tools and
+ * the search stacked above it, the list started a third of the way down an
+ * iPad. Home is the stage itself while no thread is open, so it has no button.
+ */
+export function PadControls(props: PadControlsProps) {
+  const { colors, scheme } = useTheme();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        column: {
+          width: PAD_CONTROLS_WIDTH,
+          paddingTop: props.topInset + 8,
+          paddingBottom: Math.max(props.bottomInset, 12) + 4,
+          alignItems: "center",
+          justifyContent: "space-between",
+          backgroundColor: colors.canvas,
+        },
+        top: { alignItems: "center", gap: 12 },
+        round: {
+          width: ROUND,
+          height: ROUND,
+          borderRadius: ROUND / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        pressed: { opacity: 0.6 },
+        disabled: { opacity: 0.35 },
+        capsule: {
+          paddingVertical: 6,
+          paddingHorizontal: 6,
+          gap: 6,
+          alignItems: "center",
+        },
+        places: { gap: 6, alignItems: "center" },
+        place: {
+          width: PLACE,
+          height: PLACE,
+          borderRadius: PLACE / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        placeChosen: {
+          backgroundColor:
+            scheme === "dark" ? withAlpha(colors.textPrimary, 0.14) : withAlpha(colors.ink, 0.08),
+        },
+        badge: {
+          position: "absolute",
+          top: 3,
+          right: 1,
+          minWidth: 17,
+          height: 17,
+          borderRadius: 9,
+          paddingHorizontal: 4,
+          backgroundColor: colors.accent,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        badgeText: {
+          color: colors.sendLabel,
+          fontSize: 10,
+          fontWeight: "700",
+          fontVariant: ["tabular-nums"],
+        },
+        dot: {
+          position: "absolute",
+          top: 7,
+          right: 7,
+          width: 10,
+          height: 10,
+          borderRadius: 5,
+          borderWidth: 2,
+          borderColor: colors.canvas,
+        },
+      }),
+    [colors, props.bottomInset, props.topInset, scheme],
+  );
+
+  const placeButton = (input: {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: MobileIconName;
+    readonly chosenIcon: MobileIconName;
+    readonly chosen: boolean;
+    readonly badge?: number | undefined;
+    readonly dot?: string | undefined;
+    readonly spokenNote?: string | undefined;
+    readonly role: "tab" | "button";
+    readonly testID: string;
+    readonly onPress: () => void;
+  }) => (
+    <PointerHover effect="highlight" key={input.id} radius={PLACE / 2}>
+      <Pressable
+        accessibilityLabel={[
+          input.label,
+          input.badge === undefined || input.badge === 0 ? undefined : String(input.badge),
+          input.spokenNote,
+        ]
+          .filter((part) => part !== undefined)
+          .join(", ")}
+        accessibilityRole={input.role}
+        accessibilityState={{ selected: input.chosen }}
+        hitSlop={2}
+        onPress={input.onPress}
+        style={({ pressed }) => [
+          styles.place,
+          input.chosen ? styles.placeChosen : null,
+          pressed && !input.chosen ? styles.pressed : null,
+        ]}
+        testID={input.testID}
+      >
+        {/* The system marks the chosen tab with its filled symbol. */}
+        <Icon
+          color={input.chosen ? colors.accent : colors.textPrimary}
+          name={input.chosen ? input.chosenIcon : input.icon}
+          size={21}
+        />
+        {input.badge === undefined || input.badge === 0 ? null : (
+          <View style={styles.badge}>
+            <Text allowFontScaling={false} style={styles.badgeText}>
+              {input.badge > 99 ? "99+" : String(input.badge)}
+            </Text>
+          </View>
+        )}
+        {input.dot === undefined ? null : (
+          <View
+            style={[styles.dot, { backgroundColor: input.dot }]}
+            testID={`${input.testID}-dot`}
+          />
+        )}
+      </Pressable>
+    </PointerHover>
+  );
+  const prominent = props.prominentAction;
+
+  return (
+    <View style={styles.column} testID="mobile-pad-controls">
+      <LiquidGlassGroup style={styles.top}>
+        <PointerHover effect="highlight" radius={ROUND / 2}>
+          <LiquidGlassSurface interactive radius={ROUND / 2}>
+            <Pressable
+              accessibilityLabel={MOBILE_COPY.newThread}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: props.newDisabled }}
+              disabled={props.newDisabled}
+              onPress={props.onNewThread}
+              style={({ pressed }) => [
+                styles.round,
+                props.newDisabled ? styles.disabled : null,
+                pressed ? styles.pressed : null,
+              ]}
+              testID="mobile-new-thread"
+            >
+              <Icon color={colors.textPrimary} name="create-outline" size={21} />
+            </Pressable>
+          </LiquidGlassSurface>
+        </PointerHover>
+        <MoreMenu label={MOBILE_COPY.more} sections={props.moreSections} testID="mobile-stage-more">
+          <LiquidGlassSurface radius={ROUND / 2}>
+            <View style={styles.round}>
+              <Icon color={colors.textPrimary} name="ellipsis-horizontal" size={21} />
+            </View>
+          </LiquidGlassSurface>
+        </MoreMenu>
+        {prominent === undefined ? null : (
+          <PointerHover effect="highlight" radius={ROUND / 2}>
+            <LiquidGlassSurface interactive radius={ROUND / 2}>
+              <Pressable
+                accessibilityLabel={prominent.label}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: prominent.disabled === true }}
+                disabled={prominent.disabled === true}
+                onPress={prominent.onPress}
+                style={({ pressed }) => [
+                  styles.round,
+                  prominent.disabled === true ? styles.disabled : null,
+                  pressed ? styles.pressed : null,
+                ]}
+                testID="mobile-stage-prominent"
+              >
+                <Icon color={colors.textPrimary} name={prominent.icon} size={21} />
+              </Pressable>
+            </LiquidGlassSurface>
+          </PointerHover>
+        )}
+      </LiquidGlassGroup>
+
+      <LiquidGlassSurface contentStyle={styles.capsule} radius={(PLACE + 12) / 2}>
+        <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
+          {shippedMobilePlaces()
+            .filter((place) => place.id !== "home")
+            .map((place) =>
+              placeButton({
+                id: place.id,
+                label: place.label,
+                icon: place.icon,
+                chosenIcon: place.selectedIcon,
+                chosen: !props.settingsOpen && props.activePlace === place.id,
+                badge: place.id === "inbox" ? props.inboxCount : undefined,
+                role: "tab",
+                testID: `mobile-tab-${place.id}`,
+                onPress: () => props.onSelectPlace(place.id),
+              }),
+            )}
+        </View>
+        {placeButton({
+          id: "settings",
+          label: MOBILE_SCREEN_TITLES.settings,
+          icon: "settings-outline",
+          chosenIcon: "settings",
+          chosen: props.settingsOpen,
+          dot: props.settingsNotice?.tone,
+          spokenNote: props.settingsNotice?.label,
+          role: "button",
+          testID: "mobile-home-settings",
+          onPress: props.onOpenSettings,
+        })}
+      </LiquidGlassSurface>
+    </View>
+  );
+}

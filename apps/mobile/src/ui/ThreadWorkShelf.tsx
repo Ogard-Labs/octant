@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ThreadFollowUp, ThreadWorkItem } from "@octant/contracts";
 import { Icon } from "./Icon";
-import { GlassSurface, radii, space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import { MOBILE_COPY } from "../copy";
 
 function isHistoryItem(item: ThreadWorkItem): boolean {
@@ -96,7 +97,7 @@ export function ThreadWorkShelf(props: {
 
   return (
     <View style={styles.wrap} testID={props.testID ?? "mobile-thread-work-shelf"}>
-      <GlassSurface material="thin" radius={radii.md}>
+      <LiquidGlassSurface radius={radii.md}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
@@ -135,10 +136,9 @@ export function ThreadWorkShelf(props: {
         {expanded ? (
           <View style={styles.list}>
             {currentItems.map((item) => (
-              <GlassSurface
+              <LiquidGlassSurface
                 contentStyle={styles.itemPad}
                 key={String(item.id)}
-                material="thin"
                 radius={radii.sm}
               >
                 <Text style={styles.itemTitle}>{item.title}</Text>
@@ -170,11 +170,11 @@ export function ThreadWorkShelf(props: {
                     ) : null}
                   </View>
                 ) : null}
-              </GlassSurface>
+              </LiquidGlassSurface>
             ))}
           </View>
         ) : null}
-      </GlassSurface>
+      </LiquidGlassSurface>
     </View>
   );
 }
