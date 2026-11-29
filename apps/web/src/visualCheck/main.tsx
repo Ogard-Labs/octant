@@ -119,6 +119,11 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
       if (scene?.open !== undefined) {
         const trigger = document.querySelector<HTMLElement>(scene.open);
         if (trigger === null) throw new Error(`Scene ${props.id} has no ${scene.open} to open.`);
+        // A person opens these with the pointer, whose press records the
+        // modality (inputModality.ts). A scripted click presses nothing, so
+        // the menu's first row drew the keyboard edge the app never shows
+        // a pointer-opened menu (mode-picker, 2026-11-29).
+        document.documentElement.dataset.octantInput = "pointer";
         trigger.click();
         for (let frame = 0; frame < 4; frame += 1) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
