@@ -783,7 +783,9 @@
   font-size: var(--oct-text-xs);
 }
 
-.project-dialog__git-init {
+/* Two classes, so the dialog's grid for a field label does not stack the box
+   on its own line above its words. */
+.project-dialog .project-dialog__git-init {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;

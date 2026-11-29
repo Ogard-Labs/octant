@@ -1522,9 +1522,12 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    the tick has to be drawn here. Two borders on a rotated box keep it a shape
    rather than an asset: no icon font, no data URI, and no colour of its own
    beyond the recipe's own foreground token. */
+/* A square: the control radius less the box's step down from a control. At
+   the full control radius (8px) a 14px box drew as a round dot. */
 .octant-checkbox {
   display: inline-grid;
   place-content: center;
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
 }
 .octant-checkbox::after {
   content: "";

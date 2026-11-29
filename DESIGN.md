@@ -1130,7 +1130,7 @@ float follows [Translucency](#translucency).
 ### OctantCheckbox
 
 - **Purpose.** A checkbox as a styled native input.
-- **Tokens.** 14px square, `--oct-radius-sm` less its size step, 1px
+- **Tokens.** 14px square, `--oct-radius-sm` less its size step (4px), 1px
   `--octant-divider-strong` edge; checked fills with the primary and draws a
   2.5-stroke tick in the primary foreground.
 - **States.** Checked, disabled 0.75, `aria-invalid`; checked focus takes the
