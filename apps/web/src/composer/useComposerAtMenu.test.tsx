@@ -130,9 +130,13 @@ describe("composer / menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "/");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Open SettingsSettings",
-      "/reviewProvider commands · Claude Code's own · <pr> · Review a pull request",
+      "Open Settings",
+      "/reviewClaude Code's own · <pr> · Review a pull request",
     ]);
+    // Each group's name is said once, as the label over its rows.
+    expect(screen.getByRole("group", { name: "Provider commands" })).toContainElement(
+      screen.getByRole("option", { name: /\/review/ }),
+    );
     await user.click(screen.getByRole("option", { name: /\/review/ }));
     expect(message).toHaveValue("/review ");
   });
@@ -152,7 +156,7 @@ describe("composer @ menu", () => {
     await user.clear(message);
     await user.type(message, "/");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Open SettingsSettings",
+      "Open Settings",
     ]);
   });
 

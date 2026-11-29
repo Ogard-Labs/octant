@@ -28,6 +28,7 @@ import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
 import "./composer-plan-usage.css";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
+import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
 import type { ComposerStashBinding } from "./useComposerStash";
@@ -352,6 +353,20 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     if (prompt !== null) observer.observe(prompt);
     return () => observer.disconnect();
   }, [props.held]);
+  // A typeahead floats over the page rather than growing the box. It opens
+  // above the box, over the transcript, unless the box stands in the upper half
+  // of the window (a start screen with its cards below), where it opens below.
+  // The side is settled when it opens and kept while it stays open.
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (surface === null) return;
+    const open =
+      surface.querySelector(
+        ":scope > :is(.chat-composer__command-typeahead, .thread-mention__typeahead)",
+      ) !== null;
+    if (!open) delete surface.dataset["typeaheadSide"];
+    else surface.dataset["typeaheadSide"] ??= sideWithRoom("top", surface);
+  });
   const noticeCard = (
     <ComposerNoticeCard idPrefix={noticeIdPrefix} notices={cards}>
       <SandboxRestrictionsNotice />
