@@ -606,8 +606,16 @@ adds **Make it private** before Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the
 person) and only then sets it to 0700, relaunches, and lets the unchanged
 start-up check run again; a folder owned by another account or reached
-through a symbolic link keeps only the instructions and Quit. The startup check
-itself is never loosened. The page is a static document loaded as a data URL into a sandboxed,
+through a symbolic link keeps only the instructions and Quit. A data path with
+a symbolic link anywhere on it is named with the link and what to change: point
+`OCTANT_DATA_DIR` at the real folder, or move the data to a path without links.
+On macOS and Linux the entry resolves the host paths before it loads the
+host-owning desktop, which resolves them while it is still being evaluated and
+so cannot show anything about a refusal; before this the app quit with an
+uncaught exception and no window (packaged app, 2026-11-29). Nothing has been
+started or claimed at that point, and Octant keeps that window's browser files
+in a temporary folder, never in the refused folder or the default one. The
+startup check itself is never loosened. The page is a static document loaded as a data URL into a sandboxed,
 context-isolated window with no preload and no script, so it needs no renderer
 or host, loads nothing from the network, and refuses every navigation but its
 Quit link. SIGTERM, SIGINT, a logout or shutdown request, the Quit menu item,

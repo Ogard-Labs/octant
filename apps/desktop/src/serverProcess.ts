@@ -1,5 +1,6 @@
 import { probeLocalHost, type LocalHostProbe } from "./localHostProbe";
 export { probeLocalHost, type LocalHostProbe } from "./localHostProbe";
+export { formatDesktopStartupFailure } from "./startupFailureCopy";
 import { createServer, type AddressInfo } from "node:net";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
@@ -355,46 +356,6 @@ export class ServerExitedBeforeReady extends Error {
     );
     this.name = "ServerExitedBeforeReady";
   }
-}
-
-/**
- * Why Octant did not start, in words a person can act on. Every path refusal
- * names the folder and what to change; until 2026-11-29 a data folder made
- * with default permissions read "Octant host path validation failed
- * (unsafe-mode)" with only Quit.
- */
-export function formatDesktopStartupFailure(
-  error: unknown,
-  platform: NodeJS.Platform = process.platform,
-): string {
-  if (error instanceof HostRuntimePathError) {
-    const folder = error.path ?? "Octant's data folder";
-    const computer = platform === "darwin" ? "this Mac" : "this computer";
-    switch (error.code) {
-      case "unsafe-mode":
-        return (
-          `Octant keeps your data in ${folder} and starts only when that folder is yours ` +
-          `alone, with permissions 700. Its permissions are different now, so other accounts ` +
-          `on ${computer} may be able to open it. Make it private sets them to 700, or run ` +
-          `chmod 700 on the folder yourself and open Octant again.`
-        );
-      case "unsafe-owner":
-        return (
-          `${folder} belongs to another account on ${computer}. Octant keeps your data only ` +
-          `in a folder you own. Give the folder to your account, or move it aside so Octant ` +
-          `makes a new one, then open Octant again.`
-        );
-      case "unsafe-symlink":
-        return (
-          `${folder} is a symbolic link. Octant keeps your data only in a real folder. ` +
-          `Replace the link with the folder it points to, then open Octant again.`
-        );
-      default:
-        return `Octant could not use ${folder}. ${error.message}`;
-    }
-  }
-  if (error instanceof Error) return error.message;
-  return "Octant could not start its local server.";
 }
 
 /**

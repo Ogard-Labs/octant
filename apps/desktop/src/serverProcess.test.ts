@@ -1207,6 +1207,22 @@ describe("desktop startup failure copy", () => {
     ).toBeUndefined();
   });
 
+  it("says what to change, with the path, for a data folder reached through a symbolic link", () => {
+    const refusal = new HostRuntimePathError("unsafe-symlink", "linked", "/Users/someone/QA");
+    const message = formatDesktopStartupFailure(refusal, "darwin");
+    expect(message).toContain("symbolic link: /Users/someone/QA.");
+    expect(message).toContain("Point OCTANT_DATA_DIR at the real folder");
+    expect(message).toContain("move the data to a path without links");
+    expect(
+      startupFailureRepair(refusal, {
+        makePrivate: vi.fn(),
+        relaunch: vi.fn(),
+        quit: vi.fn(),
+        log: vi.fn(),
+      }),
+    ).toBeUndefined();
+  });
+
   it("keeps an unrelated startup error as its original message", () => {
     expect(formatDesktopStartupFailure(new ServerReadyTimeout(15_000, "request-failed", 147))).toBe(
       "Octant storage did not become ready within 15000ms (last probe: request-failed; attempts: 147).",

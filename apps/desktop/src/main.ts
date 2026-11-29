@@ -363,6 +363,7 @@ import {
   EXTENSION_BRIDGE_PRELOAD_FILENAME,
   KEYCHAIN_HELPER_FILENAME,
   resolveDesktopHostRuntimePaths,
+  resolveStartingHostRuntimePaths,
   resolveDesktopNativeHelperPath,
   WINDOWS_CREDENTIAL_HELPER_FILENAME,
   WINDOWS_HOST_OWNER_FILENAME,
@@ -1426,13 +1427,11 @@ const desktopWindowsHost = (() => {
 })();
 const desktopHostRuntimePaths =
   desktopWindowsHost === undefined
-    ? resolveDesktopHostRuntimePaths(
-        desktopHostStartup.configuredDataDirectory,
+    ? resolveStartingHostRuntimePaths(
+        desktopHostStartup,
         app.getPath("appData"),
         process.platform,
-        desktopHostStartup.logsDirectory === undefined
-          ? process.env
-          : { ...process.env, OCTANT_LOGS_DIR: desktopHostStartup.logsDirectory },
+        process.env,
       )
     : undefined;
 function desktopPosixHostPaths(): HostRuntimePaths {
