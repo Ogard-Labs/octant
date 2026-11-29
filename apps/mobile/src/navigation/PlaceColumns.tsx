@@ -17,7 +17,7 @@ import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { ThreadScreen } from "../inbox/ThreadScreen";
 import { columnsChange, listColumnWidth, showsColumns } from "./columns";
-import type { MobileStackParams } from "./routes";
+import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
 type OpenThread = (row: MobileInboxRow, focusTurnId?: string) => void;
 
@@ -113,6 +113,9 @@ export function PlaceColumns(props: {
                 ) : (
                   <SafeAreaView edges={[...THREAD_EDGES]} style={styles.fill}>
                     <OpenThreadColumn
+                      onOpenPullRequest={(pullRequest) =>
+                        navigation.push("pullRequest", pullRequest)
+                      }
                       onOpenThread={(row) => setOpen({ row })}
                       open={open}
                       placeFocused={placeFocused}
@@ -141,6 +144,7 @@ function ColumnTree(props: { readonly children: ReactNode }) {
 function OpenThreadColumn(props: {
   readonly open: Open;
   readonly onOpenThread: (row: MobileInboxRow) => void;
+  readonly onOpenPullRequest: (pullRequest: MobilePullRequestRouteParams) => void;
   /** Whether the place is on screen; the column's own tree is always focused. */
   readonly placeFocused: boolean;
 }) {
@@ -157,6 +161,7 @@ function OpenThreadColumn(props: {
     <ThreadScreen
       focusTurnId={focusTurnId}
       key={rowKey(row)}
+      onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
       selected={row}
     />

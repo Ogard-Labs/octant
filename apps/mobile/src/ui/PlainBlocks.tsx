@@ -163,12 +163,29 @@ function BlockView(props: {
     case "list":
       return (
         <View style={{ gap: 4 }}>
-          {block.items.map((item, index) => (
-            <Text key={`${index}:${item.slice(0, 12)}`} style={styles.listItem}>
-              {block.ordered ? `${index + 1}. ` : "• "}
-              {item}
-            </Text>
-          ))}
+          {block.items.map((item, index) => {
+            const task = !block.ordered ? /^\[([ xX])\]\s+([\s\S]*)$/.exec(item) : null;
+            if (task !== null) {
+              const checked = task[1]?.toLowerCase() === "x";
+              const label = task[2] ?? "";
+              return (
+                <Text
+                  accessibilityLabel={`${checked ? "Checked" : "Unchecked"}: ${label}`}
+                  key={`${index}:${item.slice(0, 12)}`}
+                  style={styles.listItem}
+                >
+                  {checked ? "☑ " : "☐ "}
+                  {renderInline(label, styles.inlineCode)}
+                </Text>
+              );
+            }
+            return (
+              <Text key={`${index}:${item.slice(0, 12)}`} style={styles.listItem}>
+                {block.ordered ? `${index + 1}. ` : "• "}
+                {item}
+              </Text>
+            );
+          })}
         </View>
       );
     case "code":

@@ -51,6 +51,7 @@ vi.mock("../notifications/mobilePushRegistrationBook", () => ({
   mobilePushRegistrationBook: () => ({}),
 }));
 vi.mock("react-native-screens", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({ preferences: { effect: "none", picture: "plain" } }),

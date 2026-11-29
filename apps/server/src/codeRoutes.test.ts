@@ -3601,7 +3601,14 @@ describe("Code project pull-request detail routes", () => {
     expect(mergeProjectPullRequest).not.toHaveBeenCalled();
   });
 
-  function remoteDeviceRequest(path: string, body: unknown) {
+  function remoteDeviceRequest(
+    path: string,
+    body: unknown,
+    device?: Pick<
+      Parameters<typeof createRemoteDevicePrincipal>[0],
+      "admittedBy" | "accessLevel"
+    > & { readonly origin?: string },
+  ) {
     const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
     const remoteRequest = request(path, {
       method: "POST",
@@ -3613,10 +3620,12 @@ describe("Code project pull-request detail routes", () => {
         hostId: "local" as never,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
-        origin: "https://octant.invalid",
+        origin: device?.origin ?? "https://octant.invalid",
         protocolVersion: 1,
         capabilityDigest: "b".repeat(64),
         sessionId: "00000000-0000-4000-8000-000000000918" as never,
+        ...(device?.admittedBy === undefined ? {} : { admittedBy: device.admittedBy }),
+        ...(device?.accessLevel === undefined ? {} : { accessLevel: device.accessLevel }),
       }),
       scopeId: remoteDeviceId as never,
     });
@@ -3908,6 +3917,81 @@ describe("Code project pull-request detail routes", () => {
       expect.any(AbortSignal),
       "local-window",
     );
+  });
+
+  it("serves pull-request actions and action-context to a Full-access device paired by the host's person as that device, and refuses restricted or hub-introduced devices", async () => {
+    const actOnProjectPullRequest = vi.fn(async () => ({ status: "done" as const }));
+    const context = {
+      status: "read" as const,
+      labels: ["bug"],
+      repositoryLabels: ["bug", "p1"],
+      reviewThreads: [],
+    };
+    const readProjectPullRequestActionContext = vi.fn(async () => context);
+    const route = routeFixture({
+      actOnProjectPullRequest,
+      readProjectPullRequestActionContext,
+    });
+    const comment = { kind: "comment", ...detailQuery, body: "Looks good from phone." };
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
+
+    const contextResponse = await route(
+      remoteDeviceRequest("/api/code/project-pull-requests/action-context", detailQuery, {
+        admittedBy: "host-person",
+      }),
+    );
+    const actionResponse = await route(
+      remoteDeviceRequest("/api/code/project-pull-requests/actions", comment, {
+        admittedBy: "host-person",
+      }),
+    );
+
+    expect(contextResponse?.status).toBe(200);
+    expect(await contextResponse!.json()).toEqual(context);
+    expect(readProjectPullRequestActionContext).toHaveBeenCalledWith(
+      remoteDeviceId,
+      detailQuery,
+      expect.any(AbortSignal),
+      "local-window",
+    );
+
+    expect(actionResponse?.status).toBe(200);
+    expect(await actionResponse!.json()).toEqual({ status: "done" });
+    expect(actOnProjectPullRequest).toHaveBeenCalledWith(
+      remoteDeviceId,
+      comment,
+      expect.any(AbortSignal),
+      "local-window",
+      {
+        kind: "remote-device",
+        actorId: remoteDeviceId,
+        deviceId: remoteDeviceId,
+      },
+    );
+
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refusedContext = await route(
+        remoteDeviceRequest(
+          "/api/code/project-pull-requests/action-context",
+          detailQuery,
+          refusedDevice,
+        ),
+      );
+      const refusedAction = await route(
+        remoteDeviceRequest("/api/code/project-pull-requests/actions", comment, refusedDevice),
+      );
+      expect(refusedContext?.status).toBe(403);
+      expect(refusedAction?.status).toBe(403);
+    }
+
+    expect(readProjectPullRequestActionContext).toHaveBeenCalledTimes(1);
+    expect(actOnProjectPullRequest).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an invalid pull-request action before the service", async () => {

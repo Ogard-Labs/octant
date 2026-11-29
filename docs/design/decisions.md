@@ -1279,7 +1279,6 @@ Not built yet:
 
 - Complete forge enforcement for arbitrary scripts and hidden targets: a shell command's real target cannot always be read.
 - The default-branch push switch in the interface: hidden until an agent push path to the default branch exists; the server field and rule stay.
-- The review pane's actions on a paired device: decided (2026-11-12), but the action-context read still answers 403 to a paired device.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
@@ -1295,7 +1294,6 @@ A person merges an open pull request from its review. A Code thread's agent merg
 
 Not built yet:
 
-- Stack merge on the phone: only the web renderer offers it.
 - Owner unlock (a host switch, off by default): decided, no code yet. When on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
@@ -3891,7 +3889,7 @@ The host is authoritative for mode, Project, thread, provider, approval and Done
 - Words are the one thing that may wait on the phone (maintainer decision, 2026-11-25): a plain follow-up to an existing thread, written while its computer cannot be reached, sealed on the phone and sent once through the thread's own queue by an unlocked, foreground session. No approval, answer, stop, merge, setting, row action, file or new thread waits. The thread list outlives a restart, sealed and bound to the pairing ([Mobile maturity](mobile-maturity.md)).
 - A running turn can be stopped from the phone, naming the turn the person saw; a message written meanwhile goes to the thread's queue on the computer, where a waiting one can be edited, sent now or removed (maintainer request, 2026-11-25).
 - A device the host's own person paired at Full reads each subagent of a thread whose Project is active on the computer and can stop one. A restricted device cannot. Steering a subagent stays on the computer. The thread shows them as a counted pill over the composer that opens Agents (maintainer request, 2026-11-26).
-- The phone's Pull requests place lists every paired computer's tracked pull requests with checks, review and merge state, and merges under the thread panel's rules. The person's Full device turns Babysit on or off for a linked thread there (maintainer request, 2026-11-26).
+- The phone's Pull requests place lists every paired computer's tracked pull requests grouped by status or repository with search, filters (state, needs my review, computer, Project), sort, phone-only saved filter views, and stale-host retention; opening a pull request (from the Pull requests tab or from a Code thread's linked pull request) shows its overview, description task list, checks, native file diffs, commits, conversation, host-mediated actions (comment, reply, approve, request changes, close, reopen, labels when carried), Babysit, Start a Code thread, and Merge, Merge when ready, and Merge stack under the host's freshness, reviewed-head, and owner-unlock checks (maintainer request, 2026-11-26).
 
 Not built yet:
 
