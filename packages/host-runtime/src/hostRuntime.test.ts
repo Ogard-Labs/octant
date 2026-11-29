@@ -31,6 +31,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 import {
   clearHostRuntimeProjections,
   HostRuntimePathError,
+  makeHostRuntimeDirectoryPrivate,
   acquireHostRuntimeOwner,
   HostRuntimeOwnershipError,
   decodeOwnerReceipt,
@@ -299,6 +300,52 @@ describe("host runtime paths", () => {
       path: paths.dataDirectory,
       message: "Octant runtime paths must not be accessible to group or other users.",
     });
+  });
+
+  it("makes the person's own too-open data folder private, after which the unchanged check passes", async () => {
+    const runtimeBase = await realpath(tmpdir());
+    const root = await mkdtemp(join(runtimeBase, "octant-host-private-"));
+    temporaryRoots.push(root);
+    const dataDirectory = join(root, "data");
+    const uid = process.getuid?.() ?? 1000;
+    const paths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: dataDirectory },
+      platform: filesystemTestPlatform,
+      home: join(root, "home"),
+      temporaryDirectory: runtimeBase,
+      uid,
+    });
+    await prepareHostRuntimePaths(paths);
+    await chmod(dataDirectory, 0o755);
+
+    await expect(makeHostRuntimeDirectoryPrivate(paths.dataDirectory, uid)).resolves.toEqual({
+      status: "made-private",
+      path: paths.dataDirectory,
+    });
+    expect((await lstat(paths.dataDirectory)).mode & 0o777).toBe(0o700);
+    await expect(prepareHostRuntimePaths(paths)).resolves.toBeUndefined();
+  });
+
+  it("refuses to change a folder that is another account's or reached through a symbolic link", async () => {
+    const runtimeBase = await realpath(tmpdir());
+    const root = await mkdtemp(join(runtimeBase, "octant-host-private-refused-"));
+    temporaryRoots.push(root);
+    const realData = join(root, "real-data");
+    const linkedData = join(root, "linked-data");
+    await mkdir(realData, { mode: 0o755 });
+    await chmod(realData, 0o755);
+    await symlink(realData, linkedData);
+    const uid = process.getuid?.() ?? 1000;
+
+    await expect(makeHostRuntimeDirectoryPrivate(linkedData, uid)).resolves.toMatchObject({
+      status: "refused",
+      reason: "symbolic-link",
+    });
+    await expect(makeHostRuntimeDirectoryPrivate(realData, uid + 1)).resolves.toMatchObject({
+      status: "refused",
+      reason: "not-yours",
+    });
+    expect((await lstat(realData)).mode & 0o777).toBe(0o755);
   });
 });
 

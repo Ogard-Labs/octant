@@ -135,6 +135,22 @@ describe("ModelPicker", () => {
     expect(screen.getByText("DeepSeek Production")).toBeVisible();
     expect(screen.getByText("OpenAI-compatible HTTP")).toBeVisible();
     expect(screen.getByText("gateway.example")).toBeVisible();
+    expect(screen.getByText("This computer")).toBeVisible();
+    expect(screen.queryByText("Local host")).toBeNull();
+  });
+
+  it("names a coding agent once, as the person knows it, when the provider carries that name", () => {
+    const claude = {
+      ...openAiInstance("10000000-0000-4000-8000-000000000009", "Claude Code"),
+      driverKind: "claude",
+      configuration: { kind: "claude-agent-sdk", authentication: "subscription" },
+    } as ProviderInstance;
+    const observedByInstance = new Map([
+      [claude.id, observed(claude.id, [model({ id: "opus", displayName: "Opus 5.5" })])],
+    ]);
+    render(<ModelPicker groups={groups([claude], observedByInstance)} onSelect={vi.fn()} />);
+    expect(screen.getAllByText("Claude Code")).toHaveLength(1);
+    expect(screen.queryByText(/Agent SDK/)).toBeNull();
   });
 
   it("shows evidence-backed badges for a tool-capable, vision, reasoning model", () => {

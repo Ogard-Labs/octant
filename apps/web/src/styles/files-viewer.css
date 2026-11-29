@@ -413,7 +413,7 @@
 }
 
 /* The Files tool in a Code thread: the open files are the pane bar's tabs, the
-   editor fills the pane and the tree is a 260px column at the right with its
+   editor fills the pane and the tree is a column at the right with its
    filter on top. The container is sized by the dock, so the editor has its
    final size from the first frame whatever is open. */
 .code-files-viewer {
@@ -503,12 +503,14 @@
   text-align: center;
 }
 
+/* 260px, narrowing with the pane to 180px (28% of it), so a narrow window
+   keeps its room for the file: at 760px the tree held 260px of it. */
 .code-files-viewer__tree {
   display: flex;
-  width: 260px;
+  width: clamp(180px, 28%, 260px);
   min-width: 0;
   min-height: 0;
-  flex: 0 0 260px;
+  flex: 0 0 clamp(180px, 28%, 260px);
   flex-direction: column;
   box-shadow: inset 1px 0 0 var(--octant-pane-line, var(--octant-border-soft));
 }

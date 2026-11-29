@@ -496,16 +496,20 @@
   flex: 0 0 auto;
 }
 
-/* A cap per name, so one long task cannot squeeze the next one to a few letters. */
+/* A name is cut in words before it is drawn (one long task cannot squeeze the
+   next to a few letters); the ellipsis here is only for a line narrower than
+   the cut names. The name is in the primary ink against the line's secondary
+   ink: an underline at rest made the head read as a web page, so only the
+   pointer draws one. */
 .composer-subagents__name {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 28ch;
   overflow: hidden;
+  color: var(--oct-fg);
   text-overflow: ellipsis;
 }
 
-.composer-subagents__name--link {
+.composer-subagents__name--open {
   display: block;
   height: auto;
   padding: 0;
@@ -513,14 +517,11 @@
   font-weight: normal;
   text-align: start;
   white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-color: var(--oct-hairline);
   text-underline-offset: 2px;
-  cursor: pointer;
 }
 
-.composer-subagents__name--link:hover {
-  text-decoration-color: currentcolor;
+.composer-subagents__name--open:hover {
+  text-decoration: underline;
 }
 
 .composer-subagents__body {
@@ -761,10 +762,13 @@
   padding: var(--oct-space-3) 0 0;
 }
 
+/* The finished child's quiet line starts where the turn's subagent rows do
+   (their 2px inset), and where its card starts once opened. Centred, it was
+   the one line in the thread off the column's left edge (seen 2026-11-29). */
 .child-result-quiet {
   display: grid;
   min-width: 0;
-  justify-items: center;
+  justify-items: start;
   gap: var(--oct-space-1);
 }
 
@@ -773,9 +777,10 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--oct-space-2);
   margin: 0;
+  padding-inline: 2px;
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }

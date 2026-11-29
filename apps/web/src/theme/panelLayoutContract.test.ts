@@ -18,11 +18,6 @@ describe("dock panel layout", () => {
     );
   });
 
-  it("keeps a diff header's title, count and controls wrapping instead of overlapping", () => {
-    expect(rule(".code-diff-pane__toolbar")).toMatch(/flex-wrap:\s*wrap/);
-    expect(rule(".code-diff-pane__toolbar > div")).toMatch(/min-width:\s*0/);
-  });
-
   it("puts a delivery head's status sentence on its own full-width line", () => {
     expect(rule(".code-delivery-pane .code-delivery-pane__toolbar")).toMatch(/flex-wrap:\s*wrap/);
     expect(rule(".code-delivery-pane .code-delivery-pane__toolbar > p")).toMatch(

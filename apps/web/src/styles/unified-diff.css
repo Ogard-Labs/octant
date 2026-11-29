@@ -1,4 +1,10 @@
+/* The add and remove tints are one strength of their own diff inks, so the
+   two read as a pair in either theme. They were the general success and
+   danger washes, and in the light theme the success wash is an opaque
+   surface: an added line read about twice as heavy as a removed one. */
 .unified-diff {
+  --unified-diff-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
+  --unified-diff-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
@@ -119,7 +125,7 @@
 }
 
 .unified-diff__line[data-kind="added"] {
-  background: var(--oct-success-soft);
+  background: var(--unified-diff-added);
 }
 
 .unified-diff__line[data-kind="added"] .unified-diff__marker {
@@ -127,7 +133,7 @@
 }
 
 .unified-diff__line[data-kind="removed"] {
-  background: var(--oct-danger-soft);
+  background: var(--unified-diff-removed);
 }
 
 .unified-diff__line[data-kind="removed"] .unified-diff__marker {
@@ -140,11 +146,11 @@
 }
 
 .unified-diff__meta[data-kind="added"] {
-  background: var(--oct-success-soft);
+  background: var(--unified-diff-added);
 }
 
 .unified-diff__meta[data-kind="removed"] {
-  background: var(--oct-danger-soft);
+  background: var(--unified-diff-removed);
 }
 
 .unified-diff__gap td {

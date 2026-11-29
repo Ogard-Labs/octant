@@ -181,6 +181,33 @@ describe("the window that shows a failed start", () => {
     expect(quit).not.toHaveBeenCalled();
   });
 
+  it("says why a refused second way forward did nothing, and lets it be pressed again", async () => {
+    // A refusal that only reached the log left a live-looking button that did nothing.
+    const fake = fakeWindow();
+    const run = vi
+      .fn<() => Promise<string | undefined>>()
+      .mockResolvedValueOnce("Octant did not change the folder: it now belongs to another account.")
+      .mockResolvedValueOnce(undefined);
+    await showStartupFailureWindow({
+      ready: async () => undefined,
+      quitRequested: () => false,
+      createWindow: () => fake.window,
+      title: "Octant",
+      message: "The data folder is open to other accounts.",
+      quit: vi.fn(),
+      alternative: { label: "Make it private", run },
+    });
+
+    fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
+    await vi.waitFor(() =>
+      expect(fake.calls.at(-1)).toContain("it now belongs to another account."),
+    );
+    expect(fake.calls.at(-1)).toContain("The data folder is open to other accounts.");
+
+    fake.navigate(STARTUP_FAILURE_ALTERNATIVE_URL);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+  });
+
   it("ignores the second way forward when the window offered none", async () => {
     const fake = fakeWindow();
     const quit = vi.fn();

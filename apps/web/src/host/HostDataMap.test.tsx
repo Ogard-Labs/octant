@@ -139,6 +139,41 @@ describe("HostDataMapView", () => {
     expect(screen.queryByRole("button", { name: /purge/i })).not.toBeInTheDocument();
   });
 
+  it("names where history lives once, counts credentials, and keeps Projects in one section", () => {
+    render(<HostDataMapView report={populated} />);
+
+    // One file for history and the workspace is listed once, in plain words.
+    expect(screen.queryByText("Journal")).not.toBeInTheDocument();
+    expect(screen.queryByText("Projections")).not.toBeInTheDocument();
+    expect(screen.queryByText("Current state")).not.toBeInTheDocument();
+    expect(screen.getAllByText("History").length).toBe(2);
+    // The Keychain names wait behind a count.
+    expect(screen.getByText("Keychain · 2 items")).toBeVisible();
+    expect(screen.getByText("app.octant.host-identity.v1")).not.toBeVisible();
+    // A Project is a part of the Projects section, not a section of its own.
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Data map", "Projects", "Purge and export"]);
+    expect(screen.getByRole("region", { name: "Notes" })).toBeInTheDocument();
+  });
+
+  it("lists the workspace beside history when the host keeps it in its own file", () => {
+    render(
+      <HostDataMapView
+        report={{
+          ...populated,
+          host: {
+            ...populated.host,
+            projections: { kind: "known", path: "/Users/ada/Octant/workspace.sqlite3" },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Current state")).toBeInTheDocument();
+    expect(screen.getByText("/Users/ada/Octant/workspace.sqlite3")).toBeInTheDocument();
+  });
+
   it("renders unknown rather than guessing missing categories", () => {
     const unknown: HostDataMap = {
       host: {

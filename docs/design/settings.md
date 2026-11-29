@@ -100,7 +100,16 @@ were pages of one and two controls, and Access was the other half of the
 question Permissions answers, so the rail listed three pages a person rarely
 needed alone; links to those pages open the page that holds them now. Data &
 storage holds what the host keeps (data map, caches, backup, recovery, export,
-retention, purge). AI
+retention, purge). Its data map names things for what they hold: **History**
+is the record of everything that happened on this computer, and **Current
+state**, rebuilt from it, is listed only when it is a separate file (not
+"Workspace", a word the app already uses for other things) (both were "Journal"
+and "Projections", one file listed twice); credentials read "Keychain · 9
+items" ("Credential store" off a Mac) with the service names behind a
+disclosure; paths and service names are in the code face; and every Project
+sits in one **Projects** section, so the On this page row names only the page's
+own sections. That row fades at whichever edge has more, so a cut chip reads as
+more to scroll to (maintainer request, 2026-11-29). AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the
@@ -190,6 +199,18 @@ control this computer cannot use keeps its row and says why: it is in no hub,
 the entrance is off, the hub did not name it a standby, or the window is a
 paired browser. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
+
+**Paired devices** on Settings › Remote access is Settings rows, not a form
+(maintainer request, 2026-11-29): Pause remote access is a row in a card of
+its own, then one card with a row per device (its name, then where it connects
+from and "Last seen 2h ago" in the meta ink, with its access select at the
+width of its longest level, Rename and Revoke trailing), and Revoke all in a
+last card of its own. A pairing request above is a row with its comparison
+code and key fingerprint in the code face and Access, Approve and Deny
+trailing. A device's name is said once; the controls repeat it only in their
+accessible names ("Revoke Living room laptop"). A paired browser's Computer
+settings draws the same rows, with a New device row (network and Pair another
+device) and an Every device row (revoke all, sign out the others, pause) last.
 
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
@@ -804,8 +825,16 @@ says "(default)" with Cancel ([Thread view: usage-limit strip](thread-view.md#us
 maintainer decision, 2026-11-26).
 
 The Usage destination opens local provider history by default when that host
-supports it. Octant records remain a separate source; the two totals are never
-added. A period change replaces the query, cancels the previous read, and cannot
+supports it. Its sources are named for what a person reads (maintainer
+request, 2026-11-29; they were Provider history, Octant records and
+Diagnostics): **Spending** is the providers' own history on this computer, with
+cost; **Requests** is what Octant counted itself, requests and tokens with no
+prices; **Turn health** is how turns went; and **Benchmarks** follows where the
+host offers it. Spending and Requests stay separate sources; the two totals are
+never added. How exact the Requests totals are is one meta line in words ("13
+exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
+on one line in the 24px between the toolbar and Overview, so an empty state
+leaves no gap there. A period change replaces the query, cancels the previous read, and cannot
 render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
@@ -845,7 +874,7 @@ history comes from, that costs are in USD and are not a subscription invoice,
 and what provider limits include. A state of the read itself (reading, failed,
 incomplete, no source) and the count of unpriced requests stay on the page.
 
-Diagnostics is the third source in the same toggle group, offered when the host
+Turn health is the third source in the same toggle group, offered when the host
 answers turn diagnostics. It reads how turns went across every provider and mode
 ([architecture: reading how turns went](../architecture.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and

@@ -42,7 +42,7 @@ import {
   type InboxAttentionItem,
   type InboxFilter,
 } from "./inboxModel";
-import { markInboxKeySeen, readSeenInboxKeys } from "./inboxSeen";
+import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -105,7 +105,7 @@ export function InboxView(props: InboxViewProps) {
   const [linear, setLinear] = useState<LinearSection>({ kind: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>("all");
-  const [seenKeys, setSeenKeys] = useState<ReadonlySet<string>>(() => readSeenInboxKeys());
+  const seenKeys = useSeenInboxKeys();
   const loadGithub = props.loadAssignedGithubWork;
   const loadLinear = props.loadAssignedLinearIssues;
 
@@ -175,7 +175,6 @@ export function InboxView(props: InboxViewProps) {
 
   function markSeen(key: string) {
     markInboxKeySeen(key);
-    setSeenKeys((current) => new Set([...current, key]));
   }
 
   const externalSectionsPresent = loadGithub !== undefined || loadLinear !== undefined;

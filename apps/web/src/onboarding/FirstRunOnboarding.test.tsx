@@ -619,7 +619,7 @@ describe("FirstRunOnboarding", () => {
 
     await openHandoff(user);
     expect(screen.getByText("octant")).toBeVisible();
-    expect(screen.getByText("Llama Test on Ollama")).toBeVisible();
+    expect(screen.getByText("Llama Test on Ollama, for new Code threads")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());

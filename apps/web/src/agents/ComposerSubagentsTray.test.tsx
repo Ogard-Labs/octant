@@ -378,6 +378,26 @@ describe("SubagentsTray", () => {
     );
   });
 
+  it("cuts a long name at a word, so the comma follows its last letter", async () => {
+    const user = userEvent.setup();
+    const long = {
+      ...entry("a", "running"),
+      createdAt: "2026-09-26T09:58:00.000Z",
+      task: "Trace how the folded composer card decides its height",
+    };
+    const { onOpenSubagent } = renderTray([long, entry("b", "running"), entry("c", "running")], {
+      storage: memoryStorage(),
+    });
+    expect(screen.getByRole("group", { name: "Agents" })).toHaveTextContent(
+      "Waiting on Trace how the folded composer…, Task b and 1 other",
+    );
+    // The name a screen reader hears and the tooltip keep the whole line.
+    await user.click(
+      screen.getByRole("button", { name: "Trace how the folded composer card decides its height" }),
+    );
+    expect(onOpenSubagent).toHaveBeenLastCalledWith("a");
+  });
+
   it("opens a child from its name in the folded head", async () => {
     const user = userEvent.setup();
     const { onOpenSubagent } = renderTray([entry("a", "running"), entry("b", "running")], {

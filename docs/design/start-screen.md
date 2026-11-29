@@ -886,12 +886,16 @@ image is a composer affordance and is available here.
 
 **Plan usage line.** On a start screen the chosen account's plan usage is one
 quiet line of text above the box at its right edge, in the meta ink with
-tabular figures: every observed window with the share left and the time to its
-reset, in words ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h").
-The figures alone ("85% 4d 21h") left the person to guess what they measured
-(maintainer request, 2026-11-29). A window at 80% used or more takes the
-warning ink, and one that is spent takes the danger ink and reads "Limit
-reached, resets in 2h 26m", so the standing is never
+tabular figures: every observed window, led by its short name, with the share
+left and the time to its reset, in words ("5h: 100% left, resets in 4h 59m ·
+Week: 70% left, resets in 1d 19h"). The figures alone ("85% 4d 21h") left the
+person to guess what they measured, and the shares alone ("60% left · 80%
+left") which window each was (maintainer requests, 2026-11-29). The short name
+is the window's length as the usage data names it ("5h", "Week", "Month"); two
+windows that share one (a weekly window per model) each take their full name
+("7-day window, opus"). A window at 80% used or more takes the warning ink, and one that is
+spent takes the danger ink and reads "5h: limit reached, resets in 2h 26m", so
+the standing is never
 colour alone; each part's tooltip and accessible name give the window and its
 standing in words ("5-hour window, codex: 8% left, close to its limit, resets
 in 3h 17m"). No notice floats above the box, because one covered the heading on
@@ -965,9 +969,13 @@ vocabulary), and two steps named "Mode" meant two things (maintainer request,
 the empty Work and Code pages, so making the folder a Git repository stays an
 explicit choice there, and a folder created that way becomes the first task's
 Project. The Model step writes to what a new task in that mode already starts
-from: Work's default model in Work settings, and the composer's remembered
-model for Code. The readiness view reports provider, Project, and model
-separately; a missing fact opens its exact setup surface, and Start a task
+from: Work's default model in Work settings, and Code's default model for
+Code, read from Code's settings whatever mode the window shows. Chat keeps its
+own default, so the readiness view's model line names the mode it sets ("Opus
+5.5 on Claude Code, for new Code threads"); a bare model name read as the
+composer's, and Chat's composer showed a different one straight after
+(maintainer request, 2026-11-29). The readiness view reports provider, Project,
+and model separately; a missing fact opens its exact setup surface, and Start a task
 appears only when all three hold. Its heading reads Ready to start only then and
 otherwise names what is missing (Needs a provider and a model). Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When

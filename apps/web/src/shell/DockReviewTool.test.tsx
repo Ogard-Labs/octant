@@ -58,7 +58,7 @@ describe("Review beside the active thread", () => {
       within(files)
         .getAllByRole("button")
         .map((entry) => entry.textContent),
-    ).toEqual(["Mmodified: src/index.ts+1−1", "Aadded: README.md+1−0"]);
+    ).toEqual(["Mmodified: src/index.ts+1−1", "Aadded: README.md+1"]);
     expect(screen.getByRole("heading", { name: "Local changes" })).toBeVisible();
     await waitFor(() =>
       expect(fixture.options?.original).toBe("const answer = 41;\nexport { answer };"),

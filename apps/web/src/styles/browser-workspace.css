@@ -82,12 +82,17 @@
 /* The address field is the system's text field: the control corner, the field
    border, the hover edge and the keyboard-focus fill that every input shares,
    drawn on the frame because the status marks sit inside it beside the input. */
+/* The field takes the row's room up to a comfortable 720px, then stands in
+   the middle of it: across a full window it ran 1,140px for an address of a
+   few dozen characters. */
 .browser-workspace__field {
   display: flex;
   flex: 1 1 0;
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 120px;
+  max-width: 720px;
+  margin-inline: auto;
   height: var(--oct-rail-button-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);

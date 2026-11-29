@@ -380,6 +380,12 @@ Octant Harness uses the existing `icons.svg#aperture` brand mark in provider lis
 and model pickers. The mark inherits the theme's text color; the surrounding
 control supplies its accessible name.
 
+A provider's grey label names its runtime the way the person knows it: Claude
+Code and Codex by their product names, never the library Octant drives them
+through ("Agent SDK"), and the label is left out where the provider's own name
+already says it. A model picker group names where it runs as "This computer", never "Local
+host" (maintainer request, 2026-11-29).
+
 ### Additional CLI accounts
 
 Every Claude and Codex provider card offers Add account in its details, beside

@@ -2845,6 +2845,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 })}
                           />
                         ) : null}
+                        {/* The receipt closes the turn it reports on, so it sits in
+                        the turn's row. After the row, it fell below the turn's
+                        hidden actions and a row gap, about 70px under the files card. */}
+                        {message.role === "assistant" && message.operationId !== undefined ? (
+                          <FinishedReceiptInline
+                            last={message === lastReply}
+                            loadedTurnIds={loadedOperationIds}
+                            turnId={String(message.operationId)}
+                          />
+                        ) : null}
                         {!readOnly &&
                         (markedCheckpoint !== undefined ||
                           checkpointDraft?.messageId === message.id) &&
@@ -2941,25 +2951,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       steered={message.steeredMessages}
                     />
                     {message.role === "assistant" && message.operationId !== undefined ? (
-                      <>
-                        <FinishedReceiptInline
-                          last={message === lastReply}
-                          loadedTurnIds={loadedOperationIds}
-                          turnId={String(message.operationId)}
-                        />
-                        <SideTaskInline
-                          last={message === lastReply}
-                          loadedTurnIds={loadedOperationIds}
-                          // The host refuses a fork through an operation that is still
-                          // incomplete or waiting, whichever reply it is.
-                          running={
-                            message.status === undefined ||
-                            message.status === "incomplete" ||
-                            message.status === "waiting"
-                          }
-                          turnId={String(message.operationId)}
-                        />
-                      </>
+                      <SideTaskInline
+                        last={message === lastReply}
+                        loadedTurnIds={loadedOperationIds}
+                        // The host refuses a fork through an operation that is still
+                        // incomplete or waiting, whichever reply it is.
+                        running={
+                          message.status === undefined ||
+                          message.status === "incomplete" ||
+                          message.status === "waiting"
+                        }
+                        turnId={String(message.operationId)}
+                      />
                     ) : null}
                     {continuedOnFallback?.afterId === message.id ? (
                       <OctantSeparatorWithLabel aria-label="Continued on the fallback">

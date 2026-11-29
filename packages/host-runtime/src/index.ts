@@ -1,8 +1,10 @@
 export {
   deriveHostRuntimeHostId,
   HostRuntimePathError,
+  makeHostRuntimeDirectoryPrivate,
   prepareHostRuntimePaths,
   resolveHostRuntimePaths,
+  type HostRuntimeDirectoryPrivacy,
   type HostRuntimePathErrorCode,
   type HostRuntimePathInput,
   type HostRuntimePaths,

@@ -982,6 +982,7 @@ describe("desktop preload bridge", () => {
       "setRendererOverlayOpen",
       "setSidebarMaterialPreference",
       "setSidebarVibrancyMode",
+      "setViewMenuShortcuts",
       "settlePairedComputer",
       "subscribeAppUpdateState",
       "subscribeBrowserSurfaceState",
@@ -999,6 +1000,7 @@ describe("desktop preload bridge", () => {
       "subscribeResolvedMaterial",
       "subscribeResolvedSidebarVibrancy",
       "subscribeStartNewAgent",
+      "subscribeViewMenuCommand",
       "subscribeWindowActive",
       "subscribeWindowFullScreen",
       "tabBrowserSurface",
@@ -1668,6 +1670,34 @@ describe("desktop preload bridge", () => {
     expect(listener).toHaveBeenCalledOnce();
     expect(ipc.on).toHaveBeenCalledWith(IPC_CHANNELS.openSettings, registered);
     expect(ipc.removeListener).toHaveBeenCalledWith(IPC_CHANNELS.openSettings, registered);
+  });
+
+  it("forwards only the View menu's own commands and reports the sidebar chord as plain text", () => {
+    let registered: ((event: unknown, value: unknown) => void) | undefined;
+    const ipc: IpcRendererPort = {
+      invoke: vi.fn(async () => undefined),
+      on: vi.fn((_channel, listener) => {
+        registered = listener as (event: unknown, value: unknown) => void;
+      }),
+      removeListener: vi.fn(),
+    };
+    const bridge = createHostBridge(ipc, projectWindowCapability);
+    const listener = vi.fn();
+    const unsubscribe = bridge.subscribeViewMenuCommand(listener);
+
+    registered?.({}, "toggle-terminal");
+    registered?.({}, "toggle-environment");
+    registered?.({}, "reload");
+    registered?.({}, { command: "toggle-sidebar" });
+    unsubscribe();
+    bridge.setViewMenuShortcuts({ "toggle-sidebar": "Mod+\\" });
+
+    expect(listener.mock.calls).toEqual([["toggle-terminal"], ["toggle-environment"]]);
+    expect(ipc.on).toHaveBeenCalledWith(IPC_CHANNELS.viewMenuCommand, registered);
+    expect(ipc.removeListener).toHaveBeenCalledWith(IPC_CHANNELS.viewMenuCommand, registered);
+    expect(ipc.invoke).toHaveBeenCalledWith(IPC_CHANNELS.viewMenuShortcuts, {
+      "toggle-sidebar": "Mod+\\",
+    });
   });
 
   it("tells the main process whether the quit shortcut needs a second press, as a plain boolean", () => {

@@ -1260,8 +1260,8 @@ to nothing. The
 tool is a file viewer: the open files (name and ×) are the tabs of its pane bar,
 where Refresh and the tree toggle are the bar's actions; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
-then the editor filling the tool, and the file tree as a column 260px wide
-at the right with its filter field on top in a 32px row on the pane's 12px inset.
+then the editor filling the tool, and the file tree as a column 260px wide,
+narrowing with the pane to 180px (28% of it), at the right with its filter field on top in a 32px row on the pane's 12px inset.
 With no file open the editor's place holds one quiet centred line. The tree
 toggle used to stand in a row of the editor's column, and in a pane under 480px
 that column collapsed to the toggle's 40px and stood as an empty gutter left of
@@ -1275,7 +1275,10 @@ line, Outline, Send selection to agent, Editor settings, Find references in
 checkout, Preview rename, Find quick fixes and **Open in main area** are items of
 one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
-draws the same actions in a slim header of its own. Binary files and files
+draws the same actions at the end of the path's row. The file's name is its
+tab's; the pane names it once more only in the quiet path (a title row of its
+own drew "package.json" three times). The editor boxes its current line only
+while it has the keyboard; an editor just opened boxed line 1. Binary files and files
 larger than 5 MiB open as a read-only metadata notice; on a local desktop window
 for a local checkout that notice offers **Open in default app** through the
 existing desktop file-open bridge (without requiring a configured external code
@@ -1454,14 +1457,17 @@ caller's visible Automations, so the page shows a run strip per row and a header
 summary without a request per Automation (maintainer request, 2026-11-17).
 
 The Automations list is one table under a quiet head of column names
-(Automation, Last 7 runs, Next run, On). A row leads with a mark for what
+(Automation, Recent runs, Next run, On). A row leads with a mark for what
 starts the routine (a clock for a schedule, a hook for an event, a folder for
 new files), then its name and one plain line of what it runs on and its
-Project, the last seven runs as small blocks (green completed, red failed or
-interrupted, grey running or skipped, outlined where there is no run yet, oldest
-on the left), the next run as a day and time with "in 21h 55m" under it ("On
-event", "On new files", "Paused" or "Done" where there is no time, with when it
-last ran), its on switch, which pauses and resumes it, and a "…" menu (Open
+Project, up to its last seven runs as small blocks (green completed, red failed
+or interrupted, grey running or skipped, oldest on the left; only runs there
+were, and "No runs yet" in the meta ink for a routine that has not run: seven
+outlined blocks on every new row read as a loading skeleton, maintainer
+request, 2026-11-29), the next run as a day and time with "in 21h 55m" under it
+("On event", "On new files", "Paused" or "Done" where there is no time, with
+when it last ran; Paused is the meta ink beside a neutral dot, never the
+warning hue), its on switch, which pauses and resumes it, and a "…" menu (Open
 details, Run now, Archive). A paused routine's name, mark and runs step back
 while its switch stays at full strength. The toolbar shows the 30-day totals
 ("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded") and New
@@ -1473,15 +1479,30 @@ The Agents List view and the Artifacts list view are tables of the same kind:
 one quiet head of column names over the rows, each row one press that opens the
 item and is named for it, and the row's other cells read as its description.
 Agents shows Agent (the task, with its thread, mode, Project, and provider and
-model on a quiet second line), Status, Started, Run time and Usage. Run time
-counts only while a run is live: a run summary has no end time, and its last
-update moves when its result is acknowledged or delivered. Usage the provider
-did not report is left blank, never zero, and an estimate says Estimated. Artifacts shows Name (with Project and kind under it), Tags, Shared
-and Edited, with sync state, Export and Versions in a trailing cell. Controls
+model on a quiet second line), Status, Started, Run time and Usage. Started is
+the app's short age ("18h ago", "2d ago"), and a running run's dot is the
+accent and breathes, apart from a cancelled run's grey. Run time counts only
+while a run is live: a run summary has no end time, and its last update moves
+when its result is acknowledged or delivered. A cell with nothing to report (a
+stopped run's time, usage the provider did not report) is a dash in the meta
+ink, never zero, and says "No run time" or "No usage reported" to a screen
+reader; an estimate says Estimated. Blank, two of the five columns were empty
+on most rows (maintainer request, 2026-11-29). Artifacts shows Name (with
+Project and kind under it), Tags, Shared and Edited, with sync state, Export and Versions in a trailing cell. Controls
 that act on a row (Open thread, Acknowledge, tag editing, sync choices) sit
 beside the row's press, never inside it. In a narrow list the figure columns
 give way first, and their head cells with them (maintainer request,
 2026-11-17).
+
+The three pages share one toolbar: the search field 20rem wide on the content's
+left edge, then the rest (Automations' totals, Filter, the view switch in words,
+More) ending on the right edge. Artifacts' switch reads Grid and List, and how
+its list is arranged (By Project, All, By tag, Shared) is the Show group at the
+top of its Filter menu, as Group is on Automations, so every table starts one
+row under the toolbar. Show arranges rather than filters, so it is not counted
+on the Filter button and Reset filters leaves it. Before, Artifacts had an icon
+switch and a row of tabs of its own, and the search ended at a different x on
+each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
@@ -3089,19 +3110,46 @@ field stay text. It creates no Canvas.
 More than four decisions belong in a Canvas [choice block](canvas.md#choice-block),
 which has no question limit; the tool's description tells agents so.
 The card is one of the [cards above the composer](../../DESIGN.md#cards-above-the-composer):
-its header is a question-mark tile, its title, and what it needs on the line
-under the title ("Your input", with the count of questions when there are
-several), and its answers sit at the trailing edge, **Dismiss** before
-**Send answers** (maintainer request, 2026-11-29). Each question shows its short header above
-its prompt, and its choices as cards, each with its description; a chosen card
-takes the accent. Each question offers one choice or several choices, and an
-always-visible field for a written answer where the question takes one;
-writing there stands in for the question's choices, and choosing a card
-clears what was written. Recommendations are a quiet Recommended pill and
-never preselected. A person can add a comment alongside their choices by
-default. The questions scroll inside the card, so its Send stays in view. No
-question path cuts choices: every one shares a ceiling of twenty, and a
-provider that offers more is refused.
+its header is a question-mark tile, its title, and its progress on the line
+under the title, and its answers sit at the trailing edge, **Dismiss** before
+**Send answers** (maintainer request, 2026-11-29). The title names the set: the
+agent's own prompt, or "3 questions" when the prompt only lists the questions'
+headers, since each question shows its own. A lone question's line says "Your
+input". The card is compact (maintainer request, 2026-11-29). Each question
+shows its short header above its prompt, then its options as one quiet row
+each: the radio or check mark, the words, the description in the secondary
+ink beside them when it fits and under them when it does not, and its number
+key at the trailing edge. A chosen row takes a light ink fill and its mark; no
+row takes an accent block. Each question offers one choice or several choices;
+a limit on several is said under the prompt. Where the question takes a written
+answer, a last **Other…** row opens a field in its place, one line that grows to
+about three, which closes again when left empty. Writing there stands in for
+the question's choices, and choosing an option clears what was written.
+Recommendations are a quiet Recommended tag and never preselected. A person
+can add a comment alongside their choices by default, from an **Anything to
+add?** row that opens the same way.
+
+A set of several questions is answered **one at a time** or **all at once**
+(maintainer request, 2026-11-29). One at a time shows a single question with
+"1 of 3" as the progress, **Back** from the second question on, and **Next**,
+which on the last question is **Send answers**. All at once stacks every
+question, says how many are answered, and ends with **Send answers**; the
+questions scroll inside the card and fade at the edge they continue past, so
+Send stays in view. A quiet switch in the card's header changes between the
+two, and the choice is remembered on the device. Until the person chooses, the
+card shows one at a time for more than two questions, in a phone-width window,
+or when the stacked card would pass 45% of the window's height, and all at
+once otherwise. A row of step dots beside the answers marks each question
+answered (filled) or not (a ring), the shown one drawn wider; each dot steps
+to its question, and all at once scrolls to it. Answers are kept across Back,
+Next and a change of layout, and Send answers is enabled only when every
+required question is answered. Back and Next move focus to the new question's
+first option and announce "Question 2 of 3" politely. They have no keys of
+their own: the number keys answer the shown question wherever in the card
+focus is, a key never sends, and Enter on a field never sends. A step
+changes without motion. A Canvas form is a page and always shows every
+question. No question path cuts choices: every one shares a ceiling of twenty,
+and a provider that offers more is refused.
 A provider-native form can explicitly omit this field when its protocol cannot
 return a comment; the host refuses a supplied comment for that exact ask.
 
@@ -3181,7 +3229,10 @@ own card; a Work agent's own set and a subagent's set are counted the same way. 
 approval keeps **Needs you**. The phone shows the same one card in Work,
 native-harness, Chat and Code threads, keeps its unsent draft in memory per
 request while the person leaves the thread and comes back, and its rows say
-**Input** for a waiting question.
+**Input** for a waiting question. On the phone a set of several is one at a
+time until the person chooses **All at once** in the card's segmented control,
+which the phone remembers (maintainer request, 2026-11-29; detail in
+[Thread view](thread-view.md)).
 
 A Code task's **Worktrees** control (an entry of Environment's Branch row, and
 an entry of the header's More menu when the Project has saved actions) opens its Setup tab beside
@@ -3485,10 +3536,15 @@ decorative shortcuts.
 
 The sidebar header carries the mode switcher, Search, and New thread (New
 chat in Chat, New thread in Work and Code), which the New thread row at the head of the list repeats
-(see above). Under the header sit four count tiles in a 2×2 grid: Inbox (the
-threads that need the person: an approval, a question, a follow-up that is due,
-or a subagent request waiting on them; a finished turn is not one, and the
-dock badge counts the same threads), Running (threads the host projects as
+(see above). Under the header sit four count tiles in a 2×2 grid: Inbox (what
+the Inbox marks new: the threads that need the person, that is an approval, a
+question, a follow-up that is due, or a subagent request waiting on them, plus
+the GitHub and Linear rows that still carry the unseen dot; a finished turn is
+not one. The dock badge counts the threads alone. The window reads the assigned
+work once when it starts, so the count is right before the Inbox is opened, and
+seeing a row there lowers it at once; the rail's Inbox icon carries the same
+count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
+page of unseen GitHub rows, maintainer request), Running (threads the host projects as
 executing), To review (finished turns not opened since), and Done today
 (threads settled since local midnight). Each tile is one button whose name
 carries its count ("Running, 2"); Inbox opens the Inbox, Running opens the
@@ -4104,7 +4160,12 @@ shows a Memory row only when memory is unavailable (maintainer request,
 rows to show is omitted with its caption. Every row has one grammar: a 26px
 glyph tile, the name, the row's state as a small neutral chip, and a trailing
 chevron where the row opens (a row's own action, such as All pull requests,
-wraps under it when the dock is narrow rather than squeezing the chip). Rows are 44px, lift their ink on hover
+wraps under it when the dock is narrow rather than squeezing the chip). A
+row's icon action (Automations' +) stands in that chevron column, so its value
+still ends on the edge every value ends on. A path is in the mono face
+wherever the panel shows one (the Project's folder after its name, a worktree),
+and the gap after the name is its only separator, with no "·" (maintainer
+request, 2026-11-29). Rows are 44px, lift their ink on hover
 rather than taking a fill, and an open row's content starts under its name.
 Other servers stay behind a nested disclosure; none are stopped or removed by
 hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present.
@@ -4355,7 +4416,8 @@ reads it uses and the gaps are in
 The Browser toolbar is one row under the tile bar and never wraps. It holds back,
 forward and reload as plain icon buttons (no capsule, no fill at rest, the
 standard hover fill and disabled look); then the address field, which takes the
-rest of the width; then icon-only buttons. The field is the system's text field:
+rest of the width up to 720px and stands centred in it past that (across a full
+window it ran 1,140px); then icon-only buttons. The field is the system's text field:
 the control corner (`--oct-radius-sm`, never a pill), the field border, the hover
 edge and the keyboard-focus fill, at the 28px rail height. It holds at most one
 mark: the connection mark (lock or globe) of a loaded page. With no page it is
@@ -4388,7 +4450,9 @@ profile's choices and its sign-out move into More as well. Back, forward and
 reload always stay. The row's inset follows the tile bar: its first glyph
 stands on the bar's 12px lead inset and its last button ends 8px from the edge,
 as the bar's does, with 4px between controls. With no page open the row is the history buttons, the
-empty field and the profile icon.
+empty field and the profile icon, and the page under it offers **Open page** as
+a secondary button, never the accent fill, which was the loudest mark on an
+empty page.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
@@ -4665,8 +4729,9 @@ side or Show unified (one button that names the other layout), an Ignore
 whitespace toggle, a refresh that
 re-reads the comparison, findings and checks, and Select Git
 hunks; they fold into the bar's More menu when it is narrow. A row of their own
-under the bar held four icons at its right end and nothing else. Where no pane
-bar hosts them (the bottom panel) the review keeps one 36px toolbar row. One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
+under the bar held four icons at its right end and nothing else. Where no pane bar hosts them (the bottom panel) they end the status line;
+a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29).
+One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
 the right, the recorded checks ("No tests run") and the finding count ("No
 findings") as quiet meta text with icons (in a tile narrower than 520px the
 words leave and the icons stay, the words kept as each mark's name and tooltip,
@@ -4676,12 +4741,20 @@ included; local only, GitHub review mutation unavailable). No paragraph states
 an empty result: a "Findings" header with its count appears only when findings
 exist. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
-takes the diff to that file: a 220px left column when the pane is at least 640px
-wide, a short scrolling list above the diffs when narrower. A path is cut from
-its start and keeps its own order (a dot-folder's leading dot stays where it is:
-`.config/settings.json` drew as `config/settings.json.`). Diffs run edge to
+takes the diff to that file: a 240px left column when the pane is at least 840px
+wide, a short scrolling list above the diffs when narrower (at 760px the column
+squeezed the diff). The name stays whole and the folder gives way, cut from its
+start ("…composer/"); cutting the whole path drew "…hreadComposer.tsx". The
+folder keeps its own order (a dot-folder's leading dot stays where it is:
+`.config/` drew as `config/.`). A file's header names its change in words (New
+file, Deleted, Modified, Renamed) and its mode only when it matters
+(Executable, Symlink, Submodule, Made executable, No longer executable), never
+git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky 28px header, with hunks in the existing diff
-colours and line numbers in meta ink. Every diff line, in Review, a commit and a
+colours and line numbers in meta ink. An added and a removed line are tinted
+with one strength (13%) of their own diff inks, so the pair weighs the same in
+both themes; on the general success and danger washes an added line read about
+twice as heavy as a removed one in the light theme. Every diff line, in Review, a commit and a
 pull request's diff, is one height, `--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line
 at 28px (the line-number buttons set the row) and 22px.
@@ -4886,6 +4959,13 @@ The Project browser's agent-page strip is one `OctantTabs` rail whose tabs hold
 two lines (the page, then the thread that owns it, with an "Agent active"
 badge). In a narrow dock it wraps onto further rows rather than scrolling, so
 no tab hides past an edge.
+
+### Terminal actions
+
+A terminal's More terminal actions menu stands in the tile's bar where one
+hosts it. Where none does, it floats at the pane's top right corner and the
+output keeps a gutter as wide as the button and its inset, so no line runs
+under it: without the gutter the button covered the end of the first lines.
 
 ### Code editor and terminal scrollbars
 

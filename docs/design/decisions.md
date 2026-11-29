@@ -411,6 +411,7 @@ An agent's several questions reach the person as one questionnaire answered once
 - Outside Strict, a Codex secret question is shown, answered in a masked field, and the answer goes to the Codex process in memory only; the journal records only that one was given (maintainer decisions, 2026-11-21).
 - Only the person answers, never an agent acting for them. A subagent takes its parent's Strict value, and its set is asked on the parent's thread as the same one questionnaire.
 - Rows in Needs you, Inbox and Home say how many questions wait and open the thread; a sidebar or phone row waiting on a question says Input.
+- The card is compact: each option is one quiet row, and a written answer waits behind an Other… row. A set of several is answered one at a time with Back and Next or all at once, switched in the card and remembered per device; until the person chooses, more than two questions, a phone-width screen or a stacked card past 45% of the window's height shows one at a time (maintainer request, 2026-11-29).
 - One real-provider smoke per provider (Claude, Codex, OpenCode, an ACP agent with form questions) and a phone simulator check are maintainer live checks still owed.
 
 Status: Built. Since: 2026-11-28. Detail: [Provider runtimes: Provider question sets](provider-runtimes.md#provider-question-sets) and [Workspace: Inline questionnaires](workspace.md#inline-questionnaires).
@@ -732,6 +733,7 @@ The menu bar is the closed-window fleet roster, read from the host rather than f
 - The menu bar raises no notifications, and thread titles never enter the public health response or diagnostics.
 - The renderer draws every context menu except the code editor's text-editing one (maintainer decision, 2026-11-15).
 - A contribution cannot supply roles, callbacks, paths, URLs or native commands.
+- The native View menu shows or hides the sidebar, the terminal and Environment through the window's own commands, with only the sidebar's chord as an accelerator (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Desktop menu bar](../architecture.md#desktop-menu-bar) and [Architecture: Desktop context menus](../architecture.md#desktop-context-menus).
 
@@ -1473,6 +1475,7 @@ The event journal is the authoritative record; projections are rebuildable and i
 - Every commit survives a process crash; an OS crash may lose the newest commits, never tear one. (maintainer decision, 2026-11-14)
 - A turn's streamed output is bounded; past it the turn keeps what was journaled and ends with a truncation marker. (maintainer decision, 2026-11-14)
 - A write failing on a full disk commits nothing and says the disk is full.
+- A data folder the person owns that is only too open stops start-up with its path, what to change, and Make it private, which re-checks the folder and sets 0700; the start-up check is never loosened (maintainer request, 2026-11-29).
 
 Status: Built. Detail: [Architecture: Persistence](../architecture.md#persistence).
 
@@ -2843,10 +2846,10 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 
 - Colour applies to everyone, and a state also has a shape or a word. An accent swatch is the person's choice and never recolours status. Plain empty, loading and informational messages stay neutral.
 - Hierarchy comes from size, then weight, then colour: sentence case, nothing uppercase, only the large title bold. The default interface size is 14px, and a size a person chose stays. Interface text is smooth by default on a Mac.
-- The rail lists places only (the Inbox and the Board), with one plan usage ring per account above the account face, whose menu leads with Settings (maintainer request, 2026-11-25).
+- The rail lists places only (the Inbox and the Board), with one plan usage ring per account above the account face, whose menu leads with Settings (maintainer request, 2026-11-25). The Inbox's count is what the Inbox marks new: threads that need the person plus unseen GitHub and Linear rows, read once when the window starts; the dock badge counts the threads alone (maintainer request, 2026-11-29).
 - Icons are Lucide line icons from one module in four sizes, held by a contract test (maintainer decision, 2026-11-17). Radius is four tokens, and only what is round takes the pill token, held by a contract test (maintainer request, 2026-11-14).
 - The interface is soft and flat: only what floats casts a shadow, and pointing, focusing and pressing answer in the same frame. In the desktop app no text sits on a fill that only a blur makes readable, so a float there is 96% with no blur in every window state, macOS full screen included; an SVG backdrop frost for strong glass was not drawn in the packaged app on macOS 27, where about a third of the text behind a 66% float came through (2026-11-29). Over the application ground, running text keeps its own surface ([Application ground](application-ground.md)).
-- Window Glass is the platform's own material behind the one coat, never a CSS blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). On macOS 26 and later it is Liquid Glass (`NSGlassEffectView`), through Octant's own small module that uses only public AppKit and is signed with the app (maintainer decision, 2026-11-28); an older macOS, or a module that is missing or will not attach, keeps Electron's sidebar vibrancy. Windows 11 22H2 and later draws Mica under the same Glass control (maintainer decision, 2026-11-28); older Windows and Linux stay an opaque framed window with no simulated glass. Reduce transparency, increased contrast and thermal pressure make the window opaque, and the native material never blurs, recolours or covers the ground. Mica's packaged Windows 11 check is on the maintainer live smokes.
+- Window Glass is the platform's own material behind the one coat, never a CSS blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). On macOS 26 and later it is Liquid Glass (`NSGlassEffectView`), through Octant's own small module that uses only public AppKit and is signed with the app (maintainer decision, 2026-11-28); an older macOS, or a module that is missing or will not attach, keeps Electron's sidebar vibrancy. Windows 11 22H2 and later draws Mica under the same Glass control (maintainer decision, 2026-11-28); older Windows and Linux stay an opaque framed window with no simulated glass. Reduce transparency, increased contrast and thermal pressure make the window opaque, and until a material is applied the page paints the window opaque in every window state, macOS full screen included (2026-11-29); the native material never blurs, recolours or covers the ground. Mica's packaged Windows 11 check is on the maintainer live smokes.
 - The window is a frame holding one pane (maintainer decision, 2026-11-29: variant A, window on the glass). Under Glass the rail and the title band stay on the coat and the framed panel (sidebar and stage together) lays one sheet veil of the workspace colour over it, 55% or less so that coat and veil stay under the muted ink's floor, with a pane line at ink 12%; with Glass off the frame sits one step further from the panel (1.14:1 dark, 1.25 to 1.31:1 light) and the pane line is ink 11%. Reduced transparency and increased contrast keep the Glass-off tones, increased contrast its strong pane line ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 - Under window Glass every floating surface draws a 1px lit line along its top inside edge; with Glass off, reduced transparency or increased contrast it draws none, and no pane, row, card or composer gains it (maintainer request, 2026-11-26).
 - Everything that opens over the window arrives and leaves one way; reduced motion removes the transition. A leaving dialog takes no press or key, and focus returns to its opener.
@@ -2973,7 +2976,7 @@ Status: Built. Detail: [Workspace: Right dock and bottom panel](workspace.md#rig
 
 The Usage page reports what was measured and shows each provider with a bundled mark.
 
-- Local provider history and Octant records are separate sources; their totals are never added.
+- Spending (the providers' local history) and Requests (what Octant counted) are separate sources; their totals are never added. The sources are named Spending, Requests, Turn health and Benchmarks (maintainer request, 2026-11-29).
 - Unknown prices and missing quota measurements are unavailable, never zero, and a late read never renders.
 - Usage stays in Settings and reads like a dashboard (maintainer decision, 2026-11-26; built): each limit leads with the share left of its reading closest to running out, each bar carries an even-pace marker and a forecast, the daily chart is a filled area per provider with a keyboard readout, provider rows add their share and the other measure, tokens split into one bar, models are ranked with a share bar, and explanations wait behind an info mark.
 - A limit forecast comes only from the provider's own reading (used share, window length by name, reset time, time read). Whatever that leaves out stays unknown; no plan size, vendor usage endpoint or credential is read, and pooled accounts are never averaged.

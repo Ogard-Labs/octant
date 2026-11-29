@@ -24,24 +24,31 @@ function partLabel(window: ComposerLimitWindow, countdown: string | undefined): 
 }
 
 /**
- * What a part says on the line. The figures alone ("85% 4d 21h") left a
- * person to guess what was measured, so the words say it: "85% left, resets
- * in 4d 21h" (maintainer request, 2026-11-29).
+ * What a part says on the line: which window, then what is left of it. The
+ * figures alone ("85% 4d 21h") left a person to guess what was measured, so
+ * the words say it (maintainer request, 2026-11-29), and "60% left · 80% left"
+ * still left them to guess which window each was, so each part leads with the
+ * window's short name: "5h: 60% left, resets in 4h 59m".
  */
-function partText(window: ComposerLimitWindow, countdown: string | undefined, first: boolean) {
-  const standing =
-    window.level === "spent"
-      ? first
-        ? "Limit reached"
-        : "limit reached"
-      : `${String(window.percent)}% left`;
-  return countdown === undefined ? standing : `${standing}, resets in ${countdown}`;
+function partText(window: ComposerLimitWindow, countdown: string | undefined, name: string) {
+  const standing = window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`;
+  return `${name}: ${countdown === undefined ? standing : `${standing}, resets in ${countdown}`}`;
+}
+
+/**
+ * The name a part leads with: the window's short name ("5h", "Week"), or its
+ * full one when another window on the line has the same short name, as two
+ * weekly windows on different models do.
+ */
+function partName(window: ComposerLimitWindow, all: ReadonlyArray<ComposerLimitWindow>): string {
+  const shared = all.some((other) => other !== window && other.short === window.short);
+  return shared ? windowName(window) : window.short;
 }
 
 /**
  * How much of the plan is left, as one quiet line of text: every window the
- * provider reported, each with the share left and the time to its reset
- * ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h"). It is text, not a bar, so it reads the same at
+ * provider reported, each named, with the share left and the time to its reset
+ * ("5h: 100% left, resets in 4h 59m · Week: 70% left, resets in 1d 19h"). It is text, not a bar, so it reads the same at
  * any width and never shifts the controls beside it while the numbers tick
  * (tabular figures). A window close to its limit takes the warning ink and a
  * spent one the danger ink, and each part's tooltip and accessible name say
@@ -76,7 +83,7 @@ export function PlanUsageLine(props: {
                 data-level={window.level}
                 role="img"
               >
-                {partText(window, countdown, index === 0)}
+                {partText(window, countdown, partName(window, windows))}
               </span>
             </OctantTooltip>
           </Fragment>
