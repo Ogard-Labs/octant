@@ -438,8 +438,7 @@ html:not([data-octant-reduced-transparency="true"])
   overflow-wrap: anywhere;
 }
 
-.code-editor-pane__toolbar,
-.code-diff-pane__toolbar {
+.code-editor-pane__toolbar {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -450,8 +449,7 @@ html:not([data-octant-reduced-transparency="true"])
   background: var(--oct-surface-warm);
 }
 
-.code-editor-pane__toolbar > div,
-.code-diff-pane__toolbar > div {
+.code-editor-pane__toolbar > div {
   display: grid;
   min-width: 0;
   gap: 2px;
@@ -468,8 +466,7 @@ html:not([data-octant-reduced-transparency="true"])
   flex: none;
 }
 
-.code-editor-pane__toolbar span,
-.code-diff-pane__toolbar span {
+.code-editor-pane__toolbar span {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -488,8 +485,7 @@ html:not([data-octant-reduced-transparency="true"])
   white-space: nowrap;
 }
 
-.code-editor-pane__toolbar > p,
-.code-diff-pane__toolbar > p {
+.code-editor-pane__toolbar > p {
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
@@ -628,12 +624,9 @@ html:not([data-octant-reduced-transparency="true"])
 }
 
 .code-diff-pane__file-path {
+  display: flex;
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  direction: rtl;
-  text-align: left;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -718,17 +711,6 @@ html:not([data-octant-reduced-transparency="true"])
     max-height: 168px;
     border-right: 0;
     border-bottom: 1px solid var(--oct-border);
-  }
-}
-
-@container workspace (max-width: 520px) {
-  .code-diff-pane__toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .code-diff-pane__toolbar > p {
-    white-space: normal;
   }
 }
 
@@ -1477,16 +1459,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   margin-inline-start: auto;
 }
 
-.code-diff-pane__toolbar {
-  min-height: 36px;
-  flex: none;
-  justify-content: flex-end;
-  padding: 0 var(--oct-space-2);
-  background: var(--octant-sidebar-fill);
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
-  border-bottom: 0;
-}
-
 /* One status line: the counts lead and keep their whole text, the checks and
    findings marks trail and shorten first. It never wraps to a second line. */
 .code-diff-pane__status {
@@ -1584,14 +1556,25 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   unicode-bidi: isolate;
 }
 
+/* The folder gives way first, cut from its start ("…composer/"), so the name
+   a person scans for stays whole; it goes entirely before the name is cut. */
 .code-diff-pane__file-folder {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
   color: var(--oct-muted);
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 
 .code-diff-pane__file-name {
+  max-width: 100%;
   flex: none;
+  overflow: hidden;
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
 }
 
 .code-review-pane__header {
@@ -1624,37 +1607,26 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
-@container workspace (min-width: 640px) {
+@container workspace (min-width: 840px) {
   .code-diff-pane__body {
     flex-direction: row;
   }
 
   .code-diff-pane__files {
-    width: 220px;
+    width: 240px;
     max-height: none;
     border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
     border-bottom: 0;
   }
 }
 
-/* Bars never shrink and content never covers them. The review's toolbar row
-   and status row keep their height whatever the pane's width or height: a row
-   too narrow for its controls grows a second line instead of cutting one off
-   (the toolbar was a fixed 36px that wrapped, and at a narrow width stacked its
-   controls in a column, so the icons ran under the bar above). The files and
-   diffs below scroll inside themselves. */
-.code-diff-pane > .code-diff-pane__toolbar {
+/* Bars never shrink and content never covers them: the review's status row
+   keeps its height whatever the pane's width or height, and the files and
+   diffs below scroll inside themselves. The controls a pane bar does not host
+   end the status line (a row of their own held a lone "⋯"); they keep their
+   width while the marks before them shorten. */
+.code-diff-pane__trail > .code-diff-pane__controls {
   flex: none;
-  flex-wrap: wrap;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.code-diff-pane > .code-diff-pane__toolbar > .code-diff-pane__controls {
-  display: flex;
-  flex: none;
-  margin-inline-start: auto;
 }
 
 .git-history__toolbar {

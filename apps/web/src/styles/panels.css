@@ -9,45 +9,14 @@
    Loaded after dock.css so it wins ties with the dock's per-tool rules. */
 
 /* ─── blocks keep their height ───────────────────────────────────────── */
-.code-diff-pane > :where(.code-diff-pane__toolbar, .code-diff-pane__warning, nav, p, .callout),
+.code-diff-pane > :where(.code-diff-pane__warning, nav, p, .callout),
 .code-delivery-pane
   > :where(header, p, label, button, .callout, .code-review-pane__form, .code-git-pane__actions) {
   flex: none;
 }
 
-.code-diff-pane__toolbar,
 .code-delivery-pane__toolbar {
   text-align: start;
-}
-
-/* ─── header rows: title, count, controls ────────────────────────────── */
-.code-diff-pane__toolbar {
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-3);
-}
-
-.code-diff-pane__toolbar > div {
-  flex: 1 1 8rem;
-  min-width: 0;
-}
-
-.code-diff-pane__toolbar > p {
-  flex: 0 1 auto;
-  max-width: 100%;
-  white-space: normal;
-}
-
-.code-diff-pane__toolbar > [data-slot="toggle-group"] {
-  flex: 0 1 auto;
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
-.code-diff-pane__toolbar > .check {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* A delivery head is the label and title on the first line, and its status

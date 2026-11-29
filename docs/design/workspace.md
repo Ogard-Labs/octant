@@ -4665,8 +4665,9 @@ side or Show unified (one button that names the other layout), an Ignore
 whitespace toggle, a refresh that
 re-reads the comparison, findings and checks, and Select Git
 hunks; they fold into the bar's More menu when it is narrow. A row of their own
-under the bar held four icons at its right end and nothing else. Where no pane
-bar hosts them (the bottom panel) the review keeps one 36px toolbar row. One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
+under the bar held four icons at its right end and nothing else. Where no pane bar hosts them (the bottom panel) they end the status line;
+a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29).
+One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
 the right, the recorded checks ("No tests run") and the finding count ("No
 findings") as quiet meta text with icons (in a tile narrower than 520px the
 words leave and the icons stay, the words kept as each mark's name and tooltip,
@@ -4676,12 +4677,20 @@ included; local only, GitHub review mutation unavailable). No paragraph states
 an empty result: a "Findings" header with its count appears only when findings
 exist. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
-takes the diff to that file: a 220px left column when the pane is at least 640px
-wide, a short scrolling list above the diffs when narrower. A path is cut from
-its start and keeps its own order (a dot-folder's leading dot stays where it is:
-`.config/settings.json` drew as `config/settings.json.`). Diffs run edge to
+takes the diff to that file: a 240px left column when the pane is at least 840px
+wide, a short scrolling list above the diffs when narrower (at 760px the column
+squeezed the diff). The name stays whole and the folder gives way, cut from its
+start ("…composer/"); cutting the whole path drew "…hreadComposer.tsx". The
+folder keeps its own order (a dot-folder's leading dot stays where it is:
+`.config/` drew as `config/.`). A file's header names its change in words (New
+file, Deleted, Modified, Renamed) and its mode only when it matters
+(Executable, Symlink, Submodule, Made executable, No longer executable), never
+git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky 28px header, with hunks in the existing diff
-colours and line numbers in meta ink. Every diff line, in Review, a commit and a
+colours and line numbers in meta ink. An added and a removed line are tinted
+with one strength (13%) of their own diff inks, so the pair weighs the same in
+both themes; on the general success and danger washes an added line read about
+twice as heavy as a removed one in the light theme. Every diff line, in Review, a commit and a
 pull request's diff, is one height, `--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line
 at 28px (the line-number buttons set the row) and 22px.
