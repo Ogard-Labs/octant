@@ -36,6 +36,16 @@ describe("follow-up suggestion client: dismissing a set", () => {
     ).resolves.toBe("not-offered");
   });
 
+  it("says the set is no longer offered when the host refuses a set a newer reply replaced", async () => {
+    await expect(
+      clientAnswering(404, {
+        kind: "follow-up-refused",
+        reason: "suggestion-not-found",
+        message: "Those follow-up suggestions are no longer offered.",
+      }).dismiss(threadId, { turnId } as never),
+    ).resolves.toBe("not-offered");
+  });
+
   it("still fails when the window may not act on the thread", async () => {
     await expect(
       clientAnswering(403, { error: "Not allowed." }).dismiss(threadId, { turnId } as never),

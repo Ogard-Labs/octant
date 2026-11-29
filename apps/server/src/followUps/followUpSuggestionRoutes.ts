@@ -168,7 +168,17 @@ function dismissFollowUps(
   const outcome = dependencies.store.dismiss(input.threadId, String(dismissal.turnId), input.actor);
   return outcome === "dismissed"
     ? { status: 200, body: { dismissed: true } }
-    : { status: 404, body: { error: "Those follow-up suggestions are no longer offered." } };
+    : // A refusal, like an unknown suggestion's: a window reads it as a set a
+      // newer reply replaced and keeps its own hide, where a bare error would
+      // put the cards back and say the dismissal failed.
+      {
+        status: 404,
+        body: {
+          kind: "follow-up-refused",
+          reason: "suggestion-not-found",
+          message: "Those follow-up suggestions are no longer offered.",
+        },
+      };
 }
 
 function activated(

@@ -522,8 +522,11 @@ describe("thread follow-up suggestions", () => {
       );
 
     await expect(act({})).resolves.toMatchObject({ status: 400 });
+    // A set a newer reply replaced is refused the way a window reads as
+    // "no longer offered", not as a failure to put the cards back for.
     await expect(act({ turnId: "00000000-0000-4000-8000-0000000000ff" })).resolves.toMatchObject({
       status: 404,
+      body: { kind: "follow-up-refused", reason: "suggestion-not-found" },
     });
     expect(store.holdsSettle(threadId)).toBe(true);
     await expect(act({ turnId: suggestions().turnId })).resolves.toEqual({
