@@ -53,7 +53,7 @@ export function HomeCard(props: { readonly definition: HomeGridCardDefinition })
                 onClick={content.emptyAction.onSelect}
                 size="sm"
                 type="button"
-                variant="link"
+                variant="secondary"
               >
                 {content.emptyAction.label}
               </OctantButton>

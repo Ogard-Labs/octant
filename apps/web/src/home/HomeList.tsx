@@ -22,6 +22,7 @@ import {
   type HomeListSectionId,
   type HomeListSeeAll,
   HOME_LIST_SECTIONS,
+  homeListRowLimit,
 } from "./homeListModel";
 import {
   homeListCacheStorage,
@@ -136,8 +137,10 @@ const SECTIONS_OF_CONTRIBUTOR: Readonly<Record<string, ReadonlyArray<HomeListSec
 
 /** Rows a section holds in its skeleton when no earlier answer says how many. */
 export const HOME_LIST_COLD_ROWS = 4;
+/** A capped section's skeleton fills its cap, so the live rows land in the same place. */
 const COLD_ROWS: Readonly<Partial<Record<HomeListSectionId, number>>> = {
-  "your-pull-requests": 5,
+  "needs-you": homeListRowLimit("needs-you"),
+  "your-pull-requests": homeListRowLimit("your-pull-requests"),
 };
 
 type SectionView =
@@ -193,7 +196,13 @@ function HomeListBody(props: {
     }
     return {
       sections: buildHomeList({ rows: ready.flatMap((read) => read.rows), seeAll }),
-      caveat: ready.find((read) => read.caveat !== undefined)?.caveat,
+      caveat: ready
+        .flatMap((read) => (read.caveat === undefined ? [] : [read.caveat]))
+        .find(
+          (caveat) =>
+            caveat.unlessGithubAccountRead !== true ||
+            !ready.some((read) => read.readsGithubAccount === true),
+        ),
     };
   }, [reads]);
 
@@ -295,7 +304,7 @@ function HomeListBody(props: {
               onClick={caveat.action.onSelect}
               size="sm"
               type="button"
-              variant="link"
+              variant="secondary"
             >
               {caveat.action.label}
             </OctantButton>
@@ -330,7 +339,7 @@ function HomeListBody(props: {
               onClick={caveat.action.onSelect}
               size="sm"
               type="button"
-              variant="link"
+              variant="secondary"
             >
               {caveat.action.label}
             </OctantButton>
@@ -413,7 +422,7 @@ function SeeAllLine(props: { readonly view: SectionView }) {
         onClick={section.seeAll.onSelect}
         size="sm"
         type="button"
-        variant="link"
+        variant="secondary"
       >
         {section.seeAll.label}
       </OctantButton>
@@ -430,7 +439,7 @@ function SeeAllLine(props: { readonly view: SectionView }) {
       disabled
       size="sm"
       type="button"
-      variant="link"
+      variant="secondary"
     >
       {view.seeAll}
     </OctantButton>

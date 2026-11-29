@@ -229,7 +229,13 @@ function reasonLabel(view: ActivityView): string {
     case "not-recorded":
       return "Not recorded yet.";
     case "not-connected":
-      return "Not connected.";
+      // A signed-out account answers as the Octant fallback, never with this
+      // reason: here the account is connected but the read had nothing it
+      // could reach (GitHub activity off, a missing read scope, or no Project
+      // on GitHub). "Not connected." under "Your GitHub account" sat beside
+      // that account's own issues and pull requests (maintainer report,
+      // 2026-11-29).
+      return "GitHub activity is not available for your Projects.";
     case "not-checked":
       return "Not checked yet.";
     case "incomplete":

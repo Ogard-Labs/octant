@@ -177,6 +177,18 @@ describe("the Code Home activity panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not call a connected account's unread activity not connected", async () => {
+    const source = reads(() =>
+      view({ status: "unavailable", reason: "not-connected", records: [] }),
+    );
+    render(<Harness read={source.read} />);
+    const card = await screen.findByRole("region", { name: "Pull requests merged" });
+    expect(within(card).queryByText("Not connected.")).toBeNull();
+    expect(
+      within(card).getByText("GitHub activity is not available for your Projects."),
+    ).toBeInTheDocument();
+  });
+
   it("says a read is partial instead of calling it complete", async () => {
     const source = reads(() => view({ status: "partial", reason: "incomplete" }));
     render(<Harness read={source.read} />);

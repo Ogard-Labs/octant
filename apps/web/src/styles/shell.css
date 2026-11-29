@@ -3674,9 +3674,12 @@ form > .work-composer-adapter__attachments {
   visibility: hidden;
 }
 
+/* The glyph is the secondary ink: in the accent, four coloured marks under
+   the composer competed with its send and read as four calls to action
+   (maintainer request, 2026-11-29). */
 .code-home__suggestion-icon {
   margin-bottom: var(--oct-space-1);
-  color: var(--oct-accent);
+  color: var(--octant-text-secondary);
 }
 
 .code-home__suggestions .draft-thread__intent-label {
