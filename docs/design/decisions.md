@@ -2864,7 +2864,8 @@ Status: Partly built. Detail: [DESIGN.md: Product character](../../DESIGN.md#pro
 
 A composer's box holds only attach, the prompt, the microphone and send, on a start screen and under a thread alike. It is one line tall until the person types more and is the composer's one raised surface.
 
-- How the next message runs is one row under the box (model, mode, context ring; the Project first on a start screen). Full access alone keeps its words, in the warning ink.
+- How the next message runs is one row under the box (model, mode, context ring). On a start screen the same row starts with where the thread runs (Project, branch, Environment, then "Create from…"), and the plan usage is one worded line above the box at its right (maintainer request, 2026-11-29). Full access alone keeps its words, in the warning ink.
+- The composer's `/`, `@` and `#` typeaheads float as menus 4px from the box (above it, or below it when the box stands in the upper half of the window) and never grow the box; the `/` menu names each group once as a label (maintainer request, 2026-11-29).
 - A card above the box is only for something the person must read or act on that stays until resolved, most severe first. What passes by itself is one quiet line that takes no layout room, so the transcript never jumps.
 - One always-mounted polite status region describes the prompt; refusal and offer cards are alerts.
 - The thread's place, info and turn figures live in Environment and [Thread info](#thread-info), not in the composer.

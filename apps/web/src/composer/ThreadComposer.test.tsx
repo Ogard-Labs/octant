@@ -144,7 +144,7 @@ describe("ThreadComposer", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
-  it("puts the plan usage line at the right of the start screen's context row", async () => {
+  it("says the plan usage in words above a start screen's box and puts where the thread runs in the row under it", async () => {
     const providerInstanceId = "10000000-0000-4000-8000-000000000001";
     const observedAt = "2026-10-20T12:00:00.000Z";
     const window = (id: string, utilization: number) => ({
@@ -193,11 +193,15 @@ describe("ThreadComposer", () => {
     );
 
     const meters = await screen.findByRole("group", { name: "Plan usage left" });
-    const row = container.querySelector(".composer-start");
-    expect(row).toContainElement(meters);
-    expect(row?.firstElementChild).toHaveClass("composer-tray");
-    expect(row?.lastElementChild).toContainElement(meters);
-    expect(meters).toHaveTextContent("85% · 43%");
+    const above = container.querySelector(".composer-start");
+    expect(above).toContainElement(meters);
+    expect(above?.querySelector(".composer-tray")).toBeNull();
+    expect(meters).toHaveTextContent("85% left · 43% left");
+    // One row under the box: where the thread runs leads it, the model and
+    // the mode (the surface's own row) end it.
+    const under = container.querySelector(".composer-under");
+    expect(under?.firstElementChild).toHaveClass("composer-tray");
+    expect(under?.lastElementChild).toHaveClass("composer-row");
   });
 
   it("keeps the Project's cell and the attach cell when the thread kind has neither", () => {

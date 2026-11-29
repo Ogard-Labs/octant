@@ -802,9 +802,11 @@ composer. Starter actions appear only when recent work does not already give
 the person a next step. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
 as a sunken field. Code welcome keeps one stable question while Project and
-Environment sit on the context row above the composer
-(`.composer-tray--start`, rendered before the card inside `.composer-stack`),
-on the page ground with no band chrome. The **Where** chip joins that row
+Environment lead the one row of controls under the composer's box
+(`.composer-tray--start`, the first child of `.composer-under`), with the
+model and the mode at its end, on the page ground with no band chrome
+(maintainer request, 2026-11-29; the rule is in
+[DESIGN.md: Composer row](../../DESIGN.md#composer-row)). The **Where** chip joins that row
 once a Project is chosen, beside the Project chip and drawn the same way: a
 quiet chip with its icon, its words and a chevron. It names the branch, such
 as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
@@ -868,11 +870,13 @@ image is a composer affordance and is available here.
 ## Plan usage line
 
 **Plan usage line.** On a start screen the chosen account's plan usage is one
-quiet line of text at the right of the context chips, in the meta ink with
+quiet line of text above the box at its right edge, in the meta ink with
 tabular figures: every observed window with the share left and the time to its
-reset ("100% 4h 59m · 70% 1d 19h"). A window at 80% used or more takes the
-warning ink, and one that is spent takes the danger ink and reads "limit" in
-place of nothing but its figure ("0% limit 2h 26m"), so the standing is never
+reset, in words ("100% left, resets in 4h 59m · 70% left, resets in 1d 19h").
+The figures alone ("85% 4d 21h") left the person to guess what they measured
+(maintainer request, 2026-11-29). A window at 80% used or more takes the
+warning ink, and one that is spent takes the danger ink and reads "Limit
+reached, resets in 2h 26m", so the standing is never
 colour alone; each part's tooltip and accessible name give the window and its
 standing in words ("5-hour window, codex: 8% left, close to its limit, resets
 in 3h 17m"). No notice floats above the box, because one covered the heading on

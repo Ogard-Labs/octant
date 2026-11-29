@@ -1812,8 +1812,19 @@ narrowest pane's width.
   20% opacity while there is nothing to send, and it grows to 106% on hover (not
   under reduced motion); Stop takes the same round shape.
 - **The row under the box**: 28px, 4px below, no fill or edge, on the box's
-  columns, the context ring last under send. On a start screen it names the
-  Project where the prompt's text starts (44px in). Under a thread's box it
+  columns, the context ring last under send. On a start screen it is the one
+  row of controls (maintainer request, 2026-11-29): where the thread runs
+  leads it (the thread kind where offered, the Project, its branch or Where,
+  the Environment when there is a choice, then "Create from…"), and the model,
+  the mode and the ring end it, as under a thread. "Create from…" follows the
+  branch because it too says what the thread starts from; at the far end, as
+  the row above the box once drew it, it stood against the model and read as a
+  setting of the next message. The chips are the row's quiet controls (28px,
+  12px regular, meta ink, a fill only under the pointer or while open); the
+  Project and branch names shorten first, and in a box narrower than 520px the
+  model and mode take a second line, still ending under send. Before this the
+  Project, branch and "Create from…" stood in a row above the box and the model
+  and mode loose under it: two rows around one prompt. Under a thread's box it
   holds only how the next message runs: the model, the mode and the ring, plus
   the outside-content mark, a 16px globe in the warning ink with no words
   immediately before the mode control, only while the thread is below Full
@@ -1825,8 +1836,11 @@ narrowest pane's width.
   truncated every label in a thread's column. Labels 12px meta at the regular
   weight (the Project's name, the model, the mode; Full access alone keeps its
   word at medium in the warning ink), icons 16px, nothing filled at rest.
-- **The row above the box** (start screens): where the work runs, as quiet
-  chips (meta ink, no fill at rest, 24px).
+- **The line above the box** (start screens): the [plan usage
+  line](docs/design/start-screen.md#plan-usage-line) alone, at the box's right
+  edge, in words ("85% left, resets in 4d 21h"). It is a fact about the
+  provider, not a control, so it stays out of the row of controls; its 20px
+  stays reserved so a provider without a window moves nothing.
 - **Notices** are never in the box: each is the callout's compact card directly
   above it, 8px from it, at its left edge and as wide as its own content (no
   wider than 480px), most severe first. Passing progress is

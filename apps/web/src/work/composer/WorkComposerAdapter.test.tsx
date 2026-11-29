@@ -151,7 +151,7 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context on the start row above the composer's box", () => {
+  it("carries host and Project context at the start of the row under the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
     const tray = container.querySelector(".composer-tray");
@@ -162,12 +162,12 @@ describe("WorkComposerAdapter", () => {
     if (frame === null || tray === null || row === null) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The row is in the composer, outside the box the person types in.
-    expect(frame.contains(tray)).toBe(true);
+    // The chips lead the row under the box the person types in.
+    expect(container.querySelector(".composer-under")?.firstElementChild).toBe(tray);
     expect(container.querySelector(".thread-composer__surface")?.contains(tray)).toBe(false);
     expect(
       tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
     expect(tray.textContent).toContain("No folder");
     expect(tray.querySelector(".host-selector--environment")).not.toBeNull();
