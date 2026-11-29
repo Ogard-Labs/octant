@@ -1255,7 +1255,11 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    Reduced transparency and increased contrast keep the page colour, as the
    panes under them do. */
 @media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  /* The guard weighs nothing: counted, it outranked the start screen's wash
+     over a ground (above), and under Glass the question lost its backing. */
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
     .shell--material-translucent.shell-frame
     :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
     background: transparent;
