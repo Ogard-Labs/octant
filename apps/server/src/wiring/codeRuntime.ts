@@ -78,6 +78,10 @@ import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
 } from "../code/codeProjectPullRequestSwitchService";
+import {
+  CodeProjectPullRequestWorkThreadService,
+  createNodePullRequestWorkThreadGitPort,
+} from "../code/codeProjectPullRequestWorkThreadService";
 import { PullRequestReviewerRegistry } from "../pullRequestReviewers/pullRequestReviewerRegistry";
 import { createPullRequestReviewHostRuntime } from "../pullRequestReviewers/pullRequestReviewHostRuntime";
 import { createPullRequestReviewRouteHandler } from "../pullRequestReviewers/pullRequestReviewRoutes";
@@ -509,6 +513,8 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "projectPullRequestActionService"
     | "projectPullRequestCadence"
     | "projectPullRequestService"
+    | "projectPullRequestSummary"
+    | "observeProjectRemotes"
     | "resolveThreadExtraFolders"
     | "roots"
   > &
@@ -660,6 +666,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     projectPullRequestActionService,
     projectPullRequestCadence,
     projectPullRequestService,
+    projectPullRequestSummary,
+    observeProjectRemotes,
     keptImageChoices,
     keptVideoChoices,
     projectService,
@@ -3638,6 +3646,56 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     const boardExecuteOperation =
       boardRouteCodeService.executeOperation?.bind(boardRouteCodeService);
+    const pullRequestWorkThreadService = new CodeProjectPullRequestWorkThreadService({
+      authority: projectPullRequestService,
+      summary: projectPullRequestSummary,
+      readProject: (projectId) => persistence.readProject(projectId),
+      remotes: { remotes: observeProjectRemotes },
+      git: createNodePullRequestWorkThreadGitPort(),
+      resolveDefaults: async (windowId) => {
+        const bootstrap = await boardRouteCodeService.bootstrap(windowId);
+        const defaultModel = bootstrap.settings.defaultModel;
+        const fallbackThread = bootstrap.threads.find((entry) => entry.lifecycle === "active");
+        const providerInstanceId =
+          defaultModel?.providerInstanceId ?? fallbackThread?.providerInstanceId;
+        const modelId = defaultModel?.modelId ?? fallbackThread?.modelId;
+        if (providerInstanceId === undefined || modelId === undefined) return undefined;
+        return {
+          providerInstanceId,
+          modelId,
+          executionPolicy: bootstrap.settings.defaultExecutionPolicy,
+          permissionPersistence: bootstrap.settings.defaultPermissionPersistence,
+        };
+      },
+      createManagedThread: async (windowId, command, actor, signal) => {
+        try {
+          const result = await boardRouteCodeService.execute(
+            windowId,
+            command,
+            signal,
+            actor === undefined ? undefined : { actor },
+          );
+          if (result.kind === "thread-created") {
+            return { status: "created", threadId: result.thread.id };
+          }
+          return { status: "failed", reason: "worktree-failed" };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : undefined;
+          const reason =
+            message !== undefined && /branch.*exists|branch-collision/i.test(message)
+              ? "branch-collision"
+              : "worktree-failed";
+          return {
+            status: "failed",
+            reason,
+            ...(message === undefined ? {} : { message }),
+          };
+        }
+      },
+      pullRequestLinks: pullRequestLinkService,
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    });
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
       readFollowUp: (_windowId, threadId) => codeFollowUpService.read(threadId),
@@ -3690,6 +3748,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         projectPullRequestActionService.act(windowId, command, signal, caller, actor),
       readProjectPullRequestActionContext: (windowId, query, signal, caller) =>
         projectPullRequestActionService.readContext(windowId, query, signal, caller),
+      startProjectPullRequestWorkThread: (windowId, command, signal, caller, actor) =>
+        pullRequestWorkThreadService.start(windowId, command, signal, caller, actor),
       ...pullRequestAutoFixRoutes(pullRequestSwitchService, deps.isPairedDeviceSessionCurrent),
       setProjectPullRequestMergeWhenReady: (windowId, command, signal, caller, actor) =>
         pullRequestSwitchService.setMergeWhenReady(windowId, command, caller, signal, actor),

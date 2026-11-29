@@ -7074,6 +7074,7 @@ export class CodeOperationService {
           "not-closed": "not-closed",
           merged: "already-merged",
           "label-not-found": "label-not-found",
+          "reviewer-not-found": undefined,
           stale: "sha-mismatch",
           "own-pull-request": undefined,
           failed: undefined,

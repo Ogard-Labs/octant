@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
 import {
   decodeActivityDeliveryObserved,
@@ -2169,6 +2170,7 @@ export class CodeProjectPullRequestService {
   #observedDetail(
     observed: Extract<GhPullRequestReviewResult, { readonly status: "observed" }>,
   ): CodeProjectPullRequestDetailObserved {
+    const bodySha256 = createHash("sha256").update(observed.description, "utf8").digest("hex");
     return {
       state: "observed",
       freshness: observed.freshness,
@@ -2190,13 +2192,33 @@ export class CodeProjectPullRequestService {
         : { mergeability: observed.pullRequest.mergeability }),
       matchesDeliveryBranch: false,
       description: observed.description,
+      bodySha256,
+      ...(observed.pullRequest.updatedAt === undefined
+        ? {}
+        : { updatedAt: observed.pullRequest.updatedAt }),
+      ...(observed.pullRequest.pullRequestNodeId === undefined
+        ? {}
+        : { pullRequestNodeId: observed.pullRequest.pullRequestNodeId }),
+      ...(observed.reactions === undefined || observed.reactions.length === 0
+        ? {}
+        : { reactions: observed.reactions.map((group) => ({ ...group })) }),
       diff: observed.diff,
       diffTruncated: observed.diffTruncated,
       commits: observed.commits.map((commit) => ({ ...commit })),
       files: observed.files.map((file) => ({ ...file })),
       checks: observed.checks.map((check) => ({ ...check })),
-      reviews: observed.reviews.map((review) => ({ ...review })),
-      comments: observed.comments.map((comment) => ({ ...comment })),
+      reviews: observed.reviews.map((review) => ({
+        ...review,
+        ...(review.reactions === undefined
+          ? {}
+          : { reactions: review.reactions.map((group) => ({ ...group })) }),
+      })),
+      comments: observed.comments.map((comment) => ({
+        ...comment,
+        ...(comment.reactions === undefined
+          ? {}
+          : { reactions: comment.reactions.map((group) => ({ ...group })) }),
+      })),
     };
   }
 

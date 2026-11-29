@@ -2,6 +2,8 @@ import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import {
+  CodePullRequestReactionContent,
+  CodePullRequestReactionGroup,
   CodePullRequestReviewChangedFile,
   CodePullRequestReviewCheck,
   CodePullRequestReviewComment,
@@ -14,6 +16,7 @@ import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { HubMemberId } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
+import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { PullRequestLinkId } from "./pullRequestIdentity";
 import {
   PullRequestCheckCounts,
@@ -428,10 +431,40 @@ export const CodeProjectPullRequestLabel = Schema.String.check(
   ),
 );
 
+export const MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS = 50;
+export const MAX_CODE_PROJECT_PULL_REQUEST_CANDIDATE_REVIEWERS = 100;
+
+const PullRequestNodeId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{1,128}$/));
+const BodySha256Hex = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
+export const CodeProjectPullRequestReviewerLogin = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?$/),
+);
+export type CodeProjectPullRequestReviewerLogin = typeof CodeProjectPullRequestReviewerLogin.Type;
+
+export const CodeProjectPullRequestReviewLineComment = Schema.Struct({
+  path: boundedNonEmptyText(1_024).check(
+    Schema.makeFilter(
+      (value) =>
+        !value.startsWith("/") && !value.includes("\\") && !value.split("/").includes(".."),
+    ),
+  ),
+  side: Schema.Literals(["LEFT", "RIGHT"]),
+  line: PositiveInt,
+  body: boundedNonEmptyText(65_536),
+});
+export type CodeProjectPullRequestReviewLineComment =
+  typeof CodeProjectPullRequestReviewLineComment.Type;
+
+const ReviewLineComments = Schema.Array(CodeProjectPullRequestReviewLineComment).check(
+  Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS),
+);
+
 /**
- * The person's own pull-request actions: labels, a comment, a reply in one
- * review thread, close, and reopen. The person's click is the approval; the
- * text of a comment or reply is posted under their name and is never journaled.
+ * The person's own pull-request actions: labels, comments, inline review
+ * comments, review replies, reviewer requests, title/description edits with
+ * optimistic conflict detection, reactions, close, and reopen. The person's
+ * act is the approval; free-text bodies are never journaled.
  */
 export const CodeProjectPullRequestActionCommand = Schema.Union([
   Schema.Struct({
@@ -448,7 +481,7 @@ export const CodeProjectPullRequestActionCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("reply"),
     ...CodeProjectPullRequestActionTarget,
-    reviewThreadId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{1,128}$/)),
+    reviewThreadId: PullRequestNodeId,
     body: boundedNonEmptyText(65_536),
   }),
   Schema.Struct({
@@ -456,12 +489,57 @@ export const CodeProjectPullRequestActionCommand = Schema.Union([
     ...CodeProjectPullRequestActionTarget,
     headSha: boundedNonEmptyText(64),
     body: Schema.optional(boundedNonEmptyText(65_536)),
+    comments: Schema.optional(ReviewLineComments),
   }),
   Schema.Struct({
     kind: Schema.Literal("request-changes"),
     ...CodeProjectPullRequestActionTarget,
     headSha: boundedNonEmptyText(64),
-    body: boundedNonEmptyText(65_536),
+    body: Schema.optional(boundedNonEmptyText(65_536)),
+    comments: Schema.optional(ReviewLineComments),
+  }).check(
+    Schema.makeFilter(
+      (command) => command.body !== undefined || (command.comments?.length ?? 0) > 0,
+    ),
+  ),
+  Schema.Struct({
+    kind: Schema.Literal("review-comment"),
+    ...CodeProjectPullRequestActionTarget,
+    headSha: boundedNonEmptyText(64),
+    body: Schema.optional(boundedNonEmptyText(65_536)),
+    comments: Schema.Array(CodeProjectPullRequestReviewLineComment).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("request-reviewers"),
+    ...CodeProjectPullRequestActionTarget,
+    add: Schema.Array(CodeProjectPullRequestReviewerLogin).check(Schema.isMaxLength(20)),
+    remove: Schema.Array(CodeProjectPullRequestReviewerLogin).check(Schema.isMaxLength(20)),
+  }).check(Schema.makeFilter((command) => command.add.length + command.remove.length > 0)),
+  Schema.Struct({
+    kind: Schema.Literal("edit"),
+    ...CodeProjectPullRequestActionTarget,
+    title: Schema.optional(boundedNonEmptyText(1_024)),
+    body: Schema.optional(boundedText(MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES)),
+    expectedBodySha256: Schema.optional(BodySha256Hex),
+    expectedUpdatedAt: Schema.optional(githubUpdatedAt),
+  }).check(
+    Schema.makeFilter(
+      (command) =>
+        (command.title !== undefined || command.body !== undefined) &&
+        (command.body === undefined ||
+          command.expectedBodySha256 !== undefined ||
+          command.expectedUpdatedAt !== undefined),
+    ),
+  ),
+  Schema.Struct({
+    kind: Schema.Literal("react"),
+    ...CodeProjectPullRequestActionTarget,
+    subjectId: PullRequestNodeId,
+    content: CodePullRequestReactionContent,
+    remove: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("close"),
@@ -482,6 +560,7 @@ const CodeProjectPullRequestActionRefusal = Schema.Literals([
   "not-closed",
   "merged",
   "label-not-found",
+  "reviewer-not-found",
   "stale",
   "own-pull-request",
   "failed",
@@ -512,10 +591,11 @@ export type CodeProjectPullRequestActionContextQuery =
 
 /**
  * What the person's controls need to name: the labels on the pull request, the
- * labels the repository already has (the host never creates one), and the
- * review threads a reply can go to. Read-only and never journaled; the thread
- * excerpt is the first comment's start, shown so the person knows which thread
- * a reply answers.
+ * labels the repository already has (the host never creates one), the review
+ * threads a reply can go to, and when available the currently requested and
+ * candidate reviewers. Read-only and never journaled; the thread excerpt is
+ * the first comment's start, shown so the person knows which thread a reply
+ * answers.
  */
 export const CodeProjectPullRequestActionContext = Schema.Union([
   Schema.Struct({
@@ -526,7 +606,7 @@ export const CodeProjectPullRequestActionContext = Schema.Union([
     ),
     reviewThreads: Schema.Array(
       Schema.Struct({
-        id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{1,128}$/)),
+        id: PullRequestNodeId,
         resolved: Schema.Boolean,
         outdated: Schema.Boolean,
         path: boundedText(1_024),
@@ -534,6 +614,16 @@ export const CodeProjectPullRequestActionContext = Schema.Union([
         excerpt: boundedText(400),
       }),
     ).check(Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_THREADS)),
+    requestedReviewers: Schema.optional(
+      Schema.Array(CodeProjectPullRequestReviewerLogin).check(
+        Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_REQUESTS),
+      ),
+    ),
+    candidateReviewers: Schema.optional(
+      Schema.Array(CodeProjectPullRequestReviewerLogin).check(
+        Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_CANDIDATE_REVIEWERS),
+      ),
+    ),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),
@@ -551,8 +641,9 @@ export const CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED =
 
 /**
  * Journal record of one pull-request action that reached the server. The
- * envelope's actor is the local user. A comment or reply keeps only its length,
- * never its text, and no record carries a credential.
+ * envelope's actor is the local user or paired device. A comment, review,
+ * title, or description keeps only its length or count, never its text, and
+ * no record carries a credential.
  */
 export const CodeProjectPullRequestActionRecorded = Schema.Struct({
   projectId: ProjectId,
@@ -565,6 +656,10 @@ export const CodeProjectPullRequestActionRecorded = Schema.Struct({
     "reply",
     "approve",
     "request-changes",
+    "review-comment",
+    "request-reviewers",
+    "edit",
+    "react",
     "close",
     "reopen",
   ]),
@@ -574,7 +669,16 @@ export const CodeProjectPullRequestActionRecorded = Schema.Struct({
       remove: Schema.Array(CodeProjectPullRequestLabel),
     }),
   ),
+  reviewers: Schema.optional(
+    Schema.Struct({
+      add: Schema.Array(CodeProjectPullRequestReviewerLogin),
+      remove: Schema.Array(CodeProjectPullRequestReviewerLogin),
+    }),
+  ),
   bodyBytes: Schema.optional(NonNegativeInt),
+  titleBytes: Schema.optional(NonNegativeInt),
+  lineCommentCount: Schema.optional(NonNegativeInt),
+  reaction: Schema.optional(CodePullRequestReactionContent),
   result: Schema.Union([
     Schema.Struct({ status: Schema.Literal("done") }),
     Schema.Struct({
@@ -588,6 +692,51 @@ export const CodeProjectPullRequestActionRecorded = Schema.Struct({
   ]),
 });
 export type CodeProjectPullRequestActionRecorded = typeof CodeProjectPullRequestActionRecorded.Type;
+
+/**
+ * Starts a dedicated Code thread checked out on a managed worktree for one
+ * pull request's head revision (including fork pull requests safely without
+ * mutating the primary checkout) and links the pull request to that thread.
+ */
+export const CodeProjectPullRequestWorkThreadCommand = Schema.Struct({
+  ...CodeProjectPullRequestActionTarget,
+  providerInstanceId: Schema.optional(ProviderInstanceId),
+  modelId: Schema.optional(ProviderModelId),
+});
+export type CodeProjectPullRequestWorkThreadCommand =
+  typeof CodeProjectPullRequestWorkThreadCommand.Type;
+
+export const CodeProjectPullRequestWorkThreadOutcome = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("created"),
+    threadId: CodeThreadId,
+    projectId: ProjectId,
+    title: boundedNonEmptyText(512),
+    branch: branchName,
+    crossRepository: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals([
+      "not-authorized",
+      "not-open",
+      "merged",
+      "no-remote",
+      "no-model",
+      "branch-collision",
+      "worktree-failed",
+      "failed",
+    ]),
+    message: Schema.optional(boundedText(512)),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("unavailable"),
+    reason: CodeProjectPullRequestMergeUnavailable,
+    message: Schema.optional(boundedText(512)),
+  }),
+]);
+export type CodeProjectPullRequestWorkThreadOutcome =
+  typeof CodeProjectPullRequestWorkThreadOutcome.Type;
 
 export const CodeProjectPullRequestLinkedThread = Schema.Struct({
   threadId: CodeThreadId,
@@ -833,6 +982,13 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
   mergeability: Schema.optional(CodeProjectPullRequestMergeability),
   matchesDeliveryBranch: Schema.Literal(false),
   description: boundedText(MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES),
+  /** Authoritative SHA-256 of the observed description, for optimistic conflict detection. */
+  bodySha256: Schema.optional(BodySha256Hex),
+  updatedAt: Schema.optional(githubUpdatedAt),
+  pullRequestNodeId: Schema.optional(PullRequestNodeId),
+  reactions: Schema.optional(
+    Schema.Array(CodePullRequestReactionGroup).check(Schema.isMaxLength(8)),
+  ),
   diff: boundedText(MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES),
   diffTruncated: Schema.Boolean,
   commits: boundedReviewArray(CodePullRequestReviewCommit),
@@ -903,5 +1059,13 @@ export const decodeCodeProjectPullRequestActionContext = Schema.decodeUnknownSyn
 );
 export const decodeCodeProjectPullRequestActionOutcome = Schema.decodeUnknownSync(
   CodeProjectPullRequestActionOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestWorkThreadCommand = Schema.decodeUnknownSync(
+  CodeProjectPullRequestWorkThreadCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestWorkThreadOutcome = Schema.decodeUnknownSync(
+  CodeProjectPullRequestWorkThreadOutcome,
   STRICT_DECODE_OPTIONS,
 );

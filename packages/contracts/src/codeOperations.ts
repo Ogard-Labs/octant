@@ -1650,7 +1650,29 @@ export const CodePullRequestReviewCheck = Schema.Struct({
 });
 export type CodePullRequestReviewCheck = typeof CodePullRequestReviewCheck.Type;
 
+export const CodePullRequestReactionContent = Schema.Literals([
+  "THUMBS_UP",
+  "THUMBS_DOWN",
+  "LAUGH",
+  "HOORAY",
+  "CONFUSED",
+  "HEART",
+  "ROCKET",
+  "EYES",
+]);
+export type CodePullRequestReactionContent = typeof CodePullRequestReactionContent.Type;
+
+export const CodePullRequestReactionGroup = Schema.Struct({
+  content: CodePullRequestReactionContent,
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  viewerHasReacted: Schema.Boolean,
+});
+export type CodePullRequestReactionGroup = typeof CodePullRequestReactionGroup.Type;
+
+const PullRequestGraphqlNodeId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{1,128}$/));
+
 export const CodePullRequestReviewOpinion = Schema.Struct({
+  id: Schema.optional(PullRequestGraphqlNodeId),
   author: boundedText(255),
   state: Schema.Literals([
     "approved",
@@ -1661,12 +1683,19 @@ export const CodePullRequestReviewOpinion = Schema.Struct({
     "unknown",
   ]),
   body: boundedText(8_192),
+  reactions: Schema.optional(
+    Schema.Array(CodePullRequestReactionGroup).check(Schema.isMaxLength(8)),
+  ),
 });
 export type CodePullRequestReviewOpinion = typeof CodePullRequestReviewOpinion.Type;
 
 export const CodePullRequestReviewComment = Schema.Struct({
+  id: Schema.optional(PullRequestGraphqlNodeId),
   author: boundedText(255),
   body: boundedText(16_384),
+  reactions: Schema.optional(
+    Schema.Array(CodePullRequestReactionGroup).check(Schema.isMaxLength(8)),
+  ),
 });
 export type CodePullRequestReviewComment = typeof CodePullRequestReviewComment.Type;
 

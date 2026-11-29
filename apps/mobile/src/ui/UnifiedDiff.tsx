@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import type { MobileDiffFile } from "@octant/client-runtime";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
@@ -12,6 +12,34 @@ import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
 import { useCodeHighlight } from "./useCodeHighlight";
 
+export interface DiffLineCommentTarget {
+  readonly path: string;
+  readonly side: "LEFT" | "RIGHT";
+  readonly line: number;
+  readonly text: string;
+}
+
+export interface DraftDiffLineComment {
+  readonly id: string;
+  readonly path: string;
+  readonly side: "LEFT" | "RIGHT";
+  readonly line: number;
+  readonly body: string;
+}
+
+function commentTargetForLine(
+  path: string,
+  line: NumberedDiffLine,
+): DiffLineCommentTarget | undefined {
+  if (line.kind === "removed" && line.oldNumber !== undefined) {
+    return { path, side: "LEFT", line: line.oldNumber, text: line.text };
+  }
+  if ((line.kind === "added" || line.kind === "context") && line.newNumber !== undefined) {
+    return { path, side: "RIGHT", line: line.newNumber, text: line.text };
+  }
+  return undefined;
+}
+
 /**
  * One file's unified diff in mono, added and removed lines in the diff inks.
  * A virtualized list so a large change stays smooth; long lines wrap rather
@@ -21,6 +49,9 @@ export function UnifiedDiff(props: {
   readonly file: MobileDiffFile;
   readonly truncated?: boolean;
   readonly testID?: string;
+  readonly onPressLine?: ((target: DiffLineCommentTarget) => void) | undefined;
+  readonly draftLineComments?: ReadonlyArray<DraftDiffLineComment> | undefined;
+  readonly onPressDraftComment?: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
   const { colors } = useTheme();
   // Line heights and the gutter follow the system text size, as the digits do,
@@ -31,6 +62,17 @@ export function UnifiedDiff(props: {
   const grammar = grammarForPath(props.file.path);
   const oldColours = useCodeHighlight(sides.oldCode, grammar);
   const newColours = useCodeHighlight(sides.newCode, grammar);
+  const draftsByKey = useMemo(() => {
+    const map = new Map<string, DraftDiffLineComment[]>();
+    for (const draft of props.draftLineComments ?? []) {
+      if (draft.path !== props.file.path) continue;
+      const key = `${draft.side}:${draft.line}`;
+      const existing = map.get(key);
+      if (existing === undefined) map.set(key, [draft]);
+      else existing.push(draft);
+    }
+    return map;
+  }, [props.draftLineComments, props.file.path]);
   const digits = String(
     lines.reduce((most, line) => Math.max(most, line.oldNumber ?? 0, line.newNumber ?? 0), 0),
   ).length;
@@ -83,6 +125,26 @@ export function UnifiedDiff(props: {
         removedText: { color: colors.danger },
         hunk: { backgroundColor: colors.control },
         hunkText: { color: colors.textTertiary },
+        draftBox: {
+          marginHorizontal: space.sm,
+          marginVertical: 4,
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.accent,
+          backgroundColor: withAlpha(colors.accent, 0.1),
+          gap: 2,
+        },
+        draftMeta: {
+          color: colors.accent,
+          fontSize: typography.meta.fontSize,
+          fontWeight: "600",
+        },
+        draftBody: {
+          color: colors.textPrimary,
+          fontSize: typography.detail.fontSize,
+        },
       }),
     [colors, digits, fontScale],
   );
@@ -96,7 +158,7 @@ export function UnifiedDiff(props: {
         data={lines}
         estimatedItemSize={Math.ceil(18 * fontScale)}
         // The colours arrive after the first draw; rows on screen draw again then.
-        extraData={[oldColours, newColours]}
+        extraData={[oldColours, newColours, props.draftLineComments]}
         keyExtractor={(_line, index) => String(index)}
         ListHeaderComponent={
           <Text style={diffStyles.path}>
@@ -123,7 +185,20 @@ export function UnifiedDiff(props: {
             at === null || at === undefined
               ? undefined
               : (at.side === "old" ? oldColours : newColours)?.[at.line];
-          return <DiffRow line={item} runs={runs} styles={diffStyles} />;
+          const target = commentTargetForLine(props.file.path, item);
+          const rowDrafts =
+            target === undefined ? undefined : draftsByKey.get(`${target.side}:${target.line}`);
+          return (
+            <DiffRow
+              drafts={rowDrafts}
+              line={item}
+              onPressDraft={props.onPressDraftComment}
+              onPressTarget={props.onPressLine}
+              runs={runs}
+              styles={diffStyles}
+              target={target}
+            />
+          );
         }}
       />
     </View>
@@ -141,6 +216,9 @@ interface DiffRowStyles {
   readonly removedText: object;
   readonly hunk: object;
   readonly hunkText: object;
+  readonly draftBox: object;
+  readonly draftMeta: object;
+  readonly draftBody: object;
 }
 
 const DIFF_KIND_WORDS = {
@@ -167,8 +245,12 @@ function DiffRow(props: {
   /** The line's syntax colours, without its mark; absent while plain. */
   readonly runs: ReadonlyArray<CodeToken> | undefined;
   readonly styles: DiffRowStyles;
+  readonly target: DiffLineCommentTarget | undefined;
+  readonly onPressTarget: ((target: DiffLineCommentTarget) => void) | undefined;
+  readonly drafts: ReadonlyArray<DraftDiffLineComment> | undefined;
+  readonly onPressDraft: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
-  const { line, runs, styles: diff } = props;
+  const { line, runs, styles: diff, target, onPressTarget, drafts, onPressDraft } = props;
   const fill =
     line.kind === "added"
       ? diff.added
@@ -185,8 +267,8 @@ function DiffRow(props: {
         : line.kind === "hunk" || line.kind === "meta"
           ? diff.hunkText
           : null;
-  return (
-    <View accessibilityLabel={diffRowLabel(line)} accessible style={[diff.row, fill]}>
+  const rowContent = (
+    <>
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
@@ -209,6 +291,44 @@ function DiffRow(props: {
           <HighlightedCode code={line.text.slice(1)} lines={[runs]} style={null} />
         </Text>
       )}
+    </>
+  );
+
+  const rowElement =
+    onPressTarget !== undefined && target !== undefined ? (
+      <Pressable
+        accessibilityHint="Double tap to comment on this line"
+        accessibilityLabel={diffRowLabel(line)}
+        accessibilityRole="button"
+        onPress={() => onPressTarget(target)}
+        style={[diff.row, fill]}
+        testID={`mobile-diff-line-${target.side}-${target.line}`}
+      >
+        {rowContent}
+      </Pressable>
+    ) : (
+      <View accessibilityLabel={diffRowLabel(line)} accessible style={[diff.row, fill]}>
+        {rowContent}
+      </View>
+    );
+
+  if (drafts === undefined || drafts.length === 0) return rowElement;
+
+  return (
+    <View>
+      {rowElement}
+      {drafts.map((draft) => (
+        <Pressable
+          accessibilityRole="button"
+          key={draft.id}
+          onPress={() => onPressDraft?.(draft)}
+          style={diff.draftBox}
+          testID={`mobile-diff-draft-${draft.id}`}
+        >
+          <Text style={diff.draftMeta}>{`Draft · Line ${draft.line} (${draft.side})`}</Text>
+          <Text style={diff.draftBody}>{draft.body}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }

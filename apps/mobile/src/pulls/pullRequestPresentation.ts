@@ -2,6 +2,7 @@ import type {
   MobilePullRequestActionContextRead,
   MobilePullRequestActionResult,
   MobilePullRequestList,
+  MobilePullRequestWorkThreadResult,
 } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestConnection,
@@ -694,13 +695,45 @@ export function pullRequestActionRefusalCopy(
           : outcome.reason === "merged"
             ? "the pull request is already merged"
             : outcome.reason === "stale"
-              ? "the pull request has a newer commit than the one you read; refresh and check it"
+              ? "the pull request changed on GitHub since you loaded it; refresh and try again"
               : outcome.reason === "own-pull-request"
-                ? "GitHub does not let you review your own pull request"
+                ? "GitHub does not let you review or request yourself on your own pull request"
                 : outcome.reason === "label-not-found"
                   ? "the repository does not have that label"
-                  : outcome.reason === "invalid"
-                    ? "GitHub did not accept that text or thread"
-                    : "GitHub rejected it";
+                  : outcome.reason === "reviewer-not-found"
+                    ? "GitHub could not find that reviewer for this repository"
+                    : outcome.reason === "invalid"
+                      ? "GitHub did not accept that input or target"
+                      : "GitHub rejected it";
   return `That did not go through: ${reason}.`;
+}
+
+/** Work-on-PR thread creation refusal or unavailability wording, preserving host words. */
+export function pullRequestWorkThreadRefusalCopy(
+  outcome: Exclude<MobilePullRequestWorkThreadResult, { readonly status: "created" }>,
+): string {
+  if ("hostMessage" in outcome && outcome.hostMessage !== undefined) return outcome.hostMessage;
+  if ("message" in outcome && outcome.message !== undefined) return outcome.message;
+  if (outcome.status === "unavailable") {
+    return outcome.reason === "unauthenticated"
+      ? "Could not start a thread: GitHub authentication is unavailable."
+      : outcome.reason === "disconnected"
+        ? "Could not start a thread: this computer could not be reached."
+        : "Could not start a thread right now.";
+  }
+  const reason =
+    outcome.reason === "not-authorized"
+      ? "this computer does not allow starting a PR worktree thread from this phone"
+      : outcome.reason === "merged"
+        ? "this pull request is already merged"
+        : outcome.reason === "not-open"
+          ? "this pull request is closed"
+          : outcome.reason === "no-remote"
+            ? "this Project has no Git remote pointing to that GitHub repository"
+            : outcome.reason === "no-model"
+              ? "connect a model on this computer first"
+              : outcome.reason === "branch-collision"
+                ? "that branch name is already in use on this computer"
+                : "the worktree could not be prepared on this computer";
+  return `Could not start a thread: ${reason}.`;
 }

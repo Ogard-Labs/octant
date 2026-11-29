@@ -5,6 +5,7 @@ import {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
+  CodeProjectPullRequestWorkThreadOutcome,
   GithubAuthenticationSnapshot,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
@@ -443,6 +444,71 @@ export async function actOnMobilePullRequest(
   }
   try {
     return decodeHostAnswer(CodeProjectPullRequestActionOutcome)(await response.json());
+  } catch {
+    return { status: "unavailable", reason: "unavailable" };
+  }
+}
+
+export type MobilePullRequestWorkThreadResult =
+  | CodeProjectPullRequestWorkThreadOutcome
+  | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "disconnected" | "unavailable";
+      readonly hostMessage?: string;
+    };
+
+/**
+ * Prepares a dedicated PR-branch worktree on the computer, creates a new Code
+ * thread bound to that worktree, and links the pull request to the thread.
+ */
+export async function startMobilePullRequestWorkThread(
+  transport: MobileRemoteTransport,
+  target: MobilePullRequestSwitchTarget,
+  options: {
+    readonly providerInstanceId?: string;
+    readonly modelId?: string;
+    readonly signal?: AbortSignal;
+  } = {},
+): Promise<MobilePullRequestWorkThreadResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/project-pull-requests/work-thread",
+      contentType: "application/json",
+      body: JSON.stringify({
+        projectId: target.projectId,
+        repositoryOwner: target.repositoryOwner,
+        repositoryName: target.repositoryName,
+        number: target.number,
+        ...(options.providerInstanceId !== undefined && options.modelId !== undefined
+          ? { providerInstanceId: options.providerInstanceId, modelId: options.modelId }
+          : {}),
+      }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+  } catch {
+    return { status: "unavailable", reason: "disconnected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "refused",
+      reason: "not-authorized",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  if (!response.ok) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "unavailable",
+      reason: "unavailable",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  try {
+    return decodeHostAnswer(CodeProjectPullRequestWorkThreadOutcome)(await response.json());
   } catch {
     return { status: "unavailable", reason: "unavailable" };
   }

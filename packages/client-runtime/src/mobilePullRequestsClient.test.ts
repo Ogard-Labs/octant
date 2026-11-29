@@ -7,6 +7,7 @@ import {
   readMobileGithubLogin,
   readMobilePullRequestActionContext,
   setMobilePullRequestBabysit,
+  startMobilePullRequestWorkThread,
 } from "./mobilePullRequestsClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
@@ -309,5 +310,44 @@ describe("pull request detail, actions, and login from the phone", () => {
         }),
     });
     expect(login).toBe("octocat");
+  });
+
+  it("starts a PR-branch worktree Code thread and preserves host refusal wording", async () => {
+    const threadId = "60000000-0000-4000-8000-000000000099";
+    const created = await startMobilePullRequestWorkThread(
+      {
+        hostId,
+        authenticatedFetch: async ({ path }) => {
+          expect(path).toBe("/api/code/project-pull-requests/work-thread");
+          return Response.json({
+            status: "created",
+            threadId,
+            projectId,
+            title: "PR #812: Polish",
+            branch: "pr/812/polish",
+            crossRepository: true,
+          });
+        },
+      },
+      target,
+    );
+    expect(created).toMatchObject({ status: "created", threadId, crossRepository: true });
+
+    const refused = await startMobilePullRequestWorkThread(
+      {
+        hostId,
+        authenticatedFetch: async () =>
+          Response.json(
+            { message: "Working on a pull request requires the local user." },
+            { status: 403 },
+          ),
+      },
+      target,
+    );
+    expect(refused).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+      hostMessage: "Working on a pull request requires the local user.",
+    });
   });
 });

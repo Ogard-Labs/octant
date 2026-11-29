@@ -1,9 +1,55 @@
-import { decodeCodeProjectPullRequestView } from "@octant/contracts";
+import {
+  decodeCodeProjectPullRequestView,
+  type CodePullRequestReactionContent,
+  type CodePullRequestReactionGroup,
+} from "@octant/contracts";
 
 const NOW = "2026-08-10T09:30:00.000Z";
 const SITE_PROJECT_ID = "20000000-0000-4000-8000-000000000003";
 /** A thread on the computer that this phone's lists do not hold. */
 const UNLISTED_THREAD_ID = "60000000-0000-4000-8000-0000000000ff";
+
+/** Deterministic 64-hex digest for mock optimistic-concurrency body checks. */
+function mockBodySha256(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  const part = `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+  return part.repeat(4);
+}
+
+function toggleMockReaction(
+  groups: ReadonlyArray<CodePullRequestReactionGroup>,
+  content: CodePullRequestReactionContent,
+  remove: boolean,
+): CodePullRequestReactionGroup[] {
+  const next = groups.map((group) => ({ ...group }));
+  const index = next.findIndex((group) => group.content === content);
+  if (remove) {
+    if (index === -1) return next;
+    const current = next[index];
+    if (current === undefined) return next;
+    const count = Math.max(0, current.count - 1);
+    if (count === 0) {
+      next.splice(index, 1);
+    } else {
+      next[index] = { ...current, count, viewerHasReacted: false };
+    }
+    return next;
+  }
+  if (index === -1) {
+    next.push({ content, count: 1, viewerHasReacted: true });
+    return next;
+  }
+  const current = next[index];
+  if (current === undefined || current.viewerHasReacted) return next;
+  next[index] = { ...current, count: current.count + 1, viewerHasReacted: true };
+  return next;
+}
 
 const SAMPLE_DIFF = [
   "diff --git a/apps/mobile/src/pulls/PullRequestsScreen.tsx b/apps/mobile/src/pulls/PullRequestsScreen.tsx",
@@ -40,21 +86,31 @@ type MockRow = Record<string, unknown> & {
   readonly projectName: string;
   readonly repositoryOwner: string;
   readonly repositoryName: string;
-  readonly title: string;
+  title: string;
   readonly baseBranch: string;
   readonly headBranch: string;
   readonly author: string;
   state: string;
   review: string;
-  readonly linkedThreads: ReadonlyArray<{ readonly threadId: string; readonly title: string }>;
+  linkedThreads: ReadonlyArray<{ readonly threadId: string; readonly title: string }>;
   babysit?:
     | { readonly threadId: string; readonly status: string; readonly checks?: "all" | "required" }
     | undefined;
   /** Merge when ready, apart from `merging`, which also says it sits in the queue. */
   autoMerge?: boolean;
   labels: string[];
-  comments: Array<{ readonly author: string; readonly body: string; readonly createdAt?: string }>;
+  requestedReviewers: string[];
+  pullRequestNodeId: string;
+  reactions: CodePullRequestReactionGroup[];
+  comments: Array<{
+    readonly id?: string;
+    readonly author: string;
+    readonly body: string;
+    readonly createdAt?: string;
+    reactions?: CodePullRequestReactionGroup[];
+  }>;
   reviews: Array<{
+    readonly id?: string;
     readonly author: string;
     readonly state:
       | "approved"
@@ -64,6 +120,7 @@ type MockRow = Record<string, unknown> & {
       | "pending"
       | "unknown";
     readonly body: string;
+    reactions?: CodePullRequestReactionGroup[];
   }>;
   reviewThreads: MockReviewThread[];
   description: string;
@@ -88,8 +145,17 @@ function base(input: {
     review: "none",
     linkedThreads: [],
     labels: [] as string[],
-    comments: [] as Array<{ readonly author: string; readonly body: string }>,
+    requestedReviewers: [] as string[],
+    pullRequestNodeId: "PR_kwDO_mock",
+    reactions: [] as CodePullRequestReactionGroup[],
+    comments: [] as Array<{
+      readonly id?: string;
+      readonly author: string;
+      readonly body: string;
+      reactions?: CodePullRequestReactionGroup[];
+    }>,
     reviews: [] as Array<{
+      readonly id?: string;
       readonly author: string;
       readonly state:
         | "approved"
@@ -99,6 +165,7 @@ function base(input: {
         | "pending"
         | "unknown";
       readonly body: string;
+      reactions?: CodePullRequestReactionGroup[];
     }>,
     reviewThreads: [] as MockReviewThread[],
     description: "",
@@ -133,14 +200,32 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         deletions: 14,
         linkedThreads: [{ threadId: ids.codeThreadId, title: "Polish the mobile review loop" }],
         labels: ["mobile"],
+        requestedReviewers: ["reviewer"],
+        pullRequestNodeId: "PR_kwDO812",
+        reactions: [{ content: "THUMBS_UP", count: 2, viewerHasReacted: false }],
         description: [
           "Improves the mobile pull request review flow.",
           "",
           "- [x] Group by repository and status",
           "- [ ] Verify on physical device",
         ].join("\n"),
-        reviews: [{ author: "reviewer", state: "approved", body: "Looks clean." }],
-        comments: [{ author: "reviewer", body: "Ready once tests settle." }],
+        reviews: [
+          {
+            id: "PRR_kwDO812_1",
+            author: "reviewer",
+            state: "approved",
+            body: "Looks clean.",
+            reactions: [{ content: "HEART", count: 1, viewerHasReacted: false }],
+          },
+        ],
+        comments: [
+          {
+            id: "IC_kwDO812_1",
+            author: "reviewer",
+            body: "Ready once tests settle.",
+            reactions: [{ content: "ROCKET", count: 1, viewerHasReacted: true }],
+          },
+        ],
         reviewThreads: [
           {
             id: "PRRT_812_1",
@@ -165,6 +250,8 @@ function seedRows(hostId: string, ids: MockPullRequestIds): MockRow[] {
         failingChecks: [{ name: "integration (macOS)" }, { name: "typecheck" }],
         review: "pending",
         reviewRequestedFrom: ["octocat"],
+        requestedReviewers: ["octocat"],
+        pullRequestNodeId: "PR_kwDO815",
         babysit: { threadId: ids.resumeThreadId, status: "repair-check", checks: "required" },
         linkedThreads: [{ threadId: ids.resumeThreadId, title: "Speed up the sync worker" }],
         description: "Reduces worker queue latency.\n\n- [x] Batch reads\n- [ ] Fix macOS flake",
@@ -229,6 +316,9 @@ function stripDemoFields(row: MockRow): Record<string, unknown> {
   const {
     autoMerge: _autoMerge,
     labels: _labels,
+    requestedReviewers: _requestedReviewers,
+    pullRequestNodeId: _pullRequestNodeId,
+    reactions: _reactions,
     comments: _comments,
     reviews: _reviews,
     reviewThreads: _reviewThreads,
@@ -309,6 +399,10 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
       mergeability: row.mergeability,
       matchesDeliveryBranch: false,
       description: row.description,
+      bodySha256: mockBodySha256(row.description),
+      updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : NOW,
+      pullRequestNodeId: row.pullRequestNodeId,
+      reactions: row.reactions,
       diff: SAMPLE_DIFF,
       diffTruncated: false,
       commits: [
@@ -368,6 +462,53 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
         if (row === undefined) return new Response("", { status: 404 });
         return json(detailResponse(row, body));
       }
+      case "/api/code/pull-request-guides/query": {
+        const target =
+          typeof body === "object" && body !== null && "target" in body ? body.target : undefined;
+        const row = named(target);
+        if (row === undefined) return new Response("", { status: 404 });
+        if (row.number === 812) {
+          const requestedHead =
+            typeof body === "object" &&
+            body !== null &&
+            "headSha" in body &&
+            typeof body.headSha === "string"
+              ? body.headSha
+              : undefined;
+          return json({
+            guide: {
+              guideId: "80000000-0000-4000-8000-000000000812",
+              headSha: "a".repeat(40),
+              providerInstanceId: "30000000-0000-4000-8000-000000000001",
+              modelId: "mock-guide-model",
+              recordedAt: NOW,
+              stops: [
+                {
+                  id: "stop-grouping",
+                  title: "Repository grouping and stale retention",
+                  why: "Changes default grouping to repository and keeps stale rows visible offline.",
+                  needsDecision: true,
+                  anchors: [
+                    {
+                      path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+                      startLine: 2,
+                      endLine: 4,
+                    },
+                  ],
+                },
+              ],
+            },
+            stale: requestedHead !== undefined && requestedHead !== "a".repeat(40),
+            running: false,
+            modelPicked: true,
+          });
+        }
+        return json({
+          stale: false,
+          running: false,
+          modelPicked: true,
+        });
+      }
       case "/api/code/project-pull-requests/action-context": {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
@@ -376,6 +517,29 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
           labels: row.labels,
           repositoryLabels,
           reviewThreads: row.reviewThreads,
+          requestedReviewers: row.requestedReviewers,
+          candidateReviewers: ["reviewer", "teammate", "alex"].filter(
+            (login) => login.toLowerCase() !== row.author.toLowerCase(),
+          ),
+        });
+      }
+      case "/api/code/project-pull-requests/work-thread": {
+        const row = named(body);
+        if (row === undefined) return new Response("", { status: 404 });
+        if (row.state === "merged") return json({ status: "refused", reason: "merged" });
+        if (row.state !== "open") return json({ status: "refused", reason: "not-open" });
+        const threadId = `60000000-0000-4000-8000-${String(row.number).padStart(12, "0")}`;
+        const title = `PR #${row.number}: ${row.title}`;
+        if (!row.linkedThreads.some((entry) => entry.threadId === threadId)) {
+          row.linkedThreads = [...row.linkedThreads, { threadId, title }];
+        }
+        return json({
+          status: "created",
+          threadId,
+          projectId: row.projectId,
+          title,
+          branch: row.headBranch,
+          crossRepository: row.crossRepository === true,
         });
       }
       case "/api/code/project-pull-requests/actions": {
@@ -387,13 +551,42 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
         switch (action.kind) {
           case "comment":
             if (typeof action.body === "string") {
-              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+              row.comments = [
+                ...row.comments,
+                {
+                  id: `IC_mock_${row.comments.length + 1}`,
+                  author: "octocat",
+                  body: action.body,
+                  reactions: [],
+                },
+              ];
             }
             return json({ status: "done" });
           case "reply":
             if (typeof action.body === "string") {
-              row.comments = [...row.comments, { author: "octocat", body: action.body }];
+              row.comments = [
+                ...row.comments,
+                {
+                  id: `IC_mock_${row.comments.length + 1}`,
+                  author: "octocat",
+                  body: action.body,
+                  reactions: [],
+                },
+              ];
             }
+            return json({ status: "done" });
+          case "review-comment":
+            if (action.headSha !== row.headSha) return json({ status: "refused", reason: "stale" });
+            row.reviews = [
+              ...row.reviews,
+              {
+                id: `PRR_mock_${row.reviews.length + 1}`,
+                author: "octocat",
+                state: "commented",
+                body: typeof action.body === "string" ? action.body : "",
+                reactions: [],
+              },
+            ];
             return json({ status: "done" });
           case "approve":
             if (action.headSha !== row.headSha) return json({ status: "refused", reason: "stale" });
@@ -401,9 +594,11 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
             row.reviews = [
               ...row.reviews,
               {
+                id: `PRR_mock_${row.reviews.length + 1}`,
                 author: "octocat",
                 state: "approved",
                 body: typeof action.body === "string" ? action.body : "",
+                reactions: [],
               },
             ];
             return json({ status: "done" });
@@ -413,12 +608,63 @@ export function createMockPullRequests(hostId: string, ids: MockPullRequestIds) 
             row.reviews = [
               ...row.reviews,
               {
+                id: `PRR_mock_${row.reviews.length + 1}`,
                 author: "octocat",
                 state: "changes-requested",
                 body: typeof action.body === "string" ? action.body : "",
+                reactions: [],
               },
             ];
             return json({ status: "done" });
+          case "request-reviewers": {
+            const add = Array.isArray(action.add)
+              ? action.add.filter((v): v is string => typeof v === "string")
+              : [];
+            const remove = new Set(
+              Array.isArray(action.remove)
+                ? action.remove.filter((v): v is string => typeof v === "string")
+                : [],
+            );
+            row.requestedReviewers = [
+              ...new Set([...row.requestedReviewers.filter((r) => !remove.has(r)), ...add]),
+            ];
+            return json({ status: "done" });
+          }
+          case "edit": {
+            if (
+              typeof action.expectedBodySha256 === "string" &&
+              action.expectedBodySha256 !== mockBodySha256(row.description)
+            ) {
+              return json({ status: "refused", reason: "stale" });
+            }
+            if (typeof action.title === "string" && action.title.trim().length > 0) {
+              row.title = action.title.trim();
+            }
+            if (typeof action.body === "string") {
+              row.description = action.body;
+            }
+            return json({ status: "done" });
+          }
+          case "react": {
+            const subjectId = typeof action.subjectId === "string" ? action.subjectId : "";
+            const content = action.content as CodePullRequestReactionContent;
+            const remove = action.remove === true;
+            if (subjectId === row.pullRequestNodeId) {
+              row.reactions = toggleMockReaction(row.reactions, content, remove);
+              return json({ status: "done" });
+            }
+            const review = row.reviews.find((entry) => entry.id === subjectId);
+            if (review !== undefined) {
+              review.reactions = toggleMockReaction(review.reactions ?? [], content, remove);
+              return json({ status: "done" });
+            }
+            const comment = row.comments.find((entry) => entry.id === subjectId);
+            if (comment !== undefined) {
+              comment.reactions = toggleMockReaction(comment.reactions ?? [], content, remove);
+              return json({ status: "done" });
+            }
+            return json({ status: "refused", reason: "invalid" });
+          }
           case "close":
             row.state = "closed";
             return json({ status: "done" });

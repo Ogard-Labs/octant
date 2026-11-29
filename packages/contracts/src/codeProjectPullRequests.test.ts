@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeCodeProjectPullRequestActionCommand,
+  decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
   decodeCodeProjectPullRequestStackMergeOutcome,
@@ -13,6 +14,8 @@ import {
   decodeCodeProjectPullRequestQuery,
   decodeCodeProjectPullRequestRefreshCommand,
   decodeCodeProjectPullRequestView,
+  decodeCodeProjectPullRequestWorkThreadCommand,
+  decodeCodeProjectPullRequestWorkThreadOutcome,
 } from "./codeProjectPullRequests";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
@@ -550,5 +553,90 @@ describe("pull-request action contracts", () => {
     ]) {
       expect(decodeCodeProjectPullRequestStackMergeOutcome(outcome)).toEqual(outcome);
     }
+  });
+
+  it("validates inline review line comments, reviewer requests, optimistic edits, reactions, and work-thread commands", () => {
+    const headSha = "a".repeat(40);
+    const bodySha = "b".repeat(64);
+    const lineComment = { path: "src/app.ts", side: "RIGHT" as const, line: 12, body: "Clarify." };
+
+    for (const valid of [
+      { kind: "review-comment", ...target, headSha, comments: [lineComment] },
+      { kind: "approve", ...target, headSha, comments: [lineComment] },
+      { kind: "request-changes", ...target, headSha, comments: [lineComment] },
+      { kind: "request-reviewers", ...target, add: ["octocat"], remove: [] },
+      { kind: "edit", ...target, title: "Updated title" },
+      { kind: "edit", ...target, body: "- [x] Done", expectedBodySha256: bodySha },
+      { kind: "edit", ...target, body: "", expectedUpdatedAt: generatedAt },
+      { kind: "react", ...target, subjectId: "PR_kwDO12", content: "THUMBS_UP" },
+      { kind: "react", ...target, subjectId: "IC_kwDO12", content: "ROCKET", remove: true },
+    ]) {
+      expect(decodeCodeProjectPullRequestActionCommand(valid)).toEqual(valid);
+    }
+
+    for (const invalid of [
+      { kind: "review-comment", ...target, headSha, comments: [] },
+      {
+        kind: "review-comment",
+        ...target,
+        headSha,
+        comments: [{ path: "../escape.ts", side: "RIGHT", line: 1, body: "x" }],
+      },
+      {
+        kind: "review-comment",
+        ...target,
+        headSha,
+        comments: [{ path: "/abs.ts", side: "RIGHT", line: 1, body: "x" }],
+      },
+      {
+        kind: "review-comment",
+        ...target,
+        headSha,
+        comments: [{ path: "src/a.ts", side: "BOTH", line: 1, body: "x" }],
+      },
+      {
+        kind: "review-comment",
+        ...target,
+        headSha,
+        comments: [{ path: "src/a.ts", side: "LEFT", line: 0, body: "x" }],
+      },
+      { kind: "request-changes", ...target, headSha },
+      { kind: "request-reviewers", ...target, add: [], remove: [] },
+      { kind: "request-reviewers", ...target, add: ["-bad"], remove: [] },
+      { kind: "edit", ...target },
+      // Body edits must include optimistic concurrency token.
+      { kind: "edit", ...target, body: "clobber" },
+      { kind: "edit", ...target, body: "bad hash", expectedBodySha256: "not-hex" },
+      { kind: "react", ...target, subjectId: "PR_1", content: "INVALID" },
+      { kind: "react", ...target, subjectId: "bad id!", content: "HEART" },
+    ]) {
+      expect(() => decodeCodeProjectPullRequestActionCommand(invalid)).toThrow();
+    }
+
+    expect(
+      decodeCodeProjectPullRequestActionContext({
+        status: "read",
+        labels: ["mobile"],
+        repositoryLabels: ["mobile"],
+        reviewThreads: [],
+        requestedReviewers: ["reviewer"],
+        candidateReviewers: ["reviewer", "teammate"],
+      }),
+    ).toMatchObject({
+      requestedReviewers: ["reviewer"],
+      candidateReviewers: ["reviewer", "teammate"],
+    });
+
+    expect(decodeCodeProjectPullRequestWorkThreadCommand(target)).toEqual(target);
+    expect(
+      decodeCodeProjectPullRequestWorkThreadOutcome({
+        status: "created",
+        threadId: "60000000-0000-4000-8000-000000000001",
+        projectId,
+        title: "PR #12: Feature",
+        branch: "pr/12/feature",
+        crossRepository: true,
+      }),
+    ).toMatchObject({ status: "created", crossRepository: true });
   });
 });

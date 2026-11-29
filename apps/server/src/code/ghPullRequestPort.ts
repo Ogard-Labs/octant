@@ -7,6 +7,8 @@ import {
   MAX_PULL_REQUEST_LINE_COUNT,
   type CodeCheckoutId,
   type CodeProjectPullRequestMergeMethod,
+  type CodePullRequestReactionContent,
+  type CodePullRequestReactionGroup,
   type CodeThreadId,
   type PullRequestCheckCounts,
   type PullRequestMerging,
@@ -167,6 +169,7 @@ export type GhPullRequestReviewResult =
         baseRepositoryNodeId?: string;
       }>;
       description: string;
+      reactions?: readonly CodePullRequestReactionGroup[];
       diff: string;
       diffTruncated: boolean;
       commits: readonly Readonly<{ oid: string; messageHeadline: string; author: string }>[];
@@ -176,11 +179,18 @@ export type GhPullRequestReviewResult =
         state: "success" | "failure" | "pending" | "neutral" | "unknown";
       }>[];
       reviews: readonly Readonly<{
+        id?: string;
         author: string;
         state: "approved" | "changes-requested" | "commented" | "dismissed" | "pending" | "unknown";
         body: string;
+        reactions?: readonly CodePullRequestReactionGroup[];
       }>[];
-      comments: readonly Readonly<{ author: string; body: string }>[];
+      comments: readonly Readonly<{
+        id?: string;
+        author: string;
+        body: string;
+        reactions?: readonly CodePullRequestReactionGroup[];
+      }>[];
     }>
   | Readonly<{ status: "none" }>
   | Readonly<{ status: "unavailable" }>;
@@ -290,6 +300,15 @@ const MERGE_QUEUE_QUERY =
  */
 const BASE_REPOSITORY_IDENTITY_QUERY =
   "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id owner{login} name}}";
+
+/**
+ * Single read-only GraphQL query that accompanies `observeReviewByIdentity`:
+ * reads the base repository's canonical identity plus the pull request's node
+ * ID and reaction summaries for the pull request, its reviews, and its
+ * comments. Missing fields stay absent and never fail an observation.
+ */
+const REVIEW_EXTRAS_QUERY =
+  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){id owner{login} name pullRequest(number:$number){id reactionGroups{content viewerHasReacted reactors{totalCount}} reviews(first:100){nodes{id reactionGroups{content viewerHasReacted reactors{totalCount}}}} comments(first:100){nodes{id reactionGroups{content viewerHasReacted reactors{totalCount}}}}}}}";
 
 const ISSUE_CLOSURE_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){number title timelineItems(last:25,itemTypes:[CLOSED_EVENT]){pageInfo{hasPreviousPage} nodes{... on ClosedEvent{createdAt closer{... on PullRequest{number repository{owner{login} name}}}}}}}}}";
@@ -700,10 +719,14 @@ export class GhPullRequestPort {
 
     const url =
       detail?.url ?? `https://github.com/${request.owner}/${request.name}/pull/${request.number}`;
-    const baseRepositoryIdentity =
-      detail === undefined ? undefined : await this.#observeBaseRepository(repository, signal);
-    const canonicalBaseRepository =
-      baseRepositoryIdentity?.repository ?? repositoryFromPullRequestUrl(url);
+    const reviewExtras =
+      detail === undefined
+        ? undefined
+        : await this.#observeReviewExtras(repository, request.number, signal);
+    const canonicalBaseRepository = reviewExtras?.repository ?? repositoryFromPullRequestUrl(url);
+    const pullRequestNodeId = detail?.pullRequestNodeId ?? reviewExtras?.pullRequestNodeId;
+    const mergedReviews = mergeReactionExtras(detail?.reviews ?? [], reviewExtras?.reviews);
+    const mergedComments = mergeReactionExtras(detail?.comments ?? [], reviewExtras?.comments);
 
     return {
       status: "observed",
@@ -738,21 +761,20 @@ export class GhPullRequestPort {
         ...(detail?.deletions === undefined ? {} : { deletions: detail.deletions }),
         ...(detail?.checkCounts === undefined ? {} : { checkCounts: detail.checkCounts }),
         ...(detail?.merging === undefined ? {} : { merging: detail.merging }),
-        ...(detail?.pullRequestNodeId === undefined
+        ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
+        ...(reviewExtras?.nodeId === undefined
           ? {}
-          : { pullRequestNodeId: detail.pullRequestNodeId }),
-        ...(baseRepositoryIdentity?.nodeId === undefined
-          ? {}
-          : { baseRepositoryNodeId: baseRepositoryIdentity.nodeId }),
+          : { baseRepositoryNodeId: reviewExtras.nodeId }),
       },
       description: detail?.description ?? "",
+      ...(reviewExtras?.reactions === undefined ? {} : { reactions: reviewExtras.reactions }),
       diff: diff?.text ?? "",
       diffTruncated: diff?.truncated ?? false,
       commits: detail?.commits ?? [],
       files: detail?.files ?? [],
       checks: detail?.checks ?? [],
-      reviews: detail?.reviews ?? [],
-      comments: detail?.comments ?? [],
+      reviews: mergedReviews,
+      comments: mergedComments,
     };
   }
 
@@ -1001,6 +1023,94 @@ export class GhPullRequestPort {
     signal: AbortSignal,
   ): Promise<{ readonly nodeId: string; readonly repository?: string } | undefined> {
     return this.#observeBaseRepository(`${request.owner}/${request.name}`, signal);
+  }
+
+  /**
+   * Best-effort lookup of the base repository's GitHub node ID and canonical
+   * owner/name plus reaction summaries and node IDs for the pull request,
+   * reviews, and comments. Never fails a pull-request observation.
+   */
+  async #observeReviewExtras(
+    baseRepository: string,
+    number: number,
+    signal: AbortSignal,
+  ): Promise<
+    | {
+        readonly nodeId?: string;
+        readonly repository?: string;
+        readonly pullRequestNodeId?: string;
+        readonly reactions?: readonly CodePullRequestReactionGroup[];
+        readonly reviews?: readonly GhReactionNodeExtra[];
+        readonly comments?: readonly GhReactionNodeExtra[];
+      }
+    | undefined
+  > {
+    if (!validRepository(baseRepository) || !Number.isSafeInteger(number) || number <= 0) {
+      return undefined;
+    }
+    const slash = baseRepository.indexOf("/");
+    const owner = baseRepository.slice(0, slash);
+    const name = baseRepository.slice(slash + 1);
+    let result: GhCommandResult;
+    try {
+      result = await this.#command.run(
+        [
+          "api",
+          "graphql",
+          "-f",
+          `query=${REVIEW_EXTRAS_QUERY}`,
+          "-f",
+          `owner=${owner}`,
+          "-f",
+          `name=${name}`,
+          "-F",
+          `number=${number}`,
+        ],
+        { environment: this.#environment, stdin: undefined },
+        signal,
+      );
+    } catch {
+      return undefined;
+    }
+    if (result.timedOut === true || result.exitCode !== 0) return undefined;
+    let value: unknown;
+    try {
+      value = JSON.parse(result.stdout);
+    } catch {
+      return undefined;
+    }
+    const data = isRecord(value) ? value.data : undefined;
+    const repository = isRecord(data) ? data.repository : undefined;
+    if (!isRecord(repository)) return undefined;
+    const nodeId = validNodeId(repository.id);
+    const canonical = canonicalRepositoryFromGraphql(repository);
+    const pr = isRecord(repository.pullRequest) ? repository.pullRequest : undefined;
+    const pullRequestNodeId = pr === undefined ? undefined : validNodeId(pr.id);
+    const reactions = pr === undefined ? undefined : decodeReactionGroups(pr.reactionGroups);
+    const reviews =
+      pr !== undefined && isRecord(pr.reviews) ? decodeReactionExtras(pr.reviews.nodes) : undefined;
+    const comments =
+      pr !== undefined && isRecord(pr.comments)
+        ? decodeReactionExtras(pr.comments.nodes)
+        : undefined;
+    if (
+      nodeId === undefined &&
+      canonical === undefined &&
+      pullRequestNodeId === undefined &&
+      reactions === undefined &&
+      reviews === undefined &&
+      comments === undefined
+    ) {
+      return undefined;
+    }
+    return {
+      ...(nodeId === undefined ? {} : { nodeId }),
+      ...(canonical === undefined ? {} : { repository: canonical }),
+      ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
+      ...(reactions === undefined ? {} : { reactions }),
+      ...(reviews === undefined ? {} : { reviews }),
+      ...(comments === undefined ? {} : { comments }),
+    };
   }
 
   /**
@@ -1418,11 +1528,18 @@ interface GhPullRequestReviewDetail {
     state: "success" | "failure" | "pending" | "neutral" | "unknown";
   }>[];
   readonly reviews: readonly Readonly<{
+    id?: string;
     author: string;
     state: "approved" | "changes-requested" | "commented" | "dismissed" | "pending" | "unknown";
     body: string;
+    reactions?: readonly CodePullRequestReactionGroup[];
   }>[];
-  readonly comments: readonly Readonly<{ author: string; body: string }>[];
+  readonly comments: readonly Readonly<{
+    id?: string;
+    author: string;
+    body: string;
+    reactions?: readonly CodePullRequestReactionGroup[];
+  }>[];
   readonly additions?: number;
   readonly deletions?: number;
   readonly checkCounts?: PullRequestCheckCounts;
@@ -1891,12 +2008,89 @@ function decodeChecks(value: unknown): GhPullRequestReviewDetail["checks"] {
   return checks;
 }
 
+interface GhReactionNodeExtra {
+  readonly id?: string;
+  readonly reactions?: readonly CodePullRequestReactionGroup[];
+}
+
+const VALID_REACTION_CONTENTS: ReadonlySet<string> = new Set([
+  "THUMBS_UP",
+  "THUMBS_DOWN",
+  "LAUGH",
+  "HOORAY",
+  "CONFUSED",
+  "HEART",
+  "ROCKET",
+  "EYES",
+]);
+
+function decodeReactionGroups(value: unknown): readonly CodePullRequestReactionGroup[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const groups: CodePullRequestReactionGroup[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.content !== "string") continue;
+    if (!VALID_REACTION_CONTENTS.has(entry.content)) continue;
+    const reactors = isRecord(entry.reactors) ? entry.reactors : entry.users;
+    const count = isRecord(reactors) ? nonNegativeInteger(reactors.totalCount) : 0;
+    const viewerHasReacted = entry.viewerHasReacted === true;
+    if (count === 0 && !viewerHasReacted) continue;
+    groups.push({
+      content: entry.content as CodePullRequestReactionContent,
+      count,
+      viewerHasReacted,
+    });
+    if (groups.length >= 8) break;
+  }
+  return groups;
+}
+
+function decodeReactionExtras(value: unknown): readonly GhReactionNodeExtra[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, MAX_PR_REVIEW_ITEMS).map((entry) => {
+    if (!isRecord(entry)) return {};
+    const id = validNodeId(entry.id);
+    const reactions = decodeReactionGroups(entry.reactionGroups);
+    return {
+      ...(id === undefined ? {} : { id }),
+      ...(reactions === undefined ? {} : { reactions }),
+    };
+  });
+}
+
+function mergeReactionExtras<
+  T extends Readonly<{ id?: string; reactions?: readonly CodePullRequestReactionGroup[] }>,
+>(items: readonly T[], extras: readonly GhReactionNodeExtra[] | undefined): readonly T[] {
+  if (extras === undefined || extras.length === 0) return items;
+  const byId = new Map<string, GhReactionNodeExtra>();
+  for (const extra of extras) {
+    if (extra.id !== undefined) byId.set(extra.id, extra);
+  }
+  return items.map((item, index) => {
+    const matched =
+      item.id !== undefined
+        ? byId.get(item.id)
+        : extras.length === items.length
+          ? extras[index]
+          : undefined;
+    if (matched === undefined) return item;
+    const id = item.id ?? matched.id;
+    const reactions = matched.reactions ?? item.reactions;
+    return {
+      ...item,
+      ...(id === undefined ? {} : { id }),
+      ...(reactions === undefined || reactions.length === 0 ? {} : { reactions }),
+    };
+  });
+}
+
 function decodeReviews(value: unknown): GhPullRequestReviewDetail["reviews"] {
   if (!Array.isArray(value)) return [];
   const reviews: GhPullRequestReviewDetail["reviews"][number][] = [];
   for (const entry of value.slice(0, MAX_PR_REVIEW_ITEMS)) {
     if (!isRecord(entry)) continue;
+    const id = validNodeId(entry.id);
     reviews.push({
+      ...(id === undefined ? {} : { id }),
       author: loginOf(entry.author),
       state: normalizeReviewState(entry.state),
       body: clampBytes(entry.body, 8_192),
@@ -1907,10 +2101,15 @@ function decodeReviews(value: unknown): GhPullRequestReviewDetail["reviews"] {
 
 function decodeComments(value: unknown): GhPullRequestReviewDetail["comments"] {
   if (!Array.isArray(value)) return [];
-  const comments: { author: string; body: string }[] = [];
+  const comments: GhPullRequestReviewDetail["comments"][number][] = [];
   for (const entry of value.slice(0, MAX_PR_REVIEW_ITEMS)) {
     if (!isRecord(entry)) continue;
-    comments.push({ author: loginOf(entry.author), body: clampBytes(entry.body, 16_384) });
+    const id = validNodeId(entry.id);
+    comments.push({
+      ...(id === undefined ? {} : { id }),
+      author: loginOf(entry.author),
+      body: clampBytes(entry.body, 16_384),
+    });
   }
   return comments;
 }
