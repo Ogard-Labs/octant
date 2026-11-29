@@ -623,18 +623,36 @@ describe("the public-block visual language", () => {
     expect(shell).toContain("border-radius: var(--oct-radius-lg)");
     expect(shell).toContain("outline: 1px solid var(--oct-border-faint)");
     expect(shell).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float)");
-    // Reduced transparency and increased contrast make it the opaque float with
-    // the strong edge, like every other float: it once stayed at 66% over the
-    // blur because the fallback lists never named it.
+    // Under Glass with no ground the family is the composer box's step of ink
+    // in the workspace colour at half strength, so the glass shows through;
+    // over a ground it keeps the dense float.
     const flat = components.replace(/\s+/g, " ");
-    const fallback =
-      /html\[data-octant-reduced-transparency="true"\] :is\([^)]*\.toast, \.composer-card:not\(\.canvas-choice \*\) \), html\[data-octant-increased-contrast="true"\] :is\([^)]*\.toast, \.composer-card:not\(\.canvas-choice \*\) \) \{ background: var\(--octant-float\);/;
-    expect(flat).toMatch(fallback);
+    const family =
+      ":is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)";
+    expect(flat).toContain(
+      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-primary) 7%, var(--octant-workspace)) 50%, transparent ); }`,
+    );
+    // Reduced transparency and increased contrast make the whole family,
+    // notices included, the opaque float with the strong edge, like every
+    // other float: a card once stayed at 66% over the blur because the
+    // fallback lists never named it.
+    const members =
+      "\\.toast, \\.composer-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
     expect(flat).toMatch(
-      /@media \(prefers-reduced-transparency: reduce\) \{ :is\([^)]*\.toast, \.composer-card:not\(\.canvas-choice \*\) \) \{ background: var\(--octant-float\);/,
+      new RegExp(
+        `html\\[data-octant-reduced-transparency="true"\\] :is\\([^)]*${members}, html\\[data-octant-increased-contrast="true"\\] :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
+      ),
+    );
+    expect(flat).toMatch(
+      new RegExp(
+        `@media \\(prefers-reduced-transparency: reduce\\) \\{ :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
+      ),
     );
     expect(flat).toContain(
-      'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .composer-card:not(.canvas-choice *) { outline-color: var(--octant-border-strong); }',
+      `html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) ${family} { outline-color: var(--octant-border-strong); }`,
+    );
+    expect(flat).toContain(
+      `@media (prefers-reduced-transparency: reduce) { ${family} { outline-color: var(--octant-border-strong); } }`,
     );
     expect(shell).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     expect(components).toMatch(
