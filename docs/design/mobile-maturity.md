@@ -779,6 +779,11 @@ submission keep their own gates; submission remains a separate maintainer action
   attachments, pairing, owner recovery and native settings are unavailable.
   Leave demo returns to the entry choice and discards the sample workspace;
   Connect a computer explicitly enters the normal vault and pairing flow.
+  While the phone has no paired computer, the vault's Unlock screen and the
+  first-run Pair your first computer card offer Back to start, which returns
+  to the entry choice; a phone with no passcode otherwise stopped at an Unlock
+  that could never succeed. Each reads the saved computers when it appears, so
+  neither offers it once a computer is paired.
 - Privacy disclosures describe the actual data flows: content goes only to
   computers the person paired, and optional push sends the platform token and
   host fingerprint through the configured gateway. Store-form classifications

@@ -14,6 +14,7 @@ import {
   createRemotePairingClient,
   isRemotePairingFailure,
   openAppPairingCode,
+  readPairingFragment,
   type RemoteDeviceKeyStore,
   type RemotePairingClaim,
   type RemotePairingClient,
@@ -57,6 +58,16 @@ interface PendingPhase {
   readonly rateLimited?: boolean;
 }
 
+/**
+ * The computer's address and ticket from the pairing link its Settings ›
+ * Remote access shows for a listener with a trusted certificate. The person
+ * pastes the link whole; the desktop never shows its parts on their own.
+ */
+function readPairingLink(text: string) {
+  const ticket = readPairingFragment(text);
+  return ticket === undefined ? undefined : { origin: new URL(text).origin, ticket };
+}
+
 type PairingPhase =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly message: string }
@@ -70,11 +81,9 @@ export function PairingPanel(props: PairingPanelProps) {
   const [pairingCode, setPairingCode] = useState("");
   const [scanning, setScanning] = useState(props.openScanner === true);
   const [showCode, setShowCode] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  const [showLink, setShowLink] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
-  const [originInput, setOriginInput] = useState("");
-  const [ticketId, setTicketId] = useState("");
-  const [ticketProof, setTicketProof] = useState("");
+  const [linkInput, setLinkInput] = useState("");
   const [phase, setPhase] = useState<PairingPhase>({ kind: "idle" });
   const deviceKeyStore = props.deviceKeyStore;
   const lifetime = useRef(new AbortController());
@@ -145,7 +154,9 @@ export function PairingPanel(props: PairingPanelProps) {
           color: colors.sendLabel,
           fontWeight: "500",
           fontSize: mobileTypography.body.fontSize,
+          textAlign: "center",
         },
+        buttonDisabled: { opacity: 0.4 },
         buttonSecondary: {
           marginTop: mobileSpacing.sm,
           borderWidth: StyleSheet.hairlineWidth,
@@ -167,12 +178,6 @@ export function PairingPanel(props: PairingPanelProps) {
         linkLabelSmall: {
           color: colors.accent,
           fontSize: mobileTypography.caption.fontSize,
-        },
-        note: {
-          color: colors.textTertiary,
-          fontSize: 12,
-          textAlign: "center",
-          lineHeight: 16,
         },
         statusBox: {
           gap: mobileSpacing.sm,
@@ -198,7 +203,7 @@ export function PairingPanel(props: PairingPanelProps) {
   );
 
   const startPairingFromCode = async (code: string) => {
-    setPhase({ kind: "working", message: "Contacting host…" });
+    setPhase({ kind: "working", message: MOBILE_COPY.pairContacting });
     try {
       const opened = await openAppPairingCode({
         code,
@@ -232,31 +237,32 @@ export function PairingPanel(props: PairingPanelProps) {
       await startPairingFromCode(pairingCode);
       return;
     }
-    const origin = originInput.trim().replace(/\/$/, "");
-    if (!origin.startsWith("https://")) {
-      setPhase({ kind: "failed", message: MOBILE_COPY.pairAddressInvalid });
+    const link = linkInput.trim();
+    if (!link.startsWith("https://")) {
+      setPhase({ kind: "failed", message: MOBILE_COPY.pairLinkInsecure });
       return;
     }
-    if (ticketId.trim().length === 0 || ticketProof.trim().length === 0) {
-      setPhase({ kind: "failed", message: MOBILE_COPY.pairTicketRequired });
+    const read = readPairingLink(link);
+    if (read === undefined) {
+      setPhase({ kind: "failed", message: MOBILE_COPY.pairLinkIncomplete });
       return;
     }
 
-    setPhase({ kind: "working", message: "Contacting host…" });
+    setPhase({ kind: "working", message: MOBILE_COPY.pairContacting });
     try {
       const client = createRemotePairingClient({
-        baseUrl: `${origin}/`,
+        baseUrl: `${read.origin}/`,
         fetch: mobileRemoteFetch,
         webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/0.1.0`,
         deviceKeyStore,
       });
       const hostHello = await client.requestHostHello();
       const claim = await client.claimPairing({
-        ticket: { ticketId: ticketId.trim(), ticketProof: ticketProof.trim() },
+        ticket: read.ticket,
         deviceLabel: props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`,
         hostHello,
       });
-      setPhase({ kind: "pending", claim, ticketProof: ticketProof.trim() });
+      setPhase({ kind: "pending", claim, ticketProof: read.ticket.ticketProof });
     } catch (error) {
       setPhase({
         kind: "failed",
@@ -361,12 +367,11 @@ export function PairingPanel(props: PairingPanelProps) {
 
   const textField = (input: {
     readonly label: string;
-    readonly icon: "key-outline" | "globe-outline" | "ticket-outline" | "shield-checkmark-outline";
+    readonly icon: "key-outline" | "link-outline";
     readonly placeholder: string;
     readonly value: string;
     readonly onChangeText: (value: string) => void;
     readonly testID: string;
-    readonly secure?: boolean;
   }) => (
     <View style={styles.field}>
       <Text style={styles.label}>{input.label}</Text>
@@ -378,7 +383,6 @@ export function PairingPanel(props: PairingPanelProps) {
           onChangeText={input.onChangeText}
           placeholder={input.placeholder}
           placeholderTextColor={colors.textTertiary}
-          secureTextEntry={input.secure === true}
           style={styles.input}
           testID={input.testID}
           value={input.value}
@@ -387,9 +391,13 @@ export function PairingPanel(props: PairingPanelProps) {
     </View>
   );
 
+  // Start pairing waits for something to send: an empty code otherwise fell
+  // through to the link check and answered "must start with https://".
+  const canStart =
+    (showCode && pairingCode.trim().length > 0) || (showLink && linkInput.trim().length > 0);
+
   const fields = (
     <>
-      <Text style={styles.help}>{MOBILE_COPY.pairCodeHint}</Text>
       <Pressable
         accessibilityRole="button"
         onPress={() => setScanning(true)}
@@ -408,9 +416,9 @@ export function PairingPanel(props: PairingPanelProps) {
       </Pressable>
       {showCode
         ? textField({
-            label: "Pairing code",
+            label: MOBILE_COPY.pairCodeLabel,
             icon: "key-outline",
-            placeholder: "Paste the octant-pair-1 code",
+            placeholder: MOBILE_COPY.pairCodePlaceholder,
             value: pairingCode,
             onChangeText: setPairingCode,
             testID: "mobile-pairing-code",
@@ -419,53 +427,35 @@ export function PairingPanel(props: PairingPanelProps) {
       <Pressable
         accessibilityRole="button"
         onPress={() => {
-          setPairingCode((code) => pairingCodeAfterTogglingDetails(code, !showDetails));
-          setShowDetails(!showDetails);
+          setPairingCode((code) => pairingCodeAfterTogglingDetails(code, !showLink));
+          setShowLink(!showLink);
         }}
         style={styles.link}
-        testID="mobile-pairing-type-details"
+        testID="mobile-pairing-use-link"
       >
-        <Text style={styles.linkLabelSmall}>{MOBILE_COPY.pairTypeDetails}</Text>
+        <Text style={styles.linkLabelSmall}>{MOBILE_COPY.pairUseLink}</Text>
       </Pressable>
-      {showDetails ? (
-        <>
-          {textField({
-            label: "Computer address",
-            icon: "globe-outline",
-            placeholder: "Computer address (https://…)",
-            value: originInput,
-            onChangeText: setOriginInput,
-            testID: "mobile-pairing-origin",
-          })}
-          {textField({
-            label: "Pairing ticket",
-            icon: "ticket-outline",
-            placeholder: "Pairing ticket",
-            value: ticketId,
-            onChangeText: setTicketId,
-            testID: "mobile-pairing-ticket-id",
-          })}
-          {textField({
-            label: "Ticket secret",
-            icon: "shield-checkmark-outline",
-            placeholder: "Ticket secret",
-            value: ticketProof,
-            onChangeText: setTicketProof,
-            testID: "mobile-pairing-ticket-proof",
-            secure: true,
-          })}
-        </>
-      ) : null}
-      {showCode || showDetails ? (
+      {showLink
+        ? textField({
+            label: MOBILE_COPY.pairLinkLabel,
+            icon: "link-outline",
+            placeholder: MOBILE_COPY.pairLinkPlaceholder,
+            value: linkInput,
+            onChangeText: setLinkInput,
+            testID: "mobile-pairing-link",
+          })
+        : null}
+      {showCode || showLink ? (
         <Pressable
           accessibilityRole="button"
+          disabled={!canStart}
           onPress={() => {
             void startPairing();
           }}
-          style={styles.buttonSecondary}
+          style={[styles.buttonSecondary, canStart ? null : styles.buttonDisabled]}
           testID="mobile-pairing-start"
         >
-          <Text style={styles.buttonSecondaryLabel}>Start pairing</Text>
+          <Text style={styles.buttonSecondaryLabel}>{MOBILE_COPY.pairStart}</Text>
         </Pressable>
       ) : null}
     </>
@@ -474,6 +464,10 @@ export function PairingPanel(props: PairingPanelProps) {
   const scanner = (
     <PairingCodeScanner
       onClose={() => setScanning(false)}
+      onPasteInstead={() => {
+        setScanning(false);
+        setShowCode(true);
+      }}
       onScanned={(code) => {
         setScanning(false);
         setPairingCode(code);
@@ -487,7 +481,7 @@ export function PairingPanel(props: PairingPanelProps) {
     <>
       {phase.kind === "pending" ? (
         <View style={styles.statusBox}>
-          <Text style={styles.statusTitle}>Approve on the host</Text>
+          <Text style={styles.statusTitle}>{MOBILE_COPY.pairApproveTitle}</Text>
           <Text style={styles.statusBody}>{MOBILE_COPY.pairCompareHint}</Text>
           <Text style={styles.statusBody}>
             Comparison code {phase.claim.comparisonCode} · {phase.claim.hostDisplayName}
@@ -520,27 +514,20 @@ export function PairingPanel(props: PairingPanelProps) {
           {phase.message}
         </Text>
       ) : null}
-      {phase.kind === "failed" ? (
-        <View style={styles.statusBox}>
-          <Text style={styles.error} testID="mobile-pairing-failed">
-            {phase.message}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setPhase({ kind: "idle" })}
-            style={styles.buttonSecondary}
-            testID="mobile-pairing-retry"
-          >
-            <Text style={styles.buttonSecondaryLabel}>{MOBILE_COPY.pairTryAgain}</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </>
   );
 
+  // A refusal is shown above the fields it came from, with what was typed or
+  // scanned still in them, so the person corrects the code rather than
+  // starting over. A Try again step that rebuilt the fields used to lose it.
   const body = (
     <>
-      {phase.kind === "idle" ? fields : null}
+      {phase.kind === "failed" ? (
+        <Text accessibilityLiveRegion="polite" style={styles.error} testID="mobile-pairing-failed">
+          {phase.message}
+        </Text>
+      ) : null}
+      {phase.kind === "idle" || phase.kind === "failed" ? fields : null}
       {status}
     </>
   );
@@ -550,16 +537,15 @@ export function PairingPanel(props: PairingPanelProps) {
       {focused ? (
         <>
           <Text style={styles.headline}>{MOBILE_COPY.pairHostHeadline}</Text>
-          <Text style={styles.subhead}>{MOBILE_COPY.pairHostSubhead}</Text>
+          <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text>
           <GlassSurface contentStyle={styles.card} material="regular" radius={mobileRadii.lg}>
             {body}
           </GlassSurface>
-          <Text style={styles.note}>{MOBILE_COPY.pairRevokeNote}</Text>
         </>
       ) : (
         <>
           <Text style={styles.title}>{MOBILE_COPY.pairHostTitle}</Text>
-          <Text style={styles.help}>{MOBILE_COPY.hostsHint}</Text>
+          <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text>
           {body}
         </>
       )}

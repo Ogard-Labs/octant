@@ -11,6 +11,7 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { CountTile } from "../ui/CountTile";
+import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
@@ -86,15 +87,18 @@ export function HomeScreen(props: HomeScreenProps) {
         },
         firstRunButton: {
           backgroundColor: colors.accent,
-          height: 50,
+          minHeight: 50,
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radii.md,
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
         },
         firstRunButtonLabel: {
           color: colors.sendLabel,
           fontWeight: "600",
           fontSize: 17,
+          textAlign: "center",
         },
         loader: { marginVertical: space.md },
         heading: { minHeight: 44, justifyContent: "flex-end", paddingHorizontal: space.md },
@@ -176,6 +180,7 @@ export function HomeScreen(props: HomeScreenProps) {
             >
               <Text style={styles.firstRunButtonLabel}>{emptyState.actionLabel}</Text>
             </Pressable>
+            <WelcomeReturnLink testID="mobile-home-welcome-return" />
           </View>
         ) : (
           <View>

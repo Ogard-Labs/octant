@@ -315,6 +315,8 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
       ) : null}
       <PairingCodeScanner
         onClose={() => setScanning(false)}
+        // The join code field is always shown here, so closing the sheet is enough.
+        onPasteInstead={() => setScanning(false)}
         onScanned={(scanned) => {
           setScanning(false);
           setCode(scanned);
