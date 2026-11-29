@@ -338,7 +338,7 @@ export function DesignInspectorPanel({
                   data-testid="design-inspector-text"
                   onChange={(event) => onSetLayerText(selectedLayer.id, event.target.value)}
                   rows={2}
-                  value={selectedLayer.textPreview ?? ""}
+                  value={selectedLayer.textContent ?? selectedLayer.textPreview ?? ""}
                 />
               </label>
             ) : null}

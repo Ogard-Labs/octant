@@ -65,6 +65,8 @@ export interface DesignStudioProps {
   readonly compact?: boolean;
   /** True on historical versions: pan/zoom & layer inspection stay active while edits stay closed. */
   readonly readOnly?: boolean;
+  /** False when a modal dialog or player sits above this Studio instance and owns keyboard shortcuts. */
+  readonly shortcutsActive?: boolean;
   readonly canUndo?: boolean;
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
@@ -77,7 +79,7 @@ export interface DesignStudioProps {
     readonly label: string;
   }) => void;
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
-  readonly onPlay?: () => void;
+  readonly onPlay?: (frameId?: string) => void;
   readonly onExpandDialog?: () => void;
   readonly onClose?: () => void;
 }
@@ -143,6 +145,7 @@ export function DesignStudio({
   mode = "dialog",
   compact = false,
   readOnly = false,
+  shortcutsActive = true,
   canUndo = false,
   canRedo = false,
   onUndo,
@@ -566,8 +569,10 @@ export function DesignStudio({
   }, [compact]);
 
   useEffect(() => {
+    if (!shortcutsActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableFocus(event.target)) return;
+      if (mode === "inline" && document.querySelector('[role="dialog"]') !== null) return;
       const key = event.key.toLowerCase();
       if (!readOnly && (event.metaKey || event.ctrlKey) && key === "z") {
         event.preventDefault();
@@ -642,11 +647,13 @@ export function DesignStudio({
     handleDuplicateLayer,
     handleResetView,
     handleSetLayerStyle,
+    mode,
     onRedo,
     onUndo,
     readOnly,
     selectedLayer,
     selection.layerId,
+    shortcutsActive,
   ]);
 
   const framePresetItems = useMemo(
@@ -759,7 +766,7 @@ export function DesignStudio({
             >
               <OctantButton
                 aria-label={block.size === "slide" ? "Present" : "Play"}
-                onClick={onPlay}
+                onClick={() => onPlay(activeFrameId)}
                 size="icon-sm"
                 type="button"
                 variant="ghost"
@@ -861,6 +868,7 @@ export function DesignStudio({
             pan={pan}
             readOnly={readOnly}
             selection={selection}
+            shortcutsActive={shortcutsActive}
             tool={tool}
             zoom={zoom}
             {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}

@@ -1655,4 +1655,36 @@ describe("design bridge messages", () => {
       spy.mockRestore();
     }
   });
+
+  it("preserves custom frame dimensions in DesignPlayer for non-slide playback", () => {
+    const customBlock = decodeCanvasBlock({
+      blockId: "mixed-frames",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Mixed Sizes",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "desktop-home",
+          title: "Desktop Home",
+          customSize: { width: 1200, height: 900 },
+          html: "<section><h1>Desktop</h1></section>",
+        },
+        {
+          frameId: "phone-card",
+          title: "Phone Card",
+          customSize: { width: 390, height: 844 },
+          html: "<section><h1>Phone</h1></section>",
+        },
+      ],
+    });
+    if (customBlock.kind !== "design") throw new Error("Expected design block.");
+
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [customBlock] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play from Phone Card" }));
+
+    const playerIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Sizes, prototype");
+    expect(playerIframe.style.width).toBe("390px");
+    expect(playerIframe.style.height).toBe("844px");
+  });
 });

@@ -145,4 +145,14 @@ describe("canvasDesignLayerPolicy", () => {
     if (collision.ok) return;
     expect(collision.message).toContain('layer id "p-2" already exists');
   });
+
+  it("preserves full decoded textContent beyond the 64-character textPreview cap", () => {
+    const longText =
+      "Describe the UI, bento card, or layout in your thread — fast & reliable editing with zero truncation past 64 characters.";
+    const html = `<section data-octant-id="root"><p data-octant-id="subcopy">Describe the UI, bento card, or layout in your thread — fast &amp; reliable editing with zero truncation past 64 characters.</p></section>`;
+    const layers = readDesignFrameLayers(html);
+    const subcopy = layers.find((layer) => layer.id === "subcopy");
+    expect(subcopy?.textPreview).toHaveLength(64);
+    expect(subcopy?.textContent).toBe(longText);
+  });
 });

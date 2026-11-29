@@ -277,4 +277,63 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).toContain("Updated title");
     expect(current.frames[0]?.html).toContain("data-octant-id=");
   });
+
+  it("edits full text beyond 64 characters without truncating and suspends shortcuts when inactive", () => {
+    const longCopy =
+      "Describe the UI, bento card, or layout in your thread — fast & reliable editing with zero truncation past 64 characters.";
+    const block = decodeCanvasBlock({
+      blockId: "long-copy",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Long Copy",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "f1",
+          title: "Frame 1",
+          html: '<section data-octant-id="root"><p data-octant-id="copy">Describe the UI, bento card, or layout in your thread — fast &amp; reliable editing with zero truncation past 64 characters.</p></section>',
+        },
+      ],
+    });
+    if (block.kind !== "design") throw new Error("Expected design block.");
+    let current = block;
+    const onUndo = vi.fn();
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        canUndo
+        onClose={vi.fn()}
+        onUndo={onUndo}
+        onUpdateBlock={(next) => {
+          current = next;
+        }}
+        shortcutsActive
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("design-layer-select-copy"));
+    const textarea = screen.getByTestId<HTMLTextAreaElement>("design-inspector-text");
+    expect(textarea.value).toBe(longCopy);
+    fireEvent.change(textarea, { target: { value: `${longCopy} Ready.` } });
+    expect(current.frames[0]?.html).toContain("Ready.");
+    expect(current.frames[0]?.html).toContain("fast &amp; reliable");
+
+    // Suspend shortcuts while a modal dialog or player owns keyboard focus.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        canUndo
+        onClose={vi.fn()}
+        onUndo={onUndo}
+        onUpdateBlock={(next) => {
+          current = next;
+        }}
+        shortcutsActive={false}
+      />,
+    );
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    expect(onUndo).not.toHaveBeenCalled();
+  });
 });

@@ -41,6 +41,7 @@ export interface DesignArtboardProps {
   readonly hoveredLayerId?: string;
   readonly agentEditing?: boolean;
   readonly readOnly?: boolean;
+  readonly shortcutsActive?: boolean;
   readonly onViewportSize?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onPanChange: (next: { readonly x: number; readonly y: number }) => void;
   readonly onZoomChange: (next: number) => void;
@@ -127,6 +128,7 @@ export function DesignArtboard({
   hoveredLayerId,
   agentEditing = false,
   readOnly = false,
+  shortcutsActive = true,
   onViewportSize,
   onPanChange,
   onZoomChange,
@@ -166,6 +168,11 @@ export function DesignArtboard({
   }, [onViewportSize]);
 
   useEffect(() => {
+    if (!shortcutsActive) {
+      setSpacePressed(false);
+      setAltPressed(false);
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === "Space") setSpacePressed(true);
       if (event.key === "Alt") setAltPressed(true);
@@ -186,7 +193,7 @@ export function DesignArtboard({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [shortcutsActive]);
 
   const panningMode = tool === "hand" || spacePressed;
 

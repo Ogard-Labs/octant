@@ -284,9 +284,10 @@ function StaticDesignBlock({
             compact={compactStudio}
             mode="inline"
             onExpandDialog={() => setStudioOpen(true)}
-            onPlay={() => setPlayingInline(firstFrameId)}
+            onPlay={(frameId) => setPlayingInline(frameId ?? firstFrameId)}
             onUpdateBlock={(next, coalesceKey) => editRuntime?.onUpdateBlock(next, coalesceKey)}
             readOnly={editRuntime === undefined}
+            shortcutsActive={!studioOpen && playingInline === undefined}
             {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
             {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
             {...(fontRuntime === undefined ? {} : { fontRuntime })}
@@ -296,18 +297,6 @@ function StaticDesignBlock({
             {...(theme === undefined ? {} : { theme })}
           />
         </Suspense>
-        <OctantDialogPresence>
-          {playingInline === undefined ? null : (
-            <DesignPlayer
-              block={block}
-              frame={frame}
-              onClose={() => setPlayingInline(undefined)}
-              restoreFocus={studioButton}
-              size={block.size}
-              startFrameId={playingInline}
-            />
-          )}
-        </OctantDialogPresence>
         <OctantDialogPresence>
           {studioOpen ? (
             <OctantDialog
@@ -333,11 +322,12 @@ function StaticDesignBlock({
                   canUndo={editRuntime?.canUndo === true}
                   mode="dialog"
                   onClose={() => setStudioOpen(false)}
-                  onPlay={() => setPlayingInline(firstFrameId)}
+                  onPlay={(frameId) => setPlayingInline(frameId ?? firstFrameId)}
                   onUpdateBlock={(next, coalesceKey) =>
                     editRuntime?.onUpdateBlock(next, coalesceKey)
                   }
                   readOnly={editRuntime === undefined}
+                  shortcutsActive={playingInline === undefined}
                   {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
                   {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
                   {...(fontRuntime === undefined ? {} : { fontRuntime })}
@@ -349,6 +339,18 @@ function StaticDesignBlock({
               </Suspense>
             </OctantDialog>
           ) : null}
+        </OctantDialogPresence>
+        <OctantDialogPresence>
+          {playingInline === undefined ? null : (
+            <DesignPlayer
+              block={block}
+              frame={frame}
+              onClose={() => setPlayingInline(undefined)}
+              restoreFocus={studioButton}
+              size={block.size}
+              startFrameId={playingInline}
+            />
+          )}
         </OctantDialogPresence>
       </>
     );
@@ -715,13 +717,13 @@ function DesignPlayer({
   const [restarts, setRestarts] = useState(0);
   const [stageRef, stage] = useSize();
   const fullscreen = useFullscreen<HTMLDivElement>();
-  const viewport = CANVAS_DESIGN_VIEWPORT[size];
+  const current = block.frames[index];
+  const last = block.frames.length - 1;
+  const viewport = current?.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
   const scale =
     stage === undefined
       ? 1
       : Math.min(1, stage.width / viewport.width, stage.height / viewport.height);
-  const current = block.frames[index];
-  const last = block.frames.length - 1;
 
   const step = (by: number) => setIndex((value) => Math.min(last, Math.max(0, value + by)));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -972,12 +974,18 @@ function FrameView({
   /** Widens the sandbox for a surface that reads the page (a flow's Play follows the frame's own anchors). */
   readonly sandboxOverride?: "" | "allow-same-origin";
 }) {
-  const singleFrame =
+  const displayedFrame =
     frameIds !== undefined && frameIds.length === 1
       ? block.frames.find((candidate) => String(candidate.frameId) === frameIds[0])
-      : undefined;
+      : startFrameId !== undefined
+        ? block.frames.find((candidate) => String(candidate.frameId) === startFrameId)
+        : block.frames.length === 1
+          ? block.frames[0]
+          : undefined;
   const viewport =
-    singleFrame?.customSize !== undefined ? singleFrame.customSize : CANVAS_DESIGN_VIEWPORT[size];
+    displayedFrame?.customSize !== undefined
+      ? displayedFrame.customSize
+      : CANVAS_DESIGN_VIEWPORT[size];
   // Keyed by the ids, not the array, so a parent's new array of the same ids
   // does not reload the page. A frame id never holds a line break.
   const frameKey = frameIds?.join("\n");

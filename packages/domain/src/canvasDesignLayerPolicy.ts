@@ -49,6 +49,8 @@ export interface DesignLayerSummary {
   readonly parentId?: string;
   readonly hidden: boolean;
   readonly textPreview?: string;
+  /** Full HTML-decoded text content for inspector editing (never truncated like `textPreview`). */
+  readonly textContent?: string;
   readonly childIds: ReadonlyArray<string>;
   readonly styles: Readonly<Record<string, string>>;
 }
@@ -582,11 +584,47 @@ export function ensureDesignLayerIds(html: string): {
   };
 }
 
-function extractPlainText(node: DesignHtmlNode): string {
-  if (node.kind === "text") return node.text;
+function unescapeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos|nbsp));/g,
+    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+      if (hex !== undefined) {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      if (dec !== undefined) {
+        const code = Number.parseInt(dec, 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      switch (named) {
+        case "amp":
+          return "&";
+        case "lt":
+          return "<";
+        case "gt":
+          return ">";
+        case "quot":
+          return '"';
+        case "apos":
+          return "'";
+        case "nbsp":
+          return "\u00a0";
+        default:
+          return match;
+      }
+    },
+  );
+}
+
+function extractRawText(node: DesignHtmlNode): string {
+  if (node.kind === "text") return unescapeHtmlEntities(node.text);
   if (node.kind === "comment") return "";
   if (node.tag.toLowerCase() === "style" || node.tag.toLowerCase() === "script") return "";
-  return node.children.map(extractPlainText).join(" ").replace(/\s+/g, " ").trim();
+  return node.children.map(extractRawText).join("");
 }
 
 /**
@@ -614,7 +652,8 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
         const styleAttr = getAttr(node, "style") ?? "";
         const styles = parseInlineStyle(styleAttr);
         const hidden = styles["display"] === "none" || styles["visibility"] === "hidden";
-        const textPreviewRaw = lowerTag === "svg" ? "" : extractPlainText(node);
+        const textContent = lowerTag === "svg" ? "" : extractRawText(node);
+        const textPreviewRaw = textContent.replace(/\s+/g, " ").trim();
         const textPreview = textPreviewRaw.length > 0 ? textPreviewRaw.slice(0, 64) : undefined;
         const placeholderIndex = summaries.length;
         const label =
@@ -629,6 +668,7 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
           ...(parentId === undefined ? {} : { parentId }),
           hidden,
           ...(textPreview === undefined ? {} : { textPreview }),
+          ...(textContent.length === 0 ? {} : { textContent }),
           childIds: [],
           styles,
         });
