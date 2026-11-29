@@ -91,8 +91,15 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 const MAX_APPEND_ATTEMPTS = 3;
-/** How often `wait` looks again; the child-run `wait` polls at the same pace. */
+/** How often local `wait` looks again; the child-run `wait` polls at the same pace. */
 const WAIT_POLL_MS = 250;
+/**
+ * How often remote `wait` polls another hub computer's `/threads/state` route.
+ * Kept well under the asked host's 60 requests / 60 s per-member limit so a
+ * full 30 s–120 s wait never trips `rate-limited` and leaves headroom for
+ * concurrent `list` or `read` calls.
+ */
+const REMOTE_WAIT_POLL_MS = 2_000;
 /** `SiblingThreadTitle` and a transcript entry's text bounds in the contract. */
 const MAX_TITLE_CHARACTERS = 400;
 const MAX_ENTRY_CHARACTERS = 4_000;
@@ -171,6 +178,7 @@ export interface SiblingThreadsServiceOptions {
   ) => ExternalContentIngestionResult;
   readonly now?: () => number;
   readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  readonly remoteWaitPollMs?: number;
 }
 
 const CALLER_REFUSAL = "This thread cannot see other threads.";
@@ -204,6 +212,7 @@ export class SiblingThreadsService {
   readonly #recordExternalContentIngestion: SiblingThreadsServiceOptions["recordExternalContentIngestion"];
   readonly #now: () => number;
   readonly #sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+  readonly #remoteWaitPollMs: number;
 
   constructor(options: SiblingThreadsServiceOptions) {
     this.#journal = options.journal;
@@ -214,6 +223,7 @@ export class SiblingThreadsService {
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#now = options.now ?? Date.now;
     this.#sleep = options.sleep ?? sleepUnlessAborted;
+    this.#remoteWaitPollMs = options.remoteWaitPollMs ?? REMOTE_WAIT_POLL_MS;
   }
 
   async answer(input: {
@@ -468,7 +478,7 @@ export class SiblingThreadsService {
           providerResult: answer,
         });
       }
-      await this.#sleep(Math.min(WAIT_POLL_MS, remaining), call.signal);
+      await this.#sleep(Math.min(this.#remoteWaitPollMs, remaining), call.signal);
     }
   }
 

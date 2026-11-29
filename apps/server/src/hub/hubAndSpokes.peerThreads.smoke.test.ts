@@ -155,7 +155,13 @@ async function joinSpoke(hub: HubTestHost, spoke: HubTestHost): Promise<void> {
   if (finished.status !== "joined") throw new Error(finished.status);
 }
 
-function makeAskerService(host: HubTestHost) {
+function makeAskerService(
+  host: HubTestHost,
+  options?: {
+    readonly now?: () => number;
+    readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  },
+) {
   const clock = () => "2026-11-29T12:00:00.000Z";
   const ingestion = new ExternalContentIngestionStore({
     journal: host.journal,
@@ -171,7 +177,8 @@ function makeAskerService(host: HubTestHost) {
     clock,
     actor: { kind: "system", actorId: randomUUID() as never },
     recordExternalContentIngestion: (input) => ingestion.record(input),
-    sleep: async () => {},
+    ...(options?.now === undefined ? {} : { now: options.now }),
+    sleep: options?.sleep ?? (async () => {}),
   });
   const source: SiblingThreadSource = {
     widerView: true,
@@ -596,5 +603,87 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       reason: "unauthorized",
       message: SIBLING_THREAD_UNREACHABLE,
     });
+  });
+
+  it("paces remote wait polling so a full wait window stays inside the per-member request limit", async () => {
+    const network = new HubTestNetwork();
+    let fakeNow = Date.now();
+    const now = () => fakeNow;
+    const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "working" } };
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.64.0.20",
+      network,
+      cleanups,
+      now,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.21",
+      network,
+      cleanups,
+      now,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.22",
+      network,
+      cleanups,
+      now,
+      peerThreadsHost: fakeAskedHost(stateRef),
+    });
+
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const heldA = spokeA.spoke.status();
+      const heldB = spokeB.spoke.status();
+      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
+      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
+    });
+
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        { memberId: spokeA.hostId, projects: [grantedProjectId], depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+
+    const sleeps: number[] = [];
+    const asker = makeAskerService(spokeA, {
+      now,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        fakeNow += ms;
+      },
+    });
+    const remoteRef = remoteSiblingThreadReference({
+      threadId: remoteThreadId,
+      projectId: grantedProjectId,
+      memberId: spokeB.hostId as never,
+    });
+
+    const waited = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "wait", reference: remoteRef, timeoutMs: 120_000 },
+    });
+    expect(waited.answer).toEqual({
+      status: "waited",
+      reference: remoteRef,
+      state: "working",
+    });
+    expect(sleeps.length).toBe(60);
+    expect(sleeps.every((ms) => ms === 2_000)).toBe(true);
+
+    // Budget still has room right after the full 120 s wait for follow-up reads.
+    const followUp = await asker.service.answer({
+      callerThreadId,
+      source: asker.source,
+      call: { operation: "list", member: spokeB.hostId as never },
+    });
+    expect(followUp.answer.status).toBe("listed");
   });
 });

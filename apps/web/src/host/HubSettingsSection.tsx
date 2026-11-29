@@ -313,6 +313,7 @@ interface HubStatus {
   readonly delegationAccepting?: boolean;
   readonly link?: {
     readonly membership: "member" | "removed";
+    readonly hubMemberId?: string;
     readonly hubName: string;
     readonly grant: Grant;
     readonly peerReadThreads: ReadonlyArray<PeerReadThreadsEntry>;
@@ -1990,7 +1991,13 @@ export function HubSettingsSection({
                 reads. Off by default.
               </p>
               {linked.roster
-                .filter((member) => member.role !== "guest" && member.accepted)
+                .filter(
+                  (member) =>
+                    member.role !== "guest" &&
+                    (member.accepted ||
+                      member.role === "hub" ||
+                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
+                )
                 .map((member) => {
                   const saved = linked.peerReadThreads.find(
                     (entry) => entry.memberId === member.memberId,
@@ -2463,6 +2470,7 @@ function readStatus(body: unknown): HubStatus | undefined {
     ? orderRows.filter((id): id is string => typeof id === "string")
     : [];
   const membership = field(spoke, "membership");
+  const hubMemberId = field(field(spoke, "hub"), "memberId");
   const hubName = field(field(spoke, "hub"), "name");
   const grant = readGrant(field(spoke, "grant"));
   const wake = readWake(field(body, "wake"));
@@ -2507,6 +2515,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       ...(typeof delegationAccepting === "boolean" ? { delegationAccepting } : {}),
       link: {
         membership,
+        ...(typeof hubMemberId === "string" ? { hubMemberId } : {}),
         hubName,
         grant,
         peerReadThreads: readPeerReadThreads(field(spoke, "peerReadThreads")),
