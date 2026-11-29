@@ -105,7 +105,12 @@ export function mockGitHistory(input: { readonly threadId: string; readonly chec
     threadId: input.threadId,
     checkoutId: input.checkoutId,
     commits: [
-      commit("a", "feat(mobile): review a pull request from the phone", "alex", "2026-08-10T08:40:00Z"),
+      commit(
+        "a",
+        "feat(mobile): review a pull request from the phone",
+        "alex",
+        "2026-08-10T08:40:00Z",
+      ),
       commit(
         "b",
         "fix(mobile): keep the composer above the keyboard",

@@ -8,6 +8,7 @@ import {
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
 import {
+  changeMobileChatProvider,
   createMobileChatWithFirstTurn,
   createMobileCodeFromPrompt,
   createMobileWorkFromPrompt,
@@ -320,6 +321,29 @@ describe("the sample workspace a store reviewer browses", () => {
     expect(after.slice(0, seeded.length)).toEqual(seeded);
     expect(after.at(-2)).toBe("What is left before Friday?");
     expect(after.at(-1)).toContain("What is left before Friday?");
+  });
+
+  it("keeps a sample model the person chooses for the next message and after a reload", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const before = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+
+    const changed = await changeMobileChatProvider({
+      transport,
+      threadId: SAMPLE_CHAT_ID,
+      expectedVersion: before.thread.version,
+      providerInstanceId: before.thread.providerInstanceId,
+      modelId: "thorough",
+    });
+    expect(changed.modelId).toBe("thorough");
+    await sendMobileChatTurn({
+      transport,
+      threadId: SAMPLE_CHAT_ID,
+      expectedVersion: changed.version,
+      prompt: "Summarise the open questions",
+    });
+
+    const after = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+    expect(after.thread.modelId).toBe("thorough");
   });
 
   it("dates every seeded thread and pull request from the clock it is given", async () => {

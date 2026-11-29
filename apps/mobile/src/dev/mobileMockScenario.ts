@@ -2184,6 +2184,9 @@ function createMockTransport(input: {
           readonly title?: string;
           readonly threadId?: string;
           readonly prompt?: string;
+          readonly providerInstanceId?: string;
+          readonly modelId?: string;
+          readonly modelOptionValues?: unknown;
         };
         const restedChat = applyMockRest(chatThreads, command, decodeChatThread, clock.stamp());
         if (restedChat !== undefined) {
@@ -2203,11 +2206,23 @@ function createMockTransport(input: {
         if (command.kind === "change-chat-provider" && command.threadId !== undefined) {
           const thread = chatThreads.find((entry) => String(entry.id) === command.threadId);
           if (thread === undefined) return new Response("missing", { status: 404 });
+          // The chosen model stays chosen, as a computer keeps it: the sample
+          // offers several, and a change that only bumped the version put the
+          // next message back on the first.
           const updated = decodeChatThread({
             ...thread,
+            ...(command.providerInstanceId === undefined
+              ? {}
+              : { providerInstanceId: command.providerInstanceId }),
+            ...(command.modelId === undefined ? {} : { modelId: command.modelId }),
+            ...(command.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: command.modelOptionValues }),
             version: thread.version + 1,
             updatedAt: clock.stamp(),
           });
+          const index = chatThreads.findIndex((entry) => String(entry.id) === command.threadId);
+          if (index >= 0) chatThreads[index] = updated;
           const view = chatViews.get(command.threadId);
           if (view !== undefined) {
             chatViews.set(command.threadId, { ...view, thread: updated });
