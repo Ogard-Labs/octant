@@ -14,6 +14,7 @@ import {
   type HostInfoReceipt,
   type ServicePolicyStore,
 } from "@octant/host-runtime";
+import type { StartupFailureAlternative } from "./startupFailureWindow";
 
 export class AutomaticHostStartupDisabled extends Error {
   readonly code = "automatic-start-disabled" as const;
@@ -413,28 +414,44 @@ export function startupFailureRepair(
     readonly quit: () => void;
     readonly log: (message: string) => void;
   },
-): { readonly label: string; readonly run: () => void } | undefined {
+): StartupFailureAlternative | undefined {
   if (!(error instanceof HostRuntimePathError)) return undefined;
   if (error.code !== "unsafe-mode" || error.path === undefined) return undefined;
   const path = error.path;
   return {
     label: "Make it private",
-    run: () => {
-      void repair.makePrivate(path).then(
+    // A refusal comes back as the sentence the window adds under its
+    // instructions, and the button can be pressed again: a refusal that only
+    // reached the log left a live-looking button that did nothing.
+    run: () =>
+      repair.makePrivate(path).then(
         (outcome) => {
           if (outcome.status === "made-private") {
             repair.relaunch();
             repair.quit();
-            return;
+            return undefined;
           }
-          // The window stays with its instructions and Quit; nothing changed.
           repair.log(`Octant did not change ${path}: ${outcome.reason}.`);
+          return `Octant did not change the folder: ${PRIVACY_REFUSAL[outcome.reason]}`;
         },
-        () => repair.log(`Octant could not change ${path}.`),
-      );
-    },
+        () => {
+          repair.log(`Octant could not change ${path}.`);
+          return "Octant could not change the folder. Change its permissions yourself as described above.";
+        },
+      ),
   };
 }
+
+/** Why a folder was left as it was, in the words the failure window shows. */
+const PRIVACY_REFUSAL = {
+  "not-a-directory": "it is no longer a folder.",
+  "symbolic-link": "its path now goes through a symbolic link.",
+  "not-yours": "it now belongs to another account.",
+  unavailable: "it could not be opened.",
+} as const satisfies Record<
+  Extract<HostRuntimeDirectoryPrivacy, { status: "refused" }>["reason"],
+  string
+>;
 
 export type StorageReadyProbeOutcome =
   | "http-not-ok"

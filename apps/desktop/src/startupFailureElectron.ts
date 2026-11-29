@@ -3,6 +3,7 @@ import { writeDiagnostic } from "./diagnosticLog";
 import {
   createNotices,
   showStartupFailureWindow,
+  type StartupFailureAlternative,
   type StartupFailureWindow,
 } from "./startupFailureWindow";
 
@@ -55,7 +56,7 @@ export async function showStartupFailure(options: {
   readonly message: string;
   readonly quit: () => void;
   readonly quitRequested: () => boolean;
-  readonly alternative?: { readonly label: string; readonly run: () => void };
+  readonly alternative?: StartupFailureAlternative;
 }): Promise<void> {
   await showStartupFailureWindow({
     ready: () => app.whenReady(),
@@ -90,7 +91,7 @@ export async function showStartupFailureAndQuit(options: {
   readonly title: string;
   readonly message: string;
   /** A second way forward; `run` decides whether and how the app ends. */
-  readonly alternative?: { readonly label: string; readonly run: () => void };
+  readonly alternative?: StartupFailureAlternative;
 }): Promise<void> {
   if (nightlyFailureShown) return;
   nightlyFailureShown = true;

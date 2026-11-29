@@ -1183,8 +1183,10 @@ describe("desktop startup failure copy", () => {
         log,
       },
     );
-    repair?.run();
-    await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+    await expect(repair?.run()).resolves.toBe(
+      "Octant did not change the folder: it now belongs to another account.",
+    );
+    expect(log).toHaveBeenCalledOnce();
     expect(relaunch).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
   });

@@ -1610,8 +1610,10 @@ chord's, and the Terminal and Environment tool buttons of the focused pane, so
 the menu reaches nothing a window could not already do. Only the sidebar has a
 chord, and the menu shows the one the window reports from Settings ›
 Keybindings (`Mod+\` by default); the terminal and Environment have none, so
-their items carry none. The window's own listener takes the chord first and
-prevents its default, so the action never runs twice.
+their items carry none. The menu shows the chord without registering it, so
+only the window's own listener runs it and the action never runs twice: on
+Windows and Linux a registered menu accelerator can fire beside the page's
+listener.
 
 ### Desktop context menus
 

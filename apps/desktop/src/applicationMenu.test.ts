@@ -115,6 +115,9 @@ describe("native application menu", () => {
         ["Show or hide the terminal", undefined],
         ["Show or hide Environment", undefined],
       ]);
+      // Shown, never registered: the page's listener alone runs the chord, so
+      // a menu accelerator on Windows and Linux cannot toggle it a second time.
+      expect(items[0]?.registerAccelerator).toBe(false);
       for (const item of items.slice(0, 3)) item.click?.({} as never, {} as never, {} as never);
     }
     expect(onViewCommand.mock.calls.map(([command]) => command)).toEqual([

@@ -58,8 +58,10 @@ const NAMED_ACCELERATOR_KEYS: Readonly<Record<string, string>> = {
 /**
  * An Octant chord (`Mod+\`) as a menu accelerator (`CmdOrCtrl+\`), or
  * undefined for a chord that cannot be read or a key a menu cannot show. The
- * menu shows it; the window's own listener still runs the chord and takes the
- * key first, so the action never runs twice.
+ * menu only shows it: the item does not register it (`registerAccelerator:
+ * false`), so the window's own listener alone runs the chord. On macOS the page
+ * takes a key before the menu does, but on Windows and Linux a registered
+ * accelerator can fire beside the page's listener and toggle twice.
  */
 export function chordAccelerator(chord: string | undefined): string | undefined {
   if (chord === undefined) return undefined;
@@ -90,7 +92,7 @@ function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
   const command = (id: ViewMenuCommand, label: string, accelerator?: string) => ({
     label,
     click: () => options.onViewCommand(id),
-    ...(accelerator === undefined ? {} : { accelerator }),
+    ...(accelerator === undefined ? {} : { accelerator, registerAccelerator: false }),
   });
   return {
     label: "View",
