@@ -25,6 +25,7 @@ export const SETTINGS_SECTION_IDS = [
   "work",
   "chat-work",
   "code",
+  "worktrees",
   "providers",
   "harness",
   "voice",

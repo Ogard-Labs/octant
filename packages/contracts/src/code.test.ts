@@ -179,11 +179,55 @@ describe("Code aggregate contracts", () => {
     } as const;
     expect(decodeCodeSettings(settings)).not.toHaveProperty("worktrees");
     const worktrees = {
+      location: "/Volumes/Data/Worktrees",
+      startFromOrigin: false,
       branchPrefix: "feat/team-a/",
-      branchNaming: "prompt",
-      cleanup: { onArchive: false, whenMerged: true, inactivityDays: 14 },
+      branchNaming: "semantic-model",
+      cleanup: {
+        onArchive: false,
+        whenMerged: true,
+        inactivityDays: 14,
+        settledDays: 0,
+        whenUnchanged: true,
+        ignoredFiles: "remove",
+      },
+      byProject: {
+        "10000000-0000-4000-8000-000000000001": {
+          location: "~/worktrees",
+          startFromOrigin: true,
+          branchPrefix: "ops/",
+          branchNaming: "prompt",
+          cleanup: { settledDays: 3, ignoredFiles: "keep" },
+        },
+      },
     } as const;
     expect(decodeCodeSettings({ ...settings, worktrees })).toMatchObject({ worktrees });
+    for (const location of [
+      "",
+      "/",
+      "C:\\",
+      "relative/path",
+      "/Volumes/../etc",
+      "~/worktrees/..",
+      "/tmp/a\nb",
+      "x".repeat(1_025),
+    ]) {
+      expect(
+        () => decodeCodeSettings({ ...settings, worktrees: { location } }),
+        location,
+      ).toThrow();
+    }
+    for (const validLocation of ["/Volumes/Data/Worktrees", "~/worktrees", "~", "D:\\worktrees"]) {
+      expect(
+        decodeCodeSettings({ ...settings, worktrees: { location: validLocation } }),
+        validLocation,
+      ).toMatchObject({ worktrees: { location: validLocation } });
+    }
+    for (const settledDays of [-1, 366, 1.5]) {
+      expect(() =>
+        decodeCodeSettings({ ...settings, worktrees: { cleanup: { settledDays } } }),
+      ).toThrow();
+    }
     for (const branchPrefix of [
       "",
       "/",

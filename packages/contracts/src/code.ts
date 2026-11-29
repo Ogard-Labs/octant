@@ -713,6 +713,63 @@ export const CodeBranchPrefix = Schema.String.check(
 );
 
 /**
+ * Conventional semantic branch prefixes a model may choose when semantic
+ * branch naming is enabled. Kept as a closed list so model output can never
+ * invent an arbitrary ref namespace.
+ */
+export const CodeSemanticBranchPrefix = Schema.Literals([
+  "feat/",
+  "fix/",
+  "refactor/",
+  "docs/",
+  "test/",
+  "chore/",
+  "perf/",
+  "build/",
+  "ci/",
+  "style/",
+]);
+export type CodeSemanticBranchPrefix = typeof CodeSemanticBranchPrefix.Type;
+
+/**
+ * How automatic restorable cleanup handles ignored files (`node_modules`,
+ * build artifacts, `.env`). `"keep"` refuses cleanup when any ignored file is
+ * present; `"remove"` keeps uncommitted and untracked files while allowing Git
+ * to remove ignored files.
+ */
+export const CodeWorktreeIgnoredFilesPolicy = Schema.Literals(["keep", "remove"]);
+export type CodeWorktreeIgnoredFilesPolicy = typeof CodeWorktreeIgnoredFilesPolicy.Type;
+
+/**
+ * Host-local directory where new managed worktrees are created (for example
+ * `/Volumes/Data/Worktrees`, `~/worktrees`, or `D:\worktrees`). Existing
+ * worktrees stay where they are.
+ */
+export const CodeWorktreeLocation = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(1_024),
+  Schema.makeFilter(
+    (value) => !value.includes("\0") && !value.includes("\n") && !value.includes("\r"),
+    { message: "Worktree location cannot contain control characters." },
+  ),
+  Schema.makeFilter((value) => !/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value), {
+    message: "Worktree location cannot contain parent-directory segments.",
+  }),
+  Schema.makeFilter(
+    (value) =>
+      value.startsWith("/") ||
+      value.startsWith("~/") ||
+      value === "~" ||
+      /^[A-Za-z]:[\\/]/.test(value),
+    { message: "Worktree location must be an absolute path or start with ~/." },
+  ),
+  Schema.makeFilter((value) => !/^\/+$/.test(value) && !/^[A-Za-z]:[\\/]+$/.test(value), {
+    message: "Worktree location cannot be a filesystem root.",
+  }),
+);
+export type CodeWorktreeLocation = typeof CodeWorktreeLocation.Type;
+
+/**
  * When the host removes a managed worktree folder. Every field is optional;
  * absent is what the host did before the setting existed.
  */
@@ -721,8 +778,8 @@ export const CodeWorktreeCleanupSettings = Schema.Struct({
   onArchive: Schema.optional(Schema.Boolean),
   /**
    * Also remove, from a thread still open, a clean worktree whose commit is
-   * contained in another local branch. The checkout can be restored. Absent
-   * is off.
+   * pushed/merged or whose linked pull request is merged with no newer local
+   * commits. The checkout can be restored. Absent is off.
    */
   whenMerged: Schema.optional(Schema.Boolean),
   /**
@@ -730,19 +787,61 @@ export const CodeWorktreeCleanupSettings = Schema.Struct({
    * open or archived thread. The checkout can be restored. Absent is off.
    */
   inactivityDays: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 }))),
+  /**
+   * Remove a clean worktree this many days after its thread is settled. `0`
+   * removes it on the next cleanup pass. The checkout can be restored. Absent
+   * is off.
+   */
+  settledDays: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 365 }))),
+  /**
+   * Remove a clean worktree with no commits beyond the commit it started from.
+   * The checkout can be restored. Absent is off.
+   */
+  whenUnchanged: Schema.optional(Schema.Boolean),
+  /**
+   * Whether automatic restorable cleanup keeps or deletes ignored files
+   * (including `.env` and build output). Absent is `"keep"`.
+   */
+  ignoredFiles: Schema.optional(CodeWorktreeIgnoredFilesPolicy),
 });
 export type CodeWorktreeCleanupSettings = typeof CodeWorktreeCleanupSettings.Type;
 
-export const CodeWorktreeNaming = Schema.Literals(["short-id", "prompt"]);
+export const CodeWorktreeNaming = Schema.Literals(["short-id", "prompt", "semantic-model"]);
 export type CodeWorktreeNaming = typeof CodeWorktreeNaming.Type;
 
-/** Settings › Code › Worktrees: how new worktrees are named and when they are cleaned up. */
-export const CodeWorktreeSettings = Schema.Struct({
+const CodeWorktreePolicyFields = {
+  /** Custom folder on this host where new worktrees are created. Absent uses the sibling worktree folder. */
+  location: Schema.optional(CodeWorktreeLocation),
+  /** Whether new managed worktrees default to fetching and starting from remote. Absent is on. */
+  startFromOrigin: Schema.optional(Schema.Boolean),
   /** Absent is `octant/`. */
   branchPrefix: Schema.optional(CodeBranchPrefix),
   /** Absent is `short-id`: the prefix and a short id, with no words from the prompt. */
   branchNaming: Schema.optional(CodeWorktreeNaming),
   cleanup: Schema.optional(CodeWorktreeCleanupSettings),
+};
+
+export const CodeWorktreeProjectOverride = Schema.Struct(CodeWorktreePolicyFields);
+export type CodeWorktreeProjectOverride = typeof CodeWorktreeProjectOverride.Type;
+
+/** At most this many Projects may carry their own worktree settings override. */
+export const MAX_WORKTREE_PROJECT_OVERRIDES = 256;
+
+export const CodeWorktreeSettingsByProject = Schema.Record(
+  ProjectId,
+  CodeWorktreeProjectOverride,
+).check(
+  Schema.makeFilter((entries) => Object.keys(entries).length <= MAX_WORKTREE_PROJECT_OVERRIDES, {
+    message: "Too many Project worktree overrides.",
+  }),
+);
+export type CodeWorktreeSettingsByProject = typeof CodeWorktreeSettingsByProject.Type;
+
+/** Settings › Code › Worktrees: where new worktrees live, how they start, how branches are named, and when they are cleaned up. */
+export const CodeWorktreeSettings = Schema.Struct({
+  ...CodeWorktreePolicyFields,
+  /** Per-Project overrides; a Project not listed follows the every-Project worktree settings above. */
+  byProject: Schema.optional(CodeWorktreeSettingsByProject),
 });
 export type CodeWorktreeSettings = typeof CodeWorktreeSettings.Type;
 
@@ -1114,6 +1213,8 @@ export const CodeCommand = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     draft: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)),
+    /** When true, ask the model for a semantic branch prefix (`feat/`, `fix/`, etc.) with the words. */
+    semantic: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("preview-code-worktree-source"),
@@ -1786,6 +1887,8 @@ export const CodeWorktreeBranchSuggested = Schema.Struct({
     Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     Schema.isMaxLength(40),
   ),
+  /** Semantic prefix chosen by the model when semantic naming was requested. */
+  semanticPrefix: Schema.optional(CodeSemanticBranchPrefix),
 });
 export type CodeWorktreeBranchSuggested = typeof CodeWorktreeBranchSuggested.Type;
 export const CodeWorktreeBranchSuggestionDeclined = Schema.Struct({

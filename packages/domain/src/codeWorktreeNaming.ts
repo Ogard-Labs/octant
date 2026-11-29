@@ -7,7 +7,23 @@
 import { redactSecretsAndPrivateKeys } from "./secretShapedTextPolicy";
 
 export const DEFAULT_BRANCH_PREFIX = "octant/";
-export type BranchNaming = "short-id" | "prompt";
+export type BranchNaming = "short-id" | "prompt" | "semantic-model";
+
+export const SEMANTIC_BRANCH_PREFIXES = [
+  "feat/",
+  "fix/",
+  "refactor/",
+  "docs/",
+  "test/",
+  "chore/",
+  "perf/",
+  "build/",
+  "ci/",
+  "style/",
+] as const;
+export type SemanticBranchPrefix = (typeof SEMANTIC_BRANCH_PREFIXES)[number];
+
+const SEMANTIC_PREFIX_SET: ReadonlySet<string> = new Set(SEMANTIC_BRANCH_PREFIXES);
 
 const MAX_SLUG_LENGTH = 40;
 const MAX_BRANCH_LENGTH = 120;
@@ -231,6 +247,40 @@ export function promptForNameSuggestion(prompt: string, limit = 2_000): string {
   return reducePromptForNaming(prompt).join(" ").slice(0, limit);
 }
 
+/**
+ * Parses a model reply for semantic branch naming (`feat/add-search`,
+ * `fix/login-timeout`, `refactor/auth`, or `feat add search`). Validates the
+ * prefix against the closed semantic set and passes the remainder through
+ * `slugifyPrompt` so model text can never inject secrets, paths, or invalid
+ * Git ref characters.
+ */
+export function parseSemanticBranchSuggestion(
+  reply: string,
+): Readonly<{ prefix: SemanticBranchPrefix; words: string }> | undefined {
+  const firstLine = reply
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (firstLine === undefined) return undefined;
+  const cleaned = firstLine.replace(/^`+|`+$/g, "").trim();
+  const match = /^([a-z]+)(?:\/|:\s*|\s+)(.+)$/i.exec(cleaned);
+  if (match === null) return undefined;
+  const candidatePrefix = `${(match[1] ?? "").toLowerCase()}/`;
+  if (!SEMANTIC_PREFIX_SET.has(candidatePrefix)) return undefined;
+  // Semantic names like `refactor/auth` legitimately carry a single safe word
+  // after the prefix, while still passing through full secret/path reduction.
+  const reduced = reducePromptForNaming(match[2] ?? "");
+  if (reduced.length === 0) return undefined;
+  let words = "";
+  for (const word of reduced) {
+    const next = words.length === 0 ? word : `${words}-${word}`;
+    if (next.length > MAX_SLUG_LENGTH) break;
+    words = next;
+  }
+  if (words === "" || !isValidBranchName(`${candidatePrefix}${words}`)) return undefined;
+  return { prefix: candidatePrefix as SemanticBranchPrefix, words };
+}
+
 /** Whether a branch of this name, or one above or below it, already exists (ignoring case). */
 export function branchNameTaken(candidate: string, existing: ReadonlyArray<string>): boolean {
   return conflicts(candidate, new Set(existing.map((name) => name.toLowerCase())));
@@ -242,6 +292,8 @@ export interface DeliveryBranchInput {
   readonly prefix?: string | undefined;
   readonly naming?: BranchNaming | undefined;
   readonly prompt?: string | undefined;
+  /** Optional model-chosen semantic prefix (`feat/`, `fix/`, etc.) when `naming === "semantic-model"`. */
+  readonly semanticPrefix?: SemanticBranchPrefix | undefined;
   /** Local branch names that exist now; a taken name gets a number. */
   readonly existingBranches?: ReadonlyArray<string> | undefined;
 }
@@ -262,16 +314,25 @@ function conflicts(candidate: string, taken: ReadonlySet<string>): boolean {
  * a usable branch start is ignored rather than trusted.
  */
 export function deriveDeliveryBranch(input: DeliveryBranchInput): string {
-  const prefix =
+  const configuredPrefix =
     input.prefix !== undefined && isValidBranchPrefix(input.prefix)
       ? input.prefix
       : DEFAULT_BRANCH_PREFIX;
+  const prefix =
+    input.naming === "semantic-model" &&
+    input.semanticPrefix !== undefined &&
+    SEMANTIC_PREFIX_SET.has(input.semanticPrefix)
+      ? input.semanticPrefix
+      : configuredPrefix;
   const safeId = input.shortId
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, "")
     .slice(0, 12);
   const id = safeId.length > 0 ? safeId : "new";
-  const slug = input.naming === "prompt" ? slugifyPrompt(input.prompt ?? "") : "";
+  const slug =
+    input.naming === "prompt" || input.naming === "semantic-model"
+      ? slugifyPrompt(input.prompt ?? "")
+      : "";
   const leaves = slug.length > 0 ? [slug, id] : [id];
   const taken = new Set(
     [input.baseBranch.trim(), ...(input.existingBranches ?? [])].map((name) => name.toLowerCase()),
