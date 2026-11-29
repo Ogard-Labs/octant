@@ -934,15 +934,6 @@
   text-align: left;
 }
 
-.projects-directory__row:hover .oct-row-label,
-.projects-directory__row:focus-visible .oct-row-label {
-  text-decoration: underline;
-}
-
-.projects-directory__row[aria-current="page"] .oct-row-label {
-  color: var(--oct-accent);
-}
-
 .projects-directory__row .surface-row__copy > span {
   overflow: hidden;
   text-overflow: ellipsis;

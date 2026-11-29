@@ -169,7 +169,11 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                   className="projects-directory__row"
                   onClick={() => props.onOpenProject(project)}
                   type="button"
-                  variant="ghost"
+                  // A row, not a link: the pointer and the keyboard light it
+                  // with the control's own fill, and the open Project is a
+                  // filled row. Its name underlined and turned the accent,
+                  // which read as a web page's link.
+                  variant={selected ? "secondary" : "ghost"}
                 >
                   <ProjectIcon
                     fallback={<Folder aria-hidden="true" size={16} />}
