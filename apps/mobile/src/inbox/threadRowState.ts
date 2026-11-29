@@ -14,7 +14,7 @@ export type ThreadRowKind =
 
 export interface ThreadRowState {
   readonly kind: ThreadRowKind;
-  /** What the row shows: the state in words, or a working or quiet thread's age. */
+  /** What the row shows: the state in words, or a quiet thread's age. */
   readonly word: string;
   /** What a screen reader hears, where the word alone would not say it. */
   readonly spoken: string;
@@ -29,6 +29,15 @@ export function compactAge(at: string, now: Date): string {
   if (seconds < 3_600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h`;
   return `${Math.floor(seconds / 86_400)}d`;
+}
+
+/** A running turn says so in words; how long it has run is spoken. */
+function working(age: string): ThreadRowState {
+  return {
+    kind: "working",
+    word: MOBILE_COPY.working,
+    spoken: age === "" ? MOBILE_COPY.working : `${MOBILE_COPY.working}, ${age}`,
+  };
 }
 
 export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
@@ -54,7 +63,7 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.live === "needs-input") return said("waiting", "Needs you");
   if (row.reviewState === "changes-requested") return said("waiting", "Changes requested");
   const age = compactAge(row.freshness, now);
-  if (row.live === "working") return { kind: "working", word: age, spoken: `Working, ${age}` };
+  if (row.live === "working") return working(age);
   // A finished turn nobody has looked at since says so before its review does.
   if (row.unread === true && !/fail|error|interrupt/i.test(row.status))
     return said("finished", "Finished");
@@ -65,7 +74,7 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
     const failed = /fail|error|interrupt/i.test(row.status);
     return failed ? said("failed", "Failed") : said("waiting", "Needs you");
   }
-  if (status === "Working") return { kind: "working", word: age, spoken: `Working, ${age}` };
+  if (status === "Working") return working(age);
   return { kind: "idle", word: age, spoken: age === "" ? "" : `${age} ago` };
 }
 

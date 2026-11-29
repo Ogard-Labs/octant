@@ -1,6 +1,7 @@
 import { FilterChip, Host, Text } from "@expo/ui/jetpack-compose";
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { space, useTheme, withAlpha } from "../../design-system";
+import { ChipStrip } from "./ChipStrip";
 import type { FilterChipsProps } from "./FilterChips";
 
 /** Material 3 FilterChips rendered through Jetpack Compose. */
@@ -9,13 +10,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const selectedBg = withAlpha(colors.accent, scheme === "dark" ? 0.24 : 0.14);
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.row}
-      testID={props.testID}
-    >
+    <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
       {props.options.map((option) => {
         const selected = option.id === props.selected;
         const label = option.count === 0 ? option.label : `${option.label} · ${option.count}`;
@@ -41,7 +36,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           </Host>
         );
       })}
-    </ScrollView>
+    </ChipStrip>
   );
 }
 

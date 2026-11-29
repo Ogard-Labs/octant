@@ -1,5 +1,8 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { contrastRatio } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { darkColors, lightColors } from "../../design-system/tokens";
+import { rowNamesProvider, rowStepsBack, threadRowInk } from "./threadRowPresentation";
 import {
   compactAge,
   projectMonogram,
@@ -71,10 +74,10 @@ describe("a thread row's state", () => {
     expect(threadRowState(row({ unread: true, status: "failed" }), now).word).toBe("Failed");
   });
 
-  it("shows how long a turn has run, and is spoken as working", () => {
+  it("says Working while a turn runs, and is spoken with how long it has run", () => {
     expect(threadRowState(row({ live: "working" }), now)).toEqual({
       kind: "working",
-      word: "11m",
+      word: "Working",
       spoken: "Working, 11m",
     });
   });
@@ -87,6 +90,24 @@ describe("a thread row's state", () => {
     expect(
       threadRowState(row({ status: "failed", completedAt: "2026-11-23T12:00:00.000Z" }), now),
     ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago" });
+  });
+});
+
+describe("how a row stands out", () => {
+  it("keeps a working row at full contrast, and lets only a settled one step back", () => {
+    expect(rowStepsBack("working")).toBe(false);
+    expect(rowStepsBack("settled")).toBe(true);
+    for (const colors of [lightColors, darkColors])
+      for (const ground of [colors.canvas, colors.surfaceElevatedSolid])
+        expect(contrastRatio(threadRowInk("working", colors), ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("marks the provider only when the person's computers offer more than one", () => {
+    expect(rowNamesProvider([])).toBe(false);
+    expect(rowNamesProvider(["codex"])).toBe(false);
+    // Two accounts of one provider draw the same mark, which tells nothing apart.
+    expect(rowNamesProvider(["codex", "codex"])).toBe(false);
+    expect(rowNamesProvider(["codex", "claude"])).toBe(true);
   });
 });
 

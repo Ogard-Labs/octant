@@ -1,5 +1,13 @@
 import { useCallback, useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -17,6 +25,7 @@ import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
+import { LARGE_TEXT } from "./ThreadRow";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -45,6 +54,9 @@ export function HomeScreen(props: HomeScreenProps) {
     }, [refresh]),
   );
   const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  // Where a thread row's state moves under its title, three tiles side by
+  // side no longer hold their labels either.
+  const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
   const priorityRows = useMemo(() => inboxPriorityRows(rows, HOME_RECENT_LIMIT), [rows]);
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);
@@ -60,8 +72,8 @@ export function HomeScreen(props: HomeScreenProps) {
       StyleSheet.create({
         content: { paddingBottom: NEW_BUTTON_CLEARANCE, flexGrow: 1 },
         tiles: {
-          flexDirection: "row",
-          gap: 10,
+          flexDirection: stacked ? "column" : "row",
+          gap: stacked ? space.sm : 10,
           paddingHorizontal: space.md,
           marginTop: space.sm,
         },
@@ -133,7 +145,7 @@ export function HomeScreen(props: HomeScreenProps) {
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
-    [colors],
+    [colors, stacked],
   );
 
   return (
@@ -191,6 +203,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 icon="file-tray"
                 label={MOBILE_COPY.needsAttention}
                 onPress={() => props.onOpenCounted("attention")}
+                stacked={stacked}
                 testID="mobile-tile-attention"
               />
               <CountTile
@@ -199,6 +212,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 icon="play-circle"
                 label={MOBILE_COPY.working}
                 onPress={() => props.onOpenCounted("working")}
+                stacked={stacked}
                 testID="mobile-tile-working"
               />
               <CountTile
@@ -207,6 +221,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 icon="eye"
                 label={MOBILE_COPY.toReview}
                 onPress={() => props.onOpenCounted("review")}
+                stacked={stacked}
                 testID="mobile-tile-review"
               />
             </View>

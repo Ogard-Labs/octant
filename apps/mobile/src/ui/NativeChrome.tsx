@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
@@ -141,9 +141,16 @@ export interface ListRowProps {
   readonly accessibilityLabel?: string | undefined;
 }
 
+/**
+ * From this text size a row's words wrap rather than cut: at the accessibility
+ * sizes one line held "Sample worksp…" and "Stale · Read-only…".
+ */
+const LIST_ROW_WRAPS = 1.35;
+
 /** One row of a grouped list; its separator starts where its text does. */
 export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
+  const lines = useWindowDimensions().fontScale >= LIST_ROW_WRAPS ? 3 : 1;
   const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
   const styles = useMemo(
     () =>
@@ -206,7 +213,7 @@ export function ListRow(props: ListRowProps) {
       <View style={[styles.main, props.last === true ? null : styles.separator]}>
         <View style={styles.text}>
           <Text
-            numberOfLines={1}
+            numberOfLines={lines}
             style={[
               styles.label,
               props.labelTone === undefined ? null : { color: props.labelTone },
@@ -216,7 +223,7 @@ export function ListRow(props: ListRowProps) {
           </Text>
           {props.detail === undefined ? null : (
             <Text
-              numberOfLines={1}
+              numberOfLines={lines}
               style={[
                 styles.detail,
                 props.detailTone === undefined ? null : { color: props.detailTone },

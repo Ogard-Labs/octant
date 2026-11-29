@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import { radii, space, useTheme } from "../../design-system";
+import { ChipStrip } from "./ChipStrip";
 
 export interface FilterChipsProps<Id extends string> {
   readonly options: ReadonlyArray<{
@@ -39,13 +40,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
     [colors],
   );
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.row}
-      testID={props.testID}
-    >
+    <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
       {props.options.map((option) => {
         const selected = option.id === props.selected;
         return (
@@ -65,6 +60,6 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           </Pressable>
         );
       })}
-    </ScrollView>
+    </ChipStrip>
   );
 }

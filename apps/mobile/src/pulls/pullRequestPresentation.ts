@@ -68,6 +68,8 @@ export interface HostPullRequestSnapshot {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
   readonly stale: boolean;
+  /** The computer itself could not be reached, as opposed to GitHub or a refusal. */
+  readonly outOfReach: boolean;
   readonly truncated: boolean;
   readonly notice?: string;
 }
@@ -123,6 +125,7 @@ export function reconcileHostPullRequestLists(input: {
           ...prior,
           state: "stale",
           stale: true,
+          outOfReach: true,
           notice: MOBILE_COPY.pullRequestsHostStale,
         });
       } else if (healthStale) {
@@ -132,6 +135,7 @@ export function reconcileHostPullRequestLists(input: {
           rows: [],
           projects: [],
           stale: true,
+          outOfReach: true,
           truncated: false,
           notice: MOBILE_COPY.pullRequestsHostStale,
         });
@@ -168,6 +172,7 @@ export function reconcileHostPullRequestLists(input: {
             ? prior.projects
             : list.projects,
         stale,
+        outOfReach: healthStale && !rateLimited,
         truncated: list.truncated,
         ...(notice === undefined ? {} : { notice }),
       });
@@ -182,16 +187,20 @@ export function reconcileHostPullRequestLists(input: {
         rows: [],
         projects: [],
         stale: false,
+        outOfReach: false,
         truncated: false,
         notice: list.message,
       });
       continue;
     }
+    // An error is the computer answering that it failed, so it was reached.
+    const outOfReach = list.reason !== "error";
     if (prior !== undefined && prior.rows.length > 0) {
       next.set(hostId, {
         ...prior,
         state: "stale",
         stale: true,
+        outOfReach,
         notice: list.message,
       });
     } else {
@@ -201,6 +210,7 @@ export function reconcileHostPullRequestLists(input: {
         rows: [],
         projects: [],
         stale: true,
+        outOfReach,
         truncated: false,
         notice: list.message,
       });

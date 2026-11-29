@@ -200,6 +200,8 @@ export const MOBILE_COPY = {
     "That pairing link is incomplete. Copy the whole link from Octant › Settings › Remote access.",
   pairFailedGeneric: "Pairing didn't work. Check the pairing link, or scan the QR code again.",
   welcomeReturn: "Back to start",
+  // The same app runs on an iPad, so the welcome names no device.
+  entryTitle: "Your workspace, away from your desk",
   placementHere: "New threads go here",
   placementMakeHere: "Make new threads go here",
   allHosts: "All computers",
@@ -481,6 +483,10 @@ export const MOBILE_COPY = {
   pullRequestsRefreshing: "Refreshing pull requests…",
   pullRequestsStale: "GitHub was not reached on the last read. Pull down to try again.",
   pullRequestsHostStale: "This computer is out of reach. Showing its last pull requests read-only.",
+  pullRequestsOutOfReach: (count: number): string =>
+    count === 1
+      ? "1 computer out of reach · showing its last pull requests"
+      : `${count} computers out of reach · showing their last pull requests`,
   pullRequestsRateLimited: "GitHub rate limit reached. Showing the last read pull requests.",
   pullRequestsRateLimitedUntil: (time: string): string =>
     `GitHub rate limit reached. Try again after ${time}.`,

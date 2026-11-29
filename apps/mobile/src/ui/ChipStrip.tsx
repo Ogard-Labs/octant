@@ -1,0 +1,57 @@
+import { useState, type ReactNode } from "react";
+import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useTheme, withAlpha } from "../../design-system";
+
+/** Closer to the end than this, the row has nothing more to show. */
+const END_SLACK = 4;
+const FADE_WIDTH = 40;
+
+/**
+ * A row of chips that scrolls sideways, its trailing edge fading into the
+ * screen while more chips lie past it. Cut off with no fade, the last chip
+ * looked like the row's end, and nothing said the row scrolls.
+ */
+export function ChipStrip(props: {
+  readonly children: ReactNode;
+  readonly contentContainerStyle?: StyleProp<ViewStyle>;
+  readonly style?: StyleProp<ViewStyle>;
+  readonly testID?: string;
+}) {
+  const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const more = width > 0 && contentWidth - width - offset > END_SLACK;
+  return (
+    <View style={styles.strip}>
+      <ScrollView
+        contentContainerStyle={props.contentContainerStyle}
+        horizontal
+        onContentSizeChange={(next) => setContentWidth(next)}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32}
+        showsHorizontalScrollIndicator={false}
+        style={props.style}
+        testID={props.testID}
+      >
+        {props.children}
+      </ScrollView>
+      {more ? (
+        <LinearGradient
+          colors={[withAlpha(colors.canvas, 0), colors.canvas]}
+          end={{ x: 1, y: 0.5 }}
+          pointerEvents="none"
+          start={{ x: 0, y: 0.5 }}
+          style={styles.fade}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  strip: { flexGrow: 0 },
+  fade: { position: "absolute", top: 0, right: 0, bottom: 0, width: FADE_WIDTH },
+});

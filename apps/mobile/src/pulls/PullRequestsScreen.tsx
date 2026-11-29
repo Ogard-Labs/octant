@@ -24,6 +24,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
+import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
@@ -103,6 +104,7 @@ export function PullRequestsScreen(props: {
   );
   const [activeViewId, setActiveViewId] = useState<string | undefined>();
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [outOfReachOpen, setOutOfReachOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
   // Only the newest read lands, so a slow cached read cannot undo a refresh.
   const reads = useRef(0);
@@ -268,19 +270,25 @@ export function PullRequestsScreen(props: {
     [filter.groupBy, pullRequests],
   );
 
-  const notices = useMemo(() => {
+  // Each computer out of reach once took a paragraph of its own, and at the
+  // largest text sizes two of them filled the first screen; they fold into
+  // one line that opens to each computer's notice.
+  const { notices, outOfReach } = useMemo(() => {
     const items: Array<{
       readonly key: string;
       readonly text: string;
       readonly tone: "muted" | "warn";
     }> = [];
+    const unreached: Array<{ readonly key: string; readonly text: string }> = [];
     if (refreshing && snapshots.size > 0) {
       items.push({ key: "refreshing", text: MOBILE_COPY.pullRequestsRefreshing, tone: "muted" });
     }
     for (const snapshot of snapshots.values()) {
       if (filter.hostId !== "all" && snapshot.hostId !== filter.hostId) continue;
       const prefix = severalHosts ? `${label(snapshot.hostId)}: ` : "";
-      if (snapshot.notice !== undefined) {
+      if (snapshot.notice !== undefined && snapshot.outOfReach) {
+        unreached.push({ key: snapshot.hostId, text: `${prefix}${snapshot.notice}` });
+      } else if (snapshot.notice !== undefined) {
         items.push({
           key: `${snapshot.hostId}:${snapshot.state}`,
           text: `${prefix}${snapshot.notice}`,
@@ -301,7 +309,7 @@ export function PullRequestsScreen(props: {
         });
       }
     }
-    return items;
+    return { notices: items, outOfReach: unreached };
   }, [filter.hostId, label, refreshing, severalHosts, snapshots]);
 
   const openPullRequest = useCallback(
@@ -377,6 +385,26 @@ export function PullRequestsScreen(props: {
           paddingBottom: space.sm,
         },
         pillRow: { flexGrow: 0, overflow: "visible" },
+        disclosure: {
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.sm,
+          marginLeft: space.md,
+          paddingRight: space.md,
+          paddingVertical: 10,
+        },
+        disclosureRule: {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
+        disclosurePressed: { opacity: 0.6 },
+        disclosureLabel: {
+          flex: 1,
+          color: colors.warning,
+          fontSize: typography.detail.fontSize + 1,
+          lineHeight: 20,
+        },
         pillButton: {
           height: 34,
           flexDirection: "row",
@@ -456,12 +484,7 @@ export function PullRequestsScreen(props: {
           />
         }
       >
-        <ScrollView
-          contentContainerStyle={styles.pills}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.pillRow}
-        >
+        <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
           <Pressable
             accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
             accessibilityRole="button"
@@ -561,10 +584,43 @@ export function PullRequestsScreen(props: {
               </Text>
             </Pressable>
           ) : null}
-        </ScrollView>
+        </ChipStrip>
 
-        {notices.length === 0 ? null : (
+        {notices.length === 0 && outOfReach.length === 0 ? null : (
           <ListSection testID="mobile-pr-notices">
+            {outOfReach.length === 0 ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: outOfReachOpen }}
+                onPress={() => setOutOfReachOpen((open) => !open)}
+                style={({ pressed }) => [
+                  styles.disclosure,
+                  outOfReachOpen || notices.length > 0 ? styles.disclosureRule : null,
+                  pressed ? styles.disclosurePressed : null,
+                ]}
+                testID="mobile-pr-out-of-reach"
+              >
+                <Icon color={colors.warning} name="warning-outline" size={17} />
+                <Text style={styles.disclosureLabel}>
+                  {MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
+                </Text>
+                <Icon
+                  color={colors.textTertiary}
+                  name={outOfReachOpen ? "chevron-up" : "chevron-down"}
+                  size={15}
+                />
+              </Pressable>
+            )}
+            {outOfReachOpen
+              ? outOfReach.map((notice, index) => (
+                  <ListNote
+                    key={notice.key}
+                    last={notices.length === 0 && index === outOfReach.length - 1}
+                    text={notice.text}
+                    tone={colors.warning}
+                  />
+                ))
+              : null}
             {notices.map((notice, index) => (
               <ListNote
                 key={notice.key}

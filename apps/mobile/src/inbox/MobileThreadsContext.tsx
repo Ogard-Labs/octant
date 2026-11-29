@@ -30,6 +30,7 @@ import { forgetHosts, isUnread, markRead, parseReadCursors, seedRead } from "./r
 import { keepReadCursors, loadReadCursors } from "./readCursorFile";
 import { createThreadDrafts, liveThreadDrafts, type ThreadDrafts } from "./threadDrafts";
 import { createRequestGuard } from "./requestGuard";
+import { rowNamesProvider } from "./threadRowPresentation";
 
 /**
  * The threads of every paired computer, read once for every place. Home's
@@ -53,7 +54,11 @@ export interface MobileThreads {
   readonly drafts: ThreadDrafts;
   readonly hostLabel: (hostId: string) => string;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
-  /** Who answers a thread; unknown until its computer's directory is read. */
+  /**
+   * Who answers a thread, for its row's mark: unknown until its computer's
+   * directory is read, and never while the person's computers offer only one
+   * provider (`rowNamesProvider`).
+   */
   readonly provider: (
     row: MobileInboxRow,
   ) => Pick<MobileProviderDirectoryEntry, "displayName" | "driverKind"> | undefined;
@@ -337,6 +342,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       cancelled = true;
     };
   }, [transports]);
+  const namesProviders = useMemo(
+    () => rowNamesProvider([...providers.values()].map((entry) => entry.driverKind)),
+    [providers],
+  );
 
   // The kept list is bound to the computers paired now that have not rejected
   // this phone; undefined while that cannot be told.
@@ -485,7 +494,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       noteStanding,
       hostLabel: (hostId) => labels.get(hostId) ?? hostId.slice(0, 8),
       provider: (row) =>
-        row.providerInstanceId === undefined
+        row.providerInstanceId === undefined || !namesProviders
           ? undefined
           : providers.get(`${row.hostId}:${row.providerInstanceId}`),
       projectName: (row) =>
@@ -498,6 +507,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     failures,
     hosts,
     loading,
+    namesProviders,
     noteStanding,
     projects,
     providers,
