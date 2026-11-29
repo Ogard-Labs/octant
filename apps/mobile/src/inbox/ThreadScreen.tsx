@@ -87,6 +87,8 @@ import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
 import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
+import { JumpToLatest } from "./thread/JumpToLatest";
+import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
 import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
@@ -886,6 +888,57 @@ export function ThreadScreen(props: ThreadScreenProps) {
     void listRef.current?.scrollToIndex({ index: focusIndex, viewOffset: 12, animated: true });
   }, [focusIndex, focusToken]);
 
+  // The screen is mounted again whenever the window changes between one and
+  // two columns, so a reader who had scrolled up is put back on the row they
+  // were reading rather than at the newest turn. A search hit names its own turn.
+  const [restoring, setRestoring] = useState<{
+    readonly thread: string;
+    readonly position: ReadingPosition | undefined;
+  }>(() => ({
+    thread: draftKey,
+    position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
+  }));
+  if (restoring.thread !== draftKey) {
+    setRestoring({
+      thread: draftKey,
+      position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
+    });
+  }
+  const restoreTo = restoring.thread === draftKey ? restoring.position : undefined;
+  const restoreIndex =
+    restoreTo === undefined ? -1 : transcriptRows.findIndex((row) => row.key === restoreTo.rowKey);
+  const transcriptRead = transcriptRows.length > 0;
+  useEffect(() => {
+    if (restoreTo === undefined || !transcriptRead) return;
+    // A row that is gone (rewound, or on a page no longer shown) leaves the
+    // reader at the newest turn, as a thread opened afresh.
+    if (restoreIndex < 0) void listRef.current?.scrollToEnd({ animated: false });
+    else
+      void listRef.current?.scrollToKey({
+        key: restoreTo.rowKey,
+        viewOffset: -restoreTo.offset,
+        animated: false,
+      });
+    setRestoring((current) => ({ thread: current.thread, position: undefined }));
+  }, [restoreIndex, restoreTo, transcriptRead]);
+
+  // While a turn runs, a reader scrolled up is offered the way back to it.
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const noteScroll = () => {
+    const list = listRef.current;
+    if (list === null || restoreTo !== undefined || fullView) return;
+    const following = list.getState().isWithinMaintainScrollAtEndThreshold;
+    setAwayFromEnd(!following);
+    if (following) {
+      liveReadingPositions.keep(draftKey, undefined);
+      return;
+    }
+    // Undefined until the list has placed its rows; the last place read stands.
+    const anchor = list.anchorVisibleContent({ hold: false });
+    if (anchor !== undefined)
+      liveReadingPositions.keep(draftKey, { rowKey: anchor.key, offset: anchor.offset });
+  };
+
   const canSubmitPrompt = !turnControl.pending && composerEditable && prompt.trim().length > 0;
   const triggerSubmit = () => {
     if (!canSubmitPrompt || selected === undefined) return;
@@ -979,6 +1032,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
         viewName: { flex: 1, color: colors.textSecondary, fontSize: 13, fontWeight: "500" },
         viewFloat: { padding: 4 },
         stage: { flex: 1 },
+        jumpPlace: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: mobileSpacing.xs,
+          alignItems: "center",
+        },
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
@@ -1285,11 +1345,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
         <View style={styles.stage}>
           <TranscriptList
             ref={listRef}
+            // A short thread sits against the composer, where its newest turn is.
+            alignItemsAtEnd={!fullView}
             contentContainerStyle={styles.content}
             data={fullView ? [] : transcriptRows}
             // A thread opens on its newest turn and stays there as it grows,
             // until the person scrolls up to read or a search names a turn.
-            initialScrollAtEnd={props.focusTurnId === undefined}
+            initialScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
             keyboardOffset={insets.bottom}
             ListFooterComponent={
               fullView ? null : (
@@ -1486,9 +1548,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </View>
             }
-            maintainScrollAtEnd={props.focusTurnId === undefined}
+            maintainScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
+            onScroll={noteScroll}
             style={styles.scroll}
           />
+          {turnLive &&
+          awayFromEnd &&
+          !fullView &&
+          !(selected.mode === "code" && code.conversation?.hasLater === true) ? (
+            <View pointerEvents="box-none" style={styles.jumpPlace}>
+              <KeyboardRoom leaves={insets.bottom}>
+                <JumpToLatest
+                  onPress={() => {
+                    setAwayFromEnd(false);
+                    void listRef.current?.scrollToEnd({ animated: true });
+                  }}
+                />
+              </KeyboardRoom>
+            </View>
+          ) : null}
           {viewFloating &&
           activeSurface === "browser" &&
           !offlineDemo &&
