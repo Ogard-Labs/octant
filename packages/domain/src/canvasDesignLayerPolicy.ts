@@ -247,6 +247,81 @@ export const BUNDLED_DESIGN_FONTS: ReadonlyArray<CuratedDesignFontPreset> = [
   { family: "Plus Jakarta Sans", category: "sans", source: "bundled" },
 ];
 
+const BUNDLED_DESIGN_FONT_MATCHERS: ReadonlyArray<{
+  readonly family: string;
+  readonly lower: string;
+}> = [
+  ...BUNDLED_DESIGN_FONTS.map((font) => ({
+    family: font.family,
+    lower: font.family.toLowerCase(),
+  })),
+  { family: "Fraunces Variable", lower: "fraunces variable" },
+  { family: "Plus Jakarta Sans Variable", lower: "plus jakarta sans variable" },
+];
+
+function haystackMentionsFontFamily(haystack: string, familyLower: string): boolean {
+  let idx = haystack.indexOf(familyLower);
+  while (idx !== -1) {
+    const before = idx === 0 ? "" : haystack.charAt(idx - 1);
+    const after = haystack.charAt(idx + familyLower.length);
+    const beforeBoundary = before === "" || !/[a-z0-9-]/.test(before);
+    const afterBoundary = after === "" || !/[a-z0-9-]/.test(after);
+    // Avoid matching `"fraunces"` inside `"fraunces variable"` (matched by its own entry).
+    const followedByVariable =
+      !familyLower.endsWith(" variable") &&
+      haystack.startsWith(" variable", idx + familyLower.length);
+    if (beforeBoundary && afterBoundary && !followedByVariable) {
+      return true;
+    }
+    idx = haystack.indexOf(familyLower, idx + 1);
+  }
+  return false;
+}
+
+/**
+ * Return the canonical names of Octant's offline bundled font families
+ * referenced in a design's styles, frame markup, brand tokens, or workspace
+ * theme so standalone exports and unthemed playback can embed those same faces.
+ */
+export function referencedBundledDesignFonts(block: {
+  readonly styles?: string | undefined;
+  readonly frames?: ReadonlyArray<{ readonly html: string }> | undefined;
+  readonly brand?: Readonly<Record<string, string>> | undefined;
+  readonly theme?: string | undefined;
+  readonly size?: string | undefined;
+}): ReadonlyArray<string> {
+  const haystacks: string[] = [];
+  if (block.styles !== undefined && block.styles.length > 0) {
+    haystacks.push(block.styles.toLowerCase());
+  }
+  for (const frame of block.frames ?? []) {
+    if (frame.html.length > 0) haystacks.push(frame.html.toLowerCase());
+  }
+  if (block.brand !== undefined) {
+    for (const value of Object.values(block.brand)) {
+      if (value.length > 0) haystacks.push(value.toLowerCase());
+    }
+  }
+  const matched: string[] = [];
+  const seen = new Set<string>();
+  const add = (family: string) => {
+    const key = family.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    matched.push(family);
+  };
+  if (block.theme === "workspace" || (block.theme === undefined && block.size === "document")) {
+    add("Geist Variable");
+    add("Geist Mono Variable");
+  }
+  for (const candidate of BUNDLED_DESIGN_FONT_MATCHERS) {
+    if (haystacks.some((text) => haystackMentionsFontFamily(text, candidate.lower))) {
+      add(candidate.family);
+    }
+  }
+  return matched;
+}
+
 export const CURATED_GOOGLE_FONTS: ReadonlyArray<CuratedDesignFontPreset> = [
   { family: "Inter", category: "sans", source: "google-font" },
   { family: "Instrument Serif", category: "serif", source: "google-font" },

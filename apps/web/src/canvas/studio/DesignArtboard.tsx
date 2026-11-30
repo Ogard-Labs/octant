@@ -51,8 +51,8 @@ export interface DesignArtboardProps {
   readonly onResizeLayer: (
     frameId: string,
     layerId: string,
-    width: number,
-    height: number,
+    width: number | undefined,
+    height: number | undefined,
     dx?: number,
     dy?: number,
   ) => void;
@@ -347,8 +347,8 @@ function StudioFrameCanvas({
   readonly onResizeLayer: (
     frameId: string,
     layerId: string,
-    width: number,
-    height: number,
+    width: number | undefined,
+    height: number | undefined,
     dx?: number,
     dy?: number,
   ) => void;
@@ -386,6 +386,8 @@ function StudioFrameCanvas({
     readonly startY: number;
     readonly initial: StudioElementRect;
     latest: StudioElementRect;
+    readonly extraWidth: number;
+    readonly extraHeight: number;
     readonly layerId: string;
   } | null>(null);
 
@@ -566,12 +568,40 @@ function StudioFrameCanvas({
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
+    // `getBoundingClientRect()` returns border-box dimensions, while CSS `width`/`height`
+    // target the content box whenever `box-sizing` is `content-box` (the default).
+    let extraWidth = 0;
+    let extraHeight = 0;
+    const doc = iframeRef.current?.contentDocument;
+    const view = iframeRef.current?.contentWindow;
+    const el = doc?.querySelector(`[data-octant-id="${CSS.escape(selectedLayerId)}"]`) ?? null;
+    if (el !== null && view !== null && view !== undefined) {
+      const computed = view.getComputedStyle(el);
+      if (computed.boxSizing !== "border-box") {
+        const px = (value: string): number => {
+          const parsed = Number.parseFloat(value);
+          return Number.isFinite(parsed) ? parsed : 0;
+        };
+        extraWidth =
+          px(computed.paddingLeft) +
+          px(computed.paddingRight) +
+          px(computed.borderLeftWidth) +
+          px(computed.borderRightWidth);
+        extraHeight =
+          px(computed.paddingTop) +
+          px(computed.paddingBottom) +
+          px(computed.borderTopWidth) +
+          px(computed.borderBottomWidth);
+      }
+    }
     resizeState.current = {
       handle,
       startX: event.clientX,
       startY: event.clientY,
       initial: selectedRect,
       latest: selectedRect,
+      extraWidth,
+      extraHeight,
       layerId: selectedLayerId,
     };
     setResizeDraft(selectedRect);
@@ -583,18 +613,24 @@ function StudioFrameCanvas({
     event.stopPropagation();
     const dx = (event.clientX - active.startX) / zoom;
     const dy = (event.clientY - active.startY) / zoom;
+    const minWidth = Math.max(16, Math.ceil(active.extraWidth));
+    const minHeight = Math.max(16, Math.ceil(active.extraHeight));
     let width = active.initial.width;
     let height = active.initial.height;
     let left = active.initial.left;
     let top = active.initial.top;
-    if (active.handle.includes("e")) width = Math.max(16, Math.round(active.initial.width + dx));
-    if (active.handle.includes("s")) height = Math.max(16, Math.round(active.initial.height + dy));
+    if (active.handle.includes("e")) {
+      width = Math.max(minWidth, Math.round(active.initial.width + dx));
+    }
+    if (active.handle.includes("s")) {
+      height = Math.max(minHeight, Math.round(active.initial.height + dy));
+    }
     if (active.handle.includes("w")) {
-      width = Math.max(16, Math.round(active.initial.width - dx));
+      width = Math.max(minWidth, Math.round(active.initial.width - dx));
       left = active.initial.left + (active.initial.width - width);
     }
     if (active.handle.includes("n")) {
-      height = Math.max(16, Math.round(active.initial.height - dy));
+      height = Math.max(minHeight, Math.round(active.initial.height - dy));
       top = active.initial.top + (active.initial.height - height);
     }
     const nextRect = { left, top, width, height };
@@ -609,16 +645,17 @@ function StudioFrameCanvas({
     const finalRect = active.latest;
     const dx = Math.round(finalRect.left - active.initial.left);
     const dy = Math.round(finalRect.top - active.initial.top);
+    const changedX = active.handle.includes("e") || active.handle.includes("w");
+    const changedY = active.handle.includes("n") || active.handle.includes("s");
+    const cssWidth = changedX
+      ? Math.max(0, Math.round(finalRect.width - active.extraWidth))
+      : undefined;
+    const cssHeight = changedY
+      ? Math.max(0, Math.round(finalRect.height - active.extraHeight))
+      : undefined;
     resizeState.current = null;
     setResizeDraft(undefined);
-    onResizeLayer(
-      frameId,
-      active.layerId,
-      Math.round(finalRect.width),
-      Math.round(finalRect.height),
-      dx,
-      dy,
-    );
+    onResizeLayer(frameId, active.layerId, cssWidth, cssHeight, dx, dy);
   };
 
   const activeBox = resizeDraft ?? moveDraft ?? selectedRect;

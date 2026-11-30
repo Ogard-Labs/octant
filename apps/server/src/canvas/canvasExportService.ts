@@ -61,7 +61,7 @@ import {
   type CanvasExportActivationFacts,
 } from "@octant/plugin-host/canvas-export-contributions";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
-import { canvasExportPictureFileNames } from "@octant/domain";
+import { canvasExportPictureFileNames, referencedBundledDesignFonts } from "@octant/domain";
 import { Schema } from "effect";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
@@ -143,8 +143,9 @@ export interface CanvasExportServiceOptions {
    * version's provenance so HTML, PNG, and PDF exports match Studio typography.
    */
   readonly resolveDesignFonts?: (
-    block: CanvasDesignBlock,
-    provenance: CanvasProvenance,
+    block: Pick<CanvasDesignBlock, "fonts"> &
+      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    provenance: CanvasProvenance | undefined,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
 }
 
@@ -767,11 +768,16 @@ export class CanvasExportService {
     document: CanvasExportDocument,
   ): Promise<ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined> {
     const resolve = this.#resolveDesignFonts;
+    if (resolve === undefined) return undefined;
     const provenance = document.definition?.provenance;
-    if (resolve === undefined || provenance === undefined) return undefined;
     const resolved = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
     for (const block of document.blocks) {
-      if (block.kind !== "design" || (block.fonts?.length ?? 0) === 0) continue;
+      if (
+        block.kind !== "design" ||
+        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
+      ) {
+        continue;
+      }
       const faces = await resolve(block, provenance);
       if (faces.length > 0) resolved.set(String(block.blockId), faces);
     }

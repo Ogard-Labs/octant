@@ -131,8 +131,21 @@ export function renderArtifactHtml(
 ): ArtifactDocumentRender {
   const drawn = finish(renderDocument(definition, "html", options), CANVAS_EXPORT_BODY_MAX_BYTES);
   if (drawn.kind === "rendered") return drawn;
-  return finish(
+  const readingOnly = finish(
     renderDocument(definition, "html", { ...options, pictures: "reading" }),
+    CANVAS_EXPORT_BODY_MAX_BYTES,
+  );
+  if (readingOnly.kind === "rendered" || options.designFonts === undefined) return readingOnly;
+  // Multi-frame designs with embedded WOFF2 data URIs can exceed the 256 KB
+  // approval-card body budget; omit inlined font faces before refusing the export.
+  const { designFonts: _omitted, ...withoutFonts } = options;
+  const drawnWithoutFonts = finish(
+    renderDocument(definition, "html", withoutFonts),
+    CANVAS_EXPORT_BODY_MAX_BYTES,
+  );
+  if (drawnWithoutFonts.kind === "rendered") return drawnWithoutFonts;
+  return finish(
+    renderDocument(definition, "html", { ...withoutFonts, pictures: "reading" }),
     CANVAS_EXPORT_BODY_MAX_BYTES,
   );
 }

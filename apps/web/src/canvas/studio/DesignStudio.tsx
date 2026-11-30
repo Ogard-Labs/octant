@@ -437,7 +437,14 @@ export function DesignStudio({
   );
 
   const handleResizeLayer = useCallback(
-    (frameId: string, layerId: string, width: number, height: number, dx = 0, dy = 0) => {
+    (
+      frameId: string,
+      layerId: string,
+      width: number | undefined,
+      height: number | undefined,
+      dx = 0,
+      dy = 0,
+    ) => {
       const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
       const layer =
         targetFrame === undefined || (dx === 0 && dy === 0)
@@ -445,19 +452,15 @@ export function DesignStudio({
           : readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html).find(
               (entry) => entry.id === layerId,
             );
+      const styles: Record<string, string> = {
+        ...(width === undefined ? {} : { width: `${String(width)}px` }),
+        ...(height === undefined ? {} : { height: `${String(height)}px` }),
+        ...computePositionDeltaStyles(layer, dx, dy),
+      };
+      if (Object.keys(styles).length === 0) return;
       commitFrameOps(
         frameId,
-        [
-          {
-            op: "set-style",
-            targetId: layerId,
-            styles: {
-              width: `${String(width)}px`,
-              height: `${String(height)}px`,
-              ...computePositionDeltaStyles(layer, dx, dy),
-            },
-          },
-        ],
+        [{ op: "set-style", targetId: layerId, styles }],
         `resize:${layerId}`,
       );
     },

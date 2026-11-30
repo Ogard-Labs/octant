@@ -214,6 +214,7 @@ function harness(
     readonly doc?: CanvasExportDocument;
     readonly renderer?: CanvasExportRenderer;
     readonly resolveDesignAssets?: CanvasExportServiceOptions["resolveDesignAssets"];
+    readonly resolveDesignFonts?: CanvasExportServiceOptions["resolveDesignFonts"];
   },
 ) {
   const calls: CanvasExportRenderedOutput[] = [];
@@ -244,6 +245,9 @@ function harness(
       ...(options?.resolveDesignAssets === undefined
         ? {}
         : { resolveDesignAssets: options.resolveDesignAssets }),
+      ...(options?.resolveDesignFonts === undefined
+        ? {}
+        : { resolveDesignFonts: options.resolveDesignFonts }),
     });
   const service = makeService();
   const envelopes = (): ReadonlyArray<EventEnvelope> =>
@@ -706,6 +710,61 @@ describe("canvas export service", () => {
       provenance,
       { canvasId, versionId: doc.versionId, marks: "labelled" },
     );
+    connection.close();
+  });
+
+  it("embeds referenced bundled fonts into HTML and picture exports even without block.fonts", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const design = {
+      blockId: "editorial",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Editorial",
+      size: "desktop",
+      styles: "h1 { font-family: 'Fraunces', serif; }",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Story</h1>" }],
+    };
+    const provenance = { mode: "work", projectId: "p", threadId: "t" };
+    const doc = {
+      ...document(),
+      blocks: [design] as unknown as ReadonlyArray<CanvasBlock>,
+      definition: { title: "Launch plan", blocks: [design], provenance } as never,
+    };
+    const resolveDesignFonts = vi.fn(async () => [
+      {
+        family: "Fraunces",
+        status: "resolved" as const,
+        weight: "100 900",
+        style: "normal" as const,
+        mediaType: "font/woff2" as const,
+        data: "d09GMg==",
+      },
+    ]);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => [binding("reading-copy", []), ...canvasExportTargetBindings(registration, canvasId)],
+      { doc, renderer: fakeRenderer(requests), resolveDesignFonts },
+    );
+
+    const htmlPrepared = await service.prepare(
+      decodeCanvasExportPrepareRequest({ ...prepareRequest(), format: "html" }),
+      true,
+    );
+    expect(htmlPrepared.kind).toBe("approval");
+    if (htmlPrepared.kind === "approval") {
+      expect(htmlPrepared.card.payload).toContain("@font-face{font-family:&quot;Fraunces&quot;");
+      expect(htmlPrepared.card.payload).toContain("data:font/woff2;base64,d09GMg==");
+    }
+
+    const pngPrepared = await service.prepare(pictureRequest("png"), true);
+    expect(pngPrepared.kind).toBe("approval");
+    const subject = requests[0]?.subject;
+    expect(subject?.kind).toBe("frames");
+    if (subject?.kind === "frames") {
+      expect(subject.frames[0]?.page).toContain('@font-face{font-family:"Fraunces"');
+      expect(subject.frames[0]?.page).toContain("data:font/woff2;base64,d09GMg==");
+    }
+    expect(resolveDesignFonts).toHaveBeenCalledTimes(2);
     connection.close();
   });
 

@@ -1,6 +1,8 @@
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import {
   CANVAS_DESIGN_FONT_MAX_BYTES,
   CANVAS_DESIGN_FONTS_MAX_BYTES,
@@ -17,9 +19,126 @@ import {
   BUNDLED_DESIGN_FONTS,
   CURATED_GOOGLE_FONTS,
   normalizeGoogleFontFamily,
+  referencedBundledDesignFonts,
   sniffWoff2FontBytes,
 } from "@octant/domain";
 import type { CanvasDesignAssetPorts } from "./canvasDesignAssets";
+
+export type CanvasDesignFontResolutionTarget = Pick<CanvasDesignBlock, "fonts"> &
+  Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>;
+
+interface BundledFontFileSpec {
+  readonly pkg: string;
+  readonly fileName: string;
+  readonly weight: string;
+  readonly style: "normal" | "italic";
+}
+
+const BUNDLED_FONT_FILES: Readonly<Record<string, ReadonlyArray<BundledFontFileSpec>>> = {
+  "geist variable": [
+    {
+      pkg: "geist",
+      fileName: "geist-latin-wght-normal.woff2",
+      weight: "100 900",
+      style: "normal",
+    },
+  ],
+  "geist mono variable": [
+    {
+      pkg: "geist-mono",
+      fileName: "geist-mono-latin-wght-normal.woff2",
+      weight: "100 900",
+      style: "normal",
+    },
+  ],
+  fraunces: [
+    {
+      pkg: "fraunces",
+      fileName: "fraunces-latin-wght-normal.woff2",
+      weight: "100 900",
+      style: "normal",
+    },
+    {
+      pkg: "fraunces",
+      fileName: "fraunces-latin-wght-italic.woff2",
+      weight: "100 900",
+      style: "italic",
+    },
+  ],
+  "fraunces variable": [
+    {
+      pkg: "fraunces",
+      fileName: "fraunces-latin-wght-normal.woff2",
+      weight: "100 900",
+      style: "normal",
+    },
+    {
+      pkg: "fraunces",
+      fileName: "fraunces-latin-wght-italic.woff2",
+      weight: "100 900",
+      style: "italic",
+    },
+  ],
+  "plus jakarta sans": [
+    {
+      pkg: "plus-jakarta-sans",
+      fileName: "plus-jakarta-sans-latin-wght-normal.woff2",
+      weight: "200 800",
+      style: "normal",
+    },
+    {
+      pkg: "plus-jakarta-sans",
+      fileName: "plus-jakarta-sans-latin-wght-italic.woff2",
+      weight: "200 800",
+      style: "italic",
+    },
+  ],
+  "plus jakarta sans variable": [
+    {
+      pkg: "plus-jakarta-sans",
+      fileName: "plus-jakarta-sans-latin-wght-normal.woff2",
+      weight: "200 800",
+      style: "normal",
+    },
+    {
+      pkg: "plus-jakarta-sans",
+      fileName: "plus-jakarta-sans-latin-wght-italic.woff2",
+      weight: "200 800",
+      style: "italic",
+    },
+  ],
+};
+
+const bundledWoff2Cache = new Map<string, string | null>();
+const moduleRequire = createRequire(import.meta.url);
+
+async function readBundledWoff2Base64(spec: BundledFontFileSpec): Promise<string | undefined> {
+  const cached = bundledWoff2Cache.get(spec.fileName);
+  if (cached !== undefined) return cached ?? undefined;
+  const candidates: string[] = [
+    join(dirname(fileURLToPath(import.meta.url)), "canvas-fonts", spec.fileName),
+  ];
+  try {
+    candidates.push(
+      moduleRequire.resolve(`@fontsource-variable/${spec.pkg}/files/${spec.fileName}`),
+    );
+  } catch {
+    // Packaged runtimes ship copied WOFF2 files beside the server bundle rather than node_modules.
+  }
+  for (const candidate of candidates) {
+    try {
+      const bytes = new Uint8Array(await readFile(candidate));
+      if (!sniffWoff2FontBytes(bytes)) continue;
+      const encoded = Buffer.from(bytes).toString("base64");
+      bundledWoff2Cache.set(spec.fileName, encoded);
+      return encoded;
+    } catch {
+      // Try next location.
+    }
+  }
+  bundledWoff2Cache.set(spec.fileName, null);
+  return undefined;
+}
 
 const GOOGLE_FONTS_CSS_ORIGIN = "https://fonts.googleapis.com";
 const GOOGLE_FONTS_STATIC_ORIGIN = "https://fonts.gstatic.com";
@@ -40,8 +159,8 @@ export interface CanvasFontCatalogService {
     request: CanvasDesignFontDownloadRequest,
   ): Promise<CanvasDesignFontDownloadOutcome>;
   resolveDesignFonts(
-    block: Pick<CanvasDesignBlock, "fonts">,
-    provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId">,
+    block: CanvasDesignFontResolutionTarget,
+    provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId"> | undefined,
     ports?: Pick<CanvasDesignAssetPorts, "projectFile">,
   ): Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
 }
@@ -364,9 +483,11 @@ export function createCanvasFontCatalogService(
 
     async resolveDesignFonts(block, provenance, ports) {
       const declared = block.fonts ?? [];
-      if (declared.length === 0) return [];
+      const referencedBundled = referencedBundledDesignFonts(block);
+      if (declared.length === 0 && referencedBundled.length === 0) return [];
       const results: CanvasDesignFontFaceResolution[] = [];
       let totalSpent = 0;
+      const declaredFamiliesLower = new Set(declared.map((font) => font.family.toLowerCase()));
 
       for (const font of declared) {
         if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
@@ -380,7 +501,12 @@ export function createCanvasFontCatalogService(
           continue;
         }
         if (font.source.kind === "project-file") {
-          if (provenance.mode === "chat" || provenance.projectId === null || ports === undefined) {
+          if (
+            provenance === undefined ||
+            provenance.mode === "chat" ||
+            provenance.projectId === null ||
+            ports === undefined
+          ) {
             results.push({ family: font.family, status: "unavailable", reason: "refused" });
             continue;
           }
@@ -435,6 +561,29 @@ export function createCanvasFontCatalogService(
           if (totalSpent + approxBytes > CANVAS_DESIGN_FONTS_MAX_BYTES) break;
           totalSpent += approxBytes;
           results.push(face);
+        }
+      }
+      for (const family of referencedBundled) {
+        if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
+        const lower = family.toLowerCase();
+        if (declaredFamiliesLower.has(lower)) continue;
+        const specs = BUNDLED_FONT_FILES[lower];
+        if (specs === undefined) continue;
+        for (const spec of specs) {
+          if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
+          const data = await readBundledWoff2Base64(spec);
+          if (data === undefined) continue;
+          const approxBytes = Math.ceil((data.length * 3) / 4);
+          if (totalSpent + approxBytes > CANVAS_DESIGN_FONTS_MAX_BYTES) break;
+          totalSpent += approxBytes;
+          results.push({
+            family,
+            status: "resolved",
+            weight: spec.weight,
+            style: spec.style,
+            mediaType: "font/woff2",
+            data,
+          });
         }
       }
       return results;

@@ -107,10 +107,14 @@ import {
   canvasExportPlannedName,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
+  referencedBundledDesignFonts,
 } from "@octant/domain";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
-import type { CanvasFontCatalogService } from "./canvas/canvasFontCatalogService";
+import type {
+  CanvasDesignFontResolutionTarget,
+  CanvasFontCatalogService,
+} from "./canvas/canvasFontCatalogService";
 import type { CanvasService } from "./canvas/canvasService";
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
@@ -190,8 +194,8 @@ export interface CanvasRouteDependencies {
   /** Host-side Google Fonts catalog, download cache, and Project woff2 resolution. */
   readonly canvasFontCatalog?: CanvasFontCatalogService;
   readonly resolveDesignFonts?: (
-    block: Pick<CanvasDesignBlock, "fonts">,
-    provenance: CanvasProvenance,
+    block: CanvasDesignFontResolutionTarget,
+    provenance: CanvasProvenance | undefined,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
    * Brings the export destinations' connection state current before they are
@@ -2950,7 +2954,7 @@ async function resolveDesignAssetsForReader(
     found?.kind === "design" &&
     (found.fonts?.length ?? 0) > 0 &&
     dependencies.resolveDesignFonts !== undefined
-      ? await dependencies.resolveDesignFonts(found, definition.provenance)
+      ? await dependencies.resolveDesignFonts({ fonts: found.fonts }, definition.provenance)
       : undefined;
   return {
     kind: "ready",
@@ -3108,7 +3112,12 @@ async function renderCanvasHtmlFileForReader(
   const resolveFonts = dependencies.resolveDesignFonts;
   if (resolveFonts !== undefined) {
     for (const block of definition.blocks) {
-      if (block.kind !== "design" || (block.fonts?.length ?? 0) === 0) continue;
+      if (
+        block.kind !== "design" ||
+        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
+      ) {
+        continue;
+      }
       const faces = await resolveFonts(block, definition.provenance);
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
@@ -3367,8 +3376,8 @@ async function serveDesignPage(
         ? canvasDesignPageNetworkBase(url.origin, token)
         : `${CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX}${desktopSurface}/`;
   const fonts =
-    (grant.block.fonts?.length ?? 0) > 0 &&
-    grant.provenance !== undefined &&
+    ((grant.block.fonts?.length ?? 0) > 0 ||
+      referencedBundledDesignFonts(grant.block).length > 0) &&
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
       : undefined;

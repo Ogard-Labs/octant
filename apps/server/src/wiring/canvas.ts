@@ -928,8 +928,9 @@ export function wireCanvas(deps: CanvasDependencies) {
     cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
   });
   const resolveDesignFonts = (
-    block: Pick<CanvasDesignBlock, "fonts">,
-    provenance: CanvasProvenance,
+    block: Pick<CanvasDesignBlock, "fonts"> &
+      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    provenance: CanvasProvenance | undefined,
   ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasAgentToolPort: CanvasAgentToolPort = {
     activeContext: (windowId) => resolveCanvasActiveContext(shellService.bootstrap(windowId)),

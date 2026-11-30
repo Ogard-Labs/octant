@@ -7,7 +7,7 @@ import {
   type CanvasProvenance,
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
-import { effectiveCanvasPresentation } from "@octant/domain";
+import { effectiveCanvasPresentation, referencedBundledDesignFonts } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
 import type {
   CanvasAuthorizationContext,
@@ -58,7 +58,8 @@ export interface CanvasPreviewServiceOptions {
    * the version's provenance so agent previews and layout readings match Studio.
    */
   readonly resolveDesignFonts?: (
-    block: Pick<CanvasDesignBlock, "fonts">,
+    block: Pick<CanvasDesignBlock, "fonts"> &
+      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
     provenance: CanvasProvenance,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /** Milliseconds since the epoch; injectable so a test owns the clock. */
@@ -223,8 +224,15 @@ export function createCanvasPreviewService(
         const resolveDesignFonts = options.resolveDesignFonts;
         if (resolveDesignFonts !== undefined) {
           for (const block of definition.blocks) {
-            if (block.kind !== "design" || (block.fonts?.length ?? 0) === 0) continue;
-            const faces = await resolveDesignFonts(block, definition.provenance);
+            if (block.kind !== "design") continue;
+            const hasDeclared = (block.fonts?.length ?? 0) > 0;
+            const needsBundled =
+              block.runsScript === true && referencedBundledDesignFonts(block).length > 0;
+            if (!hasDeclared && !needsBundled) continue;
+            const faces = await resolveDesignFonts(
+              block.runsScript === true ? block : { fonts: block.fonts },
+              definition.provenance,
+            );
             if (faces.length > 0) designFonts.set(String(block.blockId), faces);
           }
         }

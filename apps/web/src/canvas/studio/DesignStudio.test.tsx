@@ -707,4 +707,70 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).toContain("top: 2rem");
     expect(current.frames[0]?.html).not.toContain("calc(calc(");
   });
+
+  it("converts resized bounds to content-box dimensions and leaves the unchanged axis untouched", () => {
+    const paddedBlock = decodeCanvasBlock({
+      blockId: "resize-box-sizing",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Box Sizing",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="pill" style="box-sizing:content-box;padding:16px;border:2px solid #111;width:100px">Pill</div></section>',
+        },
+      ],
+    });
+    if (paddedBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = paddedBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const iframe = container.querySelector("iframe");
+    const doc = iframe?.contentDocument;
+    if (doc !== null && doc !== undefined) {
+      doc.body.innerHTML =
+        '<div class="octant-frame"><section data-octant-id="root"><div data-octant-id="pill" style="box-sizing:content-box;padding:16px;border:2px solid #111;width:100px">Pill</div></section></div>';
+      const pillEl = doc.querySelector('[data-octant-id="pill"]');
+      if (pillEl !== null) {
+        // Rendered border-box width is 100 + 32 (padding) + 4 (border) = 136px.
+        Object.defineProperty(pillEl, "getBoundingClientRect", {
+          value: () => ({
+            left: 20,
+            top: 20,
+            right: 156,
+            bottom: 100,
+            width: 136,
+            height: 80,
+            x: 20,
+            y: 20,
+            toJSON: () => ({}),
+          }),
+        });
+      }
+    }
+
+    fireEvent.click(screen.getByTestId("design-layer-select-pill"));
+    const eastHandle = screen.getByRole("button", { name: "Resize e" });
+    // Default zoom is 0.6; dragging clientX by +6 shifts width by +10px (136 -> 146 border-box, 110 content-box).
+    fireEvent.pointerDown(eastHandle, { clientX: 100, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(eastHandle, { clientX: 106, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(eastHandle, { clientX: 106, clientY: 50, pointerId: 1 });
+
+    expect(current.frames[0]?.html).toContain("width: 110px");
+    expect(current.frames[0]?.html).not.toContain("width: 146px");
+    expect(current.frames[0]?.html).not.toContain("height:");
+  });
 });

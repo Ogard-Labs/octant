@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { renderCanvasDesignExportFrames } from "./canvasDesignPage";
 import { createCanvasFontCatalogService } from "./canvasFontCatalogService";
 
 function makeWoff2Bytes(size = 64): Uint8Array {
@@ -147,6 +148,44 @@ describe("canvasFontCatalogService", () => {
     expect(decoded.kind).toBe("ready");
     if (decoded.kind === "ready") {
       expect(decoded.resolvedFonts).toHaveLength(36);
+    }
+  });
+
+  it("resolves referenced bundled Fraunces and Plus Jakarta Sans WOFF2 faces for standalone exports without block.fonts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-bundled-"));
+    try {
+      const service = createCanvasFontCatalogService({ cacheDir: dir });
+      const design = {
+        blockId: decodeCanvasBlockId("hero"),
+        schemaVersion: 32 as const,
+        kind: "design" as const,
+        title: "Editorial",
+        size: "desktop" as const,
+        brand: { bodyFont: "'Plus Jakarta Sans', sans-serif" },
+        styles: "h1 { font-family: 'Fraunces', serif; }",
+        frames: [
+          {
+            frameId: "home" as never,
+            title: "Home",
+            html: "<section><h1>Hello</h1></section>",
+          },
+        ],
+      };
+
+      const faces = await service.resolveDesignFonts(design, undefined);
+      expect(faces.some((f) => f.status === "resolved" && f.family === "Fraunces")).toBe(true);
+      expect(faces.some((f) => f.status === "resolved" && f.family === "Plus Jakarta Sans")).toBe(
+        true,
+      );
+      expect(faces.some((f) => f.family === "Fraunces Variable")).toBe(false);
+
+      const exported = renderCanvasDesignExportFrames(design, undefined, undefined, faces);
+      expect(exported).toHaveLength(1);
+      expect(exported?.[0]?.page).toContain('@font-face{font-family:"Fraunces"');
+      expect(exported?.[0]?.page).toContain('@font-face{font-family:"Plus Jakarta Sans"');
+      expect(exported?.[0]?.page).toContain("data:font/woff2;base64,");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });
