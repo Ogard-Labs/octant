@@ -26,6 +26,41 @@ describe("SidebarRail", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
   });
 
+  it("leads the places with Navigator, and says how much it is waiting on the person for", async () => {
+    const onOpen = vi.fn();
+    const rail = (asks: number, active = false) => (
+      <SidebarRail
+        activeMode="code"
+        destinations={[]}
+        home={{ onOpen: vi.fn(), active: false }}
+        modes={["chat", "work", "code"]}
+        nativeHost={false}
+        navigator={{ onOpen, active, asks }}
+        onOpenSettings={vi.fn()}
+        onSelectMode={vi.fn()}
+        placement="beside"
+        projects={[]}
+        tiles={[]}
+      />
+    );
+    const { rerender } = render(rail(0));
+
+    const quiet = screen.getByRole("button", { name: "Navigator" });
+    // Navigator stands before Home, the first of the places.
+    expect(
+      quiet.compareDocumentPosition(screen.getByRole("button", { name: "Home" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(quiet).not.toHaveAttribute("aria-current");
+    await userEvent.click(quiet);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    rerender(rail(2, true));
+    const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
+    expect(asking).toHaveTextContent("2");
+    expect(asking).toHaveAttribute("aria-current", "page");
+  });
+
   it("shows the new thread key beside its name on the collapsed rail", async () => {
     const user = userEvent.setup();
     render(

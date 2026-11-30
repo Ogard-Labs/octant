@@ -589,6 +589,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
+import { useNavigatorAsks } from "./navigator/useNavigatorAsks";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
@@ -4767,6 +4768,7 @@ function LaunchedShell(
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient);
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {
@@ -8232,7 +8234,11 @@ function LaunchedShell(
     setLinearIssuesOpen(true);
   }
   function openNavigator() {
-    navigatorOpener.current = document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
+    // Focus returns to Navigator's own icon where the rail shows one; the
+    // account menu's row is gone by the time the popover closes.
+    navigatorOpener.current =
+      document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
+      document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
     setNavigatorOpen(true);
   }
   function renameCodeThread(threadId: string, title: string): void {
@@ -10054,6 +10060,7 @@ function LaunchedShell(
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
                   navigatorAvailable={navigatorAvailable}
+                  navigatorRail={{ open: navigatorOpen, asks: navigatorAsks }}
                   {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
                   {...(projectController.errorMessage === undefined
                     ? {}

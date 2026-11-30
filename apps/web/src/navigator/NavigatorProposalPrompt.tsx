@@ -169,7 +169,7 @@ function detail(action: NavigatorProposal["action"]): string {
     case "message-thread":
       return "It is sent as your own message and starts a turn there, at that thread's own level.";
     case "stop-thread":
-      return "Its running turn stops, with the helpers it started.";
+      return "Its running turn stops, with the agents it started.";
     case "change-setting":
       return "It changes for the whole app. You can change it back in Settings.";
   }

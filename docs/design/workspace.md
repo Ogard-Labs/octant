@@ -3783,7 +3783,15 @@ It stands on the window's own ground with no fill and no line of its
 own; the framed panel (the sidebar and the stage, one outline) begins at its
 right edge. In the desktop app the traffic lights sit in the title band above
 it, and the sidebar's head, or with the sidebar hidden the window chrome,
-keeps the rest of their width clear. Beside the sidebar it
+keeps the rest of their width clear. Navigator, the first bot, leads the rail
+in both placements, before Home, in every window that has a Navigator: its
+icon opens Navigator, is the current item while Navigator is open, and takes
+focus back when it closes. When Navigator is waiting on the person to answer
+one of its asks, the icon carries that count as its numeral and says so in its
+name ("Navigator, 2 waiting for you"); the card itself is inside Navigator's
+conversation, and its turn holds until it is answered, so with Navigator
+closed nothing else would say it is waiting (maintainer request, 2026-12-01).
+Beside the sidebar the rail otherwise
 carries the places only: Home, the Inbox as an icon with its count (under
 Colour the icon takes the Inbox tile's blue; the hover and current fills and
 the count stay neutral, and under Mono and increased contrast the icon stays
