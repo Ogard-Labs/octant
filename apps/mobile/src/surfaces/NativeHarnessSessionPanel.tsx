@@ -19,7 +19,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { NativeHarnessFollowUpPreview } from "@octant/contracts";
-import { GlassChip, useTheme } from "../../design-system";
+import { GlassChip, radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   row: {
@@ -569,12 +569,12 @@ const styles = StyleSheet.create({
   button: {
     paddingHorizontal: mobileSpacing.md,
     paddingVertical: mobileSpacing.xs,
-    borderRadius: 999,
+    borderRadius: radii.pill,
   },
   question: {
     gap: mobileSpacing.xs,
     padding: mobileSpacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
+    borderRadius: radii.sm,
   },
 });

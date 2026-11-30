@@ -5,7 +5,7 @@ import type {
 } from "@octant/client-runtime";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ComposerSurface } from "../ui/ComposerSurface";
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
+  dot: { width: 8, height: 8, borderRadius: radii.pill, marginTop: 7 },
   rowBody: { flex: 1, gap: 2 },
   rowHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowTitle: { ...typography.body, flex: 1, fontWeight: "500" },
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: space.lg,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: radii.sm,
     borderWidth: 1,
   },
   notice: { ...typography.detail, marginBottom: space.sm },

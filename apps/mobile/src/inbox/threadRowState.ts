@@ -18,6 +18,8 @@ export interface ThreadRowState {
   readonly word: string;
   /** What a screen reader hears, where the word alone would not say it. */
   readonly spoken: string;
+  /** How long since the thread last moved, or was settled, for the row's time column. */
+  readonly age: string;
 }
 
 /** An age as short as a row has room for. */
@@ -37,19 +39,22 @@ function working(age: string): ThreadRowState {
     kind: "working",
     word: MOBILE_COPY.working,
     spoken: age === "" ? MOBILE_COPY.working : `${MOBILE_COPY.working}, ${age}`,
+    age,
   };
 }
 
 export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
+  if (row.completedAt !== undefined) {
+    const settled = compactAge(row.completedAt, now);
+    return { kind: "settled", word: settled, spoken: `Settled ${settled} ago`, age: settled };
+  }
+  const age = compactAge(row.freshness, now);
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({
     kind,
     word,
     spoken: word,
+    age,
   });
-  if (row.completedAt !== undefined) {
-    const age = compactAge(row.completedAt, now);
-    return { kind: "settled", word: age, spoken: `Settled ${age} ago` };
-  }
   // A question, the thread's own or a subagent's, says Input; every other ask
   // (an approval, a decision, a proposal) keeps its own word.
   if (row.waitingAsk?.question === true) {
@@ -57,12 +62,12 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
       kind: "input",
       word: MOBILE_COPY.rowWaitingInput,
       spoken: MOBILE_COPY.rowWaitingInputSpoken,
+      age,
     };
   }
   if (row.waitingAsk !== undefined) return said("waiting", row.waitingAsk.label);
   if (row.live === "needs-input") return said("waiting", "Needs you");
   if (row.reviewState === "changes-requested") return said("waiting", "Changes requested");
-  const age = compactAge(row.freshness, now);
   if (row.live === "working") return working(age);
   // A finished turn nobody has looked at since says so before its review does.
   if (row.unread === true && !/fail|error|interrupt/i.test(row.status))
@@ -75,7 +80,7 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
     return failed ? said("failed", "Failed") : said("waiting", "Needs you");
   }
   if (status === "Working") return working(age);
-  return { kind: "idle", word: age, spoken: age === "" ? "" : `${age} ago` };
+  return { kind: "idle", word: age, spoken: age === "" ? "" : `${age} ago`, age };
 }
 
 /** Two letters that stand for a Project beside its threads. */

@@ -12,7 +12,7 @@ import {
 import type { ProjectMemoryProposal } from "@octant/contracts";
 import type { RoutineAgentRequest } from "@octant/contracts/automation";
 import { routineScheduleLabel } from "@octant/domain";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource, type PolledResource } from "../runtime/usePolledResource";
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   quiet: { minHeight: 44, alignItems: "center", justifyContent: "center" },

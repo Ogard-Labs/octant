@@ -68,7 +68,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { mobileSpacing } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
@@ -1070,7 +1070,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           minHeight: 30,
           paddingLeft: 6,
           paddingRight: 10,
-          borderRadius: 15,
+          borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.glassStroke,
           backgroundColor: colors.glassFillThin,
@@ -1092,7 +1092,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           top: mobileSpacing.sm,
           right: mobileSpacing.md,
           width: 148,
-          borderRadius: 12,
+          borderRadius: radii.md,
           overflow: "hidden",
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.glassStrokeStrong,

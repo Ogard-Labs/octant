@@ -5,7 +5,7 @@ import {
   listMobileBrowserApprovals,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
@@ -224,13 +224,13 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
   button: {
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: radii.sm,
     paddingVertical: mobileSpacing.sm,
     paddingHorizontal: mobileSpacing.md,
     alignItems: "center",
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   context: {
     maxHeight: 240,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
     padding: mobileSpacing.xs,
   },
 });

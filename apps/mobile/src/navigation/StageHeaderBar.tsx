@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
   toggle: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radii.pill,
     alignItems: "center",
     justifyContent: "center",
   },

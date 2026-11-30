@@ -885,7 +885,7 @@ export function PullRequestDetailScreen(props: {
         stateBadge: {
           paddingHorizontal: 9,
           paddingVertical: 3,
-          borderRadius: 999,
+          borderRadius: radii.pill,
           overflow: "hidden",
           color: colors.sendLabel,
           fontSize: typography.meta.fontSize,
@@ -988,7 +988,7 @@ export function PullRequestDetailScreen(props: {
         labelChip: {
           paddingHorizontal: 10,
           paddingVertical: 4,
-          borderRadius: 999,
+          borderRadius: radii.pill,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,

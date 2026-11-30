@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: mobileRadii.md,
     gap: mobileSpacing.xs,
   },
   plan: {

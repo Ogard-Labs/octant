@@ -5,7 +5,7 @@ import {
   listMobileExtensionToolApprovals,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
 });

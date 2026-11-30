@@ -1,10 +1,9 @@
-import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { space, typography, useTheme } from "../../design-system";
+import { View } from "react-native";
+import { GroupHeading } from "../ui/GroupHeading";
 import { PullRequestRow } from "./PullRequestRow";
 import { pullRequestKey, type MobilePullRequest } from "./pullRequestPresentation";
 
-/** Pull requests under a heading with a hairline to the edge, as thread groups are drawn. */
+/** Pull requests under the page's group heading, as thread groups are drawn. */
 export function PullRequestGroup(props: {
   readonly label: string;
   readonly pullRequests: ReadonlyArray<MobilePullRequest>;
@@ -21,34 +20,9 @@ export function PullRequestGroup(props: {
   readonly hasOpenableThread?: ((pullRequest: MobilePullRequest) => boolean) | undefined;
   readonly testID?: string;
 }) {
-  const { colors } = useTheme();
-  const inset = props.inset === true;
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        heading: {
-          minHeight: inset ? 30 : 40,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 10,
-          paddingHorizontal: inset ? 16 : space.md,
-          marginTop: inset ? space.sm + 2 : space.sm,
-        },
-        label: {
-          color: inset ? colors.textTertiary : colors.textSecondary,
-          fontSize: inset ? 12 : typography.detail.fontSize,
-          fontWeight: inset ? "500" : "400",
-        },
-        line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.hairline },
-      }),
-    [colors, inset],
-  );
   return (
     <View testID={props.testID}>
-      <View accessibilityRole="header" accessible style={styles.heading}>
-        <Text style={styles.label}>{`${props.label} (${props.pullRequests.length})`}</Text>
-        {inset ? null : <View style={styles.line} />}
-      </View>
+      <GroupHeading inset={props.inset} label={`${props.label} (${props.pullRequests.length})`} />
       {props.pullRequests.map((pullRequest, index) => {
         const key = pullRequestKey(pullRequest);
         const next = props.pullRequests[index + 1];

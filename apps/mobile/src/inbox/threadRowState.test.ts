@@ -46,7 +46,7 @@ describe("a thread row's state", () => {
           }),
           now,
         ),
-      ).toEqual({ kind: "input", word: "Input", spoken: "Waiting for your input" });
+      ).toEqual({ kind: "input", word: "Input", spoken: "Waiting for your input", age: "11m" });
     }
     expect(
       threadRowState(row({ waitingAsk: { label: "Decision", decision: true } }), now),
@@ -79,6 +79,7 @@ describe("a thread row's state", () => {
       kind: "working",
       word: "Working",
       spoken: "Working, 11m",
+      age: "11m",
     });
   });
 
@@ -86,10 +87,18 @@ describe("a thread row's state", () => {
     expect(threadRowState(row(), now)).toMatchObject({ kind: "idle", word: "11m" });
   });
 
+  it("keeps a thread's age beside the state it names", () => {
+    expect(threadRowState(row({ live: "needs-input" }), now)).toMatchObject({
+      word: "Needs you",
+      age: "11m",
+    });
+    expect(threadRowState(row({ status: "failed" }), now).age).toBe("11m");
+  });
+
   it("shows how long ago a settled thread settled, whatever its last turn left", () => {
     expect(
       threadRowState(row({ status: "failed", completedAt: "2026-11-23T12:00:00.000Z" }), now),
-    ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago" });
+    ).toEqual({ kind: "settled", word: "2d", spoken: "Settled 2d ago", age: "2d" });
   });
 });
 

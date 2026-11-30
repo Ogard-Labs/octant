@@ -59,7 +59,7 @@ export function PullRequestReactionsRow(props: {
         pill: {
           paddingHorizontal: 8,
           paddingVertical: 3,
-          borderRadius: 999,
+          borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
           backgroundColor: colors.control,

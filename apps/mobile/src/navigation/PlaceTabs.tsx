@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../ui/Icon";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
 import { shippedMobilePlaces } from "./places";
@@ -29,7 +29,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
           height: 56,
           flexDirection: "row",
           paddingHorizontal: 6,
-          borderRadius: 28,
+          borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
           backgroundColor: colors.control,
@@ -37,13 +37,13 @@ export function PlaceTabs(props: PlaceTabsProps) {
         selected: {
           position: "absolute",
           inset: 5,
-          borderRadius: 24,
+          borderRadius: radii.pill,
           backgroundColor: colors.controlPressed,
         },
         create: {
           width: 56,
           height: 56,
-          borderRadius: 28,
+          borderRadius: radii.pill,
           alignItems: "center",
           justifyContent: "center",
           borderWidth: StyleSheet.hairlineWidth,

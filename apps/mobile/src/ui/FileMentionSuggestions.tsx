@@ -66,7 +66,7 @@ export function FileMentionSuggestions(props: FileMentionSuggestionsProps) {
         list: {
           marginBottom: space.xs,
           maxHeight: 220,
-          borderRadius: radii.lg,
+          borderRadius: radii.md,
           overflow: "hidden",
           backgroundColor: colors.glassFillThin,
           borderWidth: StyleSheet.hairlineWidth,

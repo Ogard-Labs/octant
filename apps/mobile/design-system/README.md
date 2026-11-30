@@ -46,9 +46,14 @@ maintainer's device acceptance pass.
 
 1. **Tokens** — shared neutral greys, control fills, palette hues and semantic
    statuses from `@octant/theme`; the base accent is the colour style's blue on
-   every surface (the phone has no Mono choice yet). Radii follow the product
-   scale (control or row 8, card or a person's message 12, composer or dialog
-   14). Sheets take the system's corner.
+   every surface (the phone has no Mono choice yet). Radii are one scale, a
+   step of six apart, with one role each (`tokens.ts`): a mark 4, a control or
+   row 10, a container 16, a person's message or anything that floats 22, a
+   sheet 30, and a pill for what is round. It is larger than the desktop's
+   (DESIGN.md › Radii) because a touch control is: at 8 and 12 a phone's cards
+   read as square beside the system's own. No file writes a radius as a number
+   (maintainer request, 2026-11-30: the app had drawn 5, 7, 9, 10, 11, 12, 14
+   and 18 for the same three roles).
 2. **Platform parts** — the table above. Screens compose these and
    `ListSection`, `ListRow` and `ListNote` (`src/ui/NativeChrome.tsx`) rather
    than drawing page headings, chip rows, or free-floating text.
@@ -126,8 +131,8 @@ Settings:
    and type, on the system page; a picture ground is the person's choice and
    stays behind content.
 2. **Soft idle** — danger color only after a failed mutation.
-3. **Product radii** — control 8, card 12, composer 14; pills only for compact
-   chips and circular controls.
+3. **One radius scale** — mark 4, control 10, container 16, message 22, sheet
+   30; pills only for compact chips and round controls.
 4. **Counts in three tiles** — never a grid of cards.
 5. **Hairline light** — neutral ink-alpha borders.
 6. **Octant-owned** — tokens, copy, assets stay `@octant/*`.

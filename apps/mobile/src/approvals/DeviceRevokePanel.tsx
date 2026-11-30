@@ -13,7 +13,7 @@ import {
   type BiometricAuthenticator,
 } from "../security/BiometricGate";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 
 export interface DeviceRevokePanelProps {
   readonly bridge: RemoteSessionBridge;
@@ -85,7 +85,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         button: {
           backgroundColor: colors.danger,
           paddingVertical: mobileSpacing.md,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           alignItems: "center",
         },
         buttonDisabled: {

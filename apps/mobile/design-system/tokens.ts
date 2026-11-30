@@ -285,16 +285,26 @@ export const space = {
   xxl: 48,
 } as const;
 
-// One radius per role, the product scale (DESIGN.md › Radii and Depth and material): a
-// control or row 8, a card or a person's message 12, a composer or dialog 14.
-// The sheet is the phone's own: it rises from the screen's rounded bottom.
+// One scale, a step of six apart, and one radius per role. A touch surface's
+// parts are larger than the desktop's (a 44pt control against 28px), so its
+// corners are too: on the product scale (DESIGN.md › Radii, 8 and 12) a phone's
+// cards read as square beside the system's own. Before this scale the app drew
+// 5, 7, 9, 10, 11, 12, 14 and 18 for the same three roles (2026-11-30).
+// Half a control's height is not on the scale: that is a round control.
 export const radii = {
-  sm: 8,
-  md: 12,
-  lg: 14,
-  composer: 14,
-  bubble: 12,
-  sheet: 20,
+  /** A mark: a badge under 24pt, an inline code chip. */
+  xs: 4,
+  /** A control or a row: a button, a field, a pressed or chosen row, a Project's badge. */
+  sm: 10,
+  /** A container: a card, a notice, a grouped list, a code block, a picture, a popup. */
+  md: 16,
+  /** What speaks or floats: a person's message, the composer past one line, a glass panel. */
+  lg: 22,
+  composer: 22,
+  bubble: 22,
+  /** The phone's own: a sheet rises from the screen's rounded bottom. */
+  sheet: 30,
+  /** Only what is round: a dot, a meter, a count, a chip, a capsule. */
   pill: 999,
   circle: 999,
 } as const;

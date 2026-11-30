@@ -9,7 +9,7 @@ import {
   type OwnerSpoke,
 } from "@octant/client-runtime";
 import { useTheme } from "../../design-system/theme";
-import { space as mobileSpacing } from "../../design-system/tokens";
+import { radii, space as mobileSpacing } from "../../design-system/tokens";
 
 /**
  * One Code thread's wake switches on the phone, read and changed through the
@@ -65,7 +65,7 @@ export function OwnerThreadWakeControls(props: {
         padding: mobileSpacing.md,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: mobileSpacing.sm,
+        borderRadius: radii.sm,
         opacity: busy ? 0.5 : 1,
       }}
     >

@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { ChoicePill } from "./ChoicePill";
 import { modelSettingValueLabel, selectableModelSettings } from "../inbox/modelSettings";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 
 export interface ModelOption {
@@ -55,7 +55,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
           marginHorizontal: mobileSpacing.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.md,
-          borderRadius: 14,
+          borderRadius: radii.md,
         },
         rowSelected: {
           backgroundColor: colors.surface,
@@ -87,7 +87,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
         choiceIcon: {
           width: 30,
           height: 30,
-          borderRadius: 15,
+          borderRadius: radii.pill,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.glassFillThin,

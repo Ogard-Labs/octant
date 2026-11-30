@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
-import { useTheme, withAlpha } from "../../design-system";
+import { radii, useTheme, withAlpha } from "../../design-system";
 import {
   chooseQuestionnaireOption,
   emptyQuestionnaireDraft,
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   embedded: { marginHorizontal: 0, marginBottom: 0, padding: mobileSpacing.sm },
@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.sm,
     paddingHorizontal: mobileSpacing.sm,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   fieldRow: {
     minHeight: 44,
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, gap: 2 },
   optionTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   label: { flexShrink: 1 },
-  pill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, overflow: "hidden" },
+  pill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: radii.pill, overflow: "hidden" },
   input: {
     flex: 1,
     minHeight: 40,
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.sm,
     paddingVertical: mobileSpacing.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   steps: {
     flexDirection: "row",
@@ -630,7 +630,7 @@ const styles = StyleSheet.create({
     paddingTop: mobileSpacing.sm,
   },
   step: { minWidth: 24, height: 20, alignItems: "center", justifyContent: "center" },
-  dot: { width: 7, height: 7, borderRadius: 999 },
+  dot: { width: 7, height: 7, borderRadius: radii.pill },
   dotCurrent: { width: 18 },
   actions: { flexDirection: "row", gap: mobileSpacing.sm, marginTop: mobileSpacing.sm },
   primary: {
@@ -638,14 +638,14 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 999,
+    borderRadius: radii.pill,
   },
   secondary: {
     minHeight: 48,
     minWidth: 96,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 999,
+    borderRadius: radii.pill,
     paddingHorizontal: mobileSpacing.md,
   },
   quiet: { minHeight: 44, alignItems: "center", justifyContent: "center" },

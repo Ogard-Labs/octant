@@ -28,7 +28,7 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
       StyleSheet.create({
         list: {
           marginBottom: space.xs,
-          borderRadius: radii.lg,
+          borderRadius: radii.md,
           overflow: "hidden",
           backgroundColor: colors.glassFillThin,
           borderWidth: StyleSheet.hairlineWidth,

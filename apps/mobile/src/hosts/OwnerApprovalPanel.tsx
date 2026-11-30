@@ -8,7 +8,7 @@ import {
   type OwnerSpoke,
 } from "@octant/client-runtime";
 import { useTheme } from "../../design-system/theme";
-import { space } from "../../design-system/tokens";
+import { radii, space } from "../../design-system/tokens";
 
 export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<OwnerSpoke> }) {
   const { colors } = useTheme();
@@ -87,7 +87,7 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
         padding: space.md,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: space.sm,
+        borderRadius: radii.sm,
         opacity: busy ? 0.5 : 1,
       }}
     >

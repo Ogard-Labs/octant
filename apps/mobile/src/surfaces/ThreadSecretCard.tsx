@@ -12,7 +12,7 @@ import type {
   ThreadSecretRequestCard,
 } from "@octant/contracts/thread-secrets";
 import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   answered: { marginHorizontal: mobileSpacing.md, marginBottom: mobileSpacing.sm },
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   input: { flex: 1, minHeight: 44, paddingHorizontal: mobileSpacing.sm },
   show: {
@@ -375,6 +375,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: mobileSpacing.sm,
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: radii.pill,
   },
 });

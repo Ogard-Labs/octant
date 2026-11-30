@@ -9,7 +9,11 @@ import {
 } from "@octant/client-runtime";
 import type { McpServerConnection, McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { useTheme } from "../../design-system/theme";
-import { space as mobileSpacing, typography as mobileTypography } from "../../design-system/tokens";
+import {
+  radii,
+  space as mobileSpacing,
+  typography as mobileTypography,
+} from "../../design-system/tokens";
 
 export interface ConnectorSignInPanelProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -292,7 +296,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         card: {
           gap: mobileSpacing.xs,
           padding: mobileSpacing.sm,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
           backgroundColor: colors.surface,
@@ -317,7 +321,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         input: {
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
@@ -333,7 +337,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
           backgroundColor: colors.accent,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.xs,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           minHeight: 36,
           justifyContent: "center",
         },
@@ -347,7 +351,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
           borderColor: colors.border,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.xs,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           minHeight: 36,
           justifyContent: "center",
         },

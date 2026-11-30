@@ -10,6 +10,7 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { FilterChips } from "../ui/FilterChips";
+import { GroupHeading } from "../ui/GroupHeading";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreads } from "./MobileThreadsContext";
@@ -97,23 +98,6 @@ export function InboxScreen(props: {
           flexGrow: 1,
         },
         searchPill: { paddingHorizontal: space.md },
-        recentHeading: {
-          minHeight: 40,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 10,
-          paddingHorizontal: space.md,
-          marginTop: space.md,
-        },
-        recentHeadingLabel: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-        },
-        recentHeadingLine: {
-          flex: 1,
-          height: StyleSheet.hairlineWidth,
-          backgroundColor: colors.hairline,
-        },
         recentNotice: {
           paddingHorizontal: space.md,
           paddingVertical: space.xs,
@@ -219,10 +203,7 @@ export function InboxScreen(props: {
         )}
         {showRecentSection ? (
           <View testID="mobile-inbox-recent-notifications">
-            <View accessibilityRole="header" accessible style={styles.recentHeading}>
-              <Text style={styles.recentHeadingLabel}>Recent notifications</Text>
-              <View style={styles.recentHeadingLine} />
-            </View>
+            <GroupHeading label="Recent notifications" />
             {recent.notices.map((notice) => (
               <Text
                 key={`${notice.hostId}:${notice.kind}`}

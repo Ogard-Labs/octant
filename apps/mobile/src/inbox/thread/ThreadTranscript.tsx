@@ -15,7 +15,7 @@ import {
 import type { ChatAttachment, ReplyDetailLevel, WorkTurnState } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
-import { useTheme } from "../../../design-system";
+import { radii, useTheme } from "../../../design-system";
 import { AttemptStatus } from "../../ui/AttemptStatus";
 import { MessageBubble } from "../../ui/MessageBubble";
 import { RoutineReceiptCard } from "../../ui/RoutineReceiptCard";
@@ -156,7 +156,7 @@ export function useThreadTranscriptRows(
           maxWidth: "84%",
           minHeight: 26,
           paddingHorizontal: 9,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.glassStroke,
           backgroundColor: colors.glassFillThin,

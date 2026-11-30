@@ -113,7 +113,7 @@ export function PullRequestRow(props: {
         chip: {
           paddingHorizontal: 7,
           paddingVertical: 1,
-          borderRadius: 999,
+          borderRadius: radii.pill,
           overflow: "hidden",
           fontSize: typography.meta.fontSize,
           fontWeight: "600",

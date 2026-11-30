@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 
 export interface SegmentedControlProps<Id extends string> {
   readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
@@ -20,7 +20,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
         track: {
           flexDirection: "row",
           padding: 2,
-          borderRadius: 9,
+          borderRadius: radii.sm,
           backgroundColor: glass ? colors.glassFillThin : colors.control,
         },
         segment: {
@@ -30,7 +30,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
           justifyContent: "center",
           paddingHorizontal: space.sm,
           paddingVertical: 4,
-          borderRadius: 7,
+          borderRadius: radii.sm - 2,
         },
         // In dark the raised fill matched the track, so the thumb takes the
         // strong border grey there, as the system's dark thumb is lighter.
