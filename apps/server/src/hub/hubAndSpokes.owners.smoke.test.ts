@@ -388,6 +388,46 @@ describe("owner devices administering a spoke", () => {
     expect(spoke.spoke.status().membership).toBe("member");
   });
 
+  it("lets an owner device require an unlock of an owner here, and lift it, only with a fresh unlock", async () => {
+    const { network, spoke, phone, authenticator } = await startOwnerWorld();
+    listAsOwner(spoke, phone, authenticator);
+    const set = (required: boolean, unlock: boolean) =>
+      ownerCall({
+        device: phone,
+        network,
+        target: spoke,
+        route: HUB_OWNER_ROUTES.ownersUnlockRequirement,
+        body: { memberId: phone.hostId, required },
+        ...(unlock ? { unlock: { authenticator, shape: "raw" as const } } : {}),
+      });
+    const requirement = () => {
+      const held = spoke.spoke.status();
+      if (held.membership !== "member") throw new Error("Not a member.");
+      return held.owners.map((owner) => owner.requiresUnlock === true);
+    };
+
+    const withoutUnlock = await set(true, false);
+    expect(withoutUnlock.json).toEqual({ status: "refused", kind: "unlock-required" });
+    expect(requirement()).toEqual([false]);
+
+    expect((await set(true, true)).status).toBe(200);
+    expect(requirement()).toEqual([true]);
+
+    // Lifting it is what a thief would want, so it needs the unlock too.
+    expect((await set(false, false)).json).toEqual({ status: "refused", kind: "unlock-required" });
+    expect(requirement()).toEqual([true]);
+    expect((await set(false, true)).status).toBe(200);
+    expect(requirement()).toEqual([false]);
+    expect(
+      spoke.records
+        .filter((entry) => entry.change.startsWith("owner-unlock-required"))
+        .map((entry) => [entry.change, entry.actingPrincipal.kind]),
+    ).toEqual([
+      ["owner-unlock-required-on", "owner-unlock"],
+      ["owner-unlock-required-off", "owner-unlock"],
+    ]);
+  });
+
   it("lets an owner device with a fresh unlock add another owner, and remove one", async () => {
     const { network, hub, spoke, phone, authenticator } = await startOwnerWorld();
     listAsOwner(spoke, phone, authenticator);

@@ -413,6 +413,7 @@ describe("one unlock covering five minutes of administration", () => {
         },
       ],
       [HUB_OWNER_ROUTES.ownersRemove, { memberId: phone.hostId }],
+      [HUB_OWNER_ROUTES.ownersUnlockRequirement, { memberId: phone.hostId, required: false }],
       [HUB_OWNER_ROUTES.confirmMember, {}],
       [HUB_OWNER_ROUTES.leave, undefined],
       [

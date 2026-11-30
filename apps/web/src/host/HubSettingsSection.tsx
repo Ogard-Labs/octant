@@ -1053,6 +1053,23 @@ export function HubSettingsSection({
     await refresh();
   };
 
+  const setOwnerRequiresUnlock = async (owner: OwnerRow, required: boolean) => {
+    const reply = await act(
+      "owners-unlock-requirement",
+      { memberId: owner.memberId, required },
+      "changed",
+      `Octant could not change the unlock for ${owner.name}.`,
+    );
+    if (reply !== undefined) {
+      setMessage(
+        required
+          ? `${owner.name} now unlocks for each action on this computer.`
+          : `${owner.name} now acts as you on this computer, with no unlock.`,
+      );
+    }
+    await refresh();
+  };
+
   const setOwnerApprovalAnswerUnlock = async (enabled: boolean) => {
     const reply = await act(
       "owner-approval-answer-unlock",
@@ -1891,9 +1908,10 @@ export function HubSettingsSection({
       {!hubOn || status === undefined ? null : (
         <SettingsSection title="Owner devices">
           <p className="settings-section-line">
-            An owner device can act on this hub with a window's powers after a fresh unlock. A
-            device that joins with an owner code is listed here. Remove one from this window, and
-            add it back later if you wish.
+            An owner device acts as you on this hub, with no unlock. A device that joins with an
+            owner code is listed here. Turn on Require an unlock for a device that should ask for
+            Face ID, Touch ID or a passkey before each action. Remove one from this window, and add
+            it back later if you wish.
           </p>
           <OwnerDevices
             busy={busy}
@@ -1901,6 +1919,7 @@ export function HubSettingsSection({
             mismatches={[]}
             onAdd={addOwner}
             onRemove={removeOwner}
+            onRequireUnlock={(owner, required) => void setOwnerRequiresUnlock(owner, required)}
             owners={status.owners}
           />
           <PairedMergeUnlockSwitch
@@ -1924,7 +1943,8 @@ export function HubSettingsSection({
                 <p className="settings-section-line">
                   The hub lists the unlock key of a device that joined with an owner code. An owner
                   here is confirmed by you, in this window, by name and fingerprint: the hub cannot
-                  add one.
+                  add one. It then acts as you on this computer, with no unlock, unless you turn on
+                  Require an unlock for it.
                 </p>
                 <OwnerDevices
                   busy={busy}
@@ -1932,6 +1952,9 @@ export function HubSettingsSection({
                   mismatches={linked.ownerKeyMismatches}
                   onAdd={addOwner}
                   onRemove={removeOwner}
+                  onRequireUnlock={(owner, required) =>
+                    void setOwnerRequiresUnlock(owner, required)
+                  }
                   owners={linked.owners}
                 />
                 <PairedMergeUnlockSwitch
@@ -2859,6 +2882,7 @@ function readOwners(rows: unknown): OwnerRow[] {
         name,
         identityKeyFingerprint: identity,
         unlockKeyFingerprint: unlock,
+        requiresUnlock: field(entry, "requiresUnlock") === true,
       });
     }
   }
