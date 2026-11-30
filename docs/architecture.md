@@ -1168,7 +1168,8 @@ remote version state, and the `production` EAS profile means store
 distribution, never a public release or App Review submission. The manually
 dispatched `Mobile (TestFlight)` workflow builds only from `main` in the
 protected `mobile-testflight` environment and uploads only when its `submit`
-input is set; pull requests get no release credential. GitHub holds only the
+input is set. EAS Submit assigns processed iOS builds to the Octant Internal
+group. Pull requests get no release credential. GitHub holds only the
 revocable Expo token; Apple certificates, profiles, and the App Store Connect
 key stay in EAS's credential service. Every build enables one optional Apple
 capability, App Groups, for the share extension's own group

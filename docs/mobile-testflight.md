@@ -26,8 +26,7 @@ The GitHub `mobile-testflight` environment contains one secret:
 - `EXPO_TOKEN` — a revocable Expo access token that can operate the EAS
   project.
 
-The environment is limited to `main` and should require the maintainer as a
-reviewer. Pull-request jobs never receive the token.
+The environment allows only `main` and has no required reviewers. Pull-request jobs never receive the token.
 
 EAS stores the iOS Distribution certificate, App Store provisioning profile,
 and App Store Connect API key. Do not add `.p8`, `.p12`, provisioning profiles,
@@ -59,8 +58,8 @@ review of whether broader permission is required.
 3. Configure the App Store Connect API key for EAS Submit. Keep the private key
    only in Apple's one-time download backup and EAS's encrypted credential
    store.
-4. Confirm the GitHub environment allows only `main` and has the required
-   reviewer before running the workflow.
+4. Confirm the GitHub environment allows only the `main` branch. Leave required
+   reviewers empty so a dispatched upload can proceed unattended.
 
 The first interactive EAS credential setup is intentionally local and
 maintainer-authenticated. Once it succeeds, GitHub runs non-interactively.
@@ -96,9 +95,9 @@ Run the `Mobile (TestFlight)` workflow from `main`:
 
 - `submit: false` builds the App Store-signed `.ipa` in EAS and stops before
   Apple upload.
-- `submit: true` builds and hands the successful artifact to EAS Submit. This
-  uploads it to App Store Connect/TestFlight only; it does not submit an App
-  Store version for review.
+- `submit: true` builds and hands the successful artifact to EAS Submit. The iOS
+  submission profile names the existing `Octant Internal` group. EAS assigns
+  the build to its testers after Apple finishes processing it.
 
 Treat the states independently:
 

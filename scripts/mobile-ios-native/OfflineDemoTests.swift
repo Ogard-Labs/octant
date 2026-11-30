@@ -24,19 +24,21 @@ final class OfflineDemoTests: XCTestCase {
         control.tap()
     }
 
-    /// A place's button in the system's bar. On iOS 26 and later the bar shrinks
-    /// to the open place while a list scrolls down, and shows every place again
-    /// once the list is back near its top; with large text one swipe back fell
-    /// short and Inbox could not be found.
+    /// At large text sizes a single swipe back can leave the bar collapsed,
+    /// hiding both the other places and the New thread action.
     @MainActor
-    private func placeTab(_ name: String) -> XCUIElement {
-        let button = app.tabBars.buttons[name]
+    private func revealedBarButton(_ button: XCUIElement) -> XCUIElement {
         var tries = 0
         while !(button.exists && button.isHittable) && tries < 5 {
             app.swipeDown()
             tries += 1
         }
         return button
+    }
+
+    @MainActor
+    private func placeTab(_ name: String) -> XCUIElement {
+        revealedBarButton(app.tabBars.buttons[name])
     }
 
     @MainActor
@@ -116,7 +118,7 @@ final class OfflineDemoTests: XCTestCase {
     private func createReply(_ prompt: String) {
         // New beside the bar starts a thread from every place.
         // In the system bar where it has a place for New, else a button over the list.
-        tap(app.buttons["New thread"].firstMatch)
+        tap(revealedBarButton(app.buttons["New thread"].firstMatch))
         let input = element("mobile-home-composer-input")
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 15))

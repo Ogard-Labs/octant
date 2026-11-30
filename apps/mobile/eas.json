@@ -37,7 +37,8 @@
   "submit": {
     "production": {
       "ios": {
-        "ascAppId": "6813937035"
+        "ascAppId": "6813937035",
+        "groups": ["Octant Internal"]
       }
     }
   }
