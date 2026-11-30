@@ -2890,4 +2890,107 @@ describe("Canvas preview through the tool", () => {
     expect(updated.frames[0]?.html).toContain("Octant Design Studio");
     expect(updated.frames[0]?.html).toContain("Hand-edited note");
   });
+
+  it("refuses malformed designEdits frameEdits layerOps atomically without invoking revise", async () => {
+    const initialDesign = decodeCanvasBlock({
+      blockId: "hero-design",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Release bento",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "bento",
+          title: "Release bento",
+          html: '<section data-octant-id="root"><h1 data-octant-id="heading">Old</h1><p data-octant-id="body">Keep</p></section>',
+        },
+      ],
+    });
+    const revise = vi.fn();
+    const { set } = tools({
+      canvas: {
+        get: vi.fn(() => ({
+          kind: "ready" as const,
+          version: {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            canvasId: previewCanvasId,
+            versionId: "22222222-2222-4222-8222-222222222222",
+            sequence: 1,
+            definition: {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              title: "Release bento",
+              provenance: {
+                mode: "chat",
+                hostId: "local",
+                projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                threadId: "66666666-6666-4666-8666-666666666666",
+                actor: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
+                providerInstanceId: "77777777-7777-4777-8777-777777777777",
+                modelId: "octant-test-model",
+                createdAt: "2026-11-29T00:00:00.000Z",
+              },
+              sourceManifest: [],
+              blocks: [initialDesign],
+            },
+            createdBy: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
+            createdAt: "2026-11-29T00:00:00.000Z",
+          },
+        })) as never,
+        revise: revise as never,
+      },
+    });
+
+    const misspelledOp = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: previewCanvasId,
+        expectedSequence: 1,
+        designEdits: [
+          {
+            blockId: "hero-design",
+            frameEdits: [
+              {
+                frameId: "bento",
+                layerOps: [
+                  { op: "delete", targetId: "heading" },
+                  { op: "set-styles", targetId: "body", styles: { color: "red" } },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    expect(misspelledOp.isError).toBe(true);
+    expect(misspelledOp.result).toEqual({
+      error: expect.stringContaining('Unknown layer op "set-styles"'),
+    });
+    expect(revise).not.toHaveBeenCalled();
+
+    const missingStyles = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: previewCanvasId,
+        expectedSequence: 1,
+        designEdits: [
+          {
+            blockId: "hero-design",
+            frameEdits: [
+              {
+                frameId: "bento",
+                layerOps: [{ op: "set-style", targetId: "body" }],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    expect(missingStyles.isError).toBe(true);
+    expect(missingStyles.result).toEqual({
+      error: expect.stringContaining("set-style requires styles"),
+    });
+    expect(revise).not.toHaveBeenCalled();
+  });
 });

@@ -1,5 +1,6 @@
 import {
   CanvasBlock,
+  CanvasDesignFrameCustomSize,
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
   CANVAS_MAX_DESIGN_ASSETS,
@@ -70,7 +71,9 @@ import {
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
   applyDesignFrameLayerOps,
+  DESIGN_MAX_LAYER_OPS_PER_EDIT,
   mergeMockupAgentEdits,
+  parseDesignLayerOp,
   canvasChoiceFormState,
   canvasInlineRefusal,
   effectiveCanvasPresentation,
@@ -929,6 +932,10 @@ function parseBlockEdits(raw: unknown): ReadonlyArray<CanvasBlockEdit> | { error
   return edits;
 }
 
+const decodeDesignFrameCustomSize = Schema.decodeUnknownSync(CanvasDesignFrameCustomSize, {
+  onExcessProperty: "error",
+});
+
 function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { error: string } {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DESIGN_EDITS) {
     return { error: `designEdits carries one to ${String(MAX_DESIGN_EDITS)} design changes.` };
@@ -971,33 +978,64 @@ function parseDesignEdits(raw: unknown): ReadonlyArray<CanvasDesignEdit> | { err
       }
       parsedFrameEdits = [];
       for (const [feIndex, fe] of frameEdits.entries()) {
+        const feAt = `${at} frameEdits[${String(feIndex)}]`;
         if (typeof fe !== "object" || fe === null || Array.isArray(fe)) {
-          return { error: `${at} frameEdits[${String(feIndex)}] is not an object.` };
+          return { error: `${feAt} is not an object.` };
         }
         const feRec = fe as Record<string, unknown>;
+        const unknownFeKey = Object.keys(feRec).find(
+          (key) => !["frameId", "title", "customSize", "layerOps"].includes(key),
+        );
+        if (unknownFeKey !== undefined) {
+          return { error: `${feAt} has a field this host does not know: ${unknownFeKey}.` };
+        }
         if (typeof feRec["frameId"] !== "string" || feRec["frameId"].trim().length === 0) {
-          return { error: `${at} frameEdits[${String(feIndex)}] needs frameId.` };
+          return { error: `${feAt} needs frameId.` };
         }
         if (feRec["title"] !== undefined && typeof feRec["title"] !== "string") {
-          return { error: `${at} frameEdits[${String(feIndex)}] title must be text.` };
+          return { error: `${feAt} title must be text.` };
         }
-        if (feRec["layerOps"] !== undefined && !Array.isArray(feRec["layerOps"])) {
-          return { error: `${at} frameEdits[${String(feIndex)}] layerOps must be a list.` };
+        let parsedCustomSize: CanvasDesignFrameCustomSize | undefined;
+        if (feRec["customSize"] !== undefined) {
+          try {
+            parsedCustomSize = decodeDesignFrameCustomSize(feRec["customSize"]);
+          } catch {
+            return {
+              error: `${feAt} customSize must have integer width (240..2560) and height (240..4096).`,
+            };
+          }
+        }
+        let parsedLayerOps: CanvasDesignLayerOp[] | undefined;
+        if (feRec["layerOps"] !== undefined) {
+          if (!Array.isArray(feRec["layerOps"]) || feRec["layerOps"].length === 0) {
+            return { error: `${feAt} layerOps must be a non-empty list.` };
+          }
+          if (feRec["layerOps"].length > DESIGN_MAX_LAYER_OPS_PER_EDIT) {
+            return {
+              error: `${feAt} layerOps allows at most ${String(DESIGN_MAX_LAYER_OPS_PER_EDIT)} operations per frame edit.`,
+            };
+          }
+          parsedLayerOps = [];
+          for (const [opIndex, rawOp] of feRec["layerOps"].entries()) {
+            const parsedOp = parseDesignLayerOp(rawOp);
+            if (!parsedOp.ok) {
+              return { error: `${feAt} layerOps[${String(opIndex)}]: ${parsedOp.message}` };
+            }
+            parsedLayerOps.push(parsedOp.op);
+          }
+        }
+        if (
+          feRec["title"] === undefined &&
+          parsedCustomSize === undefined &&
+          parsedLayerOps === undefined
+        ) {
+          return { error: `${feAt} changes nothing: give title, customSize, or layerOps.` };
         }
         parsedFrameEdits.push({
           frameId: feRec["frameId"],
           ...(typeof feRec["title"] === "string" ? { title: feRec["title"] } : {}),
-          ...(feRec["customSize"] !== undefined
-            ? {
-                customSize: feRec["customSize"] as {
-                  readonly width: number;
-                  readonly height: number;
-                },
-              }
-            : {}),
-          ...(Array.isArray(feRec["layerOps"])
-            ? { layerOps: feRec["layerOps"] as ReadonlyArray<CanvasDesignLayerOp> }
-            : {}),
+          ...(parsedCustomSize === undefined ? {} : { customSize: parsedCustomSize }),
+          ...(parsedLayerOps === undefined ? {} : { layerOps: parsedLayerOps }),
         });
       }
     }

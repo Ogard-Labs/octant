@@ -5,6 +5,7 @@ import {
   applyDesignFrameLayerOps,
   ensureDesignLayerIds,
   normalizeGoogleFontFamily,
+  parseDesignLayerOp,
   parseInlineStyle,
   readDesignFrameLayers,
   serializeInlineStyle,
@@ -420,5 +421,32 @@ describe("canvasDesignLayerPolicy", () => {
     expect(edited.frame.html).toContain("width: 100px");
     expect(edited.frame.html).toContain("height: 50px");
     expect(edited.frame.html).not.toContain("/*");
+  });
+
+  it("refuses malformed layer operations with unknown op names or missing required fields", () => {
+    expect(
+      parseDesignLayerOp({ op: "set-styles", targetId: "box", styles: { color: "red" } }),
+    ).toEqual({
+      ok: false,
+      message: expect.stringContaining('Unknown layer op "set-styles"'),
+    });
+    expect(parseDesignLayerOp({ op: "set-style", targetId: "box" })).toEqual({
+      ok: false,
+      message: expect.stringContaining("set-style requires styles"),
+    });
+    expect(parseDesignLayerOp({ op: "set-style", targetId: "box", styles: { color: 42 } })).toEqual(
+      {
+        ok: false,
+        message: expect.stringContaining('styles["color"] must be a string or null'),
+      },
+    );
+    expect(parseDesignLayerOp({ op: "delete", targetId: "box", extra: true })).toEqual({
+      ok: false,
+      message: expect.stringContaining('does not accept field "extra"'),
+    });
+    expect(parseDesignLayerOp({ op: "duplicate", targetId: "box", count: 0 })).toEqual({
+      ok: false,
+      message: expect.stringContaining("count must be an integer between 1 and 12"),
+    });
   });
 });

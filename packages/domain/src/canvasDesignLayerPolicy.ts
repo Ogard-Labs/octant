@@ -1444,6 +1444,214 @@ function insertIntoList(
   };
 }
 
+const VALID_LAYER_OP_NAMES = [
+  "insert-html",
+  "set-text",
+  "set-style",
+  "set-attribute",
+  "duplicate",
+  "delete",
+  "reorder",
+] as const;
+
+function parseRequiredLayerIdField(
+  record: Record<string, unknown>,
+  field: string,
+  opName: string,
+):
+  | { readonly ok: true; readonly value: string }
+  | { readonly ok: false; readonly message: string } {
+  const value = record[field];
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { ok: false, message: `${opName} requires a non-empty string ${field}.` };
+  }
+  return { ok: true, value };
+}
+
+function parseOptionalLayerIdField(
+  record: Record<string, unknown>,
+  field: string,
+  opName: string,
+):
+  | { readonly ok: true; readonly value: string | undefined }
+  | { readonly ok: false; readonly message: string } {
+  const value = record[field];
+  if (value === undefined) return { ok: true, value: undefined };
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { ok: false, message: `${opName} ${field} must be a non-empty string when given.` };
+  }
+  return { ok: true, value };
+}
+
+function parseNullableStringMap(
+  raw: unknown,
+  field: string,
+  opName: string,
+):
+  | { readonly ok: true; readonly map: Readonly<Record<string, string | null>> }
+  | { readonly ok: false; readonly message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return {
+      ok: false,
+      message: `${opName} requires ${field} as an object of string or null values.`,
+    };
+  }
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length === 0) {
+    return { ok: false, message: `${opName} ${field} must include at least one entry.` };
+  }
+  const map: Record<string, string | null> = {};
+  for (const [key, value] of entries) {
+    if (typeof value !== "string" && value !== null) {
+      return {
+        ok: false,
+        message: `${opName} ${field}["${key}"] must be a string or null.`,
+      };
+    }
+    map[key] = value;
+  }
+  return { ok: true, map };
+}
+
+function unknownLayerOpField(
+  record: Record<string, unknown>,
+  allowed: ReadonlyArray<string>,
+  opName: string,
+): string | undefined {
+  const unknown = Object.keys(record).find((key) => !allowed.includes(key));
+  return unknown === undefined ? undefined : `${opName} does not accept field "${unknown}".`;
+}
+
+/**
+ * Validate and decode one untrusted layer operation before applying a batch so
+ * unknown op names, unknown fields, and missing/mistyped fields fail atomically.
+ */
+export function parseDesignLayerOp(
+  raw: unknown,
+):
+  | { readonly ok: true; readonly op: CanvasDesignLayerOp }
+  | { readonly ok: false; readonly message: string } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, message: "Layer operation must be an object." };
+  }
+  const record = raw as Record<string, unknown>;
+  const opName = record["op"];
+  if (typeof opName !== "string") {
+    return {
+      ok: false,
+      message: `Layer operation requires string op (${VALID_LAYER_OP_NAMES.join(", ")}).`,
+    };
+  }
+
+  switch (opName) {
+    case "insert-html": {
+      const extra = unknownLayerOpField(record, ["op", "parentId", "beforeId", "html"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const parentId = parseOptionalLayerIdField(record, "parentId", opName);
+      if (!parentId.ok) return parentId;
+      const beforeId = parseOptionalLayerIdField(record, "beforeId", opName);
+      if (!beforeId.ok) return beforeId;
+      const html = record["html"];
+      if (typeof html !== "string") {
+        return { ok: false, message: `${opName} requires html as a string.` };
+      }
+      return {
+        ok: true,
+        op: {
+          op: "insert-html",
+          ...(parentId.value === undefined ? {} : { parentId: parentId.value }),
+          ...(beforeId.value === undefined ? {} : { beforeId: beforeId.value }),
+          html,
+        },
+      };
+    }
+    case "set-text": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "text"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const text = record["text"];
+      if (typeof text !== "string") {
+        return { ok: false, message: `${opName} requires text as a string.` };
+      }
+      return { ok: true, op: { op: "set-text", targetId: targetId.value, text } };
+    }
+    case "set-style": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "styles"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const styles = parseNullableStringMap(record["styles"], "styles", opName);
+      if (!styles.ok) return styles;
+      return { ok: true, op: { op: "set-style", targetId: targetId.value, styles: styles.map } };
+    }
+    case "set-attribute": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "attributes"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const attributes = parseNullableStringMap(record["attributes"], "attributes", opName);
+      if (!attributes.ok) return attributes;
+      return {
+        ok: true,
+        op: { op: "set-attribute", targetId: targetId.value, attributes: attributes.map },
+      };
+    }
+    case "duplicate": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "count"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const count = record["count"];
+      if (
+        count !== undefined &&
+        (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 12)
+      ) {
+        return { ok: false, message: `${opName} count must be an integer between 1 and 12.` };
+      }
+      return {
+        ok: true,
+        op: {
+          op: "duplicate",
+          targetId: targetId.value,
+          ...(count === undefined ? {} : { count }),
+        },
+      };
+    }
+    case "delete": {
+      const extra = unknownLayerOpField(record, ["op", "targetId"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      return { ok: true, op: { op: "delete", targetId: targetId.value } };
+    }
+    case "reorder": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "parentId", "beforeId"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const parentId = parseOptionalLayerIdField(record, "parentId", opName);
+      if (!parentId.ok) return parentId;
+      const beforeId = parseOptionalLayerIdField(record, "beforeId", opName);
+      if (!beforeId.ok) return beforeId;
+      return {
+        ok: true,
+        op: {
+          op: "reorder",
+          targetId: targetId.value,
+          ...(parentId.value === undefined ? {} : { parentId: parentId.value }),
+          ...(beforeId.value === undefined ? {} : { beforeId: beforeId.value }),
+        },
+      };
+    }
+    default:
+      return {
+        ok: false,
+        message: `Unknown layer op "${opName}". Use one of: ${VALID_LAYER_OP_NAMES.join(", ")}.`,
+      };
+  }
+}
+
 /**
  * Apply an atomic batch of layer operations to one `CanvasDesignFrame`.
  * Every CSS value and resulting HTML document is re-checked against Octant's
@@ -1464,6 +1672,17 @@ export function applyDesignFrameLayerOps(input: {
       message: `At most ${String(DESIGN_MAX_LAYER_OPS_PER_EDIT)} layer operations are allowed per frame edit.`,
     };
   }
+  const validatedOps: CanvasDesignLayerOp[] = [];
+  for (const [index, rawOp] of input.ops.entries()) {
+    const parsed = parseDesignLayerOp(rawOp);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        message: `Layer operation ${String(index + 1)} invalid: ${parsed.message}`,
+      };
+    }
+    validatedOps.push(parsed.op);
+  }
   const declaredAssets = input.declaredAssets ?? new Set<string>();
   const runsScript = input.runsScript ?? false;
 
@@ -1480,7 +1699,7 @@ export function applyDesignFrameLayerOps(input: {
   const createdIds: string[] = [];
   const duplicatedIdMap: Record<string, string> = {};
 
-  for (const [index, op] of input.ops.entries()) {
+  for (const [index, op] of validatedOps.entries()) {
     const step = `Layer operation ${String(index + 1)} (${op.op})`;
 
     if (op.op === "insert-html") {
@@ -1714,7 +1933,11 @@ export function applyDesignFrameLayerOps(input: {
         }
         tree = reinserted.nodes;
       }
+      continue;
     }
+
+    const unsupportedOp: never = op;
+    return { ok: false, message: `Unsupported layer operation: ${String(unsupportedOp)}` };
   }
 
   if (countElements(tree) > DESIGN_MAX_ELEMENTS_PER_FRAME) {
