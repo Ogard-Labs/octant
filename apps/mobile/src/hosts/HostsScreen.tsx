@@ -19,6 +19,7 @@ import { createMobileHostRemover } from "../session/mobileSessionLifecycle";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
@@ -33,9 +34,37 @@ import { PairingPanel } from "./PairingPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
 import { RelayChoicePanel } from "./RelayChoicePanel";
 
-/** Settings, and the Add computer screen pushed from it or from Home. */
+/** One page of Settings: a paired computer's own, or a topic's. */
+export type SettingsPage =
+  | { readonly kind: "computer"; readonly hostId: string }
+  | { readonly kind: "appearance" }
+  | { readonly kind: "privacy" };
+
+/** What a search of Settings matches besides a row's own name. */
+const SETTINGS_WORDS = {
+  computer: "notifications sign in connectors access activity devices relay remove revoke",
+  usage: "limits plan provider account",
+  cloneRepos: "github repository clone",
+  appearance: "theme light dark background picture surfaces glass",
+  privacy: "security screenshots lock face id key storage",
+} as const;
+
+/**
+ * Settings, and the Add computer screen pushed from it or from Home. Settings
+ * is one short list that can be searched: the computers, where new threads go,
+ * and the topics, each opening a page of its own. It was one page with every
+ * computer's panels one under the other, so a phone with three computers
+ * scrolled past two of them to reach Appearance (maintainer request,
+ * 2026-11-30). What needs the person now (a device to review, an alert) stays
+ * on the first page.
+ */
 export function HostsScreen(props: {
   readonly entryMode: "manage" | "add" | "scan";
+  /** The page of Settings to show; absent is its first page. */
+  readonly page?: SettingsPage | undefined;
+  readonly onOpenPage?: ((page: SettingsPage) => void) | undefined;
+  /** Opens Add computer; Settings lists it for a phone that pairs. */
+  readonly onAddComputer?: (() => void) | undefined;
   readonly onPaired: () => void;
   /** Opens the Usage screen; Settings lists it when the phone has a computer. */
   readonly onOpenUsage?: (() => void) | undefined;
@@ -79,6 +108,7 @@ export function HostsScreen(props: {
       .then((state) => setNotAccepted(state?.notAccepted ?? []))
       .catch(() => undefined);
   }, [guestHubStore, hosts]);
+  const [search, setSearch] = useState("");
   const [keyNotDeleted, setKeyNotDeleted] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
   const [notificationKeyKept, setNotificationKeyKept] = useState(false);
@@ -143,6 +173,33 @@ export function HostsScreen(props: {
     [health],
   );
 
+  const page = props.entryMode === "manage" ? props.page : undefined;
+  const pageHost =
+    page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
+  // Every typed word must be in a row's name or among its topic's words.
+  const wanted = search
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+  const found = (label: string, words: string) =>
+    wanted.every((word) => `${label} ${words}`.toLowerCase().includes(word));
+  const searching = wanted.length > 0;
+  const privacyPanel = (
+    <PrivacySecurityPanel
+      hostHealth={
+        placementHostId !== undefined
+          ? (healthByHostId.get(placementHostId)?.kind ?? "idle")
+          : hosts[0] !== undefined
+            ? (healthByHostId.get(hosts[0].hostId)?.kind ?? "idle")
+            : "idle"
+      }
+      integrity={deviceIntegrity}
+      keyStorage={mobileKeyStorageProtection}
+      screenshotPrivacy={mobileScreenshotPrivacy}
+    />
+  );
+
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -163,6 +220,7 @@ export function HostsScreen(props: {
         },
         gutter: {
           gap: mobileSpacing.md,
+          marginBottom: mobileSpacing.sm,
           paddingHorizontal: mobileSpacing.md,
           width: "100%",
           maxWidth: 720,
@@ -184,11 +242,103 @@ export function HostsScreen(props: {
     [colors],
   );
 
+  const removalNotices = (
+    <>
+      {removeFailed ? (
+        <Text style={styles.sectionBody}>{"Couldn't remove that computer. Try again."}</Text>
+      ) : null}
+      {notificationKeyKept ? (
+        <Text style={styles.sectionBody} testID="mobile-notification-key-kept">
+          {
+            "This phone could not delete its notification key for that computer. Octant will try again the next time it opens."
+          }
+        </Text>
+      ) : null}
+      {keyNotDeleted ? (
+        <Text style={styles.sectionBody} testID="mobile-host-key-not-deleted">
+          {MOBILE_COPY.hostKeyNotDeleted}
+        </Text>
+      ) : null}
+    </>
+  );
+  const computerRows = hosts.filter((host) => found(host.label, SETTINGS_WORDS.computer));
+  const offersAdd =
+    props.onAddComputer !== undefined &&
+    environment.kind === "live" &&
+    found(MOBILE_COPY.addWorkspace, "pair");
+  const topics: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly words: string;
+    readonly icon: MobileIconName;
+    readonly tone: string;
+    readonly onPress: (() => void) | undefined;
+  }> = [
+    {
+      id: "usage",
+      label: MOBILE_SCREEN_TITLES.usage,
+      words: SETTINGS_WORDS.usage,
+      icon: "speedometer-outline",
+      tone: colors.paletteBlue,
+      onPress: hosts.length === 0 ? undefined : props.onOpenUsage,
+    },
+    {
+      id: "clone-repos",
+      label: MOBILE_SCREEN_TITLES.cloneRepos,
+      words: SETTINGS_WORDS.cloneRepos,
+      icon: "git-branch-outline",
+      tone: colors.paletteTeal,
+      onPress: hosts.length === 0 ? undefined : props.onOpenCloneRepos,
+    },
+    {
+      id: "appearance",
+      label: MOBILE_COPY.settingsAppearance,
+      words: SETTINGS_WORDS.appearance,
+      icon: "color-palette-outline",
+      tone: colors.palettePurple,
+      onPress:
+        offlineDemo || props.onOpenPage === undefined
+          ? undefined
+          : () => props.onOpenPage?.({ kind: "appearance" }),
+    },
+    {
+      id: "privacy",
+      label: MOBILE_COPY.settingsPrivacy,
+      words: SETTINGS_WORDS.privacy,
+      icon: "lock-closed-outline",
+      tone: colors.paletteOrange,
+      onPress:
+        offlineDemo || props.onOpenPage === undefined
+          ? undefined
+          : () => props.onOpenPage?.({ kind: "privacy" }),
+    },
+  ];
+  const topicRows = topics.filter(
+    (topic) => topic.onPress !== undefined && found(topic.label, topic.words),
+  );
+
   return (
     <View style={styles.hostsShell}>
       <ScreenHeader
+        {...(props.entryMode === "manage" && page === undefined
+          ? {
+              search: {
+                placeholder: MOBILE_COPY.settingsSearch,
+                onChangeText: setSearch,
+                text: search,
+              },
+            }
+          : {})}
         title={
-          props.entryMode === "manage" ? MOBILE_SCREEN_TITLES.settings : MOBILE_COPY.addWorkspace
+          props.entryMode !== "manage"
+            ? MOBILE_COPY.addWorkspace
+            : page === undefined
+              ? MOBILE_SCREEN_TITLES.settings
+              : page.kind === "computer"
+                ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
+                : page.kind === "appearance"
+                  ? MOBILE_COPY.settingsAppearance
+                  : MOBILE_COPY.settingsPrivacy
         }
       />
       <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="automatic">
@@ -247,6 +397,111 @@ export function HostsScreen(props: {
               ) : null}
             </View>
           )
+        ) : page?.kind === "appearance" ? (
+          <AppearanceBackgroundPanel />
+        ) : page?.kind === "privacy" ? (
+          privacyPanel
+        ) : page?.kind === "computer" ? (
+          pageHost === undefined ? (
+            <Text style={styles.sectionBody}>{MOBILE_COPY.settingsComputerGone}</Text>
+          ) : (
+            (() => {
+              const host = pageHost;
+              const status = healthByHostId.get(host.hostId);
+              const tone = hostHealthTone(status?.kind ?? "idle");
+              return (
+                <>
+                  <ListSection
+                    {...(environment.kind === "mock"
+                      ? { footer: MOBILE_COPY.settingsComputerSample }
+                      : {})}
+                    testID={`mobile-settings-computer-${host.hostId}`}
+                  >
+                    <ListRow
+                      accessory="none"
+                      detail={`${mobileHostHealthLabel(status?.kind ?? "idle")}${
+                        status?.detail !== undefined ? ` · ${status.detail}` : ""
+                      }`}
+                      detailTone={tone === "neutral" ? undefined : healthTint[tone]}
+                      icon="desktop-outline"
+                      iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
+                      label={host.label}
+                      last={environment.kind === "mock" || status?.kind === "ready"}
+                    />
+                    {environment.kind === "mock" || status?.kind === "ready" ? null : (
+                      <ListRow
+                        accessory="none"
+                        icon="refresh-outline"
+                        iconTone={colors.paletteTeal}
+                        label={MOBILE_COPY.settingsReconnect}
+                        labelTone={colors.accent}
+                        last
+                        onPress={() => resumeHost(host.origin)}
+                        testID={`mobile-host-reconnect-${host.hostId}`}
+                      />
+                    )}
+                  </ListSection>
+                  {keyNotDeleted || removeFailed || notificationKeyKept ? removalNotices : null}
+                  <View style={styles.hostPanels}>
+                    {environment.kind === "live" && status?.kind === "ready" ? (
+                      <>
+                        <ConnectorSignInPanel transport={transportForHost(host.hostId)} />
+                        <AccessActivityPanel transport={transportForHost(host.hostId)} />
+                        <PushNotificationsPanel
+                          hostLabel={host.label}
+                          permission={notificationPermission}
+                          transport={transportForHost(host.hostId)}
+                          book={pushRegistrations}
+                          resolveDeviceId={() =>
+                            deviceKeyStore
+                              .findByOrigin(host.origin)
+                              .then((found) =>
+                                found?.hostId === host.hostId ? found.deviceId : undefined,
+                              )
+                          }
+                        />
+                        <DeviceRevokePanel
+                          authenticator={authenticator}
+                          bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
+                          transport={transportForHost(host.hostId)}
+                          onRevoked={() => {
+                            removeHost(host.hostId);
+                          }}
+                        />
+                      </>
+                    ) : null}
+                    {environment.kind === "live" && status?.kind === "stale" ? (
+                      <DeviceRevokePanel
+                        authenticator={authenticator}
+                        bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
+                        transport={transportForHost(host.hostId)}
+                        onRevoked={() => {
+                          removeHost(host.hostId);
+                        }}
+                      />
+                    ) : null}
+                    {environment.kind === "live" ? (
+                      <RelayChoicePanel
+                        choices={relayChoices}
+                        hostLabel={host.label}
+                        origin={host.origin}
+                        testIdSuffix={host.hostId}
+                      />
+                    ) : null}
+                    {environment.kind === "live" ? (
+                      <RemoveHostPanel
+                        hostLabel={host.label}
+                        onRemove={() => {
+                          removeHost(host.hostId);
+                        }}
+                        testIdSuffix={host.hostId}
+                      />
+                    ) : null}
+                  </View>
+                </>
+              );
+            })()
+          )
         ) : (
           <>
             {environment.kind === "mock" ? (
@@ -267,199 +522,116 @@ export function HostsScreen(props: {
               <Text style={styles.sectionBody}>{props.notice}</Text>
             ) : null}
             {hostsError !== undefined ? <Text style={styles.sectionBody}>{hostsError}</Text> : null}
-            {removeFailed ? (
-              <Text style={styles.sectionBody}>{"Couldn't remove that computer. Try again."}</Text>
-            ) : null}
-            {notificationKeyKept ? (
-              <Text style={styles.sectionBody} testID="mobile-notification-key-kept">
-                {
-                  "This phone could not delete its notification key for that computer. Octant will try again the next time it opens."
-                }
-              </Text>
-            ) : null}
-            {keyNotDeleted ? (
-              <Text style={styles.sectionBody} testID="mobile-host-key-not-deleted">
-                {MOBILE_COPY.hostKeyNotDeleted}
-              </Text>
-            ) : null}
-            {/* These panels draw their own layout; the gutter keeps them off the
-                screen edge now that the page itself has none for grouped lists. */}
-            <View style={styles.gutter}>
-              <GuestHubRefusals refused={notAccepted} />
-              {offlineDemo || unlockKey === undefined ? null : (
-                <OwnerMovesPanel
-                  deviceKeyStore={deviceKeyStore}
-                  guestHubStore={guestHubStore}
-                  unlockKey={unlockKey}
-                />
-              )}
-              {offlineDemo ? null : (
-                <NewDevicesPanel
-                  computerName={computerName}
-                  hostIds={pairedHostIds}
-                  refreshKey={props.newDevicesRefreshKey}
-                  transports={transports}
-                />
-              )}
-              {offlineDemo || unlockKey === undefined ? null : (
-                <OwnerAlertsPanel
-                  deviceKeyStore={deviceKeyStore}
-                  guestHubStore={guestHubStore}
-                  unlockKey={unlockKey}
-                />
-              )}
-            </View>
-            {hosts.length === 0 ? (
-              <Text style={styles.sectionBody}>{MOBILE_COPY.hostsEmpty}</Text>
-            ) : (
-              <>
-                {props.onOpenUsage === undefined && props.onOpenCloneRepos === undefined ? null : (
-                  <ListSection>
-                    {props.onOpenUsage === undefined ? null : (
-                      <ListRow
-                        icon="speedometer-outline"
-                        iconTone={colors.paletteBlue}
-                        label={MOBILE_SCREEN_TITLES.usage}
-                        last={props.onOpenCloneRepos === undefined}
-                        onPress={props.onOpenUsage}
-                        testID="mobile-settings-usage"
-                      />
-                    )}
-                    {props.onOpenCloneRepos === undefined ? null : (
-                      <ListRow
-                        icon="git-branch-outline"
-                        iconTone={colors.paletteTeal}
-                        label={MOBILE_SCREEN_TITLES.cloneRepos}
-                        last
-                        onPress={props.onOpenCloneRepos}
-                        testID="mobile-settings-clone-repos"
-                      />
-                    )}
-                  </ListSection>
+            {removalNotices}
+            {/* What needs the person now stays on the first page. These panels
+                draw their own layout; the gutter keeps them off the screen edge. */}
+            {searching ? null : (
+              <View style={styles.gutter}>
+                <GuestHubRefusals refused={notAccepted} />
+                {offlineDemo || unlockKey === undefined ? null : (
+                  <OwnerMovesPanel
+                    deviceKeyStore={deviceKeyStore}
+                    guestHubStore={guestHubStore}
+                    unlockKey={unlockKey}
+                  />
                 )}
-                <ListSection title={MOBILE_COPY.workspaces}>
-                  {hosts.map((host, index) => {
-                    const status = healthByHostId.get(host.hostId);
-                    const tone = hostHealthTone(status?.kind ?? "idle");
-                    return (
-                      <ListRow
-                        detail={`${mobileHostHealthLabel(status?.kind ?? "idle")}${
-                          status?.detail !== undefined ? ` · ${status.detail}` : ""
-                        }`}
-                        detailTone={tone === "neutral" ? undefined : healthTint[tone]}
-                        icon="desktop-outline"
-                        iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
-                        key={host.hostId}
-                        label={host.label}
-                        last={index === hosts.length - 1}
-                        onPress={
-                          environment.kind === "mock" ? undefined : () => resumeHost(host.origin)
-                        }
-                        testID={`mobile-host-${host.hostId}`}
-                      />
-                    );
-                  })}
-                </ListSection>
-                <ListSection
-                  footer={MOBILE_COPY.placementHint}
-                  title={MOBILE_COPY.placementSection}
-                >
-                  {hosts.map((host, index) => (
+                {offlineDemo ? null : (
+                  <NewDevicesPanel
+                    computerName={computerName}
+                    hostIds={pairedHostIds}
+                    refreshKey={props.newDevicesRefreshKey}
+                    transports={transports}
+                  />
+                )}
+                {offlineDemo || unlockKey === undefined ? null : (
+                  <OwnerAlertsPanel
+                    deviceKeyStore={deviceKeyStore}
+                    guestHubStore={guestHubStore}
+                    unlockKey={unlockKey}
+                  />
+                )}
+              </View>
+            )}
+            {hosts.length === 0 && !searching ? (
+              <Text style={styles.sectionBody}>{MOBILE_COPY.hostsEmpty}</Text>
+            ) : null}
+            {computerRows.length === 0 && !offersAdd ? null : (
+              <ListSection title={MOBILE_COPY.workspaces}>
+                {computerRows.map((host, index) => {
+                  const status = healthByHostId.get(host.hostId);
+                  const tone = hostHealthTone(status?.kind ?? "idle");
+                  return (
                     <ListRow
-                      accessory={placementHostId === host.hostId ? "check" : "none"}
-                      accessibilityLabel={`${host.label}${
-                        placementHostId === host.hostId ? `, ${MOBILE_COPY.placementHere}` : ""
+                      accessory={props.onOpenPage === undefined ? "none" : "chevron"}
+                      detail={`${mobileHostHealthLabel(status?.kind ?? "idle")}${
+                        status?.detail !== undefined ? ` · ${status.detail}` : ""
                       }`}
+                      detailTone={tone === "neutral" ? undefined : healthTint[tone]}
+                      icon="desktop-outline"
+                      iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
                       key={host.hostId}
                       label={host.label}
-                      last={index === hosts.length - 1}
-                      onPress={() => setPlacementHostId(host.hostId)}
-                      testID={`mobile-placement-${host.hostId}`}
+                      last={index === computerRows.length - 1 && !offersAdd}
+                      onPress={
+                        props.onOpenPage === undefined
+                          ? undefined
+                          : () => props.onOpenPage?.({ kind: "computer", hostId: host.hostId })
+                      }
+                      testID={`mobile-host-${host.hostId}`}
                     />
-                  ))}
-                </ListSection>
-                {environment.kind === "live"
-                  ? hosts.map((host) => {
-                      const status = healthByHostId.get(host.hostId);
-                      return (
-                        <View key={host.hostId} style={styles.hostPanels}>
-                          <Text style={styles.hostPanelsTitle}>{host.label}</Text>
-                          {environment.kind === "live" && status?.kind === "ready" ? (
-                            <>
-                              <ConnectorSignInPanel transport={transportForHost(host.hostId)} />
-                              <AccessActivityPanel transport={transportForHost(host.hostId)} />
-                              <PushNotificationsPanel
-                                hostLabel={host.label}
-                                permission={notificationPermission}
-                                transport={transportForHost(host.hostId)}
-                                book={pushRegistrations}
-                                resolveDeviceId={() =>
-                                  deviceKeyStore
-                                    .findByOrigin(host.origin)
-                                    .then((found) =>
-                                      found?.hostId === host.hostId ? found.deviceId : undefined,
-                                    )
-                                }
-                              />
-                              <DeviceRevokePanel
-                                authenticator={authenticator}
-                                bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                                transport={transportForHost(host.hostId)}
-                                onRevoked={() => {
-                                  removeHost(host.hostId);
-                                }}
-                              />
-                            </>
-                          ) : null}
-                          {environment.kind === "live" && status?.kind === "stale" ? (
-                            <DeviceRevokePanel
-                              authenticator={authenticator}
-                              bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                              transport={transportForHost(host.hostId)}
-                              onRevoked={() => {
-                                removeHost(host.hostId);
-                              }}
-                            />
-                          ) : null}
-                          {environment.kind === "live" ? (
-                            <RelayChoicePanel
-                              choices={relayChoices}
-                              hostLabel={host.label}
-                              origin={host.origin}
-                              testIdSuffix={host.hostId}
-                            />
-                          ) : null}
-                          {environment.kind === "live" ? (
-                            <RemoveHostPanel
-                              hostLabel={host.label}
-                              onRemove={() => {
-                                removeHost(host.hostId);
-                              }}
-                              testIdSuffix={host.hostId}
-                            />
-                          ) : null}
-                        </View>
-                      );
-                    })
-                  : null}
-              </>
+                  );
+                })}
+                {offersAdd ? (
+                  <ListRow
+                    accessory="none"
+                    icon="add-circle-outline"
+                    iconTone={colors.paletteGreen}
+                    label={MOBILE_COPY.addWorkspace}
+                    labelTone={colors.accent}
+                    last
+                    onPress={props.onAddComputer}
+                    testID="mobile-settings-add-computer"
+                  />
+                ) : null}
+              </ListSection>
             )}
-            {!offlineDemo ? (
-              <>
-                <AppearanceBackgroundPanel />
-                <PrivacySecurityPanel
-                  hostHealth={
-                    placementHostId !== undefined
-                      ? (healthByHostId.get(placementHostId)?.kind ?? "idle")
-                      : hosts[0] !== undefined
-                        ? (healthByHostId.get(hosts[0].hostId)?.kind ?? "idle")
-                        : "idle"
-                  }
-                  integrity={deviceIntegrity}
-                  keyStorage={mobileKeyStorageProtection}
-                  screenshotPrivacy={mobileScreenshotPrivacy}
-                />
-              </>
+            {hosts.length === 0 || searching ? null : (
+              <ListSection footer={MOBILE_COPY.placementHint} title={MOBILE_COPY.placementSection}>
+                {hosts.map((host, index) => (
+                  <ListRow
+                    accessory={placementHostId === host.hostId ? "check" : "none"}
+                    accessibilityLabel={`${host.label}${
+                      placementHostId === host.hostId ? `, ${MOBILE_COPY.placementHere}` : ""
+                    }`}
+                    key={host.hostId}
+                    label={host.label}
+                    last={index === hosts.length - 1}
+                    onPress={() => setPlacementHostId(host.hostId)}
+                    testID={`mobile-placement-${host.hostId}`}
+                  />
+                ))}
+              </ListSection>
+            )}
+            {topicRows.length === 0 ? null : (
+              <ListSection title={searching ? undefined : MOBILE_COPY.settingsTopics}>
+                {topicRows.map((topic, index) => (
+                  <ListRow
+                    accessory="chevron"
+                    icon={topic.icon}
+                    iconTone={topic.tone}
+                    key={topic.id}
+                    label={topic.label}
+                    last={index === topicRows.length - 1}
+                    onPress={topic.onPress}
+                    testID={`mobile-settings-${topic.id}`}
+                  />
+                ))}
+              </ListSection>
+            )}
+            {searching && computerRows.length === 0 && topicRows.length === 0 ? (
+              <Text style={styles.sectionBody} testID="mobile-settings-search-none">
+                {MOBILE_COPY.searchNone}
+              </Text>
             ) : null}
           </>
         )}

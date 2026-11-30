@@ -432,6 +432,9 @@ function SettingsRoute({ navigation, route }: ScreenProps<"settings">) {
       entryMode="manage"
       newDevicesRefreshKey={route.params.linkOpened ?? 0}
       notice={route.params.notice}
+      onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
+      onOpenPage={(page) => navigation.push("settings", { page })}
+      page={route.params.page}
       onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
       onOpenUsage={() => navigation.push("usage")}
       onPaired={() => navigation.popToTop()}

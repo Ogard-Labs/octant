@@ -1,5 +1,6 @@
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type { SettingsPage } from "../hosts/HostsScreen";
 
 /** What a Home count lists. */
 export type CountedThreads = "attention" | "working" | "review";
@@ -32,6 +33,8 @@ export type MobileStackParams = {
   readonly settings: {
     readonly notice?: string | undefined;
     readonly linkOpened?: number | undefined;
+    /** One page of Settings (a computer's, or a topic's); absent is its first page. */
+    readonly page?: SettingsPage | undefined;
   };
   readonly pair: { readonly entryMode: "add" | "scan" };
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */

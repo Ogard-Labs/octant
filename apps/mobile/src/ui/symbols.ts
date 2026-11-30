@@ -8,6 +8,7 @@ export type SystemSymbol = Extract<SymbolViewProps["name"], string>;
 export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbol | undefined>>> = {
   add: "plus",
   "add-circle-outline": "plus.circle",
+  "lock-closed-outline": "lock",
   "alarm-outline": "alarm",
   "alert-circle-outline": "exclamationmark.circle",
   "arrow-down": "arrow.down",
@@ -34,6 +35,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "chevron-up": "chevron.up",
   close: "xmark",
   "close-circle": "xmark.circle.fill",
+  "color-palette-outline": "paintpalette",
   "close-circle-outline": "xmark.circle",
   "cloud-outline": "cloud",
   "code-slash": "chevron.left.forwardslash.chevron.right",
