@@ -244,10 +244,14 @@ export function measureDesignFrame(): unknown {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) continue;
       const style = getComputedStyle(el);
+      const octantId = (el.getAttribute("data-octant-id") ?? "").trim();
+      const domId = (el.getAttribute("id") ?? "").trim();
       const id =
-        el.getAttribute("data-octant-id") ??
-        el.id ??
-        `${el.tagName.toLowerCase()}-${String(elements.length + 1)}`;
+        octantId.length > 0
+          ? octantId
+          : domId.length > 0
+            ? domId
+            : `${el.tagName.toLowerCase()}-${String(elements.length + 1)}`;
       elements.push({
         id: id.slice(0, 128),
         tag: el.tagName.toLowerCase().slice(0, 32),

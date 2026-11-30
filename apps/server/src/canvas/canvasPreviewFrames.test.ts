@@ -4,6 +4,7 @@ import {
   boundedFrameReading,
   boundedScriptErrors,
   designFrameReadings,
+  measureDesignFrame,
   readFramesWithinBudget,
   readPreviewDesignFrames,
 } from "./canvasPreviewFrames";
@@ -243,6 +244,74 @@ describe("a design the look could not finish reading", () => {
         display: "block",
       },
     ]);
+  });
+
+  it("assigns fallback element IDs when measured elements omit data-octant-id and id attributes", () => {
+    const makeEl = (tagName: string, attrs: Readonly<Record<string, string>>, width: number) => ({
+      tagName,
+      id: attrs.id ?? "",
+      getAttribute: (name: string) => attrs[name] ?? null,
+      getBoundingClientRect: () => ({ left: 10, top: 20, width, height: 40 }),
+    });
+    const frameChildren = [
+      makeEl("SECTION", {}, 400),
+      makeEl("HEADER", { id: "hero-header" }, 300),
+      makeEl("DIV", { "data-octant-id": "   ", id: "   " }, 200),
+    ];
+    const mockFrame = {
+      id: "home",
+      scrollWidth: 400,
+      getClientRects: () => [{ width: 400, height: 300 }],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+      querySelectorAll: () => [],
+      children: frameChildren,
+    };
+    const prevDocument = globalThis.document;
+    const prevGetComputedStyle = globalThis.getComputedStyle;
+    const prevNodeFilter = globalThis.NodeFilter;
+    try {
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+          documentElement: { clientWidth: 400, scrollWidth: 400 },
+          body: {},
+          querySelectorAll: () => [mockFrame],
+          createTreeWalker: () => ({ nextNode: () => null }),
+        },
+      });
+      Object.defineProperty(globalThis, "getComputedStyle", {
+        configurable: true,
+        value: () => ({
+          fontFamily: '"Geist Variable", sans-serif',
+          fontSize: "16px",
+          color: "rgb(17, 17, 17)",
+          backgroundColor: "rgba(0, 0, 0, 0)",
+          display: "block",
+        }),
+      });
+      Object.defineProperty(globalThis, "NodeFilter", {
+        configurable: true,
+        value: { SHOW_TEXT: 4 },
+      });
+
+      const raw = measureDesignFrame();
+      const reading = boundedFrameReading(raw);
+      expect(reading.elements?.map((entry) => entry.id)).toEqual([
+        "section-1",
+        "hero-header",
+        "div-3",
+      ]);
+    } finally {
+      Object.defineProperty(globalThis, "document", { configurable: true, value: prevDocument });
+      Object.defineProperty(globalThis, "getComputedStyle", {
+        configurable: true,
+        value: prevGetComputedStyle,
+      });
+      Object.defineProperty(globalThis, "NodeFilter", {
+        configurable: true,
+        value: prevNodeFilter,
+      });
+    }
   });
 });
 
