@@ -1,3 +1,5 @@
+import type { DesktopFlavor } from "@octant/host-runtime";
+
 export const HOST_TRAY_ICON_SIZE = 18;
 
 export interface HostTrayImage<TImage> {
@@ -27,6 +29,11 @@ export function shouldPresentHostTray(
  */
 export function hostTrayUsesTemplateImage(platform: NodeJS.Platform): boolean {
   return platform === "darwin";
+}
+
+export function hostTrayIconFileName(platform: NodeJS.Platform, flavor: DesktopFlavor): string {
+  if (hostTrayUsesTemplateImage(platform)) return "menuBarTemplate.png";
+  return flavor === "nightly" ? "icon-nightly.png" : "icon.png";
 }
 
 export function createHostTrayImage<TImage extends HostTrayImage<TImage>>(

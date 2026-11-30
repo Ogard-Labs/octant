@@ -329,7 +329,7 @@ import {
   type MenuBarShutdownProgress,
 } from "./menuBar";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
-import { createHostTrayImage, shouldPresentHostTray } from "./menuBarIcon";
+import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from "./menuBarIcon";
 import { ShutdownBatchOwner } from "./shutdownBatchOwner";
 import {
   MOVE_THREADS_FIRST_RESPONSE,
@@ -3573,7 +3573,7 @@ function ensureHostTray(): void {
   const snapshot = hostLifecycle.snapshot();
   if (!shouldPresentHostTray(process.platform, snapshot.state)) return;
   if (hostTray === undefined) {
-    const icon = process.platform === "darwin" ? "menuBarTemplate.png" : "icon.png";
+    const icon = hostTrayIconFileName(process.platform, applicationIdentity.flavor);
     const iconPath = resolve(repositoryRoot(), "apps/desktop/resources", icon);
     hostTray = new Tray(createHostTrayImage(nativeImage, iconPath, process.platform));
     if (process.platform === "win32") {
