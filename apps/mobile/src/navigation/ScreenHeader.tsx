@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
@@ -16,6 +16,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
+import { OnWorkbenchStage } from "./stageBar";
 
 // A system bar keeps its height at every text size, so two lines in it stop
 // growing where they would no longer fit. The system's own bar titles do too.
@@ -129,7 +130,11 @@ export function ScreenHeader(props: {
   // column's bar. The stack measures itself; no view is added to the screen,
   // whose first view the system follows to find the list under the bar.
   const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
-  const room = titleRoom(barWidth, items, pad && leadingTitles);
+  // The tab bar takes an iPad bar's centre only where there is one. A page on
+  // the workbench's stage has none above it, yet its title was given the room
+  // beside one: "Settings" read "S…" (iPad mini Simulator, iOS 27.2).
+  const onStage = useContext(OnWorkbenchStage);
+  const room = titleRoom(barWidth, items, pad && leadingTitles && !onStage);
   const styles = useMemo(
     () =>
       StyleSheet.create({

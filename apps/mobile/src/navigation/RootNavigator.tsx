@@ -91,6 +91,7 @@ import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
 import { shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
+import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
   StageHeaderBar,
@@ -966,35 +967,37 @@ function PadShellInner(props: {
   const dispatchShortcut = useKeyboardShortcutDispatch();
   return (
     <NativeKeyboardScope onShortcut={dispatchShortcut} shortcutsEnabled style={styles.fill}>
-      <PadStageContext.Provider value={props.stageState}>
-        <PadWorkbench
-          activePlace={props.activePlace}
-          arrangement={props.arrangement}
-          inspector={props.inspector}
-          mode={props.mode}
-          newDisabled={props.newDisabled}
-          onDismissSidebar={props.onDismissSidebar}
-          onNewThread={props.onNewThread}
-          onQuickOpen={props.onQuickOpen}
-          onOpenPullRequest={props.onOpenPullRequest}
-          onOpenSettings={props.onOpenSettings}
-          onOpenThread={props.onOpenThread}
-          onOpenTodos={props.onOpenTodos}
-          onSelectArrangement={props.onSelectArrangement}
-          onSelectMode={props.onSelectMode}
-          onSelectPlace={props.onSelectPlace}
-          pageActions={props.pageActions}
-          searchFocusNonce={props.searchFocusNonce}
-          selectedPullRequestKey={props.selectedPullRequestKey}
-          selectedThreadKey={props.selectedThreadKey}
-          settingsOpen={props.settingsOpen}
-          showInspector={props.showInspector}
-          sidebarOpen={props.sidebarOpen}
-          sidebarOverlays={props.sidebarOverlays}
-          stage={<PadStageStack />}
-          width={props.width}
-        />
-      </PadStageContext.Provider>
+      <OnWorkbenchStage.Provider value>
+        <PadStageContext.Provider value={props.stageState}>
+          <PadWorkbench
+            activePlace={props.activePlace}
+            arrangement={props.arrangement}
+            inspector={props.inspector}
+            mode={props.mode}
+            newDisabled={props.newDisabled}
+            onDismissSidebar={props.onDismissSidebar}
+            onNewThread={props.onNewThread}
+            onQuickOpen={props.onQuickOpen}
+            onOpenPullRequest={props.onOpenPullRequest}
+            onOpenSettings={props.onOpenSettings}
+            onOpenThread={props.onOpenThread}
+            onOpenTodos={props.onOpenTodos}
+            onSelectArrangement={props.onSelectArrangement}
+            onSelectMode={props.onSelectMode}
+            onSelectPlace={props.onSelectPlace}
+            pageActions={props.pageActions}
+            searchFocusNonce={props.searchFocusNonce}
+            selectedPullRequestKey={props.selectedPullRequestKey}
+            selectedThreadKey={props.selectedThreadKey}
+            settingsOpen={props.settingsOpen}
+            showInspector={props.showInspector}
+            sidebarOpen={props.sidebarOpen}
+            sidebarOverlays={props.sidebarOverlays}
+            stage={<PadStageStack />}
+            width={props.width}
+          />
+        </PadStageContext.Provider>
+      </OnWorkbenchStage.Provider>
     </NativeKeyboardScope>
   );
 }
