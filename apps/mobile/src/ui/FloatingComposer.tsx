@@ -23,7 +23,7 @@ import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { MOBILE_COPY } from "../copy";
 import { FileMentionSuggestions } from "./FileMentionSuggestions";
 import { hapticSend } from "./haptics";
-import { IconButton } from "./IconButton";
+import { IconButton, type MobileIconName } from "./IconButton";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
@@ -48,6 +48,11 @@ export interface FloatingComposerProps {
   /** The model's provider, whose mark stands for the model where it has one. */
   readonly modelDriverKind?: string | undefined;
   readonly onPressModel?: () => void;
+  /**
+   * A glyph for a chip that names something other than a model, such as the
+   * mode the next turn runs under; a bare word with a chevron read as a model.
+   */
+  readonly modelIcon?: MobileIconName | undefined;
   readonly onPressAttach?: () => void;
   readonly busy?: boolean;
   /** While a turn runs, a message may still be written and waits behind it. */
@@ -93,13 +98,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
           paddingTop: space.xs,
           backgroundColor: "transparent",
         },
-        card: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 2,
-          paddingHorizontal: 6,
-          paddingVertical: 5,
-        },
+        card: { paddingHorizontal: 6, paddingVertical: 5 },
+        line: { flexDirection: "row", alignItems: "center", gap: 2 },
+        // Under a message that has wrapped: the controls leave its line, so
+        // the words have the composer's whole width.
+        controls: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 },
+        spring: { flex: 1 },
         placeholder: {
           color: colors.textTertiary,
           flex: 1,
@@ -107,10 +111,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
           paddingHorizontal: 6,
           paddingVertical: 8,
         },
+        // No flex of its own: it stands in the keyboard scope, a column, where
+        // flex would be its height and hold it to one line however much was
+        // written (iPhone 18 Pro Simulator, iOS 27.2: a three-line message
+        // showed its last line only). The scope gives it its width.
         input: {
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
-          flex: 1,
           minHeight: Math.max(24, lineBox),
           maxHeight: Math.max(140, lineBox * 3),
           marginVertical: 6,
@@ -124,6 +131,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           outlineStyle: "solid",
           outlineWidth: 0,
         },
+        modelChipWide: { maxWidth: 220 },
         modelChip: {
           maxWidth: 128,
           flexDirection: "row",
@@ -157,6 +165,16 @@ export function FloatingComposer(props: FloatingComposerProps) {
   );
 
   const [selectionEnd, setSelectionEnd] = useState<number | undefined>();
+  // One line while the message fits one, beside its controls. Once it wraps
+  // the controls move under it, and they stay there until the draft is empty:
+  // moved back as soon as the wider line held the words again, the message
+  // and the controls would trade places with every word.
+  const [wrapped, setWrapped] = useState(false);
+  const drafted = props.value ?? "";
+  useEffect(() => {
+    if (drafted === "") setWrapped(false);
+  }, [drafted]);
+  const tall = drafted !== "" && (wrapped || drafted.includes("\n"));
   // What the person types is theirs; a value a screen writes is not, and
   // replaces the draft's note unless it is text the person left there.
   useEffect(() => {
@@ -200,6 +218,85 @@ export function FloatingComposer(props: FloatingComposerProps) {
     }
   };
 
+  const attachButton =
+    props.onPressAttach !== undefined ? (
+      <IconButton
+        accessibilityLabel="Add attachment"
+        name="add"
+        onPress={props.onPressAttach}
+        size={34}
+        testID="mobile-composer-attach"
+        variant="ghost"
+      />
+    ) : null;
+  const modelChip =
+    props.modelLabel !== undefined && props.onPressModel !== undefined ? (
+      <Pressable
+        accessibilityLabel={props.modelLabel}
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={props.onPressModel}
+        style={[
+          styles.modelChip,
+          marked && !tall ? styles.modelMark : null,
+          tall ? styles.modelChipWide : null,
+        ]}
+        testID="mobile-composer-model"
+      >
+        {props.modelDriverKind !== undefined && marked ? (
+          <ProviderMark driverKind={props.modelDriverKind} size={18} />
+        ) : props.modelIcon === undefined ? null : (
+          <Icon color={colors.textSecondary} name={props.modelIcon} size={14} />
+        )}
+        {/* A mark names the model by itself on the one line; under a
+                wrapped message there is room for its name too. */}
+        {marked && !tall ? null : (
+          <Text
+            maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
+            numberOfLines={1}
+            style={styles.modelLabel}
+          >
+            {props.modelLabel}
+          </Text>
+        )}
+        <Icon color={colors.textSecondary} name="chevron-down" size={13} />
+      </Pressable>
+    ) : props.modelLabel !== undefined ? (
+      <Text maxFontSizeMultiplier={CONTROL_TEXT_SCALE} numberOfLines={1} style={styles.modelLabel}>
+        {props.modelLabel}
+      </Text>
+    ) : null;
+  const sendButtons = (
+    <>
+      {props.busy === true && !queues ? null : props.voice !== undefined ? (
+        <ComposerVoiceButton size={34} voice={props.voice} />
+      ) : null}
+      {props.busy === true && props.onStop !== undefined && !(queues && canSend) ? (
+        <IconButton
+          accessibilityLabel="Stop"
+          name="stop"
+          onPress={props.onStop}
+          size={34}
+          testID="mobile-composer-stop"
+          variant="stop"
+        />
+      ) : props.onSubmit !== undefined ? (
+        <IconButton
+          accessibilityLabel={queues ? MOBILE_COPY.queueSend : "Send"}
+          disabled={!canSend}
+          name="arrow-up"
+          onPress={() => {
+            hapticSend();
+            props.onSubmit?.();
+          }}
+          size={34}
+          testID="mobile-composer-send"
+          variant="send"
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
       {props.busy === true ? (
@@ -233,100 +330,52 @@ export function FloatingComposer(props: FloatingComposerProps) {
         </>
       )}
       <ComposerSurface contentStyle={styles.card}>
-        {props.onPressAttach !== undefined ? (
-          <IconButton
-            accessibilityLabel="Add attachment"
-            name="add"
-            onPress={props.onPressAttach}
-            size={34}
-            testID="mobile-composer-attach"
-            variant="ghost"
-          />
-        ) : null}
-        {multiline ? (
-          <NativeKeyboardScope
-            onShortcut={(id) => {
-              if (id === "return" || id === "send") submitNow();
-            }}
-            returnToSend={canSend}
-            style={{ flex: 1 }}
-          >
-            <TextInput
-              autoFocus={props.autoFocus === true}
-              editable={editable}
-              multiline
-              onChangeText={(value) => {
-                noteTypedComposerText(props.typedScope, value);
-                props.onChangeText?.(value);
+        {/* The field keeps its place in the tree as the controls move, so the
+            keyboard and the cursor stay where they are. */}
+        <View style={styles.line} testID={tall ? "mobile-composer-tall" : undefined}>
+          {tall ? null : attachButton}
+          {multiline ? (
+            <NativeKeyboardScope
+              key="message"
+              onShortcut={(id) => {
+                if (id === "return" || id === "send") submitNow();
               }}
-              onKeyPress={handleKeyPress}
-              onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
-              placeholder={props.placeholder}
-              placeholderTextColor={colors.textTertiary}
-              style={styles.input}
-              testID="mobile-composer-input"
-              value={props.value}
-            />
-          </NativeKeyboardScope>
-        ) : (
-          <Text style={styles.placeholder}>{props.placeholder}</Text>
-        )}
-        {props.modelLabel !== undefined && props.onPressModel !== undefined ? (
-          <Pressable
-            accessibilityLabel={props.modelLabel}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={props.onPressModel}
-            style={[styles.modelChip, marked ? styles.modelMark : null]}
-            testID="mobile-composer-model"
-          >
-            {props.modelDriverKind !== undefined && marked ? (
-              <ProviderMark driverKind={props.modelDriverKind} size={18} />
-            ) : (
-              <Text
-                maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
-                numberOfLines={1}
-                style={styles.modelLabel}
-              >
-                {props.modelLabel}
-              </Text>
-            )}
-            <Icon color={colors.textSecondary} name="chevron-down" size={13} />
-          </Pressable>
-        ) : props.modelLabel !== undefined ? (
-          <Text
-            maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
-            numberOfLines={1}
-            style={styles.modelLabel}
-          >
-            {props.modelLabel}
-          </Text>
-        ) : null}
-        {props.busy === true && !queues ? null : props.voice !== undefined ? (
-          <ComposerVoiceButton size={34} voice={props.voice} />
-        ) : null}
-        {props.busy === true && props.onStop !== undefined && !(queues && canSend) ? (
-          <IconButton
-            accessibilityLabel="Stop"
-            name="stop"
-            onPress={props.onStop}
-            size={34}
-            testID="mobile-composer-stop"
-            variant="stop"
-          />
-        ) : props.onSubmit !== undefined ? (
-          <IconButton
-            accessibilityLabel={queues ? MOBILE_COPY.queueSend : "Send"}
-            disabled={!canSend}
-            name="arrow-up"
-            onPress={() => {
-              hapticSend();
-              props.onSubmit?.();
-            }}
-            size={34}
-            testID="mobile-composer-send"
-            variant="send"
-          />
+              returnToSend={canSend}
+              style={{ flex: 1 }}
+            >
+              <TextInput
+                autoFocus={props.autoFocus === true}
+                editable={editable}
+                multiline
+                onChangeText={(value) => {
+                  noteTypedComposerText(props.typedScope, value);
+                  props.onChangeText?.(value);
+                }}
+                onKeyPress={handleKeyPress}
+                onContentSizeChange={(event) => {
+                  if (event.nativeEvent.contentSize.height > lineBox * 1.5) setWrapped(true);
+                }}
+                onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
+                placeholder={props.placeholder}
+                placeholderTextColor={colors.textTertiary}
+                style={styles.input}
+                testID="mobile-composer-input"
+                value={props.value}
+              />
+            </NativeKeyboardScope>
+          ) : (
+            <Text style={styles.placeholder}>{props.placeholder}</Text>
+          )}
+          {tall ? null : modelChip}
+          {tall ? null : sendButtons}
+        </View>
+        {tall ? (
+          <View style={styles.controls}>
+            {attachButton}
+            {modelChip}
+            <View style={styles.spring} />
+            {sendButtons}
+          </View>
         ) : null}
       </ComposerSurface>
       {props.voice?.notice !== undefined ? (

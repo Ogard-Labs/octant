@@ -84,6 +84,12 @@ vi.mock("../inbox/usePlacement", () => ({
   }),
 }));
 vi.mock("../voice/useVoiceDictation", () => ({ useVoiceDictation: () => undefined }));
+// The pickers are the system's own; nothing here picks a file.
+vi.mock("../inbox/thread/pickAttachment", () => ({
+  pickAttachment: async () => ({ status: "canceled" }),
+  pasteClipboardImage: async () => ({ status: "empty" }),
+  discardPickedCopy: () => undefined,
+}));
 vi.mock("../notifications/usePhoneNotificationRotation", () => ({
   usePhoneNotificationRotation: () => undefined,
 }));

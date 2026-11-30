@@ -72,6 +72,24 @@ describe("mobile Code creation", () => {
     ]);
   });
 
+  it("names the GitHub repository a Project is connected to, for a start that asks nothing", () => {
+    expect(
+      listMobileCodeProjects([
+        {
+          ...codeProject,
+          connectedRepository: { host: "github.com", owner: "octocat", repository: "octant" },
+        },
+      ] as never),
+    ).toEqual([
+      {
+        projectId,
+        name: "Octant",
+        root: "/repos/octant",
+        connectedRepository: "octocat/octant",
+      },
+    ]);
+  });
+
   /**
    * A Project that never chose, or that chose the current checkout, must bind
    * that checkout. Inventing a managed worktree here would ignore the habit
@@ -171,6 +189,9 @@ describe("mobile Code creation", () => {
             boundRoot: "/repos/octant",
             proposedBaseBranch: "development",
             branchIntent: "development",
+            // No connected repository: the host's own id, never an empty
+            // field the person would have to fill.
+            proposedBaseRepository: repositoryId,
           });
           return decodeCodeDeliveryTarget({
             ...confirmedDeliveryTarget,
@@ -419,8 +440,11 @@ describe("mobile Code creation", () => {
           projectId,
           name: "Octant",
           root: "/repos/octant",
-          newThreadWorkspace: "managed-worktree" as const,
+          connectedRepository: "octocat/octant",
         },
+        // The person's choice for this thread, over a Project that never chose.
+        workspace: "managed-worktree",
+        outcomeKind: "opened-pr",
         providerInstanceId,
         modelId: "gpt-5.6",
         modelOptionValues: { effort: "high" },
@@ -430,9 +454,10 @@ describe("mobile Code creation", () => {
             // The person's prefix from Settings, not the default one.
             branchIntent: expect.stringMatching(/^henrik-mobile-[a-z0-9]+$/),
             remoteName: "origin",
-            proposedBaseRepository: "",
+            proposedBaseRepository: "octocat/octant",
             proposedBaseBranch: "development",
-            suggestedOutcomeKind: "local-implementation",
+            // The outcome the person chose stands over the one their words suggest.
+            suggestedOutcomeKind: "opened-pr",
             workspace: "managed-worktree",
             boundRoot: "/repos/octant",
           });

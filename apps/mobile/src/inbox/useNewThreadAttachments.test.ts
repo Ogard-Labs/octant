@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useNewThreadAttachments } from "./useNewThreadAttachments";
+
+const { pick, discard, read, uploadAll } = vi.hoisted(() => ({
+  pick: vi.fn(),
+  discard: vi.fn(),
+  read: vi.fn(),
+  uploadAll: vi.fn(),
+}));
+vi.mock("./thread/pickAttachment", () => ({
+  pickAttachment: pick,
+  discardPickedCopy: discard,
+  pasteClipboardImage: async () => ({ status: "empty" }),
+}));
+vi.mock("./thread/imageBytes", () => ({ readUriBytes: read }));
+vi.mock("./thread/uploadThreadAttachment", () => ({
+  TURN_ATTACHMENT_LIMITS: { chat: 2, work: 2, code: 2 },
+  uploadStagedThreadAttachments: uploadAll,
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const transport: MobileRemoteTransport = {
+  hostId: "11111111-1111-4111-8111-111111111111",
+  authenticatedFetch: vi.fn(),
+};
+const offer = { sources: ["library", "file"] as const, mediaTypes: ["*/*"] };
+
+let files: ReturnType<typeof useNewThreadAttachments>;
+const errors: string[] = [];
+let root: ReturnType<typeof createRoot>;
+function Holder() {
+  files = useNewThreadAttachments({
+    mode: "chat",
+    offer,
+    onError: (message) => errors.push(message),
+  });
+  return null;
+}
+beforeEach(async () => {
+  root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Holder)));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  errors.length = 0;
+  vi.clearAllMocks();
+});
+
+const photo = (name: string) => ({
+  status: "picked",
+  uri: `file:///cache/${name}`,
+  fileName: name,
+  mediaType: "image/jpeg",
+});
+
+it("holds a chosen file until the thread exists, then sends it there and keeps no copy", async () => {
+  pick.mockResolvedValueOnce(photo("error.jpg"));
+  await act(async () => files.pick("library"));
+  expect(files.held.map((file) => file.displayName)).toEqual(["error.jpg"]);
+  // Nothing reaches a computer before there is a thread to hold it.
+  expect(uploadAll).not.toHaveBeenCalled();
+
+  read.mockResolvedValueOnce({ status: "ok", bytes: new Uint8Array([1, 2]) });
+  uploadAll.mockResolvedValueOnce({
+    status: "ok",
+    uploaded: [{ id: "attachment-1", displayName: "error.jpg" }],
+  });
+  await expect(files.upload(transport, "thread-1")).resolves.toEqual(["attachment-1"]);
+  expect(uploadAll).toHaveBeenCalledWith({
+    mode: "chat",
+    transport,
+    threadId: "thread-1",
+    items: [{ displayName: "error.jpg", mediaType: "image/jpeg", bytes: new Uint8Array([1, 2]) }],
+  });
+
+  await act(async () => files.sent());
+  expect(files.held).toEqual([]);
+  expect(discard).toHaveBeenCalledWith("file:///cache/error.jpg");
+});
+
+it("fails the send with the computer's reason and keeps the files for the next try", async () => {
+  pick.mockResolvedValueOnce(photo("big.jpg"));
+  await act(async () => files.pick("library"));
+  read.mockResolvedValueOnce({ status: "ok", bytes: new Uint8Array([1]) });
+  uploadAll.mockResolvedValueOnce({
+    status: "failed",
+    message: "That file is too large.",
+    rejected: true,
+  });
+  await expect(files.upload(transport, "thread-1")).rejects.toThrow("That file is too large.");
+  expect(files.held).toHaveLength(1);
+  expect(discard).not.toHaveBeenCalled();
+});
+
+it("deletes the copy of a file taken off the message, and takes no more than a message carries", async () => {
+  pick.mockResolvedValue(photo("a.jpg"));
+  await act(async () => files.pick("library"));
+  await act(async () => files.pick("library"));
+  await act(async () => files.pick("library"));
+  expect(files.held).toHaveLength(2);
+  expect(errors).toEqual(["A message can carry at most 2 attachments."]);
+
+  const [first] = files.held;
+  await act(async () => files.remove(first?.id ?? ""));
+  expect(files.held).toHaveLength(1);
+  expect(discard).toHaveBeenCalledWith("file:///cache/a.jpg");
+});

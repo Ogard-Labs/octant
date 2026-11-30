@@ -41,6 +41,15 @@ export interface MobileCodeProjectOption {
    * readers apply the current-checkout default rather than inventing a worktree.
    */
   readonly newThreadWorkspace?: CodeNewThreadWorkspace;
+  /** The GitHub repository the Project is connected to, as `owner/repository`. */
+  readonly connectedRepository?: string;
+}
+
+/** Where a new Code thread starts when its Project never chose. */
+export function mobileCodeProjectWorkspace(
+  project: MobileCodeProjectOption,
+): CodeNewThreadWorkspace {
+  return resolveMobileNewThreadWorkspace(project);
 }
 
 export interface MobileCodeDeliveryTargetProposal {
@@ -124,6 +133,11 @@ export function listMobileCodeProjects(
       ...(project.newThreadWorkspace === undefined
         ? {}
         : { newThreadWorkspace: project.newThreadWorkspace }),
+      ...(project.connectedRepository === undefined
+        ? {}
+        : {
+            connectedRepository: `${project.connectedRepository.owner}/${project.connectedRepository.repository}`,
+          }),
     }));
 }
 
@@ -302,6 +316,10 @@ export async function createMobileCodeFromPrompt(input: {
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly threadId?: string;
   readonly retry?: MobileCodeCreationRetry;
+  /** Where this thread starts, when the person chose; absent follows the Project's habit. */
+  readonly workspace?: CodeNewThreadWorkspace;
+  /** The outcome the person chose; absent suggests one from the prompt. */
+  readonly outcomeKind?: CodeDeliveryOutcomeKind;
   readonly confirmDeliveryTarget: (
     proposal: MobileCodeDeliveryTargetProposal,
   ) => Promise<CodeDeliveryTarget | undefined>;
@@ -355,7 +373,7 @@ export async function createMobileCodeFromPrompt(input: {
       throw new MobileInboxFailure("unavailable", "The repository checkout could not be prepared.");
     }
     const checkoutBranch = requireBranchCheckout(prepared.checkout);
-    const workspace = resolveMobileNewThreadWorkspace(input.project);
+    const workspace = input.workspace ?? resolveMobileNewThreadWorkspace(input.project);
     if (input.retry !== undefined) {
       deliveryTarget = decodeCodeDeliveryTarget(input.retry.deliveryTarget);
     } else {
@@ -391,9 +409,14 @@ export async function createMobileCodeFromPrompt(input: {
               })
             : checkoutBranch,
         remoteName: remoteName ?? "origin",
-        proposedBaseRepository: "",
+        // The connected GitHub repository, or the host's own id for a
+        // repository connected to none, as a paired browser's start names it.
+        // It was left empty, so every start from a phone had the person type
+        // an owner and a name before anything could begin.
+        proposedBaseRepository:
+          input.project.connectedRepository ?? String(prepared.checkout.repositoryId),
         proposedBaseBranch: checkoutBranch,
-        suggestedOutcomeKind: suggestCodeDeliveryOutcome(prompt),
+        suggestedOutcomeKind: input.outcomeKind ?? suggestCodeDeliveryOutcome(prompt),
         workspace,
         boundRoot: input.project.root,
       };

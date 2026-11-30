@@ -275,6 +275,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [setPanesOpen],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The composer's chip names the mode the next turn runs under and opens
+  // only that: it opened the whole of Thread details, where the modes stood
+  // under the panes and above the routines.
+  const [levelOpen, setLevelOpen] = useState(false);
   const listRef = useRef<TranscriptListRef>(null);
   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");
   // The surfaces on offer come from the shared remote matrix, so a host that
@@ -1782,7 +1786,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 footerHint={unreached ? undefined : composerAccess.reason}
                 {...(levelLabel === undefined
                   ? {}
-                  : { modelLabel: levelLabel, onPressModel: () => setDetailsOpen(true) })}
+                  : {
+                      modelLabel: levelLabel,
+                      modelIcon: "shield-checkmark-outline" as const,
+                      onPressModel: () => setLevelOpen(true),
+                    })}
                 onChangeText={setPrompt}
                 onChooseFileMention={(relativePath) =>
                   setSelectedFileMentions((current) => recordFileMentionPath(current, relativePath))
@@ -1841,6 +1849,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : {})}
         />
+        <BottomSheet
+          onClose={() => setLevelOpen(false)}
+          size="fitted"
+          testID="mobile-thread-mode"
+          title={MOBILE_COPY.threadModeSheet}
+          visible={levelOpen}
+        >
+          <View style={styles.details}>
+            {offlineDemo || transport === undefined || levelSubject === undefined ? null : (
+              <ThreadLevelPanel
+                actsAsHostPerson={standing.actsAsHostPerson}
+                onChanged={() =>
+                  void (levelSubject.mode === "code" ? code : work).refresh({ quiet: true })
+                }
+                subject={levelSubject}
+                transport={transport}
+                warnings={fullAccessWarnings}
+              />
+            )}
+          </View>
+        </BottomSheet>
         <BottomSheet
           onClose={() => setDetailsOpen(false)}
           testID="mobile-thread-details"
