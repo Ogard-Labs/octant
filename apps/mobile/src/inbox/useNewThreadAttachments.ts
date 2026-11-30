@@ -41,6 +41,9 @@ export function useNewThreadAttachments(input: {
   const [held, setHeld] = useState<ReadonlyArray<HeldAttachment>>([]);
   const latest = useRef(held);
   latest.current = held;
+  // The files the send in flight took up. One added while it runs was never
+  // uploaded, so it is not part of what that send clears.
+  const taken = useRef<ReadonlySet<string>>(new Set());
   useEffect(
     () => () => {
       for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
@@ -124,7 +127,9 @@ export function useNewThreadAttachments(input: {
     threadId: string,
   ): Promise<ReadonlyArray<string>> => {
     const items = [];
-    for (const one of latest.current) {
+    const sending = latest.current;
+    taken.current = new Set(sending.map((one) => one.id));
+    for (const one of sending) {
       const read =
         one.bytes !== undefined
           ? ({ status: "ok", bytes: one.bytes } as const)
@@ -143,10 +148,13 @@ export function useNewThreadAttachments(input: {
     return result.uploaded.map((attachment) => attachment.id);
   };
 
-  /** The first message went with them; the phone keeps no copy. */
+  /** The first message went with them; the phone keeps no copy of those. */
   const sent = useCallback(() => {
-    for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
-    setHeld([]);
+    const went = taken.current;
+    taken.current = new Set();
+    for (const one of latest.current)
+      if (went.has(one.id) && one.uri !== undefined) discardPickedCopy(one.uri);
+    setHeld((current) => current.filter((one) => !went.has(one.id)));
   }, []);
 
   return { held, pick, pasteImage, remove, upload, sent };

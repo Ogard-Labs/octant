@@ -83,6 +83,24 @@ it("holds a chosen file until the thread exists, then sends it there and keeps n
   expect(discard).toHaveBeenCalledWith("file:///cache/error.jpg");
 });
 
+it("keeps a file added while a send is on its way, which that send never carried", async () => {
+  pick.mockResolvedValueOnce(photo("error.jpg"));
+  await act(async () => files.pick("library"));
+  read.mockResolvedValueOnce({ status: "ok", bytes: new Uint8Array([1]) });
+  uploadAll.mockResolvedValueOnce({
+    status: "ok",
+    uploaded: [{ id: "attachment-1", displayName: "error.jpg" }],
+  });
+  await files.upload(transport, "thread-1");
+
+  pick.mockResolvedValueOnce(photo("late.jpg"));
+  await act(async () => files.pick("library"));
+  await act(async () => files.sent());
+  expect(files.held.map((file) => file.displayName)).toEqual(["late.jpg"]);
+  expect(discard).toHaveBeenCalledWith("file:///cache/error.jpg");
+  expect(discard).not.toHaveBeenCalledWith("file:///cache/late.jpg");
+});
+
 it("fails the send with the computer's reason and keeps the files for the next try", async () => {
   pick.mockResolvedValueOnce(photo("big.jpg"));
   await act(async () => files.pick("library"));
