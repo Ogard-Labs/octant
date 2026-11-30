@@ -162,7 +162,11 @@ one card under its header (`OctantCard`: the card colour and its hairline, 4px
 inside it, a wash on a row on hover and focus only), so over a ground the rows
 read on the card rather than on the picture; sections are told apart by space
 (v7, maintainer decision 2026-11-28). The card is the ordinary one, never the
-glass variant, whose blur would frost the ground behind it. A row is the Pull requests list's row: a state glyph at the
+glass variant, whose blur would frost the ground behind it. Under window Glass
+it is a frosted pane instead, like every card under the composer: a fill that
+follows the Glass level and Tint, the glass stroke and a lit top edge, with no
+blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency); maintainer
+request, 2026-11-30). A row is the Pull requests list's row: a state glyph at the
 16px step, the title at the 13px detail step, and one meta line at 12px
 (`repository · #number · age`, a thread's Project and branch, a service's port
 and Project). A pull request names its author only when it is someone else's, and
@@ -221,7 +225,8 @@ failures**, **Handovers** and **Computers**, each leaving the grid while it has
 nothing to show. A card's count ends where its rows' trailing control ends. A
 glass card with a 16px icon and a heavier title inside it stood here before and
 read as a different kind of thing from the sections above it, 8px under the
-last of them (maintainer request, 2026-11-30). When the window has no list sources the Customize
+last of them (maintainer request, 2026-11-30). Under window Glass a grid card
+and an Activity tile are the same frosted pane as the list's card. When the window has no list sources the Customize
 menu stands alone above the grid. Needs you, Working now, Running services and
 Pull requests are cards of the registry (so Customize still switches them) that
 give their rows to the list instead of drawing a frame.
@@ -278,7 +283,7 @@ draft; it does not send.
 
 Code's four prompt suggestions are one line of cards directly under the composer
 they fill in, above the list, on the composer's edges: the suggestion card (the
-card fill, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
+card fill, or under window Glass the frost the sections below wear, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
 the secondary ink on top (in the accent, four coloured marks competed with the
 composer's send; maintainer request, 2026-11-29), the label (14/500, one line) and one line in the muted ink
 saying what the agent will do (two lines at most). As label-only chips they were

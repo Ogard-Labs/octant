@@ -432,16 +432,22 @@ const HOME_LIST_ROWS: ReadonlyArray<HomeListContributor> = [
  * The area under a start screen's composer: two list sections, then CI
  * failures in the grid, each a heading line over its card.
  */
+export function HomeCardsDashboard() {
+  return (
+    <HomeDashboard
+      cacheStorage={{ getItem: () => null, setItem: noop }}
+      cards={[CI_FAILURES_CARD]}
+      customization={{ order: [], visibility: [] }}
+      extraRows={HOME_LIST_ROWS}
+      onCustomizationChange={noop}
+    />
+  );
+}
+
 function HomeCardsScene() {
   return (
     <div className="thread-column">
-      <HomeDashboard
-        cacheStorage={{ getItem: () => null, setItem: noop }}
-        cards={[CI_FAILURES_CARD]}
-        customization={{ order: [], visibility: [] }}
-        extraRows={HOME_LIST_ROWS}
-        onCustomizationChange={noop}
-      />
+      <HomeCardsDashboard />
     </div>
   );
 }

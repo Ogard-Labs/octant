@@ -143,6 +143,15 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-card: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
+  /* A frosted pane on the glass: the frost tone at a share of the level's own
+     coat, which the theme provider writes per level (three fifths; this
+     fallback is the default dark Subtle value), so Glass and Tint move it with
+     the window. */
+  --octant-frost: color-mix(
+    in srgb,
+    var(--octant-frost-tone) var(--octant-frost-keep-subtle, 44%),
+    transparent
+  );
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
@@ -154,6 +163,11 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-sheet-veil: var(
     --octant-workspace-sheet-veil-strong,
     color-mix(in srgb, var(--octant-workspace) 55%, transparent)
+  );
+  --octant-frost: color-mix(
+    in srgb,
+    var(--octant-frost-tone) var(--octant-frost-keep-strong, 35%),
+    transparent
   );
 }
 
@@ -173,6 +187,29 @@ html[data-octant-desktop-window="true"]:not(
   );
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
+}
+
+/* Under Glass a start screen's cards (a list section's, a grid card's and an
+   Activity tile; Code's suggestion cards take the same fill in their own
+   rule) are frosted panes: the frost fill, the glass stroke for an edge and
+   the float's lit top line, with no blur, which the packaged window does not
+   draw. The window's glow shows through them, and Glass, Tint and
+   Reduce transparency move them with it. The dense float a grid card wore
+   (96%) was a grey slab that hid the glow, and the card step above (ink 4%,
+   or the card colour at 94% over a ground) left a card the colour of its pane
+   (maintainer request, 2026-11-30). The ground is already dimmed behind this
+   column and faded at the stage's foot, which is what lets the fill be this
+   thin. Reduced transparency, increased contrast and a window with Glass off
+   keep the ordinary card. */
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell.shell--material-translucent
+    .home-dashboard
+    [data-slot="card"] {
+    background: var(--octant-frost);
+    outline-color: var(--oct-glass-stroke);
+    box-shadow: var(--octant-float-rim);
+  }
 }
 
 /* Thin glass: below the secondary ink's floor the muted role takes the
@@ -213,6 +250,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-card: inherit;
   --card: inherit;
   --octant-outline-rest: initial;
+  /* No frost: what asks for it falls back to the card colour. */
+  --octant-frost: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -231,6 +270,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-card: inherit;
     --card: inherit;
     --octant-outline-rest: initial;
+    --octant-frost: initial;
   }
 }
 
@@ -3914,14 +3954,16 @@ form > .work-composer-adapter__attachments {
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   color: var(--oct-fg);
-  background: var(--octant-card);
+  /* Under Glass the frost the sections below wear, so every card under the
+     composer is one pane of glass; elsewhere the card colour. */
+  background: var(--octant-frost, var(--octant-card));
   text-align: left;
   white-space: normal;
 }
 
 .code-home__suggestions > button:hover:not(:disabled) {
   border-color: var(--octant-border-strong);
-  background: var(--octant-card);
+  background: var(--octant-frost, var(--octant-card));
 }
 .code-home__suggestions > button:active:not(:disabled) {
   background: var(--oct-wash-pressed);

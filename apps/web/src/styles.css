@@ -67,6 +67,11 @@
      flat outlines. */
   --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-primary));
   --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-primary));
+  /* Frost, the tone of a frosted pane on window Glass (a start screen's
+     cards): a further step up from the float, so the pane reads as lit glass
+     while it keeps well under half of its own colour. At the float's own tone
+     and that share a card fell back to the colour of the pane under it. */
+  --octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
@@ -228,6 +233,7 @@ html[data-octant-theme-mode="light"] {
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
   --octant-float: var(--octant-floating);
+  --octant-frost-tone: var(--octant-floating);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
   --octant-float-control: var(--octant-control);

@@ -139,6 +139,45 @@ describe("ThemeSettingsProvider", () => {
     expect(veil("subtle")).toBe("");
   });
 
+  it("keeps a start screen's frosted cards at three fifths of the window's glass coat, so Glass and Tint move them with the window", () => {
+    const root = document.documentElement;
+    const keep = (level: "subtle" | "strong") =>
+      root.style.getPropertyValue(`--octant-frost-keep-${level}`);
+    const result = render(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark" }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // Dark coats of 74% and 58%.
+    expect(keep("subtle")).toBe("44%");
+    expect(keep("strong")).toBe("35%");
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // Light coats of 88% and 76%.
+    expect(keep("subtle")).toBe("53%");
+    expect(keep("strong")).toBe("46%");
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark", glassTint: 100 }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // A Tint replaces both levels' coat, and the cards follow it.
+    expect(keep("subtle")).toBe("60%");
+    expect(keep("strong")).toBe("60%");
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark", glassTint: 8 }}>
+        <div>Theme content</div>
+      </ThemeSettingsProvider>,
+    );
+    // The coat's own floor of 45% is the thinnest a card follows.
+    expect(keep("subtle")).toBe("27%");
+    result.unmount();
+    expect(keep("subtle")).toBe("");
+  });
+
   it("paints the dark window coat at 74% for Subtle and 58% for Strong, and a saved low Tint at the floor", () => {
     const root = document.documentElement;
     const result = render(

@@ -32,6 +32,50 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-pane-line-under: transparent;");
   });
 
+  it("frosts a start screen's cards under Glass at the level's share of the coat, with no blur, and leaves the ordinary card everywhere else", () => {
+    const shell = read("styles/shell.css").replace(/\s+/g, " ");
+    // The theme provider writes each level's share; the fallbacks are the
+    // dark defaults (three fifths of a 74% and a 58% coat).
+    expect(shell).toMatch(
+      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) var\(--octant-frost-keep-subtle, 44%\), transparent \);/,
+    );
+    expect(shell).toMatch(
+      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) var\(--octant-frost-keep-strong, 35%\), transparent \);/,
+    );
+    // The tone is a step lighter than the float in dark, and the float's own
+    // white in light, where nothing is lighter.
+    const root = read("styles.css");
+    expect(root).toContain(
+      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));",
+    );
+    expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
+    // Only under Glass, and never for reduced transparency or increased
+    // contrast, the app's setting or the system's: those keep the card colour.
+    const frosted =
+      /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell\.shell--material-translucent \.home-dashboard \[data-slot="card"\] \{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(frosted).toContain("background: var(--octant-frost);");
+    expect(frosted).toContain("outline-color: var(--oct-glass-stroke);");
+    expect(frosted).toContain("box-shadow: var(--octant-float-rim);");
+    // The packaged window draws no backdrop filter, so the fill is the frost.
+    expect(frosted).not.toContain("backdrop-filter");
+    // Code's suggestion cards are buttons with their own paint: the same fill
+    // under Glass, at rest and under the pointer, and the card colour without it.
+    for (const state of ["", ":hover:not\\(:disabled\\)"]) {
+      expect(shell).toMatch(
+        new RegExp(
+          `\\.code-home__suggestions > button${state} \\{[^}]*background: var\\(--octant-frost, var\\(--octant-card\\)\\);`,
+        ),
+      );
+    }
+    // Every card under the composer is the ordinary one in the markup, so the
+    // rule above is the only thing that dresses them.
+    for (const component of ["HomeList.tsx", "HomeCard.tsx", "CodeHomeActivity.tsx"]) {
+      expect(read(`home/${component}`)).not.toContain('variant="glass"');
+    }
+  });
+
   it("frames the opaque window one step further from its panel", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
     expect(shell).toContain(
@@ -60,7 +104,8 @@ describe("window glass", () => {
       expect(rule).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
       // Clearing these drops the veil and the glass line, so the sidebar paints
       // its opaque fill and the line is the Glass-off 11% mixed into the pane.
-      for (const token of ["sheet-veil", "pane-line-ink", "pane-line-under"]) {
+      // Clearing the frost hands a start screen's cards the card colour back.
+      for (const token of ["sheet-veil", "pane-line-ink", "pane-line-under", "frost"]) {
         expect(rule).toContain(`--octant-${token}: initial;`);
       }
     }
