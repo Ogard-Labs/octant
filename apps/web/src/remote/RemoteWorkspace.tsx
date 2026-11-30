@@ -22,6 +22,7 @@ import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
 import {
+  RemoteCodeReview,
   RemoteCodeSimulator,
   RemoteThreadBrowser,
   RemoteThreadToolPanel,
@@ -29,6 +30,7 @@ import {
 } from "./RemoteThreadTools";
 import { useAppleProjects } from "../apple/useAppleProjects";
 import type { CitedFile } from "../markdown/citedFile";
+import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
@@ -775,6 +777,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
   const [tool, setTool] = useState<RemoteThreadTool>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
+  const [reviewRequest, setReviewRequest] = useState<CodeReviewFileRequest>();
   // Only the person is offered the Simulator, so only their session reads
   // the checkout's root for an Xcode project.
   const appleProjects = useAppleProjects(
@@ -788,9 +791,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
         },
   );
   const appleProject = appleProjects[0];
-  // A cited file belongs to the thread that cited it; another thread starts clean.
+  // A cited file or a reviewed turn belongs to the thread that named it;
+  // another thread starts clean.
   useEffect(() => {
     setCitedRequest(undefined);
+    setReviewRequest(undefined);
   }, [activeThreadId]);
   const codeCanvasClient = useMemo(() => {
     if (props.clients.canvas === undefined) return undefined;
@@ -898,6 +903,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               {(
                 [
                   ["files", "Files", listingClient !== undefined],
+                  ["review", "Review", true],
                   [
                     "simulator",
                     "Simulator",
@@ -946,6 +952,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                       setCitedRequest({ file });
                     },
                   })}
+              onOpenReview={(request?: CodeReviewFileRequest) => {
+                setTool("review");
+                setReviewRequest(request);
+              }}
               readOnly={threadReadOnly}
               threadId={activeThreadId}
               providerGroups={props.providerGroups}
@@ -959,6 +969,16 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 onClose={() => setTool(undefined)}
                 {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
               />
+            ) : null}
+            {tool === "review" && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Review">
+                <RemoteCodeReview
+                  controller={controller}
+                  key={activeThread.id}
+                  {...(listingClient === undefined ? {} : { listingClient })}
+                  {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}
+                />
+              </RemoteThreadToolPanel>
             ) : null}
             {tool === "simulator" &&
             appleClient !== undefined &&

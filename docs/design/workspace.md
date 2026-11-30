@@ -1371,8 +1371,11 @@ one line above the editor, naming the path and the host's reason.
 A paired browser's Code thread shows its tools in one row above the
 conversation, and one tool at a time opens beside it, or under it in a
 window narrower than 1200px (maintainer request, 2026-11-30): **Files**
-(below), **Simulator** when the checkout holds an Xcode project, and
-**Browser**. Simulator and Browser are offered to a device the host's own
+(below), **Review**, **Simulator** when the checkout holds an Xcode project,
+and **Browser**. Review is the desktop's Review of the checkout's changes,
+opened at the turn a changed-files card names; staging and reversing hunks
+run where the thread's access asks nothing, since a browser cannot give the
+desktop's native confirmation. Simulator and Browser are offered to a device the host's own
 person paired at Full, since both drive the computer for them. Simulator is
 the desktop's device pane over the session
 ([Device workbench](device-workbench.md#device-pane)); Browser is the

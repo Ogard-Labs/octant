@@ -3,6 +3,8 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import { decodeBrowserThreadId, decodeWorkspaceTab, type ProjectId } from "@octant/contracts";
 import { lazy, Suspense, useId, useMemo, type ReactNode } from "react";
 import type { CodeController } from "../code/useCodeController";
+import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -12,12 +14,15 @@ import { dockTabIds } from "../dockModules/workspaceDockTab";
 const AppleWorkbenchSurface = lazy(() =>
   import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
 );
+const DockReviewTool = lazy(() =>
+  import("../shell/DockReviewTool").then((module) => ({ default: module.DockReviewTool })),
+);
 const BrowserWorkspace = lazy(() =>
   import("../browser/BrowserWorkspace").then((module) => ({ default: module.BrowserWorkspace })),
 );
 
 /** The tools a thread opens beside its conversation in a paired browser. */
-export type RemoteThreadTool = "files" | "simulator" | "browser";
+export type RemoteThreadTool = "files" | "review" | "simulator" | "browser";
 
 /**
  * One tool beside a thread's conversation in a paired browser: a titled
@@ -83,6 +88,39 @@ export function RemoteCodeSimulator(props: {
         liveViewOverSession
         tab={tab}
         thread={view.thread}
+      />
+    </Suspense>
+  );
+}
+
+/**
+ * A Code thread's changes over the device session: the same Review a window
+ * draws, file by file, with the turn a card named. Staging and reversing
+ * hunks run where the thread's access asks nothing; a desktop's native
+ * confirmation is not offered here.
+ */
+export function RemoteCodeReview(props: {
+  readonly controller: CodeController;
+  readonly listingClient?: CodeFileListingClient;
+  readonly requestedFile?: CodeReviewFileRequest;
+}) {
+  const view = props.controller.activeView;
+  if (view === undefined) return <OctantEmpty state="loading" title="Loading changes" />;
+  return (
+    <Suspense fallback={<OctantEmpty state="loading" title="Loading changes" />}>
+      <DockReviewTool
+        checkoutId={view.checkout.id}
+        client={props.controller.client}
+        createUuid={() => crypto.randomUUID()}
+        {...(props.controller.bootstrap?.settings.defaultDiffLayout === undefined
+          ? {}
+          : { defaultDiffLayout: props.controller.bootstrap.settings.defaultDiffLayout })}
+        {...(props.requestedFile === undefined
+          ? {}
+          : { requestedCodeReviewFile: props.requestedFile })}
+        threadId={view.thread.id}
+        view={view}
+        {...(props.listingClient === undefined ? {} : { watchClient: props.listingClient })}
       />
     </Suspense>
   );

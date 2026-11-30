@@ -472,6 +472,20 @@ describe("RemoteWorkspace", () => {
     expect(within(restrictedTools).queryByRole("button", { name: "Browser" })).toBeNull();
   });
 
+  it("opens a Code thread's changes in Review beside it in a paired browser", async () => {
+    const { clients } = coordinatorFixture();
+    render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    fireEvent.click(within(tools).getByRole("button", { name: "Review" }));
+    expect(await screen.findByRole("region", { name: "Review" })).toBeVisible();
+    expect(within(tools).getByRole("button", { name: "Review" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {
     const { clients, code, executeOperation, getWorkerId } = coordinatorFixture();
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);

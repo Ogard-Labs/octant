@@ -2516,7 +2516,7 @@ Each thread surface names one action that reads it and a separate action that ac
 - An owner device known only through the hub's roster is not the person: no per-action unlock (maintainer decision, 2026-11-13), its answers ride the five-minute unlock session, and a thread's level rises only through owner posture recovery. See [Hub failover and owner devices](#hub-failover-and-owner-devices).
 - A device that is not the person may click, hover, scroll, press keys in and list the tabs of the host's agent browser, and nothing more. Navigation guards and site approvals apply to every device.
 - A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite. A device the host's own person paired at Full edits and saves checkout files, journaled as that device; every other session reads, and its save is refused before the route (maintainer request, 2026-11-30).
-- For that device a paired browser also opens the thread's Simulator (live view and input under the thread's access) and its Browser (the page live, taken over and handed back) beside the thread. The listener's total-bytes cap no longer cuts the host's streamed answers (maintainer request, 2026-11-30).
+- A paired browser opens a Code thread's Review beside the thread, at the turn a changed-files card names. For a device the host's own person paired at Full it also opens the thread's Simulator (live view and input under the thread's access) and its Browser (the page live, taken over and handed back), in Code and Work threads. The listener's total-bytes cap no longer cuts the host's streamed answers (maintainer request, 2026-11-30).
 
 Not built yet:
 
