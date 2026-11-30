@@ -345,6 +345,11 @@ describe("BrowserHubSection computers on the hub", () => {
       expect(asked.filter((url) => url.includes("/owner/owners"))).toEqual([
         `${PAGE}/api/hub/owner/owners`,
       ]);
+      // An owner browser also reads each spoke's alerts and holds; let those
+      // finish here so none is still in flight when the next test starts.
+      await waitFor(() =>
+        expect(asked.some((url) => url.endsWith("/api/hub/owner/held-members"))).toBe(true),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
