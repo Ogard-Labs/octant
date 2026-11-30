@@ -722,7 +722,7 @@ The phone app is a remote-control client under the host's authority. Threads are
 
 - The phone creates threads and sends turns under each thread's authority. A Code thread's approvals, folder binding and file edits stay host-only; Work is as [Paired devices act as the person](#paired-devices-act-as-the-person) says.
 - Side panes are read-only on the phone; per-run subagent detail stays with a local window (maintainer request, 2026-11-14).
-- Internal beta distribution grants no authority; public store distribution needs a separate maintainer action.
+- EAS Submit distributes processed iOS uploads to Octant Internal automatically. Internal beta distribution grants no authority; public store distribution needs a separate maintainer action.
 
 Status: Built. Detail: [Architecture: Process topology](../architecture.md#process-topology) and [Mobile maturity](mobile-maturity.md#phase-e-public-store-distribution).
 
