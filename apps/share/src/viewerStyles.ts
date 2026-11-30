@@ -87,6 +87,9 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .image img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
 .image figcaption { margin-top: 0.4rem; color: var(--muted); }
 .design-frame { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.design-frame-card { margin: 0 0 1rem; }
+.design-frame-card figcaption { color: var(--muted); font-size: 0.875rem; margin-bottom: 0.35rem; }
+.design-frame-switcher { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.75rem; }
 .run-link { display: inline-block; padding: 0.4rem 0.9rem; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; }
 .error { color: #b3261e; }
 input, select, textarea, button { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }

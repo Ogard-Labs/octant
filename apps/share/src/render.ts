@@ -28,9 +28,11 @@ type NumberFormat = Parameters<typeof formatCanvasNumber>[1];
 export interface RenderContext {
   readonly shareId: string;
   /** The user-content address a design block's frame is drawn from. */
-  readonly frameAddress: (blockId: string, mode: FrameMode) => string;
+  readonly frameAddress: (blockId: string, mode: FrameMode, frameId?: string) => string;
   /** The one prototype the viewer asked to run, if any. */
   readonly runBlockId: string | undefined;
+  /** The specific frame selected for the running prototype, if any. */
+  readonly runFrameId?: string | undefined;
   /**
    * The address of an image the share carries, by the share's own name for
    * it, or undefined for one it does not carry. Each carried image is served
@@ -213,30 +215,96 @@ function mockup(block: Extract<Block, { readonly kind: "mockup" }>): string {
   return parts.join("");
 }
 
+function designFrameViewport(
+  block: Extract<Block, { readonly kind: "design" }>,
+  entry: Extract<Block, { readonly kind: "design" }>["frames"][number] | undefined,
+): { readonly width: number; readonly height: number } | undefined {
+  if (block.size === "document") return undefined;
+  return entry?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size];
+}
+
+function hasDistinctFrameSizes(block: Extract<Block, { readonly kind: "design" }>): boolean {
+  if (block.size === "document" || block.frames.length <= 1) return false;
+  const first = designFrameViewport(block, block.frames[0]);
+  if (first === undefined) return false;
+  return block.frames.some((entry) => {
+    const dims = designFrameViewport(block, entry);
+    return dims !== undefined && (dims.width !== first.width || dims.height !== first.height);
+  });
+}
+
 function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderContext): string {
   const id = String(block.blockId);
-  const viewport =
-    block.size === "document"
-      ? undefined
-      : (block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size]);
-  const dimensions = `${viewport === undefined ? "" : ` width="${String(viewport.width)}"`} height="${String(
-    viewport?.height ?? 900,
-  )}"`;
-  const frame = (mode: FrameMode, sandbox: string): string =>
+  const distinctSizes = hasDistinctFrameSizes(block);
+  const frameTag = (
+    mode: FrameMode,
+    sandbox: string,
+    title: string,
+    viewport: { readonly width: number; readonly height: number } | undefined,
+    frameId?: string,
+  ): string => {
+    const dimensions = `${viewport === undefined ? "" : ` width="${String(viewport.width)}"`} height="${String(
+      viewport?.height ?? 900,
+    )}"`;
     // Eager, not lazy: the frame address is signed for FRAME_TOKEN_TTL_MS, and a
     // deferred first load would find the token already expired and answer 403.
-    `<iframe class="design-frame" title="${e(block.title)}" src="${e(
-      ctx.frameAddress(id, mode),
+    return `<iframe class="design-frame" title="${e(title)}" src="${e(
+      ctx.frameAddress(id, mode, frameId),
     )}" sandbox="${sandbox}" referrerpolicy="no-referrer"${dimensions}></iframe>`;
+  };
   const titles = list(
     block.frames.map((entry) => e(entry.title)),
     true,
   );
-  if (block.runsScript !== true) return `${heading(2, block.title)}${frame("static", "")}`;
+  if (block.runsScript !== true) {
+    if (distinctSizes) {
+      // Static frames with different custom viewports render as individual
+      // frames so each keeps its own width and height without client JS.
+      const cards = block.frames
+        .map((entry) => {
+          const fid = String(entry.frameId);
+          return `<figure class="design-frame-card"><figcaption>${e(entry.title)}</figcaption>${frameTag(
+            "static",
+            "",
+            `${block.title} — ${entry.title}`,
+            designFrameViewport(block, entry),
+            fid,
+          )}</figure>`;
+        })
+        .join("");
+      return `${heading(2, block.title)}${cards}`;
+    }
+    return `${heading(2, block.title)}${frameTag(
+      "static",
+      "",
+      block.title,
+      designFrameViewport(block, block.frames[0]),
+    )}`;
+  }
   if (ctx.runBlockId === id) {
-    return `${heading(2, block.title)}<p class="note">This prototype runs script inside a sandboxed frame.</p>${frame(
+    const activeFrame =
+      ctx.runFrameId === undefined
+        ? block.frames[0]
+        : (block.frames.find((entry) => String(entry.frameId) === ctx.runFrameId) ??
+          block.frames[0]);
+    const activeFrameId = activeFrame === undefined ? undefined : String(activeFrame.frameId);
+    const switcher = distinctSizes
+      ? `<nav aria-label="Frames" class="design-frame-switcher">${block.frames
+          .map((entry) => {
+            const fid = String(entry.frameId);
+            const current = fid === activeFrameId ? ' aria-current="page"' : "";
+            return `<a class="run-link"${current} href="/s/${e(ctx.shareId)}?run=${encodeURIComponent(
+              id,
+            )}&amp;frame=${encodeURIComponent(fid)}#${e(id)}">${e(entry.title)}</a>`;
+          })
+          .join("")}</nav>`
+      : "";
+    return `${heading(2, block.title)}<p class="note">This prototype runs script inside a sandboxed frame.</p>${switcher}${frameTag(
       "running",
       "allow-scripts",
+      block.title,
+      designFrameViewport(block, activeFrame),
+      distinctSizes || ctx.runFrameId !== undefined ? activeFrameId : undefined,
     )}`;
   }
   return `${heading(2, block.title)}${titles}<p><a class="run-link" href="/s/${e(

@@ -1695,4 +1695,56 @@ describe("design frame pages", () => {
     expect(page).toContain('<!-- <img src="octant-asset:hero" alt=""> -->');
     expect(page).toContain("/* url(octant-asset:hero) */");
   });
+
+  test("honors each frame's custom viewport dimensions for static and running mixed-size shared designs", async () => {
+    start();
+    const mixedFrames = [
+      {
+        frameId: "phone",
+        title: "Phone",
+        customSize: { width: 390, height: 844 },
+        html: "<h1>Mobile</h1>",
+      },
+      {
+        frameId: "desktop",
+        title: "Desktop",
+        customSize: { width: 1440, height: 900 },
+        html: "<h1>Desktop</h1>",
+      },
+    ];
+
+    const staticShare = await create(
+      createBody([design({ schemaVersion: 32, size: "desktop", frames: mixedFrames })]),
+    );
+    const staticHtml = await (await fetch(staticShare.url)).text();
+    const staticIframes = [...staticHtml.matchAll(/<iframe[^>]*>/g)].map((m) => m[0]);
+    expect(staticIframes).toHaveLength(2);
+    expect(staticIframes[0]).toContain('width="390" height="844"');
+    expect(staticIframes[0]).toContain("&amp;f=phone");
+    expect(staticIframes[1]).toContain('width="1440" height="900"');
+    expect(staticIframes[1]).toContain("&amp;f=desktop");
+
+    const desktopSrc = (/src="([^"]+)"/.exec(staticIframes[1] ?? "")?.[1] ?? "").replace(
+      /&amp;/g,
+      "&",
+    );
+    const desktopRes = await fetch(desktopSrc);
+    expect(desktopRes.status).toBe(200);
+    const desktopPage = await desktopRes.text();
+    expect(desktopPage).toContain('content="width=1440"');
+    expect(desktopPage).toContain("<h1>Desktop</h1>");
+    expect(desktopPage).not.toContain("<h1>Mobile</h1>");
+
+    const runningShare = await create(
+      createBody([
+        design({ schemaVersion: 32, size: "desktop", runsScript: true, frames: mixedFrames }),
+      ]),
+    );
+    const runningDesktopHtml = await (
+      await fetch(`${runningShare.url}?run=landing&frame=desktop`)
+    ).text();
+    const runningIframe = /<iframe[^>]*>/.exec(runningDesktopHtml)?.[0] ?? "";
+    expect(runningIframe).toContain('width="1440" height="900"');
+    expect(runningIframe).toContain("&amp;f=desktop");
+  });
 });
