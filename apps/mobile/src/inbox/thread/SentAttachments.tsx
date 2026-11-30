@@ -1,0 +1,200 @@
+import { useMemo, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import type { MobileAttachmentPictureTarget, MobileRemoteTransport } from "@octant/client-runtime";
+import { radii, space, typography, useTheme } from "../../../design-system";
+import { MOBILE_COPY } from "../../copy";
+import { Icon } from "../../ui/Icon";
+import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
+import { attachmentHasPicture, useAttachmentPicture } from "./attachmentPictures";
+
+/** What a thread recorded for a file sent with a message, in any mode. */
+export interface SentAttachment {
+  readonly id: string;
+  readonly displayName: string;
+  readonly mediaType: string;
+  readonly byteLength: number;
+  readonly digest: string;
+}
+
+/** Where a thread's attachments are read: its computer, its mode, and the thread. */
+export interface SentAttachmentSource {
+  readonly transport: MobileRemoteTransport | undefined;
+  readonly mode: MobileAttachmentPictureTarget["mode"];
+  readonly threadId: string;
+}
+
+/** The side of a transcript picture, in points: about a third of a phone's width. */
+const PICTURE_SIDE = 112;
+
+/**
+ * What was sent with a message: a picture for an image its computer can make
+ * one of, and the file's name for anything else. A picture is a square the
+ * same size whether or not it has arrived, so a transcript does not move as
+ * they come in. A tap opens it larger. A row once showed only names, and a
+ * screenshot sent from the phone could not be told from the one before it
+ * (maintainer request, 2026-11-30).
+ */
+export function SentAttachments(props: {
+  readonly attachments: ReadonlyArray<SentAttachment>;
+  /** Under the person's own message, which sits at the trailing edge. */
+  readonly user: boolean;
+  /** Absent where nothing can be read (a sample thread): every file shows its name. */
+  readonly source: SentAttachmentSource | undefined;
+}) {
+  const { colors } = useTheme();
+  const [opened, setOpened] = useState<SentAttachment | undefined>(undefined);
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        row: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+        rowUser: { justifyContent: "flex-end", marginTop: -2 },
+        chip: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          maxWidth: "84%",
+          minHeight: 26,
+          paddingHorizontal: 9,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.glassStroke,
+          backgroundColor: colors.glassFillThin,
+        },
+        chipLabel: {
+          flexShrink: 1,
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+        },
+        picture: {
+          width: PICTURE_SIDE,
+          height: PICTURE_SIDE,
+          borderRadius: radii.md,
+          overflow: "hidden",
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.glassStroke,
+          backgroundColor: colors.glassFillThin,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        image: { width: PICTURE_SIDE, height: PICTURE_SIDE },
+        pressed: { opacity: 0.7 },
+      }),
+    [colors],
+  );
+  if (props.attachments.length === 0) return null;
+  const { source } = props;
+  const targetOf = (attachment: SentAttachment): MobileAttachmentPictureTarget | undefined =>
+    source === undefined || !attachmentHasPicture(attachment.mediaType)
+      ? undefined
+      : {
+          mode: source.mode,
+          threadId: source.threadId,
+          attachmentId: attachment.id,
+          mediaType: attachment.mediaType,
+          byteLength: attachment.byteLength,
+          digest: attachment.digest,
+        };
+  return (
+    <View style={[styles.row, props.user ? styles.rowUser : null]}>
+      {props.attachments.map((attachment) => (
+        <SentAttachmentTile
+          attachment={attachment}
+          key={attachment.id}
+          onOpen={() => setOpened(attachment)}
+          styles={styles}
+          target={targetOf(attachment)}
+          tint={colors.textTertiary}
+          transport={source?.transport}
+        />
+      ))}
+      <OpenedPicture
+        attachment={opened}
+        onClose={() => setOpened(undefined)}
+        target={opened === undefined ? undefined : targetOf(opened)}
+        transport={source?.transport}
+      />
+    </View>
+  );
+}
+
+function SentAttachmentTile(props: {
+  readonly attachment: SentAttachment;
+  readonly target: MobileAttachmentPictureTarget | undefined;
+  readonly transport: MobileRemoteTransport | undefined;
+  readonly onOpen: () => void;
+  readonly tint: string;
+  readonly styles: {
+    readonly chip: object;
+    readonly chipLabel: object;
+    readonly picture: object;
+    readonly image: object;
+    readonly pressed: object;
+  };
+}) {
+  const { attachment, styles } = props;
+  const picture = useAttachmentPicture(props.transport, props.target, "small");
+  if (picture.kind === "none") {
+    return (
+      <View
+        accessibilityLabel={`${MOBILE_COPY.attachmentLabel}: ${attachment.displayName}`}
+        style={styles.chip}
+        testID={`mobile-attachment-${attachment.id}`}
+      >
+        <Icon
+          color={props.tint}
+          name={attachment.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
+          size={13}
+        />
+        <Text numberOfLines={1} style={styles.chipLabel}>
+          {attachment.displayName}
+        </Text>
+      </View>
+    );
+  }
+  if (picture.kind === "waiting") {
+    return (
+      <View
+        accessibilityLabel={`${MOBILE_COPY.attachmentLabel}: ${attachment.displayName}`}
+        style={styles.picture}
+        testID={`mobile-attachment-waiting-${attachment.id}`}
+      >
+        <Icon color={props.tint} name="image-outline" size={20} />
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityLabel={MOBILE_COPY.attachmentPreview(attachment.displayName)}
+      accessibilityRole="imagebutton"
+      onPress={props.onOpen}
+      style={({ pressed }) => [styles.picture, pressed ? styles.pressed : null]}
+      testID={`mobile-attachment-picture-${attachment.id}`}
+    >
+      <Image resizeMode="cover" source={{ uri: picture.uri }} style={styles.image} />
+    </Pressable>
+  );
+}
+
+/**
+ * The picture a tap opened. It shows the small one at once and the large one
+ * when it arrives, which is asked for only now.
+ */
+function OpenedPicture(props: {
+  readonly attachment: SentAttachment | undefined;
+  readonly target: MobileAttachmentPictureTarget | undefined;
+  readonly transport: MobileRemoteTransport | undefined;
+  readonly onClose: () => void;
+}) {
+  const open = props.attachment !== undefined;
+  const small = useAttachmentPicture(props.transport, props.target, "small", open);
+  const large = useAttachmentPicture(props.transport, props.target, "large", open);
+  const shown = large.kind === "picture" ? large : small.kind === "picture" ? small : undefined;
+  return (
+    <ImagePreviewModal
+      onClose={props.onClose}
+      title={props.attachment?.displayName ?? ""}
+      uri={shown?.uri}
+      visible={open}
+    />
+  );
+}

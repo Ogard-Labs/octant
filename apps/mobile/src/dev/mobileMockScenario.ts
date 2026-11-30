@@ -46,6 +46,10 @@ import {
 export { resolveMobileMockScenario };
 export type { MobileMockScenario, MobileMockScenarioId };
 
+/** A 24-pixel drawing of a dark screen, standing in for an attachment's picture. */
+const MOCK_ATTACHMENT_PICTURE =
+  "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAOUlEQVR42mMwsXKjCmIYNYiwQRLSilRBg9mguAX/CaKRbtDgi7WKhj5SEY0NGlJhNEAGDeNihEIEAAbsd+ik2rVKAAAAAElFTkSuQmCC";
+
 const PROVIDER_ID = "10000000-0000-4000-8000-000000000001" as ProviderInstanceId;
 const MODEL_ID = "balanced";
 /** The sample account's models, so the model picker has a choice to show. */
@@ -2277,6 +2281,19 @@ function createMockTransport(input: {
         });
         workThreads.unshift(thread);
         return mockJsonResponse({ kind: "thread-created", thread });
+      }
+      if (
+        request.method === "GET" &&
+        (/^\/api\/chat\/attachments\/[^/]+\/picture$/.test(request.path) ||
+          request.path === "/api/work/attachments/picture" ||
+          request.path === "/api/code/attachments/picture")
+      ) {
+        // The mock keeps no bytes, so every attachment has the same small
+        // drawing of a screen for its picture.
+        return new Response(
+          Uint8Array.from(atob(MOCK_ATTACHMENT_PICTURE), (character) => character.charCodeAt(0)),
+          { headers: { "content-type": "image/png" } },
+        );
       }
       const attachmentMode =
         request.method === "POST" && request.path === "/api/chat/attachments"
