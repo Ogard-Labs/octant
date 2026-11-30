@@ -3674,11 +3674,15 @@ list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new thread,
 hide), the Project list with its view, filter, and Activity controls, and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 16px on a 36px face, and a selected place keeps its glyph and takes the
-face's fill and the primary ink; a count is a plain numeral at the icon's upper
-trailing shoulder (`--oct-text-xs`, `--oct-fg-2`, tabular figures, 99+ past 99)
-with no pill, edge or fill, because a bordered pill read as a web badge beside
-the native glyphs (maintainer decision, 2026-11-28); every rail control names itself in its accessible name and in a
+the same control, so nothing is offered twice. Rail icons are 20px on a 36px face (16px read as a column of small marks with
+more room around each glyph than glyph, maintainer request, 2026-11-30), and a
+selected place keeps its glyph and takes the
+face's fill and the primary ink; a count is a small filled badge on the face's
+upper trailing corner (16px tall, `--oct-text-xs`, tabular figures, 99+ past
+99), in the destination's hue under Colour and the secondary ink under Mono,
+with the digits in the ground's colour and no border. It replaces the plain
+numeral of 2026-11-28, whose two digits were drawn across the glyph's own
+strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
 have their own marks: Inbox a tray, Running a spinner, To review a checked
 clipboard, Done today a double check, Board a kanban, Issues the issue dot,

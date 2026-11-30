@@ -62,13 +62,15 @@ describe("native feel", () => {
     expect(rule(surface, ".oct-page-title")).toContain("var(--oct-tracking-sf-26)");
   });
 
-  it("smooths text by default and steps the weights up with it, so smooth text stays strong", () => {
+  it("smooths text by default and lifts each weight a little with it, so smooth text keeps its strength without reading bold", () => {
     const bridge = read("styles/octant-bridge.css");
     const smooth = rule(bridge, 'html:not([data-octant-font-smoothing="off"])');
     expect(smooth).toContain("-webkit-font-smoothing: antialiased");
     expect(smooth).toContain("--oct-weight-regular: 450");
-    expect(smooth).toContain("--oct-weight-medium: 600");
-    expect(smooth).toContain("--oct-weight-strong: 650");
+    // A label is a medium, not a semibold: at 600 every name in the sidebar,
+    // a menu and the Environment panel read as bold.
+    expect(smooth).toContain("--oct-weight-medium: 520");
+    expect(smooth).toContain("--oct-weight-strong: 620");
     // The body's own weight, which a person can set, takes the same half step.
     expect(read("styles.css")).toContain(
       "font-weight: calc(var(--octant-ui-font-weight) + var(--oct-weight-smooth-lift, 0));",

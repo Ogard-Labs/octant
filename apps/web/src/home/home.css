@@ -486,23 +486,42 @@
 .ci-failures-card__row {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "glyph name fix"
+    "glyph facts fix";
+  align-items: start;
+  gap: 2px var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-1);
 }
 
+/* Centred on the name's line, as the start list's state glyph is. */
+.ci-failures-card__glyph {
+  grid-area: glyph;
+  height: calc(var(--oct-text-detail) * 1.3);
+  color: var(--oct-danger-fg);
+}
+
 .ci-failures-card__name {
+  grid-area: name;
   min-width: 0;
   overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ci-failures-card__facts {
   display: flex;
+  grid-area: facts;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px var(--oct-space-2);
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-snug);
+  white-space: nowrap;
 }
 
 .ci-failures-card__place,
@@ -510,11 +529,19 @@
   min-width: 0;
 }
 
+.ci-failures-card__place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ci-failures-card__age::before {
+  content: "·";
+  margin-inline: var(--oct-space-1);
+}
+
 .ci-failures-card__fix.ci-failures-card__fix {
-  justify-self: start;
-  height: auto;
-  min-height: 0;
-  padding-inline: 0;
+  grid-area: fix;
+  align-self: center;
 }
 
 /* ── Computers ────────────────────────────────────────────────────────── */

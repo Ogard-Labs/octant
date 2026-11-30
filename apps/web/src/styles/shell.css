@@ -524,10 +524,13 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 }
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px; the rail keeps the size it asks for. */
+   drew the rail's icons at 13px; the rail keeps the size it asks for. A
+   destination's glyph is 20px in its 36px face: at 16px the rail read as a
+   column of small marks beside the rows' own 16px icons, with more room
+   around each glyph than glyph (maintainer request, 2026-11-30). */
 .sidebar-rail__face > svg {
-  width: 16px;
-  height: 16px;
+  width: var(--oct-icon-lg);
+  height: var(--oct-icon-lg);
 }
 
 .sidebar-rail__button:hover .sidebar-rail__face,
@@ -548,16 +551,27 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   color: var(--oct-fg);
 }
 
-/* A count is a plain numeral at the icon's shoulder, as a Mac sidebar writes
-   one: a bordered pill read as a web badge beside the native glyphs. */
+/* A count is a small filled badge on the face's corner, covering the glyph's
+   shoulder as a Dock badge does. As a plain numeral there, two digits were
+   drawn across the glyph's own strokes ("32" over the Inbox tray, maintainer
+   request, 2026-11-30). The fill is the destination's hue in the colour style
+   and the ink in Mono; the digits take the ground's colour, which reads on
+   both. */
 .sidebar-rail__badge {
   position: absolute;
-  top: 2px;
-  inset-inline-end: 4px;
-  color: var(--oct-fg-2);
+  top: 0;
+  inset-inline-start: 50%;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--sidebar-tile-hue, var(--oct-fg-2));
+  color: var(--octant-ground-opaque, var(--oct-bg));
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-  line-height: 14px;
+  font-weight: var(--oct-weight-medium);
+  line-height: 16px;
+  text-align: center;
 }
 
 /* A round face for the round picture it holds: the hover and held fills draw

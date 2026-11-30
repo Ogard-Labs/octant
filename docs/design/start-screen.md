@@ -260,8 +260,10 @@ it last succeeded.
 
 #### CI failures
 
-CI failures lists up to five failing checks from that same read: the check name,
-the repository or branch, and how long ago it failed. It is absent when nothing
+CI failures lists up to five failing checks from that same read. Each is a row
+in the start list's recipe: a failed mark in the danger ink, the check name
+over one meta line (the repository or branch, and how long ago it failed), and
+**Start a fix** as a small button at the row's trailing edge. It is absent when nothing
 is failing, and absent when that read is not allowed. **Start a fix** opens a
 draft; it does not send.
 

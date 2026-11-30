@@ -322,8 +322,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     prompt.setAttribute("aria-describedby", [...own, ...added].join(" "));
     prompt.dataset["composerDescribed"] = added.join(" ");
   });
-  // The box holds one row until it grows (a longer message, a queue, chips
-  // above the prompt). Then the prompt takes the full width on top and the
+  // The box holds one row until it grows (a longer message, chips above the
+  // prompt). Then the prompt takes the full width on top and the
   // controls stand in a row along the bottom; the corner stays the same. The
   // prompt's own height decides, not the box's: the grown layout is wider for
   // the text and taller for the row, so reading the box would flip the shape
@@ -376,7 +376,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // stand on the page under the box with the thread's other facts.
   const message = (
     <>
-      {props.queue}
       {props.chips}
       <div className="composer-field">
         {props.stash === undefined ? null : (
@@ -504,6 +503,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
         )}
         {held ? null : noticeCard}
+        {/* The waiting messages are the thread's, not part of the message being
+            written, so they stand on the page above the box. Inside it they
+            were a second card in the composer, and an empty prompt under them
+            grew to the tall layout. */}
+        {held ? null : props.queue}
         {held ? null : (
           <div className="thread-composer__surface" ref={surfaceRef}>
             {dropActive ? <ComposerThreadDropCue /> : null}

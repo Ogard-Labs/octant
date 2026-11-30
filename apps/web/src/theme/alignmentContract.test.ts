@@ -312,12 +312,20 @@ describe("the shell's edges and gaps", () => {
     expect(components).not.toMatch(/\.turn-activity[^{]*\{[^}]*border-(?:top|bottom):\s*1px/);
   });
 
-  it("writes a rail count as a plain numeral beside its icon, with no pill, edge or fill", () => {
+  it("draws a rail count as a small filled badge on the face's corner, with no border", () => {
+    // A plain numeral at the icon's shoulder ran two digits across the glyph.
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).not.toMatch(/border|background|radius|padding/);
-    expect(badge).toContain("color: var(--oct-fg-2);");
+    expect(badge).not.toMatch(/border:|outline/);
+    expect(badge).toContain("border-radius: var(--oct-radius-pill);");
+    expect(badge).toContain("background: var(--sidebar-tile-hue, var(--oct-fg-2));");
     expect(badge).toContain("font-size: var(--oct-text-xs);");
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
+  });
+
+  it("draws a rail destination's glyph at 20px in its 36px face", () => {
+    const glyph = rule(shell, ".sidebar-rail__face > svg");
+    expect(glyph).toContain("width: var(--oct-icon-lg);");
+    expect(glyph).toContain("height: var(--oct-icon-lg);");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {

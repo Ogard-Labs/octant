@@ -3,7 +3,12 @@ import { extname, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ICON_STROKE_WIDTH, IconDefaults, MARK_TICK_STROKE_WIDTH } from "./IconDefaults";
+import {
+  ICON_STROKE_WIDTH,
+  IconDefaults,
+  MARK_TICK_STROKE_WIDTH,
+  SELECTED_GLYPH_STROKE_WIDTH,
+} from "./IconDefaults";
 import { Search } from "./icons";
 
 const sourceRoot = resolve(process.cwd(), "src");
@@ -243,8 +248,9 @@ describe("icon weight", () => {
     expect(stroke({ weight: "regular" })).toBe(String(ICON_STROKE_WIDTH));
   });
 
-  it("draws a selected or pressed glyph, and a tick in a filled mark, at the heavier stroke", () => {
-    expect(stroke({ weight: "fill" })).toBe(String(MARK_TICK_STROKE_WIDTH));
+  it("draws a selected or pressed glyph a step heavier, and a tick in a filled mark heavier still", () => {
+    expect(stroke({ weight: "fill" })).toBe(String(SELECTED_GLYPH_STROKE_WIDTH));
+    expect(SELECTED_GLYPH_STROKE_WIDTH).toBeGreaterThan(ICON_STROKE_WIDTH);
     expect(stroke({ weight: "bold" })).toBe(String(MARK_TICK_STROKE_WIDTH));
     expect(stroke({ strokeWidth: MARK_TICK_STROKE_WIDTH })).toBe(String(MARK_TICK_STROKE_WIDTH));
   });

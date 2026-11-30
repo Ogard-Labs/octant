@@ -352,7 +352,7 @@ function RailButton(props: {
         <span aria-hidden="true" className="sidebar-rail__face">
           {/* The current place keeps the same glyph and stroke; only the face's
               fill and ink change. */}
-          {Icon === undefined ? null : <Icon size={16} />}
+          {Icon === undefined ? null : <Icon size={20} />}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (
             <span className="sidebar-rail__badge">{props.badge > 99 ? "99+" : props.badge}</span>

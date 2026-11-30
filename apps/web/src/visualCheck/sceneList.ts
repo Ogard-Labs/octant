@@ -147,6 +147,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
     waitFor: ".code-block__pre .mtk1",
   },
+  {
+    // A stopped turn over a held queue, opened to its rows and their controls.
+    id: "message-queue",
+    narrow: true,
+    open: ".thread-message-queue__toggle",
+  },
+  // The start screen's card grid: CI failures as list rows with their action.
+  { id: "home-cards", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

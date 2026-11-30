@@ -1134,15 +1134,15 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-variant-numeric: tabular-nums;
 }
 
+/* The reason is a sentence to read, in the reading ink: the status word above
+   it already carries the outcome's colour, and a paragraph in the danger ink
+   shouted the same thing twice. */
 .turn-header__reason {
   margin: 0 0 8px;
   max-width: 68ch;
-  color: var(--octant-danger-text);
+  color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
-}
-
-.turn-header[data-outcome="waiting"] + .turn-header__reason {
-  color: var(--octant-warning-text);
+  line-height: var(--oct-leading-detail);
 }
 
 /* Tool rows: what a turn did, one 28px row per call, between the turn header

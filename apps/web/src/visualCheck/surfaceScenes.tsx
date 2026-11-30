@@ -1,6 +1,8 @@
 import {
+  decodeCodeProjectPullRequestView,
   decodeFinishedReceiptId,
   decodeProjectId,
+  decodeThreadMessageQueueSnapshot,
   decodeUtcTimestamp,
   type ThreadFinishedReceipt,
 } from "@octant/contracts";
@@ -16,6 +18,10 @@ import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
+import { createCiFailuresCard } from "../home/CiFailuresCard";
+import { HomeDashboard } from "../home/HomeDashboard";
+import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
+import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { TurnActions } from "../transcript/TurnActions";
@@ -240,6 +246,156 @@ function CodeTranscriptScene() {
   );
 }
 
+/** A queue the host holds: three messages wait, one of them long, and nothing sends. */
+const HELD_QUEUE: QueueState = {
+  snapshot: decodeThreadMessageQueueSnapshot({
+    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    version: 3,
+    paused: false,
+    holdReason: "binding-changed",
+    items: [
+      "What happened to the last turn?",
+      "Run the composer tests again once the thread is back, and tell me which of them still fail. Include the output of the first failure, and say whether the focus fix is what broke it.",
+      "Then open a pull request.",
+    ].map((prompt, index) => ({
+      messageId: `33333333-3333-4333-8333-33333333333${String(index)}`,
+      status: "queued",
+      revision: 0,
+      createdAt: beforeNow(30 - index * 10),
+      payload: { mode: "code", prompt },
+      ...(index === 2 ? { waitsForNextTurn: true } : {}),
+    })),
+  }),
+  available: true,
+  busy: false,
+  uncertain: false,
+  message: undefined,
+  enqueue: async () => "refused",
+  change: async () => "refused",
+  refresh: async () => undefined,
+  retry: async () => undefined,
+};
+
+/**
+ * A thread whose turn stopped and whose queue is held: the turn's status and
+ * reason, then the composer with the queue above its prompt. The scene opens
+ * the queue, so its rows and their controls are drawn.
+ */
+function MessageQueueScene() {
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn at={beforeNow(180)} text="Why did the composer tests fail on main?" />
+          <article
+            aria-label="Assistant message"
+            className="code-thread-workspace__message turn-agent"
+          >
+            <TurnHeader
+              at={beforeNow(120)}
+              outcome="interrupted"
+              provider="Octant Code"
+              reason="The provider stopped before it replied."
+            />
+          </article>
+        </div>
+      </div>
+      <ThreadComposer
+        className="thread-composer code-thread-workspace__composer thread-column"
+        input={
+          <ComposerInput
+            aria-label="Follow-up message"
+            className="composer-input"
+            onChange={noop}
+            placeholder="Reply…"
+            value=""
+          />
+        }
+        notices={[]}
+        queue={<ThreadMessageQueue queue={HELD_QUEUE} />}
+        row={{
+          actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+          approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+        }}
+      />
+    </section>
+  );
+}
+
+const CI_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000101");
+
+/** Two open pull requests with failing checks, one of them failing twice. */
+const CI_FAILURES_VIEW = decodeCodeProjectPullRequestView({
+  version: 1,
+  query: { version: 1 },
+  projects: [
+    {
+      kind: "connected",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+    },
+  ],
+  rows: [
+    { number: 3045, title: "Use a thread's Simulator from the phone", branch: "feature/simulator" },
+    { number: 3044, title: "Stop capping streams", branch: "feature/streams" },
+  ].map((pull, index) => ({
+    projectId: CI_PROJECT,
+    projectName: "Octant",
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+    number: pull.number,
+    title: pull.title,
+    draft: false,
+    state: "open",
+    mergeability: "mergeable",
+    author: "ada",
+    baseBranch: "main",
+    headBranch: pull.branch,
+    updatedAt: beforeNow(3_600),
+    checks: "failing",
+    review: "pending",
+    linkedThreads: [],
+    failingChecks:
+      index === 0
+        ? [
+            {
+              name: "Exercise the offline demo on an owned iOS Simulator",
+              completedAt: beforeNow(7_200),
+            },
+            { name: "Format, lint, typecheck, test, build", completedAt: beforeNow(10_800) },
+          ]
+        : [{ name: "Format, lint, typecheck, build", completedAt: beforeNow(10_800) }],
+  })),
+  repositoriesTruncated: false,
+  pullRequestsTruncated: false,
+  freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
+  generatedAt: VISUAL_NOW,
+});
+
+const CI_FAILURES_CARD = createCiFailuresCard({
+  available: true,
+  viewerLogin: "ada",
+  currentBranches: [],
+  load: async () => CI_FAILURES_VIEW,
+  now: Date.parse(VISUAL_NOW),
+  onStartFix: noop,
+});
+
+/** The start screen's card grid holding CI failures: its rows and their one action. */
+function HomeCardsScene() {
+  return (
+    <div className="thread-column">
+      <HomeDashboard
+        cards={[CI_FAILURES_CARD]}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={noop}
+      />
+    </div>
+  );
+}
+
 /** A tool pane as the dock or the bottom panel holds it, filling the window. */
 function ToolPane(props: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -335,6 +491,12 @@ interface SurfaceRenderer {
 export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "code-transcript", render: () => <CodeTranscriptScene /> },
   { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
+  { id: "message-queue", render: () => <MessageQueueScene /> },
+  {
+    id: "home-cards",
+    render: () => <HomeCardsScene />,
+    settled: drawn(".ci-failures-card__row"),
+  },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,

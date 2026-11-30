@@ -7,7 +7,8 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 Every assistant reply in Chat, Work, and Code opens with the same line: who
 answered (provider and model as the picker names them), how the turn stands
 (Working, Waiting for approval, Completed with how long it took, Failed with
-the host's sanitized reason on the line below), and when it last changed at the
+the host's sanitized reason on the line below, in the secondary ink: the status
+word alone carries the outcome's colour), and when it last changed at the
 right edge. While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
@@ -247,9 +248,11 @@ nothing, a journal written before the host kept the argument, and a Work
 approval, which names no call, ask without a well. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. Feedback above the toolbar
 appears only when it has content; empty feedback consumes no space. A held
-message queue with items still waiting shows a compact **Follow-up paused**
-chip and **Resume** next to the composer; the expandable queue still lists
-the items and the specific hold sentence. Long notices
+message queue with items still waiting says **Follow-up paused** on its header
+line above the composer, a pause mark and the two words in the warning ink
+beside the count, with the queue's one **Resume** control at the line's
+trailing edge; the specific hold sentence stands under that line whether or
+not the queue is open. Long notices
 remain accessible and scrollable. The access menu holds the optional provider
 approval-review choice and starting-profile detail. The Code checkout strip is
 attached underneath, rather than floating above the input. It keeps its height
@@ -1366,9 +1369,17 @@ admitted the turn. Accepted messages appear in the queue count. The idle action
 sends normally when there are no pending messages or queue holds.
 
 Accepted messages appear in a compact, initially collapsed queue above the
-composer in Chat, Work and Code. Its header shows the message count and status;
-expanding it reveals pending text, edit, move and remove controls, plus pause
-and resume. A held reason remains visible when collapsed. Controls operate on the
+composer in Chat, Work and Code. It stands on the page on the composer's own
+edges and draws no box: inside the composer's box it read as a card within
+the composer, and an empty prompt under it grew to the tall layout
+(maintainer request, 2026-11-30). Its header line shows the message count and
+status and ends in one control, **Pause** or **Resume**; expanding it reveals
+the waiting messages as rows, each with its place in line, its text cut to
+three lines, and its actions as 24px icon buttons at the trailing edge (Edit,
+Move up, Move down, Send now, Remove), every one named for assistive
+technology and in its tooltip. An action that cannot act keeps its place and
+is dimmed, so a row never rearranges. Editing a message opens a field in its
+row with Cancel and Save. A held reason remains visible when collapsed. Controls operate on the
 host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without

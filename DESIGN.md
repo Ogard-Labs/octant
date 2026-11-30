@@ -507,16 +507,20 @@ under the fill).
 ### Type
 
 **Face.** Interface text uses the platform face (`system-ui, -apple-system,
-BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smooth and
-strong: grayscale smoothing (`-webkit-font-smoothing: antialiased`,
+BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smooth:
+grayscale smoothing (`-webkit-font-smoothing: antialiased`,
 `-moz-osx-font-smoothing: grayscale`) draws calm edges, and because it thins a
-stroke (light text on a dark ground most) the weights step up with it. Smoothed
-at the plain weights the text read weak beside its icons, and unsmoothed it was
-strong but grainy at its edges (maintainer requests, 2026-11-15 and 2026-11-16).
-The platform face draws every weight in between (a 14px line grows 5.4px for
-each 50 from 400 to 650, measured), so with smoothing on reading text is 450, a
-name or a label 600 and a heading 650; the page title keeps 700, and the
-body's own weight, which a person can set, takes the same half step. Geist is
+stroke (light text on a dark ground most) each weight is lifted a little with
+it. Smoothed at the plain weights the text read weak beside its icons, and
+unsmoothed it was strong but grainy at its edges (maintainer requests,
+2026-11-15 and 2026-11-16). The platform face draws every weight in between (a
+14px line grows 5.4px for each 50 from 400 to 650, measured), so with smoothing
+on reading text is 450, a name or a label 520 and a heading 620; the page title
+keeps 700, and the body's own weight, which a person can set, takes a half
+step. A label was 600 and a heading 650 until 2026-11-30: with every row name,
+menu option and panel label a semibold the whole window read as bold, and the
+icons were stroked at 2 to match; both stepped down together (maintainer
+request, see Icons). Geist is
 a choice on Settings › Text, and its Smooth text switch (on by default,
 hidden off a Mac, `fontSmoothing` in the theme settings, default `"on"`; a
 stored `"off"` stays off) returns the system's fuller strokes at the plain
@@ -600,7 +604,7 @@ read as a web page in a frame.
 - **Weights**: `--oct-weight-regular` (reading), `--oct-weight-medium`
   (labels, controls, menu options, names in navigation and list rows),
   `--oct-weight-strong` (section labels, card titles, page and dialog titles):
-  450, 600 and 650 with Smooth text on (the default), 400, 500 and 600 with it
+  450, 520 and 620 with Smooth text on (the default), 400, 500 and 600 with it
   off, which are the weights the type table names. 700 `--oct-weight-title`
   (the large title only) either way. The utility classes follow the tokens.
 - **Tracking**: the platform's own per size (`--oct-tracking-sf-11` to `-24`,
@@ -681,13 +685,15 @@ compact field heights; a new desktop control takes a recipe height.
 One family: Lucide line icons, imported only through the app's icon module
 (`apps/web/src/ui/icons`), which keeps the names call sites use (maintainer
 decision, 2026-11-17: Lucide everywhere, for consistency). Every icon is drawn at
-stroke 2 at every size, in the control's own ink. A call site never names a
-stroke; the module chooses it:
+stroke 1.5 at every size, in the control's own ink: a 16px glyph then draws a
+1px line, the weight of the label beside it. At Lucide's own 2 the same glyph
+drew 1.33px and the icons read heavier than their labels (maintainer request,
+2026-11-30). A call site never names a stroke; the module chooses it:
 
 | State                                               | Stroke | Ink                        |
 | --------------------------------------------------- | ------ | -------------------------- |
-| Every size (12, 14, 16, 20, 24px)                   | 2      | the control's own ink      |
-| A selected or pressed glyph (`weight="fill"`)       | 2.5    | primary ink; muted at rest |
+| Every size (12, 14, 16, 20, 24px)                   | 1.5    | the control's own ink      |
+| A selected or pressed glyph (`weight="fill"`)       | 2      | primary ink; muted at rest |
 | A tick inside a small filled mark (`weight="bold"`) | 2.5    | the mark's own ink         |
 
 An outline is never filled to show a state: `weight="fill"` asks for the heavier
@@ -708,15 +714,16 @@ were split:
 - Environment dock tool: a tower (`HostTower`, the computer the thread runs
   on), apart from the sliders of Settings and the composer's options.
 
-| Size | Token           | Where                                                            |
-| ---- | --------------- | ---------------------------------------------------------------- |
-| 12   | `--oct-icon-xs` | Disclosure chevrons, marks inside a chip, 20px buttons           |
-| 14   | `--oct-icon-sm` | Inside a 24px control, inline in 13px text, a tab's leading icon |
-| 16   | `--oct-icon-md` | The default: buttons, menu rows, navigation rows, tool buttons   |
-| 20   | `--oct-icon-lg` | An empty state, a dialog header, a page's empty mark             |
+| Size | Token           | Where                                                                    |
+| ---- | --------------- | ------------------------------------------------------------------------ |
+| 12   | `--oct-icon-xs` | Disclosure chevrons, marks inside a chip, 20px buttons                   |
+| 14   | `--oct-icon-sm` | Inside a 24px control, inline in 13px text, a tab's leading icon         |
+| 16   | `--oct-icon-md` | The default: buttons, menu rows, navigation rows, tool buttons           |
+| 20   | `--oct-icon-lg` | A rail destination, an empty state, a dialog header, a page's empty mark |
 
 A tick inside a filled mark asks for `MARK_TICK_STROKE_WIDTH` (2.5), which the
-module draws as the bold weight at any size. In a button pass the glyph with `data-icon` and let the recipe size it.
+module draws as the bold weight at any size; a selected glyph's stroke is
+`SELECTED_GLYPH_STROKE_WIDTH` (2). In a button pass the glyph with `data-icon` and let the recipe size it.
 Provider marks are bundled, licensed artwork from `ProviderGlyph`, never
 fetched, never emoji.
 
@@ -2399,7 +2406,9 @@ child's result line and the composer's folded card). The surface scenes
 (`surfaceScenes.tsx`) draw what a Code thread works in: its transcript (a
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn
-still running a command, drawn at its top and at its end), and the Terminal,
+still running a command, drawn at its top and at its end; and a stopped turn
+over a held message queue, opened to its rows), the start screen's card grid
+holding CI failures, and the Terminal,
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its

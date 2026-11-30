@@ -13,18 +13,22 @@ export type IconProps = LucideProps & { readonly weight?: IconWeight };
 /** What an icon in the app is: a sized, tinted glyph that forwards its ref. */
 export type IconComponent = ReturnType<typeof forwardRef<SVGSVGElement, IconProps>>;
 
-/** The stroke of every icon: Lucide's own, restated so the contract can read it. */
-const REGULAR_STROKE = 2;
+/** The stroke of every icon, a step under Lucide's own 2; see `ICON_STROKE_WIDTH`. */
+const REGULAR_STROKE = 1.5;
 
-/** The stroke of a selected or pressed glyph, and of a tick inside a filled mark. */
-const HEAVY_STROKE = 2.5;
+/** The stroke of a selected or pressed glyph: one step over the regular stroke. */
+const SELECTED_STROKE = 2;
+
+/** The stroke of a tick inside a small filled mark, which must read on its fill. */
+const TICK_STROKE = 2.5;
 
 /** The size an icon is drawn at when none is given. */
 const DEFAULT_SIZE = 24;
 
 function strokeFor(weight: IconWeight | undefined, strokeWidth: LucideProps["strokeWidth"]) {
   if (strokeWidth !== undefined) return strokeWidth;
-  return weight === "fill" || weight === "bold" ? HEAVY_STROKE : REGULAR_STROKE;
+  if (weight === "bold") return TICK_STROKE;
+  return weight === "fill" ? SELECTED_STROKE : REGULAR_STROKE;
 }
 
 /**
