@@ -74,25 +74,31 @@ const STILL = `*, *::before, *::after {
   caret-color: transparent !important;
 }`;
 
+/**
+ * The bundled faces, asked for by name: a face nothing has used yet is not
+ * loaded, and `document.fonts.ready` would not wait for it. `load` of a family
+ * nobody declared resolves to no faces, and `check` then says true, so a broken
+ * font import must be caught here.
+ */
+async function loadBundledFaces(): Promise<void> {
+  for (const font of [
+    "400 14px 'Geist Variable'",
+    "500 14px 'Geist Variable'",
+    "600 14px 'Geist Variable'",
+    "400 13px 'Geist Mono Variable'",
+  ]) {
+    const faces = await document.fonts.load(font);
+    if (faces.length === 0 || faces.some((face) => face.status !== "loaded"))
+      throw new Error(`The bundled face for ${font} did not load.`);
+  }
+}
+
 function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }) {
   const scene = sceneById(props.id);
   useEffect(() => {
     let cancelled = false;
     const finish = async () => {
-      // The bundled faces, asked for by name: a face nothing has used yet is
-      // not loaded, and `ready` would not wait for it.
-      // `load` of a family nobody declared resolves to no faces, and `check`
-      // then says true, so a broken font import must be caught here.
-      for (const font of [
-        "400 14px 'Geist Variable'",
-        "500 14px 'Geist Variable'",
-        "600 14px 'Geist Variable'",
-        "400 13px 'Geist Mono Variable'",
-      ]) {
-        const faces = await document.fonts.load(font);
-        if (faces.length === 0 || faces.some((face) => face.status !== "loaded"))
-          throw new Error(`The bundled face for ${font} did not load.`);
-      }
+      await loadBundledFaces();
       await document.fonts.ready;
       await scene?.settled?.();
       // Let effects, popups and polled fixtures settle before the picture.
@@ -227,9 +233,18 @@ if (import.meta.env.DEV) {
   }
   if (scene?.desktop === "glass") document.documentElement.dataset.octantHostVibrancy = "active";
   followInputModality();
-  createRoot(root).render(
-    <StrictMode>
-      <Scene id={id} scheme={query.get("scheme") === "light" ? "light" : "dark"} />
-    </StrictMode>,
-  );
+  // The faces load before anything mounts. The terminal measures its
+  // characters once, as it opens, so a monospace face still loading set its
+  // rows' spacing from a fallback: terminal-pane-dark-760 differed only in its
+  // line height, now and then (2026-11-29). A face that fails to load is
+  // reported by the scene's own check above.
+  void loadBundledFaces()
+    .catch(() => undefined)
+    .then(() =>
+      createRoot(root).render(
+        <StrictMode>
+          <Scene id={id} scheme={query.get("scheme") === "light" ? "light" : "dark"} />
+        </StrictMode>,
+      ),
+    );
 }
