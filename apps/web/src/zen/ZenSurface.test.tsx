@@ -649,6 +649,65 @@ describe("ZenSurface", () => {
     expect(screen.queryByRole("dialog", { name: "Add to this space" })).not.toBeInTheDocument();
   });
 
+  it("lists the Project's running terminals with where each was opened, and pins the one picked up", async () => {
+    const projectId = "00000000-0000-4000-8000-000000000917" as never;
+    const elsewhere = "00000000-0000-4000-8000-000000000921" as never;
+    const onPhone = "00000000-0000-4000-8000-000000000922" as never;
+    const pinnedHere = "00000000-0000-4000-8000-000000000923" as never;
+    const onPickUpProjectTerminal = vi.fn();
+    const readProjectShells = vi.fn(async () => [
+      { terminalId: elsewhere, openedFrom: { kind: "window" as const } },
+      { terminalId: onPhone, openedFrom: { kind: "device" as const, name: "Pocket phone" } },
+      { terminalId: pinnedHere, openedFrom: { kind: "here" as const } },
+    ]);
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onAddProjectTerminal={vi.fn()}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onPickUpProjectTerminal={onPickUpProjectTerminal}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        projectTerminalTarget={{ projectId, name: "Octant" }}
+        readProjectShells={readProjectShells}
+        space={makeSpace([
+          {
+            elementId: "00000000-0000-4000-8000-000000000924",
+            kind: "project-terminal",
+            hostId: "local-host",
+            projectId,
+            terminalId: pinnedHere,
+            geometry: { x: 40, y: 40, width: 360, height: 220 },
+            zIndex: 1,
+            minimized: false,
+            locked: false,
+            title: "Octant",
+          } as never,
+        ])}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
+
+    expect(readProjectShells).toHaveBeenCalledWith(projectId);
+    expect(
+      await screen.findByRole("button", {
+        name: "Pick up the Octant terminal opened in another window",
+      }),
+    ).toBeVisible();
+    // A shell this space already shows is not offered a second card.
+    expect(screen.queryByRole("button", { name: /opened in this window/ })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pick up the Octant terminal opened on Pocket phone" }),
+    );
+
+    expect(onPickUpProjectTerminal).toHaveBeenCalledWith(projectId, onPhone);
+    expect(screen.queryByRole("dialog", { name: "Add to this space" })).not.toBeInTheDocument();
+  });
+
   it("offers a browser for this Project with no thread, and hands over only the Project", () => {
     const projectId = "00000000-0000-4000-8000-000000000918" as never;
     const onAddProjectBrowser = vi.fn();

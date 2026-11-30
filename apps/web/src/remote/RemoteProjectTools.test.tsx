@@ -48,11 +48,11 @@ describe("a paired browser's Project tools", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Terminal" }));
 
-    await waitFor(() => expect(execute).toHaveBeenCalled());
-    expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      kind: "start",
-      projectId: project.id,
-    });
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "start", projectId: project.id }),
+      ),
+    );
     expect(
       await screen.findByText("Turn on Developer tools for this Project to open a terminal."),
     ).toBeInTheDocument();
@@ -104,10 +104,10 @@ describe("a paired browser's Project tools", () => {
     );
 
     await userEvent.click(await screen.findByRole("button", { name: "Terminal" }));
-    await waitFor(() => expect(execute).toHaveBeenCalled());
-    expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      kind: "start",
-      projectId: serverProjectId,
-    });
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "start", projectId: serverProjectId }),
+      ),
+    );
   });
 });

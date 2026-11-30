@@ -130,7 +130,7 @@ export function wireZen(deps: ZenDependencies) {
       : {
           projectTerminals: {
             read: (windowId, projectId, terminalId) => {
-              if (!projectTerminals.owns(windowId, projectId, terminalId)) return undefined;
+              if (!projectTerminals.reaches(windowId, projectId, terminalId)) return undefined;
               const project = persistence.readProject(projectId);
               if (project === undefined) return undefined;
               const program = projectTerminals.program(terminalId);

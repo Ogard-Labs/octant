@@ -20,12 +20,13 @@ export interface RemoteProjectToolsProps {
 
 /**
  * A Project's own terminal and browser, on a browser the host's own person
- * paired: the device's own shell in any local or server Project's folder and
- * its own Private page, through the Project tools list. The host decides
+ * paired: a shell in any local or server Project's folder, the Project's
+ * running shells to pick up from wherever the person opened them, and the
+ * device's own Private page, through the Project tools list. The host decides
  * everything that matters (the Project is active, a Work Project's Developer
- * tools are on, the shell and page belong to this device alone and end when
- * it is revoked or goes quiet, a profile page stays at a window); the shell
- * mounts this for no other session.
+ * tools are on, which shells this device may pick up, a shell it opened ends
+ * when it is revoked, a profile page stays at a window); the shell mounts
+ * this for no other session.
  */
 export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
@@ -63,6 +64,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
       hostId: LOCAL_HOST_ID,
       projectTerminalClient: props.projectTerminalClient,
       projectBrowserClient: props.projectBrowserClient,
+      shownOn: "paired-browser" as const,
     }),
     [props.projectTerminalClient, props.projectBrowserClient],
   );
@@ -72,7 +74,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     <section aria-label="Project tools" className="remote-shell__device-panel">
       <h2 className="remote-shell__section-title">Project tools</h2>
       <span className="text-xs text-muted-foreground">
-        Your own terminal and Private browser page in a Project on this computer
+        Your terminals and Private browser page in a Project on this computer
       </span>
       <OctantSelectField
         aria-label="Project"
@@ -87,7 +89,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
         <StartQuickToolsContext.Provider value={services}>
           <StartQuickTools
             key={String(projectId)}
-            note="They end when you close them, or when this browser is revoked or goes quiet."
+            note="A terminal you open here ends when you close it or when this browser is revoked. One you pick up keeps running."
             projectId={projectId}
           />
         </StartQuickToolsContext.Provider>

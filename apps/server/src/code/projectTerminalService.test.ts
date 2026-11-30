@@ -1594,6 +1594,10 @@ describe("Project terminals", () => {
     expect(refusal(refusedAttach)).toBe("unauthorized");
     expect(refusal(refusedWrite)).toBe("unauthorized");
     expect(terminals.writes).toEqual(["pwd\r", "ls\r"]);
+    // A Zen card asks the same question before it is written.
+    expect(service.reaches(windowId, projectId, terminalId)).toBe(true);
+    expect(service.reaches(otherWindowId, projectId, terminalId)).toBe(true);
+    expect(service.reaches(stranger, projectId, terminalId)).toBe(false);
   });
 
   it("hands back what the shell printed after the reader's offset", async () => {
@@ -2373,7 +2377,7 @@ describe("a person's terminal in a server Work Project", () => {
       state[authority] = false;
       await service.settleAuthorities();
       expect(terminals.terminated).toEqual([ids.terminal]);
-      expect(service.owns(windowId, projectId, terminalId)).toBe(false);
+      expect(service.reaches(windowId, projectId, terminalId)).toBe(false);
       expect(
         await service.execute(windowId, "local-window", {
           kind: "write",
@@ -2670,6 +2674,8 @@ describe("Work task provider terminal", () => {
         ),
       ).toBe("unauthorized");
       expect(f.terminals.writes).toEqual([]);
+      expect(f.service.reaches(windowId, projectId, terminalId)).toBe(true);
+      expect(f.service.reaches(otherWindowId, projectId, terminalId)).toBe(false);
     } finally {
       f.connection.close();
     }

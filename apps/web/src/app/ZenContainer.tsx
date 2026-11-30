@@ -104,6 +104,16 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     [codeThreads],
   );
 
+  // The host names only the shells this window may pick up, and none of a
+  // Project it does not hold; a refusal or a lost answer offers none.
+  const readProjectShells = useCallback(
+    async (projectId: ProjectId) => {
+      const answer = await projectTerminalClient.execute({ kind: "list-running", projectId });
+      return answer.kind === "project-shells-running" ? answer.shells : [];
+    },
+    [projectTerminalClient],
+  );
+
   const zenProjectTerminalTarget = useMemo(
     () => resolveZenProjectTerminalTarget(workspace, allProjects),
     [allProjects, workspace],
@@ -267,6 +277,10 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 ? {}
                 : { projectTerminalTarget: zenProjectTerminalTarget })}
               onAddProjectTerminal={(projectId) => void actions.addZenProjectTerminal(projectId)}
+              onPickUpProjectTerminal={(projectId, terminalId) =>
+                void zen.pinProjectTerminal({ projectId, terminalId })
+              }
+              readProjectShells={readProjectShells}
               {...(zenProjectBrowserTarget === undefined
                 ? {}
                 : { projectBrowserTarget: zenProjectBrowserTarget })}

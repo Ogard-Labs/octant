@@ -45,9 +45,11 @@ function SplitDrafts(props: { readonly active: string; readonly withSecond: bool
 function renderTools(
   execute: ReturnType<typeof vi.fn>,
   extraFolders?: (id: typeof projectId) => ReadonlyArray<string>,
+  shownOn?: "paired-browser",
 ) {
   const services = {
     ...(extraFolders === undefined ? {} : { extraFolders }),
+    ...(shownOn === undefined ? {} : { shownOn }),
     hostId: LOCAL_HOST_ID,
     projectTerminalClient: { execute } as never,
     projectBrowserClient: { execute: vi.fn() } as never,
@@ -78,6 +80,54 @@ describe("StartQuickTools", () => {
       expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "stop", projectId })),
     );
     expect(screen.getByRole("button", { name: "Terminal" })).toBeVisible();
+  });
+
+  it("lists the Project's running terminals with where each was opened, and leaves one it picked up running when the panel closes", async () => {
+    const user = userEvent.setup();
+    const atComputer = "30000000-0000-4000-8000-0000000000a1";
+    const execute = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "list-running"
+        ? {
+            kind: "project-shells-running",
+            projectId,
+            shells: [
+              { terminalId: atComputer, openedFrom: { kind: "window" } },
+              {
+                terminalId: "30000000-0000-4000-8000-0000000000a2",
+                openedFrom: { kind: "device", name: "Pocket phone" },
+              },
+              {
+                terminalId: "30000000-0000-4000-8000-0000000000a3",
+                openedFrom: { kind: "here" },
+              },
+            ],
+          }
+        : { kind: "project-terminal", terminal: { state: "running" } },
+    );
+    renderTools(execute, undefined, "paired-browser");
+
+    expect(
+      await screen.findByRole("button", { name: "Terminal opened on Pocket phone" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Terminal opened in this browser" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Terminal opened at the computer" }));
+
+    // It attaches to that shell and starts none of its own.
+    expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
+    // The terminal card loads on demand, so its first command takes a moment.
+    await waitFor(
+      () =>
+        expect(execute).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "attach", projectId, terminalId: atComputer }),
+          expect.anything(),
+        ),
+      { timeout: 10_000 },
+    );
+    await user.click(screen.getByRole("button", { name: "Quick tools" }));
+
+    expect(await screen.findByRole("button", { name: "Terminal" })).toBeVisible();
+    expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "start" }));
+    expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "stop" }));
   });
 
   it("says why the host refused to start the Project terminal", async () => {

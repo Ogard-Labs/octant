@@ -653,15 +653,16 @@ export class ProjectTerminalService {
   }
 
   /**
-   * Whether this window owns this Project terminal right now. The Zen card
-   * asks before it is written, so a card can only name a shell its window
-   * already has.
+   * Whether this window reaches this Project terminal right now: one it
+   * opened, or a shell of a Project it holds that the person may pick up.
+   * The Zen card asks before it is written, so a card can only name a shell
+   * its window may show.
    */
-  owns(windowId: WindowId, projectId: ProjectId, terminalId: CodeTerminalId): boolean {
+  reaches(windowId: WindowId, projectId: ProjectId, terminalId: CodeTerminalId): boolean {
     const owner = this.#owners.get(String(terminalId));
     return (
       owner !== undefined &&
-      String(owner.windowId) === String(windowId) &&
+      (owner.shared || String(owner.windowId) === String(windowId)) &&
       String(owner.projectId) === String(projectId) &&
       owner.authorized?.() !== false &&
       this.#authority(windowId, projectId).kind !== "refused"

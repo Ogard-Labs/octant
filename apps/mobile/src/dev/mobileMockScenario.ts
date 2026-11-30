@@ -1575,6 +1575,23 @@ function createMockTransport(input: {
           readonly data?: string;
           readonly afterCharacters?: number;
         };
+        // One shell is already running at the computer, so the sheet shows
+        // its list; picking it up reads that shell's recent output.
+        const shellAtComputer = "85000000-0000-4000-8000-0000000000c1";
+        if (command.kind === "list-running") {
+          return mockJsonResponse({
+            kind: "project-shells-running",
+            projectId: command.projectId,
+            shells: [{ terminalId: shellAtComputer, openedFrom: { kind: "window" } }],
+          });
+        }
+        if (command.kind === "attach" && command.terminalId === shellAtComputer) {
+          terminalId = shellAtComputer;
+          terminalOutput =
+            "\u001b[1;32malex@studio\u001b[0m:\u001b[34m~/launch\u001b[0m$ bun run build\r\n" +
+            "Bundled 214 modules\r\n" +
+            "\u001b[1;32malex@studio\u001b[0m:\u001b[34m~/launch\u001b[0m$ ";
+        }
         if (command.kind === "start") {
           terminalId = command.terminalId;
           terminalOutput =
