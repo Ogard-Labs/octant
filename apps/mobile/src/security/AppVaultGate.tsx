@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { Icon } from "../ui/Icon";
-import { radii, space, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { showsColumns } from "../navigation/columns";
 import { unlockAppVault, type AppVaultUnlockResult, type DeviceAuthenticator } from "./AppVault";
@@ -149,14 +149,14 @@ export function AppVaultGate(props: {
         },
         title: {
           color: colors.textPrimary,
-          fontSize: 28,
+          fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.7,
           textAlign: "center",
         },
         body: {
           color: colors.textSecondary,
-          fontSize: 17,
+          fontSize: typography.body.fontSize,
           lineHeight: 24,
           textAlign: "center",
         },
@@ -173,7 +173,7 @@ export function AppVaultGate(props: {
         },
         buttonLabel: {
           color: colors.sendLabel,
-          fontSize: 17,
+          fontSize: typography.body.fontSize,
           fontWeight: "600",
           textAlign: "center",
         },

@@ -53,7 +53,15 @@ maintainer's device acceptance pass.
    (DESIGN.md › Radii) because a touch control is: at 8 and 12 a phone's cards
    read as square beside the system's own. No file writes a radius as a number
    (maintainer request, 2026-11-30: the app had drawn 5, 7, 9, 10, 11, 12, 14
-   and 18 for the same three roles).
+   and 18 for the same three roles). Type is one scale of nine sizes, each
+   with its line height (`tokens.ts`): 11, 12, 13, 14, 16, 18, 21, 26 and 30.
+   Reading text is 16 on 23, a row's name 16 at weight 500, a row's second
+   line 14 on 19, and a group heading 12 in spaced capitals at weight 700, the
+   phone's own (the desktop's are sentence case). The face is the system's on
+   both platforms and JetBrains Mono for code, as on the desktop. No file
+   writes a text size as a number (maintainer request, 2026-11-30: at the
+   desktop's 15 and 13 a transcript read as fine print beside the system's own
+   apps).
 2. **Platform parts** — the table above. Screens compose these and
    `ListSection`, `ListRow` and `ListNote` (`src/ui/NativeChrome.tsx`) rather
    than drawing page headings, chip rows, or free-floating text.
@@ -78,8 +86,8 @@ The thread is conversation-first, following docs/design/thread-view.md:
 - `MessageBubble`, `MessageActions` and `MessageMenu` make copy, retry, fork
   and rewind available under a message and on a long press.
 - A reply is bare prose with no card; only a person's message is boxed, in the
-  control fill with no accent. Markdown headings in a reply are labels (17 and
-  15, weight 600), not page titles.
+  control fill with no accent. Markdown headings in a reply are labels (18 and
+  16, weight 600), not page titles.
 - `ReasoningPart` is a 32pt row; `ToolActivity` draws a run of tool calls as
   28pt rows on one rail, folding a settled run behind "N tool calls". Open
   detail hangs off a hairline under the row. `MessageBlocks` and

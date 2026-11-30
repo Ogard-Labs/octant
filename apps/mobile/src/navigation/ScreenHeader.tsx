@@ -138,7 +138,12 @@ export function ScreenHeader(props: {
           fontSize: typography.pageTitle.fontSize,
           fontWeight: typography.pageTitle.fontWeight,
         },
-        place: { color: colors.textPrimary, fontSize: 28, fontWeight: "700", letterSpacing: -0.4 },
+        place: {
+          color: colors.textPrimary,
+          fontSize: typography.large.fontSize,
+          fontWeight: "700",
+          letterSpacing: -0.4,
+        },
         subtitle: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
         titles: { maxWidth: room },
         actions: { flexDirection: "row", alignItems: "center" },

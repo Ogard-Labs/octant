@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useTheme } from "../../design-system";
+import { typography, useTheme } from "../../design-system";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import type { SwipeAction, ThreadRowSwipeProps } from "./ThreadRowSwipe";
@@ -67,5 +67,5 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
 const styles = StyleSheet.create({
   actions: { flexDirection: "row" },
   action: { width: ACTION_WIDTH, alignItems: "center", justifyContent: "center", gap: 3 },
-  label: { fontSize: 12, fontWeight: "600" },
+  label: { fontSize: typography.meta.fontSize, fontWeight: "600" },
 });

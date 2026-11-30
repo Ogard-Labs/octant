@@ -31,12 +31,11 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
-vi.mock("../../design-system", () => ({
+vi.mock("../../design-system", async () => ({
   useTheme: () => ({ colors: {} }),
   GlassSurface: (props: ElementProps) => createElement("div", null, props.children),
-  radii: { md: 12, pill: 999 },
-  space: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 },
-  typography: { meta: { fontSize: 12 } },
+  // The real scales: the screen names its sizes and corners by role.
+  ...(await import("../../design-system/tokens")),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;

@@ -89,7 +89,13 @@ function SteeredMessages(props: {
     // No accessibilityLabel: on a View it would replace the message's own text
     // for a screen reader, and the visible heading already says how it was sent.
     <View key={entry.messageId} testID={`${props.testID}-${entry.messageId}`}>
-      <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: "right" }}>
+      <Text
+        style={{
+          color: colors.textSecondary,
+          fontSize: mobileTypography.meta.fontSize,
+          textAlign: "right",
+        }}
+      >
         {MOBILE_COPY.steeredMessage}
       </Text>
       <MessageBubble body={entry.body} replyDetail={props.replyDetail} role="user" />
@@ -130,7 +136,7 @@ export function useThreadTranscriptRows(
         },
         emptyTitle: {
           color: colors.textPrimary,
-          fontSize: 20,
+          fontSize: mobileTypography.title.fontSize,
           fontWeight: "600",
           letterSpacing: -0.4,
           textAlign: "center",
@@ -162,9 +168,21 @@ export function useThreadTranscriptRows(
           backgroundColor: colors.glassFillThin,
         },
         messageWithAttachments: { gap: mobileSpacing.xs },
-        chipLabel: { flexShrink: 1, color: colors.textSecondary, fontSize: 12 },
-        metaText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 },
-        warningText: { color: colors.danger, fontSize: 12, lineHeight: 16 },
+        chipLabel: {
+          flexShrink: 1,
+          color: colors.textSecondary,
+          fontSize: mobileTypography.meta.fontSize,
+        },
+        metaText: {
+          color: colors.textSecondary,
+          fontSize: mobileTypography.meta.fontSize,
+          lineHeight: 16,
+        },
+        warningText: {
+          color: colors.danger,
+          fontSize: mobileTypography.meta.fontSize,
+          lineHeight: 16,
+        },
       }),
     [colors],
   );

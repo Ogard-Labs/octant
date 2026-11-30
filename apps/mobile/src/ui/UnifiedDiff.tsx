@@ -106,7 +106,7 @@ export function UnifiedDiff(props: {
           flex: 1,
           textAlign: "right",
           fontFamily: typography.mono.fontFamily,
-          fontSize: 11,
+          fontSize: typography.micro.fontSize,
           lineHeight: Math.ceil(18 * fontScale),
           paddingRight: space.xs,
           color: colors.textTertiary,
@@ -114,7 +114,7 @@ export function UnifiedDiff(props: {
         line: {
           flex: 1,
           fontFamily: typography.mono.fontFamily,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           lineHeight: Math.ceil(18 * fontScale),
           paddingRight: space.sm,
           color: colors.textPrimary,

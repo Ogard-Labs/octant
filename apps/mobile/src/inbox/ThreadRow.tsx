@@ -188,7 +188,12 @@ export function ThreadRow(props: {
         lines: { alignItems: "flex-start", gap: 3 },
         title: slim
           ? { flex: 1, color: colors.textSecondary, fontSize: typography.rowLabel.fontSize }
-          : { flex: 1, color: colors.textPrimary, fontSize: 16, fontWeight: "500" },
+          : {
+              flex: 1,
+              color: colors.textPrimary,
+              fontSize: typography.body.fontSize,
+              fontWeight: "500",
+            },
         // A column of its own: every row's age ends on one edge, in figures
         // of one width.
         age: {

@@ -9,7 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme, withAlpha } from "../../design-system";
+import { typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
@@ -287,7 +287,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         },
         brandText: {
           color: colors.textPrimary,
-          fontSize: 27,
+          fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.6,
         },
@@ -307,7 +307,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         searchInput: {
           flex: 1,
           color: colors.textPrimary,
-          fontSize: 17,
+          fontSize: typography.pageTitle.fontSize,
           padding: 0,
         },
         // The list fades out behind the search field rather than ending at its edge.

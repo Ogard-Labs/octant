@@ -59,7 +59,7 @@ export function CountTile(props: CountTileProps) {
           gap: 7,
         },
         count: {
-          fontSize: 24,
+          fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.4,
           fontVariant: ["tabular-nums"],

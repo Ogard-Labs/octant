@@ -62,14 +62,26 @@ export function RewindSheet(props: RewindSheetProps) {
           fontSize: mobileTypography.body.fontSize,
           lineHeight: 20,
         },
-        meta: { color: colors.textTertiary, fontSize: 12, lineHeight: 16 },
+        meta: {
+          color: colors.textTertiary,
+          fontSize: mobileTypography.meta.fontSize,
+          lineHeight: 16,
+        },
         section: {
           color: colors.textPrimary,
           fontSize: mobileTypography.caption.fontSize,
           fontWeight: "600",
         },
-        path: { color: colors.textPrimary, fontSize: 13, lineHeight: 18 },
-        error: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+        path: {
+          color: colors.textPrimary,
+          fontSize: mobileTypography.caption.fontSize,
+          lineHeight: 18,
+        },
+        error: {
+          color: colors.danger,
+          fontSize: mobileTypography.caption.fontSize,
+          lineHeight: 18,
+        },
         scopes: { flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.xs },
         scope: {
           paddingVertical: 8,
@@ -79,7 +91,11 @@ export function RewindSheet(props: RewindSheetProps) {
           borderColor: colors.glassStroke,
         },
         scopeOn: { backgroundColor: colors.send, borderColor: colors.send },
-        scopeLabel: { color: colors.textPrimary, fontSize: 13, fontWeight: "500" },
+        scopeLabel: {
+          color: colors.textPrimary,
+          fontSize: mobileTypography.caption.fontSize,
+          fontWeight: "500",
+        },
         scopeLabelOn: { color: colors.sendLabel },
         actions: {
           flexDirection: "row",
@@ -95,7 +111,11 @@ export function RewindSheet(props: RewindSheetProps) {
           borderColor: colors.glassStroke,
         },
         danger: { borderColor: colors.danger },
-        buttonLabel: { color: colors.textPrimary, fontWeight: "600", fontSize: 14 },
+        buttonLabel: {
+          color: colors.textPrimary,
+          fontWeight: "600",
+          fontSize: mobileTypography.detail.fontSize,
+        },
         dangerLabel: { color: colors.danger },
         disabled: { opacity: 0.5 },
       }),

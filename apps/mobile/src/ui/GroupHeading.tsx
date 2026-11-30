@@ -40,6 +40,7 @@ export function GroupHeading(props: {
           fontSize: typography.section.fontSize,
           fontWeight: typography.section.fontWeight,
           letterSpacing: typography.section.letterSpacing,
+          textTransform: typography.section.textTransform,
         },
       }),
     [colors, inset],

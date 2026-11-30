@@ -108,7 +108,12 @@ export function PullRequestRow(props: {
         glyph: { width: 20, marginTop: 10, marginRight: 10, alignItems: "center" },
         body: { flex: 1, paddingVertical: 8, paddingRight: inset ? 10 : space.md, gap: 3 },
         line: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-        title: { flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: "500" },
+        title: {
+          flex: 1,
+          color: colors.textPrimary,
+          fontSize: typography.body.fontSize,
+          fontWeight: "500",
+        },
         trailing: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 1 },
         chip: {
           paddingHorizontal: 7,
@@ -119,10 +124,10 @@ export function PullRequestRow(props: {
           fontWeight: "600",
         },
         metaRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-        place: { flex: 1, color: colors.textTertiary, fontSize: 12 },
+        place: { flex: 1, color: colors.textTertiary, fontSize: typography.meta.fontSize },
         number: {
           color: colors.textTertiary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           fontVariant: ["tabular-nums"],
         },
         facts: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },

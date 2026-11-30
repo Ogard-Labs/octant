@@ -68,7 +68,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { mobileSpacing } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import { radii, typography, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
@@ -1049,7 +1049,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         error: { color: colors.danger },
         connectionStatus: {
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
         pendingWrap: {
@@ -1059,7 +1059,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         },
         pendingChip: {
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
         },
         viewBar: {
           flexDirection: "row",
@@ -1080,8 +1080,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
           borderColor: colors.glassStroke,
           backgroundColor: colors.glassFillThin,
         },
-        viewReturnLabel: { color: colors.accent, fontSize: 13, fontWeight: "500" },
-        viewName: { flex: 1, color: colors.textSecondary, fontSize: 13, fontWeight: "500" },
+        viewReturnLabel: {
+          color: colors.accent,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
+        viewName: {
+          flex: 1,
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
         viewFloat: { padding: 4 },
         stage: { flex: 1 },
         jumpPlace: {
@@ -1117,7 +1126,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           paddingHorizontal: 8,
           paddingVertical: 5,
         },
-        floatingLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: "500" },
+        floatingLabel: {
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+          fontWeight: "500",
+        },
       }),
     [colors],
   );
@@ -1140,7 +1153,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
             borderBottomColor: colors.hairline,
           }}
         >
-          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "600" }}>
+          <Text
+            style={{
+              color: colors.textPrimary,
+              fontSize: typography.body.fontSize,
+              fontWeight: "600",
+            }}
+          >
             {MOBILE_COPY.threadViewsAndPanes}
           </Text>
           <IconButton

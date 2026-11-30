@@ -84,7 +84,7 @@ export function PullRequestGuideSection(props: {
         anchorText: {
           color: colors.accent,
           fontFamily: fonts.mono,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
         },
       }),
     [colors],

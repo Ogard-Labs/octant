@@ -16,7 +16,7 @@ import Constants from "expo-constants";
 import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { colorsForScheme, resolveThemeScheme, useTheme } from "../design-system";
+import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
 import { AppearanceProvider } from "./appearance/AppearanceContext";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
@@ -81,7 +81,7 @@ function AppShell(props: {
         },
         mockBannerText: {
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           fontWeight: "500",
         },
       }),

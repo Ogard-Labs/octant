@@ -128,7 +128,11 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
         },
         boxTitle: { color: colors.textPrimary, fontWeight: "500" },
         body: { color: colors.textSecondary },
-        mono: { color: colors.textSecondary, fontFamily: "Menlo", fontSize: 11 },
+        mono: {
+          color: colors.textSecondary,
+          fontFamily: "Menlo",
+          fontSize: mobileTypography.micro.fontSize,
+        },
         actions: { flexDirection: "row", gap: mobileSpacing.sm, flexWrap: "wrap" },
         button: {
           borderWidth: StyleSheet.hairlineWidth,

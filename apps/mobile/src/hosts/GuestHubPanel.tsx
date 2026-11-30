@@ -123,7 +123,11 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         },
         boxTitle: { color: colors.textPrimary, fontWeight: "500" },
         body: { color: colors.textSecondary },
-        mono: { color: colors.textSecondary, fontFamily: "Menlo", fontSize: 11 },
+        mono: {
+          color: colors.textSecondary,
+          fontFamily: "Menlo",
+          fontSize: mobileTypography.micro.fontSize,
+        },
         switchRow: {
           flexDirection: "row",
           alignItems: "center",
