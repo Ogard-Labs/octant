@@ -256,9 +256,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .settings-view__workspace-titlebar {
   display: flex;
   align-items: center;
-  /* The page's own gutter at both ends, so the band's first and last control
-     stand on the edges the content below stands on. */
-  padding: 0 var(--oct-settings-gutter);
+  /* The band's first and last control stand on the edges the content below
+     stands on: the page's own gutter while the reading column fills the page,
+     and the column's own inset once it is centred in a wider one. With the
+     gutter alone, the close control of the sheet at 1280px stood 32px outside
+     the cards (maintainer request, 2026-11-30). */
+  padding: 0 max(var(--oct-settings-gutter), calc((100% - var(--oct-settings-reading-width)) / 2));
 }
 
 /* The page head is a preference window's: the title at the section-label
@@ -4408,9 +4411,19 @@ html[data-octant-increased-contrast="true"]
   padding-top: var(--oct-space-2);
 }
 
+/* The sheet's first line is one line: the band takes the rail head's inset
+   from the top, so the close control stands on the line of the rail's
+   "Settings" title. Centred in the band's 44px it stood 6px above it. */
+.settings-view--sheet .settings-view__workspace-titlebar {
+  padding-top: var(--oct-space-3);
+}
+
+/* A ghost button shows only its glyph at rest, so the glyph, not the button's
+   box, ends on the column's edge. */
 .settings-view__close {
   flex: 0 0 auto;
   margin-inline-start: var(--oct-space-2);
+  margin-inline-end: calc((var(--oct-icon-md) - var(--oct-settings-control-height)) / 2);
 }
 
 /* Settings fills the sheet it is in, whichever layout it draws there. */

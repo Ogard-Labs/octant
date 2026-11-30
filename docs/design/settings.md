@@ -21,8 +21,12 @@ line; the rail is 232px wide there and is not resized (the saved sidebar
 width is the full-window page's). A section's card steps up from the sheet's
 own fill. A native Browser page leaves the window while the sheet is up, as it
 does for a dialog. It closes with the
-close control in its corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. It carries no "Back to app": the person
+close control at its top right, with Escape, or with a press on the window behind
+it, and focus returns to where it was. The close control's glyph ends on the
+reading column's right edge, where the cards end, and stands on the line of the
+rail's "Settings" title; at 1280px, with the column centred in a wider page, it
+stood 32px outside the cards and 6px above that line (maintainer request,
+2026-11-30). It carries no "Back to app": the person
 never left. The presentation is decided when Settings opens and kept until it
 closes. The sheet arrives and leaves with the shared
 [overlay motion](../../DESIGN.md#motion); it stays mounted while Settings is
