@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   searchMobileTranscripts,
@@ -7,7 +7,7 @@ import {
   type MobileTranscriptHit,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { space, useTheme } from "../../design-system";
+import { space } from "../../design-system";
 import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
@@ -31,6 +31,7 @@ import {
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   readonly id: MobileThreadFilter["mode"];
@@ -59,7 +60,6 @@ export function ThreadsScreen(props: {
   readonly selectedKey?: string | undefined;
 }) {
   const embedded = props.embeddedInSidebar === true;
-  const { colors } = useTheme();
   const { transports, hosts, inboxHostFilter, setInboxHostFilter } = useMobileSession();
   const { rows, loading, refresh, projects, projectName } = useMobileThreads();
   // The place keeps these, so folding or unfolding the phone keeps them too.
@@ -243,7 +243,7 @@ export function ThreadsScreen(props: {
             />
           ) : null}
         </ScrollView>
-        {loading && rows.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
+        {loading && rows.length === 0 ? <SkeletonRows /> : null}
         {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
           <EmptyPlace
             icon="chatbubbles-outline"

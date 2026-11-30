@@ -122,6 +122,7 @@ import {
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 // Shown while the host is unreachable, whether the app's connection or the
 // chat event stream noticed first.
@@ -1604,7 +1605,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     />
                   ) : null}
                   {busy && chat.activeAttempt === undefined ? (
-                    <ActivityIndicator color={colors.accent} />
+                    // A thread being read for the first time shows where its
+                    // turns will stand; one already read only says it is busy.
+                    transcriptRows.length === 0 ? (
+                      <SkeletonRows plain rows={3} testID="mobile-thread-skeleton" />
+                    ) : (
+                      <ActivityIndicator color={colors.accent} />
+                    )
                   ) : null}
                   {error !== undefined ? <Text style={styles.error}>{error}</Text> : null}
                   {turnActions.notice !== undefined ? (

@@ -289,6 +289,7 @@ export const MOBILE_COPY = {
     "A Code thread takes files once it is open. Remove them, or start in another mode.",
   threadEarlierPage: "Showing an earlier part of this thread",
   threadJumpToLatest: "Jump to latest",
+  loadingList: "Loading",
   asksWaiting: (at: number, count: number) => `${at} of ${count} waiting on you`,
   asksPrevious: "Show the one before",
   asksNext: "Show the next one",

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -24,6 +24,7 @@ import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
 export function InboxScreen(props: {
@@ -186,7 +187,7 @@ export function InboxScreen(props: {
             />
           </View>
         )}
-        {loading && rows.length === 0 ? <ActivityIndicator color={colors.accent} /> : null}
+        {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
         {shown.length > 0 ? (
           <ThreadGroup
             inset={embedded}

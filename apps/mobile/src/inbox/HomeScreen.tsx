@@ -1,13 +1,5 @@
 import { useCallback, useMemo } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -28,6 +20,7 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -138,7 +131,6 @@ export function HomeScreen(props: HomeScreenProps) {
           fontSize: typography.pageTitle.fontSize,
           textAlign: "center",
         },
-        loader: { marginVertical: space.md },
         computer: {
           minHeight: 60,
           flexDirection: "row",
@@ -275,7 +267,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 </View>
               ) : null}
 
-              {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
+              {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
               <GroupHeading label={MOBILE_COPY.workspaces} />
               <View style={embedded ? styles.stageCard : undefined}>
                 {hosts.map((host) => {
