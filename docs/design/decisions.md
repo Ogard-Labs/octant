@@ -2516,10 +2516,12 @@ Each thread surface names one action that reads it and a separate action that ac
 - An owner device known only through the hub's roster is not the person: no per-action unlock (maintainer decision, 2026-11-13), its answers ride the five-minute unlock session, and a thread's level rises only through owner posture recovery. See [Hub failover and owner devices](#hub-failover-and-owner-devices).
 - A device that is not the person may click, hover, scroll, press keys in and list the tabs of the host's agent browser, and nothing more. Navigation guards and site approvals apply to every device.
 - A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite. A device the host's own person paired at Full edits and saves checkout files, journaled as that device; every other session reads, and its save is refused before the route (maintainer request, 2026-11-30).
+- For that device a paired browser also opens the thread's Simulator (live view and input under the thread's access) and its Browser (the page live, taken over and handed back) beside the thread. The listener's total-bytes cap no longer cuts the host's streamed answers (maintainer request, 2026-11-30).
 
 Not built yet:
 
 - Terminal, simulator, Canvas and file preview views on the phone: it fills only the conversation and the Browser (`threadSurfacePresentation.ts`), so it does not offer the others.
+- Confirming a Simulator action from a paired browser or phone where the desktop asks natively: a browser page's script could answer such a prompt, so these devices run input only where the thread's access asks nothing (Full access or a live grant).
 
 Status: Partly built. Detail: [Architecture: Security and authority, Remote clients](../architecture.md#security-and-authority).
 

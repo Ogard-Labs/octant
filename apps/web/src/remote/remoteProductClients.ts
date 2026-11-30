@@ -3,6 +3,10 @@ import {
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
 import {
+  createAppleToolchainClient,
+  type AppleToolchainClient,
+} from "@octant/client-runtime/apple-toolchain-client";
+import {
   createThreadVideoResults,
   type ThreadVideoResults,
 } from "@octant/client-runtime/video-generation-client";
@@ -191,6 +195,11 @@ export interface RemoteProductClients {
    * thread, a file elsewhere on the host for its own person alone.
    */
   readonly codeFileListing?: CodeFileListingClient;
+  /**
+   * A Code thread's iOS Simulator: its destinations, its live screen and its
+   * input. The host takes it from a device its own person paired at Full.
+   */
+  readonly appleToolchain?: AppleToolchainClient;
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
@@ -214,9 +223,9 @@ export interface RemoteProductClients {
    */
   readonly canvasHostPerson: PersonPairedCanvasControls;
   /**
-   * Browser captures and the Browser prompts a thread waits on, for a thread's
-   * surfaces. The shell hands it only to a session that acts as the host's
-   * person; there is no live Browser pane over the session.
+   * A thread's Browser over the session: its page, drawn live, taken over and
+   * handed back, its captures and the prompts it waits on. The shell hands it
+   * only to a session that acts as the host's person.
    */
   readonly browserAutomation?: BrowserAutomationClient;
   /** The device's own shell in a local or server Project; the host refuses any other session. */
@@ -399,6 +408,7 @@ export function createRemoteProductClients(
       }),
     }),
     codeFileListing: createCodeFileListingClient(port),
+    appleToolchain: createAppleToolchainClient(port),
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),

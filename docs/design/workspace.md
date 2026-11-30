@@ -1366,6 +1366,20 @@ is the one judged. A server Project's thread places only a path relative to
 its folder, since an absolute one could name either machine. A refusal is
 one line above the editor, naming the path and the host's reason.
 
+### Thread tools in a paired browser
+
+A paired browser's Code thread shows its tools in one row above the
+conversation, and one tool at a time opens beside it, or under it in a
+window narrower than 1200px (maintainer request, 2026-11-30): **Files**
+(below), **Simulator** when the checkout holds an Xcode project, and
+**Browser**. Simulator and Browser are offered to a device the host's own
+person paired at Full, since both drive the computer for them. Simulator is
+the desktop's device pane over the session
+([Device workbench](device-workbench.md#device-pane)); Browser is the
+thread's Browser drawn live, which the person takes over and hands back as
+the desktop's Browser tool does for a paired device. A citation in a reply
+opens Files.
+
 ### Files in a paired browser
 
 A paired browser has no dock, so its Code thread offers **Files** beside the

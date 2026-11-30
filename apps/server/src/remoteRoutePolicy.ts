@@ -40,6 +40,12 @@ import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
 const DEFAULT_RESPONSE_BYTES = 8 * 1_024 * 1_024;
+/** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
+const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
+  "application/x-ndjson",
+  "application/octet-stream",
+  "text/event-stream",
+]);
 const DEFAULT_CONCURRENT_REQUESTS = 32;
 /**
  * The proxy surface's own concurrency, counted apart from every other surface,
@@ -2006,8 +2012,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // Paired-device Browser remote control: one long-lived NDJSON frame/status
   // stream and a bounded 10 MiB file-chooser upload. Matched before the
-  // `/api/browser/` prefix so the stream is not truncated by the default 8 MiB
-  // JSON response cap and file uploads fit the 10 MiB attachment budget.
+  // `/api/browser/` prefix so its request body keeps its own small budget and
+  // file uploads fit the 10 MiB attachment budget; the stream itself passes
+  // uncapped like every streamed product answer.
   {
     kind: "exact" as const,
     path: "/api/browser/remote-control/stream",
@@ -2015,7 +2022,6 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
-    streamsNdjson: true as const,
   },
   {
     kind: "exact" as const,
@@ -2078,7 +2084,6 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     ...("acceptsAnyAttachmentType" in match
       ? { acceptsAnyAttachmentType: match.acceptsAnyAttachmentType }
       : {}),
-    ...("streamsNdjson" in match ? { streamsNdjson: match.streamsNdjson } : {}),
     // An exact route takes a query only when it says so: one naming a Project
     // there, or one that declares `allowQuery` because its own handler reads
     // and bounds the query (the load read's `?detail=vitals`, search's
@@ -2152,8 +2157,6 @@ export interface RemoteRouteDefinition {
    * sends natively.
    */
   readonly acceptsAnyAttachmentType?: true;
-  /** Long-lived NDJSON frame/status stream bounded per-frame by its route, not total bytes. */
-  readonly streamsNdjson?: true;
 }
 
 export type RemoteRouteResponse = Response | undefined;
@@ -2503,9 +2506,20 @@ export function createRemoteRouteHandler(
       release();
       return response;
     }
+    // A streamed product answer runs for as long as its view is open: a
+    // Simulator's frames, a terminal's output, a Browser page, a file watch.
+    // Each route bounds its own frames, and the stream ends when the client
+    // stops reading. The listener's total-bytes cap cut the Simulator's live
+    // view after about eight seconds and a terminal after 8 MiB of output, so
+    // it no longer applies to them (maintainer request, 2026-11-30). A route
+    // that declares its own response budget keeps it, and an ordinary answer
+    // keeps the listener's.
     if (
-      decision.route?.streamsNdjson === true &&
-      response.headers.get("content-type")?.split(";", 1)[0]?.trim() === "application/x-ndjson"
+      decision.surface === "authenticated-product" &&
+      decision.route?.maxResponseBytes === undefined &&
+      STREAMED_MEDIA_TYPES.has(
+        response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
+      )
     ) {
       const headers = new Headers(response.headers);
       for (const [name, value] of decision.headers) headers.set(name, value);

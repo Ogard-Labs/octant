@@ -595,10 +595,16 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   }
 }
 
-function AppleWorkbenchSurface(props: {
+export function AppleWorkbenchSurface(props: {
   readonly client: AppleToolchainClient;
   readonly createUuid: () => string;
   readonly hostBridge?: OctantHostBridge;
+  /**
+   * A paired device's session opens the live view itself: the host answers
+   * the stream, or says the Mac needs its desktop app, so the client need not
+   * vouch for a frame it draws from the session.
+   */
+  readonly liveViewOverSession?: boolean;
   readonly requestApproval?: (request: AppleActionRequest) => Promise<string | undefined>;
   readonly tab: Extract<CodeTab, { readonly kind: "apple-workbench" }>;
   readonly thread: NonNullable<CodeController["activeView"]>["thread"];
@@ -690,11 +696,15 @@ function AppleWorkbenchSurface(props: {
   // The epoch only wakes this surface after the host records a grant; the
   // per-Simulator expiry stays in rememberedInputGrants.
   const [, setRememberedGrantEpoch] = useState(0);
-  const [frameAttach, setFrameAttach] = useState<AppleSimulatorLiveFrameAttach>({
-    kind: "not-attachable",
-    reason:
-      "This client cannot attach a live Simulator frame. Open the thread on the Mac that owns the destination.",
-  });
+  const [frameAttach, setFrameAttach] = useState<AppleSimulatorLiveFrameAttach>(
+    props.liveViewOverSession === true
+      ? { kind: "attachable" }
+      : {
+          kind: "not-attachable",
+          reason:
+            "This client cannot attach a live Simulator frame. Open the thread on the Mac that owns the destination.",
+        },
+  );
   useEffect(() => {
     let active = true;
     void Promise.resolve(props.hostBridge?.getHostCapabilities?.()).then((capabilities) => {

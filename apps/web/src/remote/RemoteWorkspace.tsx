@@ -21,6 +21,13 @@ import { RemoteAccessDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
+import {
+  RemoteCodeSimulator,
+  RemoteThreadBrowser,
+  RemoteThreadToolPanel,
+  type RemoteThreadTool,
+} from "./RemoteThreadTools";
+import { useAppleProjects } from "../apple/useAppleProjects";
 import type { CitedFile } from "../markdown/citedFile";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
@@ -598,6 +605,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly browserAutomation?: RemoteProductClients["browserAutomation"];
     /** Absent where the Files panel is not offered (a desktop window's paired computer). */
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
+    readonly appleToolchain?: RemoteProductClients["appleToolchain"];
   };
   /**
    * False in a desktop window showing a paired computer's threads: the page's
@@ -712,8 +720,25 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     !activeThreadInAct;
   const threadReadOnly = props.readOnly === true || watchingActiveThread;
   const listingClient = props.clients.codeFileListing;
-  const [filesOpen, setFilesOpen] = useState(false);
+  const appleClient = props.clients.appleToolchain;
+  // The person's own tools run on the host for them: the Simulator's input
+  // and the Browser's page are theirs to drive, as at a window.
+  const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
+  const [tool, setTool] = useState<RemoteThreadTool>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
+  // Only the person is offered the Simulator, so only their session reads
+  // the checkout's root for an Xcode project.
+  const appleProjects = useAppleProjects(
+    listingClient === undefined || appleClient === undefined || !props.actsAsHostPerson
+      ? {}
+      : {
+          client: listingClient,
+          threadId: controller.activeView?.thread.id,
+          checkoutId: controller.activeView?.checkout.id,
+          checkoutAvailability: controller.activeView?.checkout.availability,
+        },
+  );
+  const appleProject = appleProjects[0];
   // A cited file belongs to the thread that cited it; another thread starts clean.
   useEffect(() => {
     setCitedRequest(undefined);
@@ -819,19 +844,35 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               client={props.clients.desktop}
             />
           )}
-          {activeThread === undefined || listingClient === undefined ? null : (
-            <OctantButton
-              aria-expanded={filesOpen}
-              className="remote-code-files__toggle"
-              onClick={() => setFilesOpen(!filesOpen)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Files
-            </OctantButton>
+          {activeThread === undefined ? null : (
+            <div aria-label="Thread tools" className="remote-thread-tools" role="toolbar">
+              {(
+                [
+                  ["files", "Files", listingClient !== undefined],
+                  [
+                    "simulator",
+                    "Simulator",
+                    appleProject !== undefined && appleClient !== undefined,
+                  ],
+                  ["browser", "Browser", browserClient !== undefined],
+                ] as const
+              ).map(([id, label, offered]) =>
+                offered ? (
+                  <OctantButton
+                    aria-pressed={tool === id}
+                    key={id}
+                    onClick={() => setTool(tool === id ? undefined : id)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {label}
+                  </OctantButton>
+                ) : null,
+              )}
+            </div>
           )}
-          <div className="remote-code-thread" data-files={filesOpen ? "open" : "closed"}>
+          <div className="remote-code-thread" data-tool={tool === undefined ? "closed" : "open"}>
             <CodeThreadWorkspace
               actsAsHostPerson={props.actsAsHostPerson}
               {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
@@ -852,7 +893,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 ? {}
                 : {
                     onOpenCitedFile: (file: CitedFile) => {
-                      setFilesOpen(true);
+                      setTool("files");
                       setCitedRequest({ file });
                     },
                   })}
@@ -860,15 +901,39 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               threadId={activeThreadId}
               providerGroups={props.providerGroups}
             />
-            {filesOpen && listingClient !== undefined && activeThread !== undefined ? (
+            {tool === "files" && listingClient !== undefined && activeThread !== undefined ? (
               <RemoteCodeFiles
                 controller={controller}
                 editable={props.actsAsHostPerson && !threadReadOnly}
                 key={activeThread.id}
                 listingClient={listingClient}
-                onClose={() => setFilesOpen(false)}
+                onClose={() => setTool(undefined)}
                 {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
               />
+            ) : null}
+            {tool === "simulator" &&
+            appleClient !== undefined &&
+            appleProject !== undefined &&
+            activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Simulator">
+                <RemoteCodeSimulator
+                  client={appleClient}
+                  controller={controller}
+                  key={activeThread.id}
+                  project={appleProject}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {tool === "browser" && browserClient !== undefined && activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
+                <RemoteThreadBrowser
+                  client={browserClient}
+                  key={activeThread.id}
+                  mode="code"
+                  projectId={activeThread.projectId}
+                  threadId={String(activeThread.id)}
+                />
+              </RemoteThreadToolPanel>
             ) : null}
           </div>
         </>

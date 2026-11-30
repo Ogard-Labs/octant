@@ -249,7 +249,9 @@ export function deviceFailureSentence(
     case "input-not-allowed":
       return `Allow input to this ${noun} first.`;
     case "cannot-confirm":
-      return `This window cannot confirm ${word} actions. Approve from the desktop app.`;
+      // Only a paired browser or phone gets here; a desktop window always
+      // has its native confirmation.
+      return `This device can't confirm ${word} actions. Approve on the computer, or set the thread to Full access.`;
     case "not-approved":
       return `The ${word} action was not approved, so nothing ran.`;
     case "no-answer":
@@ -334,7 +336,10 @@ export function deviceProblemFor<Intent extends { readonly kind: string }>(
     case "input-not-allowed":
       return { message: `Allow input on ${name} first.`, ...allow };
     case "cannot-confirm":
-      return { message: "This window can't approve device actions; use the desktop app." };
+      return {
+        message:
+          "This device can't approve device actions. Approve on the computer, or set the thread to Full access.",
+      };
     case "not-approved":
       return { message: "Nothing ran, because it wasn't approved.", ...tryAgain(failure.intent) };
     case "no-answer":

@@ -389,6 +389,89 @@ describe("RemoteWorkspace", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Files" })).toBeNull());
   });
 
+  it("offers a paired person the thread's Simulator when its folder holds an Xcode project, and its Browser", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const list = vi.fn(async () => ({
+      status: "listed",
+      listing: {
+        kind: "code-file-listing",
+        threadId: coordinator.id,
+        checkoutId: coordinator.checkoutId,
+        entries: [{ kind: "directory", path: "Divetools.xcodeproj" }],
+        truncated: false,
+        observedAt: now,
+      },
+    }));
+    const discover = vi.fn(() => new Promise<never>(() => undefined));
+    const codeFileListing = {
+      list,
+      watch: vi.fn(async function* () {}),
+      search: vi.fn(),
+    } as unknown as NonNullable<RemoteProductClients["codeFileListing"]>;
+    const appleToolchain = {
+      discover,
+      snapshot: vi.fn(() => new Promise<never>(() => undefined)),
+      execute: vi.fn(),
+      cancel: vi.fn(),
+      readScreenshot: vi.fn(),
+      watchScreen: vi.fn(),
+    } as unknown as NonNullable<RemoteProductClients["appleToolchain"]>;
+    // Every Browser read stays pending, so the pane draws its waiting state;
+    // each method keeps one identity, as a real client's do.
+    const pending = new Map<PropertyKey, unknown>();
+    const browserAutomation = new Proxy(
+      {},
+      {
+        get: (_target, property) => {
+          if (typeof property === "symbol" || property === "then") return undefined;
+          if (property === "pairedControl") return undefined;
+          if (!pending.has(property)) {
+            pending.set(
+              property,
+              vi.fn(() => new Promise<never>(() => undefined)),
+            );
+          }
+          return pending.get(property);
+        },
+      },
+    ) as unknown as NonNullable<RemoteProductClients["browserAutomation"]>;
+    const { rerender } = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, codeFileListing, appleToolchain, browserAutomation }}
+        connected
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    fireEvent.click(await within(tools).findByRole("button", { name: "Simulator" }));
+    expect(await screen.findByRole("region", { name: "Simulator" })).toBeVisible();
+    await waitFor(() =>
+      expect(discover).toHaveBeenCalledWith(
+        expect.objectContaining({ projectPath: "Divetools.xcodeproj", threadId: coordinator.id }),
+        expect.anything(),
+      ),
+    );
+    // One tool beside the thread at a time.
+    fireEvent.click(within(tools).getByRole("button", { name: "Browser" }));
+    expect(await screen.findByRole("region", { name: "Browser" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Simulator" })).toBeNull();
+
+    // A session that is not the host's person is offered neither.
+    rerender(
+      <RemoteWorkspace
+        clients={{ ...clients, codeFileListing, appleToolchain, browserAutomation }}
+        connected
+        mode="code"
+      />,
+    );
+    const restrictedTools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    expect(within(restrictedTools).queryByRole("button", { name: "Simulator" })).toBeNull();
+    expect(within(restrictedTools).queryByRole("button", { name: "Browser" })).toBeNull();
+  });
+
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {
     const { clients, code, executeOperation, getWorkerId } = coordinatorFixture();
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);

@@ -22389,7 +22389,15 @@ approval-gated` command that undoes it. The terminal shows no one-time
     grant closes the upstream socket and cuts the response before the call
     that closed it returns. `OPTIONS` is not relayed. The listener admits
     bodies up to the relay's 8 MiB, and up to 10 MiB on each mode's
-    attachment upload route; every other route keeps its own budget.
+    attachment upload route; every other route keeps its own budget. The
+    host's own streamed answers on the product surface (NDJSON, framed
+    octet-stream and server-sent events: a Simulator's frames, a terminal's
+    output, a Browser page, a file watch) pass with no total-bytes cap unless
+    their route declares a budget, each bounded per frame by its route and
+    ended when the device stops reading; an ordinary answer keeps the
+    listener's 8 MiB. The cap had cut a Simulator's live view after about
+    eight seconds and a terminal after 8 MiB of output (maintainer request,
+    2026-11-30).
   - **WebSockets.** The relay route is the only one that switches a
     connection: a signed `GET` asking to upgrade to `websocket` takes the same
     checks as any relayed request, then the host opens a WebSocket to the
