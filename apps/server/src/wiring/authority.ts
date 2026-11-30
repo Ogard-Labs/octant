@@ -42,7 +42,6 @@ import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import {
   readDeviceAccessLevel,
-  readDeviceApprovedByPerson,
   readDeviceRegistration,
   readRemoteSessionInvalidation,
 } from "../persistence/remoteAccessProjection";
@@ -118,7 +117,10 @@ export function codeParentActiveTurnFrom(
 }
 
 export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence"> &
-  Pick<FoundationsWiring, "browserAuthority" | "workThreadProjection" | "resolveThreadStrict"> & {
+  Pick<
+    FoundationsWiring,
+    "browserAuthority" | "personDevices" | "workThreadProjection" | "resolveThreadStrict"
+  > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
@@ -126,7 +128,7 @@ export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence">
   };
 
 export function wireAuthority(deps: AuthorityDependencies) {
-  const { browserAuthority, options, persistence, workThreadProjection } = deps;
+  const { browserAuthority, options, persistence, personDevices, workThreadProjection } = deps;
 
   const bindingReceiptStore = new DurableBindingReceiptStore(persistence.connection);
   const processAuthorityClock = new ProcessAuthorityClock();
@@ -275,7 +277,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
   // do. A device paired below Full is not the person, whatever its approval.
   const isRestrictedDeviceScope = createRestrictedDeviceScope({
     isPairedDeviceScope,
-    approvedByPerson: (deviceId) => readDeviceApprovedByPerson(persistence.connection, deviceId),
+    approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
   const isPairedDeviceSessionCurrent = (
@@ -286,7 +288,12 @@ export function wireAuthority(deps: AuthorityDependencies) {
     },
     sessionNow?: () => number,
   ): boolean =>
-    checkPairedDeviceSessionCurrent(persistence.connection, principal, (sessionNow ?? Date.now)());
+    checkPairedDeviceSessionCurrent(
+      persistence.connection,
+      principal,
+      (sessionNow ?? Date.now)(),
+      personDevices.isPersonDevice,
+    );
   const isAuthenticatedPairedDeviceSessionCurrent = (
     principal: Extract<ClientPrincipal, { kind: "remote-device" }>,
     sessionNow?: () => number,
@@ -306,7 +313,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       registration === undefined ||
       !isDeviceRegistrationCurrent(registration, Date.now()) ||
       registration.credentialGeneration !== credentialGeneration ||
-      !readDeviceApprovedByPerson(persistence.connection, deviceId) ||
+      !personDevices.isPersonDevice(deviceId) ||
       // Lowered below Full while its request waited: no longer the person.
       readDeviceAccessLevel(persistence.connection, deviceId) !== "full"
     ) {

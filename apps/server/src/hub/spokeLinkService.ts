@@ -50,6 +50,7 @@ import {
   introduceGuests,
   newDevicePrivateAddress,
   newMemberConfirmationSigningPayload,
+  ownerDeviceActsAsPerson,
   peerGrantReadThreadsScope,
   reconcileHeldGrants,
   rosterMemberWebOrigin,
@@ -72,6 +73,7 @@ import {
   ownerEntries,
   ownerListView,
   readRosterOwners,
+  withOwnerUnlockRequirement,
   withoutOwner,
   type OwnerCandidateView,
   type OwnerChange,
@@ -119,6 +121,10 @@ export interface SpokeDevicePort {
   readonly deviceActive: (deviceId: string) => boolean;
   /** Ends these devices' open sessions because Act was withdrawn; each stays registered. */
   readonly endActSessions: (deviceIds: ReadonlyArray<string>) => void;
+  /** The key of the device registration this host made, by fingerprint. */
+  readonly deviceKeyFingerprint: (deviceId: string) => string | undefined;
+  /** Ends these devices' open sessions because they stopped acting as the person here; each stays registered. */
+  readonly endOwnerSessions: (deviceIds: ReadonlyArray<string>) => void;
 }
 
 /** Reads one device's lifecycle from the host's device list under the pairing's own expiry policy. */
@@ -206,6 +212,8 @@ export interface SpokeLinkOptions {
       | "guest-dropped"
       | "owner-added"
       | "owner-removed"
+      | "owner-unlock-required-on"
+      | "owner-unlock-required-off"
       | "new-member-alerted"
       | "new-member-confirmed"
       | "new-member-removed"
@@ -608,6 +616,81 @@ export class SpokeLinkService {
       .map((entry) => entry.deviceId);
   }
 
+  /**
+   * Whether a device this spoke made for a roster guest acts here as the
+   * spoke's own person: an owner on this spoke's list, with the key the
+   * registration holds, while Owners is ticked and no unlock is required of
+   * it. Read from the held state at each asking, so removing the owner,
+   * unticking Owners or a roster that drops the member ends it at the next
+   * request.
+   */
+  ownerDeviceActsAsPerson(deviceId: string): boolean {
+    const link = this.#options.state.load().link;
+    if (link === undefined || link.removed === true) return false;
+    return this.#actsAsPerson(link, deviceId);
+  }
+
+  #actsAsPerson(link: HubLinkState, deviceId: string): boolean {
+    const guest = (link.guestDevices ?? []).find((entry) => entry.deviceId === deviceId);
+    if (guest === undefined) return false;
+    const identityKeyFingerprint = this.#options.devices()?.deviceKeyFingerprint(deviceId);
+    if (identityKeyFingerprint === undefined) return false;
+    return ownerDeviceActsAsPerson({
+      host: "spoke",
+      grant: link.grant,
+      owners: ownerEntries(link.owners ?? []),
+      roster: link.roster.roster,
+      memberId: guest.memberId,
+      identityKeyFingerprint,
+    });
+  }
+
+  /**
+   * Ends what a device had open as the person once a change here took that
+   * standing away, as unticking Act does for what was opened under Act: a
+   * session must not outlive the rule it was opened under. The device stays
+   * paired and signs in again under the rules it has now.
+   */
+  #endLostOwnerStanding(before: HubLinkState): void {
+    const after = this.#options.state.load().link;
+    const lost = (before.guestDevices ?? [])
+      .map((entry) => entry.deviceId)
+      .filter(
+        (deviceId) =>
+          this.#actsAsPerson(before, deviceId) &&
+          (after === undefined || after.removed === true || !this.#actsAsPerson(after, deviceId)),
+      );
+    if (lost.length > 0) this.#options.devices()?.endOwnerSessions(lost);
+  }
+
+  /**
+   * Sets whether one owner device must unlock for each action here; the caller
+   * has checked who may ask. Off, the default, the device acts as the person.
+   */
+  setOwnerRequiresUnlock(
+    memberId: string,
+    required: boolean,
+    principal: AuditActingPrincipal,
+  ): OwnerChange {
+    const state = this.#options.state.load();
+    const link = state.link;
+    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
+    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    const owners = withOwnerUnlockRequirement(link.owners ?? [], memberId, required);
+    const target = owners?.find((owner) => String(owner.memberId) === memberId);
+    if (owners === undefined || target === undefined) {
+      return { status: "refused", kind: "not-an-owner", memberId };
+    }
+    this.#options.state.save({ ...state, link: { ...link, owners } });
+    this.#options.record({
+      change: required ? "owner-unlock-required-on" : "owner-unlock-required-off",
+      actingPrincipal: principal,
+      memberId: target.memberId,
+    });
+    this.#endLostOwnerStanding(link);
+    return { status: "changed", owners: ownerListView(owners) };
+  }
+
   /** Adds devices to this spoke's owner list; the caller has checked who may ask. */
   addOwners(
     candidates: ReadonlyArray<OwnerCandidate>,
@@ -651,6 +734,7 @@ export class SpokeLinkService {
       actingPrincipal: principal,
       memberId: target.memberId,
     });
+    this.#endLostOwnerStanding(link);
     return { status: "changed", owners: ownerListView(remaining) };
   }
 
@@ -1334,6 +1418,8 @@ export class SpokeLinkService {
       const deviceIds = (link.guestDevices ?? []).map((entry) => entry.deviceId);
       if (deviceIds.length > 0) this.#options.devices()?.endActSessions(deviceIds);
     }
+    // Unticking Owners takes an owner device's standing as the person away.
+    this.#endLostOwnerStanding(link);
     return { status: "changed", grant };
   }
 

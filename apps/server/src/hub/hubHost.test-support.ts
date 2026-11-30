@@ -119,7 +119,10 @@ import {
   type ThreadMoveSourceHost,
 } from "./threadMoveService";
 import { createThreadMoveStateStore } from "./threadMoveStateStore";
-import { HUB_ACT_WITHDRAWN_REASON } from "../remoteCredentialLifecycleService";
+import {
+  HUB_ACT_WITHDRAWN_REASON,
+  HUB_OWNER_STANDING_ENDED_REASON,
+} from "../remoteCredentialLifecycleService";
 import { PairedDeviceAlerts } from "../remote/pairedDeviceAlerts";
 
 /** What a test host's services did for applied offers. */
@@ -546,6 +549,9 @@ export async function startHubTestHost(input: {
         deviceLifecycleAt(administration.listDevices(), deviceId, now),
       deviceOrigin: (deviceId) =>
         administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
+      endOwnerSessions: (deviceIds) => {
+        current.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
+      },
     };
   };
   const pairedDeviceAlerts = new PairedDeviceAlerts({
@@ -593,6 +599,10 @@ export async function startHubTestHost(input: {
         deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
         endActSessions: (deviceIds) => {
           current.endDeviceSessions(deviceIds, HUB_ACT_WITHDRAWN_REASON);
+        },
+        deviceKeyFingerprint: (deviceId) => current.pairedDeviceKeyFingerprint(deviceId),
+        endOwnerSessions: (deviceIds) => {
+          current.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
         },
       };
     },
@@ -1175,6 +1185,8 @@ export async function startHubTestHost(input: {
       signing: identity.signing,
       webAssets: () => Promise.resolve(new Response("web", { status: 200 })),
       hubLink,
+      ownerDeviceActsAsPerson: (deviceId) =>
+        hub.ownerDeviceActsAsPerson(deviceId) || spoke.ownerDeviceActsAsPerson(deviceId),
       pushStatus: () => directPush.pushStatusForPhone(spokePush.granted()),
       relayAddressFor: (deviceId) => spokeRelay.relayAddressFor(deviceId),
       onDeviceRemoved: (deviceId) => {

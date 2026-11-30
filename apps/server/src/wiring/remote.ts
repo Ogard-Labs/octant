@@ -301,7 +301,10 @@ import type { WorkWiring } from "./work";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
 import type { RoutesWiring } from "./routes";
-import { HUB_ACT_WITHDRAWN_REASON } from "../remoteCredentialLifecycleService";
+import {
+  HUB_ACT_WITHDRAWN_REASON,
+  HUB_OWNER_STANDING_ENDED_REASON,
+} from "../remoteCredentialLifecycleService";
 
 /** How long a thread purge waits for a worktree cleanup or restore before it fails and is tried again. */
 const PURGE_RECEIPT_WAIT_MS = 30_000;
@@ -430,7 +433,7 @@ export type RemoteDependencies = {
   > &
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict"> &
-  Pick<FoundationsWiring, "hostMemoryGuard" | "providerRuntimeRegistry"> &
+  Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled"> &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
@@ -796,6 +799,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const services = resolveRemoteGatewayServices();
       const gateway = createRemoteGateway({
         ...services,
+        ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
         listenerKeyTransition: () => listenerCertificates.transition(),
         productDispatch: services.productDispatch ?? authenticatedProductDispatch,
         hubLink:
@@ -938,6 +942,9 @@ export function wireRemote(deps: RemoteDependencies) {
         deviceLifecycleAt(administration.listDevices(), deviceId, now),
       deviceOrigin: (deviceId) =>
         administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
+      endOwnerSessions: (deviceIds) => {
+        gateway.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
+      },
     };
   };
   const hubService = new HubService({
@@ -1140,6 +1147,10 @@ export function wireRemote(deps: RemoteDependencies) {
         deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
         endActSessions: (deviceIds) => {
           gateway.endDeviceSessions(deviceIds, HUB_ACT_WITHDRAWN_REASON);
+        },
+        deviceKeyFingerprint: (deviceId) => gateway.pairedDeviceKeyFingerprint(deviceId),
+        endOwnerSessions: (deviceIds) => {
+          gateway.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
         },
       };
     },
@@ -1378,6 +1389,13 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   pairedMergeUnlockSlot.bind(pairedMergeUnlock);
   hubActScopeSlot.bind(hubActScopeFromHost({ hub: hubService, spoke: spokeLinkService }));
+  // A device is tied to one member on one side: a member's window on the hub,
+  // a guest on a spoke. Either side's own owner list can make it the person.
+  deps.personDevices.honorOwnerDevices(
+    (deviceId) =>
+      hubService.ownerDeviceActsAsPerson(deviceId) ||
+      spokeLinkService.ownerDeviceActsAsPerson(deviceId),
+  );
   const ownerApprovalAnswerUnlock = new OwnerApprovalAnswerUnlock({
     state: hubStateStore,
     record: recordHubMembership,

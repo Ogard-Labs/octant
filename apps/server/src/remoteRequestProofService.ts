@@ -693,10 +693,13 @@ export function isPairedDeviceSessionCurrent(
   connection: SqliteConnection,
   principal: DeviceSessionBinding,
   nowMs: number,
+  /** The host's one answer to whether a device is its person's own; read now, since an owner's standing can end. */
+  isPersonDevice: (deviceId: string) => boolean = (deviceId) =>
+    readDeviceApprovedByPerson(connection, deviceId),
 ): boolean {
   return (
     isDeviceSessionCurrent(connection, principal, nowMs) &&
-    readDeviceApprovedByPerson(connection, String(principal.deviceId))
+    isPersonDevice(String(principal.deviceId))
   );
 }
 

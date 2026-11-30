@@ -13,10 +13,13 @@ import { hubRosterSigningPayload, newMemberConfirmationSigningPayload } from "@o
 import {
   admitGuestOnSpoke,
   createInMemoryDeviceKeyStore,
+  createPairingDeviceKeyAdapter,
+  createRemoteConnection,
   guestSpokeTargets,
   joinHubAsGuest,
   type PinnedListenerTransportPort,
 } from "@octant/client-runtime";
+import { principalActsAsHostPerson } from "../clientPrincipal";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { publicKeyFingerprint } from "./hubCrypto";
 import { HUB_OWNER_ROUTES } from "./hubOwnerRoutes";
@@ -63,7 +66,9 @@ async function joinHub(
   if (finished.status !== "joined") throw new Error(JSON.stringify(finished));
 }
 
-async function startHosts(count: number) {
+type ProductDispatch = NonNullable<Parameters<typeof startHubTestHost>[0]["productDispatch"]>;
+
+async function startHosts(count: number, laptopProductDispatch?: ProductDispatch) {
   const network = new HubTestNetwork();
   const hosts: HubTestHost[] = [];
   for (const [index, name] of ["Mac mini", "Laptop", "Phone", "Tablet"].slice(0, count).entries()) {
@@ -73,6 +78,9 @@ async function startHosts(count: number) {
         address: `100.101.102.${103 + index}`,
         network,
         cleanups,
+        ...(name === "Laptop" && laptopProductDispatch !== undefined
+          ? { productDispatch: laptopProductDispatch }
+          : {}),
       }),
     );
   }
@@ -80,8 +88,8 @@ async function startHosts(count: number) {
 }
 
 /** A hub, a laptop spoke, and a phone that is the hub's first owner; the laptop's person has not listed it yet. */
-async function startOwnerWorld() {
-  const { network, hosts } = await startHosts(3);
+async function startOwnerWorld(laptopProductDispatch?: ProductDispatch) {
+  const { network, hosts } = await startHosts(3, laptopProductDispatch);
   const [hub, spoke, phone] = hosts as [HubTestHost, HubTestHost, HubTestHost];
   const authenticator = softwareAuthenticator();
   hub.hub.enable(window);
@@ -828,12 +836,13 @@ async function joinGuest(
 ) {
   const minted = hub.hub.mintJoinCode({ owner: ownerUnlockPublicKey !== undefined });
   if (minted.status !== "minted") throw new Error(minted.status);
+  const deviceKey = createInMemoryDeviceKeyStore();
   const started = await joinHubAsGuest({
     code: minted.code,
     deviceLabel: label,
     transport: guestTransport(network),
     webBuildVersion: "test",
-    deviceKeyStore: createInMemoryDeviceKeyStore(),
+    deviceKeyStore: deviceKey,
     ...(ownerUnlockPublicKey === undefined ? {} : { ownerUnlockPublicKey }),
   });
   if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
@@ -862,7 +871,7 @@ async function joinGuest(
       deviceLabel: label,
       transport: guestTransport(network),
     });
-  return { memberId: String(memberId), knock, record: finished.record };
+  return { memberId: String(memberId), knock, record: finished.record, deviceKey };
 }
 
 async function startTablet(network: HubTestNetwork): Promise<HubTestHost> {
@@ -1107,6 +1116,184 @@ describe("which phones a spoke tells about a move held for an owner", () => {
 
     expect(spoke.spoke.ownerDeviceIds()).toEqual([pocketDevice.deviceId]);
   });
+});
+
+describe("an owner device acting as the spoke's person", () => {
+  /** A spoke with two admitted phones: Pocket, which joined with an owner code, and Other, which did not. */
+  async function startWithPhones(laptopProductDispatch?: ProductDispatch) {
+    const world = await startOwnerWorld(laptopProductDispatch);
+    const { network, hub, spoke } = world;
+    const pocketKey = softwareAuthenticator();
+    const pocket = await joinGuest(hub, network, spoke, "Pocket", pocketKey.publicKey);
+    const other = await joinGuest(hub, network, spoke, "Other");
+    const pocketDevice = await pocket.knock();
+    const otherDevice = await other.knock();
+    if (pocketDevice.status !== "admitted" || otherDevice.status !== "admitted") {
+      throw new Error(JSON.stringify({ pocketDevice, otherDevice }));
+    }
+    const listed = pocket.record.roster.roster.members.find(
+      (member) => String(member.memberId) === pocket.memberId,
+    );
+    if (listed === undefined) throw new Error("The roster does not list the guest.");
+    const listPocket = () =>
+      spoke.spoke.addOwners(
+        [
+          {
+            memberId: decodeMemberId(pocket.memberId),
+            identityKeyFingerprint: listed.identityKeyFingerprint,
+            unlockKeyFingerprint: pocketKey.fingerprint,
+          },
+        ],
+        window,
+      );
+    return {
+      ...world,
+      pocket,
+      pocketDeviceId: pocketDevice.deviceId,
+      otherDeviceId: otherDevice.deviceId,
+      listPocket,
+    };
+  }
+
+  it("is the person only once the spoke's own list names it, and never for a phone the list does not name", async () => {
+    const { spoke, pocketDeviceId, otherDeviceId, listPocket } = await startWithPhones();
+
+    // Admitted through the hub's roster, with the roster's owner mark: still not this spoke's owner.
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(false);
+
+    expect(listPocket().status).toBe("changed");
+
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(true);
+    expect(spoke.spoke.ownerDeviceActsAsPerson(otherDeviceId)).toBe(false);
+    // No level to show or set: it is the person or it is under the hub's rules.
+    expect(spoke.administration.deviceAccessLevel(pocketDeviceId)).toBeUndefined();
+  });
+
+  it("keeps only its hub grant while the spoke leaves Owners unticked", async () => {
+    const { spoke, pocketDeviceId, listPocket } = await startWithPhones();
+    expect(listPocket().status).toBe("changed");
+
+    spoke.spoke.setGrant(GRANT_WITHOUT_OWNERS, window);
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(false);
+
+    spoke.spoke.setGrant(GRANT_WITH_STATUS, window);
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(true);
+  });
+
+  it("goes back to the unlock rules while the person requires an unlock of it, and each change is journaled", async () => {
+    const { spoke, pocket, pocketDeviceId, listPocket } = await startWithPhones();
+    expect(listPocket().status).toBe("changed");
+
+    const required = spoke.spoke.setOwnerRequiresUnlock(pocket.memberId, true, window);
+
+    expect(required).toMatchObject({
+      status: "changed",
+      owners: [{ memberId: pocket.memberId, requiresUnlock: true }],
+    });
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(false);
+
+    const lifted = spoke.spoke.setOwnerRequiresUnlock(pocket.memberId, false, window);
+
+    expect(lifted.status).toBe("changed");
+    if (lifted.status !== "changed") throw new Error(lifted.status);
+    expect(lifted.owners[0]).not.toHaveProperty("requiresUnlock");
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(true);
+    expect(
+      spoke.records
+        .filter((record) => record.change.startsWith("owner-unlock-required"))
+        .map((record) => [record.change, record.actingPrincipal, record.memberId]),
+    ).toEqual([
+      ["owner-unlock-required-on", window, pocket.memberId],
+      ["owner-unlock-required-off", window, pocket.memberId],
+    ]);
+  });
+
+  it("refuses to require an unlock of a member that is not on the spoke's list", async () => {
+    const { spoke, pocket } = await startWithPhones();
+
+    expect(spoke.spoke.setOwnerRequiresUnlock(pocket.memberId, true, window)).toEqual({
+      status: "refused",
+      kind: "not-an-owner",
+      memberId: pocket.memberId,
+    });
+  });
+
+  it("is not the person when the device's key is not the one the spoke confirmed", async () => {
+    const { spoke, pocket, pocketDeviceId, listPocket } = await startWithPhones();
+    expect(listPocket().status).toBe("changed");
+    // The list pins the key the person compared. A list that names another key
+    // for this member is a different device, whatever device the roster led to.
+    const state = spoke.state.load();
+    if (state.link === undefined) throw new Error("Not a spoke.");
+    spoke.state.save({
+      ...state,
+      link: {
+        ...state.link,
+        owners: (state.link.owners ?? []).map((owner) =>
+          String(owner.memberId) === pocket.memberId
+            ? { ...owner, identityKeyFingerprint: "f".repeat(64) }
+            : owner,
+        ),
+      },
+    });
+
+    expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(false);
+  });
+
+  it("reaches the spoke's product routes as its person from a signed-in session, and no longer once the person removes it", async () => {
+    const handed: Array<{ readonly deviceId: string; readonly asPerson: boolean }> = [];
+    const { network, spoke, pocket, pocketDeviceId, listPocket } = await startWithPhones(
+      async (handoff) => {
+        handed.push({
+          deviceId: String(handoff.principal.deviceId),
+          asPerson: principalActsAsHostPerson(handoff.principal),
+        });
+        return Response.json({});
+      },
+    );
+    const pin = spoke.listener.tlsPin;
+    if (pin === null) throw new Error("The spoke has no pinned certificate.");
+    const pinned = guestTransport(network)({
+      origin: spoke.origin,
+      trust: { current: { kind: "pinned", pin } },
+    });
+    if (pinned.status !== "available") throw new Error("The spoke cannot be reached.");
+    const signIn = async () => {
+      const connection = createRemoteConnection({
+        origin: spoke.origin,
+        webBuildVersion: "0.1.0",
+        fetch: pinned.fetch,
+        deviceKey: createPairingDeviceKeyAdapter(pocket.deviceKey, pocket.record.deviceKeyId),
+        knownDevice: {
+          hostId: decodeStableHostId(spoke.hostId),
+          deviceId: pocketDeviceId,
+          credentialGeneration: 1,
+          hostKeyFingerprint: publicKeyFingerprint(spoke.hostPublicKey),
+        },
+      });
+      cleanups.push(() => connection.disconnect());
+      await connection.connect();
+      return connection;
+    };
+    const ask = (connection: Awaited<ReturnType<typeof signIn>>) =>
+      connection.authenticatedFetch({ method: "GET", path: "/api/projects" });
+
+    // Before the spoke's person lists it: a device the hub introduced.
+    await ask(await signIn());
+    expect(handed).toEqual([{ deviceId: pocketDeviceId, asPerson: false }]);
+
+    expect(listPocket().status).toBe("changed");
+    const asOwner = await signIn();
+    await ask(asOwner);
+    expect(handed.at(-1)).toEqual({ deviceId: pocketDeviceId, asPerson: true });
+
+    expect(spoke.spoke.removeOwner(pocket.memberId, window).status).toBe("changed");
+    // What it had open as the person ended with that standing.
+    await ask(asOwner).catch(() => undefined);
+    await ask(await signIn());
+    expect(handed.filter((entry) => entry.asPerson)).toHaveLength(1);
+    expect(handed.at(-1)).toEqual({ deviceId: pocketDeviceId, asPerson: false });
+  }, 30_000);
 });
 
 describe("new-member alerts on a spoke", () => {

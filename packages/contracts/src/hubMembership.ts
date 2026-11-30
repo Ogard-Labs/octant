@@ -44,6 +44,8 @@ export const HubMembershipChange = Schema.Literals([
   "guest-dropped",
   "owner-added",
   "owner-removed",
+  "owner-unlock-required-on",
+  "owner-unlock-required-off",
   "new-member-alerted",
   "new-member-confirmed",
   "new-member-removed",

@@ -34,6 +34,7 @@ import {
   newDevicePrivateAddress,
   newMemberConfirmationSigningPayload,
   orderStandbys,
+  ownerDeviceActsAsPerson,
   OWNER_ADMINISTRATION_SESSION_MS,
   OWNER_UNLOCK_LIFETIME_MS,
   ownerPostureUnlockClass,
@@ -793,6 +794,76 @@ describe("honorOwner", () => {
         identityKeyFingerprint: key(4),
       }),
     ).toEqual({ status: "not-owner", kind: "not-in-roster" });
+  });
+});
+
+describe("an owner device acting as the host's person", () => {
+  const listed: HostOwnerEntry = {
+    memberId: memberId(4),
+    identityKeyFingerprint: key(4),
+    unlockKeyFingerprint: key(8),
+  };
+  const owners: HostOwnerEntry[] = [listed];
+  const held = roster(5, [...baseMembers, member(5, "spoke", true)]);
+  const judge = (overrides: Partial<Parameters<typeof ownerDeviceActsAsPerson>[0]> = {}) =>
+    ownerDeviceActsAsPerson({
+      host: "spoke",
+      grant: defaultHubGrant(),
+      owners,
+      roster: held,
+      memberId: memberId(4),
+      identityKeyFingerprint: key(4),
+      ...overrides,
+    });
+
+  it("acts as the person, with no unlock, on a spoke that honors owners and on the hub", () => {
+    expect(judge()).toBe(true);
+    expect(judge({ host: "hub", grant: undefined })).toBe(true);
+  });
+
+  it("keeps only its hub grant on a spoke that left Owners unticked", () => {
+    expect(judge({ grant: { items: ["roster", "act"], actProjects: [] } })).toBe(false);
+    expect(judge({ grant: undefined })).toBe(false);
+  });
+
+  it("is not the person when this host never listed it, whatever the roster marks", () => {
+    expect(judge({ memberId: memberId(5), identityKeyFingerprint: key(5) })).toBe(false);
+  });
+
+  it("is not the person when its key is not the one this host confirmed", () => {
+    expect(judge({ identityKeyFingerprint: key(7) })).toBe(false);
+  });
+
+  it("is not the person once the roster no longer lists it, and never for the hub or a standby", () => {
+    expect(judge({ roster: roster(6, baseMembers.slice(0, 3)) })).toBe(false);
+    const withHub: HostOwnerEntry[] = [
+      ...owners,
+      { memberId: memberId(1), identityKeyFingerprint: key(1), unlockKeyFingerprint: key(8) },
+      { memberId: memberId(2), identityKeyFingerprint: key(2), unlockKeyFingerprint: key(8) },
+    ];
+    expect(judge({ owners: withHub, memberId: memberId(1), identityKeyFingerprint: key(1) })).toBe(
+      false,
+    );
+    expect(judge({ owners: withHub, memberId: memberId(2), identityKeyFingerprint: key(2) })).toBe(
+      false,
+    );
+  });
+
+  it("keeps the unlock rules while the person requires an unlock of that device", () => {
+    const required: HostOwnerEntry[] = [{ ...listed, requiresUnlock: true }];
+    expect(judge({ owners: required })).toBe(false);
+    // The owner routes still honor it: a fresh unlock opens each action.
+    expect(
+      authorizeOwnerRequest({
+        host: "spoke",
+        grant: defaultHubGrant(),
+        owners: required,
+        roster: held,
+        memberId: memberId(4),
+        identityKeyFingerprint: key(4),
+        unlock: "fresh",
+      }).status,
+    ).toBe("allowed");
   });
 });
 

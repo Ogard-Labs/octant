@@ -181,6 +181,7 @@ export function ownerEntries(
     memberId: owner.memberId,
     identityKeyFingerprint: owner.identityKeyFingerprint,
     unlockKeyFingerprint: owner.unlockKeyFingerprint,
+    ...(owner.requiresUnlock === true ? { requiresUnlock: true as const } : {}),
   }));
 }
 
@@ -192,7 +193,26 @@ export function ownerListView(
     name: owner.name,
     identityKeyFingerprint: owner.identityKeyFingerprint,
     unlockKeyFingerprint: owner.unlockKeyFingerprint,
+    ...(owner.requiresUnlock === true ? { requiresUnlock: true as const } : {}),
   }));
+}
+
+/**
+ * The owner list with one owner's unlock requirement set, or undefined when
+ * the list does not name that member. The flag is stored only while on, so a
+ * list written before it existed reads as every owner acting as the person.
+ */
+export function withOwnerUnlockRequirement(
+  owners: ReadonlyArray<HostOwnerRecord>,
+  memberId: HubMemberId | string,
+  required: boolean,
+): ReadonlyArray<HostOwnerRecord> | undefined {
+  if (!owners.some((owner) => String(owner.memberId) === String(memberId))) return undefined;
+  return owners.map((owner) => {
+    if (String(owner.memberId) !== String(memberId)) return owner;
+    const { requiresUnlock: _previous, ...rest } = owner;
+    return required ? { ...rest, requiresUnlock: true as const } : rest;
+  });
 }
 
 export function withoutOwner(
