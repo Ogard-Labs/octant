@@ -1703,13 +1703,13 @@ describe("design frame pages", () => {
         frameId: "phone",
         title: "Phone",
         customSize: { width: 390, height: 844 },
-        html: "<h1>Mobile</h1>",
+        html: '<h1>Mobile</h1><a href="#desktop">Desktop</a>',
       },
       {
         frameId: "desktop",
         title: "Desktop",
         customSize: { width: 1440, height: 900 },
-        html: "<h1>Desktop</h1>",
+        html: '<h1>Desktop</h1><a href="#phone">Mobile</a>',
       },
     ];
 
@@ -1732,8 +1732,9 @@ describe("design frame pages", () => {
     expect(desktopRes.status).toBe(200);
     const desktopPage = await desktopRes.text();
     expect(desktopPage).toContain('content="width=1440"');
-    expect(desktopPage).toContain("<h1>Desktop</h1>");
-    expect(desktopPage).not.toContain("<h1>Mobile</h1>");
+    expect(desktopPage).toContain('<div class="octant-frame" id="desktop" data-start>');
+    expect(desktopPage).toContain('<div class="octant-frame" id="phone">');
+    expect(desktopPage).not.toContain('id="phone" data-start');
 
     const runningShare = await create(
       createBody([

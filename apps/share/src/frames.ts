@@ -167,10 +167,8 @@ function themeStyles(): string {
 }
 
 export interface RenderDesignFramePageOptions {
-  /** Frame to display initially (or exclusively when `singleFrame` is true). */
+  /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
   readonly frameId?: string;
-  /** Render only the requested frame so mixed-size static frames keep their own viewport. */
-  readonly singleFrame?: boolean;
 }
 
 /**
@@ -210,10 +208,11 @@ export function renderDesignFramePage(
       ? undefined
       : (activeFrame?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size]);
   const startId = String(activeFrame?.frameId ?? "");
-  const renderedFrames =
-    options?.singleFrame === true && activeFrame !== undefined ? [activeFrame] : block.frames;
   const styles = draw(block.styles ?? "", "css");
-  const frames = renderedFrames
+  // Keep every frame in the document even when `?f=` selects a non-first
+  // starting frame so authored `#otherFrame` fragment links keep working under
+  // static `sandbox=""` CSP while `data-start` shows the requested frame first.
+  const frames = block.frames
     .map((frame) => {
       const id = String(frame.frameId);
       return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
@@ -337,9 +336,7 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
       block,
       images,
       address,
-      requestedFrameId === undefined
-        ? undefined
-        : { frameId: requestedFrameId, singleFrame: mode === "static" },
+      requestedFrameId === undefined ? undefined : { frameId: requestedFrameId },
     ),
     {
       status: 200,
