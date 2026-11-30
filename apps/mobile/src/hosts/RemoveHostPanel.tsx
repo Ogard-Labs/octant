@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 
 export interface RemoveHostPanelProps {
   readonly hostLabel: string;
@@ -39,7 +39,7 @@ export function RemoveHostPanel(props: RemoveHostPanelProps) {
         button: {
           flex: 1,
           paddingVertical: mobileSpacing.md,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           alignItems: "center",
           backgroundColor: colors.surface,
         },

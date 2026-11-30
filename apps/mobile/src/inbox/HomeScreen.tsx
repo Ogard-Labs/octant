@@ -19,6 +19,7 @@ import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { CountTile } from "../ui/CountTile";
+import { GroupHeading } from "../ui/GroupHeading";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
@@ -138,13 +139,6 @@ export function HomeScreen(props: HomeScreenProps) {
           textAlign: "center",
         },
         loader: { marginVertical: space.md },
-        heading: { minHeight: 44, justifyContent: "flex-end", paddingHorizontal: space.md },
-        headingLabel: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-          fontWeight: "600",
-          paddingBottom: space.sm,
-        },
         computer: {
           minHeight: 60,
           flexDirection: "row",
@@ -156,7 +150,7 @@ export function HomeScreen(props: HomeScreenProps) {
         computerIcon: {
           width: 36,
           height: 36,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.control,
@@ -165,7 +159,7 @@ export function HomeScreen(props: HomeScreenProps) {
         computerName: { color: colors.textPrimary, fontSize: 16, fontWeight: "500" },
         computerState: { flexDirection: "row", alignItems: "center", gap: 6 },
         computerDetail: { flex: 1, color: colors.textTertiary, fontSize: 13 },
-        dot: { width: 7, height: 7, borderRadius: 4 },
+        dot: { width: 7, height: 7, borderRadius: radii.pill },
         add: { color: colors.accent, fontSize: 16, fontWeight: "500" },
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
@@ -274,9 +268,7 @@ export function HomeScreen(props: HomeScreenProps) {
               ) : null}
 
               {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
-              <View accessibilityRole="header" accessible style={styles.heading}>
-                <Text style={styles.headingLabel}>{MOBILE_COPY.workspaces}</Text>
-              </View>
+              <GroupHeading label={MOBILE_COPY.workspaces} />
               <View style={embedded ? styles.stageCard : undefined}>
                 {hosts.map((host) => {
                   const kind = health.find((entry) => entry.hostId === host.hostId);

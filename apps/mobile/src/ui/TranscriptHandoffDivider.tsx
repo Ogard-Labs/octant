@@ -37,7 +37,7 @@ function ProviderBadge(props: { readonly endpoint: MobileHandoffEndpoint }) {
       style={{
         width: 15,
         height: 15,
-        borderRadius: radii.sm / 2,
+        borderRadius: radii.xs,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: accent ?? colors.glassStroke,
         backgroundColor: colors.glassFillThin,

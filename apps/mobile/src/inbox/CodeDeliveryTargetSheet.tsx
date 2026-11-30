@@ -8,7 +8,7 @@ import {
 import type { MobileCodeDeliveryTargetProposal } from "@octant/client-runtime";
 import { BottomSheet } from "../ui/BottomSheet";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
 
 const OUTCOME_OPTIONS: ReadonlyArray<CodeDeliveryOutcomeKind> = [
@@ -69,7 +69,7 @@ export function CodeDeliveryTargetSheet(props: CodeDeliveryTargetSheetProps) {
           ...mobileTypography.body,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.sm,
         },
@@ -77,7 +77,7 @@ export function CodeDeliveryTargetSheet(props: CodeDeliveryTargetSheetProps) {
         outcome: {
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.border,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.sm,
         },
@@ -91,7 +91,7 @@ export function CodeDeliveryTargetSheet(props: CodeDeliveryTargetSheetProps) {
         confirm: {
           alignItems: "center",
           backgroundColor: colors.accent,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           marginTop: mobileSpacing.sm,
           paddingVertical: mobileSpacing.md,
         },

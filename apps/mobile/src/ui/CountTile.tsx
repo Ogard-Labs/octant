@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "./Icon";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
-import { typography, useTheme, withAlpha } from "../../design-system";
+import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
 
 export interface CountTileProps {
@@ -35,7 +35,7 @@ export function CountTile(props: CountTileProps) {
     () =>
       StyleSheet.create({
         // Side by side the tiles share the row; stacked each takes its height.
-        pressable: stacked ? { borderRadius: 18 } : { flex: 1, borderRadius: 18 },
+        pressable: stacked ? { borderRadius: radii.md } : { flex: 1, borderRadius: radii.md },
         face: stacked
           ? {
               minHeight: 54,
@@ -108,7 +108,7 @@ export function CountTile(props: CountTileProps) {
       <LiquidGlassSurface
         contentStyle={styles.face}
         interactive
-        radius={18}
+        radius={radii.md}
         tintColor={quiet ? undefined : withAlpha(props.hue, scheme === "dark" ? 0.16 : 0.12)}
       >
         {content}

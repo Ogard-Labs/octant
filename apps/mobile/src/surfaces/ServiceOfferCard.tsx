@@ -19,7 +19,7 @@ import {
   type ServiceOfferEnvelopes,
   type VideoClipOptions,
 } from "@octant/contracts";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -27,6 +27,7 @@ import { decideWithConfirmation, type BiometricAuthenticator } from "../security
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { AskSlot } from "./AskSlot";
 
 export function ServiceOfferCard(props: {
   readonly transport: MobileRemoteTransport;
@@ -46,16 +47,18 @@ export function ServiceOfferCard(props: {
   const offer = useMemo(() => firstShownOffer(listed ?? []), [listed]);
   if (offer === undefined) return null;
   return (
-    <OfferCard
-      key={String(offer.offerId)}
-      authenticator={authenticator}
-      client={client}
-      inProject={inProject}
-      offer={offer}
-      profiles={resource.value?.imageProfiles}
-      reload={resource.reload}
-      stale={resource.error !== undefined}
-    />
+    <AskSlot>
+      <OfferCard
+        key={String(offer.offerId)}
+        authenticator={authenticator}
+        client={client}
+        inProject={inProject}
+        offer={offer}
+        profiles={resource.value?.imageProfiles}
+        reload={resource.reload}
+        stale={resource.error !== undefined}
+      />
+    </AskSlot>
   );
 }
 
@@ -455,7 +458,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   choice: { minHeight: 44, justifyContent: "center" },

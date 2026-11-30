@@ -170,7 +170,7 @@ export function ListRow(props: ListRowProps) {
         badge: {
           width: 30,
           height: 30,
-          borderRadius: 7,
+          borderRadius: radii.sm,
           alignItems: "center",
           justifyContent: "center",
           marginRight: 12,

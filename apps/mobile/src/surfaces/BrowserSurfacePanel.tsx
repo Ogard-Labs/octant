@@ -29,7 +29,7 @@ import {
   type PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
 
 export interface BrowserSurfacePanelProps {
@@ -305,14 +305,14 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           flex: 1,
           borderWidth: 1,
           borderColor: colors.border,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
           backgroundColor: colors.surface,
         },
         stage: {
-          borderRadius: 12,
+          borderRadius: radii.md,
           borderWidth: 1,
           borderColor: colors.border,
           overflow: "hidden",

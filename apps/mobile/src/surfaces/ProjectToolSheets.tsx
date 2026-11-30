@@ -21,7 +21,7 @@ import {
   type ProjectBrowserView,
   type ProjectTerminalView,
 } from "@octant/contracts";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: mobileSpacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   button: {
     minHeight: 44,
@@ -508,13 +508,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.md,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 999,
+    borderRadius: radii.pill,
   },
   page: { gap: mobileSpacing.xs },
   picture: {
     width: "100%",
     aspectRatio: 4 / 3,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
 });

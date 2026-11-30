@@ -78,7 +78,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
           fontSize: typography.mono.fontSize + 1,
           color: textColor,
           backgroundColor: user ? colors.onBubbleFill : colors.primarySoft,
-          borderRadius: 4,
+          borderRadius: radii.xs,
         },
       }),
     [codeBg, codeBorder, muted, textColor],

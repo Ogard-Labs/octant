@@ -10,7 +10,15 @@ import {
 } from "react-native";
 import { Icon } from "../ui/Icon";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { space, typography, useTheme, withAlpha, type ThemeColors } from "../../design-system";
+import {
+  fonts,
+  radii,
+  space,
+  typography,
+  useTheme,
+  withAlpha,
+  type ThemeColors,
+} from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import type { MobileIconName } from "../ui/IconButton";
@@ -71,12 +79,19 @@ const SMALL_SPINNER = 20;
 export const LARGE_TEXT = 1.4;
 
 /**
- * One thread in any list: its Project's letters and title, the computer and
- * mode under it, and at the end its state in words with its pull requests and,
- * when the person's computers offer more than one provider, its provider's
- * mark. At the largest text sizes the title takes the width and its state goes
- * under it. A long press offers what the row menu offers. A running thread
- * says Working beside a spinner at full contrast; only a settled one steps back.
+ * One thread in any list, at one of two heights. A thread still in play is a
+ * full row: its Project's letters, its title with its age in a column of its
+ * own at the end, under it the state in words before the computer and mode,
+ * its pull requests and, when the person's computers offer more than one
+ * provider, its provider's mark, and a Code thread's branch on a third line.
+ * A settled thread is one slim line, title and age: at one height for every
+ * thread, a shelf of settled ones took the room of the few that need the
+ * person, and the age stood where a waiting thread's state stands, so the eye
+ * found no column to run down (maintainer request, 2026-11-30).
+ *
+ * At the largest text sizes the title takes the width and the rest goes under
+ * it. A long press offers what the row menu offers. A running thread says
+ * Working beside a spinner at full contrast; only a settled one steps back.
  * A thread with turns the person has not read carries a dot at its leading edge.
  *
  * In the iPad sidebar (`inset`) the row is rounded and leads with the state's
@@ -102,10 +117,17 @@ export function ThreadRow(props: {
   const project = projectName(row);
   const provider = providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
+  const now = new Date();
+  const held = threadRowState(row, now);
   const state = outgoing
-    ? ({ kind: "waiting", word: MOBILE_COPY.outboxRow, spoken: MOBILE_COPY.outboxWaiting } as const)
-    : threadRowState(row, new Date());
-  const quiet = rowStepsBack(state.kind);
+    ? ({
+        kind: "waiting",
+        word: MOBILE_COPY.outboxRow,
+        spoken: MOBILE_COPY.outboxWaiting,
+        age: held.age,
+      } as const)
+    : held;
+  const slim = rowStepsBack(state.kind);
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
@@ -113,63 +135,96 @@ export function ThreadRow(props: {
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= LARGE_TEXT;
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
+  const mark = slim || inset ? 20 : 30;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         row: {
-          minHeight: 54,
+          minHeight: slim ? 44 : 60,
           flexDirection: "row",
+          alignItems: slim && !large ? "center" : "flex-start",
           paddingLeft: inset ? 10 : space.md,
-          ...(inset ? { marginHorizontal: space.sm, marginVertical: 1, borderRadius: 11 } : null),
+          ...(inset
+            ? { marginHorizontal: space.sm, marginVertical: 1, borderRadius: radii.sm }
+            : null),
         },
         selected: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
         unread: {
           position: "absolute",
           left: inset ? 1 : 5,
-          top: 16,
+          top: slim ? 18 : 22,
           width: 7,
           height: 7,
-          borderRadius: 4,
+          borderRadius: radii.pill,
           backgroundColor: colors.accent,
         },
         badge: {
-          width: 20,
-          height: 20,
-          marginTop: 8,
-          marginRight: 10,
-          borderRadius: 5,
+          width: mark,
+          height: mark,
+          marginTop: slim && !large ? 0 : 10,
+          marginRight: mark === 30 ? 12 : 10,
+          borderRadius: mark === 30 ? radii.sm : radii.xs,
           alignItems: "center",
           justifyContent: "center",
         },
-        letters: { fontSize: 9.5, fontWeight: "700" },
-        body: { flex: 1, paddingVertical: 8, paddingRight: inset ? 10 : space.md, gap: 2 },
+        letters: { fontSize: mark === 30 ? 12 : 9.5, fontWeight: "700" },
+        body: {
+          flex: 1,
+          paddingVertical: slim ? 6 : 10,
+          paddingRight: inset ? 10 : space.md,
+          gap: 3,
+        },
         separator: {
           position: "absolute",
-          left: space.md,
+          left: inset ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
           right: 0,
           bottom: 0,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
         },
-        quiet: { opacity: 0.55 },
+        quiet: { opacity: 0.6 },
         line: { flexDirection: "row", alignItems: "center", gap: space.sm },
-        lines: { alignItems: "flex-start", gap: 2 },
-        placeAlone: { flexDirection: "row", alignItems: "center", gap: 5 },
-        title: { flex: 1, color: colors.textPrimary, fontSize: 16, fontWeight: "500" },
-        state: { flexDirection: "row", alignItems: "center", gap: 4 },
-        stateWord: { fontSize: typography.detail.fontSize, fontWeight: "600" },
-        place: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
-        placeText: { flexShrink: 1, color: colors.textTertiary, fontSize: 13 },
+        lines: { alignItems: "flex-start", gap: 3 },
+        title: slim
+          ? { flex: 1, color: colors.textSecondary, fontSize: typography.rowLabel.fontSize }
+          : { flex: 1, color: colors.textPrimary, fontSize: 16, fontWeight: "500" },
+        // A column of its own: every row's age ends on one edge, in figures
+        // of one width.
+        age: {
+          color: colors.textTertiary,
+          fontSize: typography.detail.fontSize,
+          fontVariant: ["tabular-nums"],
+        },
+        about: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
+        aboutAlone: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
+        stateWord: { flexShrink: 0, fontSize: typography.detail.fontSize, fontWeight: "600" },
+        placeText: {
+          flexShrink: 1,
+          color: colors.textTertiary,
+          fontSize: typography.detail.fontSize,
+        },
+        // A line of the row's column, so no flex: with it the line took what
+        // height the row was offered, and after a thread above was settled the
+        // row filled the screen with its branch in the middle and pushed every
+        // row below out of sight (iPhone 18 Pro Simulator, iOS 27.2).
+        branchLine: { flexDirection: "row", alignItems: "center", gap: 5 },
+        branch: {
+          flexShrink: 1,
+          color: colors.textTertiary,
+          fontFamily: fonts.mono,
+          fontSize: typography.meta.fontSize,
+        },
         pullRequest: { flexDirection: "row", alignItems: "center", gap: 3 },
         pullRequestText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
       }),
-    [colors, inset],
+    [colors, inset, large, mark, slim],
   );
   const title = formatScreenshotSafeLabel(row.title);
   const place = `${hostLabel(row.hostId)} · ${threadModeLabel(row.mode)}`;
   const sidebarPlace =
     project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
+  const branch = row.branch === undefined ? undefined : formatScreenshotSafeLabel(row.branch);
   const icon = STATE_ICON[state.kind];
   const pullRequests = row.pullRequests;
   const pullRequestInk =
@@ -183,7 +238,7 @@ export function ThreadRow(props: {
     },
     onFailed: (message) => Alert.alert(title, message),
   });
-  const offered = threadRowActions(row, new Date()).flatMap((offer) =>
+  const offered = threadRowActions(row, now).flatMap((offer) =>
     offer.kind === "action" ? [offer.action] : [],
   );
   const swiped = (id: string, fill: string): ReadonlyArray<SwipeAction> =>
@@ -213,26 +268,23 @@ export function ThreadRow(props: {
     );
   // In the sidebar the state's glyph leads the row in place of the badge.
   const glyphLeads = inset && stateGlyph !== null;
-  const stateWord = (
-    <View style={styles.state}>
-      {glyphLeads ? null : state.kind === "working" ? (
-        // The system's small spinner is 20pt; it takes the glyphs' size and room.
-        <ActivityIndicator
-          color={ink}
-          size="small"
-          style={{
-            margin: (glyph(15) - SMALL_SPINNER) / 2,
-            transform: [{ scale: glyph(15) / SMALL_SPINNER }],
-          }}
-        />
-      ) : icon === undefined ? null : (
-        <Icon color={ink} name={icon} size={glyph(15)} />
-      )}
-      <Text numberOfLines={1} style={[styles.stateWord, { color: ink }]}>
-        {state.word}
+  // A quiet thread's only state is its age, which has its own column.
+  const named = state.kind !== "idle" && state.kind !== "settled";
+  const age =
+    state.age === "" ? null : (
+      <Text numberOfLines={1} style={styles.age}>
+        {state.age}
       </Text>
-    </View>
-  );
+    );
+  const pullRequestChipView =
+    pullRequests === undefined ? null : (
+      <View style={styles.pullRequest}>
+        <Icon color={pullRequestInk} name="git-pull-request-outline" size={glyph(14)} />
+        <Text style={[styles.pullRequestText, { color: pullRequestInk }]}>
+          {pullRequestChip(pullRequests)}
+        </Text>
+      </View>
+    );
   return (
     <ThreadRowSwipe
       leading={leading}
@@ -249,6 +301,7 @@ export function ThreadRow(props: {
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               place,
+              branch === undefined ? "" : `Branch ${branch}`,
               pullRequests === undefined
                 ? ""
                 : pullRequests.count === 1
@@ -277,17 +330,17 @@ export function ThreadRow(props: {
               />
             ) : null}
             {glyphLeads ? (
-              <View style={[styles.badge, quiet ? styles.quiet : null]}>{stateGlyph}</View>
+              <View style={styles.badge}>{stateGlyph}</View>
             ) : (
               <View
                 style={[
                   styles.badge,
                   { backgroundColor: withAlpha(hue, 0.18) },
-                  quiet ? styles.quiet : null,
+                  slim ? styles.quiet : null,
                 ]}
               >
                 {letters === "" ? (
-                  <Icon color={hue} name={threadModeIcon(row.mode)} size={12} />
+                  <Icon color={hue} name={threadModeIcon(row.mode)} size={mark === 30 ? 15 : 12} />
                 ) : (
                   <Text allowFontScaling={false} style={[styles.letters, { color: hue }]}>
                     {letters}
@@ -295,38 +348,64 @@ export function ThreadRow(props: {
                 )}
               </View>
             )}
-            <PointerHover effect="hover" radius={8} style={styles.body}>
-              <View style={[styles.line, quiet ? styles.quiet : null]}>
+            <PointerHover effect="hover" radius={radii.sm} style={styles.body}>
+              <View style={styles.line}>
                 {row.pinned === true ? (
                   <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
                 ) : null}
-                <Text numberOfLines={large ? 3 : 1} style={styles.title}>
+                <Text
+                  numberOfLines={large ? 3 : 1}
+                  style={styles.title}
+                  testID={`mobile-thread-row-title-${row.mode}-${row.threadId}`}
+                >
                   {title}
                 </Text>
-                {large ? null : stateWord}
+                {slim && !large ? pullRequestChipView : null}
+                {large ? null : age}
               </View>
-              {large ? <View style={quiet ? styles.quiet : null}>{stateWord}</View> : null}
-              <View style={[large ? styles.lines : styles.line, quiet ? styles.quiet : null]}>
-                <View style={large ? styles.placeAlone : styles.place}>
-                  {inset ? null : (
-                    <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
+              {slim && !large ? null : (
+                <View style={large ? styles.lines : styles.line}>
+                  <View style={large ? styles.aboutAlone : styles.about}>
+                    {named ? (
+                      <>
+                        {glyphLeads ? null : stateGlyph}
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.stateWord, { color: ink }]}
+                          testID={`mobile-thread-row-state-${row.mode}-${row.threadId}`}
+                        >
+                          {state.word}
+                        </Text>
+                      </>
+                    ) : inset ? null : (
+                      <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
+                    )}
+                    {large ? age : null}
+                    {slim ? null : (
+                      <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
+                        {named && !large ? "· " : ""}
+                        {inset ? sidebarPlace : place}
+                      </Text>
+                    )}
+                  </View>
+                  {pullRequestChipView}
+                  {provider === undefined || slim ? null : (
+                    <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
-                  <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
-                    {inset ? sidebarPlace : place}
+                </View>
+              )}
+              {branch === undefined || slim ? null : (
+                <View style={styles.branchLine}>
+                  <Icon color={colors.textTertiary} name="git-branch-outline" size={glyph(13)} />
+                  <Text
+                    numberOfLines={1}
+                    style={styles.branch}
+                    testID={`mobile-thread-row-branch-${row.mode}-${row.threadId}`}
+                  >
+                    {branch}
                   </Text>
                 </View>
-                {pullRequests === undefined ? null : (
-                  <View style={styles.pullRequest}>
-                    <Icon color={pullRequestInk} name="git-pull-request-outline" size={glyph(14)} />
-                    <Text style={[styles.pullRequestText, { color: pullRequestInk }]}>
-                      {pullRequestChip(pullRequests)}
-                    </Text>
-                  </View>
-                )}
-                {provider === undefined ? null : (
-                  <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
-                )}
-              </View>
+              )}
             </PointerHover>
             {props.last || inset || selected ? null : (
               <View pointerEvents="none" style={styles.separator} />

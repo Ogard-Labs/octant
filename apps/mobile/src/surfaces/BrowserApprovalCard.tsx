@@ -5,7 +5,7 @@ import {
   listMobileBrowserApprovals,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
@@ -20,6 +20,7 @@ import {
   browserApprovalView,
   type BrowserApprovalAnswer,
 } from "./browserApprovalPresentation";
+import { AskSlot } from "./AskSlot";
 
 export interface BrowserApprovalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -123,98 +124,104 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
   };
 
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-browser-approval">
-      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{view.label}</Text>
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
-      <Text
-        style={[mobileTypography.caption, { color: colors.textSecondary }]}
-        testID="mobile-browser-approval-facts"
-      >
-        Site: {view.site}. Profile: {view.profile}.
-        {view.direction === undefined
-          ? ""
-          : ` ${view.direction === "upload" ? "Upload" : "Download"}.`}
-      </Text>
-      {view.files.map((file) => (
-        <Text
-          key={file}
-          style={[mobileTypography.caption, { color: colors.textSecondary }]}
-          testID="mobile-browser-approval-file"
-        >
-          {file}
-        </Text>
-      ))}
-      {view.reason === undefined ? null : (
+    <AskSlot>
+      <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-browser-approval">
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          Reason: {view.reason}
+          {view.label}
         </Text>
-      )}
-      {view.context === undefined ? null : (
-        // A script or a page tool's arguments is approved only as seen, so it is
-        // shown whole: scrolled when long, never cut off.
-        <ScrollView
-          accessibilityLabel="Full text of what would run"
-          nestedScrollEnabled
-          persistentScrollbar
-          style={[styles.context, { borderColor: colors.border }]}
-          testID="mobile-browser-approval-context-scroll"
+        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
+        <Text
+          style={[mobileTypography.caption, { color: colors.textSecondary }]}
+          testID="mobile-browser-approval-facts"
         >
+          Site: {view.site}. Profile: {view.profile}.
+          {view.direction === undefined
+            ? ""
+            : ` ${view.direction === "upload" ? "Upload" : "Download"}.`}
+        </Text>
+        {view.files.map((file) => (
           <Text
-            selectable
+            key={file}
             style={[mobileTypography.caption, { color: colors.textSecondary }]}
-            testID="mobile-browser-approval-context"
+            testID="mobile-browser-approval-file"
           >
-            {view.context}
+            {file}
           </Text>
-        </ScrollView>
-      )}
-      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{view.detail}</Text>
-      {props.watchingOnly === true ? null : (
-        <View style={styles.answers} testID="mobile-browser-approval-answers">
-          {view.answers.map((answer) => (
-            <Pressable
-              accessibilityLabel={answer.label}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy, busy }}
-              disabled={busy}
-              key={answer.id}
-              onPress={() => void decide(answer)}
-              style={[
-                styles.button,
-                answer.id === "once"
-                  ? { backgroundColor: colors.send }
-                  : { borderColor: colors.textSecondary, borderWidth: 1 },
-                busy ? styles.busy : null,
-              ]}
-              testID={`mobile-browser-approval-${answer.id}`}
+        ))}
+        {view.reason === undefined ? null : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            Reason: {view.reason}
+          </Text>
+        )}
+        {view.context === undefined ? null : (
+          // A script or a page tool's arguments is approved only as seen, so it is
+          // shown whole: scrolled when long, never cut off.
+          <ScrollView
+            accessibilityLabel="Full text of what would run"
+            nestedScrollEnabled
+            persistentScrollbar
+            style={[styles.context, { borderColor: colors.border }]}
+            testID="mobile-browser-approval-context-scroll"
+          >
+            <Text
+              selectable
+              style={[mobileTypography.caption, { color: colors.textSecondary }]}
+              testID="mobile-browser-approval-context"
             >
-              <Text
-                style={[
-                  mobileTypography.section,
-                  { color: answer.id === "once" ? colors.sendLabel : colors.textPrimary },
-                ]}
-              >
-                {answer.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {resource.error === undefined ? null : (
+              {view.context}
+            </Text>
+          </ScrollView>
+        )}
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {MOBILE_COPY.approvalReconnecting}
+          {view.detail}
         </Text>
-      )}
-      {note === undefined ? null : (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[mobileTypography.caption, { color: colors.textSecondary }]}
-          testID="mobile-browser-approval-note"
-        >
-          {note}
-        </Text>
-      )}
-    </View>
+        {props.watchingOnly === true ? null : (
+          <View style={styles.answers} testID="mobile-browser-approval-answers">
+            {view.answers.map((answer) => (
+              <Pressable
+                accessibilityLabel={answer.label}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy, busy }}
+                disabled={busy}
+                key={answer.id}
+                onPress={() => void decide(answer)}
+                style={[
+                  styles.button,
+                  answer.id === "once"
+                    ? { backgroundColor: colors.send }
+                    : { borderColor: colors.textSecondary, borderWidth: 1 },
+                  busy ? styles.busy : null,
+                ]}
+                testID={`mobile-browser-approval-${answer.id}`}
+              >
+                <Text
+                  style={[
+                    mobileTypography.section,
+                    { color: answer.id === "once" ? colors.sendLabel : colors.textPrimary },
+                  ]}
+                >
+                  {answer.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {resource.error === undefined ? null : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {MOBILE_COPY.approvalReconnecting}
+          </Text>
+        )}
+        {note === undefined ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[mobileTypography.caption, { color: colors.textSecondary }]}
+            testID="mobile-browser-approval-note"
+          >
+            {note}
+          </Text>
+        )}
+      </View>
+    </AskSlot>
   );
 }
 
@@ -224,13 +231,13 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
   button: {
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: radii.sm,
     paddingVertical: mobileSpacing.sm,
     paddingHorizontal: mobileSpacing.md,
     alignItems: "center",
@@ -240,7 +247,7 @@ const styles = StyleSheet.create({
   context: {
     maxHeight: 240,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
     padding: mobileSpacing.xs,
   },
 });

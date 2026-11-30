@@ -508,8 +508,8 @@ end of a following transcript, a secondary **Jump to latest** button floats at
 the foot of the transcript; it returns to the end, resumes following, and goes
 away once the reader is back at the end.
 
-On the phone, Jump to latest floats while a turn runs and the reader has
-scrolled away from it, riding the keyboard with the composer, and a short
+On the phone, Jump to latest floats whenever the reader has scrolled away
+from the end, riding the keyboard with the composer, and a short
 thread sits against the composer rather than under the header. Dragging the
 transcript pulls the keyboard down with the finger, and the newest message
 stays above the composer while it moves. The phone keeps the reader's row per

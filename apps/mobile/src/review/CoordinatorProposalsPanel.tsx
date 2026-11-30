@@ -11,7 +11,11 @@ import {
 } from "@octant/client-runtime";
 import type { CodeThread } from "@octant/contracts";
 import { useTheme } from "../../design-system/theme";
-import { space as mobileSpacing, typography as mobileTypography } from "../../design-system/tokens";
+import {
+  radii,
+  space as mobileSpacing,
+  typography as mobileTypography,
+} from "../../design-system/tokens";
 
 /**
  * A coordinator's pending proposed workers on the phone
@@ -80,7 +84,7 @@ export function CoordinatorProposalsPanel(props: {
         padding: mobileSpacing.md,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: mobileSpacing.sm,
+        borderRadius: radii.sm,
         opacity: busy ? 0.5 : 1,
       }}
     >
@@ -118,7 +122,7 @@ export function CoordinatorProposalsPanel(props: {
             padding: mobileSpacing.md,
             borderWidth: 1,
             borderColor: colors.border,
-            borderRadius: mobileSpacing.sm,
+            borderRadius: radii.sm,
           }}
         >
           <Text style={{ color: colors.textSecondary, ...mobileTypography.caption }}>

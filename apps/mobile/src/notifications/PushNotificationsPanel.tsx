@@ -21,7 +21,7 @@ import {
 } from "./enablePhoneNotifications";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 
 export interface PushNotificationsPanelProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -315,7 +315,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         button: {
           backgroundColor: colors.accent,
           paddingVertical: mobileSpacing.md,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           alignItems: "center",
         },
         buttonDisabled: { opacity: 0.45 },

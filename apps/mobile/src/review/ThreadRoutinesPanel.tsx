@@ -4,7 +4,11 @@ import { loadMobileThreadRoutines } from "@octant/client-runtime";
 import type { MobileRemoteTransport, MobileThreadRoutine } from "@octant/client-runtime";
 import { routineScheduleLabel } from "@octant/domain";
 import { useTheme } from "../../design-system/theme";
-import { space as mobileSpacing, typography as mobileTypography } from "../../design-system/tokens";
+import {
+  radii,
+  space as mobileSpacing,
+  typography as mobileTypography,
+} from "../../design-system/tokens";
 import { MOBILE_COPY } from "../copy";
 
 const REFRESH_MS = 10_000;
@@ -70,7 +74,7 @@ export function ThreadRoutinesPanel(props: {
             padding: mobileSpacing.md,
             borderWidth: 1,
             borderColor: colors.border,
-            borderRadius: mobileSpacing.sm,
+            borderRadius: radii.sm,
           }}
           testID={`mobile-thread-routine-${routine.id}`}
         >

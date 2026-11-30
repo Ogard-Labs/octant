@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { space, typography, useTheme, withAlpha } from "../../design-system";
+import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { threadModeIcon, threadModeLabel } from "../inbox/threadRowPresentation";
@@ -91,7 +91,7 @@ export function GoToAnything(props: {
           minHeight: 46,
           marginHorizontal: 6,
           paddingHorizontal: 12,
-          borderRadius: 12,
+          borderRadius: radii.sm,
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
@@ -122,7 +122,7 @@ export function GoToAnything(props: {
           style={styles.dismiss}
           testID="mobile-go-to-dismiss"
         />
-        <LiquidGlassSurface radius={22} style={styles.card} testID="mobile-go-to">
+        <LiquidGlassSurface radius={radii.lg} style={styles.card} testID="mobile-go-to">
           <View style={styles.field}>
             <Icon color={colors.textSecondary} name="search" size={20} />
             <TextInput
@@ -166,7 +166,7 @@ export function GoToAnything(props: {
                   {index === firstThread ? (
                     <Text style={styles.heading}>{MOBILE_COPY.goToAnythingThreads}</Text>
                   ) : null}
-                  <PointerHover effect="hover" radius={12}>
+                  <PointerHover effect="hover" radius={radii.sm}>
                     <Pressable
                       accessibilityLabel={detail === undefined ? label : `${label}, ${detail}`}
                       accessibilityRole="button"

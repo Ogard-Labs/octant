@@ -93,6 +93,8 @@ export interface MobileInboxRow {
   readonly freshness: string;
   readonly reviewState?: MobileCodeReviewState;
   readonly pullRequests?: MobileRowPullRequests;
+  /** The branch a Code thread's checkout is on, as the host's Code board reports it. */
+  readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
   /** The provider that answers here; a row known only from an ask has none. */
@@ -435,12 +437,18 @@ function rowsFromMobileInboxBootstrap(
         }),
   });
   if (board === undefined) return rows;
-  const pullRequests = new Map(
-    board.cards.map((card) => [String(card.threadId), cardPullRequests(card)] as const),
-  );
+  const cards = new Map(board.cards.map((card) => [String(card.threadId), card] as const));
   return rows.map((row) => {
-    const held = row.mode === "code" ? pullRequests.get(row.threadId) : undefined;
-    return held === undefined ? row : { ...row, pullRequests: held };
+    const card = row.mode === "code" ? cards.get(row.threadId) : undefined;
+    if (card === undefined) return row;
+    const pullRequests = cardPullRequests(card);
+    // A detached head or a checkout the host could not read names no branch.
+    const head = card.worktree.kind === "available" ? card.worktree.head : undefined;
+    return {
+      ...row,
+      ...(pullRequests === undefined ? {} : { pullRequests }),
+      ...(head?.kind === "branch" ? { branch: String(head.name) } : {}),
+    };
   });
 }
 

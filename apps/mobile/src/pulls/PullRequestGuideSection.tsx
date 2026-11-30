@@ -60,7 +60,7 @@ export function PullRequestGuideSection(props: {
         decisionBadge: {
           paddingHorizontal: 8,
           paddingVertical: 2,
-          borderRadius: 999,
+          borderRadius: radii.pill,
           backgroundColor: withAlpha(colors.warning, 0.16),
           color: colors.warning,
           fontSize: typography.meta.fontSize,

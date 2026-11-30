@@ -9,7 +9,7 @@ import {
   type MobileUsageAccount,
   type MobileUsageWindowRow,
 } from "@octant/client-runtime";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -119,7 +119,7 @@ export function UsageScreen() {
         windowName: { color: colors.textPrimary, fontSize: mobileTypography.detail.fontSize },
         track: {
           height: 6,
-          borderRadius: 3,
+          borderRadius: radii.pill,
           overflow: "hidden",
           backgroundColor: colors.controlHover,
         },

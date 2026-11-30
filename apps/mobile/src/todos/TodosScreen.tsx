@@ -3,7 +3,7 @@ import type { Todo, TodoCommand, TodoListView } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ScreenHeader } from "../navigation/ScreenHeader";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -170,7 +170,7 @@ export function TodosScreen(props: TodosScreenProps) {
           marginBottom: mobileSpacing.md,
           height: 44,
           paddingHorizontal: 12,
-          borderRadius: 10,
+          borderRadius: radii.sm,
           backgroundColor: colors.control,
           color: colors.textPrimary,
           fontSize: 17,

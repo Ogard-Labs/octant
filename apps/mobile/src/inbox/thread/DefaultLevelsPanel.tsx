@@ -12,7 +12,7 @@ import {
 } from "@octant/client-runtime";
 import { useTheme } from "../../../design-system/theme";
 import type { FullAccessWarningStore } from "../../hosts/fullAccessWarningStore";
-import { space as mobileSpacing } from "../../../design-system/tokens";
+import { radii, space as mobileSpacing } from "../../../design-system/tokens";
 import { LevelChoices } from "./ThreadLevelPanel";
 
 export interface DefaultLevelsPanelProps {
@@ -54,7 +54,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
           padding: mobileSpacing.md,
           borderWidth: 1,
           borderColor: colors.border,
-          borderRadius: mobileSpacing.sm,
+          borderRadius: radii.sm,
         }}
         testID="mobile-default-levels-open"
       >

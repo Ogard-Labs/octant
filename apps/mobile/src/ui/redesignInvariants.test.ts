@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -27,5 +27,19 @@ describe("mobile privacy and delivery wiring", () => {
     expect(threadRow).toContain("formatScreenshotSafeLabel(row.title)");
     expect(deliverySheet).toContain("validateCodeDeliveryTargetFields");
     expect(deliverySheet).toContain('testID="mobile-code-delivery-error"');
+  });
+});
+
+describe("the phone's one radius scale", () => {
+  it("takes every corner from the scale, never a number of its own", () => {
+    const written = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+      .flatMap((file) =>
+        readFileSync(resolve(root, file), "utf8")
+          .split("\n")
+          .filter((line) => /borderRadius: \d/.test(line))
+          .map((line) => `${file}: ${line.trim()}`),
+      );
+    expect(written).toEqual([]);
   });
 });

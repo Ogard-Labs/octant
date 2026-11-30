@@ -12,7 +12,7 @@ import type {
   ThreadSecretRequestCard,
 } from "@octant/contracts/thread-secrets";
 import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -23,6 +23,7 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskSlot } from "./AskSlot";
 
 type Card = ThreadSecretRequestCard;
 type CardField = Card["fields"][number];
@@ -68,13 +69,14 @@ export function ThreadSecretCards(props: ThreadSecretCardsProps) {
     <>
       {(resource.value ?? []).map((card) =>
         card.state === "pending" || card.state === "saving" ? (
-          <SecretCard
-            {...props}
-            card={card}
-            key={card.id}
-            onAnswered={() => void resource.reload()}
-            stale={resource.error !== undefined}
-          />
+          <AskSlot key={card.id}>
+            <SecretCard
+              {...props}
+              card={card}
+              onAnswered={() => void resource.reload()}
+              stale={resource.error !== undefined}
+            />
+          </AskSlot>
         ) : (
           <Text
             key={card.id}
@@ -349,7 +351,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: radii.md,
     gap: mobileSpacing.xs,
   },
   answered: { marginHorizontal: mobileSpacing.md, marginBottom: mobileSpacing.sm },
@@ -359,7 +361,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   input: { flex: 1, minHeight: 44, paddingHorizontal: mobileSpacing.sm },
   show: {
@@ -375,6 +377,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: mobileSpacing.sm,
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: radii.pill,
   },
 });

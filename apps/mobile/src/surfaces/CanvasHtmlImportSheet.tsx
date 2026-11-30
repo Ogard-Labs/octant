@@ -7,7 +7,7 @@ import {
 } from "@octant/client-runtime";
 import { CANVAS_HTML_IMPORT_MAX_BYTES, type CanvasHtmlImportResult } from "@octant/contracts";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: mobileSpacing.sm,
     paddingVertical: mobileSpacing.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.sm,
   },
   paste: { minHeight: 140, textAlignVertical: "top" },
 });

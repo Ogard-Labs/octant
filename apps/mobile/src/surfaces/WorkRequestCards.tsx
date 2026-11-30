@@ -27,6 +27,7 @@ import {
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { QuestionnaireCard, type QuestionCardAsk } from "./QuestionnaireCard";
+import { AskSlot } from "./AskSlot";
 
 /** The plan scrolls inside the card past this height so the answers stay in reach. */
 const PLAN_MAX_HEIGHT = 288;
@@ -94,14 +95,15 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
   return (
     <>
       {requests.map((request) => (
-        <WorkRequestCard
-          authenticator={authenticator}
-          key={String(request.requestId)}
-          onSettled={() => void resource.reload()}
-          request={request}
-          transport={props.transport}
-          watchingOnly={props.watchingOnly === true}
-        />
+        <AskSlot key={String(request.requestId)}>
+          <WorkRequestCard
+            authenticator={authenticator}
+            onSettled={() => void resource.reload()}
+            request={request}
+            transport={props.transport}
+            watchingOnly={props.watchingOnly === true}
+          />
+        </AskSlot>
       ))}
       {resource.error === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
@@ -346,7 +348,7 @@ const styles = StyleSheet.create({
     marginBottom: mobileSpacing.sm,
     padding: mobileSpacing.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
+    borderRadius: mobileRadii.md,
     gap: mobileSpacing.xs,
   },
   plan: {

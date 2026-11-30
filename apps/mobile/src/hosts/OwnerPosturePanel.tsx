@@ -10,7 +10,7 @@ import {
   type OwnerSpoke,
 } from "@octant/client-runtime";
 import { useTheme } from "../../design-system/theme";
-import { space as mobileSpacing } from "../../design-system/tokens";
+import { radii, space as mobileSpacing } from "../../design-system/tokens";
 import { OwnerThreadWakeControls } from "./OwnerThreadWakeControls";
 
 export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<OwnerSpoke> }) {
@@ -86,7 +86,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
         padding: mobileSpacing.md,
         borderWidth: 1,
         borderColor: chosen ? colors.accent : colors.border,
-        borderRadius: mobileSpacing.sm,
+        borderRadius: radii.sm,
         opacity: busy || disabled ? 0.5 : 1,
       }}
     >

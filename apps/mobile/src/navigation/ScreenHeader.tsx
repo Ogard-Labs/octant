@@ -46,18 +46,22 @@ export interface ScreenHeaderAction {
   readonly testID?: string;
   /** On the wide workbench, its own round button under More instead of a menu item. */
   readonly prominent?: boolean | undefined;
+  /** Stands in the bar as a button however many actions the screen has; the first two that ask. */
+  readonly bar?: boolean | undefined;
 }
 
 /**
  * Which of a screen's actions stand in the bar and which fold into its one
- * system menu. A screen's first action stays a button and the rest share the
- * menu, so a long title keeps its room: at 402 points a Code thread's four
- * buttons left its title ten letters. A place keeps every action as a button,
- * since its short name stands at the leading edge, and two actions stay two
- * buttons, since a menu of one would cost a tap and save no room. Android and
- * the browser fold the same way, into a More button that lists the rest in a
- * sheet: with every action a button, a Code thread's title kept 110 points of
- * a 390-point bar ("Polish the …").
+ * system menu. A place keeps every action as a button, since its short name
+ * stands at the leading edge, and two actions stay two buttons, since a menu
+ * of one would cost a tap and save no room. Past two, the actions a screen
+ * marks for the bar stay buttons, two at most, and the rest share the menu: a
+ * Code thread keeps Changes and Files one tap away, which were three taps
+ * through More and a sheet (maintainer request, 2026-11-30). A screen that
+ * marks none keeps its first, so a long title keeps its room: with every
+ * action a button, a Code thread's title kept 110 points of a 390-point bar
+ * ("Polish the …"). Android and the browser fold the same way, into a More
+ * button that lists the rest in a sheet.
  */
 export function barActions(
   actions: ReadonlyArray<ScreenHeaderAction>,
@@ -67,7 +71,9 @@ export function barActions(
   readonly menu: ReadonlyArray<ScreenHeaderAction>;
 } {
   if (place || actions.length <= 2) return { buttons: actions, menu: [] };
-  return { buttons: actions.slice(0, 1), menu: actions.slice(1) };
+  const marked = actions.filter((action) => action.bar === true).slice(0, 2);
+  const buttons = marked.length === 0 ? actions.slice(0, 1) : marked;
+  return { buttons, menu: actions.filter((action) => !buttons.includes(action)) };
 }
 
 /**

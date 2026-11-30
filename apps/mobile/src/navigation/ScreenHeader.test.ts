@@ -201,6 +201,31 @@ it("keeps a place's actions and a pair of actions as buttons, since a menu would
   expect(barItems(pair).map((item) => item.type)).toEqual(["button", "button"]);
 });
 
+it("keeps the actions a thread marks for the bar as buttons beside More, in the order it names them", async () => {
+  const options = await render({
+    title: "Polish the mobile review loop",
+    subtitle: "Octant",
+    actions: [
+      { ...action("Changes"), bar: true },
+      { ...action("Files"), bar: true },
+      action("Terminal"),
+      action("Thread details"),
+    ],
+  });
+  const items = barItems(options);
+
+  expect(items.map((item) => (item.type === "button" ? item.label : item.type))).toEqual([
+    "Changes",
+    "Files",
+    "menu",
+  ]);
+  const menu = items[2];
+  if (menu?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(menu.menu.items.map((entry) => entry.label)).toEqual(["Terminal", "Thread details"]);
+  // The title gives up one more item's room, and no more.
+  expect(titleWidth(options)).toBe(402 - 112 - 3 * 50);
+});
+
 it("sizes a title to the bar of the column it heads, not the window", async () => {
   native.frameWidth = 340;
   const column = await render({

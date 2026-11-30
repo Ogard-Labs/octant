@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { useTheme, withAlpha } from "../../design-system";
+import { radii, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
@@ -103,7 +103,7 @@ export function PadControls(props: PadControlsProps) {
           right: 1,
           minWidth: 17,
           height: 17,
-          borderRadius: 9,
+          borderRadius: radii.pill,
           paddingHorizontal: 4,
           backgroundColor: colors.accent,
           alignItems: "center",
@@ -121,7 +121,7 @@ export function PadControls(props: PadControlsProps) {
           right: 7,
           width: 10,
           height: 10,
-          borderRadius: 5,
+          borderRadius: radii.pill,
           borderWidth: 2,
           borderColor: colors.canvas,
         },

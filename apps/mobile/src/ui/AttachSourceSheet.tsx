@@ -5,7 +5,7 @@ import type { MobileIconName } from "./symbols";
 import type { MobileAttachmentSource } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 
 export interface AttachSourceSheetProps {
@@ -47,12 +47,12 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
           marginHorizontal: mobileSpacing.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.md,
-          borderRadius: 14,
+          borderRadius: radii.md,
         },
         icon: {
           width: 34,
           height: 34,
-          borderRadius: 17,
+          borderRadius: radii.pill,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.glassFillThin,
