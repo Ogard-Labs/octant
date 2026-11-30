@@ -1372,11 +1372,16 @@ A paired browser has no dock, so its Code thread offers **Files** beside the
 Desktop button: the same viewer as the Files tool, as a panel beside the
 thread where the window is at least 1200px wide and under it where it is
 not. It lists the thread's folder, opens its files, and opens the files the
-thread's replies cite, all over the device session. Every file shows
-read-only ("Read only on this device"), because the host keeps file edits to
-its own windows; Open in main area and the desktop's external open are not
-offered. The host judges each read, so a device that can open the thread
-reads its folder, and only the person reads a cited file outside it.
+thread's replies cite, all over the device session. A device the host's own
+person paired at Full edits and saves a checkout file as a window does, with
+the same revision check and the same question about unsaved edits when the
+panel closes (maintainer request, 2026-11-30); the save is journaled as that
+device. Any other session sees every file read-only ("Read only on this
+device"), and the host refuses its save before the route. A cited file
+outside the folder stays read-only for everyone. Open in main area and the
+desktop's external open are not offered. The host judges each read, so a
+device that can open the thread reads its folder, and only the person reads
+a cited file outside it.
 
 ## Start-screen cards
 

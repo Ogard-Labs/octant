@@ -384,8 +384,9 @@ describe("RemoteWorkspace", () => {
       expect.objectContaining({ threadId: coordinator.id, checkoutId: coordinator.checkoutId }),
       expect.anything(),
     );
+    // Closing asks about unsaved edits first; with none it closes.
     fireEvent.click(within(files).getByRole("button", { name: "Close Files" }));
-    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Files" })).toBeNull());
   });
 
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {

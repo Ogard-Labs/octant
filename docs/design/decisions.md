@@ -720,7 +720,7 @@ Status: Built. Detail: [Architecture: Process topology](../architecture.md#proce
 
 The phone app is a remote-control client under the host's authority. Threads are host-owned; the phone stores only device keys, a host registry and session material.
 
-- The phone creates threads and sends turns under each thread's authority. A Code thread's approvals, folder binding and file edits stay host-only; Work is as [Paired devices act as the person](#paired-devices-act-as-the-person) says.
+- The phone creates threads and sends turns under each thread's authority. A Code thread's approvals, folder binding and file edits stay host-only on the phone, which has no editor; a paired browser edits files as [Remote reach into thread surfaces](#remote-reach-into-thread-surfaces) says. Work is as [Paired devices act as the person](#paired-devices-act-as-the-person) says.
 - Side panes are read-only on the phone; per-run subagent detail stays with a local window (maintainer request, 2026-11-14).
 - EAS Submit distributes processed iOS uploads to Octant Internal automatically. Internal beta distribution grants no authority; public store distribution needs a separate maintainer action.
 
@@ -2515,7 +2515,7 @@ Each thread surface names one action that reads it and a separate action that ac
 - A Full device raises a thread to Full access or starts one there, and answers every approval of a thread it can open, with no owner-device requirement; the first answer settles it (maintainer decision, 2026-11-12). Approve and steer answers only its own turn's prompt; Read only answers none.
 - An owner device known only through the hub's roster is not the person: no per-action unlock (maintainer decision, 2026-11-13), its answers ride the five-minute unlock session, and a thread's level rises only through owner posture recovery. See [Hub failover and owner devices](#hub-failover-and-owner-devices).
 - A device that is not the person may click, hover, scroll, press keys in and list the tabs of the host's agent browser, and nothing more. Navigation guards and site approvals apply to every device.
-- A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite, every one read-only; saving stays with a window on the host (maintainer request, 2026-11-30).
+- A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite. A device the host's own person paired at Full edits and saves checkout files, journaled as that device; every other session reads, and its save is refused before the route (maintainer request, 2026-11-30).
 
 Not built yet:
 

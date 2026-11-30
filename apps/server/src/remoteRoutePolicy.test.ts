@@ -1417,6 +1417,33 @@ describe("remote route policy", () => {
     expect(status(inspect("/api/replica-sync/status?x=1"))).not.toBe("allow");
   });
 
+  it("forwards a Files save from a paired device, with its file headers, and catalogues no write for any other device", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const save = request("/api/code/files/content", {
+      method: "PUT",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "content-type": "text/plain; charset=utf-8",
+        "x-octant-code-thread-id": "00000000-0000-4000-8000-000000000001",
+        "x-octant-code-checkout-id": "00000000-0000-4000-8000-000000000002",
+        "x-octant-code-relative-path": "src%2Fapp.ts",
+        "x-octant-code-file-device": "1",
+        "x-octant-code-file-inode": "2",
+        "x-octant-code-expected-digest": "a".repeat(64),
+      },
+      body: "export {};\n",
+    });
+    expect(routePolicy.inspect(save)).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 5 * 1024 * 1024,
+    });
+    // A device below the person is held to the catalogue, which has no write
+    // for this route, so the gateway refuses it before the handler.
+    expect(classifyProductAction(save)).toBeUndefined();
+  });
+
   it("forwards scoped offer reads and answers without opening the legacy image API to devices", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     const listPath = "/api/offers?threadKind=chat-thread&scopeId=thread";

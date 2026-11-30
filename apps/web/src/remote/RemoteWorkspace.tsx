@@ -863,6 +863,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             {filesOpen && listingClient !== undefined && activeThread !== undefined ? (
               <RemoteCodeFiles
                 controller={controller}
+                editable={props.actsAsHostPerson && !threadReadOnly}
                 key={activeThread.id}
                 listingClient={listingClient}
                 onClose={() => setFilesOpen(false)}

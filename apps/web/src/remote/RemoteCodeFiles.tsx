@@ -5,6 +5,8 @@ import type { CodeController } from "../code/useCodeController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
+import { FilesClosePrompt } from "../code/FilesClosePrompt";
+import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 
 const CodeFilesViewer = lazy(() =>
   import("../code/CodeFilesViewer").then((module) => ({ default: module.CodeFilesViewer })),
@@ -13,17 +15,30 @@ const CodeFilesViewer = lazy(() =>
 /**
  * The Files tool for a Code thread in a paired browser: the thread's folder
  * as a tree, its files open beside the thread, and the files its replies
- * cite. Everything is read over the device session, and every file shows
- * read-only, because the host keeps file edits to its own windows.
+ * cite, all over the device session. A device the host's own person paired
+ * at Full edits and saves as a window does; any other session reads.
  */
 export function RemoteCodeFiles(props: {
   readonly controller: CodeController;
   readonly listingClient: CodeFileListingClient;
   readonly requestedFile?: { readonly file: CitedFile };
+  /** The host's own person, on a thread this session may change. */
+  readonly editable: boolean;
   readonly onClose: () => void;
 }) {
   const view = props.controller.activeView;
   const headingId = useId();
+  const closeScope =
+    view === undefined ? undefined : filesCloseScope(undefined, String(view.thread.id));
+  const close = () => {
+    if (closeScope === undefined) {
+      props.onClose();
+      return;
+    }
+    void confirmFilesClose(closeScope).then((ok) => {
+      if (ok) props.onClose();
+    });
+  };
   // A region, not a landmark: the tree inside is the viewer's own "Files" aside.
   return (
     <section aria-labelledby={headingId} className="remote-code-files">
@@ -31,7 +46,7 @@ export function RemoteCodeFiles(props: {
         <h2 className="remote-shell__section-title" id={headingId}>
           Files
         </h2>
-        <OctantIconButton label="Close Files" onClick={props.onClose} type="button">
+        <OctantIconButton label="Close Files" onClick={close} type="button">
           <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </header>
@@ -47,13 +62,16 @@ export function RemoteCodeFiles(props: {
                 checkoutId: view.checkout.id,
                 threadId: view.thread.id,
               }}
-              readOnly
+              {...(closeScope === undefined ? {} : { filesCloseScope: closeScope })}
+              {...(props.editable ? {} : { readOnly: true })}
               {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
               view={view}
             />
           </Suspense>
         )}
       </div>
+      {/* The question about unsaved edits; the desktop draws it at its root. */}
+      <FilesClosePrompt />
     </section>
   );
 }
