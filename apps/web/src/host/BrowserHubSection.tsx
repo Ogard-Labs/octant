@@ -6,6 +6,7 @@ import {
   type GuestJoinRefusal,
   type GuestJoinStart,
   type GuestSpokeAdmission,
+  type OwnerDevicesHost,
   type OwnerSpoke,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
@@ -27,12 +28,14 @@ import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
 import {
   admitBrowserOnSpoke,
   browserMemberLinks,
+  browserOwnerComputerHere,
   browserOwnerSpokes,
   browserPageTransport,
   createBrowserGuestStore,
   type BrowserGuestState,
   type BrowserGuestStore,
 } from "./browserHubGuest";
+import { BrowserOwnerDevicesSection } from "./BrowserOwnerDevicesSection";
 import { BrowserOwnerSection } from "./BrowserOwnerSection";
 import { platformPasskeys, registerOwnerPasskey, type PasskeyCredentials } from "./ownerPasskey";
 
@@ -117,6 +120,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   const [passkeys, setPasskeys] = useState<PasskeyCredentials | undefined>();
   const [state, setState] = useState<BrowserGuestState | undefined>();
   const [spokes, setSpokes] = useState<ReadonlyArray<OwnerSpoke>>([]);
+  const [computerHere, setComputerHere] = useState<OwnerDevicesHost>();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [code, setCode] = useState("");
   const [deviceLabel, setDeviceLabel] = useState("Octant browser");
@@ -150,9 +154,19 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   useEffect(() => {
     if (state === undefined || passkeys === undefined) {
       setSpokes([]);
+      setComputerHere(undefined);
       return;
     }
     let live = true;
+    const reach = { state, deviceKeyStore, credentials: passkeys, pageOrigin };
+    void browserOwnerComputerHere(reach).then(
+      (here) => {
+        if (live) setComputerHere(here);
+      },
+      () => {
+        if (live) setComputerHere(undefined);
+      },
+    );
     void browserOwnerSpokes({ state, deviceKeyStore, credentials: passkeys, pageOrigin }).then(
       (owned) => {
         if (live) setSpokes(owned);
@@ -271,6 +285,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
     await store.clear();
     setState(undefined);
     setSpokes([]);
+    setComputerHere(undefined);
     setReach({});
   };
 
@@ -436,6 +451,10 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
           </div>
         )}
       </SettingsSection>
+      <BrowserOwnerDevicesSection
+        computer={computerHere}
+        {...(state === undefined ? {} : { selfMemberId: state.record.selfMemberId })}
+      />
       <BrowserOwnerSection
         credentials={passkeys}
         hubAdministration={props.hubAdministration}

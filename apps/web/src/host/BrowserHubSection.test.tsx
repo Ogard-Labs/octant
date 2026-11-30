@@ -282,13 +282,18 @@ describe("BrowserHubSection computers on the hub", () => {
     return { state, deviceKeyStore };
   }
 
-  async function renderJoined() {
-    const { state, deviceKeyStore } = await joinedState();
+  async function renderJoined(owner?: PasskeyCredentials) {
+    const joined = await joinedState();
+    const { deviceKeyStore } = joined;
+    const state: BrowserGuestState =
+      owner === undefined
+        ? joined.state
+        : { ...joined.state, ownerPasskey: { credentialId: "AQID", publicKey: "CQgH" } };
     const store = memoryStore();
     await store.save(state);
     render(
       <BrowserHubSection
-        credentials={null}
+        credentials={owner ?? null}
         deviceKeyStore={deviceKeyStore}
         hubAdministration={undefined}
         pageOrigin={PAGE}
@@ -308,6 +313,41 @@ describe("BrowserHubSection computers on the hub", () => {
     expect(within(list).getAllByRole("link")).toHaveLength(1);
     expect(within(list).getByText("This page")).toBeVisible();
     expect(within(list).getByText(/No web app to open/)).toBeVisible();
+  });
+
+  it("reads the owner devices of the computer whose page it is on, and of no other computer", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      return url.endsWith("/api/hub/owner/owners")
+        ? Response.json({
+            owners: [
+              {
+                memberId: SELF_ID,
+                name: "Octant browser",
+                identityKeyFingerprint: digest("d"),
+                unlockKeyFingerprint: digest("e"),
+              },
+            ],
+          })
+        : Response.json({ status: "refused", kind: "not-a-spoke" }, { status: 403 });
+    });
+    try {
+      await renderJoined(passkeys().credentials);
+
+      const list = await screen.findByRole("list", { name: "Owner devices of Mac mini" });
+      expect(
+        within(list).getByRole("switch", {
+          name: "Require an unlock on Octant browser (this browser)",
+        }),
+      ).toHaveAttribute("aria-checked", "false");
+      expect(asked.filter((url) => url.includes("/owner/owners"))).toEqual([
+        `${PAGE}/api/hub/owner/owners`,
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks the spoke directly, at its own origin, and tells the person when it has not accepted this browser", async () => {

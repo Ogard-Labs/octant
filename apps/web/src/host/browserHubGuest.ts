@@ -14,6 +14,7 @@ import {
   type GuestSigner,
   type GuestSpokeAdmission,
   type GuestSpokeTarget,
+  type OwnerDevicesHost,
   type OwnerMergeUnlock,
   type OwnerSpoke,
   type OwnerUnlockSigner,
@@ -193,6 +194,39 @@ export async function browserOwnerSpokes(input: {
         },
       ];
     });
+}
+
+/**
+ * The owner client for the computer whose own web app served this page,
+ * whatever its role on the hub, or none when the browser did not join as an
+ * owner or the roster names no computer at this origin. A passkey belongs to
+ * one origin, so this is the only computer whose owner devices the browser can
+ * change; no other computer is asked from here.
+ */
+export async function browserOwnerComputerHere(input: {
+  readonly state: BrowserGuestState;
+  readonly deviceKeyStore: RemoteDeviceKeyStore;
+  readonly credentials: PasskeyCredentials;
+  readonly pageOrigin: string;
+}): Promise<OwnerDevicesHost | undefined> {
+  const { state } = input;
+  if (state.ownerPasskey === undefined) return undefined;
+  const here = guestSpokeTargets(state.record).find(
+    (target) => target.origin === input.pageOrigin || target.webOrigin === input.pageOrigin,
+  );
+  if (here === undefined) return undefined;
+  const identity = await browserIdentity(input);
+  if (identity === undefined) return undefined;
+  return {
+    memberId: here.memberId,
+    name: here.name,
+    client: createOwnerClient({
+      target: { memberId: here.memberId, origin: input.pageOrigin },
+      identity,
+      unlock: passkeyUnlockSigner({ credentials: input.credentials, passkey: state.ownerPasskey }),
+      transport: browserPageTransport(input.pageOrigin, rosterWebOrigins(state.record)),
+    }),
+  };
 }
 
 /**

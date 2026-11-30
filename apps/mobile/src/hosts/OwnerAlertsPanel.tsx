@@ -18,7 +18,8 @@ import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTr
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { GuestHubStore } from "./hubGuestFlow";
-import { ownerSpokesOf } from "./ownerFlow";
+import { OwnerDevicesPanel } from "./OwnerDevicesPanel";
+import { ownerComputersOf, ownerSpokesAmong, type OwnerComputer } from "./ownerFlow";
 import type { PhoneUnlockKey } from "./ownerUnlockKey";
 
 export interface OwnerAlertsPanelProps {
@@ -45,6 +46,8 @@ const ACTION_DONE: Readonly<Record<OwnerAlertAction, string>> = {
  */
 export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
   const { colors } = useTheme();
+  const [computers, setComputers] = useState<ReadonlyArray<OwnerComputer>>([]);
+  const [selfMemberId, setSelfMemberId] = useState<string>();
   const [spokes, setSpokes] = useState<ReadonlyArray<OwnerSpoke>>([]);
   const [reading, setReading] = useState<OwnerAlertReading>();
   const [notice, setNotice] = useState<OwnerActionNotice>();
@@ -54,15 +57,18 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
     setBusy(true);
     try {
       const state = await props.guestHubStore.load();
-      const owned =
+      const reached =
         state === undefined
           ? []
-          : await ownerSpokesOf({
+          : await ownerComputersOf({
               state,
               deviceKeyStore: props.deviceKeyStore,
               transport: mobilePinnedListenerTransport,
               unlockKey: props.unlockKey,
             });
+      const owned = ownerSpokesAmong(reached);
+      setComputers(reached);
+      setSelfMemberId(state?.record.selfMemberId);
       setSpokes(owned);
       setReading(owned.length === 0 ? undefined : await readOwnerAlerts(owned));
     } catch {
@@ -130,10 +136,14 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
     [colors],
   );
 
-  if (spokes.length === 0 && reading === undefined && !busy) return null;
+  if (computers.length === 0 && reading === undefined && !busy) return null;
 
   return (
     <View style={styles.panel} testID="mobile-owner-alerts">
+      <OwnerDevicesPanel
+        computers={computers}
+        {...(selfMemberId === undefined ? {} : { selfMemberId })}
+      />
       <OwnerPosturePanel spokes={spokes} />
       <OwnerApprovalPanel spokes={spokes} />
       <Text style={styles.title}>Owner alerts</Text>

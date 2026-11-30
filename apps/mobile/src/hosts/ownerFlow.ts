@@ -21,13 +21,25 @@ import {
 import type { GuestHubState, GuestHubStore } from "./hubGuestFlow";
 import type { PhoneUnlockKey } from "./ownerUnlockKey";
 
-/** An owner client for each computer on the hub, or none when this phone is not an owner or holds no unlock key. */
-export async function ownerSpokesOf(input: {
+/** A computer on the hub with the owner client that reaches it, and the role its roster entry gives it. */
+export interface OwnerComputer {
+  readonly memberId: string;
+  readonly name: string;
+  readonly role: ReturnType<typeof guestSpokeTargets>[number]["role"];
+  readonly client: ReturnType<typeof createOwnerClient>;
+}
+
+/**
+ * An owner client for every computer on the hub, the hub's own computer and
+ * its standbys included, or none when this phone is not an owner or holds no
+ * unlock key. Each computer keeps its own owner list, so each is asked itself.
+ */
+export async function ownerComputersOf(input: {
   readonly state: GuestHubState;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly transport: PinnedListenerTransportPort;
   readonly unlockKey: PhoneUnlockKey;
-}): Promise<ReadonlyArray<OwnerSpoke>> {
+}): Promise<ReadonlyArray<OwnerComputer>> {
   if (input.state.owner !== true) return [];
   const unlock = await input.unlockKey.signer();
   if (unlock === undefined) return [];
@@ -37,13 +49,28 @@ export async function ownerSpokesOf(input: {
     memberId: input.state.record.selfMemberId,
     keyPair,
   });
-  return guestSpokeTargets(input.state.record)
-    .filter((target) => target.role === "spoke")
-    .map((target) => ({
-      memberId: target.memberId,
-      name: target.name,
-      client: createOwnerClient({ target, identity, unlock, transport: input.transport }),
-    }));
+  return guestSpokeTargets(input.state.record).map((target) => ({
+    memberId: target.memberId,
+    name: target.name,
+    role: target.role,
+    client: createOwnerClient({ target, identity, unlock, transport: input.transport }),
+  }));
+}
+
+/** The spokes among them: alerts, postures and approvals are a spoke's, never the hub's or a standby's. */
+export function ownerSpokesAmong(
+  computers: ReadonlyArray<OwnerComputer>,
+): ReadonlyArray<OwnerSpoke> {
+  return computers
+    .filter((computer) => computer.role === "spoke")
+    .map(({ memberId, name, client }) => ({ memberId, name, client }));
+}
+
+/** An owner client for each spoke on the hub, or none when this phone is not an owner or holds no unlock key. */
+export async function ownerSpokesOf(
+  input: Parameters<typeof ownerComputersOf>[0],
+): Promise<ReadonlyArray<OwnerSpoke>> {
+  return ownerSpokesAmong(await ownerComputersOf(input));
 }
 
 /** A move a computer holds until this phone confirms it, with the computer that holds it. */

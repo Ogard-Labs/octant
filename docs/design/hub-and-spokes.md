@@ -1300,9 +1300,16 @@ someone else could pick up. A window on the host sets it in the owner list
 with its own fresh unlock, which an open administration session never
 replaces: a device cannot lift its own requirement without the person
 present. Each change is journaled as `owner-unlock-required-on` or `-off`.
-Built for the server and the desktop window; no phone or browser screen sets
-it yet. The hard line it protects when on is none of Octant's own: it is a
-setting the person chooses, so it is off by default.
+An owner device reads a host's owner list (names and key fingerprints, never
+a key) with `GET /api/hub/owner/owners`, a read that asks for no unlock and
+that only an owner on that list is answered. The phone shows each computer's
+owner devices with this switch in its Settings, the hub's own computer
+included. An owner browser shows them for the computer whose own page it is
+on, because its passkey belongs to that one origin; no other computer is asked
+from there. A switch shows what the computer last said, so a refused or
+cancelled unlock leaves it as it was. The hard line it protects when on is
+none of Octant's own: it is a setting the person chooses, so it is off by
+default.
 
 A device paired with a host, which that host's person approved from a party
 the host already trusted, is the person on that host and holds what a local
