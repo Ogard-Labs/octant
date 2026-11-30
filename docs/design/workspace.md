@@ -1378,7 +1378,7 @@ the desktop's device pane over the session
 ([Device workbench](device-workbench.md#device-pane)); Browser is the
 thread's Browser drawn live, which the person takes over and hands back as
 the desktop's Browser tool does for a paired device. A citation in a reply
-opens Files.
+opens Files. A Work thread there shows the same row with **Browser**.
 
 ### Files in a paired browser
 

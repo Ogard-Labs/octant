@@ -561,34 +561,83 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
       }
     >
       {activeThread === undefined ? null : (
-        <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
-          <WorkThreadWorkspace
-            readOnly={props.readOnly === true}
-            key={String(activeThread.id)}
-            {...serviceOfferProps(props)}
-            title={activeThread.title}
-            threadId={activeThread.id}
-            initialThread={activeThread}
-            canvasClient={canvasClient}
-            {...(props.clients.browserAutomation === undefined
-              ? {}
-              : { browserAutomationClient: props.clients.browserAutomation })}
-            onOpenCanvas={props.onOpenCanvas}
-            onOpenCanvasInSidebar={props.onOpenCanvas}
-            canvasOpenLabel="Open Canvas"
-            threadClient={props.clients.workThread}
-            turnClient={props.clients.workTurn}
-            mutationClient={props.clients.workMutation}
-            requestClient={props.clients.workRequest}
-            providerGroups={props.providerGroups}
-            {...(props.extensionClient === undefined
-              ? {}
-              : { extensionClient: props.extensionClient })}
-            onThreadUpdated={workNavigation.applyThread}
-          />
-        </Suspense>
+        <RemoteWorkThreadWithTools
+          browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
+          projectId={activeThread.projectId}
+          threadId={String(activeThread.id)}
+        >
+          <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
+            <WorkThreadWorkspace
+              readOnly={props.readOnly === true}
+              key={String(activeThread.id)}
+              {...serviceOfferProps(props)}
+              title={activeThread.title}
+              threadId={activeThread.id}
+              initialThread={activeThread}
+              canvasClient={canvasClient}
+              {...(props.clients.browserAutomation === undefined
+                ? {}
+                : { browserAutomationClient: props.clients.browserAutomation })}
+              onOpenCanvas={props.onOpenCanvas}
+              onOpenCanvasInSidebar={props.onOpenCanvas}
+              canvasOpenLabel="Open Canvas"
+              threadClient={props.clients.workThread}
+              turnClient={props.clients.workTurn}
+              mutationClient={props.clients.workMutation}
+              requestClient={props.clients.workRequest}
+              providerGroups={props.providerGroups}
+              {...(props.extensionClient === undefined
+                ? {}
+                : { extensionClient: props.extensionClient })}
+              onThreadUpdated={workNavigation.applyThread}
+            />
+          </Suspense>
+        </RemoteWorkThreadWithTools>
       )}
     </RemoteThreadPane>
+  );
+}
+
+/**
+ * A Work thread in a paired browser with its Browser beside it, for the
+ * host's own person: the same tool row and panel as a Code thread's.
+ */
+function RemoteWorkThreadWithTools(props: {
+  readonly browserClient: RemoteProductClients["browserAutomation"];
+  readonly projectId: ProjectId;
+  readonly threadId: string;
+  readonly children: ReactNode;
+}) {
+  const [browserOpen, setBrowserOpen] = useState(false);
+  if (props.browserClient === undefined) return <>{props.children}</>;
+  return (
+    <>
+      <div aria-label="Thread tools" className="remote-thread-tools" role="toolbar">
+        <OctantButton
+          aria-pressed={browserOpen}
+          onClick={() => setBrowserOpen(!browserOpen)}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Browser
+        </OctantButton>
+      </div>
+      <div className="remote-code-thread" data-tool={browserOpen ? "open" : "closed"}>
+        {props.children}
+        {browserOpen ? (
+          <RemoteThreadToolPanel onClose={() => setBrowserOpen(false)} title="Browser">
+            <RemoteThreadBrowser
+              client={props.browserClient}
+              key={props.threadId}
+              mode="work"
+              projectId={props.projectId}
+              threadId={props.threadId}
+            />
+          </RemoteThreadToolPanel>
+        ) : null}
+      </div>
+    </>
   );
 }
 
