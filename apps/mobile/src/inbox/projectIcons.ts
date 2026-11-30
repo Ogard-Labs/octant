@@ -1,0 +1,109 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
+import {
+  readMobileProjectIcon,
+  type MobileProjectIcon,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+
+/** How long a computer that could not be asked is left alone before the next try. */
+const RETRY_AFTER_MS = 60_000;
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const ICO_SIGNATURE = [0x00, 0x00, 0x01, 0x00];
+
+type Held =
+  /** A picture the phone can draw, as a data address. */
+  | { readonly kind: "icon"; readonly uri: string }
+  /** The Project has none, or one this phone does not draw. */
+  | { readonly kind: "none" }
+  | { readonly kind: "asking" }
+  | { readonly kind: "unasked"; readonly at: number };
+
+const held = new Map<string, Held>();
+const listeners = new Set<() => void>();
+const changed = () => {
+  for (const listener of listeners) listener();
+};
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+function base64(bytes: Uint8Array): string {
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 8_192)
+    text += String.fromCharCode(...bytes.subarray(at, at + 8_192));
+  return btoa(text);
+}
+
+const opensWith = (bytes: Uint8Array, signature: ReadonlyArray<number>) =>
+  signature.every((value, index) => bytes[index] === value);
+
+/**
+ * The address the row draws, for the types this phone draws itself. A PNG is
+ * drawn everywhere and an ICO where the system reads one (iOS). An SVG is
+ * never drawn: it is markup from a repository, the phone carries nothing that
+ * draws it without interpreting it, and a picture in it can name an address.
+ */
+export function drawableProjectIcon(
+  icon: Extract<MobileProjectIcon, { readonly status: "found" }>,
+  platform: string,
+): string | undefined {
+  if (icon.mediaType === "image/png" && opensWith(icon.bytes, PNG_SIGNATURE))
+    return `data:image/png;base64,${base64(icon.bytes)}`;
+  if (
+    icon.mediaType === "image/x-icon" &&
+    platform === "ios" &&
+    opensWith(icon.bytes, ICO_SIGNATURE)
+  )
+    return `data:image/x-icon;base64,${base64(icon.bytes)}`;
+  return undefined;
+}
+
+/**
+ * A Project's own icon for its threads' rows, where its computer finds one and
+ * the phone can draw it; its letters stand in otherwise. Each Project is asked
+ * once while the app runs and kept in memory only, so a computer taken off the
+ * phone leaves nothing behind.
+ */
+export function useProjectIcon(
+  transport: MobileRemoteTransport | undefined,
+  projectId: string | undefined,
+): string | undefined {
+  const key =
+    transport === undefined || projectId === undefined
+      ? undefined
+      : `${transport.hostId}:${projectId}`;
+  const state = useSyncExternalStore(
+    subscribe,
+    () => (key === undefined ? undefined : held.get(key)),
+    () => undefined,
+  );
+  useEffect(() => {
+    if (key === undefined || transport === undefined || projectId === undefined) return;
+    const now = held.get(key);
+    if (now !== undefined && (now.kind !== "unasked" || Date.now() - now.at < RETRY_AFTER_MS))
+      return;
+    held.set(key, { kind: "asking" });
+    void readMobileProjectIcon(transport, projectId).then((icon) => {
+      const uri = icon.status === "found" ? drawableProjectIcon(icon, Platform.OS) : undefined;
+      held.set(
+        key,
+        icon.status === "unavailable"
+          ? { kind: "unasked", at: Date.now() }
+          : uri === undefined
+            ? { kind: "none" }
+            : { kind: "icon", uri },
+      );
+      changed();
+    });
+  }, [key, projectId, transport]);
+  return state?.kind === "icon" ? state.uri : undefined;
+}
+
+/** Forgets every icon, as a test or a sign-out would. */
+export function forgetProjectIcons(): void {
+  held.clear();
+  changed();
+}

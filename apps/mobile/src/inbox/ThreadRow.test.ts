@@ -33,6 +33,8 @@ vi.mock("./ThreadRowMenu", () => ({
     props.children({ onOffer: () => undefined }),
 }));
 vi.mock("./useThreadRowAction", () => ({ useThreadRowAction: () => ({ run: () => undefined }) }));
+const { picture } = vi.hoisted(() => ({ picture: { uri: undefined as string | undefined } }));
+vi.mock("./projectIcons", () => ({ useProjectIcon: () => picture.uri }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 
@@ -109,4 +111,26 @@ it("shows a settled thread as one line: its title and how long ago it settled", 
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
     "Settled 2d ago, Octant, Studio Mac · Code",
   );
+});
+
+it("draws the Project's own icon in place of its letters, where it has one", async () => {
+  const lettered = await draw(row({}));
+  expect(lettered.textContent).toContain("OC");
+  expect(byId(lettered, "mobile-thread-row-project-icon-code-t")).toBeNull();
+  await act(async () => mounted?.root.unmount());
+  mounted?.host.remove();
+  mounted = null;
+
+  picture.uri = "data:image/png;base64,iVBORw0KGgo=";
+  try {
+    const pictured = await draw(row({}));
+    expect(byId(pictured, "mobile-thread-row-project-icon-code-t")).not.toBeNull();
+    expect(pictured.textContent).not.toContain("OC");
+    // The picture adds nothing a screen reader needs: the row still names the Project.
+    expect(byId(pictured, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+      "Octant",
+    );
+  } finally {
+    picture.uri = undefined;
+  }
 });

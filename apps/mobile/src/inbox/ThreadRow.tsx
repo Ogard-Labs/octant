@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -27,6 +28,7 @@ import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowMenu } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
@@ -130,6 +132,8 @@ export function ThreadRow(props: {
   const slim = rowStepsBack(state.kind);
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
+  // The Project's own picture where its folder has one; its letters otherwise.
+  const picture = useProjectIcon(transport, row.projectId);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
   // The glyphs stand for words, so they follow the text size as words would.
   const { fontScale } = useWindowDimensions();
@@ -169,6 +173,7 @@ export function ThreadRow(props: {
           justifyContent: "center",
         },
         letters: { fontSize: mark === 30 ? 12 : 9.5, fontWeight: "700" },
+        picture: { width: mark, height: mark, borderRadius: mark === 30 ? radii.sm : radii.xs },
         body: {
           flex: 1,
           paddingVertical: slim ? 6 : 10,
@@ -336,6 +341,16 @@ export function ThreadRow(props: {
             ) : null}
             {glyphLeads ? (
               <View style={styles.badge}>{stateGlyph}</View>
+            ) : picture !== undefined ? (
+              <View style={[styles.badge, slim ? styles.quiet : null]}>
+                <Image
+                  accessibilityIgnoresInvertColors
+                  resizeMode="contain"
+                  source={{ uri: picture }}
+                  style={styles.picture}
+                  testID={`mobile-thread-row-project-icon-${row.mode}-${row.threadId}`}
+                />
+              </View>
             ) : (
               <View
                 style={[
