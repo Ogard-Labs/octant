@@ -3098,12 +3098,18 @@ in progress on every computer the window reaches, in the Board's words: one
 line that counts them, up to four waiting threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
-the Agents page; they are not given to Navigator's model, which learns of a
-thread only when a person hands it one (maintainer request, 2026-11-30:
+the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
+Navigator's model looks for itself: its turns carry the read operations of
+`octant_threads`, so asked what is running, waiting or stuck it lists the open
+Work and Code threads the window reaches, in every Project, and reads one
+(maintainer decision, 2026-11-30: following and steering every agent is what
+Navigator is for). The rule for what it may see is in
+[Architecture: modes](../architecture.md#modes-chat-work-and-code).
 A turn is an
 ordinary Chat turn
-on that thread, and Navigator still has no command that changes app state.
+on that thread, and Navigator still has no command that changes app state: it
+reads threads and messages, starts and stops none.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in

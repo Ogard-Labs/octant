@@ -6508,6 +6508,24 @@ it creates a worker thread, under the rules in
   caller's model; see [Hub and spokes](design/hub-and-spokes.md#messaging-between-members)).
   The host decides the set from the caller's own thread on every call; the
   model supplies no Project, path, or window.
+- **Navigator (maintainer decision, 2026-11-30).** Navigator's conversation is
+  the one Chat thread that calls the tool, with `help`, `list`, `read`, and
+  `wait` and nothing that messages, starts, or moves a thread. On a turn a
+  person sent from a local window or a device they paired in full, it sees
+  every open Work and Code thread that window can reach on this host whose
+  Project's provider rule admits Navigator's model, at both depths: `read`
+  does not ask for the per-Project switch. Rationale: that switch answers for
+  agents working inside another Project, where content one Project holds could
+  steer work in another. Navigator stands in no Project, is set up by the
+  person to follow all of their work, and under the switch could read nothing
+  by default, which defeats what the maintainer named as its purpose. The
+  provider rule stays, because it says which providers may receive a Project's
+  content at all. Hub members answer Navigator as they answer any wider-view
+  caller, under their own `readThreads` grant. Every other rule here holds
+  unchanged: references, the uniform refusal, the mark before the answer, the
+  external-data frame, the reader's own journal record, and the per-turn
+  bounds under Strict. No other Chat thread is offered the tool, and no Chat
+  thread, Navigator's included, is ever listed or read.
 - **Operations.** `list` returns, for each target, a reference, the title, the
   state (`working`, `waiting-for-person`, or `idle`), when the state last
   changed, and (from the shared active-work row builder) optional structured
@@ -6556,7 +6574,9 @@ it creates a worker thread, under the rules in
   changes anything outside the caller's own context, and left out for a
   profile whose non-empty allowlist does not name `octant_threads`; the tool is
   omitted when no operation is left. In Work they reach every turn whose
-  provider carries app-managed tools, as Work's other tools do. A turn may make 8 `read` and 4 `wait`
+  provider carries app-managed tools, as Work's other tools do, and
+  Navigator's conversation gets them the same way Chat's contributed tools
+  arrive. A turn may make 8 `read` and 4 `wait`
   calls by default, counts the person can change (maintainer request,
   2026-11-12; not built yet: today they are constants); the next refuses `rate-limited`. Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same

@@ -143,6 +143,11 @@ export interface SiblingThreadSource {
    */
   readonly widerView?: boolean;
   /**
+   * True only where the caller is Navigator's conversation, the host's own
+   * Chat thread: `thread` then resolves that conversation as the caller.
+   */
+  readonly hostConversation?: boolean;
+  /**
    * All Work and Code threads this host can inspect for a wider-view `list`,
    * carrying rich row facts from the shared active-work builder.
    */
@@ -623,12 +628,20 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
  */
 export function threadsToolDefinition(
   operations: ReadonlyArray<ThreadsToolOperation>,
+  /** Navigator's conversation follows the person's work in every Project, not one. */
+  view: "project" | "host" = "project",
 ): ProviderToolDefinition {
   const offers = new Set(operations);
   const reading = offers.has("read");
   const messaging = offers.has("send");
   const purposes = [
-    ...(reading ? ["see this Project's other open threads"] : []),
+    ...(reading
+      ? [
+          view === "host"
+            ? "see the person's open Work and Code threads in every Project: what is running, what waits on them, and why"
+            : "see this Project's other open threads",
+        ]
+      : []),
     ...(messaging ? ["message them"] : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start worker threads as this Project's coordinator"] : []),
@@ -830,7 +843,9 @@ export interface CoordinatorToolPort {
  */
 export function createThreadsTools(input: {
   readonly operationId?: string;
-  readonly mode: "work" | "code";
+  readonly mode: "work" | "code" | "chat";
+  /** Navigator's conversation, the one Chat thread this tool reaches. */
+  readonly hostConversation?: boolean;
   readonly windowId: WindowId;
   readonly service: Pick<SiblingThreadsService, "answer">;
   readonly source: SiblingThreadSource;
@@ -901,6 +916,7 @@ export function createThreadsTools(input: {
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
+      ...(input.hostConversation === true ? { hostConversation: true } : {}),
     });
   };
   const operations = offeredNow();
@@ -964,7 +980,10 @@ export function createThreadsTools(input: {
 
   const tools: AppManagedToolSet = {
     // A tool this turn could only be refused is omitted, not advertised.
-    definitions: operations.length === 0 ? [] : [threadsToolDefinition(operations)],
+    definitions:
+      operations.length === 0
+        ? []
+        : [threadsToolDefinition(operations, input.hostConversation === true ? "host" : "project")],
     execute: async ({ name, inputJson, signal, toolCallId }) => {
       if (signal?.aborted === true) return policy(CANCELLED);
       let raw: unknown;
@@ -1135,6 +1154,7 @@ function callerOf(
     projectId: caller.projectId,
     mode: caller.mode,
     ...(source.widerView === true ? { widerView: true } : {}),
+    ...(source.hostConversation === true ? { hostConversation: true } : {}),
   };
 }
 

@@ -1,0 +1,65 @@
+import type { ChatThread, ChatThreadId, WindowId } from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import { navigatorThreadTools } from "./navigatorThreadSource";
+import type { SiblingThreadSource } from "./siblingThreadTools";
+
+const navigatorId = "c0000000-0000-4000-8000-000000000001" as ChatThreadId;
+const windowId = "f0000000-0000-4000-8000-0000000000ff" as WindowId;
+const nothing: SiblingThreadSource = {
+  thread: () => undefined,
+  projectThreads: () => [],
+  readTranscript: async () => undefined,
+};
+
+function chatThread(id: string): ChatThread {
+  return { id, title: "Navigator", lifecycle: "active" } as ChatThread;
+}
+
+function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boolean } = {}) {
+  return navigatorThreadTools({
+    navigatorThreadId: () => (input.bound === false ? undefined : navigatorId),
+    personTurn: () => input.personTurn ?? true,
+    reach: () => nothing,
+    conversation: (threadId) => chatThread(String(threadId)),
+    service: {
+      answer: async () => {
+        throw new Error("No call is made here.");
+      },
+    },
+    strict: () => true,
+    readsPerTurn: () => 8,
+    waitsPerTurn: () => 4,
+    clock: () => "2026-11-30T08:00:00.000Z",
+  });
+}
+
+function operations(tools: ReturnType<ReturnType<typeof toolsFor>>) {
+  const schema = tools?.definitions[0]?.inputSchema as
+    | { readonly properties: { readonly operation: { readonly enum: ReadonlyArray<string> } } }
+    | undefined;
+  return schema?.properties.operation.enum;
+}
+
+describe("the threads tool in Navigator's conversation", () => {
+  it("offers Navigator's own turn the read operations and no other", () => {
+    expect(operations(toolsFor()(windowId, chatThread(String(navigatorId))))).toEqual([
+      "help",
+      "list",
+      "read",
+      "wait",
+    ]);
+  });
+
+  it("offers nothing to any other Chat thread, or before the host has a Navigator", () => {
+    const other = chatThread("c0000000-0000-4000-8000-000000000002");
+
+    expect(toolsFor()(windowId, other)).toBeUndefined();
+    expect(toolsFor({ bound: false })(windowId, chatThread(String(navigatorId)))).toBeUndefined();
+  });
+
+  it("offers nothing on a turn no person sent from a window or a fully paired device", () => {
+    expect(
+      toolsFor({ personTurn: false })(windowId, chatThread(String(navigatorId))),
+    ).toBeUndefined();
+  });
+});

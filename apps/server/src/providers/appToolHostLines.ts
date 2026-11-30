@@ -81,7 +81,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_terminal:
     "Start long-running processes such as dev servers and watchers with octant_terminal rather than a backgrounded shell command, so their output stays readable and the person can see them.",
   octant_threads:
-    "See this Project's other threads, and message them where its operations allow, with octant_threads.",
+    "See other open threads, and message them where its operations allow, with octant_threads.",
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,
   octant_zen:
     "Read and arrange this Zen space with octant_zen: pin threads, add widgets, move elements.",

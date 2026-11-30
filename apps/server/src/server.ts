@@ -1787,6 +1787,11 @@ export function startOctantServer(
       wireZen({
         personSentTurns,
         hubActScopeSlot,
+        hostSiblingThreadsSlot,
+        isPairedDeviceScope,
+        isRestrictedDeviceScope,
+        resolveThreadStrict,
+        siblingThreadsService,
         contributeChatTools,
         chatService,
         githubExtensionSnapshot,

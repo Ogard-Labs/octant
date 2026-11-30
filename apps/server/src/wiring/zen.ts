@@ -18,6 +18,13 @@ import { ZenThreadCatalog } from "../zen/zenThreadCatalog";
 import { localHostDisplayName } from "../localHostDisplayName";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { ZenAssistantTools } from "../zen/zenAssistantTools";
+import { isRoutineHostScope } from "../routineHostScope";
+import {
+  hostSiblingThreadSource,
+  type HostSiblingThreadsSlot,
+} from "../siblingThreads/hostSiblingThreadSource";
+import { navigatorThreadTools } from "../siblingThreads/navigatorThreadSource";
+import type { SiblingThreadSource } from "../siblingThreads/siblingThreadTools";
 import { zenLayoutOf } from "../zen/zenLayoutReadPort";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -33,8 +40,11 @@ import type { WorkWiring } from "./work";
 import type { IntegrationsWiring } from "./integrations";
 
 export type ZenDependencies = Pick<ServerStart, "persistence"> &
-  Pick<IntegrationsWiring, "githubExtensionSnapshot"> &
-  Pick<AuthorityWiring, "windowAuthorityStore"> &
+  Pick<IntegrationsWiring, "githubExtensionSnapshot" | "siblingThreadsService"> &
+  Pick<
+    AuthorityWiring,
+    "windowAuthorityStore" | "isPairedDeviceScope" | "isRestrictedDeviceScope"
+  > &
   Pick<UsageWiring, "zenEventStore"> &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
   Pick<ProvidersWiring, "providerDataDirectory"> &
@@ -43,15 +53,32 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
   Pick<ChatWiring, "chatService" | "contributeChatTools" | "navigatorAssistantBindings"> &
   Pick<WorkWiring, "workTurnService"> &
-  Pick<FoundationsWiring, "providerRuntimeRegistry" | "workThreadProjection"> & {
+  Pick<
+    FoundationsWiring,
+    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict"
+  > & {
+    /** The host's view of open Work and Code threads, bound once those runtimes exist. */
+    readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
     /** Where the route records a turn the person sent, for the usage-limit defaults. */
     readonly personSentTurns: PersonSentTurns;
   };
 
+/** What a caller sees before the host's thread view is bound: no thread at all. */
+const NO_THREADS: SiblingThreadSource = {
+  thread: () => undefined,
+  projectThreads: () => [],
+  readTranscript: async () => undefined,
+};
+
 export function wireZen(deps: ZenDependencies) {
   const {
+    hostSiblingThreadsSlot,
+    isPairedDeviceScope,
+    isRestrictedDeviceScope,
+    resolveThreadStrict,
+    siblingThreadsService,
     hubActScopeSlot,
     chatService,
     codeOperationRuntime,
@@ -284,6 +311,48 @@ export function wireZen(deps: ZenDependencies) {
         ?.models.find((candidate) => String(candidate.id) === String(modelId)),
     clock: () => new Date().toISOString(),
   });
+  // Navigator follows the person's work in every Project, so its conversation
+  // carries the read operations of the threads tool: the open Work and Code
+  // threads this window reaches, never a message, a start, or a stop. Given
+  // only to a turn a person sent from a window or a device they paired in
+  // full, as the wider view is in Work and Code. The tool marks and frames its
+  // own answers, so it stays outside Chat's taint wrapper as it does there.
+  const navigatorSettings = () =>
+    persistence.readShellSettings()?.settings ?? defaultShellSettings();
+  contributeChatTools(
+    navigatorThreadTools({
+      navigatorThreadId: () => navigatorAssistantBindings.read(),
+      personTurn: (windowId) =>
+        !isRoutineHostScope(windowId) &&
+        !isRestrictedDeviceScope(windowId) &&
+        (isPairedDeviceScope(windowId) || windowAuthorityStore.listWindowIds().includes(windowId)),
+      reach: (windowId, thread) =>
+        hostSiblingThreadSource({
+          slot: hostSiblingThreadsSlot,
+          // Navigator belongs to neither mode; this names only whose
+          // same-Project list to fall back on, which Navigator never uses.
+          callerMode: "work",
+          windowId,
+          widerView: true,
+          callerProviderInstanceId: thread.providerInstanceId,
+          callerModelId: thread.modelId,
+          fallback: NO_THREADS,
+        }),
+      conversation: (threadId) => {
+        try {
+          return chatService.read(threadId).thread;
+        } catch {
+          return undefined;
+        }
+      },
+      service: siblingThreadsService,
+      strict: resolveThreadStrict,
+      readsPerTurn: () => navigatorSettings().siblingThreadReadsPerTurn,
+      waitsPerTurn: () => navigatorSettings().siblingThreadWaitsPerTurn,
+      clock: () => new Date().toISOString(),
+    }),
+    { results: "host-answers" },
+  );
   const navigatorAssistantRoutes = createNavigatorAssistantRouteHandler({
     service: navigatorAssistantService,
     windowAuthorityStore,

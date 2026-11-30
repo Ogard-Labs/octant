@@ -56,6 +56,11 @@ export interface SiblingThreadCaller {
    * its own Project (routines, message wakes, delegated work, outside agents).
    */
   readonly widerView?: boolean;
+  /**
+   * True only for Navigator's conversation: the host's own Chat thread, which
+   * stands in no Project and which the person asks about all of their work.
+   */
+  readonly hostConversation?: boolean;
 }
 
 /**
@@ -95,16 +100,27 @@ export interface SiblingThreadFacts {
  *   window can reach the target Project, the target Project's provider rule
  *   admits the caller's model, and — for `text` (`read`) — the target Project's
  *   person explicitly enabled cross-Project thread reads.
+ * - Navigator's conversation: every thread its window can reach whose Project's
+ *   provider rule admits its model, text included. The per-Project switch
+ *   answers for agents working in another Project; Navigator works in none, so
+ *   under that switch it could read nothing the person set it up to follow.
  */
 export function siblingThreadAccessible(
   caller: SiblingThreadCaller,
   target: SiblingThreadFacts,
   depth: SiblingThreadReadDepth,
 ): boolean {
-  if (caller.mode !== "work" && caller.mode !== "code") return false;
   if (target.mode !== "work" && target.mode !== "code") return false;
   if (target.projectId === undefined || target.closed) return false;
   if (String(target.threadId) === String(caller.threadId)) return false;
+  if (caller.hostConversation === true) {
+    return (
+      caller.mode === "chat" &&
+      target.windowCanReachProject === true &&
+      target.providerRuleAdmitsCaller === true
+    );
+  }
+  if (caller.mode !== "work" && caller.mode !== "code") return false;
 
   const sameProject =
     caller.projectId !== undefined &&
@@ -334,7 +350,8 @@ export function siblingThreadActionIngestsContent(action: SiblingThreadAction): 
 /**
  * The operations one turn is offered, in the order its enum lists them. The
  * read-only operations reach every Work and Code turn whose profile names the
- * tool, Plan included. Messaging is Code to Code or Work to Work, since a
+ * tool, Plan included, and Navigator's conversation, which is offered nothing
+ * else. Messaging is Code to Code or Work to Work, since a
  * Project has one mode: it is withheld in Plan, from a mode whose turns the
  * host does not carry messages into (a message there would never arrive), and
  * from a profile that does not name it. `board` is
@@ -366,7 +383,15 @@ export function threadsToolOperations(input: {
    * its Project. The person is asked every time, at every level.
    */
   readonly worktreeMoveOffered?: boolean;
+  /**
+   * Whether the turn is Navigator's own conversation, the one Chat thread the
+   * tool reaches. It reads and waits; it messages, starts, and moves nothing.
+   */
+  readonly hostConversation?: boolean;
 }): ReadonlyArray<ThreadsToolOperation> {
+  if (input.mode === "chat" && input.hostConversation === true) {
+    return input.profileAllowsRead ? ["help", "list", "read", "wait"] : [];
+  }
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");

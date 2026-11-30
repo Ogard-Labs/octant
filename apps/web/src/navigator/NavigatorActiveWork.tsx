@@ -24,9 +24,9 @@ export interface NavigatorActiveWorkProps {
  * What Navigator says before it is asked: the work that is waiting and the
  * work that is running, on every computer the window reaches.
  *
- * These are facts the window already reads for the Agents page, shown beside
- * the conversation. They are not handed to Navigator's model; a person gives
- * it a thread by mentioning one.
+ * These are facts the window already reads for the Agents page, drawn by the
+ * window beside the conversation. Navigator's model does not receive them: it
+ * looks for itself through the host's thread tool when it is asked.
  */
 export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
   const pairedRevision = useSyncExternalStore(
