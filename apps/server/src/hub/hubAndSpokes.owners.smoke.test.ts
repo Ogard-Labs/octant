@@ -5,6 +5,7 @@
 // without an unlock, replayed, bound to another action, expired, or sent by the
 // hub is refused and changes nothing.
 
+import { generateKeyPairSync } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubMemberId, type HubGrant, type NewMemberConfirmation } from "@octant/contracts";
@@ -1205,6 +1206,17 @@ describe("an owner device acting as the spoke's person", () => {
 
     expect(spoke.spoke.ownerDeviceActsAsPerson(pocketDeviceId)).toBe(true);
     expect(spoke.spoke.ownerDeviceActsAsPerson(otherDeviceId)).toBe(false);
+    // A session the hub link never admitted a device for, as an agent grant's
+    // is, has no member to find on the owner list.
+    const unlisted = spoke.gateway.admitIntroducedDevice({
+      devicePublicKey: generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+        .publicKey.export({ format: "pem", type: "spki" })
+        .toString(),
+      deviceLabel: "Not through the hub link",
+      origin: spoke.origin,
+      sourceClass: "tailscale",
+    });
+    expect(spoke.spoke.ownerDeviceActsAsPerson(String(unlisted.deviceId))).toBe(false);
     // No level to show or set: it is the person or it is under the hub's rules.
     expect(spoke.administration.deviceAccessLevel(pocketDeviceId)).toBeUndefined();
   });
