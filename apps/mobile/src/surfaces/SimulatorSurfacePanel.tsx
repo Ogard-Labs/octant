@@ -32,6 +32,8 @@ import {
   appleProjectAtRoot,
   jpegDataUrl,
   jpegSize,
+  drawnScreenIn,
+  pictureIsTurned,
   screenFacing,
   shownSimulatorId,
   simulatorActionRequest,
@@ -81,6 +83,8 @@ type LiveView =
   | {
       readonly status: "live";
       readonly screen: Size;
+      /** Which way the Simulator sat when the view began, as the host said. */
+      readonly orientation?: "portrait" | "landscape";
       readonly frame?: { readonly src: string; readonly size?: Size };
     }
   | { readonly status: "ended"; readonly message: string };
@@ -266,7 +270,8 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         setLive({ status: "ended", message: watch.message });
         return;
       }
-      setLive({ status: "live", screen: watch.screen });
+      const started = watch.orientation === undefined ? {} : { orientation: watch.orientation };
+      setLive({ status: "live", screen: watch.screen, ...started });
       let ending = "The live view stopped.";
       const noPicture = setTimeout(() => {
         ending = "The live view showed no picture.";
@@ -279,6 +284,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         setLive({
           status: "live",
           screen: watch.screen,
+          ...started,
           frame: { src: jpegDataUrl(jpeg), ...(size === undefined ? {} : { size }) },
         });
       }
@@ -464,6 +470,15 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
   }
 
   const screen = live.status === "live" ? screenFacing(live.screen, live.frame?.size) : undefined;
+  // A turn the host made since the view began is in its snapshot; a view that
+  // began on a Simulator already turned was told so by the stream itself.
+  const orientation =
+    runtime?.orientations?.find((entry) => String(entry.simulatorId) === shownId)?.orientation ??
+    (live.status === "live" ? live.orientation : undefined);
+  const turned = screen !== undefined && pictureIsTurned(orientation, screen);
+  const turnedPicture = turned
+    ? drawnScreenIn(stage, { width: screen.height, height: screen.width })
+    : undefined;
 
   return (
     <View style={styles.panel} testID="mobile-simulator-surface">
@@ -525,7 +540,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
               return;
             }
             if (down === undefined || screen === undefined) return;
-            const gesture = simulatorGestureFrom(down, touchAt(event), stage, screen);
+            const gesture = simulatorGestureFrom(down, touchAt(event), stage, screen, turned);
             if (gesture === undefined) return;
             sendInput(
               gesture.kind === "tap"
@@ -560,9 +575,25 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
               <Image
                 accessibilityIgnoresInvertColors
                 accessibilityLabel={`The screen of ${shown.name}`}
-                resizeMode="contain"
+                resizeMode={turnedPicture === undefined ? "contain" : "stretch"}
                 source={{ uri: live.frame.src }}
-                style={styles.picture}
+                style={
+                  turnedPicture === undefined
+                    ? styles.picture
+                    : {
+                        // The portrait frame, sized to the landscape box it
+                        // fills once turned a quarter clockwise about its centre.
+                        position: "absolute",
+                        width: turnedPicture.height,
+                        height: turnedPicture.width,
+                        left: turnedPicture.left + (turnedPicture.width - turnedPicture.height) / 2,
+                        top: turnedPicture.top + (turnedPicture.height - turnedPicture.width) / 2,
+                        transform: [{ rotate: "90deg" }],
+                      }
+                }
+                {...(turnedPicture === undefined
+                  ? {}
+                  : { testID: "mobile-simulator-surface-turned" })}
               />
             </View>
           ) : live.status === "ended" ? (

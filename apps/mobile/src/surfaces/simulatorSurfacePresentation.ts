@@ -57,18 +57,37 @@ export function drawnScreenIn(stage: Size, screen: Size): DrawnScreen {
 }
 
 /**
+ * Whether a streamed picture has to be turned a quarter clockwise to sit the
+ * way the Simulator does. The host keeps streaming portrait-sized frames after
+ * a Simulator turns, so a landscape Simulator arrives as a sideways portrait
+ * picture; a frame that is already wide needs no turn. The desktop's pane
+ * follows the same rule.
+ */
+export function pictureIsTurned(
+  orientation: "portrait" | "landscape" | undefined,
+  frame: Size,
+): boolean {
+  return orientation === "landscape" && frame.height > frame.width;
+}
+
+/**
  * What a press and a release on the stage mean to the device, in the device's
  * own pixels. The frames are scaled to fit the phone, so the drawn size says
  * nothing about where a point is on the device; the host takes a point in the
- * screen size it reported.
+ * screen size it reported. A `turned` picture is the frame turned a quarter
+ * clockwise, so a point on it is turned back into the frame's own space.
  */
 export function simulatorGestureFrom(
   down: TouchSample,
   up: TouchSample,
   stage: Size,
   screen: Size,
+  turned = false,
 ): SimulatorGesture | undefined {
-  const drawn = drawnScreenIn(stage, screen);
+  const drawn = drawnScreenIn(
+    stage,
+    turned ? { width: screen.height, height: screen.width } : screen,
+  );
   if (drawn.width <= 0 || drawn.height <= 0) return undefined;
   const inside =
     down.x >= drawn.left &&
@@ -77,10 +96,14 @@ export function simulatorGestureFrom(
     down.y <= drawn.top + drawn.height;
   // A press that began in the bars beside the picture was not a touch on the device.
   if (!inside) return undefined;
-  const onDevice = (sample: TouchSample): DevicePoint => ({
-    x: Math.round((clamp(sample.x - drawn.left, 0, drawn.width) / drawn.width) * screen.width),
-    y: Math.round((clamp(sample.y - drawn.top, 0, drawn.height) / drawn.height) * screen.height),
-  });
+  const onDevice = (sample: TouchSample): DevicePoint => {
+    const across = clamp(sample.x - drawn.left, 0, drawn.width) / drawn.width;
+    const down = clamp(sample.y - drawn.top, 0, drawn.height) / drawn.height;
+    // A frame turned a quarter clockwise puts its top edge on the right, so
+    // the frame's x runs down the picture and its y runs from the right edge.
+    const [x, y] = turned ? [down, 1 - across] : [across, down];
+    return { x: Math.round(x * screen.width), y: Math.round(y * screen.height) };
+  };
   if (Math.hypot(up.x - down.x, up.y - down.y) < TAP_SLOP_POINTS) {
     return { kind: "tap", point: onDevice(down) };
   }

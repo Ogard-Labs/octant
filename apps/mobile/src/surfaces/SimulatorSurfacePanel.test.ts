@@ -73,6 +73,8 @@ interface SentAction {
 
 function createHost(options?: {
   readonly screenStream?: () => Response;
+  /** Which way the stream says the Simulator sat when the view began. */
+  readonly streamOrientation?: "portrait" | "landscape";
   readonly inputGrants?: ReadonlyArray<{
     readonly simulatorId: string;
     readonly expiresAt: string;
@@ -111,6 +113,9 @@ function createHost(options?: {
           headers: {
             "content-type": "application/octet-stream",
             "x-octant-simulator-screen": "1179x2556",
+            ...(options?.streamOrientation === undefined
+              ? {}
+              : { "x-octant-simulator-orientation": options.streamOrientation }),
           },
         });
       }
@@ -263,6 +268,20 @@ describe("a Code thread's Simulator on the phone", () => {
     await click(byTestId(container, "mobile-simulator-surface-reconnect"));
     expect(host.streams).toHaveLength(2);
     expect(byTestId(container, "mobile-simulator-surface-reconnect")).toBeNull();
+  });
+
+  it("draws a landscape Simulator's portrait frames turned to sit the way it does", async () => {
+    const upright = createHost();
+    const uprightView = await mount(upright.transport, "full-access");
+    await act(async () => upright.sendFrame());
+    await settle();
+    expect(byTestId(uprightView, "mobile-simulator-surface-turned")).toBeNull();
+
+    const turned = createHost({ streamOrientation: "landscape" });
+    const turnedView = await mount(turned.transport, "full-access");
+    await act(async () => turned.sendFrame());
+    await settle();
+    expect(byTestId(turnedView, "mobile-simulator-surface-turned")).not.toBeNull();
   });
 
   it("shows the host's own words when the Mac cannot give a live view", async () => {

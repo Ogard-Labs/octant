@@ -6,6 +6,7 @@ import {
   shownSimulatorId,
   simulatorActionRequest,
   simulatorGestureFrom,
+  pictureIsTurned,
   simulatorInputAccess,
 } from "./simulatorSurfacePresentation";
 
@@ -58,6 +59,24 @@ describe("where a touch lands on the Simulator's screen", () => {
       from: { x: 590, y: 2045 },
       to: { x: 590, y: 511 },
       durationMs: 250,
+    });
+  });
+
+  it("turns a landscape Simulator's sideways frame, and turns touches back into the frame", () => {
+    expect(pictureIsTurned("landscape", phoneScreen)).toBe(true);
+    // A frame already wide, or a Simulator upright, draws as it comes.
+    expect(pictureIsTurned("landscape", { width: 2556, height: 1179 })).toBe(false);
+    expect(pictureIsTurned("portrait", phoneScreen)).toBe(false);
+    expect(pictureIsTurned(undefined, phoneScreen)).toBe(false);
+
+    // Turned a quarter clockwise, the frame's top edge sits on the right and
+    // its bottom on the left, so a tap halfway down the left edge lands
+    // halfway across the frame's bottom.
+    const stage = { width: 800, height: 400 };
+    const leftEdge = { x: 5, y: 200, atMs: 0 };
+    expect(simulatorGestureFrom(leftEdge, leftEdge, stage, phoneScreen, true)).toEqual({
+      kind: "tap",
+      point: { x: 590, y: 2540 },
     });
   });
 
