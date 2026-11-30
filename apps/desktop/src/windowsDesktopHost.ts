@@ -1,4 +1,7 @@
+import type { App } from "electron";
+import { DESKTOP_BACKGROUND_SERVICE_SWITCH, DESKTOP_HOST_ONLY_SWITCH } from "./desktopLaunch";
 import {
+  WINDOWS_LOGON_ENTRY_VALUE,
   attachWindowsHostRuntimeOwner,
   createWindowsHostStartup,
   resolveWindowsHostProfile,
@@ -112,4 +115,33 @@ export async function requestWindowsDesktopHostStop(
     found.attachment.owner.instanceId === instanceId &&
     (await found.attachment.requestStop())
   );
+}
+
+export function windowsBackgroundService(
+  app: Pick<App, "getLoginItemSettings" | "setLoginItemSettings">,
+  path: string,
+) {
+  const args = [DESKTOP_HOST_ONLY_SWITCH, DESKTOP_BACKGROUND_SERVICE_SWITCH];
+  return {
+    read: () =>
+      app
+        .getLoginItemSettings({ path, args })
+        .launchItems.some(
+          (item) =>
+            item.name === WINDOWS_LOGON_ENTRY_VALUE &&
+            item.scope === "user" &&
+            item.enabled &&
+            item.path.toLowerCase() === path.toLowerCase() &&
+            item.args.length === args.length &&
+            item.args.every((argument, index) => argument === args[index]),
+        ),
+    write: (enabled: boolean) =>
+      app.setLoginItemSettings({
+        name: WINDOWS_LOGON_ENTRY_VALUE,
+        path,
+        args,
+        enabled,
+        openAtLogin: enabled,
+      }),
+  };
 }

@@ -56,6 +56,22 @@ export interface UserServiceManager {
   logs(options?: HostLogReadOptions): Promise<HostLogReadResult>;
 }
 
+export function userServiceStartup(
+  manager: Pick<UserServiceManager, "install" | "disable" | "enable" | "status" | "kind">,
+) {
+  return {
+    read: async () => (await manager.status()).enabled,
+    write: async (enabled: boolean) => {
+      if (!enabled) return manager.disable();
+      // A disabled launchd label refuses bootstrap. systemd needs the unit
+      // on disk before it can enable it.
+      if (manager.kind === "launchd") await manager.enable();
+      await manager.install();
+      if (manager.kind !== "launchd") await manager.enable();
+    },
+  };
+}
+
 export class ServiceManagerError extends Error {
   readonly code: "manager-unavailable" | "manager-failed" | "unsafe-descriptor";
 
@@ -112,7 +128,6 @@ export function createLaunchdUserServiceManager(
   const invocation = resolveServiceInvocation(options);
   const logStore = new BoundedHostLogStore({ path: options.paths.serviceLogPath });
   let installed = false;
-  let enabled = false;
 
   return {
     kind: "launchd",
@@ -124,7 +139,17 @@ export function createLaunchdUserServiceManager(
       try {
         await runner.run("/bin/launchctl", ["bootstrap", `gui/${options.uid}`, descriptorPath]);
       } catch (error) {
-        if (!isAlreadyLoaded(error)) throw mapManagerError(error, "launchctl");
+        // Re-enabling a live login job can return EIO from bootstrap, even
+        // though the running job is healthy and next login reads the new file.
+        if (!isAlreadyLoaded(error)) {
+          const loaded = await runManagerStatusCommand(
+            runner,
+            "/bin/launchctl",
+            ["print", `gui/${options.uid}/${LAUNCHD_LABEL}`],
+            [3, 113],
+          );
+          if (loaded === undefined) throw mapManagerError(error, "launchctl");
+        }
       }
     },
     uninstall: async () => {
@@ -137,7 +162,6 @@ export function createLaunchdUserServiceManager(
       }
       await rm(descriptorPath, { force: true });
       installed = false;
-      enabled = false;
     },
     start: async () => {
       await runManagerCommand(runner, "/bin/launchctl", [
@@ -157,14 +181,12 @@ export function createLaunchdUserServiceManager(
         "enable",
         `gui/${options.uid}/${LAUNCHD_LABEL}`,
       ]);
-      enabled = true;
     },
     disable: async () => {
       await runManagerCommand(runner, "/bin/launchctl", [
         "disable",
         `gui/${options.uid}/${LAUNCHD_LABEL}`,
       ]);
-      enabled = false;
     },
     status: async () => {
       const result = await runManagerStatusCommand(
@@ -176,6 +198,15 @@ export function createLaunchdUserServiceManager(
       // The descriptor on disk is what a login reads, so it decides whether
       // the service is installed, whatever this process did earlier.
       installed = await descriptorExists(descriptorPath);
+      const disabled = installed
+        ? await runManagerCommand(runner, "/bin/launchctl", [
+            "print-disabled",
+            `gui/${options.uid}`,
+          ])
+        : undefined;
+      const enabled =
+        installed &&
+        !/^\s*"app\.octant\.server"\s*=>\s*(?:disabled|true)\b/m.test(disabled?.stdout ?? "");
       if (result === undefined) {
         return {
           kind: "launchd",
@@ -224,7 +255,11 @@ export function createSystemdUserServiceManager(
     kind: "systemd",
     install: async () => {
       await mkdir(dirname(unitPath), { recursive: true, mode: 0o700 });
-      await writePrivateDescriptor(unitPath, systemdUnit(invocation), options.uid);
+      await writePrivateDescriptor(
+        unitPath,
+        systemdUnit(invocation, options.hostArguments !== undefined),
+        options.uid,
+      );
       installed = true;
       await runSystemctl(["daemon-reload"]);
     },
@@ -238,7 +273,9 @@ export function createSystemdUserServiceManager(
     },
     start: () => runSystemctl(["start", SYSTEMD_UNIT]).then(() => undefined),
     stop: () => runSystemctl(["stop", SYSTEMD_UNIT]).then(() => undefined),
-    enable: () => runSystemctl(["enable", SYSTEMD_UNIT]).then(() => undefined),
+    // Desktop and CLI use the same unit name with different login targets.
+    // Replace old wants links when switching between installations.
+    enable: () => runSystemctl(["reenable", SYSTEMD_UNIT]).then(() => undefined),
     disable: () => runSystemctl(["disable", SYSTEMD_UNIT]).then(() => undefined),
     status: async () => {
       installed = await descriptorExists(unitPath);
@@ -462,24 +499,24 @@ function launchdDescriptor(invocation: ServiceInvocation): string {
   ].join("");
 }
 
-function systemdUnit(invocation: ServiceInvocation): string {
+function systemdUnit(invocation: ServiceInvocation, desktop: boolean): string {
   return [
     "[Unit]",
     "Description=Octant per-user host service",
-    "After=default.target",
+    ...(desktop ? ["PartOf=graphical-session.target", "After=graphical-session-pre.target"] : []),
     "StartLimitIntervalSec=60s",
     "StartLimitBurst=5",
     "",
     "[Service]",
-    `ExecStart=${[invocation.command, ...invocation.args].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[`:${invocation.command}`, ...invocation.args].map(systemdQuote).join(" ")}`,
     ...Object.entries(invocation.environment).map(
-      ([key, value]) => `Environment=${key}=${systemdQuote(value)}`,
+      ([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`,
     ),
     "Restart=on-failure",
     "RestartSec=1s",
     "",
     "[Install]",
-    "WantedBy=default.target",
+    desktop ? "WantedBy=graphical-session.target" : "WantedBy=default.target",
     "",
   ].join("\n");
 }
@@ -513,7 +550,8 @@ function escapeXml(value: string): string {
   );
 }
 
-function systemdQuote(value: string): string {
+function systemdQuote(literal: string): string {
+  const value = literal.replaceAll("%", "%%");
   if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) return value;
   return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }

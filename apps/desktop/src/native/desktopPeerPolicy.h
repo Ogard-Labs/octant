@@ -12,7 +12,7 @@ inline bool ordinary_desktop_arguments(bool stable,
   if (args.size() > 3)
     return false;
   const std::string_view scheme = stable ? "octant://" : "octant-nightly://";
-  bool psn = false, link = false, host_only = false;
+  bool psn = false, link = false, host_only = false, background = false;
   for (auto arg : args) {
     if (arg.size() > 16384)
       return false;
@@ -24,13 +24,17 @@ inline bool ordinary_desktop_arguments(bool stable,
       host_only = true;
       continue;
     }
+    if (stable && !background && arg == "--octant-background-service") {
+      background = true;
+      continue;
+    }
     if (!link && !host_only && arg.starts_with(scheme)) {
       link = true;
       continue;
     }
     return false;
   }
-  return true;
+  return !background || host_only;
 }
 
 // A Developer ID team identifier: ten uppercase letters or digits. Anything

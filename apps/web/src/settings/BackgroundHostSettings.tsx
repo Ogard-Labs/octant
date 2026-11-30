@@ -59,8 +59,8 @@ export function BackgroundHostSettings(props: {
   return (
     <>
       <SettingRow
-        description="Starts Octant when you log in, without a window, and restarts it if it stops unexpectedly."
-        more="Quitting Octant still stops it."
+        description="Starts Octant without a window when you sign in."
+        more="Open a window from the Octant icon in the menu bar or system tray. Paired devices stay connected when you close the window. Choose Quit Octant to stop it."
         focused={props.focused === true}
         label="Keep Octant running in the background"
         scope="app"

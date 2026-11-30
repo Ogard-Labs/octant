@@ -147,12 +147,14 @@ describe("per-user service managers", () => {
       join(root, "home", ".config", "systemd", "user", "octant.service"),
       "utf8",
     );
+    expect(unit).toContain("WantedBy=default.target");
+    expect(unit).not.toContain("After=default.target");
     expect(unit).toContain("Restart=on-failure");
     expect(unit).toContain("StartLimitIntervalSec=60s");
     expect(unit).toContain("StartLimitBurst=5");
     expect(unit.indexOf("StartLimitIntervalSec=60s")).toBeLessThan(unit.indexOf("[Service]"));
     expect(unit.indexOf("StartLimitBurst=5")).toBeLessThan(unit.indexOf("[Service]"));
-    expect(unit).toContain(`ExecStart=/opt/homebrew/bin/bun ${cliEntryPoint} server run`);
+    expect(unit).toContain(`ExecStart=:/opt/homebrew/bin/bun ${cliEntryPoint} server run`);
     expect(unit).toContain("Environment=OCTANT_SERVER_PORT=17777");
     expect(unit).toContain(`Environment=XDG_CONFIG_HOME=${dirname(runtimePaths.configDirectory)}`);
     expect(unit).toContain(`Environment=XDG_STATE_HOME=${dirname(runtimePaths.stateDirectory)}`);
@@ -258,8 +260,28 @@ describe("per-user service managers", () => {
     // The launcher starts the Bun the build carries; through `current`, an
     // upgrade's switch is what the next start runs.
     expect(unit).toContain(
-      `ExecStart=${join(root, "install", "current", "bin", "octant")} server run`,
+      `ExecStart=:${join(root, "install", "current", "bin", "octant")} server run`,
     );
+  });
+
+  it("starts the Linux desktop host in the graphical session from its installed image", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-desktop-unit-"));
+    roots.push(root);
+    const manager = createSystemdUserServiceManager({
+      paths: xdgPaths(root),
+      home: root,
+      uid: process.getuid?.() ?? 0,
+      executable: "/home/person/Apps 100%/$work/Octant.AppImage",
+      hostArguments: ["--octant-host-only", "--octant-background-service"],
+      runner: { run: async () => ({ stdout: "", stderr: "" }) },
+    });
+    await manager.install();
+    const unit = await readFile(join(root, ".config/systemd/user/octant.service"), "utf8");
+    expect(unit).toContain(
+      'ExecStart=":/home/person/Apps 100%%/$work/Octant.AppImage" --octant-host-only --octant-background-service',
+    );
+    expect(unit).toContain("WantedBy=graphical-session.target");
+    expect(unit).not.toContain("default.target");
   });
 
   it("uses the absolute CLI artifact when no executable or entrypoint is injected", async () => {
@@ -284,7 +306,7 @@ describe("per-user service managers", () => {
       "utf8",
     );
     const cliEntryPoint = fileURLToPath(new URL("./bin.ts", import.meta.url));
-    expect(unit).toContain(`ExecStart=${process.execPath} ${cliEntryPoint} server run`);
+    expect(unit).toContain(`ExecStart=:${process.execPath} ${cliEntryPoint} server run`);
     expect(unit).toContain(`Environment=XDG_DATA_HOME=${dirname(runtimePaths.dataDirectory)}`);
     expect(unit).toContain(`Environment=XDG_CONFIG_HOME=${dirname(runtimePaths.configDirectory)}`);
     expect(unit).toContain(`Environment=XDG_STATE_HOME=${dirname(runtimePaths.stateDirectory)}`);
@@ -319,6 +341,7 @@ describe("per-user service managers", () => {
     const root = await mkdtemp(join(tmpdir(), "octant-launchd-uninstall-"));
     roots.push(root);
     const notLoaded = Object.assign(new Error("Command failed"), { code: 113 });
+    let disabled = false;
     const calls: Array<readonly string[]> = [];
     const options = {
       paths: paths(root),
@@ -329,6 +352,11 @@ describe("per-user service managers", () => {
       runner: {
         run: vi.fn(async (_command: string, args: readonly string[]) => {
           calls.push(args);
+          if (args[0] === "print-disabled" && disabled)
+            return {
+              stdout: 'disabled services = {\n  "app.octant.server" => disabled\n}',
+              stderr: "",
+            };
           if (args[0] === "print" || args[0] === "bootout") throw notLoaded;
           return { stdout: "", stderr: "" };
         }),
@@ -338,7 +366,9 @@ describe("per-user service managers", () => {
 
     // A fresh manager, as after a restart, reads the descriptor from disk.
     const later = createLaunchdUserServiceManager(options);
-    await expect(later.status()).resolves.toMatchObject({ installed: true });
+    await expect(later.status()).resolves.toMatchObject({ installed: true, enabled: true });
+    disabled = true;
+    await expect(later.status()).resolves.toMatchObject({ installed: true, enabled: false });
     await later.uninstall();
     await expect(later.status()).resolves.toMatchObject({ installed: false, active: false });
     await expect(

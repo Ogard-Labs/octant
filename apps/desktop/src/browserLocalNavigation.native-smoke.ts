@@ -302,6 +302,8 @@ async function probe(root: string) {
 const rootIndex = process.argv.indexOf("--octant-fixture-root");
 const root = rootIndex < 0 ? undefined : process.argv[rootIndex + 1];
 if (root === undefined) throw Error("An owned fixture root is required.");
+// The probe closes its last window before the runner reads the result and quits Electron.
+app.on("window-all-closed", () => undefined);
 const steps: string[] = [];
 const pending = probe(root);
 void pending.catch(() => undefined);

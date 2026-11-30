@@ -20,6 +20,7 @@ if (
   !outputArgument ||
   (phase !== "owned" &&
     phase !== "attached" &&
+    phase !== "background" &&
     phase !== "nightly" &&
     phase !== "nightly-cold" &&
     phase !== "host-only-control") ||
@@ -91,6 +92,7 @@ function launch(
   seed?: string,
   target = executable,
   controlEnvironment?: Readonly<Record<string, string>>,
+  desktopArgs: string[] = [],
 ) {
   const env = { ...(controlEnvironment ?? process.env) };
   if (controlEnvironment === undefined)
@@ -118,7 +120,7 @@ function launch(
     server
       ? [join(directory, "resources/app/apps/server/dist/main.mjs")]
       : controlEnvironment === undefined
-        ? []
+        ? desktopArgs
         : ["--octant-host-only"],
     {
       env,
@@ -148,7 +150,12 @@ function launch(
   });
   return child;
 }
-async function window(child: ChildProcess, close = false, requireRendered = false) {
+async function window(
+  child: ChildProcess,
+  close = false,
+  requireRendered = false,
+  expectHidden = false,
+) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return false;
   if (close && !births.has(child))
     throw Error("An unobserved process cannot receive native close.");
@@ -192,6 +199,7 @@ async function window(child: ChildProcess, close = false, requireRendered = fals
   )
     throw Error("The native process birth was not observed.");
   births.set(child, value.birth);
+  if (expectHidden) return "visibleOwnedWindow" in value && value.visibleOwnedWindow === false;
   return (
     "visibleOwnedWindow" in value &&
     value.visibleOwnedWindow === true &&
@@ -588,6 +596,21 @@ try {
     );
     await joined(app);
     await stopped(first.probe.url);
+  } else if (phase === "background") {
+    const app = launch(false, undefined, executable, undefined, [
+      "--octant-host-only",
+      "--octant-background-service",
+    ]);
+    const first = await ready(app);
+    await until("ready host without a visible window", () => window(app, false, false, true));
+    await joined(launch());
+    await until("reopened host window", () => window(app, false, true));
+    check(await window(app, true), "the reopened window accepted close");
+    await until("host with its last window closed", () => window(app, false, false, true));
+    check(
+      (await attachWindowsDesktopHost(host))?.probe.instanceId === first.probe.instanceId,
+      "opening and closing the window preserves the login host generation",
+    );
   } else if (phase === "attached") {
     const seed = randomBytes(32).toString("base64url");
     const server = launch(true, seed);

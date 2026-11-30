@@ -27,7 +27,7 @@ $octantFailure = $null
 $octantColdFailure = $false
 $octantCleanupConfirmed = $false
 try {
-  $octantPhases = if ($HostOnlyControl) { @('host-only-control') } elseif ($NightlyPackageDirectory) { @('nightly', 'nightly-cold') } else { @('owned', 'attached') }
+  $octantPhases = if ($HostOnlyControl) { @('host-only-control') } elseif ($NightlyPackageDirectory) { @('nightly', 'nightly-cold') } else { @('owned', 'attached', 'background') }
   foreach ($octantPhase in $octantPhases) {
     $octantArguments = @('--profile-user-owner', $octantBun, 'scripts/smoke-windows-desktop.ts', $PackageDirectory, $octantPhase, $OutputDirectory)
     if ($NightlyPackageDirectory) { $octantArguments += $NightlyPackageDirectory }

@@ -828,16 +828,15 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       folder: buildsFolder,
       trustedKeys: { stable: [keys.publicKeyBase64], candidate: [], preview: [] },
     });
-    let releaseCheck!: () => void;
-    const checkGate = new Promise<void>((resolve) => {
-      releaseCheck = resolve;
-    });
+    const checking = Promise.withResolvers<void>();
+    const checkGate = Promise.withResolvers<void>();
     let checkCalls = 0;
     const gatedBuilds = {
       ...realBuilds,
       check: async (path: string, target: typeof TARGET) => {
         checkCalls += 1;
-        await checkGate;
+        checking.resolve();
+        await checkGate.promise;
         return realBuilds.check(path, target);
       },
     };
@@ -875,6 +874,8 @@ describe("HostUpdateService standalone headless lifecycle", () => {
       expectedCurrentVersion: "0.1.0",
       drain: { kind: "stop-now" },
     });
+    // Every request reads the result file first. Wait until the first request owns verification.
+    await checking.promise;
     const startSameId = service.handle({
       action: "start",
       requestId: firstId,
@@ -893,7 +894,7 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(competingResult.state).toBe("refused");
     expect(competingResult.failureReason).toBe("already-updating");
 
-    releaseCheck();
+    checkGate.resolve();
     const [firstResult, sameIdResult] = await Promise.all([startFirst, startSameId]);
     expect(firstResult.state).toBe("running");
     expect(sameIdResult).toEqual(firstResult);

@@ -4,17 +4,29 @@ import { describe, expect, it, vi } from "vitest";
 import {
   HOST_TRAY_ICON_SIZE,
   createHostTrayImage,
+  hostTrayIconFileName,
   hostTrayUsesTemplateImage,
   shouldPresentHostTray,
 } from "./menuBarIcon";
 
 describe("host tray icon", () => {
-  it("keeps the status item available on macOS and Linux while the app is running", () => {
+  it.each([
+    ["darwin", "stable", "menuBarTemplate.png"],
+    ["darwin", "nightly", "menuBarTemplate.png"],
+    ["linux", "stable", "icon.png"],
+    ["linux", "nightly", "icon-nightly.png"],
+    ["win32", "stable", "icon.png"],
+    ["win32", "nightly", "icon-nightly.png"],
+  ] as const)("loads the packaged tray asset on %s for %s", (platform, flavor, expected) => {
+    expect(hostTrayIconFileName(platform, flavor)).toBe(expected);
+  });
+
+  it("keeps the status item available on macOS, Windows and Linux while the app is running", () => {
     expect(shouldPresentHostTray("darwin", "running")).toBe(true);
     expect(shouldPresentHostTray("darwin", "stopped")).toBe(true);
     expect(shouldPresentHostTray("linux", "running")).toBe(true);
     expect(shouldPresentHostTray("linux", "stopped")).toBe(true);
-    expect(shouldPresentHostTray("win32", "running")).toBe(false);
+    expect(shouldPresentHostTray("win32", "running")).toBe(true);
   });
 
   it("uses template glyphs only on macOS", () => {
