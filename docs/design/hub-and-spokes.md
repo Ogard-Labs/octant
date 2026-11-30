@@ -24,7 +24,9 @@ grant, and leave. This works from Settings in a desktop window and from
 guest and reach each spoke that accepted it, and Settings and
 `octant hub certificate` turn on the Tailscale certificate request, which the
 listener serves to browsers beside the pinned one. Each host keeps its own owner
-list; an owner device acts on a host after a fresh unlock; Confirm new members
+list; an owner device acts on a host that lists it as the host's person, with no
+unlock, unless the person requires an unlock of it (maintainer decision,
+2026-11-30; real-device check still owed); Confirm new members
 and new-member alerts work; a window lists, confirms, and removes owners (the
 roster carries each owner's unlock key, so nothing is pasted) and settles
 alerts; a phone that joined with an owner code makes an unlock key and removes,
@@ -178,25 +180,25 @@ member-to-member request stay on the private network.
 
 ## Terms
 
-| Term             | Meaning                                                                                                                                                                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hub              | A running Octant host (desktop or headless) with the hub role turned on. It is also a host in its own right with its own threads                                                                                                                        |
-| Standby hub      | A spoke the person names to take over the hub's role while the hub is unreachable. It holds a copy of the roster and wake times                                                                                                                         |
-| Spoke            | A computer running Octant, joined to one hub. It runs agents and keeps its own journal, files, credentials, sandbox, and approval policy                                                                                                                |
-| Guest            | A phone app or a browser joined to the hub. It runs no agents, has no files or Projects of its own, and acts on spokes as a paired device. It is a member of the roster like a spoke                                                                    |
-| Member           | The hub, the standby hub, a spoke, or a guest                                                                                                                                                                                                           |
-| Roster           | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                               |
-| Hub grant        | The closed set of things a spoke lets its hub do (and a standby, when the spoke ticked Standby), chosen on the spoke when it joins and changeable only there                                                                                            |
-| Peer grant       | The closed set of things a spoke lets another member do to it, chosen on the receiving spoke                                                                                                                                                            |
-| Owner device     | A member the person marked as their own. With a fresh unlock it acts on a host that honors owners, and that it was never paired with, with the powers of a window there; a device paired with a host needs neither the mark nor the unlock on that host |
-| Unlock           | A signature from a key the device's platform uses only after the person proves presence (biometrics, device passcode, or a passkey with user verification)                                                                                              |
-| Introduction     | The hub vouching, through the signed roster, that a name belongs to an identity key and listener pin, so a receiver can check who is knocking. What the member may then do is the receiver's peer grant                                                 |
-| Public entrance  | A separate listener on the hub with a closed route table (visitor page, visitor stream, visitor comments, webhook receipt, device relay, health), reached from the internet only through a front. Off by default ([Public entrance](#public-entrance))  |
-| Front            | What carries internet traffic to the public entrance: the hub's built-in Tailscale Funnel switch, or a tunnel or proxy the person runs themselves (decision H29)                                                                                        |
-| Visitor          | Someone outside the roster who opens a visitor link in a browser. Not a member and not a guest: a guest is the person's own phone or browser (decision H31)                                                                                             |
-| Visitor link     | A link the spoke that owns a thread signs, letting one browser read that thread (and, if it allows, comment) until it expires or is revoked                                                                                                             |
-| Webhook endpoint | A URL on the public entrance bound to one routine on one spoke, with a secret the spoke mints, that an outside service POSTs signed deliveries to                                                                                                       |
-| Device relay     | The public entrance's end-to-end encrypted channel that carries a person's own paired device to one of their hosts without the tailnet (decision H36)                                                                                                   |
+| Term             | Meaning                                                                                                                                                                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hub              | A running Octant host (desktop or headless) with the hub role turned on. It is also a host in its own right with its own threads                                                                                                                                                                      |
+| Standby hub      | A spoke the person names to take over the hub's role while the hub is unreachable. It holds a copy of the roster and wake times                                                                                                                                                                       |
+| Spoke            | A computer running Octant, joined to one hub. It runs agents and keeps its own journal, files, credentials, sandbox, and approval policy                                                                                                                                                              |
+| Guest            | A phone app or a browser joined to the hub. It runs no agents, has no files or Projects of its own, and acts on spokes as a paired device. It is a member of the roster like a spoke                                                                                                                  |
+| Member           | The hub, the standby hub, a spoke, or a guest                                                                                                                                                                                                                                                         |
+| Roster           | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                                                                             |
+| Hub grant        | The closed set of things a spoke lets its hub do (and a standby, when the spoke ticked Standby), chosen on the spoke when it joins and changeable only there                                                                                                                                          |
+| Peer grant       | The closed set of things a spoke lets another member do to it, chosen on the receiving spoke                                                                                                                                                                                                          |
+| Owner device     | A member the person marked as their own. On a host that honors owners and lists it, and that it was never paired with, it acts with the powers of a window there, with no unlock unless the person requires one of it; a device paired with a host needs neither the mark nor the unlock on that host |
+| Unlock           | A signature from a key the device's platform uses only after the person proves presence (biometrics, device passcode, or a passkey with user verification)                                                                                                                                            |
+| Introduction     | The hub vouching, through the signed roster, that a name belongs to an identity key and listener pin, so a receiver can check who is knocking. What the member may then do is the receiver's peer grant                                                                                               |
+| Public entrance  | A separate listener on the hub with a closed route table (visitor page, visitor stream, visitor comments, webhook receipt, device relay, health), reached from the internet only through a front. Off by default ([Public entrance](#public-entrance))                                                |
+| Front            | What carries internet traffic to the public entrance: the hub's built-in Tailscale Funnel switch, or a tunnel or proxy the person runs themselves (decision H29)                                                                                                                                      |
+| Visitor          | Someone outside the roster who opens a visitor link in a browser. Not a member and not a guest: a guest is the person's own phone or browser (decision H31)                                                                                                                                           |
+| Visitor link     | A link the spoke that owns a thread signs, letting one browser read that thread (and, if it allows, comment) until it expires or is revoked                                                                                                                                                           |
+| Webhook endpoint | A URL on the public entrance bound to one routine on one spoke, with a secret the spoke mints, that an outside service POSTs signed deliveries to                                                                                                                                                     |
+| Device relay     | The public entrance's end-to-end encrypted channel that carries a person's own paired device to one of their hosts without the tailnet (decision H36)                                                                                                                                                 |
 
 ## What exists today
 
@@ -1254,8 +1256,53 @@ self-hosted control plane most needs to avoid.
 
 All members are the person's own devices, so the person should be able to do
 from their phone or laptop what they could do sitting at any of them. An
-**owner device** is a member the person marked as their own; with a fresh
-**unlock** it has the powers of a window on every host that honors owners.
+**owner device** is a member the person marked as their own; it has the powers
+of a window on every host that honors owners and lists it.
+
+**An owner device acts as the person, with no unlock** (maintainer decision,
+2026-11-30). A host judges a device its roster introduced as its own person
+when all of these hold, read from the host's own state at each request:
+
+- the device's member is on this host's own owner list;
+- the key of the device registration this host made is the identity key that
+  list pins, so a roster that later names another key for the member leads to a
+  device the list does not name;
+- the roster the host holds still lists the member, and not as the hub or a
+  standby;
+- on a spoke, the hub grant ticks Owners;
+- the person does not require an unlock of that device (below).
+
+Such a device is then what a device paired with this host at Full is, on every
+product route: it raises a thread to Full access and starts one there, merges,
+answers approvals, holds the Browser, writes to terminals, changes settings and
+provider keys, and revokes devices and pauses remote access. It holds no access
+level: it is the person or it keeps the hub grant. One rule
+(`PersonDevices.isPersonDevice`) answers for every part of the server, so no
+part judges it as the person on one path and as a guest on another. Removing
+the owner, unticking Owners, a roster that drops the member, or requiring an
+unlock ends the standing at the next request, and ends the sessions the device
+had open as the person; it stays paired and signs in again under the rules it
+has now. Rationale: every member is the person's own device, the person
+confirmed this one on this host by name and both fingerprints, and an unlock
+for each action stopped nobody but the person. A device paired with a host
+already had this reach; an owner device now has it on each host that lists it.
+Trade-off: one compromised owner device reaches every host that honors it. The
+person marks as owners only the devices they drive from, and revoking a
+device, pausing remote access and Require an unlock are the remedies.
+
+**Require an unlock** is the person's choice for one owner device on one host,
+off by default. While it is on, that device is not the person on the product
+routes there: it keeps the hub grant, and acts with a window's powers only
+through the owner routes, under the unlock ladder below (one fresh unlock for
+one action, or the five-minute administration session). It is for a phone that
+someone else could pick up. A window on the host sets it in the owner list
+(Settings › Remote access › Hub), and so does an owner on that host's list
+with its own fresh unlock, which an open administration session never
+replaces: a device cannot lift its own requirement without the person
+present. Each change is journaled as `owner-unlock-required-on` or `-off`.
+Built for the server and the desktop window; no phone or browser screen sets
+it yet. The hard line it protects when on is none of Octant's own: it is a
+setting the person chooses, so it is off by default.
 
 A device paired with a host, which that host's person approved from a party
 the host already trusted, is the person on that host and holds what a local
@@ -1266,15 +1313,15 @@ Approve and steer or Read only is held to that level instead (maintainer
 decision, 2026-11-22). Pausing remote access on a host refuses its paired
 devices and outside agents: only the member-to-member routes between the
 person's own computers keep working.
-Owner devices keep meaning only where the hub's own rules need a named owner:
-the owner list and its changes, confirming new members, failover and standby
-promotion, a thread move's ticket, and acting on a host the device was never
-paired with (a member the hub's roster introduced). The unlock ladder below
-gates those and nothing a paired device may now do on its own host: not Full
+The unlock keeps meaning where the hub's own rules need the person present:
+the owner list and its changes, the unlock requirement, confirming new
+members, failover and standby promotion, a thread move's ticket, and
+everything an owner device does while the person requires an unlock of it.
+The unlock ladder below gates those and nothing a paired device, or an owner
+device acting as the person, may do on the product routes: not Full
 access, merge, approval answers, the Browser, terminals, provider keys, or
-administration. A member a host accepted from the roster without its person's
-approval is not a paired device of that host in this sense; it keeps its peer
-or guest grant. Built for a device the host's own person paired; for a member the hub's roster introduced everything below holds as written.
+administration. A member a host accepted from the roster that is not on its
+owner list is not the person there; it keeps its peer or guest grant.
 
 - **Each host keeps its own owner list.** A host honors only the owner
   devices on its own list, each recorded with its identity key and unlock
@@ -1309,11 +1356,12 @@ or guest grant. Built for a device the host's own person paired; for a member th
   person, or an owner already on that list with a fresh unlock, confirms the
   device by name and both fingerprints (the two ways above that add an
   owner); a device cannot register its own unlock key on a spoke.
-- **Using it.** An owner request that needs window authority carries the
-  unlock key's signature over a fresh host challenge and the request's command
-  id. The host accepts it for that one request, or, for administration screens
-  only, for a short window ([decision H17](#decisions)). Without a fresh
-  unlock, an owner device is an ordinary member.
+- **Using it.** A request on the owner routes that needs window authority
+  carries the unlock key's signature over a fresh host challenge and the
+  request's command id. The host accepts it for that one request, or, for
+  administration screens only, for a short window ([decision H17](#decisions)).
+  On the owner routes an owner device without a fresh unlock is an ordinary
+  member, whether or not it acts as the person on the product routes.
 - **One unlock, one action, 60 seconds.** The host's challenge names the
   owner, the method, the path, and the hash of the request body, ends 60
   seconds after the host issued it, and is forgotten once any request answers
@@ -1351,8 +1399,9 @@ or guest grant. Built for a device the host's own person paired; for a member th
   person-paired Browser hold shipped. A device the host's own person paired
   holds a live Browser page over its signed device session
   ([A paired device holds the page](browser-agent-tool.md#a-paired-device-holds-the-page));
-  an owner device on a roster-only host has no separate Browser control path
-  and is refused `remote-control-not-person`.
+  an owner device the host honors as its person holds it the same way, and any
+  other roster device has no Browser control path and is refused
+  `remote-control-not-person`.
 - **Confirming a new member is signed by the unlock key.** The owner's unlock
   key signs a note naming the spoke, the member, its identity-key fingerprint,
   the owner, and the unlock key's fingerprint, and the spoke checks it against
@@ -1399,11 +1448,13 @@ or guest grant. Built for a device the host's own person paired; for a member th
   open to a device the host's own person
   paired with that host, with no owner mark and no unlock
   (maintainer decision, 2026-11-12; who is asking is not an exception of
-  [the Full access rule](../architecture.md#security-and-authority)). The host
-  reads who admitted a device from its own approval record: a device it knows
-  only through the hub's roster, a guest and an owner device included, is not
-  such a device there. On the product routes such an owner device is an
-  ordinary roster member: it has no per-action unlock for any of these
+  [the Full access rule](../architecture.md#security-and-authority)), and to an
+  owner device the host honors as its person (maintainer decision,
+  2026-11-30). The host reads who admitted a device from its own approval
+  record and its own owner list: a device it knows only through the hub's
+  roster that is no such owner, a guest and an owner device the person requires
+  an unlock of included, is not such a device there. On the product routes
+  that device is an ordinary roster member: it has no per-action unlock for any of these
   (removed by maintainer decision, 2026-11-13), starts no thread, writes to no
   terminal, and answers no site approval. What it does about a thread it does
   through the owner routes: the posture and runtime approval recovery in the
@@ -3811,10 +3862,11 @@ choice to the design, the design's recommendation was taken.
 | H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 256 KiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                          |
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |
 | H37 | How does Settings show machine connections, and how does a window read a linked thread before pairing directly? | Settings › Remote access shows a connections map and keyboard-accessible list derived from this computer, its registry, and the hub roster, separating transport path (LAN or Tailscale) from trust reason (`Paired by you` or `Introduced by the hub`) and drawing peer edges unmeasured as `Both in the hub`. Dragging or multi-selecting starts existing local pairing or hub join-code flows only when one end is this computer, never a remote join. Reading a thread before direct pairing stays a direct session for computers in the same hub (never relayed), opens in read-only Watching mode with Connect to reply (ordinary pairing with origin/pin check and comparison code) when outside `Act`, and keeps today's read-only Code transcript access when `Act` is unticked, documented as an accepted residual risk (2026-11-28; built, two real machines on Tailscale owed as a maintainer check) |
+| H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes, the unlock requirement and a thread move's ticket keep their own unlock (maintainer decision, 2026-11-30)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H14 | Does a host fetch its own Tailscale certificate for the web app?                                                | Yes, on the hub and on each spoke a browser reaches directly, through the local Tailscale daemon, off until the person turns it on after the certificate-transparency note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy, owner changes and a thread move's ticket need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; for an owner device on a host that knows it only through the roster, Full access and merge need their own unlock and approval answers ride the session)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy, owner changes and a thread move's ticket need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session)                                                                                                                                                                                                                                                                                                                                                                   |
 | H19 | Which thread moves are in scope?                                                                                | Planned moves only. A computer that dies without warning hands nothing over; a continuously updated copy on another member is not designed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H20 | What authorizes a move on the destination?                                                                      | An owner device's own fresh unlock for every move, and the destination's Move in peer-grant item, which is in the full-member grant. The moved thread is the person's own thread there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | H21 | What happens to the source's copy?                                                                              | It is erased through the ordinary thread purge once the destination commits, and its tombstone points to the destination                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

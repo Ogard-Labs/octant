@@ -93,7 +93,10 @@ import {
 import type { BrowserModelBinding } from "../browser/browserAppManagedTools";
 import { BrowserCaptureService } from "../browser/browserCaptureService";
 import { BrowserCaptureStore } from "../browser/browserCaptureStore";
-import { SimulatorInputGrants } from "../apple/simulatorInputGrants";
+import {
+  HOST_PERSON_INPUT_GRANT_HOLDER,
+  SimulatorInputGrants,
+} from "../apple/simulatorInputGrants";
 import { threadsArchivedBy } from "../threadArchiveWatch";
 import type { ServerStart } from "./serverShape";
 import type { FoundationsWiring } from "./foundations";
@@ -132,8 +135,20 @@ export function wireAuthority(deps: AuthorityDependencies) {
 
   const bindingReceiptStore = new DurableBindingReceiptStore(persistence.connection);
   const processAuthorityClock = new ProcessAuthorityClock();
-  const simulatorInputGrants = new SimulatorInputGrants(processAuthorityClock.now(), Date.now);
-  const androidInputGrants = new SimulatorInputGrants(processAuthorityClock.now(), Date.now);
+  // The person allows input once, on whichever of their windows or devices
+  // they hold; a device held to less than the person keeps a grant of its own.
+  const inputGrantHolder = (scopeId: string): string =>
+    isRestrictedDeviceScope(decodeWindowId(scopeId)) ? scopeId : HOST_PERSON_INPUT_GRANT_HOLDER;
+  const simulatorInputGrants = new SimulatorInputGrants(
+    processAuthorityClock.now(),
+    Date.now,
+    inputGrantHolder,
+  );
+  const androidInputGrants = new SimulatorInputGrants(
+    processAuthorityClock.now(),
+    Date.now,
+    inputGrantHolder,
+  );
   const machineChangeFeed = new MachineChangeFeed();
   // What each running turn is doing, for the Chat, Work, and Code navigation
   // reads. Process-local by design: a restart interrupts every turn. A step

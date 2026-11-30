@@ -8,12 +8,18 @@ import { isReplayedEvidence } from "./appleToolchainService";
  */
 const LONGEST_ACTION_MS = 10 * 60_000;
 
+/**
+ * The one holder the host's person's windows and devices share. A window or
+ * device id is a UUID, so no scope can be mistaken for it.
+ */
+export const HOST_PERSON_INPUT_GRANT_HOLDER = "host-person";
+
 export interface SimulatorInputGrant {
   readonly simulatorId: string;
   readonly expiresAt: string;
 }
 
-/** Who holds a grant, and for which Simulator. */
+/** The window or device asking, and for which Simulator; its holder is who keeps the grant. */
 export interface SimulatorInputScope {
   readonly windowId: string;
   readonly threadId: string;
@@ -26,29 +32,45 @@ export interface SimulatorInputScope {
  *
  * One approved Allow input opens its destination to further input from that
  * window on that thread, and each delivered input keeps it open; shutting the
- * destination down closes it for everyone. A grant belongs to the window whose
- * native confirmation opened it, like every other approval on this host, so a
- * second client on the same thread — a browser tab, say — needs its own. It ends
- * with the window. Grants live in memory only: a restarted host asks again,
- * which is the safe direction to forget in.
+ * destination down closes it for everyone. A grant belongs to whoever holds
+ * it. The host says its person's windows and devices share one holder, so the
+ * person allows input once and it holds on whichever of their devices they
+ * pick up (maintainer decision, 2026-11-30). A device held to less than the
+ * person holds its own, which another client on the thread does not ride and
+ * which ends with that device. Grants live in memory only: a restarted host
+ * asks again, which is the safe direction to forget in.
  */
 export class SimulatorInputGrants {
   readonly #now: () => number;
   readonly #wallNow: () => number;
+  readonly #holderOf: (windowId: string) => string;
   readonly #grants = new Map<string, SimulatorInputScope & { readonly expiresAt: number }>();
 
   /**
    * `now` measures grant lifetime: the host passes its suspend-aware authority
    * clock, so a machine that sleeps or has its clock set back cannot stretch a
    * grant. `wallNow` is only for telling the pane when a grant ends.
+   * `holderOf` names who holds a window's or device's grants; left out, each
+   * holds its own.
    */
-  constructor(now: () => number = Date.now, wallNow: () => number = Date.now) {
+  constructor(
+    now: () => number = Date.now,
+    wallNow: () => number = Date.now,
+    holderOf: (windowId: string) => string = (windowId) => windowId,
+  ) {
     this.#now = now;
     this.#wallNow = wallNow;
+    this.#holderOf = holderOf;
+  }
+
+  /** The scope as its holder keeps it. */
+  #held(scope: SimulatorInputScope): SimulatorInputScope {
+    return { ...scope, windowId: this.#holderOf(scope.windowId) };
   }
 
   open(scope: SimulatorInputScope): void {
-    this.#grants.set(key(scope), { ...scope, expiresAt: this.#now() + APPLE_INPUT_GRANT_MS });
+    const held = this.#held(scope);
+    this.#grants.set(key(held), { ...held, expiresAt: this.#now() + APPLE_INPUT_GRANT_MS });
   }
 
   /**
@@ -56,9 +78,10 @@ export class SimulatorInputGrants {
    * looks, including ones that fail, and only a delivered input renews.
    */
   isOpen(scope: SimulatorInputScope): boolean {
-    const grant = this.#grants.get(key(scope));
+    const held = key(this.#held(scope));
+    const grant = this.#grants.get(held);
     if (grant === undefined) return false;
-    if (grant.expiresAt + LONGEST_ACTION_MS <= this.#now()) this.#grants.delete(key(scope));
+    if (grant.expiresAt + LONGEST_ACTION_MS <= this.#now()) this.#grants.delete(held);
     return grant.expiresAt > this.#now();
   }
 
@@ -72,7 +95,7 @@ export class SimulatorInputGrants {
    * that was closed by a shutdown or by the window is gone and stays gone.
    */
   renew(scope: SimulatorInputScope, admittedByGrant = false): void {
-    const grant = this.#grants.get(key(scope));
+    const grant = this.#grants.get(key(this.#held(scope)));
     if (grant === undefined) return;
     const now = this.#now();
     const withinGrace = admittedByGrant && now < grant.expiresAt + LONGEST_ACTION_MS;
@@ -147,13 +170,19 @@ export class SimulatorInputGrants {
       if (grant.simulatorId === simulatorId) this.#grants.delete(scope);
   }
 
+  /**
+   * Ends the grants a window or device held for itself. A grant the person
+   * holds is not that window's to end: it stays for their other devices until
+   * it runs out or the Simulator shuts down.
+   */
   revokeWindow(windowId: string): void {
+    if (this.#holderOf(windowId) !== windowId) return;
     for (const [scope, grant] of this.#grants)
       if (grant.windowId === windowId) this.#grants.delete(scope);
   }
 
   /**
-   * A window's live grants on a thread. The expiry is what remains of the grant
+   * The live grants a window or device may ride on a thread. The expiry is what remains of the grant
    * laid on the wall clock, because the pane compares it to its own clock and
    * the host's authority clock can trail that by however long the machine
    * slept.
@@ -161,9 +190,10 @@ export class SimulatorInputGrants {
   list(windowId: string, threadId: string): ReadonlyArray<SimulatorInputGrant> {
     const now = this.#now();
     const wallNow = this.#wallNow();
+    const holder = this.#holderOf(windowId);
     const grants: SimulatorInputGrant[] = [];
     for (const grant of this.#grants.values()) {
-      if (grant.windowId !== windowId || grant.threadId !== threadId || grant.expiresAt <= now)
+      if (grant.windowId !== holder || grant.threadId !== threadId || grant.expiresAt <= now)
         continue;
       grants.push({
         simulatorId: grant.simulatorId,
