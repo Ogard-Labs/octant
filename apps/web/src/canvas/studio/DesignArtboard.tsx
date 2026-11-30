@@ -1013,13 +1013,13 @@ function StudioFrameCanvas({
       changedY && cssHeight !== undefined
         ? cssHeight + active.extraHeight - initialLayoutHeight
         : 0;
-    const dx = active.handle.includes("w")
+    const dx = changedX
       ? Math.round(
           (finalRect.left - active.initial.left) / active.parentScaleX -
             active.originXRatio * deltaLayoutWidth * (1 - active.selfScaleX),
         )
       : 0;
-    const dy = active.handle.includes("n")
+    const dy = changedY
       ? Math.round(
           (finalRect.top - active.initial.top) / active.parentScaleY -
             active.originYRatio * deltaLayoutHeight * (1 - active.selfScaleY),
