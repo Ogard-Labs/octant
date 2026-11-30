@@ -19,7 +19,9 @@ import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
+import { HomeStart } from "../shell/HomeStart";
 import { SettingsView } from "../shell/SettingsView";
+import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
@@ -36,6 +38,7 @@ import {
   automationCatalog,
   automationClient,
   CODE_PROJECT,
+  CODE_SOURCES,
   CODE_TAB,
   FIRST_RUN_READINESS,
   codeProjectClient,
@@ -44,6 +47,8 @@ import {
   planUsageClient,
   RAIL_ACCOUNTS,
   SIDEBAR_THREADS,
+  codeSourceClient,
+  pullRequestReviewClient,
   threadRoutinesClient,
   threadUsageClient,
   SUBAGENT_RESULT_DELIVERY,
@@ -72,7 +77,7 @@ import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
-import { SURFACE_RENDERERS } from "./surfaceScenes";
+import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -191,7 +196,7 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
  * a plain text message field and no host behind it. With `commands`, a "/" is
  * typed and the command menu is open over the page.
  */
-function HomeScene(props: { readonly commands?: boolean }) {
+function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolean }) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const [draft, setDraft] = useState(props.commands === true ? "/" : "");
@@ -274,6 +279,7 @@ function HomeScene(props: { readonly commands?: boolean }) {
                 : {})}
             />
           </div>
+          {props.cards === true ? <HomeStart dashboard={<HomeCardsDashboard />} /> : null}
         </div>
       </section>
     </PlanUsageProvider>
@@ -565,6 +571,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             onOpenUsageDashboard={noop}
             project={CODE_PROJECT}
             projectClient={codeProjectClient()}
+            pullRequestReviewClient={pullRequestReviewClient()}
+            sourceClient={codeSourceClient()}
+            sources={CODE_SOURCES}
             tab={CODE_TAB}
             usageDashboardClient={threadUsageClient()}
           >
@@ -589,6 +598,30 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         sidebarVibrancySupported
         themeController={themeController()}
       />
+    ),
+  },
+  {
+    // Settings as the sheet over the app, in a wide window, on the Sidebar
+    // page: the sheet's size, and the thread rows editor on the page itself
+    // with its preview beside it.
+    id: "settings-sheet-sidebar",
+    render: () => (
+      <OctantSheet label="Settings" onClose={noop} open>
+        <SettingsView
+          initialDeepLink={{ section: "sidebar", setting: "sidebar-activity-rows" }}
+          nativeBoundsAvailable
+          onBack={noop}
+          onResetLayout={noop}
+          onResetNativeBounds={noop}
+          onSearchChange={noop}
+          onSettingsChange={noop}
+          presentation="sheet"
+          search=""
+          settings={defaultShellSettings()}
+          sidebarVibrancySupported
+          themeController={themeController()}
+        />
+      </OctantSheet>
     ),
   },
   {
@@ -774,7 +807,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "rail-beside", render: () => <RailBesideScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
-    start: () => <HomeScene />,
+    start: (options) => <HomeScene cards={options.cards} />,
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

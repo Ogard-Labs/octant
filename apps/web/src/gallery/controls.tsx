@@ -160,7 +160,7 @@ function IconButtons() {
     <>
       <Specimen
         adapters={["OctantIconButton"]}
-        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px icon, stroke 2)`}
+        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px icon, stroke 1.5)`}
       >
         <div className="gallery-row">
           <IconButton icon={Settings} label="Settings" />

@@ -5,8 +5,13 @@ How Settings is organised and what its particular pages hold. The kit every Sett
 ## Settings sheet
 
 Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-at most 1040 by 760px, on the float fill with the pop shadow, over the sheet's
-own scrim. The app behind it stays mounted and live, and returns exactly as it
+that takes the window less its margin, at most 1280 by 1000px (the rail, the
+920px measure and its gutters), on the float fill with the pop shadow, over the
+sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
+a large window (maintainer request, 2026-11-30). Settings opens no second panel
+over itself for an editor: what a page edits is edited on the page. A
+confirmation or a picker may still be a dialog over the sheet, and it is solid
+there, since the sheet behind it is not blurred as the window is. The app behind it stays mounted and live, and returns exactly as it
 was when Settings closes. The window behind is dimmed and blurred while
 Settings is open, the same on every page and in every window that shows the
 sheet, so Settings is the one thing in front
@@ -16,8 +21,13 @@ line; the rail is 232px wide there and is not resized (the saved sidebar
 width is the full-window page's). A section's card steps up from the sheet's
 own fill. A native Browser page leaves the window while the sheet is up, as it
 does for a dialog. It closes with the
-close control in its corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. It carries no "Back to app": the person
+close control in its top right corner, with Escape, or with a press on the window behind
+it, and focus returns to where it was. The close control's glyph stands 20px
+in from the top and from the right edge, in a corner rounded at 20px, on the
+line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
+close control is looked for). On the page gutter it stood 38px in from the
+right and 14px from the top; on the reading column's edge, tried the same day,
+64px in. It carries no "Back to app": the person
 never left. The presentation is decided when Settings opens and kept until it
 closes. The sheet arrives and leaves with the shared
 [overlay motion](../../DESIGN.md#motion); it stays mounted while Settings is
@@ -138,8 +148,10 @@ on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, destinations, sidebar
-background, and live Thread rows preview cards opening the slot-based row
-customizer for Activity & Status and Projects). A page names its scope once, under its title, and a row names
+background, and Thread rows: the slot-based row editor on the page itself, one
+list at a time (Activity & Status, Projects), with Copy from the other list and
+Reset on its first line and a live preview beside the layout at a sidebar's
+width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need
 open: the built-in background pictures sit behind the current one and a
 Change action, and the pattern dials appear only while the pattern is drawn.

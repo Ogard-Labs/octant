@@ -270,7 +270,7 @@ describe("Customize activity", () => {
     await user.click(within(dialog).getByRole("button", { name: "Move Successful runs up" }));
     await waitFor(() => {
       const titles = Array.from(
-        document.querySelectorAll(".code-home-activity__grid .home-card__title"),
+        document.querySelectorAll(".code-home-activity__grid .code-home-activity-card__title"),
       ).map((node) => node.textContent);
       expect(titles).toEqual([
         "Pull requests merged",

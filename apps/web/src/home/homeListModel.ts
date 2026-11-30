@@ -68,7 +68,7 @@ export interface HomeListRow {
   readonly title: string;
   /** Facts for the one quiet line under the title, in order. */
   readonly meta: ReadonlyArray<string>;
-  /** One word at the title's edge: where the row stands, such as "Failing" or "Waiting". */
+  /** One word in a chip at the title's edge: where the row stands, such as "Failing" or "Waiting". */
   readonly trailing?: string;
   /** The row's moment, kept for the line's tooltip; the age is already in `meta`. */
   readonly at?: string;

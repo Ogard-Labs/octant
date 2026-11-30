@@ -236,7 +236,7 @@ describe("compact message queue controls", () => {
     expect(host.execute).not.toHaveBeenCalled();
   });
 
-  it("shows Follow-up paused and Resume on a held queue without opening the disclosure", async () => {
+  it("shows Follow-up paused and one Resume control on a held queue without opening the disclosure", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();
     host.apply(
@@ -269,7 +269,10 @@ describe("compact message queue controls", () => {
     const toggle = screen.getByRole("button", { name: /queued/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("Waiting")).not.toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Resume$/ }));
+    // One control answers the held queue; a chip with its own Resume once
+    // stood above a second "Resume queue" button.
+    expect(screen.getAllByRole("button", { name: /resume/i })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Resume queue" }));
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual(["resume"]);
     await waitFor(() => expect(screen.queryByText("Follow-up paused")).not.toBeInTheDocument());
   });

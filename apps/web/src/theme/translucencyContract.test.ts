@@ -32,6 +32,64 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-pane-line-under: transparent;");
   });
 
+  it("frosts a start screen's cards under Glass at the level's share of the coat, with no blur, and leaves the ordinary card everywhere else", () => {
+    const shell = read("styles/shell.css").replace(/\s+/g, " ");
+    // The theme provider writes each level's share; the fallbacks are the
+    // dark defaults (three fifths of a 74% and a 58% coat).
+    expect(shell).toMatch(
+      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-subtle, 44%\)/,
+    );
+    expect(shell).toMatch(
+      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-strong, 35%\)/,
+    );
+    // Over Ridges, the bold scene, a card keeps two fifths more: its bands
+    // keep their strength behind the column and crossed a card at the plain
+    // share. One multiplier on the shell, so both levels and the Tint still
+    // move the card.
+    expect(shell).toMatch(/\.shell\.shell--material-translucent \{[^}]*--octant-frost-thicken: 1;/);
+    expect(shell).toContain(
+      "calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken))",
+    );
+    expect(shell).toContain(
+      "calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken))",
+    );
+    expect(shell).toMatch(
+      /\.shell\.shell--material-translucent:has\( \.app-backdrop\[data-octant-app-backdrop="pixels"\]\[data-scene="ridges"\] \) \{ --octant-frost-thicken: 1\.4; \}/,
+    );
+    // The tone is a step lighter than the float in dark, and the float's own
+    // white in light, where nothing is lighter.
+    const root = read("styles.css");
+    expect(root).toContain(
+      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));",
+    );
+    expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
+    // Only under Glass, and never for reduced transparency or increased
+    // contrast, the app's setting or the system's: those keep the card colour.
+    const frosted =
+      /@media \(prefers-reduced-transparency: no-preference\) \{ html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell\.shell--material-translucent \.home-dashboard \[data-slot="card"\] \{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(frosted).toContain("background: var(--octant-frost);");
+    expect(frosted).toContain("outline-color: var(--oct-glass-stroke);");
+    expect(frosted).toContain("box-shadow: var(--octant-float-rim);");
+    // The packaged window draws no backdrop filter, so the fill is the frost.
+    expect(frosted).not.toContain("backdrop-filter");
+    // Code's suggestion cards are buttons with their own paint: the same fill
+    // under Glass, at rest and under the pointer, and the card colour without it.
+    for (const state of ["", ":hover:not\\(:disabled\\)"]) {
+      expect(shell).toMatch(
+        new RegExp(
+          `\\.code-home__suggestions > button${state} \\{[^}]*background: var\\(--octant-frost, var\\(--octant-card\\)\\);`,
+        ),
+      );
+    }
+    // Every card under the composer is the ordinary one in the markup, so the
+    // rule above is the only thing that dresses them.
+    for (const component of ["HomeList.tsx", "HomeCard.tsx", "CodeHomeActivity.tsx"]) {
+      expect(read(`home/${component}`)).not.toContain('variant="glass"');
+    }
+  });
+
   it("frames the opaque window one step further from its panel", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
     expect(shell).toContain(
@@ -60,7 +118,8 @@ describe("window glass", () => {
       expect(rule).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
       // Clearing these drops the veil and the glass line, so the sidebar paints
       // its opaque fill and the line is the Glass-off 11% mixed into the pane.
-      for (const token of ["sheet-veil", "pane-line-ink", "pane-line-under"]) {
+      // Clearing the frost hands a start screen's cards the card colour back.
+      for (const token of ["sheet-veil", "pane-line-ink", "pane-line-under", "frost"]) {
         expect(rule).toContain(`--octant-${token}: initial;`);
       }
     }
@@ -191,7 +250,7 @@ describe("window glass", () => {
     expect(Number(alpha)).toBeGreaterThanOrEqual(92);
   });
 
-  it("dims and softens the window behind Settings in every window and behind a dialog in the desktop app, and draws the sheet solid", () => {
+  it("dims and softens the window behind Settings in every window and behind a dialog in the desktop app, and draws the sheet and a dialog over it solid", () => {
     const css = read("styles/components.css");
     // One rule softens the window for both: Settings in every window that
     // shows it as a sheet (the Mac window's mark is absent in full screen, on
@@ -217,9 +276,19 @@ describe("window glass", () => {
     expect(systemReduced).toContain("filter: none;");
     expect(systemReduced).toContain("opacity: 1;");
     // The window is softened the same whichever Settings page is open: the
-    // rule and its system override are the only two that name the open sheet,
-    // and neither names a page or a mark on the sheet.
-    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(2);
+    // rule and its system override name the open sheet, and neither names a
+    // page or a mark on the sheet. The one other rule that names it draws a
+    // dialog over it solid (below).
+    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(3);
+    // The sheet is not one of the layers blurred behind a dialog, so a dialog
+    // opened over it cannot be the thinned fill: Settings' rows read through
+    // every line of the thread rows editor at 66%.
+    const overSheet =
+      /:has\(\.octant-sheet__popup\[data-open\]\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(overSheet).toContain("background: var(--octant-float);");
+    expect(overSheet).toContain("backdrop-filter: none;");
     // The scrim behind Settings is the sheet's own, the one a browser draws:
     // the desktop app no longer thins it to a shade too faint to set Settings
     // apart from the thread behind it.

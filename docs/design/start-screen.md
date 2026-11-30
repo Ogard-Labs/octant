@@ -152,22 +152,31 @@ hides still keeps its item out of a later section.
 
 A section header is the title in 12px meta ink with its count right-aligned; the
 first header also carries a small **…** menu with **Customize**. Header and rows
-share one grid: the heading's left edge is the glyph column's left edge, and the
-count, a row's status word and a self-drawn row's actions all end at one right
-edge, a 24px gutter in from the list's edge, which holds only the menu. Every
+share one grid: the heading's left edge is the glyph column's left edge (12px
+in from the card: the card's 4px and a row's 8px), and the
+count, a row's status chip and a self-drawn row's actions all end at one right
+edge, a 24px gutter in from that same inset, which holds only the menu. Every
 header keeps the same slots (title, a 12px busy mark, count, menu), so nothing
 shifts when a section starts or stops updating. Each section's rows sit on
 one card under its header (`OctantCard`: the card colour and its hairline, 4px
 inside it, a wash on a row on hover and focus only), so over a ground the rows
 read on the card rather than on the picture; sections are told apart by space
 (v7, maintainer decision 2026-11-28). The card is the ordinary one, never the
-glass variant, whose blur would frost the ground behind it. A row is the Pull requests list's row: a state glyph at the
+glass variant, whose blur would frost the ground behind it. Under window Glass
+it is a frosted pane instead, like every card under the composer: a fill that
+follows the Glass level and Tint, the glass stroke and a lit top edge, with no
+blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency); maintainer
+request, 2026-11-30). A row is the Pull requests list's row: a state glyph at the
 16px step, the title at the 13px detail step, and one meta line at 12px
 (`repository · #number · age`, a thread's Project and branch, a service's port
 and Project). A pull request names its author only when it is someone else's, and
-no row says what its section already says ("Your pull request"). A state needing
-the person is one word at the title's edge ("Failing", "Waiting"); the glyph's
-colour is never its only carrier. At most **three** rows show under Needs you
+no row says what its section already says ("Your pull request"). Where a row
+stands is one word in a chip at the title's edge (`OctantBadge`, the tones the
+Pull requests page's chips use: "Passed" and "Done" success, "Waiting" warning,
+"Failing" destructive, and the quiet chip for "Running" and a state with no tone
+of its own); a bare word in the state's ink stood there before (maintainer
+request, 2026-11-30). The word carries the state, so neither the chip's colour
+nor the glyph's is its only carrier. At most **three** rows show under Needs you
 and Your pull requests, and **five** under the other sections (with five each the
 two lists filled Code's first view; maintainer request, 2026-11-29); when more
 exist the section ends in a **See all** button (`secondary`, never bare text) to
@@ -211,10 +220,17 @@ ground; it is back at full strength 140px past the column's edges.
 
 ### Cards
 
-A card that does not belong in the list keeps the glass card recipe
-(`OctantCard` `variant="glass"`) in a grid of two columns, one under 560px, under
-the list: **CI failures**, **Handovers** and **Computers**, each leaving the grid
-while it has nothing to show. When the window has no list sources the Customize
+A card that does not belong in the list is still a section of the same screen,
+drawn as the list draws one: its title and count on the heading line (12px meta
+ink, on the rows' glyph column), then its rows on the ordinary card
+(`OctantCard`, the list's own). The grid has two columns, one under 560px, and
+stands under the list at the list's distance between sections (24px): **CI
+failures**, **Handovers** and **Computers**, each leaving the grid while it has
+nothing to show. A card's count ends where its rows' trailing control ends. A
+glass card with a 16px icon and a heavier title inside it stood here before and
+read as a different kind of thing from the sections above it, 8px under the
+last of them (maintainer request, 2026-11-30). Under window Glass a grid card
+and an Activity tile are the same frosted pane as the list's card. When the window has no list sources the Customize
 menu stands alone above the grid. Needs you, Working now, Running services and
 Pull requests are cards of the registry (so Customize still switches them) that
 give their rows to the list instead of drawing a frame.
@@ -260,8 +276,10 @@ it last succeeded.
 
 #### CI failures
 
-CI failures lists up to five failing checks from that same read: the check name,
-the repository or branch, and how long ago it failed. It is absent when nothing
+CI failures lists up to five failing checks from that same read. Each is a row
+in the start list's recipe: a failed mark in the danger ink, the check name
+over one meta line (the repository or branch, and how long ago it failed), and
+**Start a fix** as a small button at the row's trailing edge. It is absent when nothing
 is failing, and absent when that read is not allowed. **Start a fix** opens a
 draft; it does not send.
 
@@ -269,7 +287,7 @@ draft; it does not send.
 
 Code's four prompt suggestions are one line of cards directly under the composer
 they fill in, above the list, on the composer's edges: the suggestion card (the
-card fill, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
+card fill, or under window Glass the frost the sections below wear, one hairline, `--oct-radius-md`, 12px padding) with a 16px glyph in
 the secondary ink on top (in the accent, four coloured marks competed with the
 composer's send; maintainer request, 2026-11-29), the label (14/500, one line) and one line in the muted ink
 saying what the agent will do (two lines at most). As label-only chips they were
@@ -611,12 +629,16 @@ area; the New thread draft and the other modes' starts share the card
 registry but never the panel. The section holds four cards — **Pull
 requests merged**, **Issues closed**, **Releases published** and
 **Successful runs** — each counting work over a named timeframe against
-the matching previous stretch. Its header holds one shared timeframe
+the matching previous stretch. Its header is the list's heading line (the
+title in 12px meta ink on the rows' glyph column) and holds one shared timeframe
 control, a **Refresh activity** button and a **Customize activity** dialog
 with the history source, a show/hide and reorder for each card, and a
 per-card timeframe pin shown at the card's header end. Every card draws
 the same rows — its count as the figure, one context line, and the source
-it read — so loading, empty, unavailable and ready cards keep one shape.
+it read — so loading, empty, unavailable and ready cards keep one shape. A
+card is a tile on the ordinary card: its 16px glyph and its name as a caption
+at the 13px detail step in secondary ink and regular weight, so the figure
+under it is what the eye meets first (maintainer request, 2026-11-30).
 The count itself opens a drill-down dialog listing the records (at most 25
 a page against the frozen snapshot); a run opens its thread, a pull
 request or issue opens its GitHub page. The context line compares the

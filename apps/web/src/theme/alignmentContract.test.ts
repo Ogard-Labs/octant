@@ -281,9 +281,23 @@ describe("the shell's edges and gaps", () => {
     expect(settings).toMatch(
       /\.settings-view__workspace-titlebar \{[^}]*padding:\s*0 var\(--oct-settings-gutter\);/,
     );
-    expect(settings).not.toMatch(
-      /settings-view--sheet \.settings-view__workspace-titlebar \{\s*padding-inline-end/,
+  });
+
+  it("stands the Settings sheet's close control in its top right corner, as far from the right edge as from the top", () => {
+    const band = rule(settings, ".settings-view--sheet .settings-view__workspace-titlebar");
+    // The rail head's inset from the top, so the control is on the line of
+    // the rail's "Settings" title...
+    expect(rule(settings, ".settings-view--sheet .settings-view__sidebar-content")).toContain(
+      "padding-top: var(--oct-space-3);",
     );
+    expect(band).toContain("padding-top: var(--oct-space-3);");
+    // ...and the same 14px from the right edge that its box then stands from
+    // the top: that inset and the 2px a 28px button stands inside a 32px line.
+    expect(band).toContain(
+      "padding-inline-end: calc(var(--oct-space-3) + var(--oct-space-1) / 2);",
+    );
+    // Nothing pulls the control back onto the page's column.
+    expect(rule(settings, ".settings-view__close")).not.toContain("margin-inline-end");
   });
 
   it("leaves 12px under a Settings label and 12px under its note, in whole pixels", () => {
@@ -312,12 +326,57 @@ describe("the shell's edges and gaps", () => {
     expect(components).not.toMatch(/\.turn-activity[^{]*\{[^}]*border-(?:top|bottom):\s*1px/);
   });
 
-  it("writes a rail count as a plain numeral beside its icon, with no pill, edge or fill", () => {
+  it("draws a rail count as a small filled badge on the face's corner, with no border", () => {
+    // A plain numeral at the icon's shoulder ran two digits across the glyph.
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).not.toMatch(/border|background|radius|padding/);
-    expect(badge).toContain("color: var(--oct-fg-2);");
+    expect(badge).not.toMatch(/border:|outline/);
+    expect(badge).toContain("border-radius: var(--oct-radius-pill);");
+    expect(badge).toContain("background: var(--sidebar-tile-hue, var(--oct-fg-2));");
     expect(badge).toContain("font-size: var(--oct-text-xs);");
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
+  });
+
+  it("draws a rail destination's glyph at 20px in its 36px face", () => {
+    const glyph = rule(shell, ".sidebar-rail__face > svg");
+    expect(glyph).toContain("width: var(--oct-icon-lg);");
+    expect(glyph).toContain("height: var(--oct-icon-lg);");
+  });
+
+  it("heads a start screen section on its rows' glyph column and ends its count on their status chip", () => {
+    // The card's 4px and a row's 8px. At 8px the title and the count each
+    // stood 4px outside the rows they head.
+    const homeList = source("home/home-list.css");
+    expect(rule(homeList, ".home-list__head")).toContain("padding-inline: var(--oct-space-3);");
+    expect(rule(homeList, ".home-list__card.home-list__card")).toContain(
+      "padding: var(--oct-space-1);",
+    );
+    expect(rule(homeList, ".home-list__row.home-list__row")).toContain(
+      "padding: var(--oct-space-2);",
+    );
+  });
+
+  it("keeps one distance between every section under a start screen's composer", () => {
+    const home = source("home/home.css");
+    expect(rule(home, ".home-dashboard")).toContain("gap: var(--oct-space-6);");
+    expect(rule(source("home/home-list.css"), ".home-list")).toContain("gap: var(--oct-space-6);");
+  });
+
+  it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
+    const hoverRows = rule(
+      components,
+      [
+        ".turn-user > .turn-message-meta:last-child,",
+        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,",
+        '.turn-agent > .turn-actions:last-child:not([data-latest="true"])',
+      ].join("\n"),
+    );
+    expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
+  });
+
+  it("heads the sidebar's icon column with the app's name", () => {
+    expect(rule(shell, ".sidebar__primary > .sidebar__application-identity")).toContain(
+      "padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));",
+    );
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {

@@ -4408,6 +4408,19 @@ html[data-octant-increased-contrast="true"]
   padding-top: var(--oct-space-2);
 }
 
+/* The sheet's close control stands in the sheet's top right corner, where a
+   close control is looked for (maintainer request, 2026-11-30). The band takes
+   the rail head's inset from the top, so the control is on the line of the
+   rail's "Settings" title, and its box then stands 14px from the top: that
+   inset and the 2px a 28px button stands inside the head's 32px line. The end
+   inset is the same 14px, so the glyph is 20px from both edges of a corner
+   rounded at 20px. On the page gutter the glyph stood 38px in from the right
+   and 14px from the top; on the reading column's edge, 64px in. */
+.settings-view--sheet .settings-view__workspace-titlebar {
+  padding-top: var(--oct-space-3);
+  padding-inline-end: calc(var(--oct-space-3) + var(--oct-space-1) / 2);
+}
+
 .settings-view__close {
   flex: 0 0 auto;
   margin-inline-start: var(--oct-space-2);

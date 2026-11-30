@@ -68,6 +68,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   { id: "settings-appearance" },
+  { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
     open: ".settings-app-background__customize > summary",
@@ -127,6 +128,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
+  { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
+  { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
+  { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   { id: "questionnaire-card", narrow: true },
@@ -147,6 +151,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".code-thread-workspace__transcript > article:last-of-type",
     waitFor: ".code-block__pre .mtk1",
   },
+  {
+    // A stopped turn over a held queue, opened to its rows and their controls.
+    id: "message-queue",
+    narrow: true,
+    open: ".thread-message-queue__toggle",
+  },
+  // The start screen's card grid: CI failures as list rows with their action.
+  { id: "home-cards", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

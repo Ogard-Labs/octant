@@ -3954,7 +3954,11 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-    await user.click(await screen.findByRole("button", { name: "Customize Projects rows" }));
+    await user.click(
+      within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
+        name: "Projects",
+      }),
+    );
     await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
     const defaults = settingsPastFirstRun().sidebarRowProperties;
     expect(shellApi.execute).toHaveBeenCalledWith(
@@ -3969,7 +3973,6 @@ describe("App", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
     await waitFor(() =>
       expect(
@@ -3983,9 +3986,12 @@ describe("App", () => {
     // setting rather than renderer state that dies with the surface.
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-    await user.click(await screen.findByRole("button", { name: "Customize Projects rows" }));
+    await user.click(
+      within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
+        name: "Projects",
+      }),
+    );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));
-    await user.click(screen.getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
     await waitFor(() =>
       expect(

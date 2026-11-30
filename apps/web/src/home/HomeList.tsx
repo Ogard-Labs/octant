@@ -10,6 +10,7 @@ import {
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import type { HomeListContributor, HomeListRead } from "./homeCards";
@@ -21,6 +22,7 @@ import {
   type HomeListSection,
   type HomeListSectionId,
   type HomeListSeeAll,
+  type HomeListTone,
   HOME_LIST_SECTIONS,
   homeListRowLimit,
 } from "./homeListModel";
@@ -44,6 +46,20 @@ const GLYPHS: Readonly<Record<HomeListGlyph, IconComponent>> = {
   running: Activity,
   service: Server,
   ask: BellRing,
+};
+
+/**
+ * The chip a row's state wears at the title's edge, in the tones the Pull
+ * requests page's chips use. Running and a state with no tone of its own take
+ * the quiet chip: the badge has no fourth status tone, and the row's glyph
+ * already carries running in the accent.
+ */
+const STATUS_CHIPS: Readonly<Record<HomeListTone, NonNullable<OctantBadgeProps["variant"]>>> = {
+  positive: "success",
+  warning: "warning",
+  negative: "destructive",
+  running: "secondary",
+  neutral: "secondary",
 };
 
 /**
@@ -473,9 +489,13 @@ function HomeListRowView(props: {
         {row.title}
       </span>
       {row.trailing === undefined ? null : (
-        <span className="home-list__trailing" data-tone={row.tone}>
+        <OctantBadge
+          className="home-list__trailing"
+          data-tone={row.tone}
+          variant={STATUS_CHIPS[row.tone]}
+        >
           {row.trailing}
-        </span>
+        </OctantBadge>
       )}
       {meta === "" ? null : (
         <span

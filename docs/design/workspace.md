@@ -1363,8 +1363,9 @@ wording, and reads are specified in [Start screen](start-screen.md).
   the full page, and one quiet line with a next step when everything is empty.
   The list draws once every source has answered, so nothing moves when a late
   one lands. Cards that give it rows: Needs you, Working now, Running services
-  and Pull requests. Other cards (CI failures, Handovers, Computers) stay glass
-  cards in a grid under it. Customize is a **…** menu in the first section's
+  and Pull requests. Other cards (CI failures, Handovers, Computers) are
+  sections of the same kind in a grid under it: a heading line, then the list's
+  card. Customize is a **…** menu in the first section's
   header. The ground behind the column keeps a fifth of its strength. See
   [Start screen: The list](start-screen.md#the-list).
 - **Cards, in default order.** Needs you, Working now, Running services, Pull
@@ -3416,8 +3417,10 @@ display variants (**One line** / **Two lines** for the title; **Compact** /
 only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
 checks** for Pull request), and whether rows **Fit each thread** or keep **Same
 height** is each view's own layout choice (**Activity & Status** and **Projects**,
-edited in **Settings › Sidebar › Thread rows** or **Customize thread rows…** in
-the sidebar view/filter menu; maintainer decision, 2026-11-29). The customizer
+edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
+thread rows…** in the sidebar view/filter menu, as a dialog over the app;
+maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
+sheet until 2026-11-30). The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping Activity-only Project fields when copying
 into Projects), editable display pickers on hidden chips, half-chip drag
@@ -3674,11 +3677,15 @@ list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new thread,
 hide), the Project list with its view, filter, and Activity controls, and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 16px on a 36px face, and a selected place keeps its glyph and takes the
-face's fill and the primary ink; a count is a plain numeral at the icon's upper
-trailing shoulder (`--oct-text-xs`, `--oct-fg-2`, tabular figures, 99+ past 99)
-with no pill, edge or fill, because a bordered pill read as a web badge beside
-the native glyphs (maintainer decision, 2026-11-28); every rail control names itself in its accessible name and in a
+the same control, so nothing is offered twice. Rail icons are 20px on a 36px face (16px read as a column of small marks with
+more room around each glyph than glyph, maintainer request, 2026-11-30), and a
+selected place keeps its glyph and takes the
+face's fill and the primary ink; a count is a small filled badge on the face's
+upper trailing corner (16px tall, `--oct-text-xs`, tabular figures, 99+ past
+99), in the destination's hue under Colour and the secondary ink under Mono,
+with the digits in the ground's colour and no border. It replaces the plain
+numeral of 2026-11-28, whose two digits were drawn across the glyph's own
+strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
 have their own marks: Inbox a tray, Running a spinner, To review a checked
 clipboard, Done today a double check, Board a kanban, Issues the issue dot,
@@ -4194,7 +4201,7 @@ and the gap after the name is its only separator, with no "·" (maintainer
 request, 2026-11-29). Rows are 44px, lift their ink on hover
 rather than taking a fill, and an open row's content starts under its name.
 Other servers stay behind a nested disclosure; none are stopped or removed by
-hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present.
+hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present, one to a line under the row's name: a 20px thumbnail, then the file's name. Pull request review leads with a glyph like every other row.
 Computer use offers Picture in Picture show/hide for its live activity card
 that floats over the main conversation. The Browser's live preview is separate:
 it is a card on the dock's shelf and follows the thread's Browser, not this

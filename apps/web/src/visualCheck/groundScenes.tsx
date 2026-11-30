@@ -76,6 +76,8 @@ interface Ground {
    * a thread with the Environment section open beside it.
    */
   readonly column: "start" | "page" | "thread";
+  /** The start screen also shows its list and a grid card under the composer. */
+  readonly cards?: boolean;
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
   /** The thread's composer also carries the model picker, for a scene that opens it. */
@@ -283,6 +285,31 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "strong",
     column: "thread",
     modelPicker: true,
+  },
+  // A start screen's cards under Glass: the frosted fill at each level's coat,
+  // over the field of characters, over a photo at the thinnest coat, and with
+  // no ground.
+  {
+    id: "cards-ground-characters-strong",
+    background: { kind: "characters", ...welcome },
+    glass: "strong",
+    column: "start",
+    cards: true,
+  },
+  {
+    id: "cards-ground-photo-subtle-tint-floor",
+    background: { kind: "photo", backgroundId: PHOTO_ID, effect: "none", ...welcome },
+    glass: "subtle",
+    tint: 20,
+    column: "start",
+    cards: true,
+  },
+  {
+    id: "cards-ground-none-subtle",
+    background: { kind: "none" },
+    glass: "subtle",
+    column: "start",
+    cards: true,
   },
   // The fallbacks a person or the system can ask for.
   {
@@ -583,7 +610,7 @@ export interface GroundRenderer {
 
 /** What a ground scene draws in its workspace column, by what the column shows. */
 export interface GroundColumns {
-  readonly start: () => ReactNode;
+  readonly start: (options: { readonly cards: boolean }) => ReactNode;
   readonly thread: (options: { readonly modelPicker: boolean }) => ReactNode;
   readonly environment: () => ReactNode;
 }
@@ -596,7 +623,7 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
       <GroundScene
         environment={ground.environment === true ? columns.environment() : null}
         ground={ground}
-        start={ground.column === "thread" ? null : columns.start()}
+        start={ground.column === "thread" ? null : columns.start({ cards: ground.cards === true })}
         thread={
           ground.column === "thread"
             ? columns.thread({ modelPicker: ground.modelPicker === true })
@@ -608,10 +635,13 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
     // A Glass level is set only in the desktop app; a browser never gets Glass.
     ...(ground.glass === "off" ? {} : { desktop: hostGlass(ground) ? "glass" : "opaque" }),
     seededRandom: true,
-    settled: () =>
-      groundSettled(
+    settled: async () => {
+      await groundSettled(
         ground,
         resolvedGround(ground, window.matchMedia("(prefers-reduced-motion: reduce)").matches),
-      ),
+      );
+      // The grid card reads its rows after the first frames.
+      if (ground.cards === true) await drawn(".ci-failures-card__row");
+    },
   }));
 }

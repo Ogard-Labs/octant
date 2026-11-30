@@ -134,13 +134,18 @@ function FailureRows(props: {
     <ul className="ci-failures-card__list">
       {props.rows.map((row) => (
         <li key={row.key}>
+          {/* The start list's row: a state glyph, the name over one meta line,
+              and the row's one action at the trailing edge. Stacked as three
+              lines with the action as a link under them, five failures were
+              a column of fifteen lines beside lists of two-line rows. */}
           <div className="ci-failures-card__row">
-            <span className="oct-row-label ci-failures-card__name">{row.checkName}</span>
+            <CircleX aria-hidden="true" className="ci-failures-card__glyph" size={16} />
+            <span className="ci-failures-card__name">{row.checkName}</span>
             <span className="ci-failures-card__facts">
-              <span className="oct-meta oct-meta--mono ci-failures-card__place">{row.place}</span>
+              <span className="ci-failures-card__place">{row.place}</span>
               {row.failedAt === undefined ? null : (
                 <span
-                  className="oct-meta ci-failures-card__age"
+                  className="ci-failures-card__age"
                   title={absoluteTimeFormatter.format(new Date(row.failedAt))}
                 >
                   {relativeTimeLabel(row.failedAt, props.now)}
@@ -154,7 +159,7 @@ function FailureRows(props: {
                 onClick={() => props.onStartFix(row)}
                 size="sm"
                 type="button"
-                variant="link"
+                variant="secondary"
               >
                 Start a fix
               </OctantButton>

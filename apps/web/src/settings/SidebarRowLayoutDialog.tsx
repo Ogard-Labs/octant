@@ -440,14 +440,32 @@ interface DropTarget {
   readonly edge: "before" | "after";
 }
 
-export interface SidebarRowLayoutDialogProps {
-  readonly open: boolean;
-  readonly onClose: () => void;
+interface SidebarRowLayoutEditorShared {
   readonly layouts: SidebarRowLayouts;
   readonly onChange: (next: SidebarRowLayouts) => void;
   readonly initialView?: SidebarRowLayoutView;
   readonly previewThreads?: ReadonlyArray<SidebarRowPreviewThread>;
+}
+
+export interface SidebarRowLayoutDialogProps extends SidebarRowLayoutEditorShared {
+  readonly open: boolean;
+  readonly onClose: () => void;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+}
+
+/**
+ * Where the editor is drawn. From the sidebar's own menu it is a dialog over
+ * the app. On Settings › Sidebar it is part of the page: opened as a dialog
+ * there it was a second panel over the Settings sheet, and the page it edits
+ * showed through it.
+ */
+export type SidebarRowLayoutEditorProps =
+  | (SidebarRowLayoutDialogProps & { readonly placement: "dialog" })
+  | (SidebarRowLayoutEditorShared & { readonly placement: "page" });
+
+/** The editor as a dialog of its own, opened from the sidebar. */
+export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
+  return <SidebarRowLayoutEditor {...props} placement="dialog" />;
 }
 
 /**
@@ -455,14 +473,15 @@ export interface SidebarRowLayoutDialogProps {
  * Projects tree: live preview, layout presets, draggable Top/Middle/Bottom/Hidden
  * slots, flexible spacers, per-field display styles, and Fit vs. Same height.
  */
-export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
+export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const titleId = useId();
   const [view, setView] = useState<SidebarRowLayoutView>(props.initialView ?? "activity");
+  const shown = props.placement === "page" || props.open;
   useEffect(() => {
-    if (props.open && props.initialView !== undefined) {
+    if (shown && props.initialView !== undefined) {
       setView(props.initialView);
     }
-  }, [props.open, props.initialView]);
+  }, [shown, props.initialView]);
   const [previewSource, setPreviewSource] = useState<PreviewSourceMode>("sample");
   const [dragging, setDragging] = useState<SidebarRowItemSource | undefined>();
   const [dragOverZone, setDragOverZone] = useState<SidebarRowLineKey | "hidden" | undefined>();
@@ -950,6 +969,300 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
     );
   }
 
+  const viewToggle = (
+    <OctantToggleGroup<SidebarRowLayoutView>
+      aria-label="Sidebar view"
+      onValueChange={(next) => {
+        const selected = next[0];
+        if (selected === "activity" || selected === "projects") setView(selected);
+      }}
+      value={[view]}
+    >
+      <OctantToggleGroupItem data-setting-id="sidebar-activity-rows" value="activity">
+        Activity &amp; Status
+      </OctantToggleGroupItem>
+      <OctantToggleGroupItem data-setting-id="sidebar-projects-rows" value="projects">
+        Projects
+      </OctantToggleGroupItem>
+    </OctantToggleGroup>
+  );
+  const preview = (
+    <div aria-label="Row preview" className="sidebar-row-layout-preview" role="region">
+      {/* On the page the preview stands beside the layout, so it is named; in
+          the dialog it is the first thing under the title and needs no name
+          until there is a choice of threads to show. */}
+      {hasLiveThreads || props.placement === "page" ? (
+        <div className="sidebar-row-layout-preview__bar">
+          <span className="sidebar-row-layout-preview__caption">Preview</span>
+          {hasLiveThreads ? (
+            <OctantToggleGroup<PreviewSourceMode>
+              aria-label="Preview threads"
+              onValueChange={(next) => {
+                const selected = next[0];
+                if (selected === "sample" || selected === "live") setPreviewSource(selected);
+              }}
+              value={[previewSource]}
+            >
+              <OctantToggleGroupItem value="sample">Sample</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="live">Your threads</OctantToggleGroupItem>
+            </OctantToggleGroup>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="sidebar-row-layout-preview__viewport">
+        <div className="sidebar-row-layout-preview__column">
+          <SidebarRowPreviewList layout={activeLayout} threads={activePreviewThreads} view={view} />
+        </div>
+      </div>
+    </div>
+  );
+  const editor = (
+    <div className="sidebar-row-layout-editor">
+      <div className="sidebar-row-layout-editor__bar">
+        <span className="sidebar-row-layout-editor__heading">Layout · drag items to move them</span>
+        <div className="sidebar-row-layout-editor__controls">
+          <OctantToggleGroup<SidebarRowLayoutPresetId>
+            aria-label="Layout preset"
+            onValueChange={(next) => {
+              const chosen = next[0];
+              if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
+                updateActive(sidebarRowLayoutPreset(view, chosen));
+              }
+            }}
+            value={activePreset === undefined ? [] : [activePreset]}
+          >
+            {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
+              <OctantToggleGroupItem key={preset} value={preset}>
+                {PRESET_LABELS[preset]}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+          <OctantButton
+            draggable
+            onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
+            onDragEnd={clearDrag}
+            onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
+            size="sm"
+            title="Click to add a spacer to the middle line, or drag onto any line"
+            type="button"
+            variant="ghost"
+          >
+            <Plus aria-hidden="true" size={12} />
+            Spacer
+          </OctantButton>
+        </div>
+      </div>
+
+      <div className="sidebar-row-layout-zones">
+        {LINE_LABELS.map(({ key, label }) => {
+          const items = activeLayout.lines[key];
+          return (
+            <div
+              aria-label={`${label} line`}
+              className="sidebar-row-layout-zone"
+              data-drag-over={dragOverZone === key ? "true" : undefined}
+              data-zone={key}
+              key={key}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDragOverZone(undefined);
+                  setDropTarget(undefined);
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragOverZone(key);
+                setDropTarget(undefined);
+              }}
+              onDrop={(event) => handleDropOnLine(key, items.length, event)}
+            >
+              <span className="sidebar-row-layout-zone__label">{label}</span>
+              <div className="sidebar-row-layout-zone__items">
+                {items.length === 0 ? (
+                  <span className="sidebar-row-layout-zone__empty">Drop items here</span>
+                ) : (
+                  items.map((item, index) => renderPlacedChip(item, key, index, items.length))
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        <div
+          aria-label="Hidden items"
+          className="sidebar-row-layout-zone"
+          data-drag-over={dragOverZone === "hidden" ? "true" : undefined}
+          data-zone="hidden"
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setDragOverZone(undefined);
+            }
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragOverZone("hidden");
+            setDropTarget(undefined);
+          }}
+          onDrop={handleDropOnHidden}
+        >
+          <span className="sidebar-row-layout-zone__label">Hidden</span>
+          <div className="sidebar-row-layout-zone__items">
+            {hiddenFields.length === 0 ? (
+              <span className="sidebar-row-layout-zone__empty">Drag items here to hide them</span>
+            ) : (
+              hiddenFields.map((field) => {
+                const meta = FIELD_META[field];
+                const Icon = meta.Icon;
+                const isDragging =
+                  dragging !== undefined && dragging.zone === "hidden" && dragging.field === field;
+                return (
+                  <div
+                    className="sidebar-row-layout-chip"
+                    data-dragging={isDragging ? "true" : undefined}
+                    data-field={field}
+                    draggable
+                    key={field}
+                    onDragEnd={clearDrag}
+                    onDragStart={(event) =>
+                      handleDragStart(
+                        { zone: "hidden", field, item: hiddenSlotItemFor(field) },
+                        event,
+                      )
+                    }
+                  >
+                    <GripVertical
+                      aria-hidden="true"
+                      className="sidebar-row-layout-chip__grip"
+                      size={12}
+                    />
+                    <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={12} />
+                    <span className="sidebar-row-layout-chip__label">{meta.label}</span>
+                    {renderFieldDisplaySelect(field, undefined)}
+                    <span className="sidebar-row-layout-chip__actions">
+                      <OctantButton
+                        aria-label={`Show ${meta.label}`}
+                        onClick={() =>
+                          updateActive(
+                            moveSidebarRowItem(
+                              activeLayout,
+                              { zone: "hidden", field, item: hiddenSlotItemFor(field) },
+                              {
+                                zone: field === "live-step" ? "bottom" : "middle",
+                                index:
+                                  activeLayout.lines[field === "live-step" ? "bottom" : "middle"]
+                                    .length,
+                              },
+                            ),
+                          )
+                        }
+                        size="icon-xs"
+                        title={`Add ${meta.label}`}
+                        type="button"
+                        variant="bare"
+                      >
+                        <Plus aria-hidden="true" size={12} />
+                      </OctantButton>
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      <p className="sidebar-row-layout-note">
+        A thread&apos;s status, such as Working or Needs you, shows in place of its time. With the
+        time hidden, the status stays at the end of the top line.
+      </p>
+    </div>
+  );
+  const rowHeight = (
+    <div className="sidebar-row-layout-height">
+      <span className="sidebar-row-layout-height__heading">Row height</span>
+      <OctantRadioGroup<SidebarRowHeightMode>
+        appearance="bare"
+        aria-label="Row height"
+        className="sidebar-row-layout-height__grid"
+        onValueChange={(value) => {
+          if (value === "fit" || value === "uniform") {
+            updateActive(setSidebarRowHeightMode(activeLayout, value));
+          }
+        }}
+        value={activeLayout.rowHeight}
+      >
+        <OctantRadioGroupItem
+          className="sidebar-row-layout-height__option"
+          value="fit"
+          variant="bare"
+        >
+          <HeightWireframe mode="fit" />
+          <span className="sidebar-row-layout-height__dot" />
+          <span className="sidebar-row-layout-height__copy">
+            <span className="sidebar-row-layout-height__label">Fit each thread</span>
+            <span className="sidebar-row-layout-height__hint">Empty lines collapse per row</span>
+          </span>
+        </OctantRadioGroupItem>
+        <OctantRadioGroupItem
+          className="sidebar-row-layout-height__option"
+          value="uniform"
+          variant="bare"
+        >
+          <HeightWireframe mode="uniform" />
+          <span className="sidebar-row-layout-height__dot" />
+          <span className="sidebar-row-layout-height__copy">
+            <span className="sidebar-row-layout-height__label">Same height</span>
+            <span className="sidebar-row-layout-height__hint">Every row keeps matching tracks</span>
+          </span>
+        </OctantRadioGroupItem>
+      </OctantRadioGroup>
+    </div>
+  );
+  const copyFromOther = (
+    <OctantButton
+      onClick={() => updateActive(copySidebarRowLayout(props.layouts[otherView], view))}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      {otherView === "activity" ? "Copy from Activity & Status" : "Copy from Projects"}
+    </OctantButton>
+  );
+  const reset = (
+    <OctantButton
+      onClick={() => updateActive(resetSidebarRowLayout(view))}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      Reset
+    </OctantButton>
+  );
+
+  if (props.placement === "page") {
+    // On the Settings page the section's own heading names the editor, and a
+    // change is saved as it is made, so there is no title and no Done. The
+    // preview stands beside the layout, where a change can be watched.
+    return (
+      <div className="sidebar-row-layout-page">
+        <div className="sidebar-row-layout-page__bar">
+          {viewToggle}
+          <div className="sidebar-row-layout-page__actions">
+            {copyFromOther}
+            {reset}
+          </div>
+        </div>
+        <div className="sidebar-row-layout-page__columns">
+          <div className="sidebar-row-layout-page__layout">
+            {editor}
+            {rowHeight}
+          </div>
+          {preview}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <OctantDialog
       className="sidebar-row-layout-dialog"
@@ -968,282 +1281,19 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
             Choose what each thread row shows, and where.
           </p>
         </div>
-        <OctantToggleGroup<SidebarRowLayoutView>
-          aria-label="Sidebar view"
-          onValueChange={(next) => {
-            const selected = next[0];
-            if (selected === "activity" || selected === "projects") setView(selected);
-          }}
-          value={[view]}
-        >
-          <OctantToggleGroupItem value="activity">Activity &amp; Status</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="projects">Projects</OctantToggleGroupItem>
-        </OctantToggleGroup>
+        {viewToggle}
       </div>
 
       <div className="sidebar-row-layout-dialog__body">
-        <div aria-label="Row preview" className="sidebar-row-layout-preview" role="region">
-          {hasLiveThreads ? (
-            <div className="sidebar-row-layout-preview__bar">
-              <span className="sidebar-row-layout-preview__caption">Preview</span>
-              <OctantToggleGroup<PreviewSourceMode>
-                aria-label="Preview threads"
-                onValueChange={(next) => {
-                  const selected = next[0];
-                  if (selected === "sample" || selected === "live") setPreviewSource(selected);
-                }}
-                value={[previewSource]}
-              >
-                <OctantToggleGroupItem value="sample">Sample</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="live">Your threads</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </div>
-          ) : null}
-          <div className="sidebar-row-layout-preview__viewport">
-            <div className="sidebar-row-layout-preview__column">
-              <SidebarRowPreviewList
-                layout={activeLayout}
-                threads={activePreviewThreads}
-                view={view}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="sidebar-row-layout-editor">
-          <div className="sidebar-row-layout-editor__bar">
-            <span className="sidebar-row-layout-editor__heading">
-              Layout · drag items to move them
-            </span>
-            <div className="sidebar-row-layout-editor__controls">
-              <OctantToggleGroup<SidebarRowLayoutPresetId>
-                aria-label="Layout preset"
-                onValueChange={(next) => {
-                  const chosen = next[0];
-                  if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
-                    updateActive(sidebarRowLayoutPreset(view, chosen));
-                  }
-                }}
-                value={activePreset === undefined ? [] : [activePreset]}
-              >
-                {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
-                  <OctantToggleGroupItem key={preset} value={preset}>
-                    {PRESET_LABELS[preset]}
-                  </OctantToggleGroupItem>
-                ))}
-              </OctantToggleGroup>
-              <OctantButton
-                draggable
-                onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
-                onDragEnd={clearDrag}
-                onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
-                size="sm"
-                title="Click to add a spacer to the middle line, or drag onto any line"
-                type="button"
-                variant="ghost"
-              >
-                <Plus aria-hidden="true" size={12} />
-                Spacer
-              </OctantButton>
-            </div>
-          </div>
-
-          <div className="sidebar-row-layout-zones">
-            {LINE_LABELS.map(({ key, label }) => {
-              const items = activeLayout.lines[key];
-              return (
-                <div
-                  aria-label={`${label} line`}
-                  className="sidebar-row-layout-zone"
-                  data-drag-over={dragOverZone === key ? "true" : undefined}
-                  data-zone={key}
-                  key={key}
-                  onDragLeave={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setDragOverZone(undefined);
-                      setDropTarget(undefined);
-                    }
-                  }}
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    setDragOverZone(key);
-                    setDropTarget(undefined);
-                  }}
-                  onDrop={(event) => handleDropOnLine(key, items.length, event)}
-                >
-                  <span className="sidebar-row-layout-zone__label">{label}</span>
-                  <div className="sidebar-row-layout-zone__items">
-                    {items.length === 0 ? (
-                      <span className="sidebar-row-layout-zone__empty">Drop items here</span>
-                    ) : (
-                      items.map((item, index) => renderPlacedChip(item, key, index, items.length))
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            <div
-              aria-label="Hidden items"
-              className="sidebar-row-layout-zone"
-              data-drag-over={dragOverZone === "hidden" ? "true" : undefined}
-              data-zone="hidden"
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setDragOverZone(undefined);
-                }
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragOverZone("hidden");
-                setDropTarget(undefined);
-              }}
-              onDrop={handleDropOnHidden}
-            >
-              <span className="sidebar-row-layout-zone__label">Hidden</span>
-              <div className="sidebar-row-layout-zone__items">
-                {hiddenFields.length === 0 ? (
-                  <span className="sidebar-row-layout-zone__empty">
-                    Drag items here to hide them
-                  </span>
-                ) : (
-                  hiddenFields.map((field) => {
-                    const meta = FIELD_META[field];
-                    const Icon = meta.Icon;
-                    const isDragging =
-                      dragging !== undefined &&
-                      dragging.zone === "hidden" &&
-                      dragging.field === field;
-                    return (
-                      <div
-                        className="sidebar-row-layout-chip"
-                        data-dragging={isDragging ? "true" : undefined}
-                        data-field={field}
-                        draggable
-                        key={field}
-                        onDragEnd={clearDrag}
-                        onDragStart={(event) =>
-                          handleDragStart(
-                            { zone: "hidden", field, item: hiddenSlotItemFor(field) },
-                            event,
-                          )
-                        }
-                      >
-                        <GripVertical
-                          aria-hidden="true"
-                          className="sidebar-row-layout-chip__grip"
-                          size={12}
-                        />
-                        <Icon
-                          aria-hidden="true"
-                          className="sidebar-row-layout-chip__icon"
-                          size={12}
-                        />
-                        <span className="sidebar-row-layout-chip__label">{meta.label}</span>
-                        {renderFieldDisplaySelect(field, undefined)}
-                        <span className="sidebar-row-layout-chip__actions">
-                          <OctantButton
-                            aria-label={`Show ${meta.label}`}
-                            onClick={() =>
-                              updateActive(
-                                moveSidebarRowItem(
-                                  activeLayout,
-                                  { zone: "hidden", field, item: hiddenSlotItemFor(field) },
-                                  {
-                                    zone: field === "live-step" ? "bottom" : "middle",
-                                    index:
-                                      activeLayout.lines[
-                                        field === "live-step" ? "bottom" : "middle"
-                                      ].length,
-                                  },
-                                ),
-                              )
-                            }
-                            size="icon-xs"
-                            title={`Add ${meta.label}`}
-                            type="button"
-                            variant="bare"
-                          >
-                            <Plus aria-hidden="true" size={12} />
-                          </OctantButton>
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-
-          <p className="sidebar-row-layout-note">
-            A thread&apos;s status, such as Working or Needs you, shows in place of its time. With
-            the time hidden, the status stays at the end of the top line.
-          </p>
-        </div>
-
-        <div className="sidebar-row-layout-height">
-          <span className="sidebar-row-layout-height__heading">Row height</span>
-          <OctantRadioGroup<SidebarRowHeightMode>
-            appearance="bare"
-            aria-label="Row height"
-            className="sidebar-row-layout-height__grid"
-            onValueChange={(value) => {
-              if (value === "fit" || value === "uniform") {
-                updateActive(setSidebarRowHeightMode(activeLayout, value));
-              }
-            }}
-            value={activeLayout.rowHeight}
-          >
-            <OctantRadioGroupItem
-              className="sidebar-row-layout-height__option"
-              value="fit"
-              variant="bare"
-            >
-              <HeightWireframe mode="fit" />
-              <span className="sidebar-row-layout-height__dot" />
-              <span className="sidebar-row-layout-height__copy">
-                <span className="sidebar-row-layout-height__label">Fit each thread</span>
-                <span className="sidebar-row-layout-height__hint">
-                  Empty lines collapse per row
-                </span>
-              </span>
-            </OctantRadioGroupItem>
-            <OctantRadioGroupItem
-              className="sidebar-row-layout-height__option"
-              value="uniform"
-              variant="bare"
-            >
-              <HeightWireframe mode="uniform" />
-              <span className="sidebar-row-layout-height__dot" />
-              <span className="sidebar-row-layout-height__copy">
-                <span className="sidebar-row-layout-height__label">Same height</span>
-                <span className="sidebar-row-layout-height__hint">
-                  Every row keeps matching tracks
-                </span>
-              </span>
-            </OctantRadioGroupItem>
-          </OctantRadioGroup>
-        </div>
+        {preview}
+        {editor}
+        {rowHeight}
       </div>
 
       <div className="sidebar-row-layout-dialog__footer">
-        <OctantButton
-          onClick={() => updateActive(copySidebarRowLayout(props.layouts[otherView], view))}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          {otherView === "activity" ? "Copy from Activity & Status" : "Copy from Projects"}
-        </OctantButton>
+        {copyFromOther}
         <div className="sidebar-row-layout-dialog__footer-actions">
-          <OctantButton
-            onClick={() => updateActive(resetSidebarRowLayout(view))}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Reset
-          </OctantButton>
+          {reset}
           <OctantButton onClick={props.onClose} size="sm" type="button" variant="solid">
             Done
           </OctantButton>

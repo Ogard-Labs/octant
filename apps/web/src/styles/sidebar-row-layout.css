@@ -371,60 +371,73 @@
   margin-inline-start: auto;
 }
 
-/* Settings › Sidebar › Thread rows summary card */
-.sidebar-row-settings-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-3);
-}
-
-.sidebar-row-settings-summary__grid {
+/* Settings › Sidebar › Thread rows: the editor on the page itself. The list
+   it edits and what a reset or a copy acts on stand on one line above it; the
+   layout and the row height take the reading column, and the preview stands
+   beside them at a sidebar's own width, in view while the layout scrolls. */
+.sidebar-row-layout-page {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oct-space-3);
+  min-width: 0;
+  gap: var(--oct-space-4);
+  container-type: inline-size;
 }
 
-@media (max-width: 640px) {
-  .sidebar-row-settings-summary__grid,
-  .sidebar-row-layout-height__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.sidebar-row-settings-summary__card {
+.sidebar-row-layout-page__bar {
   display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
-}
-
-.sidebar-row-settings-summary__head {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
-.sidebar-row-settings-summary__name {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+.sidebar-row-layout-page__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
 }
 
-.sidebar-row-settings-summary__meta {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+.sidebar-row-layout-page__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--oct-space-4);
 }
 
-.sidebar-row-settings-summary__preview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+.sidebar-row-layout-page__layout {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-4);
+}
+
+.sidebar-row-layout-page .sidebar-row-layout-preview {
+  position: sticky;
+  top: var(--oct-space-4);
+}
+
+.sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
+  max-height: min(60vh, 520px);
+}
+
+/* Too narrow for two columns, the preview goes first and keeps the dialog's
+   height, so the layout under it is still on the first screen. */
+@container (max-width: 720px) {
+  .sidebar-row-layout-page__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar-row-layout-page .sidebar-row-layout-preview {
+    position: static;
+    order: -1;
+  }
+
+  .sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
+    max-height: 248px;
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar-row-layout-height__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

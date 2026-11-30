@@ -3,8 +3,11 @@ import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { PullRequestReviewClient } from "@octant/client-runtime";
+import type { CodeAttachmentReader } from "../code/CodeAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
+  decodeCodeAttachmentReference,
   decodeCodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
@@ -15,6 +18,7 @@ import {
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
+  type CodeAttachmentReference,
   type CodeEnvironmentObservation,
   type DiscoverySnapshot,
   type LocalUsageHistoryResponse,
@@ -380,6 +384,42 @@ export function codeProjectClient(): ProjectClient {
     readDesignSystem: never,
     saveDesignSystem: never,
   } as ProjectClient;
+}
+
+/** One picture a thread was given, for the Environment panel's Sources row. */
+export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
+  decodeCodeAttachmentReference({
+    attachmentId: "00000000-0000-4000-8000-000000000a01",
+    displayName: "settings-wireframe.png",
+    mediaType: "image/png",
+    byteLength: 70,
+    digest: "a".repeat(64),
+  }),
+];
+
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+export function codeSourceClient(): CodeAttachmentReader {
+  return {
+    attachment: async () => ({
+      bytes: Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)),
+      mediaType: "image/png",
+    }),
+  };
+}
+
+/** A reviewer client whose answers never arrive: the row is drawn closed. */
+export function pullRequestReviewClient(): PullRequestReviewClient {
+  return {
+    queryProject: never,
+    updateProject: never,
+    queryThread: never,
+    updateThread: never,
+    queryPullRequest: never,
+    updatePullRequest: never,
+    transport: { baseUrl: "http://127.0.0.1", fetch: never, windowCapability: "visual-check" },
+  };
 }
 
 export function threadUsageClient(): UsageDashboardClient {

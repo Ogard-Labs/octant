@@ -7,7 +7,8 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 Every assistant reply in Chat, Work, and Code opens with the same line: who
 answered (provider and model as the picker names them), how the turn stands
 (Working, Waiting for approval, Completed with how long it took, Failed with
-the host's sanitized reason on the line below), and when it last changed at the
+the host's sanitized reason on the line below, in the secondary ink: the status
+word alone carries the outcome's colour), and when it last changed at the
 right edge. While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
@@ -163,7 +164,12 @@ status, how long it took, and the provider and time in its hover details.
 The rest of the thread view is one set of recipes in `octant.css` and the
 reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows and fades its content out over 12px at both edges, in every mode:
+between rows. A row that shows only on hover (the time and Copy under a
+message, the actions under an older reply) keeps its 28px so nothing moves when
+it appears, and stands in that space rather than adding to it when it ends its
+turn: added to it, a message stood 56px above its reply and 68px below the
+reply before it (maintainer request, 2026-11-30). The frame fades its content
+out over 12px at both edges, in every mode:
 text scrolling under the title band's hairline or into the composer ended in half
 a line cut flat, and only Code had a fade, at the top. At rest the first line
 sits below it. The find bar sits just below the top fade so it is never dimmed;
@@ -247,9 +253,11 @@ nothing, a journal written before the host kept the argument, and a Work
 approval, which names no call, ask without a well. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. Feedback above the toolbar
 appears only when it has content; empty feedback consumes no space. A held
-message queue with items still waiting shows a compact **Follow-up paused**
-chip and **Resume** next to the composer; the expandable queue still lists
-the items and the specific hold sentence. Long notices
+message queue with items still waiting says **Follow-up paused** on its header
+line above the composer, a pause mark and the two words in the warning ink
+beside the count, with the queue's one **Resume** control at the line's
+trailing edge; the specific hold sentence stands under that line whether or
+not the queue is open. Long notices
 remain accessible and scrollable. The access menu holds the optional provider
 approval-review choice and starting-profile detail. The Code checkout strip is
 attached underneath, rather than floating above the input. It keeps its height
@@ -376,11 +384,13 @@ trusted, shows no time rather than an invented one. The preview is drawn, not re
 stays the one place the summary's words are, and clicking the row opens it as
 before. A call that finishes changes its mark only.
 
-A Code turn's checkout capture notes (the latest capture and its time, what the
-changes are measured from, a note that no paths were captured, and that a final
-comparison is missing) are one quiet, closed line below the reply: a camera
-icon and "Checkout capture · 19:04". The sentences sit inside it, so they do not
-read as part of the answer.
+A Code turn's checkout capture notes are one quiet, closed line below the
+reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
+it, so they do not read as part of the answer. Opened, it is one line of facts
+("Final capture 1 · 19:04:29 · since start tree 32962ea0"), then only what
+applies: "No files changed." or, when files did change, that other people or
+agents may have changed them; that only part of the comparison is retained; and
+the host's own note, or that a final comparison is missing.
 
 The thread's own choice is a row of the thread's
 [info panel](workspace.md#thread-info) in Chat, Work, and Code. The
@@ -1366,9 +1376,17 @@ admitted the turn. Accepted messages appear in the queue count. The idle action
 sends normally when there are no pending messages or queue holds.
 
 Accepted messages appear in a compact, initially collapsed queue above the
-composer in Chat, Work and Code. Its header shows the message count and status;
-expanding it reveals pending text, edit, move and remove controls, plus pause
-and resume. A held reason remains visible when collapsed. Controls operate on the
+composer in Chat, Work and Code. It stands on the page on the composer's own
+edges and draws no box: inside the composer's box it read as a card within
+the composer, and an empty prompt under it grew to the tall layout
+(maintainer request, 2026-11-30). Its header line shows the message count and
+status and ends in one control, **Pause** or **Resume**; expanding it reveals
+the waiting messages as rows, each with its place in line, its text cut to
+three lines, and its actions as 24px icon buttons at the trailing edge (Edit,
+Move up, Move down, Send now, Remove), every one named for assistive
+technology and in its tooltip. An action that cannot act keeps its place and
+is dimmed, so a row never rearranges. Editing a message opens a field in its
+row with Cancel and Save. A held reason remains visible when collapsed. Controls operate on the
 host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without

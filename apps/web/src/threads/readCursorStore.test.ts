@@ -11,11 +11,14 @@ function memoryStorage(seed: Record<string, string> = {}): Pick<Storage, "getIte
   };
 }
 
-describe("thread read cursors", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+// For every test in the file. Inside the first group only, the cross-window
+// test below left fake timers on, and the next file in the shared worker
+// waited 15 seconds on a real timer that never fired.
+afterEach(() => {
+  vi.useRealTimers();
+});
 
+describe("thread read cursors", () => {
   it("coalesces streamed read cursors while keeping the in-memory cursor current", () => {
     vi.useFakeTimers();
     const storage = countingStorage();

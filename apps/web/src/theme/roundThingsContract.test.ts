@@ -110,6 +110,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.thread-task-viewer__steps > li[data-step-status="in-progress"] .thread-task-viewer__mark::after',
   // Count badges and numbered marks.
   ".bell .bell-count",
+  // The rail's count on a destination's face.
+  ".sidebar-rail__badge",
   ".code-board__filter-count",
   ".first-run__rail-marker",
   ".endpoint-flow__step-number",

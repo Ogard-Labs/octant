@@ -1290,15 +1290,18 @@ describe("SettingsView", () => {
       },
     });
   });
-  it("writes each view's sidebar thread-row properties through the shell settings patch", async () => {
+  it("edits each view's sidebar thread rows on the page and writes them through the shell settings patch", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
     navigateTo("Sidebar");
 
     expect(screen.getByRole("heading", { name: "Thread rows" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Customize Projects rows" }));
-    expect(screen.getByRole("heading", { name: "Sidebar thread rows" })).toBeVisible();
+    // The editor is part of the page: no second panel opens over Settings.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Row preview" })).toBeVisible();
+    const views = screen.getByRole("group", { name: "Sidebar view" });
+    await user.click(within(views).getByRole("button", { name: "Projects" }));
     // A Projects row sits under its Project, so it offers no Project icon or name.
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Show Project name" })).toBeNull();
@@ -1315,7 +1318,7 @@ describe("SettingsView", () => {
     );
 
     // Switching to Activity & Status edits Activity rows independently.
-    await user.click(screen.getByRole("button", { name: "Activity & Status" }));
+    await user.click(within(views).getByRole("button", { name: "Activity & Status" }));
     await user.click(screen.getByRole("button", { name: "Hide Time and status" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -1682,12 +1685,17 @@ describe("SettingsView", () => {
     ).toHaveFocus();
   });
 
-  it("lands an old Appearance link to one thread-row detail on its Customize control in Sidebar settings", () => {
+  it("lands an old Appearance link to one thread-row detail on that list's rows in Sidebar settings", () => {
     renderSettings({
-      initialDeepLink: { section: "appearance", setting: "sidebar-activity-branch" },
+      initialDeepLink: { section: "appearance", setting: "sidebar-projects-branch" },
     });
     expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Customize Activity & Status rows" })).toHaveFocus();
+    const projects = within(screen.getByRole("group", { name: "Sidebar view" })).getByRole(
+      "button",
+      { name: "Projects" },
+    );
+    expect(projects).toHaveFocus();
+    expect(projects).toHaveAttribute("aria-pressed", "true");
   });
 
   it("deep-links search results into the theme editor and to Reset appearance", () => {

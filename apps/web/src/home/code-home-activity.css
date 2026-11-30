@@ -1,31 +1,71 @@
 /* ── Code Home activity ───────────────────────────────────────────────── */
 
-/* The panel stands under the cards on the same measure, as a section of the
-   start screen rather than a card of the registry: its header carries the
-   shared timeframe, Refresh and the Customize activity ellipsis. */
+/* The panel stands under the cards on the same measure, as one more section
+   of the start screen: the list's heading line, carrying the shared timeframe,
+   Refresh and the Customize activity ellipsis at its end, then its tiles. */
 .code-home-activity {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-}
-
-.code-home-activity__bar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
   gap: var(--oct-space-1);
 }
 
-.code-home-activity__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
+/* The heading's end inset less the ellipsis button's own margin around its
+   glyph, so the glyph ends where the list's Customize ellipsis ends. */
+.code-home-activity__bar {
+  gap: var(--oct-space-1);
+  padding-inline-end: var(--oct-space-2);
 }
 
 .code-home-activity__quiet {
   margin: 0;
-  padding-inline: var(--oct-space-1);
+}
+
+/* A tile: a quiet label, then the figure. The label is the tile's caption,
+   so it reads below the figure in weight. As a section title at the label
+   weight it outweighed the number it names. */
+.code-home-activity-card.code-home-activity-card {
+  min-width: 0;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-3);
+}
+
+.code-home-activity__grid.code-home-activity__grid {
+  gap: var(--oct-space-3);
+}
+
+.code-home-activity__grid > :only-child {
+  grid-column: 1 / -1;
+}
+
+.code-home-activity-card__header.code-home-activity-card__header {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-space-3);
+}
+
+.code-home-activity-card__icon {
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+}
+
+.code-home-activity-card__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  overflow: hidden;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-home-activity-card__body.code-home-activity-card__body {
+  display: grid;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
 }
 
 /* The pinned timeframe sits at the header's end, beside the card title. */

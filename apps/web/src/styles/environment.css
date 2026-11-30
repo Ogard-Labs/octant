@@ -507,6 +507,35 @@ button.environment-link:hover .environment-row__trailing {
     calc(var(--environment-row-inset) + var(--environment-icon-size) + var(--oct-space-2));
 }
 
+/* A thread's Sources under their row: one picture and its name to a line.
+   The composer's gutter and top pad applied here too, so the first picture
+   stood 12px below its row and a step right of the names above it. */
+.environment-group__body > .code-thread-workspace__attachments {
+  display: grid;
+  gap: var(--oct-space-1);
+  padding: 0;
+}
+
+.environment-group__body .code-thread-workspace__attachment {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--oct-space-6);
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--octant-text-secondary);
+}
+
+.environment-group__body .code-thread-workspace__attachment > .image-preview-trigger {
+  gap: var(--oct-space-2);
+}
+
+.environment-group__body .code-thread-workspace__attachment-thumb {
+  width: var(--oct-icon-lg);
+  height: var(--oct-icon-lg);
+  flex: none;
+}
+
 /* A group inside an open row (Other servers) is a plain disclosure there. */
 .environment-group__body .environment-group__header {
   min-height: var(--environment-row-h);

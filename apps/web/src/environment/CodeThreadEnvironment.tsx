@@ -32,6 +32,7 @@ import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
+  Eye,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
@@ -913,7 +914,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               folders={props.project?.type === "code" ? props.project.extraFolders : undefined}
             />
             {props.pullRequestReviewClient === undefined ? null : (
-              <EnvironmentGroup title="Pull request review">
+              <EnvironmentGroup icon={Eye} title="Pull request review">
                 <ThreadPullRequestReviewerSection
                   client={props.pullRequestReviewClient}
                   providerSnapshot={props.providerSnapshot}

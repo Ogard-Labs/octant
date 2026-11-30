@@ -1757,9 +1757,14 @@
   pointer-events: none;
 }
 
+/* The sheet takes the window, less the margin that keeps the window in sight
+   round it, up to the size its widest page reads at (the rail, a 920px
+   measure and its gutters). At 1040 by 760 it stood as a small panel in the
+   middle of a large window and a long page scrolled in two thirds of the
+   room there was. */
 .octant-sheet__popup {
-  width: min(1040px, 100%);
-  height: min(760px, 100%);
+  width: min(1280px, 100%);
+  height: min(1000px, 100%);
   min-width: 0;
   min-height: 0;
   padding: 0;
