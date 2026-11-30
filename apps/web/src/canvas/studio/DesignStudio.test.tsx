@@ -1062,7 +1062,7 @@ describe("DesignStudio", () => {
     expect(onUndoLeft).not.toHaveBeenCalled();
   });
 
-  it("converts scaled resize bounds back to layout dimensions and disables resize handles on rotated layers", () => {
+  it("disables interactive resize handles on transformed layers while allowing identity transforms and self-transformed moves", () => {
     const transformedBlock = decodeCanvasBlock({
       blockId: "resize-transform",
       schemaVersion: 32,
@@ -1073,7 +1073,7 @@ describe("DesignStudio", () => {
         {
           frameId: "home",
           title: "Home",
-          html: '<section data-octant-id="root"><div data-octant-id="scaled" style="position:absolute;left:100px;top:60px;box-sizing:border-box;width:100px;height:50px;transform:scale(2)">Scaled</div><div data-octant-id="parent" style="transform:scale(2)"><div data-octant-id="nested" style="box-sizing:content-box;padding:10px;width:80px;height:40px">Nested</div></div><div data-octant-id="rotated" style="width:100px;height:50px;transform:rotate(30deg)">Rotated</div></section>',
+          html: '<section data-octant-id="root"><div data-octant-id="scaled" style="width:100px;height:50px;transform:scale(2)">Scaled</div><div data-octant-id="centered" style="position:absolute;left:200px;top:40px;width:100px;height:50px;transform:translateX(-50%)">Centered</div><div data-octant-id="matrix-tx" style="width:100px;height:50px;transform:matrix(1, 0, 0, 1, -50, 0)">Matrix</div><div data-octant-id="parent" style="transform:scale(2)"><div data-octant-id="nested" style="width:80px;height:40px">Nested</div></div><div data-octant-id="rotated" style="width:100px;height:50px;transform:rotate(30deg)">Rotated</div><div data-octant-id="identity" style="box-sizing:border-box;width:100px;height:50px;transform:matrix(1, 0, 0, 1, 0, 0)">Identity</div></section>',
         },
       ],
     });
@@ -1083,7 +1083,7 @@ describe("DesignStudio", () => {
     const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
       current = next;
     });
-    const { container, rerender } = render(
+    const { container } = render(
       <DesignStudio
         assetUrls={new Map()}
         block={current}
@@ -1092,21 +1092,20 @@ describe("DesignStudio", () => {
       />,
     );
 
-    const seedDom = () => {
-      const doc = container.querySelector("iframe")?.contentDocument;
-      if (doc === null || doc === undefined) return;
+    const doc = container.querySelector("iframe")?.contentDocument;
+    if (doc !== null && doc !== undefined) {
       doc.body.innerHTML = `<div class="octant-frame">${current.frames[0]?.html ?? ""}</div>`;
-      for (const id of ["scaled", "nested", "rotated"]) {
+      for (const id of ["scaled", "centered", "matrix-tx", "nested", "rotated", "identity"]) {
         const el = doc.querySelector(`[data-octant-id="${id}"]`);
         if (el !== null) {
           Object.defineProperty(el, "getBoundingClientRect", {
             value: () => ({
               left: 40,
               top: 40,
-              right: 240,
-              bottom: 140,
-              width: 200,
-              height: 100,
+              right: 140,
+              bottom: 90,
+              width: 100,
+              height: 50,
               x: 40,
               y: 40,
               toJSON: () => ({}),
@@ -1114,51 +1113,21 @@ describe("DesignStudio", () => {
           });
         }
       }
-    };
-    seedDom();
+    }
 
-    // 1. Self-scaled 2x centered-origin layer (left:100px, width:100px -> visual x=50..250):
-    // +100px visual east drag (clientX +60 at default zoom 0.6) previews x=50..350 -> layout width:150px, left:125px.
-    fireEvent.click(screen.getByTestId("design-layer-select-scaled"));
-    const eastScaled = screen.getByRole("button", { name: "Resize e" });
-    fireEvent.pointerDown(eastScaled, { clientX: 100, clientY: 50, pointerId: 1 });
-    fireEvent.pointerMove(eastScaled, { clientX: 160, clientY: 50, pointerId: 1 });
-    fireEvent.pointerUp(eastScaled, { clientX: 160, clientY: 50, pointerId: 1 });
-    expect(current.frames[0]?.html).toContain('data-octant-id="scaled"');
-    expect(current.frames[0]?.html).toContain("width: 150px");
-    expect(current.frames[0]?.html).toContain("left: 125px");
-    expect(current.frames[0]?.html).not.toContain("width: 300px");
+    // Any non-identity self or ancestor transform hides interactive resize handles.
+    for (const id of ["scaled", "centered", "matrix-tx", "nested", "rotated"]) {
+      fireEvent.click(screen.getByTestId(`design-layer-select-${id}`));
+      expect(screen.queryByRole("button", { name: "Resize e" })).toBeNull();
+    }
 
-    // 2. Child of a 2x scaled ancestor with content-box padding 10px (extraWidth=20):
-    // +10px visual east drag (clientX +6 at default zoom 0.6) -> 210/2 - 20 = 85px and no position shift.
-    rerender(
-      <DesignStudio
-        assetUrls={new Map()}
-        block={current}
-        onClose={vi.fn()}
-        onUpdateBlock={onUpdateBlock}
-      />,
-    );
-    seedDom();
-    fireEvent.click(screen.getByTestId("design-layer-select-nested"));
-    const eastNested = screen.getByRole("button", { name: "Resize e" });
-    fireEvent.pointerDown(eastNested, { clientX: 100, clientY: 50, pointerId: 2 });
-    fireEvent.pointerMove(eastNested, { clientX: 106, clientY: 50, pointerId: 2 });
-    fireEvent.pointerUp(eastNested, { clientX: 106, clientY: 50, pointerId: 2 });
-    expect(current.frames[0]?.html).toContain("width: 85px");
-    expect(current.frames[0]?.html).not.toContain("margin-left:");
-
-    // 3. Rotated layer hides resize handles because axis-aligned bounds do not map cleanly to layout size.
-    rerender(
-      <DesignStudio
-        assetUrls={new Map()}
-        block={current}
-        onClose={vi.fn()}
-        onUpdateBlock={onUpdateBlock}
-      />,
-    );
-    seedDom();
-    fireEvent.click(screen.getByTestId("design-layer-select-rotated"));
-    expect(screen.queryByRole("button", { name: "Resize e" })).toBeNull();
+    // Identity transform retains resize handles and resizes 1:1.
+    fireEvent.click(screen.getByTestId("design-layer-select-identity"));
+    const eastIdentity = screen.getByRole("button", { name: "Resize e" });
+    // Default zoom is 0.6; dragging clientX by +6 shifts width by +10px (100 -> 110).
+    fireEvent.pointerDown(eastIdentity, { clientX: 100, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(eastIdentity, { clientX: 106, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(eastIdentity, { clientX: 106, clientY: 50, pointerId: 1 });
+    expect(current.frames[0]?.html).toContain("width: 110px");
   });
 });
