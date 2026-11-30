@@ -42,7 +42,7 @@
   gap: var(--oct-space-2);
   min-height: var(--oct-space-8);
   /* The card's 4px and a row's 8px: the title starts on the rows' glyph
-     column and the count ends on their status word. At 8px both stood 4px
+     column and the count ends on their status chip. At 8px both stood 4px
      outside the rows they head. */
   padding-inline: var(--oct-space-3);
   color: var(--oct-meta);
@@ -167,21 +167,13 @@ button.home-list__row:active {
   white-space: nowrap;
 }
 
+/* Where the row stands, as a chip on the title's line; a bare word in the
+   state's ink before (maintainer request, 2026-11-30). The chip's own recipe
+   paints it by state, so this only places it. */
 .home-list__trailing {
   grid-area: trailing;
+  align-self: center;
   justify-self: end;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-snug);
-  white-space: nowrap;
-}
-
-.home-list__trailing[data-tone="negative"] {
-  color: var(--oct-danger-fg);
-}
-
-.home-list__trailing[data-tone="warning"] {
-  color: var(--oct-warn-fg);
 }
 
 .home-list__meta {

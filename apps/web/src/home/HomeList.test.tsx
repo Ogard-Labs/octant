@@ -94,6 +94,38 @@ function renderList(
   );
 }
 
+describe("a row's status", () => {
+  it("says where a row stands in a chip of the state's tone, and in a quiet chip for a state with none", async () => {
+    const late = lateCard("continue");
+    renderList(late.definition, memoryStorage());
+    const list = await screen.findByRole("region", { name: "Continue" });
+    const stands = (id: string, tone: HomeListRow["tone"], trailing: string): HomeListRow => ({
+      ...row(id, "continue", `Thread ${id}`),
+      tone,
+      trailing,
+    });
+    await late.answer({
+      status: "ready",
+      rows: [
+        stands("a", "positive", "Passed"),
+        stands("b", "negative", "Failing"),
+        stands("c", "warning", "Waiting"),
+        stands("d", "running", "Running"),
+        stands("e", "neutral", "In progress"),
+      ],
+    });
+
+    const chip = (word: string) => within(list).getByText(word).closest("[data-slot='badge']");
+    expect(chip("Passed")).toHaveAttribute("data-variant", "success");
+    expect(chip("Failing")).toHaveAttribute("data-variant", "destructive");
+    expect(chip("Waiting")).toHaveAttribute("data-variant", "warning");
+    expect(chip("Running")).toHaveAttribute("data-variant", "secondary");
+    expect(chip("In progress")).toHaveAttribute("data-variant", "secondary");
+    // The state is on the chip as well as in its colour.
+    expect(chip("Failing")).toHaveAttribute("data-tone", "negative");
+  });
+});
+
 describe("the start list's cached paint", () => {
   it("paints the last answer on the first frame, inert and marked as updating, before any source answers", async () => {
     const storage = seeded([

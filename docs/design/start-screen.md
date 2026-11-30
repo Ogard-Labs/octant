@@ -154,7 +154,7 @@ A section header is the title in 12px meta ink with its count right-aligned; the
 first header also carries a small **…** menu with **Customize**. Header and rows
 share one grid: the heading's left edge is the glyph column's left edge (12px
 in from the card: the card's 4px and a row's 8px), and the
-count, a row's status word and a self-drawn row's actions all end at one right
+count, a row's status chip and a self-drawn row's actions all end at one right
 edge, a 24px gutter in from that same inset, which holds only the menu. Every
 header keeps the same slots (title, a 12px busy mark, count, menu), so nothing
 shifts when a section starts or stops updating. Each section's rows sit on
@@ -170,9 +170,13 @@ request, 2026-11-30). A row is the Pull requests list's row: a state glyph at th
 16px step, the title at the 13px detail step, and one meta line at 12px
 (`repository · #number · age`, a thread's Project and branch, a service's port
 and Project). A pull request names its author only when it is someone else's, and
-no row says what its section already says ("Your pull request"). A state needing
-the person is one word at the title's edge ("Failing", "Waiting"); the glyph's
-colour is never its only carrier. At most **three** rows show under Needs you
+no row says what its section already says ("Your pull request"). Where a row
+stands is one word in a chip at the title's edge (`OctantBadge`, the tones the
+Pull requests page's chips use: "Passed" and "Done" success, "Waiting" warning,
+"Failing" destructive, and the quiet chip for "Running" and a state with no tone
+of its own); a bare word in the state's ink stood there before (maintainer
+request, 2026-11-30). The word carries the state, so neither the chip's colour
+nor the glyph's is its only carrier. At most **three** rows show under Needs you
 and Your pull requests, and **five** under the other sections (with five each the
 two lists filled Code's first view; maintainer request, 2026-11-29); when more
 exist the section ends in a **See all** button (`secondary`, never bare text) to

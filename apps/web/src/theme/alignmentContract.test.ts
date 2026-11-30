@@ -328,7 +328,7 @@ describe("the shell's edges and gaps", () => {
     expect(glyph).toContain("height: var(--oct-icon-lg);");
   });
 
-  it("heads a start screen section on its rows' glyph column and ends its count on their status word", () => {
+  it("heads a start screen section on its rows' glyph column and ends its count on their status chip", () => {
     // The card's 4px and a row's 8px. At 8px the title and the count each
     // stood 4px outside the rows they head.
     const homeList = source("home/home-list.css");
