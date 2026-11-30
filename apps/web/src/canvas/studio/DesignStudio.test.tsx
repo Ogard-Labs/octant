@@ -988,4 +988,77 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).not.toContain("display: none");
     expect(current.frames[0]?.html).not.toContain("data-octant-display");
   });
+
+  it("scopes inline keyboard shortcuts to the focused Studio editor when multiple designs are open", () => {
+    const makeBlock = (blockId: string, title: string, layerId: string) => {
+      const block = decodeCanvasBlock({
+        blockId,
+        schemaVersion: 32,
+        kind: "design",
+        title,
+        size: "desktop",
+        frames: [
+          {
+            frameId: "home",
+            title: "Home",
+            html: `<section data-octant-id="root"><p data-octant-id="${layerId}">${title} copy</p></section>`,
+          },
+        ],
+      });
+      if (block.kind !== "design") throw new Error("Expected design block.");
+      return block;
+    };
+
+    let leftBlock = makeBlock("left-design", "Left", "left-copy");
+    let rightBlock = makeBlock("right-design", "Right", "right-copy");
+    const onUpdateLeft = vi.fn((next: CanvasDesignBlock) => {
+      leftBlock = next;
+    });
+    const onUpdateRight = vi.fn((next: CanvasDesignBlock) => {
+      rightBlock = next;
+    });
+    const onUndoLeft = vi.fn();
+    const onUndoRight = vi.fn();
+
+    render(
+      <div>
+        <DesignStudio
+          assetUrls={new Map()}
+          block={leftBlock}
+          canUndo
+          mode="inline"
+          onClose={vi.fn()}
+          onUndo={onUndoLeft}
+          onUpdateBlock={onUpdateLeft}
+        />
+        <DesignStudio
+          assetUrls={new Map()}
+          block={rightBlock}
+          canUndo
+          mode="inline"
+          onClose={vi.fn()}
+          onUndo={onUndoRight}
+          onUpdateBlock={onUpdateRight}
+        />
+      </div>,
+    );
+
+    const leftBtn = screen.getByTestId("design-layer-select-left-copy");
+    const rightBtn = screen.getByTestId("design-layer-select-right-copy");
+    leftBtn.focus();
+    fireEvent.click(leftBtn);
+    rightBtn.focus();
+    fireEvent.click(rightBtn);
+
+    // Focus is in the right Studio: Delete and Cmd+Z affect only the right Studio.
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(onUpdateRight).toHaveBeenCalledTimes(1);
+    expect(rightBlock.frames[0]?.html).not.toContain("right-copy");
+    expect(onUpdateLeft).not.toHaveBeenCalled();
+    expect(leftBlock.frames[0]?.html).toContain("left-copy");
+
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    expect(onUndoRight).toHaveBeenCalledTimes(1);
+    expect(onUndoLeft).not.toHaveBeenCalled();
+  });
 });

@@ -1769,4 +1769,59 @@ describe("design bridge messages", () => {
       spy.mockRestore();
     }
   });
+
+  it("updates DesignPlayer iframe dimensions when fragment navigation switches to a frame with a different customSize", () => {
+    const mixedBlock = decodeCanvasBlock({
+      blockId: "mixed-nav",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Mixed Nav",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "phone",
+          title: "Phone",
+          customSize: { width: 390, height: 844 },
+          html: '<section><a href="#desktop">Go Desktop</a></section>',
+        },
+        {
+          frameId: "desktop",
+          title: "Desktop",
+          customSize: { width: 1440, height: 900 },
+          html: "<section><h1>Desktop View</h1></section>",
+        },
+      ],
+    });
+    if (mixedBlock.kind !== "design") throw new Error("Expected design block.");
+
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [mixedBlock] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play from Phone" }));
+
+    const playerIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Nav, prototype");
+    expect(playerIframe.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(playerIframe.style.width).toBe("390px");
+    expect(playerIframe.style.height).toBe("844px");
+    const initialSrcDoc = playerIframe.getAttribute("srcdoc");
+
+    fireEvent.load(playerIframe);
+    const frameWindow = playerIframe.contentWindow;
+    expect(frameWindow).not.toBeNull();
+    if (frameWindow !== null) {
+      act(() => {
+        frameWindow.location.hash = "#desktop";
+        frameWindow.dispatchEvent(new Event("hashchange"));
+      });
+    }
+
+    expect(playerIframe.style.width).toBe("1440px");
+    expect(playerIframe.style.height).toBe("900px");
+    // Updating viewport dimensions does not reload srcDoc or drop the fragment state.
+    expect(playerIframe.getAttribute("srcdoc")).toBe(initialSrcDoc);
+
+    // Clicking Restart returns the viewport to the starting phone frame.
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+    const restartedIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Nav, prototype");
+    expect(restartedIframe.style.width).toBe("390px");
+    expect(restartedIframe.style.height).toBe("844px");
+  });
 });

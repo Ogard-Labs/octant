@@ -724,11 +724,26 @@ function DesignPlayer({
   const fullscreen = useFullscreen<HTMLDivElement>();
   const current = block.frames[index];
   const last = block.frames.length - 1;
+  const distinctFrameSizes =
+    !slides &&
+    block.frames.length > 1 &&
+    block.frames.some((frame) => {
+      const first = block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
+      const dims = frame.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
+      return dims.width !== first.width || dims.height !== first.height;
+    });
   const viewport = current?.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
   const scale =
     stage === undefined
       ? 1
       : Math.min(1, stage.width / viewport.width, stage.height / viewport.height);
+  const handleActiveFrameChange = useCallback(
+    (nextFrameId: string) => {
+      const nextIdx = block.frames.findIndex((frame) => String(frame.frameId) === nextFrameId);
+      if (nextIdx !== -1) setIndex(nextIdx);
+    },
+    [block.frames],
+  );
 
   const step = (by: number) => setIndex((value) => Math.min(last, Math.max(0, value + by)));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -808,7 +823,10 @@ function DesignPlayer({
               </>
             ) : (
               <OctantButton
-                onClick={() => setRestarts((value) => value + 1)}
+                onClick={() => {
+                  setIndex(startIndex);
+                  setRestarts((value) => value + 1);
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -860,6 +878,13 @@ function DesignPlayer({
             ) : (
               <FrameView
                 block={block}
+                {...(distinctFrameSizes && current !== undefined
+                  ? {
+                      displayedFrameId: String(current.frameId),
+                      onActiveFrameChange: handleActiveFrameChange,
+                      sandboxOverride: "allow-same-origin" as const,
+                    }
+                  : {})}
                 key={restarts}
                 scale={scale}
                 size={size}
@@ -957,6 +982,8 @@ function FrameView({
   frame: { theme, assetUrls, resolvedFonts },
   frameIds,
   startFrameId,
+  displayedFrameId,
+  onActiveFrameChange,
   scale,
   title,
   still = false,
@@ -968,6 +995,10 @@ function FrameView({
   readonly frame: DesignFrameInputs;
   readonly frameIds?: ReadonlyArray<string>;
   readonly startFrameId?: string;
+  /** Currently active frame inside the page, used to size the viewport without reloading `srcDoc`. */
+  readonly displayedFrameId?: string;
+  /** Called when in-frame fragment navigation switches the displayed frame. */
+  readonly onActiveFrameChange?: (frameId: string) => void;
   readonly scale: number;
   readonly title: string;
   readonly still?: boolean;
@@ -981,13 +1012,15 @@ function FrameView({
   readonly sandboxOverride?: "" | "allow-same-origin";
 }) {
   const displayedFrame =
-    frameIds !== undefined && frameIds.length === 1
-      ? block.frames.find((candidate) => String(candidate.frameId) === frameIds[0])
-      : startFrameId !== undefined
-        ? block.frames.find((candidate) => String(candidate.frameId) === startFrameId)
-        : block.frames.length === 1
-          ? block.frames[0]
-          : undefined;
+    displayedFrameId !== undefined
+      ? block.frames.find((candidate) => String(candidate.frameId) === displayedFrameId)
+      : frameIds !== undefined && frameIds.length === 1
+        ? block.frames.find((candidate) => String(candidate.frameId) === frameIds[0])
+        : startFrameId !== undefined
+          ? block.frames.find((candidate) => String(candidate.frameId) === startFrameId)
+          : block.frames.length === 1
+            ? block.frames[0]
+            : undefined;
   const viewport =
     displayedFrame?.customSize !== undefined
       ? displayedFrame.customSize
@@ -1006,8 +1039,81 @@ function FrameView({
     [assetUrls, block, frameKey, startFrameId, theme],
   );
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const navCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sandbox = sandboxOverride ?? designFrameSandbox(block);
   const installsFonts = sandbox === "allow-same-origin";
+  const syncFrameNavigation = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (iframe === null || onActiveFrameChange === undefined) return;
+    let view: Window | null = null;
+    let doc: Document | null = null;
+    try {
+      view = iframe.contentWindow;
+      doc = iframe.contentDocument;
+    } catch {
+      return;
+    }
+    if (view === null) return;
+    const rawHash = view.location.hash;
+    let hashId = "";
+    if (rawHash.startsWith("#")) {
+      try {
+        hashId = decodeURIComponent(rawHash.slice(1));
+      } catch {
+        hashId = rawHash.slice(1);
+      }
+    }
+    let matchedFrameId: string | undefined;
+    if (hashId.length > 0) {
+      const direct = block.frames.find((candidate) => String(candidate.frameId) === hashId);
+      if (direct !== undefined) {
+        matchedFrameId = String(direct.frameId);
+      } else if (doc !== null) {
+        const target = doc.getElementById(hashId);
+        const enclosingId = target?.closest(".octant-frame")?.getAttribute("id") ?? undefined;
+        if (
+          enclosingId !== undefined &&
+          block.frames.some((candidate) => String(candidate.frameId) === enclosingId)
+        ) {
+          matchedFrameId = enclosingId;
+        }
+      }
+    }
+    const fallbackId = startFrameId ?? String(block.frames[0]?.frameId ?? "");
+    const nextId = matchedFrameId ?? fallbackId;
+    if (nextId.length > 0) onActiveFrameChange(nextId);
+  }, [block.frames, onActiveFrameChange, startFrameId]);
+
+  const attachNavigationListener = useCallback(
+    (iframe: HTMLIFrameElement) => {
+      navCleanupRef.current?.();
+      navCleanupRef.current = undefined;
+      if (onActiveFrameChange === undefined) return;
+      let view: Window | null = null;
+      try {
+        view = iframe.contentWindow;
+      } catch {
+        return;
+      }
+      if (view === null) return;
+      view.addEventListener("hashchange", syncFrameNavigation);
+      navCleanupRef.current = () => {
+        try {
+          view?.removeEventListener("hashchange", syncFrameNavigation);
+        } catch {
+          // Detached frame windows may no longer allow listener removal.
+        }
+      };
+    },
+    [onActiveFrameChange, syncFrameNavigation],
+  );
+
+  useEffect(() => () => navCleanupRef.current?.(), []);
+  useEffect(() => {
+    if (iframeRef.current !== null && onActiveFrameChange !== undefined) {
+      attachNavigationListener(iframeRef.current);
+    }
+  }, [attachNavigationListener, onActiveFrameChange]);
   useEffect(() => {
     if (installsFonts && iframeRef.current !== null) {
       installFrameFonts(iframeRef.current, resolvedFonts);
@@ -1020,7 +1126,15 @@ function FrameView({
         beneath ? "canvas-design__page canvas-design__page--beneath" : "canvas-design__page"
       }
       onLoad={
-        installsFonts ? (event) => installFrameFonts(event.currentTarget, resolvedFonts) : undefined
+        installsFonts || onActiveFrameChange !== undefined
+          ? (event) => {
+              if (installsFonts) installFrameFonts(event.currentTarget, resolvedFonts);
+              if (onActiveFrameChange !== undefined) {
+                attachNavigationListener(event.currentTarget);
+                syncFrameNavigation();
+              }
+            }
+          : undefined
       }
       ref={iframeRef}
       referrerPolicy="no-referrer"

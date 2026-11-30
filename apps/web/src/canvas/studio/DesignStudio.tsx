@@ -330,6 +330,7 @@ export function DesignStudio({
 }: DesignStudioProps) {
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
   const studioRootRef = useRef<HTMLDivElement | null>(null);
+  const [studioFocused, setStudioFocused] = useState(false);
   const [selection, setSelection] = useState<StudioSelection>({ frameId: firstFrameId });
   const [hoveredLayerId, setHoveredLayerId] = useState<string | undefined>(undefined);
   const [tool, setTool] = useState<StudioTool>("select");
@@ -531,9 +532,16 @@ export function DesignStudio({
 
   const handleDeleteLayer = useCallback(
     (layerId: string) => {
+      const root = studioRootRef.current;
+      const hadFocus = root !== null && root.contains(document.activeElement);
       const outcome = commitFrameOps(activeFrameId, [{ op: "delete", targetId: layerId }]);
       if (outcome !== undefined) {
         setSelection({ frameId: activeFrameId });
+        if (hadFocus) {
+          // Deleting a layer unmounts its row button; keep focus in this Studio so
+          // immediate Cmd+Z or further shortcuts stay scoped to this editor.
+          root.focus({ preventScroll: true });
+        }
       }
     },
     [activeFrameId, commitFrameOps],
@@ -862,7 +870,19 @@ export function DesignStudio({
     if (!shortcutsActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableFocus(event.target)) return;
-      if (mode === "inline" && document.querySelector('[role="dialog"]') !== null) return;
+      if (mode === "inline") {
+        if (document.querySelector('[role="dialog"]') !== null) return;
+        // Scope inline Studio shortcuts strictly to the editor that owns focus so
+        // split panes never delete, undo, or mutate an inactive design artifact.
+        const root = studioRootRef.current;
+        if (root === null) return;
+        const targetNode = event.target instanceof Node ? event.target : null;
+        const activeEl = document.activeElement;
+        const insideThisStudio =
+          (targetNode !== null && root.contains(targetNode)) ||
+          (activeEl !== null && root.contains(activeEl));
+        if (!insideThisStudio) return;
+      }
       const key = event.key.toLowerCase();
       if (!readOnly && (event.metaKey || event.ctrlKey) && key === "z") {
         event.preventDefault();
@@ -976,7 +996,30 @@ export function DesignStudio({
         .join(" ")}
       data-mode={mode}
       data-testid="design-studio"
+      onBlur={(event) => {
+        const nextFocus = event.relatedTarget;
+        if (!(nextFocus instanceof Node) || !event.currentTarget.contains(nextFocus)) {
+          setStudioFocused(false);
+        }
+      }}
+      onFocus={() => setStudioFocused(true)}
+      onPointerDownCapture={(event) => {
+        if (mode !== "inline") return;
+        const root = studioRootRef.current;
+        if (root === null) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (
+          target !== null &&
+          target.closest("button, input, textarea, select, [tabindex], [contenteditable]") !== null
+        ) {
+          return;
+        }
+        if (!root.contains(document.activeElement)) {
+          root.focus({ preventScroll: true });
+        }
+      }}
       ref={studioRootRef}
+      tabIndex={-1}
     >
       <header className="design-studio__topbar">
         <div className="design-studio__topbar-left">
@@ -1158,7 +1201,7 @@ export function DesignStudio({
             pan={pan}
             readOnly={readOnly}
             selection={selection}
-            shortcutsActive={shortcutsActive}
+            shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
             tool={tool}
             zoom={zoom}
             {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
