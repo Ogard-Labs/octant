@@ -22,11 +22,16 @@ export const WINDOWS_UPDATE_INSTALLER_ARGUMENTS: ReadonlyArray<string> = ["/S", 
 
 /**
  * How long the signature check may take; past this it is unavailable, never
- * passed. A cold Windows PowerShell start took past 30 seconds on a hosted
- * runner when it had to discover modules without its cache, so the bound
- * leaves room for a slow first start.
+ * passed. The time is Windows' own: starting its PowerShell, loading the
+ * security module, and reading a file its scanner may still be going through.
+ * On hosted `windows-2025` runners on 30 November 2026 the read of a freshly
+ * built installer passed 60 seconds on four of eleven runs, which refused a
+ * good installer as unchecked, and the runs that passed spent 38 to 84
+ * seconds on two reads. Three minutes leaves room for a read three times as
+ * slow as the old bound allowed; a computer slower than that is still refused
+ * when no answer comes.
  */
-const AUTHENTICODE_CHECK_TIMEOUT_MS = 60_000;
+const AUTHENTICODE_CHECK_TIMEOUT_MS = 180_000;
 
 export type WindowsInstallLocation =
   | { readonly kind: "installed"; readonly installDirectory: string }

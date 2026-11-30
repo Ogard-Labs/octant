@@ -25,7 +25,19 @@ const [installerPath] = process.argv.slice(2);
 if (process.platform !== "win32" || installerPath === undefined) {
   throw new Error("Usage on Windows: smoke-windows-installer-trust.ts <unsigned installer>");
 }
-const read = createAuthenticodeReader();
+const readSignature = createAuthenticodeReader();
+// How long Windows took over each read is printed with the result and with a
+// failure: the check is bounded, and a read that nears the bound shows here
+// before it starts refusing installers.
+const signatureReadMs: number[] = [];
+const read: typeof readSignature = async (path) => {
+  const startedAt = performance.now();
+  try {
+    return await readSignature(path);
+  } finally {
+    signatureReadMs.push(Math.round(performance.now() - startedAt));
+  }
+};
 const bytes = new Uint8Array(await readFile(installerPath));
 let started = false;
 const result = await runVerifiedInstaller({
@@ -39,7 +51,9 @@ const result = await runVerifiedInstaller({
   },
 });
 if (started || result.kind !== "untrusted-publisher" || result.reason !== "unsigned") {
-  throw new Error(`The unsigned installer was not refused as unsigned: ${JSON.stringify(result)}`);
+  throw new Error(
+    `The unsigned installer was not refused as unsigned: ${JSON.stringify({ result, signatureReadMs })}`,
+  );
 }
 
 const systemProgram = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
@@ -52,7 +66,7 @@ if (
   verdict.reason !== "other-publisher"
 ) {
   throw new Error(
-    `A program Windows signed was not read as another publisher's: ${JSON.stringify(report)}`,
+    `A program Windows signed was not read as another publisher's: ${JSON.stringify({ report, signatureReadMs })}`,
   );
 }
 console.log(
@@ -60,5 +74,6 @@ console.log(
     unsignedInstallerRefused: true,
     otherPublisherRefused: true,
     systemProgramPublisher: report.publisher,
+    signatureReadMs,
   }),
 );
