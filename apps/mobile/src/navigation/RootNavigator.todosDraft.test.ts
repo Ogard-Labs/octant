@@ -74,7 +74,11 @@ vi.mock("../inbox/NewThreadContext", () => ({
   useNewThread: () => ({ openNewThread: () => undefined, accessReason: undefined }),
 }));
 vi.mock("../inbox/CountedThreadsScreen", () => ({ CountedThreadsScreen: () => null }));
-vi.mock("../inbox/ThreadsScreen", () => ({ ThreadsScreen: () => null }));
+// To-dos opens from the thread list's bar, the phone's first place.
+vi.mock("../inbox/ThreadsScreen", () => ({
+  ThreadsScreen: (props: { readonly onOpenTodos?: () => void }) =>
+    createElement("button", { "data-testid": "open-todos", onClick: props.onOpenTodos }),
+}));
 vi.mock("../inbox/InboxScreen", () => ({ InboxScreen: () => null }));
 vi.mock("../inbox/HomeScreen", () => ({
   HomeScreen: (props: { readonly onOpenTodos: () => void }) =>

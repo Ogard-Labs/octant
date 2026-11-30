@@ -26,6 +26,7 @@ export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDesc
 ];
 
 export function placeForShortcut(id: MobileKeyboardShortcutId): MobilePlaceId | undefined {
+  // On a phone the overview is the thread list; the workbench has a stage for it.
   if (id === "tab-home") return "home";
   if (id === "tab-threads") return "threads";
   if (id === "tab-prs") return "prs";

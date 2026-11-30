@@ -23,8 +23,11 @@ export interface MobilePullRequestRouteParams {
 
 export type MobileStackParams = {
   // Each place's first screen. Their names differ from the places that hold them.
-  readonly homeRoot: undefined;
   readonly threadsRoot: undefined;
+  readonly settingsRoot: {
+    readonly notice?: string | undefined;
+    readonly linkOpened?: number | undefined;
+  };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
   readonly counted: { readonly view: CountedThreads };

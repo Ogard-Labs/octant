@@ -52,6 +52,8 @@ export function ThreadsScreen(props: {
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly mode: MobileThreadFilter["mode"];
   readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
+  /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
+  readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
@@ -152,6 +154,18 @@ export function ThreadsScreen(props: {
     <ScreenBody style={{ flex: 1 }} testID="mobile-threads">
       {embedded ? null : (
         <ScreenHeader
+          {...(props.onOpenTodos === undefined
+            ? {}
+            : {
+                actions: [
+                  {
+                    label: MOBILE_SCREEN_TITLES.todos,
+                    icon: "checkmark-circle-outline" as const,
+                    onPress: props.onOpenTodos,
+                    testID: "mobile-threads-open-todos",
+                  },
+                ],
+              })}
           search={{
             placeholder: MOBILE_COPY.searchThreads,
             onChangeText: (search) => keep({ search }),

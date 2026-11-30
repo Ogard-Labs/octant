@@ -4,6 +4,7 @@ import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPan
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
 import { useTheme } from "../../design-system";
+import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
@@ -60,6 +61,8 @@ const SETTINGS_WORDS = {
  */
 export function HostsScreen(props: {
   readonly entryMode: "manage" | "add" | "scan";
+  /** Settings is a place in the phone's bar here, so its name stands as a place's does. */
+  readonly place?: boolean | undefined;
   /** The page of Settings to show; absent is its first page. */
   readonly page?: SettingsPage | undefined;
   readonly onOpenPage?: ((page: SettingsPage) => void) | undefined;
@@ -318,8 +321,12 @@ export function HostsScreen(props: {
   );
 
   return (
-    <View style={styles.hostsShell}>
+    <ScreenBody
+      style={styles.hostsShell}
+      testID={props.entryMode === "manage" ? "mobile-settings" : "mobile-add-computer"}
+    >
       <ScreenHeader
+        {...(props.place === true ? { place: true } : {})}
         {...(props.entryMode === "manage" && page === undefined
           ? {
               search: {
@@ -636,6 +643,6 @@ export function HostsScreen(props: {
           </>
         )}
       </ScrollView>
-    </View>
+    </ScreenBody>
   );
 }

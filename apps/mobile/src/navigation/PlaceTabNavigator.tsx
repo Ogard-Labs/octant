@@ -75,7 +75,7 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   return (
     <NavigationContent>
       <PlaceTabs
-        active={placeFor(focused?.name ?? "home")}
+        active={placeFor(focused?.name ?? "threads")}
         newHidden={
           focused !== undefined && screenHidesNew(getFocusedRouteNameFromRoute(focused) ?? "")
         }

@@ -54,16 +54,16 @@ final class OfflineDemoTests: XCTestCase {
         tap(demo)
         XCTAssertTrue(element("mobile-mock-banner").waitForExistence(timeout: 15))
         // The place mounts after the banner on a slow runner.
-        XCTAssertTrue(element("mobile-inbox-home").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-threads").waitForExistence(timeout: 15))
     }
 
-    /// Every place in the system's bar, photographed and left on Home again.
+    /// Every place in the system's bar, photographed and left on Threads again.
     @MainActor
     private func visitPlaces() {
         for (tab, screen) in [
-            ("Threads", "mobile-threads"),
             ("Inbox", "mobile-inbox"),
-            ("Home", "mobile-inbox-home"),
+            ("Settings", "mobile-settings"),
+            ("Threads", "mobile-threads"),
         ] {
             // By the name VoiceOver says: the system bar's items carry no identifier.
             tap(placeTab(tab))
@@ -111,7 +111,6 @@ final class OfflineDemoTests: XCTestCase {
         // Outside the menu, the lifted row, and the Dynamic Island, which closes it and changes nothing.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
         XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
-        tap(placeTab("Home"))
     }
 
     @MainActor
@@ -285,7 +284,7 @@ final class OfflineDemoTests: XCTestCase {
                     _ = element("mobile-mock-banner").waitForExistence(timeout: 30)
                 }
                 XCTAssertTrue(
-                    element("mobile-inbox-home").waitForExistence(timeout: 30)
+                    element("mobile-threads").waitForExistence(timeout: 30)
                         || element("mobile-place-columns").waitForExistence(timeout: 5)
                 )
             case "tap": _ = control.waitForExistence(timeout: 10); control.tap()
