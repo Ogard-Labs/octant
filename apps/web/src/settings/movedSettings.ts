@@ -11,6 +11,19 @@ const MOVED_SETTINGS: ReadonlyArray<{
   readonly to: SettingsSectionId;
 }> = [
   { from: "host", setting: "host-automation-notifications", to: "general" },
+  // Worktree controls and inventories moved from Code into their own page once
+  // Code reached its setting cap.
+  ...[
+    "code-worktree-branch-prefix",
+    "code-worktree-branch-naming",
+    "code-worktree-cleanup-archive",
+    "code-worktree-cleanup-merged",
+    "code-worktree-cleanup-inactivity",
+    "code-worktree-cleanup-days",
+    "archived-worktrees",
+    "cleaned-up-worktrees",
+    "host-worktrees",
+  ].map((setting) => ({ from: "code" as const, setting, to: "worktrees" as const })),
   // The public entrance's controls sat on Remote access, which was full; they
   // have their own page.
   ...["hub-public-entrance", "hub-public-funnel"].map((setting) => ({

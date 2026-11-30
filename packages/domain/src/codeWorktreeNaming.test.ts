@@ -5,6 +5,7 @@ import {
   deriveDeliveryBranch,
   isValidBranchName,
   isValidBranchPrefix,
+  parseSemanticBranchSuggestion,
   promptForNameSuggestion,
   slugifyPrompt,
 } from "./codeWorktreeNaming";
@@ -260,5 +261,72 @@ describe("Windows reserved names", () => {
     expect(deriveDeliveryBranch({ ...base, naming: "prompt", prompt: "con" })).toBe(
       "octant/abc123def456",
     );
+  });
+});
+
+describe("parseSemanticBranchSuggestion", () => {
+  it("parses valid semantic prefixes including single-word slugs like refactor/router", () => {
+    expect(parseSemanticBranchSuggestion("feat/add-search")).toEqual({
+      prefix: "feat/",
+      words: "add-search",
+    });
+    expect(parseSemanticBranchSuggestion("`fix/login-timeout`")).toEqual({
+      prefix: "fix/",
+      words: "login-timeout",
+    });
+    expect(parseSemanticBranchSuggestion("refactor/router")).toEqual({
+      prefix: "refactor/",
+      words: "router",
+    });
+    expect(parseSemanticBranchSuggestion("DOCS: update readme")).toEqual({
+      prefix: "docs/",
+      words: "update-readme",
+    });
+  });
+
+  it("refuses unknown prefixes and strips secrets and paths from the slug", () => {
+    expect(parseSemanticBranchSuggestion("random/add-search")).toBe(undefined);
+    expect(parseSemanticBranchSuggestion("refactor/auth")).toBe(undefined);
+    expect(parseSemanticBranchSuggestion("feat/password: hunter2")).toBe(undefined);
+    expect(parseSemanticBranchSuggestion("fix/timeout for ~/.ssh/id_rsa on login")).toEqual({
+      prefix: "fix/",
+      words: "timeout-for-on-login",
+    });
+  });
+
+  it("uses the semantic prefix in deriveDeliveryBranch when provided and falls back locally otherwise", () => {
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
+        semanticPrefix: "fix/",
+        prompt: "login timeout",
+      }),
+    ).toBe("fix/login-timeout");
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
+        semanticPrefix: "refactor/",
+        prompt: "router",
+      }),
+    ).toBe("refactor/router");
+    // Ordinary prompt fallback without a validated semantic prefix still requires two words.
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
+        prefix: "henrik/",
+        prompt: "router",
+      }),
+    ).toBe("henrik/abc123def456");
+    expect(
+      deriveDeliveryBranch({
+        ...base,
+        naming: "semantic-model",
+        prefix: "henrik/",
+        prompt: "login timeout",
+      }),
+    ).toBe("henrik/login-timeout");
   });
 });

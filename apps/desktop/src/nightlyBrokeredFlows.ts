@@ -27,7 +27,7 @@ interface BrokeredEvent {
   readonly sender: { readonly id: number };
 }
 
-type OpenDialogProperty = "openDirectory" | "openFile" | "dontAddToRecent";
+type OpenDialogProperty = "openDirectory" | "openFile" | "createDirectory" | "dontAddToRecent";
 
 type SpawnChild = (executable: string, arguments_: string[], options: SpawnOptions) => ChildProcess;
 
@@ -129,6 +129,7 @@ export function installNightlyBrokeredFlows<TWindow extends BrokeredWindow>(
   for (const [channel, purpose] of [
     [DESKTOP_IPC_CHANNELS.selectLocalPluginFolder, "plugin-import"],
     [DESKTOP_IPC_CHANNELS.selectSkillFolder, "skill-folder"],
+    [DESKTOP_IPC_CHANNELS.selectWorktreeFolder, "worktree-location"],
   ] as const)
     register(channel, async (event) => {
       const call = brokered(event, "local-folder-receipts");

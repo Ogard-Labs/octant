@@ -12,6 +12,7 @@ const LOCAL_ONLY_PROBES = [
   { path: "/api/diagnostics/bundle/save", method: "POST" },
   { path: "/api/host-control/export", method: "GET" },
   { path: "/api/extensions/skill-folder-selection", method: "POST" },
+  { path: "/api/extensions/worktree-folder-selection", method: "POST" },
   { path: "/api/extensions/import-local", method: "POST" },
   { path: "/api/shell/bootstrap", method: "POST" },
   { path: "/api/shell/commands", method: "POST" },

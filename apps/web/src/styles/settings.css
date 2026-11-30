@@ -4266,6 +4266,39 @@ html[data-octant-increased-contrast="true"]
   overflow-wrap: anywhere;
 }
 
+.worktree-location__field {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.worktree-location__control {
+  display: flex;
+  gap: var(--oct-space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.worktree-location__control > .settings-view__text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.worktree-location__status {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  overflow-wrap: anywhere;
+}
+
+.worktree-location__status--warning {
+  color: var(--oct-warn-fg);
+}
+
+.worktree-location__status--error {
+  color: var(--oct-danger-fg);
+}
+
 .skill-folder-settings__added {
   display: grid;
   gap: var(--oct-space-3);

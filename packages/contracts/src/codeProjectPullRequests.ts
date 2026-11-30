@@ -802,6 +802,12 @@ export const CodeProjectPullRequestRow = Schema.Struct({
   author: boundedNonEmptyText(128),
   baseBranch: branchName,
   headBranch: branchName,
+  /**
+   * Commit SHA at the tip of the pull request's head branch (`headRefOid`),
+   * from the same list read as the rest of the row. Absent on a snapshot taken
+   * before it was recorded or on a pull request known only from a thread.
+   */
+  headSha: Schema.optional(boundedNonEmptyText(64)),
   updatedAt: githubUpdatedAt,
   /**
    * When the pull request was opened, from the same list read. Absent on a

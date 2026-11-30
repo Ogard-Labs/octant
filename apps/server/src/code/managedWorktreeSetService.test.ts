@@ -891,4 +891,60 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     expect(await fileRootResolver(windowId, f.thread, checkout, linkedFile)).toBeUndefined();
     expect(beforeRevoke?.current?.()).toBe(false);
   });
+
+  it("creates and cleans up a multi-repository worktree set in a custom worktree location even after the setting changes", async () => {
+    const f = await createMultiRepoFixture();
+    const signal = new AbortController().signal;
+    git(f.repoA, ["rm", "-f", "libs/core", ".gitmodules"]);
+    git(f.repoA, ["commit", "-m", "drop submodule for custom location test"]);
+    const cleanHeadA = git(f.repoA, ["rev-parse", "HEAD"]);
+    const customBase = join(f.root, "custom-set-worktrees");
+    let configuredLocation: string | undefined = customBase;
+    const customService = new ManagedWorktreeSetService({
+      grants: new ManagedRootGrantStore(),
+      setReceipts: f.setReceipts,
+      repository: f.ports.repository,
+      filesystem: f.ports.filesystem,
+      git: f.ports.git,
+      authority: f.authority,
+      worktreeBaseDirectory: () => configuredLocation,
+      now: () => 1_700_000_000_000,
+    });
+
+    const baseInput = f.creationInput("octant/custom-set");
+    const [baseA, baseB] = baseInput.members;
+    if (baseA === undefined || baseB === undefined) throw new Error("missing fixture members");
+    const input: ManagedWorktreeSetCreationInput = {
+      ...baseInput,
+      members: [{ ...baseA, startPoint: cleanHeadA }, baseB],
+    };
+    const planned = await customService.planCreation(input, signal);
+    if (planned.status !== "planned") throw new Error(`expected planned, got ${planned.status}`);
+    const canonicalBase = realpathSync(customBase);
+    expect(planned.layoutRoot.startsWith(join(canonicalBase, ".octant-worktrees", "sets"))).toBe(
+      true,
+    );
+
+    const created = await customService.create(
+      {
+        ...input,
+        grantIdsByRepositoryId: new Map(
+          planned.members.map((m) => [String(m.repositoryId), m.grant.grantId]),
+        ),
+      },
+      signal,
+    );
+    if (created.status !== "ready") throw new Error(`expected ready, got ${created.status}`);
+    expect(created.set.customWorktreeRoot).toBe(canonicalBase);
+    expect(created.members.every((m) => existsSync(m.canonicalWorktreePath))).toBe(true);
+
+    // Clearing the setting still allows cleanup to verify and remove the set.
+    configuredLocation = undefined;
+    const cleaned = await customService.cleanupSet(
+      { setId: created.set.setId, confirmedByLocalUser: true },
+      signal,
+    );
+    expect(cleaned).toMatchObject({ status: "removed" });
+    expect(existsSync(created.set.layoutRoot)).toBe(false);
+  });
 });

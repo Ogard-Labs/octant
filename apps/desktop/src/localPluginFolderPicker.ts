@@ -19,10 +19,16 @@ interface PickerEventPort {
   readonly sender: unknown;
 }
 
+type FolderPickerPurpose = "plugin-import" | "skill-folder" | "worktree-location";
+
 interface DialogPort<TWindow extends OwnedWindowPort> {
   readonly showOpenDialog: (
     window: TWindow,
-    options: { readonly properties: readonly ["openDirectory", "dontAddToRecent"] },
+    options: {
+      readonly properties:
+        | readonly ["openDirectory", "dontAddToRecent"]
+        | readonly ["openDirectory", "createDirectory", "dontAddToRecent"];
+    },
   ) => Promise<{ readonly canceled: boolean; readonly filePaths: readonly string[] }>;
 }
 
@@ -48,9 +54,13 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
   const fetch = options.fetch ?? globalThis.fetch;
   return async (
     event: PickerEventPort,
-    purpose: "plugin-import" | "skill-folder" = "plugin-import",
+    purpose: FolderPickerPurpose = "plugin-import",
   ): Promise<LocalPluginFolderPickerResult> => {
-    if (purpose !== "plugin-import" && purpose !== "skill-folder")
+    if (
+      purpose !== "plugin-import" &&
+      purpose !== "skill-folder" &&
+      purpose !== "worktree-location"
+    )
       throw new LocalPluginFolderPickerError(
         "Octant rejected an invalid folder selection purpose.",
       );
@@ -64,7 +74,10 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
     let selection: { readonly canceled: boolean; readonly filePaths: readonly string[] };
     try {
       selection = await options.dialog.showOpenDialog(window, {
-        properties: ["openDirectory", "dontAddToRecent"],
+        properties:
+          purpose === "worktree-location"
+            ? ["openDirectory", "createDirectory", "dontAddToRecent"]
+            : ["openDirectory", "dontAddToRecent"],
       });
     } catch {
       throw new LocalPluginFolderPickerError(
@@ -95,7 +108,7 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
           body: JSON.stringify({
             windowId: options.windowId,
             absolutePath: path,
-            ...(purpose === "skill-folder" ? { purpose } : {}),
+            ...(purpose !== "plugin-import" ? { purpose } : {}),
           }),
         },
       );

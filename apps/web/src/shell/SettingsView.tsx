@@ -96,6 +96,7 @@ import {
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import { CodeSettingsView } from "../code/CodeSettingsView";
+import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection";
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
@@ -279,6 +280,7 @@ const LazyPublicEntranceSettings = lazy(() => import("../host/PublicEntranceSett
 
 export interface SettingsViewProps {
   readonly pickSkillFolder?: () => Promise<string | undefined>;
+  readonly pickWorktreeFolder?: () => Promise<string | undefined>;
   readonly chatController?: ChatController;
   /** Work's defaults for new threads; absent where no Work host is reachable. */
   readonly workSettings?: WorkSettingsController;
@@ -1120,17 +1122,6 @@ function ActiveSectionContent({
               settings={props.codeController.bootstrap.settings}
             />
           )}
-          <ArchivedWorktreesSettings
-            client={props.archivedWorktreesClient}
-            focusedSetting={focusedSetting}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-          />
-          <CleanedUpWorktreesSettings
-            client={props.archivedWorktreesClient}
-            focusedSetting={focusedSetting}
-            projectNames={props.projectNames ?? NO_PROJECT_NAMES}
-          />
-          <HostWorktreesSettings client={props.diskCleanupClient} focusedSetting={focusedSetting} />
           <XcodeBuildDataSettings
             client={props.diskCleanupClient}
             focusedSetting={focusedSetting}
@@ -1166,6 +1157,14 @@ function ActiveSectionContent({
             </div>
           </SettingsSection>
         </div>
+      );
+    case "worktrees":
+      return (
+        <WorktreesSection
+          capabilities={capabilities}
+          focusedSetting={focusedSetting}
+          props={props}
+        />
       );
     case "voice":
       // Voice, image and video generation all pick a provider to send media
@@ -3387,6 +3386,64 @@ function AppearanceSection({
         />
       )}
     </section>
+  );
+}
+
+function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const executeCodeCommand = props.codeController?.execute;
+  const checkLocation = useCallback(
+    async (location: string, signal: AbortSignal) => {
+      const result = await executeCodeCommand?.(
+        { kind: "check-code-worktree-location", location },
+        signal,
+      );
+      return result?.kind === "worktree-location-checked" ? result : undefined;
+    },
+    [executeCodeCommand],
+  );
+  const runCleanupNow = useCallback(
+    async (signal: AbortSignal) => {
+      const result = await executeCodeCommand?.(
+        { kind: "run-code-worktree-cleanup-sweep" },
+        signal,
+      );
+      if (result?.kind === "worktree-cleanup-sweep-ran") {
+        if (result.reclaimedCount > 0) setRefreshKey((count) => count + 1);
+        return result;
+      }
+      return undefined;
+    },
+    [executeCodeCommand],
+  );
+  return (
+    <div className="settings-code-stack" id="settings-worktrees">
+      {props.codeController?.bootstrap === undefined ? null : (
+        <CodeWorktreeSettingsSection
+          codeProjects={props.codeProjects}
+          focusedSetting={focusedSetting}
+          onUpdate={props.codeController.updateSettings}
+          settings={props.codeController.bootstrap.settings}
+          {...(props.pickWorktreeFolder === undefined
+            ? {}
+            : { pickLocation: props.pickWorktreeFolder })}
+          {...(capabilities.worktreeListsAvailable ? { checkLocation, runCleanupNow } : {})}
+        />
+      )}
+      <ArchivedWorktreesSettings
+        client={props.archivedWorktreesClient}
+        focusedSetting={focusedSetting}
+        projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+        refreshKey={refreshKey}
+      />
+      <CleanedUpWorktreesSettings
+        client={props.archivedWorktreesClient}
+        focusedSetting={focusedSetting}
+        projectNames={props.projectNames ?? NO_PROJECT_NAMES}
+        refreshKey={refreshKey}
+      />
+      <HostWorktreesSettings client={props.diskCleanupClient} focusedSetting={focusedSetting} />
+    </div>
   );
 }
 

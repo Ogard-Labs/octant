@@ -3,8 +3,10 @@ import { randomBytes as secureRandomBytes } from "node:crypto";
 const DEFAULT_TTL_MS = 60_000;
 const DEFAULT_MAX_RECEIPTS = 128;
 
+export type LocalFolderReceiptPurpose = "plugin-import" | "skill-folder" | "worktree-location";
+
 interface LocalPluginImportReceipt {
-  readonly purpose: "plugin-import" | "skill-folder";
+  readonly purpose: LocalFolderReceiptPurpose;
   readonly windowId: string;
   readonly absolutePath: string;
   readonly expiresAt: number;
@@ -29,7 +31,7 @@ export class LocalPluginImportReceiptStore {
   }
 
   issue(input: {
-    readonly purpose?: "skill-folder";
+    readonly purpose?: Exclude<LocalFolderReceiptPurpose, "plugin-import">;
     readonly windowId: string;
     readonly absolutePath: string;
     readonly now: number;
@@ -50,7 +52,7 @@ export class LocalPluginImportReceiptStore {
   }
 
   consume(input: {
-    readonly purpose?: "skill-folder";
+    readonly purpose?: Exclude<LocalFolderReceiptPurpose, "plugin-import">;
     readonly receiptId: string;
     readonly windowId: string;
     readonly now: number;

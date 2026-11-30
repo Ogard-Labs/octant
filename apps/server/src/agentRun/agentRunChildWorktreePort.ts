@@ -23,7 +23,7 @@ import {
   type ManagedWorktreeReceiptLookup,
 } from "../code/managedWorktreeReceiptStore";
 import {
-  managedTargetPath,
+  recognizedManagedChildWorkspacePath,
   recognizedManagedTargetPath,
   type ManagedWorktreeRepositoryPort,
   type ManagedWorktreeService,
@@ -108,7 +108,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
   for (const requestId of [input.requestId, undefined]) {
     const childThreadId = deriveAgentRunChildWorktreeThreadId(input.parentThreadId, requestId);
     if (
-      recognizedManagedTargetPath(
+      recognizedManagedChildWorkspacePath(
         workspace.checkoutRoot,
         input.repositoryId,
         childThreadId,
@@ -130,12 +130,16 @@ function childBranchIntent(childThreadId: string): string {
  *
  * Allocation, execution verification, and the Canvas binding all find the same
  * receipt through this, so a child's workspace has one definition that cannot
- * drift between them.
+ * drift between them. Pass `worktreeRoot` when verifying a known workspace path
+ * (including one created under a custom worktree location); omit it to locate
+ * the child's active receipt regardless of where the host's worktree-location
+ * setting currently points.
  */
 export function agentRunChildWorktreeLookup(input: {
   readonly repositoryId: string;
   readonly repositoryRoot: string;
   readonly childThreadId: string;
+  readonly worktreeRoot?: string;
 }): ManagedWorktreeReceiptLookup {
   const branchIntent = childBranchIntent(input.childThreadId);
   return {
@@ -148,11 +152,7 @@ export function agentRunChildWorktreeLookup(input: {
       }),
     ),
     canonicalRepositoryPath: input.repositoryRoot,
-    canonicalWorktreePath: managedTargetPath(
-      input.repositoryRoot,
-      input.repositoryId,
-      input.childThreadId,
-    ),
+    ...(input.worktreeRoot === undefined ? {} : { canonicalWorktreePath: input.worktreeRoot }),
     branchIntent,
     refIntent: `refs/heads/${branchIntent}`,
   };
@@ -211,15 +211,9 @@ export function createAgentRunChildWorktreePort(input: {
     signal: AbortSignal,
   ) => Promise<{ readonly identity: string; readonly branch: string } | undefined>;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
-  readonly findActive: (lookup: {
-    readonly repositoryId: string;
-    readonly threadId: string;
-    readonly checkoutId: string;
-    readonly canonicalRepositoryPath: string;
-    readonly canonicalWorktreePath: string;
-    readonly branchIntent: string;
-    readonly refIntent: string;
-  }) => Promise<ManagedWorktreeReceipt | undefined>;
+  readonly findActive: (
+    lookup: ManagedWorktreeReceiptLookup,
+  ) => Promise<ManagedWorktreeReceipt | undefined>;
 }): AgentRunChildWorktreePort & {
   readonly preparationReceipt: (input: {
     readonly parentThreadId: string;
@@ -285,21 +279,29 @@ export function createAgentRunChildWorktreePort(input: {
   return {
     ownedHead: async (request) => {
       try {
+        const childThreadId = deriveAgentRunChildWorktreeThreadId(
+          request.parentThreadId,
+          request.requestId,
+        );
         const lookup = agentRunChildWorktreeLookup({
           repositoryId: request.repositoryId,
           repositoryRoot: request.repositoryRoot,
-          childThreadId: deriveAgentRunChildWorktreeThreadId(
-            request.parentThreadId,
-            request.requestId,
-          ),
+          childThreadId,
+          worktreeRoot: request.worktreeRoot,
         });
+        if (request.worktreeRoot === request.repositoryRoot) return undefined;
+        const receipt = await input.findActive(lookup);
         if (
-          request.worktreeRoot !== lookup.canonicalWorktreePath ||
-          request.worktreeRoot === request.repositoryRoot
+          receipt?.state !== "ready" ||
+          !recognizedManagedTargetPath(
+            request.repositoryRoot,
+            request.repositoryId,
+            childThreadId,
+            receipt.canonicalWorktreePath,
+            receipt.customWorktreeRoot,
+          )
         )
           return undefined;
-        const receipt = await input.findActive(lookup);
-        if (receipt?.state !== "ready") return undefined;
         const observation = await input.repository.observe(request.repositoryRoot, request.signal);
         if (
           observation.status !== "available" ||
@@ -310,7 +312,7 @@ export function createAgentRunChildWorktreePort(input: {
         const targets = observation.worktrees.filter(
           (worktree) =>
             worktree.status === "present" &&
-            worktree.canonicalPath === lookup.canonicalWorktreePath,
+            worktree.canonicalPath === receipt.canonicalWorktreePath,
         );
         const target = targets.length === 1 ? targets[0] : undefined;
         return target === undefined ||
@@ -337,6 +339,13 @@ export function createAgentRunChildWorktreePort(input: {
         }),
       );
       return receipt?.state === "ready" &&
+        recognizedManagedTargetPath(
+          request.repositoryRoot,
+          request.repositoryId,
+          childThreadId,
+          receipt.canonicalWorktreePath,
+          receipt.customWorktreeRoot,
+        ) &&
         isolated(receipt, request.parentCheckoutRoot) &&
         (await available(receipt))
         ? receipt
@@ -353,24 +362,32 @@ export function createAgentRunChildWorktreePort(input: {
           request.parentThreadId,
           request.requestId,
         );
-        const lookup = agentRunChildWorktreeLookup({
-          repositoryId: request.repositoryId,
-          repositoryRoot: request.repositoryRoot,
-          childThreadId,
-        });
-        const expectedPath = lookup.canonicalWorktreePath;
         if (
-          request.worktreeRoot !== expectedPath ||
           request.worktreeRoot === request.parentCheckoutRoot ||
           request.worktreeRoot === request.repositoryRoot
         )
           return refused;
+        const lookup = agentRunChildWorktreeLookup({
+          repositoryId: request.repositoryId,
+          repositoryRoot: request.repositoryRoot,
+          childThreadId,
+          worktreeRoot: request.worktreeRoot,
+        });
         const receipt = await input.findActive(lookup);
         if (
           receipt?.state !== "ready" ||
+          receipt.canonicalWorktreePath !== request.worktreeRoot ||
+          !recognizedManagedTargetPath(
+            request.repositoryRoot,
+            request.repositoryId,
+            childThreadId,
+            receipt.canonicalWorktreePath,
+            receipt.customWorktreeRoot,
+          ) ||
           (receipt.seed !== undefined && input.sourceSnapshotApplied?.(receipt) !== true)
         )
           return refused;
+        const expectedPath = receipt.canonicalWorktreePath;
         const observation = await input.repository.observe(request.repositoryRoot, request.signal);
         const child = await input.repository.observe(expectedPath, request.signal);
         if (
@@ -471,7 +488,14 @@ export function createAgentRunChildWorktreePort(input: {
       if (existing !== undefined) {
         if (
           !Object.entries(lookup).every(
-            ([key, value]) => existing[key as keyof typeof lookup] === value,
+            ([key, value]) => value === undefined || existing[key as keyof typeof lookup] === value,
+          ) ||
+          !recognizedManagedTargetPath(
+            request.repositoryRoot,
+            request.repositoryId,
+            String(childThreadId),
+            existing.canonicalWorktreePath,
+            existing.customWorktreeRoot,
           ) ||
           existing.expectedHead !== request.startPoint
         )
@@ -539,6 +563,7 @@ export function createAgentRunChildWorktreePort(input: {
           request.repositoryId,
           childThreadId,
           receipt.canonicalWorktreePath,
+          receipt.customWorktreeRoot,
         )
       )
         return { status: "refused", reason: "stale" };

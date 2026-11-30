@@ -2856,13 +2856,15 @@ export function useCodeController(options: CodeControllerOptions) {
       signal?: AbortSignal,
       onWorktreeProgress?: (progress: CodeWorktreeCreationProgress) => void,
     ): Promise<CodeCommandResult | undefined> => {
-      // The branch name field falls back to a name of its own and says so there,
-      // so neither read shows a failure banner: a host older than these commands
-      // refuses them every time a draft opens.
-      const namesBranch =
+      // Branch-name reads and Settings › Worktrees helpers handle their own
+      // fallback or inline message, so none of them shows a global failure
+      // banner when an older host refuses them.
+      const quietCommand =
         command.kind === "list-code-worktree-branch-names" ||
-        command.kind === "suggest-code-worktree-branch";
-      if (!namesBranch) {
+        command.kind === "suggest-code-worktree-branch" ||
+        command.kind === "check-code-worktree-location" ||
+        command.kind === "run-code-worktree-cleanup-sweep";
+      if (!quietCommand) {
         clearFailure();
         lastExecuteError.current = undefined;
       }
@@ -2888,7 +2890,7 @@ export function useCodeController(options: CodeControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         if (signal?.aborted) return undefined;
-        if (namesBranch) return undefined;
+        if (quietCommand) return undefined;
         const failure = codeFailure(error);
         lastExecuteError.current = failure;
         if (failure.category === "stale" || failure.category === "conflict") {

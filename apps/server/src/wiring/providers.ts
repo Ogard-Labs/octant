@@ -85,6 +85,7 @@ import {
   listWorktreeRefs,
   observeManagedWorktreeExecutionIdentity,
 } from "../code/managedWorktreeNodePorts";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
@@ -1770,19 +1771,32 @@ export function wireProviders(deps: ProvidersDependencies) {
         ? project.actions?.find((action) => action.preparesWorktrees === true)
         : undefined;
     };
+    const isPullRequestMergedRef: {
+      current?: import("../code/managedWorktreeService").PullRequestMergedPredicate;
+    } = {};
+    const isPullRequestMerged: import("../code/managedWorktreeService").PullRequestMergedPredicate =
+      (input) => isPullRequestMergedRef.current?.(input) ?? false;
     const managedWorktreeReclaim = new ManagedWorktreeReclaimService({
       receipts: managedWorktreeReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      isPullRequestMerged,
       isWorktreeSetReceipt: async (receiptId) =>
         (await managedWorktreeSetReceipts.findSetByMemberReceiptId(receiptId)) !== undefined,
     });
+    const worktreeBaseDirectory = (projectId: Parameters<typeof persistence.readProject>[0]) =>
+      resolveWorktreeSettingsForProject(
+        persistence.readCodeSettings()?.settings.worktrees,
+        projectId,
+      ).location;
     const managedWorktreeService = new ManagedWorktreeService({
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
       receipts: managedWorktreeReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      isPullRequestMerged,
+      worktreeBaseDirectory,
       now: Date.now,
     });
     const managedWorktreeSetService = new ManagedWorktreeSetService({
@@ -1791,6 +1805,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       setReceipts: managedWorktreeSetReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      worktreeBaseDirectory,
       now: Date.now,
     });
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({
@@ -2955,6 +2970,11 @@ export function wireProviders(deps: ProvidersDependencies) {
       managedWorktreeService,
       managedWorktreeSetService,
       managedWorktreeReclaim,
+      bindPullRequestMergedPredicate: (
+        predicate: import("../code/managedWorktreeService").PullRequestMergedPredicate,
+      ) => {
+        isPullRequestMergedRef.current = predicate;
+      },
       worktreePreparation,
       childWorktreeSources,
       resolveChildWorktree: agentRunChildWorktree.current.preparationReceipt,

@@ -161,6 +161,68 @@ describe("CodeComposerAdapter", () => {
     expect(await screen.findAllByText(/started\./)).toHaveLength(2);
   });
 
+  it("resolves semantic model branch names for ⌘↩ background starts and multi-model fan-out", async () => {
+    const user = userEvent.setup();
+    const group = twoModelGroup();
+    const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
+      input.stay?.report({
+        status: "started",
+        threadId: `thread-${onCreateThread.mock.calls.length}`,
+      });
+      return true;
+    });
+    const execute = vi.fn(
+      async (command: { readonly kind: string; readonly semantic?: boolean }) => {
+        if (command.kind === "list-code-worktree-branch-names") {
+          return { kind: "worktree-branch-names-listed" as const, names: [], truncated: false };
+        }
+        if (command.kind === "suggest-code-worktree-branch") {
+          expect(command.semantic).toBe(true);
+          return {
+            kind: "worktree-branch-suggested" as const,
+            semanticPrefix: "fix/" as const,
+            words: "login timeout",
+          };
+        }
+        return undefined;
+      },
+    );
+
+    render(
+      <CodeComposerAdapter
+        {...defaultProps}
+        execute={execute as never}
+        onCreateThread={onCreateThread}
+        providerGroups={[group]}
+        selectedModelId={decodeProviderModelId("model-one")}
+        selectedProviderInstanceId={group.instance.id}
+        startsInBackground
+        worktreeSettings={{ branchNaming: "semantic-model" }}
+      />,
+    );
+
+    // Wait for branch names to load so semantic naming is active, then select a second model for fan-out.
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "list-code-worktree-branch-names" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("option", { name: "Model Two" }));
+    await user.keyboard("{/Shift}{Escape}");
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Fix login timeout");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).toBe("fix/login-timeout");
+    expect(onCreateThread.mock.calls[1]?.[0].deliveryTarget.branchIntent).toMatch(
+      /^fix\/login-timeout-/,
+    );
+  });
+
   it("⌘↩ sends a staged plugin choice with that start only, and leaves the next draft without it", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn((_input: CodeComposerSubmitInput) => true);
@@ -1110,6 +1172,129 @@ describe("CodeComposerAdapter", () => {
       expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).toBe(
         "octant/fix-login-redirect-v2",
       );
+    });
+
+    it("requests a semantic prefix from the model on submit when semantic-model naming is enabled, falling back locally on decline", async () => {
+      const user = userEvent.setup();
+      const execute = executeWith((command) =>
+        command.kind === "suggest-code-worktree-branch"
+          ? {
+              kind: "worktree-branch-suggested",
+              projectId: defaultProps.projectId,
+              words: "login-timeout",
+              semanticPrefix: "fix/",
+            }
+          : undefined,
+      );
+      const onCreateThread = vi.fn();
+      render(
+        <CodeComposerAdapter
+          {...defaultProps}
+          execute={execute as never}
+          newThreadWorkspace="managed-worktree"
+          onCreateThread={onCreateThread}
+          selectedModelId={model}
+          selectedProviderInstanceId={provider}
+          worktreeSettings={{ branchNaming: "semantic-model" }}
+        />,
+      );
+      await user.type(
+        screen.getByRole("textbox", { name: "First message" }),
+        "Fix the login timeout when refreshing",
+      );
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+      expect(suggestCalls(execute)).toEqual([
+        [
+          {
+            kind: "suggest-code-worktree-branch",
+            projectId: defaultProps.projectId,
+            providerInstanceId: provider,
+            modelId: model,
+            draft: "fix the login timeout when refreshing",
+            semantic: true,
+          },
+          expect.any(AbortSignal),
+        ],
+      ]);
+      expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).toBe(
+        "fix/login-timeout",
+      );
+
+      // When the model declines, sending still creates the thread with the local fallback branch.
+      const declinedExecute = executeWith((command) =>
+        command.kind === "suggest-code-worktree-branch"
+          ? {
+              kind: "worktree-branch-suggestion-declined",
+              projectId: defaultProps.projectId,
+              reason: "failed",
+            }
+          : undefined,
+      );
+      const onCreateFallback = vi.fn();
+      render(
+        <CodeComposerAdapter
+          {...defaultProps}
+          execute={declinedExecute as never}
+          newThreadWorkspace="managed-worktree"
+          onCreateThread={onCreateFallback}
+          selectedModelId={model}
+          selectedProviderInstanceId={provider}
+          worktreeSettings={{ branchPrefix: "team/", branchNaming: "semantic-model" }}
+        />,
+      );
+      const inputs = screen.getAllByRole("textbox", { name: "First message" });
+      await user.type(inputs[1]!, "Add search to sidebar");
+      await user.click(screen.getAllByRole("button", { name: "Create thread" })[1]!);
+      await waitFor(() => expect(onCreateFallback).toHaveBeenCalledTimes(1));
+      expect(onCreateFallback.mock.calls[0]?.[0].deliveryTarget.branchIntent).toMatch(
+        /^team\/add-search/,
+      );
+    });
+
+    it("honors the start-from-remote default and per-Project override when creating a managed worktree", async () => {
+      const user = userEvent.setup();
+      const execute = executeWith(() => undefined);
+      const onCreateGlobalOff = vi.fn();
+      const view = render(
+        <CodeComposerAdapter
+          {...defaultProps}
+          execute={execute as never}
+          newThreadWorkspace="managed-worktree"
+          onCreateThread={onCreateGlobalOff}
+          worktreeRemoteFacts={{ remotes: ["origin"] }}
+          worktreeSettings={{ startFromOrigin: false }}
+        />,
+      );
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Refactor parser");
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() => expect(onCreateGlobalOff).toHaveBeenCalledTimes(1));
+      expect(onCreateGlobalOff.mock.calls[0]?.[0].worktreeSource).toEqual({
+        startFromOrigin: false,
+        remoteName: "origin",
+      });
+
+      const onCreateProjectOn = vi.fn();
+      view.rerender(
+        <CodeComposerAdapter
+          {...defaultProps}
+          execute={execute as never}
+          newThreadWorkspace="managed-worktree"
+          onCreateThread={onCreateProjectOn}
+          worktreeRemoteFacts={{ remotes: ["origin"] }}
+          worktreeSettings={{
+            startFromOrigin: false,
+            byProject: { [String(defaultProps.projectId)]: { startFromOrigin: true } },
+          }}
+        />,
+      );
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Refactor parser 2");
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() => expect(onCreateProjectOn).toHaveBeenCalledTimes(1));
+      expect(onCreateProjectOn.mock.calls[0]?.[0].worktreeSource).toEqual({
+        startFromOrigin: true,
+        remoteName: "origin",
+      });
     });
 
     it("keeps the local name when the model declines, throws, or the message changed meanwhile", async () => {

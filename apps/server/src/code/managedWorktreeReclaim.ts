@@ -1,3 +1,5 @@
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
+import type { WorktreeReclaimTrigger } from "@octant/domain/code-worktree-cleanup-policy";
 import { forReceipt, waitForSurvivingGit } from "./boundedGit";
 import { recognizedManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import {
@@ -13,6 +15,7 @@ import {
   type ManagedWorktreeGitPort,
   type ManagedWorktreeRefusalReason,
   type ManagedWorktreeRepositoryPort,
+  type PullRequestMergedPredicate,
 } from "./managedWorktreeService";
 import type { ObservedGitWorktree, RepositoryIdentityObservation } from "./repositoryIdentity";
 
@@ -35,7 +38,7 @@ export type ManagedWorktreeReclaimResult =
   | Readonly<{ status: "waiting" | "interrupted"; receipt?: ManagedWorktreeReceipt }>;
 
 /** Why the host removes a folder it can bring back. */
-export type ManagedWorktreeReclaimTrigger = "inactivity" | "delivered";
+export type ManagedWorktreeReclaimTrigger = WorktreeReclaimTrigger;
 
 /**
  * How long one Git removal may run before it is stopped. A removal may take a
@@ -56,6 +59,8 @@ export interface ManagedWorktreeReclaimOptions {
   readonly authority: ManagedWorktreeAuthorityPort;
   /** Identifies receipts belonging to a multi-repository worktree set, which restorable cleanup refuses. */
   readonly isWorktreeSetReceipt?: (receiptId: string) => Promise<boolean>;
+  /** Optional forge-cached check for squash/rebase-merged pull requests. */
+  readonly isPullRequestMerged?: PullRequestMergedPredicate;
   readonly removalTimeLimitMs?: number;
   readonly restoreWaitMs?: number;
 }
@@ -104,6 +109,7 @@ export class ManagedWorktreeReclaimService {
   readonly #git: ManagedWorktreeGitPort;
   readonly #authority: ManagedWorktreeAuthorityPort;
   readonly #isWorktreeSetReceipt: ((receiptId: string) => Promise<boolean>) | undefined;
+  readonly #isPullRequestMerged: PullRequestMergedPredicate | undefined;
   readonly #locks = new Map<string, Promise<void>>();
   readonly #holders = new Map<string, "cleanup" | "restore">();
   readonly #removalTimeLimitMs: number;
@@ -118,6 +124,7 @@ export class ManagedWorktreeReclaimService {
     this.#git = options.git;
     this.#authority = options.authority;
     this.#isWorktreeSetReceipt = options.isWorktreeSetReceipt;
+    this.#isPullRequestMerged = options.isPullRequestMerged;
   }
 
   /**
@@ -246,6 +253,10 @@ export class ManagedWorktreeReclaimService {
     input: Readonly<{
       receiptId: string;
       trigger: ManagedWorktreeReclaimTrigger;
+      /** All currently matching triggers; defaults to `[trigger]`. */
+      triggers?: ReadonlyArray<ManagedWorktreeReclaimTrigger> | undefined;
+      /** How to treat ignored files (`"keep"` by default). */
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
       /** Whether nothing is working in the thread; read fresh each time. */
       isIdle: () => boolean;
     }>,
@@ -258,6 +269,8 @@ export class ManagedWorktreeReclaimService {
     input: Readonly<{
       receiptId: string;
       trigger: ManagedWorktreeReclaimTrigger;
+      triggers?: ReadonlyArray<ManagedWorktreeReclaimTrigger> | undefined;
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
       isIdle: () => boolean;
     }>,
     signal: AbortSignal,
@@ -325,8 +338,11 @@ export class ManagedWorktreeReclaimService {
       );
       if (finished !== undefined) return finished;
     }
+    const triggers =
+      input.triggers !== undefined && input.triggers.length > 0 ? input.triggers : [input.trigger];
+    const ignoredFiles = input.ignoredFiles ?? "keep";
     if (!input.isIdle()) return this.#giveUp(receipt, "working", signal);
-    const checked = await this.#checkFolder(receipt, input.trigger, branch, signal);
+    const checked = await this.#checkFolder(receipt, triggers, branch, head, ignoredFiles, signal);
     if (checked !== undefined) return resuming ? this.#giveUpOn(receipt, checked, signal) : checked;
 
     try {
@@ -341,7 +357,12 @@ export class ManagedWorktreeReclaimService {
     // and a commit or checkout in a terminal outside Octant may have landed
     // since: a recorded commit that no longer matches the folder would leave
     // a receipt Restore refuses for ever. Read once more, right before Git.
-    const changed = await this.#changedSince(receipt, observation.repositoryRoot, signal);
+    const changed = await this.#changedSince(
+      receipt,
+      observation.repositoryRoot,
+      ignoredFiles,
+      signal,
+    );
     if (changed !== undefined) return this.#giveUp(receipt, changed, signal);
 
     try {
@@ -366,6 +387,7 @@ export class ManagedWorktreeReclaimService {
   async #changedSince(
     receipt: ManagedWorktreeReceipt,
     repositoryRoot: string,
+    ignoredFiles: CodeWorktreeIgnoredFilesPolicy,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeRefusalReason | undefined> {
     const reclaim = receipt.reclaim;
@@ -373,8 +395,16 @@ export class ManagedWorktreeReclaimService {
     try {
       if (!(await this.#stillThere(receipt, repositoryRoot, signal))) return "mismatched";
       // Everything Git would not refuse itself is read again too: it deletes
-      // ignored files and cannot see an edit it was told to skip.
-      const folder = await this.#checkFolder(receipt, "inactivity", reclaim.branch, signal);
+      // ignored files (unless the person opted into removing them) and cannot
+      // see an edit it was told to skip.
+      const folder = await this.#checkFolder(
+        receipt,
+        ["inactivity"],
+        reclaim.branch,
+        reclaim.head,
+        ignoredFiles,
+        signal,
+      );
       if (folder !== undefined) {
         return folder.status === "refused" ? folder.reason : "unverified";
       }
@@ -644,6 +674,26 @@ export class ManagedWorktreeReclaimService {
 
     const known = await this.#checkAuthority(receipt, signal);
     if (known !== undefined) return known;
+    // A worktree created under a custom root (such as an external drive) must
+    // verify its recorded root is mounted and available before dropping metadata
+    // or asking Git to recreate parent directories on the host filesystem.
+    if (
+      receipt.customWorktreeRoot !== undefined &&
+      this.#filesystem.ensureParentDirectory !== undefined
+    ) {
+      let ensured: Awaited<
+        ReturnType<NonNullable<ManagedWorktreeFileSystemPort["ensureParentDirectory"]>>
+      >;
+      try {
+        ensured = await this.#filesystem.ensureParentDirectory(receipt.customWorktreeRoot, signal);
+      } catch {
+        return { status: "interrupted", receipt };
+      }
+      if (ensured.status === "failed") return { status: "waiting", receipt };
+      if (ensured.status === "unavailable") {
+        return { status: "refused", reason: "location-unavailable" };
+      }
+    }
     // A registration left for a folder that is gone is dropped first, or Git
     // would refuse to put a worktree at the same path.
     const observed = await this.#observe(receipt, signal, "drop");
@@ -867,6 +917,7 @@ export class ManagedWorktreeReclaimService {
         receipt.repositoryId,
         receipt.threadId,
         receipt.canonicalWorktreePath,
+        receipt.customWorktreeRoot,
       )
     ) {
       return { status: "stopped", result: { status: "refused", reason: "mismatched" } };
@@ -1093,25 +1144,31 @@ export class ManagedWorktreeReclaimService {
     }
   }
 
-  /** Clean, nothing a branch cannot give back, and delivered when the trigger asks. */
+  /** Clean, nothing a branch cannot give back (per policy), and delivered/unchanged when the trigger asks. */
   async #checkFolder(
     receipt: ManagedWorktreeReceipt,
-    trigger: ManagedWorktreeReclaimTrigger,
+    triggers: ReadonlyArray<ManagedWorktreeReclaimTrigger>,
     branch: string,
+    head: string,
+    ignoredFiles: CodeWorktreeIgnoredFilesPolicy,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeReclaimResult | undefined> {
     try {
+      // `isDirty` reads staged, unstaged, and untracked files, so uncommitted
+      // work and untracked files are always refused regardless of `ignoredFiles`.
       const dirty = await this.#git.isDirty(receipt.canonicalWorktreePath, signal);
       if (dirty.status === "unavailable") return { status: "refused", reason: "unverified" };
       if (dirty.status !== "observed") return { status: "waiting", receipt };
       if (dirty.dirty) return { status: "refused", reason: "dirty" };
-      if (this.#git.hasUnrecoverableFiles === undefined) {
-        return { status: "refused", reason: "unverified" };
+      if (ignoredFiles !== "remove") {
+        if (this.#git.hasUnrecoverableFiles === undefined) {
+          return { status: "refused", reason: "unverified" };
+        }
+        const files = await this.#git.hasUnrecoverableFiles(receipt.canonicalWorktreePath, signal);
+        if (files.status === "unavailable") return { status: "refused", reason: "unverified" };
+        if (files.status !== "observed") return { status: "waiting", receipt };
+        if (files.found) return { status: "refused", reason: "unrecoverable-files" };
       }
-      const files = await this.#git.hasUnrecoverableFiles(receipt.canonicalWorktreePath, signal);
-      if (files.status === "unavailable") return { status: "refused", reason: "unverified" };
-      if (files.status !== "observed") return { status: "waiting", receipt };
-      if (files.found) return { status: "refused", reason: "unrecoverable-files" };
       if (this.#git.findCleanupHazard === undefined) {
         return { status: "refused", reason: "unverified" };
       }
@@ -1124,7 +1181,12 @@ export class ManagedWorktreeReclaimService {
       if (hazard.hazard === "unsupported") {
         return { status: "refused", reason: "unsupported-checkout" };
       }
-      if (trigger === "delivered") {
+      // `inactivity` and `settled` reclaim any clean worktree while keeping its branch.
+      if (triggers.includes("inactivity") || triggers.includes("settled")) {
+        return undefined;
+      }
+      let waiting = false;
+      if (triggers.includes("delivered")) {
         const delivered = (await this.#git.isDelivered?.(
           {
             targetPath: receipt.canonicalWorktreePath,
@@ -1133,13 +1195,67 @@ export class ManagedWorktreeReclaimService {
           },
           signal,
         )) ?? { status: "observed" as const, delivered: false };
-        if (delivered.status !== "observed") return { status: "waiting", receipt };
-        if (!delivered.delivered) return { status: "refused", reason: "undelivered" };
+        if (delivered.status !== "observed") {
+          waiting = true;
+        } else if (delivered.delivered) {
+          return undefined;
+        } else if (this.#isPullRequestMerged !== undefined) {
+          // Squash/rebase merges leave the original commit SHA absent from the
+          // default branch's ancestry. Confirm the branch moved past startPoint
+          // and that the thread's own PR is merged with no newer local commits.
+          const unchanged = await this.#git.isUnchanged?.(
+            { targetPath: receipt.canonicalWorktreePath, startPoint: receipt.expectedHead },
+            signal,
+          );
+          const hasOwnCommits =
+            unchanged === undefined
+              ? true
+              : unchanged.status === "observed" && !unchanged.unchanged;
+          if (hasOwnCommits) {
+            const targetPath = receipt.canonicalWorktreePath;
+            if (
+              await this.#isPullRequestMerged({
+                threadId: receipt.threadId,
+                branch,
+                head,
+                ...(this.#git.isCommitIncludedIn === undefined
+                  ? {}
+                  : {
+                      isCommitIncludedIn: async (commit: string, descendant: string) => {
+                        const included = await this.#git.isCommitIncludedIn?.(
+                          { targetPath, commit, descendant },
+                          signal,
+                        );
+                        return included?.status === "observed" && included.included;
+                      },
+                    }),
+              })
+            ) {
+              return undefined;
+            }
+          }
+        }
       }
+      if (triggers.includes("unchanged")) {
+        if (this.#git.isUnchanged === undefined) {
+          return { status: "refused", reason: "unverified" };
+        }
+        const unchanged = await this.#git.isUnchanged(
+          { targetPath: receipt.canonicalWorktreePath, startPoint: receipt.expectedHead },
+          signal,
+        );
+        if (unchanged.status !== "observed") {
+          waiting = true;
+        } else if (unchanged.unchanged) {
+          return undefined;
+        }
+      }
+      return waiting
+        ? { status: "waiting", receipt }
+        : { status: "refused", reason: "undelivered" };
     } catch {
       return { status: "interrupted", receipt };
     }
-    return undefined;
   }
 
   async #finishReclaim(

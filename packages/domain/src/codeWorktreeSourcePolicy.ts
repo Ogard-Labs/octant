@@ -34,8 +34,16 @@ export function selectWorktreeRemote(facts: WorktreeRemoteFacts): WorktreeRemote
     : { status: "unavailable", reason: "ambiguous" };
 }
 
-/** New managed worktrees default to the fresh remote source when a usable remote exists. */
-export function defaultStartFromOrigin(facts: WorktreeRemoteFacts): boolean {
+/**
+ * New managed worktrees default to the fresh remote source when a usable
+ * remote exists, unless the person's worktree settings explicitly turned
+ * "Start from remote" off (globally or for this Project).
+ */
+export function defaultStartFromOrigin(
+  facts: WorktreeRemoteFacts,
+  preference?: boolean | undefined,
+): boolean {
+  if (preference === false) return false;
   return selectWorktreeRemote(facts).status === "selected";
 }
 

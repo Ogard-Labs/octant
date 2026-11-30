@@ -9,6 +9,8 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
 import { decodeWorkThreadId, type WorkThread } from "@octant/contracts/work-threads";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
   deriveDeliveryBranch,
   defaultPermissionModeFor,
@@ -381,15 +383,83 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       prepared.checkout.head.kind === "branch"
         ? String(prepared.checkout.head.name)
         : PLAIN_FOLDER_BASE_BRANCH;
-    const branchPrefix = currentSettings.worktrees?.branchPrefix;
+    const projectWorktrees = resolveWorktreeSettingsForProject(
+      currentSettings.worktrees,
+      currentProject.id,
+    );
+    const branchPrefix = projectWorktrees.branchPrefix;
     // A worktree needs a repository, so a plain folder is worked in place.
     const workspace = plainFolder
       ? "current-checkout"
       : (currentProject.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
     const existingBranches =
       workspace === "managed-worktree"
-        ? await takenBranchNames(controller.execute, currentProject.id, branchPrefix)
+        ? await takenBranchNames(
+            controller.execute,
+            currentProject.id,
+            branchPrefix ??
+              (projectWorktrees.branchNaming === "prompt" ||
+              projectWorktrees.branchNaming === "semantic-model"
+                ? "octant/"
+                : undefined),
+          )
         : [];
+    let branchIntent = deriveDeliveryBranch({
+      baseBranch,
+      shortId: threadId.slice(0, 8),
+      prefix: branchPrefix,
+      naming:
+        workspace === "managed-worktree" && projectWorktrees.branchNaming === "prompt"
+          ? "prompt"
+          : "short-id",
+      prompt: text,
+      existingBranches,
+    });
+    if (workspace === "managed-worktree" && projectWorktrees.branchNaming === "semantic-model") {
+      const draft = promptForNameSuggestion(text);
+      let suggestedSemantic = false;
+      if (draft !== "") {
+        try {
+          const suggested = await controller.execute(
+            {
+              kind: "suggest-code-worktree-branch",
+              projectId: currentProject.id,
+              providerInstanceId: model.providerInstanceId,
+              modelId: model.modelId,
+              draft,
+              semantic: true,
+            },
+            AbortSignal.timeout(5_000),
+          );
+          if (suggested?.kind === "worktree-branch-suggested") {
+            branchIntent = deriveDeliveryBranch({
+              baseBranch,
+              shortId: threadId.slice(0, 8),
+              prefix: branchPrefix,
+              naming: suggested.semanticPrefix !== undefined ? "semantic-model" : "prompt",
+              ...(suggested.semanticPrefix === undefined
+                ? {}
+                : { semanticPrefix: suggested.semanticPrefix }),
+              prompt: suggested.words,
+              existingBranches,
+            });
+            suggestedSemantic = true;
+          }
+        } catch {
+          // Fall back to prompt-based naming when the model is unavailable or times out.
+        }
+      }
+      if (!suggestedSemantic) {
+        branchIntent = deriveDeliveryBranch({
+          baseBranch,
+          shortId: threadId.slice(0, 8),
+          prefix: branchPrefix,
+          naming: "prompt",
+          prompt: text,
+          existingBranches,
+        });
+      }
+    }
     // The same planner a local start screen uses, so a Project whose default is
     // a dedicated worktree gets one here too instead of the current checkout.
     const plan = planCodeThreadCreate({
@@ -400,16 +470,12 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
         ...(access.autoApprove ? { autoApprove: true } : {}),
         workspace,
         worktreeSource: {
-          startFromOrigin: remote.status === "selected",
+          startFromOrigin:
+            projectWorktrees.startFromOrigin !== false && remote.status === "selected",
           remoteName: remote.status === "selected" ? remote.remoteName : "",
         },
         deliveryTarget: {
-          branchIntent: deriveDeliveryBranch({
-            baseBranch,
-            shortId: threadId.slice(0, 8),
-            prefix: branchPrefix,
-            existingBranches,
-          }),
+          branchIntent,
           // A repository with no remote still needs a name here; Git's own
           // default is the one the host's own thread starts use, and a draft
           // diff falls back to the local base branch when no such remote exists.

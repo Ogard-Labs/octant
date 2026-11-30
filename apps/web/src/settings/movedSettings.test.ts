@@ -234,6 +234,19 @@ describe("a link written for an earlier Settings layout", () => {
     },
   );
 
+  it.each([
+    "code-worktree-branch-prefix",
+    "code-worktree-branch-naming",
+    "code-worktree-cleanup-archive",
+    "code-worktree-cleanup-merged",
+    "code-worktree-cleanup-inactivity",
+    "code-worktree-cleanup-days",
+  ])("lands Code's %s on the Worktrees page", (setting) => {
+    const link = currentSettingsLink({ section: "code", setting: settingId(setting) });
+    expect(link).toEqual({ section: "worktrees", setting });
+    expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
+  });
+
   it("keeps a sandbox scope the link carried", () => {
     expect(
       currentSettingsLink({

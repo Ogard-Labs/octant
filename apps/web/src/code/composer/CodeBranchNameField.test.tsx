@@ -54,4 +54,34 @@ describe("CodeBranchNameField", () => {
       '"taken" was not used. A branch with that name already exists.',
     );
   });
+
+  it("explains automatic semantic prefix selection when semantic naming is active", () => {
+    const { rerender } = render(
+      <CodeBranchNameField
+        chosen={false}
+        modelLabel="Claude Sonnet"
+        onEdit={() => undefined}
+        onSuggest={() => undefined}
+        semanticNaming
+        suggestDisabled={false}
+        suggestion="idle"
+        value="octant/login-fix"
+      />,
+    );
+    expect(screen.getByText(/Semantic prefix \(model\) is on/)).toBeVisible();
+
+    rerender(
+      <CodeBranchNameField
+        chosen
+        modelLabel="Claude Sonnet"
+        onEdit={() => undefined}
+        onSuggest={() => undefined}
+        semanticNaming
+        suggestDisabled={false}
+        suggestion="idle"
+        value="fix/login-timeout"
+      />,
+    );
+    expect(screen.queryByText(/Semantic prefix \(model\) is on/)).toBeNull();
+  });
 });

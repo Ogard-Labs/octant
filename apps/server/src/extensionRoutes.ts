@@ -7,6 +7,7 @@ import {
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
+import { CodeWorktreeLocation } from "@octant/contracts/code";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
@@ -217,21 +218,35 @@ export function createExtensionRouteHandler(options: {
       if (body.kind === "too-large") {
         return response(failure("invalid", "Extension request is too large."), 413, null);
       }
-      if (
-        body.kind !== "ok" ||
-        (!hasExactKeys(body.value, ["absolutePath", "windowId"]) &&
-          !(
-            hasExactKeys(body.value, ["absolutePath", "windowId", "purpose"]) &&
-            body.value.purpose === "skill-folder"
-          ))
-      ) {
+      const payload:
+        | Readonly<{
+            absolutePath: unknown;
+            windowId: unknown;
+            purpose?: "skill-folder" | "worktree-location";
+          }>
+        | undefined =
+        body.kind === "ok" && hasExactKeys(body.value, ["absolutePath", "windowId"])
+          ? {
+              absolutePath: body.value.absolutePath,
+              windowId: body.value.windowId,
+            }
+          : body.kind === "ok" &&
+              hasExactKeys(body.value, ["absolutePath", "windowId", "purpose"]) &&
+              (body.value.purpose === "skill-folder" || body.value.purpose === "worktree-location")
+            ? {
+                absolutePath: body.value.absolutePath,
+                windowId: body.value.windowId,
+                purpose: body.value.purpose,
+              }
+            : undefined;
+      if (payload === undefined) {
         return response(failure("invalid", "Local plugin receipt request is invalid."), 400, null);
       }
-      const absolutePath = body.value.absolutePath;
+      const absolutePath = payload.absolutePath;
       if (typeof absolutePath !== "string" || !isAbsolute(absolutePath)) {
         return response(failure("invalid", "Local plugin path must be absolute."), 400, null);
       }
-      if (!admitsWindow(admission, body.value.windowId)) {
+      if (!admitsWindow(admission, payload.windowId)) {
         return response(
           failure("unauthorized", "Local plugin folder receipt is unauthorized."),
           401,
@@ -240,10 +255,10 @@ export function createExtensionRouteHandler(options: {
       }
       try {
         const receipt = options.localPluginImportReceipts.issue({
-          windowId: String(decodeWindowId(body.value.windowId)),
+          windowId: String(decodeWindowId(payload.windowId)),
           absolutePath,
           now: now(),
-          ...(body.value.purpose === "skill-folder" ? { purpose: "skill-folder" as const } : {}),
+          ...(payload.purpose === undefined ? {} : { purpose: payload.purpose }),
         });
         return Response.json(receipt, { status: 201 });
       } catch {
@@ -385,13 +400,19 @@ export function createExtensionRouteHandler(options: {
         return response(failure("failed", "Extension snapshot failed."), 500, origin);
       }
     }
-    if (url.pathname === "/api/extensions/skill-folder-selection") {
+    if (
+      url.pathname === "/api/extensions/skill-folder-selection" ||
+      url.pathname === "/api/extensions/worktree-folder-selection"
+    ) {
+      const isWorktree = url.pathname === "/api/extensions/worktree-folder-selection";
+      const purpose = isWorktree ? ("worktree-location" as const) : ("skill-folder" as const);
+      const label = isWorktree ? "worktree" : "skill";
       if (
         principalContext.principal.kind !== "local-window" ||
         options.localPluginImportReceipts === undefined
       )
         return response(
-          failure("unauthorized", "Choose a skill folder in the local desktop window."),
+          failure("unauthorized", `Choose a ${label} folder in the local desktop window.`),
           401,
           origin,
         );
@@ -403,7 +424,7 @@ export function createExtensionRouteHandler(options: {
         !hasExactKeys(body.value, ["receiptId"]) ||
         typeof body.value.receiptId !== "string"
       )
-        return response(failure("invalid", "Skill folder receipt is invalid."), 400, origin);
+        return response(failure("invalid", `Folder receipt is invalid.`), 400, origin);
       try {
         const current = resolveLocalWindowPrincipal({
           request,
@@ -413,26 +434,26 @@ export function createExtensionRouteHandler(options: {
         });
         if (current.windowId !== principalContext.principal.windowId) throw new Error("changed");
       } catch {
-        return response(
-          failure("unauthorized", "Skill folder selection is unauthorized."),
-          401,
-          origin,
-        );
+        return response(failure("unauthorized", `Folder selection is unauthorized.`), 401, origin);
       }
       const path = options.localPluginImportReceipts.consume({
         receiptId: body.value.receiptId,
         windowId: String(principalContext.principal.windowId),
-        purpose: "skill-folder",
+        purpose,
         now: now(),
       });
       try {
-        const folderPath = Schema.decodeUnknownSync(SkillFolderPath)(path);
+        const folderPath = isWorktree
+          ? Schema.decodeUnknownSync(CodeWorktreeLocation)(path)
+          : Schema.decodeUnknownSync(SkillFolderPath)(path);
         return Response.json({ folderPath }, { status: 200, headers: corsHeaders(origin) });
       } catch {
         return response(
           failure(
             "invalid",
-            "Skill folder receipt expired or is unavailable. Choose the folder again.",
+            isWorktree
+              ? "Worktree folder receipt expired or chose an unusable folder (such as a filesystem root). Choose another folder."
+              : "Skill folder receipt expired or is unavailable. Choose the folder again.",
           ),
           400,
           origin,

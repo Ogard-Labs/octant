@@ -1,6 +1,7 @@
 import { branchNameTaken } from "@octant/domain/code-worktree-naming";
 import { mkdir, rmdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type {
   BindingRevisionId,
   CodeCheckoutId,
@@ -21,6 +22,7 @@ import {
 import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptStore";
 import {
   branchRef,
+  expandWorktreeLocation,
   hasAmbiguousInventory,
   type ManagedWorktreeAuthorityPort,
   type ManagedWorktreeFileSystemPort,
@@ -113,6 +115,9 @@ export interface ManagedWorktreeSetServiceOptions {
   readonly filesystem: ManagedWorktreeFileSystemPort;
   readonly git: ManagedWorktreeGitPort;
   readonly authority: ManagedWorktreeAuthorityPort;
+  /** Optional host-configured base folder where new worktree sets are created for a Project. */
+  readonly worktreeBaseDirectory?: (projectId: ProjectId) => string | undefined;
+  readonly homeDirectory?: () => string;
   readonly now?: () => number;
   readonly clock?: () => string;
   /** Optional override for tests; production creates `layoutRoot` with `mkdir`. */
@@ -130,6 +135,7 @@ interface FreshMemberContext {
 
 interface FreshSetContext {
   readonly layoutRoot: string;
+  readonly customWorktreeRoot?: string;
   readonly parent: ManagedRootParent;
   readonly members: ReadonlyArray<FreshMemberContext>;
 }
@@ -161,6 +167,8 @@ export class ManagedWorktreeSetService {
   readonly #filesystem: ManagedWorktreeFileSystemPort;
   readonly #git: ManagedWorktreeGitPort;
   readonly #authority: ManagedWorktreeAuthorityPort;
+  readonly #worktreeBaseDirectory: ((projectId: ProjectId) => string | undefined) | undefined;
+  readonly #homeDirectory: () => string;
   readonly #now: () => number;
   readonly #setupRecipe: ManagedWorktreeSetServiceOptions["setupRecipe"];
   readonly #makeLayoutRoot: (layoutRoot: string) => Promise<void>;
@@ -173,6 +181,8 @@ export class ManagedWorktreeSetService {
     this.#filesystem = options.filesystem;
     this.#git = options.git;
     this.#authority = options.authority;
+    this.#worktreeBaseDirectory = options.worktreeBaseDirectory;
+    this.#homeDirectory = options.homeDirectory ?? homedir;
     this.#now = options.now ?? Date.now;
     this.#setupRecipe = options.setupRecipe;
     this.#makeLayoutRoot =
@@ -281,6 +291,9 @@ export class ManagedWorktreeSetService {
         projectId: String(input.projectId),
         projectMainRoot: input.projectMainRoot,
         layoutRoot: fresh.context.layoutRoot,
+        ...(fresh.context.customWorktreeRoot === undefined
+          ? {}
+          : { customWorktreeRoot: fresh.context.customWorktreeRoot }),
         memberReceiptIds: memberIds,
       });
     } catch {
@@ -486,6 +499,7 @@ export class ManagedWorktreeSetService {
         set.projectId,
         set.threadId,
         set.layoutRoot,
+        set.customWorktreeRoot,
       )
     ) {
       return { status: "refused", reason: "mismatched" };
@@ -875,7 +889,32 @@ export class ManagedWorktreeSetService {
       seenRepositories.add(String(member.repositoryId));
     }
 
-    const parentPath = dirname(input.projectMainRoot);
+    const configuredLocation = this.#worktreeBaseDirectory?.(input.projectId);
+    let customWorktreeRoot: string | undefined;
+    let parentPath: string;
+    if (configuredLocation !== undefined) {
+      const expanded = expandWorktreeLocation(configuredLocation, this.#homeDirectory());
+      if (expanded === undefined || isFilesystemRoot(expanded)) {
+        return { status: "refused", reason: "location-unavailable" };
+      }
+      parentPath = expanded;
+    } else {
+      parentPath = dirname(input.projectMainRoot);
+    }
+    if (configuredLocation !== undefined && this.#filesystem.ensureParentDirectory !== undefined) {
+      let ensured: Awaited<
+        ReturnType<NonNullable<ManagedWorktreeFileSystemPort["ensureParentDirectory"]>>
+      >;
+      try {
+        ensured = await this.#filesystem.ensureParentDirectory(parentPath, signal);
+      } catch {
+        return { status: "interrupted" };
+      }
+      if (ensured.status === "failed") return { status: "waiting" };
+      if (ensured.status === "unavailable") {
+        return { status: "refused", reason: "location-unavailable" };
+      }
+    }
     let parentObservation: Awaited<ReturnType<ManagedWorktreeFileSystemPort["observeParent"]>>;
     try {
       parentObservation = await this.#filesystem.observeParent(parentPath, signal);
@@ -883,10 +922,23 @@ export class ManagedWorktreeSetService {
       return { status: "interrupted" };
     }
     if (parentObservation.status === "failed") return { status: "waiting" };
-    if (
-      parentObservation.status !== "available" ||
-      parentObservation.parent.canonicalPath !== parentPath
-    ) {
+    if (parentObservation.status !== "available") {
+      return {
+        status: "refused",
+        reason: configuredLocation !== undefined ? "location-unavailable" : "repository-mismatch",
+      };
+    }
+    if (configuredLocation !== undefined) {
+      const canonicalRoot = parentObservation.parent.canonicalPath;
+      if (
+        isFilesystemRoot(canonicalRoot) ||
+        isInsidePath(canonicalRoot, input.projectMainRoot) ||
+        input.members.some((member) => isInsidePath(canonicalRoot, member.repositoryRoot))
+      ) {
+        return { status: "refused", reason: "location-unavailable" };
+      }
+      customWorktreeRoot = canonicalRoot;
+    } else if (parentObservation.parent.canonicalPath !== parentPath) {
       return { status: "refused", reason: "repository-mismatch" };
     }
 
@@ -894,6 +946,7 @@ export class ManagedWorktreeSetService {
       input.projectMainRoot,
       String(input.projectId),
       String(input.threadId),
+      customWorktreeRoot,
     );
     try {
       if (await this.#filesystem.pathExists(layoutRoot, signal)) {
@@ -1011,11 +1064,22 @@ export class ManagedWorktreeSetService {
       status: "available",
       context: {
         layoutRoot,
+        ...(customWorktreeRoot === undefined ? {} : { customWorktreeRoot }),
         parent: parentObservation.parent,
         members,
       },
     };
   }
+}
+
+function isFilesystemRoot(path: string): boolean {
+  const resolved = resolve(path);
+  return resolved === dirname(resolved);
+}
+
+function isInsidePath(candidate: string, ancestor: string): boolean {
+  const rel = relative(resolve(ancestor), resolve(candidate));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
 function validIntent(value: string, maximumLength: number): boolean {

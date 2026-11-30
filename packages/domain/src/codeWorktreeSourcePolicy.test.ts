@@ -80,6 +80,16 @@ describe("selectWorktreeRemote", () => {
 });
 
 describe("defaultStartFromOrigin", () => {
+  it("respects an explicit settings preference while still failing closed when no remote exists", () => {
+    const withRemote: WorktreeRemoteFacts = { remotes: ["origin"] };
+    expect(defaultStartFromOrigin(withRemote)).toBe(true);
+    expect(defaultStartFromOrigin(withRemote, true)).toBe(true);
+    expect(defaultStartFromOrigin(withRemote, false)).toBe(false);
+    expect(defaultStartFromOrigin({ remotes: [] }, true)).toBe(false);
+  });
+});
+
+describe("defaultStartFromOrigin", () => {
   it("defaults on when a usable remote is selectable", () => {
     expect(defaultStartFromOrigin({ remotes: ["origin"] })).toBe(true);
   });

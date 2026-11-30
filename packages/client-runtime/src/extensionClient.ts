@@ -44,6 +44,8 @@ export interface ExtensionClientOptions {
 export interface ExtensionClient {
   /** Local person only: resolves a one-use native skill-purpose receipt, granting no enablement. */
   resolveSkillFolder?(receiptId: string, signal?: AbortSignal): Promise<string>;
+  /** Local person only: resolves a one-use native worktree-location receipt into an absolute path. */
+  resolveWorktreeFolder?(receiptId: string, signal?: AbortSignal): Promise<string>;
   snapshot(): Promise<ExtensionSnapshot>;
   effectiveState(query: ExtensionEffectiveStateQuery): Promise<ExtensionEffectiveSnapshot>;
   execute(command: ExtensionCommand, signal?: AbortSignal): Promise<ExtensionCommandResult>;
@@ -128,6 +130,27 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
       const result = await request(
         fetch,
         new URL("/api/extensions/skill-folder-selection", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ receiptId }),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(SkillFolderSelection),
+      );
+      return result.folderPath;
+    },
+    async resolveWorktreeFolder(receiptId, signal) {
+      if (!toolGrantsAvailable || !/^[A-Za-z0-9_-]{43}$/.test(receiptId)) {
+        throw new ExtensionClientFailure(
+          "invalid",
+          "Choose a worktree folder in the local desktop window.",
+        );
+      }
+      const { SkillFolderSelection } = await loadExtensionRpc();
+      const result = await request(
+        fetch,
+        new URL("/api/extensions/worktree-folder-selection", options.baseUrl).toString(),
         {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },

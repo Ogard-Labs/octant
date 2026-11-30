@@ -158,6 +158,7 @@ describe("octantSettingsRegistry", () => {
       "keybindings",
       "chat-work",
       "code",
+      "worktrees",
       "providers",
       "harness",
       "voice",
@@ -570,19 +571,30 @@ describe("octantSettingsRegistry", () => {
       "code-auto-reviewer",
       "code-strict",
       "code-terminal-shell",
+      "code-editor-executable",
+      "code-editor-arguments",
+      "xcode-build-data",
+      "open-in-applications",
+    ]);
+    const worktrees = octantSettingsRegistry.sections.find((section) => section.id === "worktrees");
+    expect(worktrees?.settings.map((setting) => setting.id)).toEqual([
+      "code-worktree-scope",
+      "code-worktree-location",
+      "code-worktree-start-from-origin",
       "code-worktree-branch-prefix",
       "code-worktree-branch-naming",
       "code-worktree-cleanup-archive",
       "code-worktree-cleanup-merged",
       "code-worktree-cleanup-inactivity",
       "code-worktree-cleanup-days",
-      "code-editor-executable",
-      "code-editor-arguments",
+      "code-worktree-cleanup-settled",
+      "code-worktree-cleanup-settled-days",
+      "code-worktree-cleanup-unchanged",
+      "code-worktree-cleanup-ignored-files",
+      "code-worktree-cleanup-run-now",
       "archived-worktrees",
       "cleaned-up-worktrees",
       "host-worktrees",
-      "xcode-build-data",
-      "open-in-applications",
     ]);
   });
 

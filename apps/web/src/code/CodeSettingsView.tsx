@@ -30,7 +30,6 @@ import { useHostPlatform } from "../platform";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantFieldError } from "../ui/base/OctantField";
-import { CodeWorktreeSettingsSection } from "./CodeWorktreeSettingsSection";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -809,11 +808,6 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
           <CodeSettingsFeedbackSlot feedback={feedback} section="terminal" />
         </SettingsSection>
       ) : null}
-      <CodeWorktreeSettingsSection
-        focusedSetting={props.focusedSetting}
-        onUpdate={props.onUpdate}
-        settings={props.settings}
-      />
       <SettingsSection title="External editor">
         <div className="setgroup">
           <SettingRow

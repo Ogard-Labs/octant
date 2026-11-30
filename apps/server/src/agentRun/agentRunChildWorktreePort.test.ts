@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import {
   decodeCodeCheckoutIdentity,
   decodeChildWorktreeSnapshotData,
+  decodeProjectId,
   type ChildWorktreeSnapshotData,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -685,5 +686,103 @@ describe("a child run's parent checkout", () => {
     for (const state of ["cleanup-pending", "reclaimed", "restoring"] as const) {
       await expect(resolve(state), state).resolves.toBeUndefined();
     }
+  });
+
+  it("prepares, confirms, verifies, and resolves a child worktree in a custom location even after the location setting changes", async () => {
+    const f = await fixture();
+    const customLocation = join(f.root, "custom-worktrees");
+    let configuredLocation: string | undefined = customLocation;
+    const ports = createManagedWorktreeNodePorts();
+    const service = new ManagedWorktreeService({
+      grants: new ManagedRootGrantStore(),
+      receipts: f.managedReceipts,
+      ...ports,
+      authority: { observeCleanupEligibility: async () => ({ status: "unavailable" }) },
+      worktreeBaseDirectory: () => configuredLocation,
+    });
+    const port = createAgentRunChildWorktreePort({
+      service,
+      repository: ports.repository,
+      observeExecutionIdentity: observeManagedWorktreeExecutionIdentity,
+      loadReceipt: (id) => f.managedReceipts.load(id),
+      findActive: (lookup) => f.managedReceipts.findActive(lookup),
+    });
+    const workspace = new AgentRunWorkspaceService({
+      receipts: f.workspaceReceipts,
+      childWorktree: port,
+    });
+
+    const prepared = await workspace.prepare({
+      requestId,
+      windowId,
+      parent: f.parent,
+      code: f.code,
+    });
+    if (prepared.status !== "prepared" || prepared.workspace.kind !== "code-worktree") {
+      throw new Error(`expected prepared custom child worktree, got ${prepared.status}`);
+    }
+    const canonicalCustom = await realpath(customLocation);
+
+    // Clear the location setting after creation; confirm, verifyExecution, ownedHead,
+    // preparationReceipt, and child thread id resolution must all keep working.
+    configuredLocation = undefined;
+    const confirmed = await port.confirm({
+      requestId,
+      parentThreadId,
+      repositoryId: f.code.repositoryId,
+      repositoryRoot: f.code.repositoryRoot,
+      parentCheckoutRoot: f.code.parentCheckoutRoot,
+      startingRevision: f.code.startPoint,
+      worktreeReceiptId: prepared.workspace.worktreeReceiptId,
+    });
+    if (confirmed.status !== "confirmed") {
+      throw new Error(`expected confirmed custom child worktree, got ${confirmed.status}`);
+    }
+    expect(confirmed.worktreeRoot.startsWith(canonicalCustom)).toBe(true);
+
+    const verified = await port.verifyExecution({
+      requestId,
+      parentThreadId,
+      repositoryId: f.code.repositoryId,
+      repositoryRoot: f.code.repositoryRoot,
+      parentCheckoutRoot: f.code.parentCheckoutRoot,
+      worktreeRoot: confirmed.worktreeRoot,
+      signal: new AbortController().signal,
+    });
+    expect(verified.status).toBe("verified");
+
+    const head = await port.ownedHead({
+      requestId,
+      parentThreadId,
+      repositoryId: f.code.repositoryId,
+      repositoryRoot: f.code.repositoryRoot,
+      worktreeRoot: confirmed.worktreeRoot,
+      signal: new AbortController().signal,
+    });
+    expect(head).toBe(f.code.startPoint);
+
+    const prepReceipt = await port.preparationReceipt({
+      requestId,
+      parentThreadId,
+      repositoryId: f.code.repositoryId,
+      repositoryRoot: f.code.repositoryRoot,
+      parentCheckoutRoot: f.code.parentCheckoutRoot,
+    });
+    expect(prepReceipt?.canonicalWorktreePath).toBe(confirmed.worktreeRoot);
+
+    const resolvedChildId = resolveAgentRunChildWorktreeThreadId({
+      parentThreadId,
+      requestId,
+      repositoryId: f.code.repositoryId,
+      workspace: {
+        kind: "code-worktree",
+        mode: "code",
+        projectId: decodeProjectId(projectId),
+        checkoutRoot: confirmed.checkoutRoot,
+        worktreeRoot: confirmed.worktreeRoot,
+        verified: true,
+      },
+    });
+    expect(resolvedChildId).toBe(deriveAgentRunChildWorktreeThreadId(parentThreadId, requestId));
   });
 });

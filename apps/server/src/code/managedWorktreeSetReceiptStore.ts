@@ -47,6 +47,12 @@ export interface ManagedWorktreeSetReceipt {
   readonly projectId: string;
   readonly projectMainRoot: string;
   readonly layoutRoot: string;
+  /**
+   * Canonical custom worktree base folder when this set was created under a
+   * host-configured location rather than beside `projectMainRoot`. Persisted
+   * so cleanup and thread purge keep recognizing the set if settings change.
+   */
+  readonly customWorktreeRoot?: string;
   readonly memberReceiptIds: ReadonlyArray<string>;
   readonly state: ManagedWorktreeSetState;
   readonly createdAt: string;
@@ -107,20 +113,38 @@ export interface ManagedWorktreeSetReceiptStoreOptions {
  * The directory under this host's managed-worktrees folder that holds shared
  * thread folders for multi-repository worktree sets of one Code Project.
  */
-export function managedWorktreeSetRoot(projectMainRoot: string, projectId: string): string {
-  return join(dirname(projectMainRoot), managedWorktreeHostScope().folderName, "sets", projectId);
+export function managedWorktreeSetRoot(
+  projectMainRoot: string,
+  projectId: string,
+  customWorktreeRoot?: string,
+): string {
+  const base = customWorktreeRoot ?? dirname(projectMainRoot);
+  return join(base, managedWorktreeHostScope().folderName, "sets", projectId);
 }
 
 /**
  * Every directory a Code Project's worktree sets on this host may sit under
- * (including any recognized predecessor host scope folder).
+ * (including any recognized predecessor host scope folder and recorded custom
+ * worktree root).
  */
 export function recognizedManagedWorktreeSetRoots(
   projectMainRoot: string,
   projectId: string,
+  customWorktreeRoot?: string,
 ): ReadonlyArray<string> {
-  return managedWorktreeHostScope().recognized.map((names) =>
-    join(dirname(projectMainRoot), names.folderName, "sets", projectId),
+  const bases = [dirname(projectMainRoot)];
+  if (
+    customWorktreeRoot !== undefined &&
+    isAbsolute(customWorktreeRoot) &&
+    resolve(customWorktreeRoot) !== dirname(resolve(customWorktreeRoot))
+  ) {
+    const resolved = resolve(customWorktreeRoot);
+    if (!bases.includes(resolved)) bases.push(resolved);
+  }
+  return bases.flatMap((base) =>
+    managedWorktreeHostScope().recognized.map((names) =>
+      join(base, names.folderName, "sets", projectId),
+    ),
   );
 }
 
@@ -134,8 +158,9 @@ export function managedWorktreeSetLayoutRoot(
   projectMainRoot: string,
   projectId: string,
   threadId: string,
+  customWorktreeRoot?: string,
 ): string {
-  return join(managedWorktreeSetRoot(projectMainRoot, projectId), threadId);
+  return join(managedWorktreeSetRoot(projectMainRoot, projectId, customWorktreeRoot), threadId);
 }
 
 export function recognizedManagedWorktreeSetLayoutRoot(
@@ -143,8 +168,9 @@ export function recognizedManagedWorktreeSetLayoutRoot(
   projectId: string,
   threadId: string,
   layoutRoot: string,
+  customWorktreeRoot?: string,
 ): boolean {
-  return recognizedManagedWorktreeSetRoots(projectMainRoot, projectId).some(
+  return recognizedManagedWorktreeSetRoots(projectMainRoot, projectId, customWorktreeRoot).some(
     (root) => join(root, threadId) === layoutRoot,
   );
 }
@@ -304,8 +330,11 @@ const requiredSetFields = [
 export function decodeManagedWorktreeSetReceipt(value: unknown): ManagedWorktreeSetReceipt {
   if (
     !isRecord(value) ||
-    Object.keys(value).length !== requiredSetFields.length ||
     requiredSetFields.some((field) => !(field in value)) ||
+    Object.keys(value).some(
+      (field) =>
+        !(requiredSetFields as readonly string[]).includes(field) && field !== "customWorktreeRoot",
+    ) ||
     value.version !== RECEIPT_VERSION ||
     value.kind !== "worktree-set" ||
     !isUuid(value.setId) ||
@@ -313,6 +342,7 @@ export function decodeManagedWorktreeSetReceipt(value: unknown): ManagedWorktree
     !isUuid(value.projectId) ||
     !isCanonicalPath(value.projectMainRoot) ||
     !isCanonicalPath(value.layoutRoot) ||
+    (value.customWorktreeRoot !== undefined && !isCanonicalPath(value.customWorktreeRoot)) ||
     !Array.isArray(value.memberReceiptIds) ||
     value.memberReceiptIds.length < 1 ||
     value.memberReceiptIds.length > 16 ||
@@ -332,6 +362,9 @@ export function decodeManagedWorktreeSetReceipt(value: unknown): ManagedWorktree
     projectId: value.projectId,
     projectMainRoot: value.projectMainRoot,
     layoutRoot: value.layoutRoot,
+    ...(value.customWorktreeRoot === undefined
+      ? {}
+      : { customWorktreeRoot: value.customWorktreeRoot as string }),
     memberReceiptIds: [...value.memberReceiptIds],
     state: value.state,
     createdAt: value.createdAt,
@@ -472,6 +505,7 @@ export class ManagedWorktreeSetReceiptStore {
     readonly projectId: string;
     readonly projectMainRoot: string;
     readonly layoutRoot: string;
+    readonly customWorktreeRoot?: string;
     readonly memberReceiptIds: ReadonlyArray<string>;
   }): Promise<ManagedWorktreeSetReceipt> {
     const setId = input.setId ?? this.#uuid();
@@ -484,6 +518,9 @@ export class ManagedWorktreeSetReceiptStore {
       projectId: input.projectId,
       projectMainRoot: input.projectMainRoot,
       layoutRoot: input.layoutRoot,
+      ...(input.customWorktreeRoot === undefined
+        ? {}
+        : { customWorktreeRoot: input.customWorktreeRoot }),
       memberReceiptIds: [...input.memberReceiptIds],
       state: "creating",
       createdAt: timestamp,

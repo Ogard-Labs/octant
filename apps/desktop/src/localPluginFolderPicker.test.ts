@@ -71,6 +71,44 @@ describe("createLocalPluginFolderPicker", () => {
       }),
     );
   });
+  it("mints a worktree-location purpose receipt with createDirectory enabled while returning no path to the renderer", async () => {
+    const window = { isDestroyed: () => false };
+    const fetch = vi.fn(async () =>
+      Response.json({ receiptId: "W".repeat(43), expiresAt: 1000 }, { status: 201 }),
+    );
+    const showOpenDialog = vi.fn(async () => ({
+      canceled: false,
+      filePaths: ["/Volumes/Data/Worktrees"],
+    }));
+    const picker = createLocalPluginFolderPicker({
+      brokerHeaders: () => ({ "x-octant-desktop-secret": "fixture-secret" }),
+      dialog: { showOpenDialog },
+      fetch,
+      resolveOwnedWindow: () => window,
+      serverUrl: "http://127.0.0.1:1",
+      windowId: "44000000-0000-4000-8000-000000000001",
+    });
+    const result = await picker({ sender: {} }, "worktree-location");
+    expect(result).toMatchObject({
+      kind: "selected",
+      receiptId: "W".repeat(43),
+      displayName: "Worktrees",
+    });
+    expect(JSON.stringify(result)).not.toContain("/Volumes/Data/Worktrees");
+    expect(showOpenDialog).toHaveBeenCalledWith(window, {
+      properties: ["openDirectory", "createDirectory", "dontAddToRecent"],
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        body: JSON.stringify({
+          windowId: "44000000-0000-4000-8000-000000000001",
+          absolutePath: "/Volumes/Data/Worktrees",
+          purpose: "worktree-location",
+        }),
+      }),
+    );
+  });
   it("refuses a skill selection if its native window is destroyed while the picker is open", async () => {
     let destroyed = false;
     const window = { isDestroyed: () => destroyed };

@@ -704,6 +704,7 @@ export function startOctantServer(
       managedWorktreeService,
       managedWorktreeSetService,
       managedWorktreeReclaim,
+      bindPullRequestMergedPredicate,
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
@@ -964,6 +965,7 @@ export function startOctantServer(
       managedWorktreeService,
       managedWorktreeSetService,
       managedWorktreeReclaim,
+      bindPullRequestMergedPredicate,
       managedWorktreeSourcePreview,
       probeProviderForThreads,
       providerFolderDiscoveryPorts,

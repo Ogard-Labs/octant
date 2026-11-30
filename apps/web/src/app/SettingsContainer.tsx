@@ -166,6 +166,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   );
   const selectLocalPluginFolder = props.hostBridge?.selectLocalPluginFolder;
   const selectSkillFolder = props.hostBridge?.selectSkillFolder;
+  const selectWorktreeFolder = props.hostBridge?.selectWorktreeFolder;
   const pickSkillFolder = useMemo(
     () =>
       selectSkillFolder === undefined ||
@@ -182,6 +183,23 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
               : undefined;
           },
     [selectSkillFolder, extensionClient],
+  );
+  const pickWorktreeFolder = useMemo(
+    () =>
+      selectWorktreeFolder === undefined ||
+      extensionClient.resolveWorktreeFolder === undefined ||
+      !extensionClient.toolGrantsAvailable
+        ? undefined
+        : async () => {
+            const selected = await selectWorktreeFolder();
+            return selected.kind === "selected"
+              ? extensionClient.resolveWorktreeFolder?.(
+                  selected.receiptId,
+                  AbortSignal.timeout(15_000),
+                )
+              : undefined;
+          },
+    [selectWorktreeFolder, extensionClient],
   );
   const chatThreads = chatController.bootstrap?.threads;
   const workThreads = workNavigation.bootstrap?.threads;
@@ -276,6 +294,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       projectNames={projectNamesById}
       actProjectNames={actProjectNamesById}
       {...(pickSkillFolder === undefined ? {} : { pickSkillFolder })}
+      {...(pickWorktreeFolder === undefined ? {} : { pickWorktreeFolder })}
       {...(selectLocalPluginFolder === undefined
         ? {}
         : {

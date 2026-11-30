@@ -215,6 +215,8 @@ export interface GhActivePullRequestRow {
   readonly author: string;
   readonly baseBranch: string;
   readonly headBranch: string;
+  /** Commit SHA at the tip of the PR head branch (`headRefOid`), when returned. */
+  readonly headSha?: string;
   readonly updatedAt: string;
   /** When the pull request was opened; absent when the read did not carry a usable time. */
   readonly createdAt?: string;
@@ -275,6 +277,7 @@ const ACTIVE_PR_LIST_FIELDS = [
   "url",
   "baseRefName",
   "headRefName",
+  "headRefOid",
   "isCrossRepository",
   "statusCheckRollup",
   "reviewDecision",
@@ -1676,6 +1679,11 @@ function decodeActivePullRequests(
     const author = loginOf(item.author).trim();
     const baseBranch = typeof item.baseRefName === "string" ? item.baseRefName : "";
     const headBranch = typeof item.headRefName === "string" ? item.headRefName : "";
+    const headSha =
+      typeof item.headRefOid === "string" &&
+      /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(item.headRefOid)
+        ? item.headRefOid.toLowerCase()
+        : undefined;
     const updatedAt = typeof item.updatedAt === "string" ? item.updatedAt : "";
     const url = typeof item.url === "string" ? item.url : "";
     const state = normalizePullRequestState(item.state);
@@ -1708,6 +1716,7 @@ function decodeActivePullRequests(
       author,
       baseBranch,
       headBranch,
+      ...(headSha === undefined ? {} : { headSha }),
       updatedAt,
       ...(createdAt === undefined ? {} : { createdAt }),
       url,

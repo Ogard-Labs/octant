@@ -7,6 +7,12 @@ import { createDiskCleanupRouteHandler } from "../diskCleanupRoutes";
 import { createArchivedWorktreeRouteHandler } from "../archivedWorktreeRoutes";
 import { createArchivedWorktrees } from "../code/archivedWorktrees";
 import { cleanedUpWorktreeOf, createCleanedUpWorktrees } from "../code/cleanedUpWorktrees";
+import {
+  hasAutomaticWorktreeCleanup,
+  resolveWorktreeSettingsForProject,
+} from "@octant/domain/code-worktree-cleanup-policy";
+import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
+import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
 import {
@@ -108,13 +114,19 @@ import {
 } from "../code/pullRequestLinkService";
 import { createFileHelperProcessTransport } from "../code/fileHelperProcessTransport";
 import { FileOperationPort } from "../code/fileOperationPort";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import {
+  assessWorktreeLocation,
+  createManagedWorktreeNodePorts,
+} from "../code/managedWorktreeNodePorts";
 import {
   createImportedCodeThreadProvenance,
   createImportedCodeWorktreePort,
 } from "../code/importedCodeWorktree";
 import { readImportedWorktreeKeys } from "../code/importedWorktreeRecords";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import {
+  expandWorktreeLocation,
+  type ManagedWorktreeRepositoryPort,
+} from "../code/managedWorktreeService";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import {
   readyWorktreeSet,
@@ -927,6 +939,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "managedWorktreeRefsList"
     | "managedWorktreeBranchNames"
     | "managedWorktreeReclaim"
+    | "bindPullRequestMergedPredicate"
     | "managedWorktreeSourcePreview"
     | "probeProviderForThreads"
     | "providerFolderDiscoveryPorts"
@@ -972,6 +985,7 @@ export function wireCode(deps: CodeDependencies) {
     managedWorktreeReclaim,
     managedWorktreeService,
     managedWorktreeSetService,
+    bindPullRequestMergedPredicate,
     managedWorktreeSourcePreview,
     onGithubPullRequestsUnreadable,
     onCheckoutRemoved,
@@ -1062,8 +1076,16 @@ export function wireCode(deps: CodeDependencies) {
           }
           return result;
         }),
-      cleanupOnArchive: () =>
-        persistence.readCodeSettings()?.settings.worktrees?.cleanup?.onArchive !== false,
+      cleanupOnArchive: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup?.onArchive !== false,
+      ignoredFiles: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup?.ignoredFiles,
     });
     const cleanedUpWorktrees = createCleanedUpWorktrees({
       readCodeThreads: () => persistence.readCodeThreads(),
@@ -1082,7 +1104,19 @@ export function wireCode(deps: CodeDependencies) {
       | { readonly at: number; readonly sequences: ReadonlyMap<string, number> }
       | undefined;
     const worktreeReclaimSweep = new WorktreeReclaimSweep({
-      cleanup: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
+      cleanup: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).cleanup,
+      hasAnyCleanup: () => {
+        const worktrees = persistence.readCodeSettings()?.settings.worktrees;
+        if (hasAutomaticWorktreeCleanup(worktrees?.cleanup)) return true;
+        if (worktrees?.byProject === undefined) return false;
+        return Object.values(worktrees.byProject).some((override) =>
+          hasAutomaticWorktreeCleanup(override.cleanup),
+        );
+      },
       threads: () => persistence.readCodeThreads(),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
@@ -1420,6 +1454,18 @@ export function wireCode(deps: CodeDependencies) {
         options.codeService ??
         new CodeService({
           ...projectReportsReader(persistence.connection),
+          checkWorktreeLocation: async (location) => {
+            const expanded = expandWorktreeLocation(location, homedir());
+            if (expanded === undefined) return { status: "invalid" };
+            return assessWorktreeLocation(expanded);
+          },
+          runWorktreeCleanupSweep: async () => {
+            const summary = await worktreeReclaimSweep.runNow();
+            return {
+              reclaimedCount: summary.reclaimed.length,
+              skippedCount: summary.skipped.length,
+            };
+          },
           coordinatorsPerProject: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .coordinatorsPerProject,
@@ -1822,6 +1868,35 @@ export function wireCode(deps: CodeDependencies) {
         }),
     });
     onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithub());
+    bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      if (thread === undefined) return false;
+      const own = ownPullRequestsFromHistory(codeBoardEventStore.summaryForThread(thread.id));
+      const merged = projectPullRequestService.mergedPullRequestRecordsForThread(
+        threadId,
+        (pullRequest) =>
+          threadDeliversPullRequest({
+            thread,
+            own,
+            pullRequest,
+            sameRepository: (projectId, left, right) =>
+              pullRequestLinkService.areSameRepository(projectId, left, right),
+          }),
+      );
+      const normalizedHead = head.toLowerCase();
+      for (const record of merged) {
+        if (record.crossRepository || record.headBranch !== branch) continue;
+        // Require verified commit-identity evidence against the merged PR's
+        // recorded head SHA (fail closed on older snapshots without `headSha`
+        // and refuse any post-merge local commits).
+        if (record.headSha === undefined) continue;
+        if (record.headSha.toLowerCase() === normalizedHead) return true;
+        if (isCommitIncludedIn !== undefined && (await isCommitIncludedIn(head, record.headSha))) {
+          return true;
+        }
+      }
+      return false;
+    });
     // The cadence acts as the host, not as any renderer window. The window
     // identity below exists only to satisfy window-shaped observe signatures;
     // on this host `projectService.bootstrap` and Code Project access checks

@@ -40,14 +40,14 @@ rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
-| Group          | Pages, in order                                                            | The question it answers                                                     |
-| -------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| General        | General                                                                    | Who you are, app-wide defaults, and what Octant tells you                   |
-| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                         | How it looks and is driven                                                  |
-| AI             | Providers & Models, Octant Harness, Voice & images, Chat & Work, Code      | Which provider or model answers each job, and how each mode starts          |
-| Tools          | Skills & Extensions, Computer use, Integrations                            | What a running agent may reach                                              |
-| Safety         | Permissions, Limits, Secret stores, Memory                                 | What an agent may touch, reach and remember, and how far it runs unattended |
-| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage | What this computer stores and the other computers it talks to               |
+| Group          | Pages, in order                                                                  | The question it answers                                                                               |
+| -------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| General        | General                                                                          | Who you are, app-wide defaults, and what Octant tells you                                             |
+| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                               | How it looks and is driven                                                                            |
+| AI             | Providers & Models, Octant Harness, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, how each mode starts, and where worktrees live and clean up |
+| Tools          | Skills & Extensions, Computer use, Integrations                                  | What a running agent may reach                                                                        |
+| Safety         | Permissions, Limits, Secret stores, Memory                                       | What an agent may touch, reach and remember, and how far it runs unattended                           |
+| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage       | What this computer stores and the other computers it talks to                                         |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is folded into the page that asks the
@@ -599,10 +599,41 @@ local person's or host-person-paired device's changes; agents and unpaired calle
 cannot authorize themselves. Backend coverage and rollout are owned by the
 [security specification](../architecture.md#security-and-authority).
 
-**Worktrees kept after archiving** in Settings › Code, above Open in
-applications, lists the managed worktrees archived threads still keep (named
-apart from the **Worktrees** section of choices above it, so Code never shows
-two sections with one title), largest first: the thread's title, then
+**Worktrees** has its own page, Settings › Worktrees (split from Code when Code
+reached the page limit, with earlier `code` deep links still opening it;
+maintainer decision, 2026-11-29). It opens with a **Scope** section when Code
+Projects exist (**Applies to**: Every Project, with a summary count when any
+Project overrides the defaults, or a single Code Project labeled `(custom)` when
+overridden, with **Use its own settings** and **Follow every-Project
+settings**; per-Project overrides can explicitly disable globally-enabled
+inactivity/settled rules or reset a global custom location back to the default
+sibling folder via `null`), then **Creation** (**Worktree location**, a
+host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`
+with a desktop **Browse…** folder picker through a single-use brokered receipt
+and live status/path preview—missing folders are created automatically on first
+worktree when their parent/mount is present, and unmounted external drives are
+reported and refused—while existing worktrees stay where they are; and **Start
+from remote**, a switch on by default), **Branches** (**Branch prefix**,
+`octant/` unless changed, checked on blur and refusing Windows-reserved
+segments; and **Branch name**: Prefix and short id, Prefix and words from the
+prompt leaving out secrets and paths, or opt-in Semantic prefix (model)
+preferring the person's configured lightweight title model when ready and
+allowed by Project policy, otherwise the selected model, to choose prefixes
+such as `feat/`, `fix/`, and `refactor/` from the same reduced words), and
+**Cleanup** (shown only when the host answers with a `cleanup` object): **Clean
+up when a thread is archived** (on, following the ignored-files policy),
+**Clean up merged worktrees** (off, recognizing pushed branches, merged
+branches, and squash/rebase-merged pull requests verified by PR `headSha`
+commit ancestry so newer local commits are never discarded), **Clean up after
+inactivity** (off, with **Days of inactivity** 1 to 365, default 30), an
+**Advanced cleanup** `SettingsDisclosure` holding **Clean up settled
+worktrees** (off, with **Days after settling** 0 to 365, default 2, where 0
+removes at the next pass), **Clean up unchanged worktrees** (off), and
+**Ignored files on automatic cleanup** (Keep worktrees with ignored files by
+default, or Remove ignored files while keeping uncommitted edits and untracked
+files, disclosing that `.env` and build caches such as `node_modules` are
+deleted), and on local hosts a **Run cleanup now** action that runs a sweep
+immediately and refreshes the lists below. Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
 early), then the folder in mono. Each row's secondary **Remove** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel
@@ -614,17 +645,7 @@ line; a device the host's own person paired uses the section as a local window
 does, from Permissions in the paired browser's Computer settings (maintainer
 decision, 2026-11-12; the server refuses hub-introduced devices)
 ([rules](../architecture.md#modes-chat-work-and-code)).
-The **Worktrees** section before it holds the choices for new and kept worktrees (the
-naming ones on every host, the cleanup ones only for a host that answers with a
-`cleanup` object, since an earlier host would reject the update): **Branch
-prefix** (a text field, `octant/` unless changed, checked as a branch prefix when
-it loses focus; a segment Windows reserves is refused), **Branch name** (a select:
-prefix and short id, or prefix and words from the prompt, which leave out secrets
-and paths), **Clean up when a thread is archived** (a switch, on),
-**Clean up merged worktrees** and **Clean up after inactivity** (switches, off),
-and, with inactivity on, **Days of inactivity** (1 to 365, 30 when first turned
-on). Each saves as it changes. **Cleaned-up worktrees** follows the archived
-list and appears only when the host has cleaned one up: a row per thread with
+**Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up: a row per thread with
 the Project, the branch in mono and what state it is in (cleaned up, cleanup
 interrupted, restore interrupted), and **Restore worktree**, which restores at
 once, since it only recreates the folder and the host checks the branch first. A
@@ -647,7 +668,7 @@ with **Remove** (**Forget** when the folder is gone; disabled when locked).
 Remove asks once in the destructive role; when the host answers that commits
 exist only on the branch it asks again listing up to ten of them, and when the
 worktree was used in the last 15 minutes it asks once more (**Remove anyway**).
-**Xcode builds**, on a Mac only, lists DerivedData folders whose project is
+**Xcode builds** stays on Settings › Code on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
 state, size and workspace path in mono, a **Remove** per row and **Remove N
 whose project is gone**, both asking once.

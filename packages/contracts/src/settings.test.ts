@@ -23,6 +23,7 @@ describe("SettingsSectionId", () => {
       "work",
       "chat-work",
       "code",
+      "worktrees",
       "providers",
       "harness",
       "voice",
