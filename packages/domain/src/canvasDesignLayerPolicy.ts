@@ -1160,28 +1160,66 @@ function releaseSubtreeIds(nodes: ReadonlyArray<DesignHtmlNode>, used: Set<strin
   }
 }
 
+function findDuplicateLayerId(
+  nodes: ReadonlyArray<DesignHtmlNode>,
+  seen: Set<string> = new Set(),
+): string | undefined {
+  for (const node of nodes) {
+    if (node.kind !== "element") continue;
+    const lowerTag = node.tag.toLowerCase();
+    if (lowerTag === "style" || lowerTag === "script") continue;
+    const rawId = getAttr(node, "data-octant-id");
+    if (rawId !== undefined) {
+      const id = rawId.trim();
+      if (id.length > 0) {
+        if (seen.has(id)) return id;
+        seen.add(id);
+      }
+    }
+    const childDup = findDuplicateLayerId(node.children, seen);
+    if (childDup !== undefined) return childDup;
+  }
+  return undefined;
+}
+
 function stampMissingIds(
   nodes: ReadonlyArray<DesignHtmlNode>,
   used: Set<string>,
   assigned: string[],
   insideSvg = false,
+  seen?: Set<string>,
 ): ReadonlyArray<DesignHtmlNode> {
   return nodes.map((node) => {
     if (node.kind !== "element") return node;
     const lowerTag = node.tag.toLowerCase();
     if (lowerTag === "style" || lowerTag === "script") return node;
     const existing = getAttr(node, "data-octant-id");
+    const trimmedExisting = existing?.trim() ?? "";
     let attributes = node.attributes;
-    if (!insideSvg && (existing === undefined || existing.trim().length === 0)) {
+    if (trimmedExisting.length > 0) {
+      if (seen !== undefined) {
+        if (seen.has(trimmedExisting)) {
+          const basePrefix =
+            trimmedExisting.slice(0, 48).replace(/[^A-Za-z0-9_-]/g, "") || lowerTag;
+          const fresh = nextUniqueId(used, basePrefix);
+          assigned.push(fresh);
+          seen.add(fresh);
+          attributes = setAttr(attributes, "data-octant-id", fresh);
+        } else {
+          seen.add(trimmedExisting);
+        }
+      }
+    } else if (!insideSvg) {
       const fresh = nextUniqueId(used, lowerTag);
       assigned.push(fresh);
+      seen?.add(fresh);
       attributes = setAttr(attributes, "data-octant-id", fresh);
     }
     const nextInsideSvg = insideSvg || lowerTag === "svg";
     return {
       ...node,
       attributes,
-      children: stampMissingIds(node.children, used, assigned, nextInsideSvg),
+      children: stampMissingIds(node.children, used, assigned, nextInsideSvg, seen),
     };
   });
 }
@@ -1198,7 +1236,8 @@ export function ensureDesignLayerIds(html: string): {
   const used = new Set<string>();
   collectUsedIds(tree, used);
   const assigned: string[] = [];
-  const stamped = stampMissingIds(tree, used, assigned, false);
+  const seen = new Set<string>();
+  const stamped = stampMissingIds(tree, used, assigned, false, seen);
   return {
     html: serializeDesignHtmlTree(stamped),
     assignedIds: assigned,
@@ -1381,6 +1420,13 @@ export function applyDesignFrameLayerOps(input: {
   const runsScript = input.runsScript ?? false;
 
   let tree = parseDesignHtmlTree(input.frame.html);
+  const duplicateId = findDuplicateLayerId(tree);
+  if (duplicateId !== undefined) {
+    return {
+      ok: false,
+      message: `Frame contains duplicate data-octant-id "${duplicateId}"; disambiguate duplicate IDs before applying targeted layer edits.`,
+    };
+  }
   const usedIds = new Set<string>();
   collectUsedIds(tree, usedIds);
   const createdIds: string[] = [];

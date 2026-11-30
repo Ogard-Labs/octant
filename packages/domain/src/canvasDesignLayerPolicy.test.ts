@@ -365,4 +365,35 @@ describe("canvasDesignLayerPolicy", () => {
     expect(ensureDesignLayerIds(beforeTag).html).toBe(beforeTag);
     expect(readDesignFrameLayers(beforeTag).map((layer) => layer.id)).toEqual(["p", "s"]);
   });
+
+  it("disambiguates duplicate existing layer IDs during normalization and refuses ambiguous trees in layer ops", () => {
+    const duplicateHtml =
+      '<main><p data-octant-id="copy">One</p><p data-octant-id="copy">Two</p></main>';
+
+    // Direct targeted ops refuse an ambiguous un-normalized tree rather than deleting both nodes.
+    const refused = applyDesignFrameLayerOps({
+      frame: sampleFrame(duplicateHtml),
+      ops: [{ op: "delete", targetId: "copy" }],
+    });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.message).toContain('duplicate data-octant-id "copy"');
+    }
+
+    // Normalization disambiguates the second occurrence so deleting `copy` removes only `One`.
+    const normalized = ensureDesignLayerIds(duplicateHtml);
+    const layers = readDesignFrameLayers(normalized.html);
+    const ids = layers.map((layer) => layer.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("copy");
+
+    const deleted = applyDesignFrameLayerOps({
+      frame: sampleFrame(normalized.html),
+      ops: [{ op: "delete", targetId: "copy" }],
+    });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.frame.html).not.toContain(">One<");
+    expect(deleted.frame.html).toContain(">Two<");
+  });
 });
