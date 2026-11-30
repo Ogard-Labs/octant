@@ -11,7 +11,6 @@ import {
   EventActor,
   EventId,
   EventName,
-  MAX_RUNNING_PROJECT_SHELLS,
   PROJECT_TERMINAL_EVENT_NAMES,
   UtcTimestamp,
   decodeProjectTerminalEnded,
@@ -777,7 +776,6 @@ export class ProjectTerminalService {
         continue;
       }
       if (String(owner.bindingRevisionId) !== String(authority.bindingRevisionId)) continue;
-      if (shells.length === MAX_RUNNING_PROJECT_SHELLS) break;
       shells.push({ terminalId: owner.terminalId, openedFrom: this.#openedFrom(owner, windowId) });
     }
     return decodeProjectTerminalResult({ kind: "project-shells-running", projectId, shells });

@@ -240,9 +240,6 @@ export const ProjectTerminalView = Schema.Struct({
 });
 export type ProjectTerminalView = typeof ProjectTerminalView.Type;
 
-/** How many running shells one answer names; a Project with more names its first hundred. */
-export const MAX_RUNNING_PROJECT_SHELLS = 100;
-
 /**
  * Where a running shell was opened, as the asker sees it: `here` is the asking
  * window or device itself, `window` is a window on the computer (another one,
@@ -337,7 +334,7 @@ export const ProjectTerminalResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("project-shells-running"),
     projectId: ProjectId,
-    shells: Schema.Array(RunningProjectShell).check(Schema.isMaxLength(MAX_RUNNING_PROJECT_SHELLS)),
+    shells: Schema.Array(RunningProjectShell),
   }),
   Schema.Struct({
     kind: Schema.Literal("project-terminal-refused"),

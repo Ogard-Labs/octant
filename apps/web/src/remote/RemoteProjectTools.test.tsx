@@ -31,7 +31,7 @@ function projectClient(): ProjectClient {
 afterEach(cleanup);
 
 describe("a paired browser's Project tools", () => {
-  it("starts the device's own shell in the chosen Project and shows the host's refusal", async () => {
+  it("starts a shell in the chosen Project and shows the host's refusal", async () => {
     const execute = vi.fn<ProjectTerminalClient["execute"]>(async () => ({
       kind: "project-terminal-refused",
       reason: "unavailable",

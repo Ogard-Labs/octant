@@ -15,12 +15,13 @@ import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxCli
 
 /**
  * A phone's own Project tools, through the routes the host already takes from
- * a device its own person paired: the device's shell in a local Project, its
- * Private page for that Project, and an HTML page imported into a new Canvas.
- * The host decides everything that matters (the Project is local and active,
- * a Work Project's Developer tools are on, the shell and page belong to this
- * device and end when it is revoked or goes quiet, a profile page stays at a
- * window); these calls carry the command and return the host's typed answer.
+ * a device its own person paired: a shell in a local Project (one it opens,
+ * or one the person opened elsewhere and picks up here), its Private page for
+ * that Project, and an HTML page imported into a new Canvas. The host decides
+ * everything that matters (the Project is local and active, a Work Project's
+ * Developer tools are on, which shells this device may pick up, a shell it
+ * opened ends when it is revoked, a profile page stays at a window); these
+ * calls carry the command and return the host's typed answer.
  * A route that answers with an error says why in a refusal, never a throw, so
  * a card can show the host's sentence.
  */

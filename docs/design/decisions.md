@@ -2380,6 +2380,9 @@ Status: Built. Since: 2026-11-21. Detail: [Architecture: Windows Strict, phase 1
 A Project terminal is the person's shell, not an agent's. No provider, tool call, agent run or thread can address it, read its output or type into it.
 
 - Only a person, at a local window whose workspace holds the Project or at a paired device that reaches it, may start, attach to, type into, resize or stop it (maintainer decision, 2026-11-12).
+- A plain shell opened in a local Project from one of the person's windows or devices can be picked up from another (maintainer decisions, 2026-11-30). The Project's running shells appear in its terminal tool on each window and device that can open the Project, each labelled with where it was opened: this window, another window, or the device's name. Only a local window, or a device that acts as the person ([Paired devices act as the person](#paired-devices-act-as-the-person)), is told of them or may pick one up. A saved action's run, a provider program's terminal and a login on a server stay with whoever opened them.
+- A shell ends when the person stops it, when the device that opened it is revoked, when its Project is archived, relinked or removed, or when the host stops. A device going quiet does not end it, so a command started from the phone keeps running after the phone locks (maintainer decision, 2026-11-30).
+- A shell shown on several windows or devices is the size of the one that typed last; one that only watches does not resize it (maintainer decision, 2026-11-30).
 - Outside Strict it runs unconfined; under Strict it runs through a thread terminal's confinement ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)). It carries no credential references, and a Plan checkout stays read-only.
 - Its lifecycle is journaled, its output never is. A Work Project shows one only after its Developer tools are on; Chat has none.
 

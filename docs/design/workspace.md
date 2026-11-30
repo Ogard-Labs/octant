@@ -3090,8 +3090,13 @@ app backgrounds keep working because the built-in background catalog is shared
 with them. Zen's Add terminal offers the window's Code Project as
 "This Project" ahead of the Code threads that can open one; choosing it starts
 a Project terminal and pins a card that names the Project and the terminal,
-never a thread. The card is a window onto the shell and grants nothing: a card
-naming a terminal this window does not own is refused. A card whose shell a
+never a thread. Under "This Project" the same list names the Project's running
+terminals this space does not already show, each a "Running terminal" row
+that says where it was opened ("opened in another window", "opened on" a
+paired device's name, or "opened in this window"); choosing one pins a card
+onto that shell and starts nothing. The card is a window onto the shell and
+grants nothing: a card naming a terminal this window cannot reach is refused.
+Closing a card never stops its shell; the card's Stop terminal does. A card whose shell a
 host restart ended says so, to a window that may still use the Project's
 terminals, with a **Restart terminal** button: one click starts a new shell at
 the Project's root through the ordinary start and pins it in the ended card's

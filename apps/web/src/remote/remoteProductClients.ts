@@ -237,7 +237,10 @@ export interface RemoteProductClients {
    * only to a session that acts as the host's person.
    */
   readonly browserAutomation?: BrowserAutomationClient;
-  /** The device's own shell in a local or server Project; the host refuses any other session. */
+  /**
+   * A shell in a local or server Project, and the person's running shells to
+   * pick up; the host refuses any session that does not act as the person.
+   */
   readonly projectTerminal: ProjectTerminalClient;
   /** The device's own Private page for a Project; a profile page stays at a window. */
   readonly projectBrowser: ProjectBrowserClient;
