@@ -36,8 +36,9 @@ const directories: string[] = [];
 
 afterEach(() => {
   for (const directory of directories.splice(0))
-    // Windows can retain a just-exited process's cwd handle briefly.
-    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // Windows can retain a just-exited process's cwd handle briefly: one second
+    // of retries fell short on a loaded CI runner (EBUSY, 2026-11-29).
+    rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 function running(pid: number): boolean {
