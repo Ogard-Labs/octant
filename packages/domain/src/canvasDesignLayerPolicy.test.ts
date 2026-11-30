@@ -327,4 +327,30 @@ describe("canvasDesignLayerPolicy", () => {
     if (!clearedAndReused.ok) return;
     expect(clearedAndReused.frame.html).toContain('<h2 data-octant-id="card-title">Recovered</h2>');
   });
+
+  it("preserves !important inline declarations and cascade ordering across unrelated set-style edits", () => {
+    const html =
+      '<div data-octant-id="box" style="color: red !important; color: blue; margin-left: 10px; margin: 40px">Hi</div>';
+    expect(parseInlineStyle("color: red !important; color: blue")).toEqual({
+      color: "red !important",
+    });
+    expect(parseInlineStyle("color: red !important; color: green !important")).toEqual({
+      color: "green !important",
+    });
+
+    const edited = applyDesignFrameLayerOps({
+      frame: sampleFrame(html),
+      ops: [
+        { op: "set-style", targetId: "box", styles: { width: "200px", "margin-left": "50px" } },
+      ],
+    });
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.frame.html).toContain("color: red !important");
+    expect(edited.frame.html).not.toContain("color: blue");
+    const marginIdx = edited.frame.html.indexOf("margin: 40px");
+    const marginLeftIdx = edited.frame.html.indexOf("margin-left: 50px");
+    expect(marginIdx).toBeGreaterThan(-1);
+    expect(marginLeftIdx).toBeGreaterThan(marginIdx);
+  });
 });

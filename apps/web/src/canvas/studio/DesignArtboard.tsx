@@ -29,6 +29,14 @@ import type {
   StudioTool,
 } from "./studioTypes";
 
+export interface StudioComputedPosition {
+  readonly position: string;
+  readonly left: string;
+  readonly top: string;
+  readonly marginLeft: string;
+  readonly marginTop: string;
+}
+
 export interface DesignArtboardProps {
   readonly block: CanvasDesignBlock;
   readonly theme?: DesignFrameThemeValues;
@@ -55,8 +63,15 @@ export interface DesignArtboardProps {
     height: number | undefined,
     dx?: number,
     dy?: number,
+    computedPosition?: StudioComputedPosition,
   ) => void;
-  readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
+  readonly onMoveLayerPosition?: (
+    frameId: string,
+    layerId: string,
+    dx: number,
+    dy: number,
+    computedPosition?: StudioComputedPosition,
+  ) => void;
   readonly onInsertElementAt: (
     frameId: string,
     parentId: string | undefined,
@@ -351,8 +366,15 @@ function StudioFrameCanvas({
     height: number | undefined,
     dx?: number,
     dy?: number,
+    computedPosition?: StudioComputedPosition,
   ) => void;
-  readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
+  readonly onMoveLayerPosition?: (
+    frameId: string,
+    layerId: string,
+    dx: number,
+    dy: number,
+    computedPosition?: StudioComputedPosition,
+  ) => void;
   readonly onInsertElementAt: (
     frameId: string,
     parentId: string | undefined,
@@ -378,6 +400,7 @@ function StudioFrameCanvas({
     readonly startX: number;
     readonly startY: number;
     readonly initial: StudioElementRect;
+    readonly computedPosition?: StudioComputedPosition;
     moved: boolean;
   } | null>(null);
   const resizeState = useRef<{
@@ -388,6 +411,7 @@ function StudioFrameCanvas({
     latest: StudioElementRect;
     readonly extraWidth: number;
     readonly extraHeight: number;
+    readonly computedPosition?: StudioComputedPosition;
     readonly layerId: string;
   } | null>(null);
 
@@ -458,6 +482,21 @@ function StudioFrameCanvas({
     return tagged?.getAttribute("data-octant-id") ?? undefined;
   };
 
+  const readComputedPosition = (layerId: string): StudioComputedPosition | undefined => {
+    const doc = iframeRef.current?.contentDocument;
+    const view = iframeRef.current?.contentWindow;
+    const el = doc?.querySelector(`[data-octant-id="${CSS.escape(layerId)}"]`) ?? null;
+    if (el === null || view === null || view === undefined) return undefined;
+    const computed = view.getComputedStyle(el);
+    return {
+      position: computed.position,
+      left: computed.left,
+      top: computed.top,
+      marginLeft: computed.marginLeft,
+      marginTop: computed.marginTop,
+    };
+  };
+
   const handleOverlayPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (
       readOnly ||
@@ -473,11 +512,13 @@ function StudioFrameCanvas({
     if (hitId === undefined) return;
     const rect = measureLayer(hitId);
     if (rect === undefined) return;
+    const computedPosition = readComputedPosition(hitId);
     moveState.current = {
       layerId: hitId,
       startX: event.clientX,
       startY: event.clientY,
       initial: rect,
+      ...(computedPosition === undefined ? {} : { computedPosition }),
       moved: false,
     };
   };
@@ -513,7 +554,7 @@ function StudioFrameCanvas({
     const dx = Math.round((event.clientX - active.startX) / zoom);
     const dy = Math.round((event.clientY - active.startY) / zoom);
     if (dx !== 0 || dy !== 0) {
-      onMoveLayerPosition?.(frameId, active.layerId, dx, dy);
+      onMoveLayerPosition?.(frameId, active.layerId, dx, dy, active.computedPosition);
     }
   };
 
@@ -594,6 +635,7 @@ function StudioFrameCanvas({
           px(computed.borderBottomWidth);
       }
     }
+    const computedPosition = readComputedPosition(selectedLayerId);
     resizeState.current = {
       handle,
       startX: event.clientX,
@@ -602,6 +644,7 @@ function StudioFrameCanvas({
       latest: selectedRect,
       extraWidth,
       extraHeight,
+      ...(computedPosition === undefined ? {} : { computedPosition }),
       layerId: selectedLayerId,
     };
     setResizeDraft(selectedRect);
@@ -655,7 +698,7 @@ function StudioFrameCanvas({
       : undefined;
     resizeState.current = null;
     setResizeDraft(undefined);
-    onResizeLayer(frameId, active.layerId, cssWidth, cssHeight, dx, dy);
+    onResizeLayer(frameId, active.layerId, cssWidth, cssHeight, dx, dy, active.computedPosition);
   };
 
   const activeBox = resizeDraft ?? moveDraft ?? selectedRect;

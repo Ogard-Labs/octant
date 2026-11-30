@@ -41,7 +41,7 @@ import {
   type DesignFontRuntime,
   type DesignFrameThemeValues,
 } from "../blocks/designDocument";
-import { DesignArtboard } from "./DesignArtboard";
+import { DesignArtboard, type StudioComputedPosition } from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
 import {
@@ -140,20 +140,97 @@ function hasBalancedParens(expr: string): boolean {
   return depth === 0;
 }
 
+const CSS_IMPORTANT_RE = /\s*!\s*important$/i;
+
+function splitCssTokens(raw: string): ReadonlyArray<string> {
+  const tokens: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw.charAt(i);
+    if (ch === "(") {
+      if (start === -1) start = i;
+      depth += 1;
+    } else if (ch === ")") {
+      if (depth > 0) depth -= 1;
+    } else if (/\s/.test(ch) && depth === 0) {
+      if (start !== -1) {
+        tokens.push(raw.slice(start, i));
+        start = -1;
+      }
+    } else if (start === -1) {
+      start = i;
+    }
+  }
+  if (start !== -1) tokens.push(raw.slice(start));
+  return tokens;
+}
+
+function extractMarginShorthandEdge(raw: string, edge: "top" | "left"): string | undefined {
+  const trimmed = raw.trim();
+  const important = CSS_IMPORTANT_RE.test(trimmed);
+  const body = important ? trimmed.replace(CSS_IMPORTANT_RE, "").trim() : trimmed;
+  const tokens = splitCssTokens(body);
+  let token: string | undefined;
+  if (tokens.length === 1) token = tokens[0];
+  else if (tokens.length === 2 || tokens.length === 3)
+    token = edge === "top" ? tokens[0] : tokens[1];
+  else if (tokens.length === 4) token = edge === "top" ? tokens[0] : tokens[3];
+  if (token === undefined || /^(?:auto|inherit|initial|unset|revert)$/i.test(token)) {
+    return undefined;
+  }
+  return important ? `${token} !important` : token;
+}
+
+function isKeywordCssLength(raw: string): boolean {
+  const body = raw.trim().replace(CSS_IMPORTANT_RE, "").trim();
+  return /^(?:auto|inherit|initial|unset|revert)$/i.test(body);
+}
+
+function resolveInlineMarginBase(
+  styles: Readonly<Record<string, string>> | undefined,
+  prop: "margin-left" | "margin-top",
+): string | undefined {
+  if (styles === undefined) return undefined;
+  const longhand = styles[prop];
+  const shorthand = styles.margin;
+  const edge = prop === "margin-top" ? "top" : "left";
+  const usableLonghand =
+    longhand !== undefined && !isKeywordCssLength(longhand) ? longhand : undefined;
+  if (longhand === undefined) {
+    return shorthand === undefined ? undefined : extractMarginShorthandEdge(shorthand, edge);
+  }
+  if (shorthand === undefined) return usableLonghand;
+  const longImportant = CSS_IMPORTANT_RE.test(longhand.trim());
+  const shortImportant = CSS_IMPORTANT_RE.test(shorthand.trim());
+  if (shortImportant && !longImportant) {
+    return extractMarginShorthandEdge(shorthand, edge);
+  }
+  if (longImportant && !shortImportant) return usableLonghand;
+  const keys = Object.keys(styles);
+  if (keys.indexOf("margin") > keys.indexOf(prop)) {
+    return extractMarginShorthandEdge(shorthand, edge);
+  }
+  return usableLonghand;
+}
+
 function adjustCssLength(raw: string | undefined, deltaPx: number): string {
-  const trimmed = raw?.trim() ?? "";
+  const rawTrimmed = raw?.trim() ?? "";
+  const important = CSS_IMPORTANT_RE.test(rawTrimmed);
+  const trimmed = important ? rawTrimmed.replace(CSS_IMPORTANT_RE, "").trim() : rawTrimmed;
+  const suffix = important ? " !important" : "";
   if (
     trimmed === "" ||
     trimmed === "0" ||
     /^(?:auto|inherit|initial|unset|revert)$/i.test(trimmed)
   ) {
-    return `${String(deltaPx)}px`;
+    return `${String(deltaPx)}px${suffix}`;
   }
   const pxMatch = /^(-?\d+(?:\.\d+)?)px$/i.exec(trimmed);
   if (pxMatch !== null && pxMatch[1] !== undefined) {
     const base = Number.parseFloat(pxMatch[1]);
     const next = Math.round((base + deltaPx) * 100) / 100;
-    return `${String(next)}px`;
+    return `${String(next)}px${suffix}`;
   }
   const calcMatch = /^calc\(\s*(.+?)\s*([+-])\s*(-?\d+(?:\.\d+)?)px\s*\)$/i.exec(trimmed);
   if (
@@ -166,37 +243,51 @@ function adjustCssLength(raw: string | undefined, deltaPx: number): string {
     const expr = calcMatch[1].trim();
     const signedOffset = (calcMatch[2] === "-" ? -1 : 1) * Number.parseFloat(calcMatch[3]);
     const total = Math.round((signedOffset + deltaPx) * 100) / 100;
-    if (total === 0) return expr;
-    return `calc(${expr} ${total >= 0 ? "+" : "-"} ${String(Math.abs(total))}px)`;
+    if (total === 0) return `${expr}${suffix}`;
+    return `calc(${expr} ${total >= 0 ? "+" : "-"} ${String(Math.abs(total))}px)${suffix}`;
   }
   const outerCalc = /^calc\((.*)\)$/i.exec(trimmed);
   const inner =
     outerCalc?.[1] !== undefined && hasBalancedParens(outerCalc[1].trim())
       ? outerCalc[1].trim()
       : trimmed;
-  return `calc(${inner} ${deltaPx >= 0 ? "+" : "-"} ${String(Math.abs(deltaPx))}px)`;
+  return `calc(${inner} ${deltaPx >= 0 ? "+" : "-"} ${String(Math.abs(deltaPx))}px)${suffix}`;
+}
+
+function isUsableComputedOffset(value: string | undefined): boolean {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 && !/^(?:auto|normal)$/i.test(trimmed);
 }
 
 function computePositionDeltaStyles(
   layer: { readonly styles: Readonly<Record<string, string>> } | undefined,
   dx: number,
   dy: number,
+  computed?: StudioComputedPosition,
 ): Record<string, string> {
   const styles: Record<string, string> = {};
-  const position = layer?.styles.position?.trim().toLowerCase();
+  const position = (layer?.styles.position ?? computed?.position)?.trim().toLowerCase();
   if (dx !== 0) {
     const useLeft =
       position === "relative" ||
-      ((position === "absolute" || position === "fixed") && layer?.styles.left !== undefined);
+      ((position === "absolute" || position === "fixed") &&
+        (layer?.styles.left !== undefined || isUsableComputedOffset(computed?.left)));
     const prop = useLeft ? "left" : "margin-left";
-    styles[prop] = adjustCssLength(layer?.styles[prop], dx);
+    const base = useLeft
+      ? (layer?.styles.left ?? computed?.left)
+      : (resolveInlineMarginBase(layer?.styles, "margin-left") ?? computed?.marginLeft);
+    styles[prop] = adjustCssLength(base, dx);
   }
   if (dy !== 0) {
     const useTop =
       position === "relative" ||
-      ((position === "absolute" || position === "fixed") && layer?.styles.top !== undefined);
+      ((position === "absolute" || position === "fixed") &&
+        (layer?.styles.top !== undefined || isUsableComputedOffset(computed?.top)));
     const prop = useTop ? "top" : "margin-top";
-    styles[prop] = adjustCssLength(layer?.styles[prop], dy);
+    const base = useTop
+      ? (layer?.styles.top ?? computed?.top)
+      : (resolveInlineMarginBase(layer?.styles, "margin-top") ?? computed?.marginTop);
+    styles[prop] = adjustCssLength(base, dy);
   }
   return styles;
 }
@@ -444,6 +535,7 @@ export function DesignStudio({
       height: number | undefined,
       dx = 0,
       dy = 0,
+      computedPosition?: StudioComputedPosition,
     ) => {
       const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
       const layer =
@@ -455,7 +547,7 @@ export function DesignStudio({
       const styles: Record<string, string> = {
         ...(width === undefined ? {} : { width: `${String(width)}px` }),
         ...(height === undefined ? {} : { height: `${String(height)}px` }),
-        ...computePositionDeltaStyles(layer, dx, dy),
+        ...computePositionDeltaStyles(layer, dx, dy, computedPosition),
       };
       if (Object.keys(styles).length === 0) return;
       commitFrameOps(
@@ -468,12 +560,18 @@ export function DesignStudio({
   );
 
   const handleMoveLayerPosition = useCallback(
-    (frameId: string, layerId: string, dx: number, dy: number) => {
+    (
+      frameId: string,
+      layerId: string,
+      dx: number,
+      dy: number,
+      computedPosition?: StudioComputedPosition,
+    ) => {
       const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
       if (targetFrame === undefined) return;
       const frameLayers = readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html);
       const layer = frameLayers.find((entry) => entry.id === layerId);
-      const positionStyles = computePositionDeltaStyles(layer, dx, dy);
+      const positionStyles = computePositionDeltaStyles(layer, dx, dy, computedPosition);
       if (Object.keys(positionStyles).length === 0) return;
       commitFrameOps(
         frameId,

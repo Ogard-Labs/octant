@@ -773,4 +773,93 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).not.toContain("width: 146px");
     expect(current.frames[0]?.html).not.toContain("height:");
   });
+
+  it("includes shorthand and stylesheet-computed margins when applying drag and resize movement deltas", () => {
+    const styledBlock = decodeCanvasBlock({
+      blockId: "margin-deltas",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Margin Deltas",
+      size: "desktop",
+      styles: ".sheet-card { margin: 40px 0 0 40px; }",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="shorthand" style="margin:40px">Shorthand</div><div class="sheet-card" data-octant-id="sheet">Sheet</div></section>',
+        },
+      ],
+    });
+    if (styledBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = styledBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container, rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const seedDom = () => {
+      const doc = container.querySelector("iframe")?.contentDocument;
+      if (doc === null || doc === undefined) return;
+      doc.head.innerHTML = "<style>.sheet-card { margin: 40px 0 0 40px; }</style>";
+      doc.body.innerHTML =
+        '<div class="octant-frame"><section data-octant-id="root"><div data-octant-id="shorthand" style="margin:40px">Shorthand</div><div class="sheet-card" data-octant-id="sheet">Sheet</div></section></div>';
+      for (const id of ["shorthand", "sheet"]) {
+        const el = doc.querySelector(`[data-octant-id="${id}"]`);
+        if (el !== null) {
+          Object.defineProperty(el, "getBoundingClientRect", {
+            value: () => ({
+              left: 40,
+              top: 40,
+              right: 240,
+              bottom: 140,
+              width: 200,
+              height: 100,
+              x: 40,
+              y: 40,
+              toJSON: () => ({}),
+            }),
+          });
+        }
+      }
+    };
+    seedDom();
+
+    // 1. North-west resize on an element with inline `margin: 40px` adds +10px to 40px -> 50px.
+    fireEvent.click(screen.getByTestId("design-layer-select-shorthand"));
+    const nwHandle = screen.getByRole("button", { name: "Resize nw" });
+    fireEvent.pointerDown(nwHandle, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(nwHandle, { clientX: 106, clientY: 106, pointerId: 1 });
+    fireEvent.pointerUp(nwHandle, { clientX: 106, clientY: 106, pointerId: 1 });
+
+    expect(current.frames[0]?.html).toContain("margin-left: 50px");
+    expect(current.frames[0]?.html).toContain("margin-top: 50px");
+
+    // 2. North-west resize on an element whose margin comes only from a stylesheet reads computed margins.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedDom();
+    fireEvent.click(screen.getByTestId("design-layer-select-sheet"));
+    const nwHandleSheet = screen.getByRole("button", { name: "Resize nw" });
+    fireEvent.pointerDown(nwHandleSheet, { clientX: 100, clientY: 100, pointerId: 2 });
+    fireEvent.pointerMove(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 2 });
+    fireEvent.pointerUp(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 2 });
+
+    expect(current.frames[0]?.html).toContain(
+      'data-octant-id="sheet" style="width: 190px; height: 90px; margin-left: 50px; margin-top: 50px"',
+    );
+  });
 });

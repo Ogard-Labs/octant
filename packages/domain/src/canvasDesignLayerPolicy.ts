@@ -974,6 +974,12 @@ function normalizeCssPropertyName(raw: string): string {
   return trimmed.startsWith("--") ? trimmed : trimmed.toLowerCase();
 }
 
+const CSS_IMPORTANT_SUFFIX = /!\s*important$/i;
+
+function isImportantCssValue(value: string): boolean {
+  return CSS_IMPORTANT_SUFFIX.test(value.trim());
+}
+
 /** Parse an inline CSS `style="..."` string into a normalized property map. */
 export function parseInlineStyle(raw: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -985,9 +991,14 @@ export function parseInlineStyle(raw: string): Record<string, string> {
     if (colon === -1) return;
     const prop = normalizeCssPropertyName(segment.slice(0, colon));
     const val = segment.slice(colon + 1).trim();
-    if (prop.length > 0 && val.length > 0) {
-      result[prop] = val;
+    if (prop.length === 0 || val.length === 0) return;
+    const existing = result[prop];
+    if (existing !== undefined && isImportantCssValue(existing) && !isImportantCssValue(val)) {
+      return;
     }
+    // Re-insert so the winning declaration keeps its true position in cascade order.
+    delete result[prop];
+    result[prop] = val;
   };
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw.charAt(i);
@@ -1432,9 +1443,8 @@ export function applyDesignFrameLayerOps(input: {
         const currentStyle = parseInlineStyle(getAttr(el, "style") ?? "");
         for (const [prop, value] of Object.entries(op.styles)) {
           const key = normalizeCssPropertyName(prop);
-          if (value === null || value.trim().length === 0) {
-            delete currentStyle[key];
-          } else {
+          delete currentStyle[key];
+          if (value !== null && value.trim().length > 0) {
             currentStyle[key] = value.trim();
           }
         }
