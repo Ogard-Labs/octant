@@ -119,12 +119,12 @@ final class OfflineDemoTests: XCTestCase {
         // New beside the bar starts a thread from every place.
         // In the system bar where it has a place for New, else a button over the list.
         tap(revealedBarButton(app.buttons["New thread"].firstMatch))
-        let input = element("mobile-home-composer-input")
+        let input = element("mobile-composer-input")
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 15))
         tap(input)
         XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY)
-        XCTAssertLessThanOrEqual(element("mobile-home-composer-submit").frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(element("mobile-composer-send").frame.maxY, keyboard.frame.minY)
         let context = element("mobile-home-composer-context")
         let project = element("mobile-home-composer-project-label")
         let host = element("mobile-home-composer-host-label")
@@ -142,15 +142,11 @@ final class OfflineDemoTests: XCTestCase {
         let contextEdges = [Double(contextBounds.minX), Double(contextBounds.minY), Double(contextBounds.maxX), Double(contextBounds.maxY)]
         let hostEdges = [Double(hostBounds.minX), Double(hostBounds.minY), Double(hostBounds.maxX), Double(hostBounds.maxY)]
         // The shared bottom edge differed by 0.000019 points, one adjacent
-        // Float32 value after native origin/size rounding. On one line with
-        // the Project, the menu shares the line's top edge as well, which
-        // differed by 1e-13 points as doubles and by nothing as Float32. The
-        // sides stay exact.
+        // Float32 value after native origin/size rounding; other edges stay exact.
         let hostContained = !contextBounds.isEmpty && !hostBounds.isEmpty &&
             contextEdges.allSatisfy(\.isFinite) && hostEdges.allSatisfy(\.isFinite) &&
             Float(contextBounds.maxY).isFinite && Float(hostBounds.maxY).isFinite &&
-            contextBounds.minX <= hostBounds.minX &&
-            Float(contextBounds.minY) <= Float(hostBounds.minY) &&
+            contextBounds.minX <= hostBounds.minX && contextBounds.minY <= hostBounds.minY &&
             contextBounds.maxX >= hostBounds.maxX &&
             Float(hostBounds.maxY) <= Float(contextBounds.maxY).nextUp
         if !hostContained {
@@ -165,12 +161,12 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertLessThanOrEqual(context.frame.maxY, input.frame.minY)
         input.typeText(prompt)
         XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY)
-        XCTAssertLessThanOrEqual(element("mobile-home-composer-submit").frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThanOrEqual(element("mobile-composer-send").frame.maxY, keyboard.frame.minY)
         let composer = XCTAttachment(screenshot: app.screenshot())
         composer.name = "Typed composer and context above the system keyboard"
         composer.lifetime = .keepAlways
         add(composer)
-        tap(element("mobile-home-composer-submit"))
+        tap(element("mobile-composer-send"))
         XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: 15))
         let reply = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "This is a sample reply to \"" + prompt + "\"")

@@ -1,0 +1,263 @@
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { space, typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
+import { ScreenBody } from "../navigation/ScreenBody";
+import { ScreenHeader } from "../navigation/ScreenHeader";
+import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
+import { ChoicePill } from "../ui/ChoicePill";
+import { FloatingComposer } from "../ui/FloatingComposer";
+import { Icon } from "../ui/Icon";
+import { KeyboardPage } from "../ui/KeyboardRoom";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import type { MobileCreateMode } from "./createModePresentation";
+import { useNewThreadPage } from "./NewThreadContext";
+
+const MOBILE_CREATE_MODES: ReadonlyArray<{
+  readonly id: MobileCreateMode;
+  readonly label: string;
+}> = [
+  { id: "chat", label: "No folder" },
+  { id: "work", label: "In a folder" },
+  { id: "code", label: "Code" },
+];
+
+// The question is large already, and shares what the keyboard leaves with the
+// message, which follows the system size as far as it goes.
+const QUESTION_TEXT_SCALE = 1.3;
+
+function placeholderFor(mode: MobileCreateMode): string {
+  if (mode === "work") return MOBILE_COPY.composerWork;
+  if (mode === "code") return MOBILE_COPY.composerCode;
+  return MOBILE_COPY.composerHome;
+}
+
+/**
+ * New thread, a page of its own: the question in the middle of the room the
+ * keyboard leaves, and at the foot the composer an open thread has, so the
+ * first message is written where every later one is. It was a sheet over the
+ * place it was opened from, which read as a card on a tablet's wide window
+ * and stood over the list it had nothing to do with (maintainer request,
+ * 2026-11-30). On the workbench it takes the stage with the stage's own bar.
+ */
+export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | undefined }) {
+  const page = useNewThreadPage();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { takesKeyboard } = page;
+  const [autoFocus] = useState(takesKeyboard);
+  // New pressed while the page already shows asks again; that asking is
+  // answered here, so it is not kept for the next time the page comes back.
+  useEffect(() => {
+    takesKeyboard();
+  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        page: { flex: 1, backgroundColor: "transparent" },
+        fill: { flex: 1 },
+        // Centred while there is room and scrolled where there is not: a
+        // phone on its side keeps a few lines above its keyboard.
+        hero: {
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingHorizontal: space.lg,
+          paddingVertical: space.md,
+        },
+        question: { alignItems: "center", gap: 6 },
+        headline: {
+          color: colors.textPrimary,
+          fontSize: 24,
+          fontWeight: "600",
+          letterSpacing: -0.3,
+          textAlign: "center",
+        },
+        host: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: space.sm },
+        contextText: {
+          flexShrink: 1,
+          color: colors.textSecondary,
+          fontSize: typography.detail.fontSize,
+        },
+        // The column a thread's transcript and composer keep.
+        foot: { width: "100%", maxWidth: 760, alignSelf: "center" },
+        above: { paddingHorizontal: space.md, paddingBottom: space.xs, gap: space.sm },
+        // As wide as a phone at most: across a tablet's stage three short
+        // words stood a hand's width apart.
+        modes: { width: "100%", maxWidth: 360 },
+        notice: { gap: 4 },
+        source: { flexDirection: "row", alignItems: "center", gap: 6 },
+        placementReason: {
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+          lineHeight: 18,
+        },
+        refresh: {
+          color: colors.accent,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
+        error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
+      }),
+    [colors],
+  );
+
+  const projectLabel =
+    page.mode === "chat" ? MOBILE_COPY.newConversation : (page.projectLabel ?? "Choose on host");
+  const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
+  return (
+    <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
+      {props.stageBar === undefined ? (
+        <ScreenHeader title={MOBILE_COPY.newThread} />
+      ) : (
+        <StageHeaderBar controls={props.stageBar} title={MOBILE_COPY.newThread} />
+      )}
+      <KeyboardPage leaves={insets.bottom} style={styles.fill}>
+        <ScrollView
+          contentContainerStyle={styles.hero}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          style={styles.fill}
+        >
+          <View style={styles.question} testID="mobile-home-composer-context">
+            {page.mode === "chat" ? (
+              <Text
+                accessibilityLabel={projectLabel}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+                style={styles.headline}
+                testID="mobile-home-composer-project-label"
+              >
+                {projectLabel}
+              </Text>
+            ) : (
+              <>
+                <Text
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+                  style={styles.headline}
+                >
+                  {page.mode === "code" ? MOBILE_COPY.newCodeQuestion : MOBILE_COPY.newWorkQuestion}
+                </Text>
+                {page.projects.length === 0 || page.selectedProjectId === undefined ? (
+                  <Text
+                    maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+                    style={styles.headline}
+                    testID="mobile-home-composer-project-label"
+                  >
+                    {projectLabel}
+                  </Text>
+                ) : (
+                  <ChoicePill
+                    look="title"
+                    onSelect={page.onSelectProject}
+                    options={page.projects}
+                    selected={page.selectedProjectId}
+                    testID="mobile-home-composer-project-label"
+                    title={MOBILE_COPY.projects}
+                  />
+                )}
+              </>
+            )}
+            <View style={styles.host}>
+              {hostChosen || page.placementLabel !== undefined ? (
+                <Text style={styles.contextText}>{MOBILE_COPY.newThreadOn}</Text>
+              ) : null}
+              {hostChosen && page.selectedHostId !== undefined ? (
+                <ChoicePill
+                  look="quiet"
+                  onSelect={page.onSelectHost}
+                  options={page.hosts}
+                  selected={page.selectedHostId}
+                  testID="mobile-home-composer-host-label"
+                  title={MOBILE_COPY.workspaces}
+                />
+              ) : (
+                <Text
+                  accessibilityLabel={page.placementLabel ?? "No host"}
+                  numberOfLines={1}
+                  style={styles.contextText}
+                  testID="mobile-home-composer-host-label"
+                >
+                  {page.placementLabel ?? "No host"}
+                </Text>
+              )}
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* What must be read to send stands with the composer, above the keys:
+            in the middle of the page it went out of sight wherever the
+            keyboard left the question no room. */}
+        <View style={styles.foot}>
+          <View style={styles.above}>
+            <View style={styles.modes}>
+              <SegmentedControl
+                onSelect={page.onSelectMode}
+                optionTestID={(id) => `mobile-home-composer-mode-${id}`}
+                options={MOBILE_CREATE_MODES}
+                selected={page.mode}
+              />
+            </View>
+            {page.sourceLabel === undefined ? null : (
+              <View style={styles.source} testID="mobile-home-composer-source">
+                <Icon color={colors.textTertiary} name="checkmark-circle-outline" size={16} />
+                <Text numberOfLines={1} style={styles.contextText}>
+                  {page.sourceLabel}
+                </Text>
+                <Pressable
+                  accessibilityLabel={`Remove ${page.sourceLabel}`}
+                  accessibilityRole="button"
+                  hitSlop={10}
+                  onPress={page.onRemoveSource}
+                  testID="mobile-home-composer-source-remove"
+                >
+                  <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                </Pressable>
+              </View>
+            )}
+            {page.placementDisabledReason === undefined ? null : (
+              <View style={styles.notice}>
+                <Text selectable style={styles.placementReason}>
+                  {page.placementDisabledReason}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={10}
+                  onPress={page.onRefreshHost}
+                  testID="mobile-home-composer-refresh-host"
+                >
+                  <Text style={styles.refresh}>Refresh host</Text>
+                </Pressable>
+              </View>
+            )}
+            {page.error === undefined ? null : (
+              <Text selectable style={styles.error}>
+                {page.error}
+              </Text>
+            )}
+          </View>
+          <FloatingComposer
+            autoFocus={autoFocus}
+            busy={page.creating}
+            busyLabel={MOBILE_COPY.newThreadCreating}
+            editable={page.editable}
+            modelDriverKind={page.modelDriverKind}
+            modelLabel={page.modelLabel}
+            onChangeText={page.onChangePrompt}
+            onPressModel={page.onPressModel}
+            onSubmit={page.onSubmit}
+            placeholder={placeholderFor(page.mode)}
+            slashCommands={page.slashCommands}
+            slashProviderLabel={page.slashProviderLabel}
+            testID="mobile-new-thread-composer"
+            typedScope={page.typedScope}
+            value={page.prompt}
+            voice={page.voice}
+          />
+        </View>
+      </KeyboardPage>
+    </ScreenBody>
+  );
+}

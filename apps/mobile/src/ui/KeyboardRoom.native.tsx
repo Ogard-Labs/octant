@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  KeyboardStickyView,
+  useReanimatedKeyboardAnimation,
+} from "react-native-keyboard-controller";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import type { KeyboardRoomProps } from "./KeyboardRoom";
 
 /**
@@ -15,5 +19,25 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
     <KeyboardStickyView offset={offset} style={props.style} testID={props.testID}>
       {props.children}
     </KeyboardStickyView>
+  );
+}
+
+/**
+ * A page laid out again in the room the keyboard leaves, so what it centres
+ * stays centred above the keys. Only for a page with little on it: a
+ * transcript rides on the keyboard instead (`KeyboardRoom`).
+ */
+export function KeyboardPage(props: KeyboardRoomProps) {
+  const leaves = props.leaves ?? 0;
+  const { height, progress } = useReanimatedKeyboardAnimation();
+  // The keyboard's height is negative while it is up.
+  const room = useAnimatedStyle(
+    () => ({ paddingBottom: Math.max(0, -height.value - leaves * progress.value) }),
+    [leaves],
+  );
+  return (
+    <Animated.View style={[props.style, room]} testID={props.testID}>
+      {props.children}
+    </Animated.View>
   );
 }

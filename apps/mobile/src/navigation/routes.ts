@@ -34,6 +34,8 @@ export type MobileStackParams = {
     readonly linkOpened?: number | undefined;
   };
   readonly pair: { readonly entryMode: "add" | "scan" };
+  /** The New thread page; its draft lives above the pages, so the route carries nothing. */
+  readonly newThread: undefined;
   readonly todos: undefined;
   readonly usage: undefined;
   readonly cloneRepos: { readonly hostId?: string | undefined };

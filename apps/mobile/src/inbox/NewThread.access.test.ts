@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { HomeScreen } from "./HomeScreen";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "./NewThreadContext";
+import { NewThreadScreen } from "./NewThreadScreen";
 
 const { listInbox, createChat, createWork, createCode } = vi.hoisted(() => ({
   listInbox: vi.fn(),
@@ -113,12 +115,31 @@ function NewButton() {
   );
 }
 
+/** New thread as the navigation shows it: its page, once New has asked for it. */
+function Opens(props: {
+  readonly onOpenThread: (row: MobileInboxRow) => void;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return createElement(SafeAreaProvider, {
+    initialMetrics: {
+      frame: { x: 0, y: 0, width: 390, height: 844 },
+      insets: { top: 47, right: 0, bottom: 34, left: 0 },
+    },
+    children: createElement(NewThreadProvider, {
+      onOpenPage: () => setOpen(true),
+      onOpenThread: props.onOpenThread,
+      children: [props.children, open ? createElement(NewThreadScreen, { key: "page" }) : null],
+    }),
+  });
+}
+
 it("keeps existing threads openable while the placement host refuses new threads", async () => {
   const opened = vi.fn();
   const noop = () => undefined;
   const home = () =>
     createElement(MobileThreadsProvider, {
-      children: createElement(NewThreadProvider, {
+      children: createElement(Opens, {
         onOpenThread: opened,
         children: [
           createElement(NewButton, { key: "new" }),
@@ -144,7 +165,7 @@ it("keeps existing threads openable while the placement host refuses new threads
     );
   const element = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-  const sheet = () => container.querySelector('[data-testid="mobile-home-composer-sheet"]');
+  const page = () => container.querySelector('[data-testid="mobile-new-thread-screen"]');
   listInbox.mockResolvedValue({ rows: [existing], failures: [] });
   try {
     await render();
@@ -164,23 +185,23 @@ it("keeps existing threads openable while the placement host refuses new threads
     expect(container.textContent).toContain("Watching only");
     expect(element("new")?.hasAttribute("disabled")).toBe(true);
     await act(async () => element("new")?.click());
-    expect(sheet()).toBeNull();
+    expect(page()).toBeNull();
     await act(async () => element(`mobile-home-thread-row-work-${existing.threadId}`)?.click());
     expect(opened).toHaveBeenCalledWith(existing);
 
-    // The sheet was open when the computer new threads go to changed.
+    // The page was open when the computer new threads go to changed.
     session.placementHostId = hostA;
     await render();
     await act(async () => element("new")?.click());
     session.placementHostId = hostB;
     await render();
-    expect(sheet()?.textContent).toContain("Watching only");
-    const input = () => sheet()?.querySelector('[data-testid="mobile-home-composer-input"]');
+    expect(page()?.textContent).toContain("Watching only");
+    const input = () => page()?.querySelector('[data-testid="mobile-composer-input"]');
     expect(input()?.hasAttribute("readonly")).toBe(true);
     expect(createChat).not.toHaveBeenCalled();
     expect(createWork).not.toHaveBeenCalled();
     expect(createCode).not.toHaveBeenCalled();
-    const refresh = sheet()?.querySelector<HTMLElement>(
+    const refresh = page()?.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-refresh-host"]',
     );
     vi.mocked(watching.authenticatedFetch).mockResolvedValueOnce(
@@ -205,9 +226,9 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
         createElement(ThemeProvider, {
           preference: "light",
           children: createElement(MobileThreadsProvider, {
-            children: createElement(NewThreadProvider, {
+            children: createElement(Opens, {
               onOpenThread: noop,
-              children: createElement(NewButton),
+              children: createElement(NewButton, { key: "new" }),
             }),
           }),
         }),

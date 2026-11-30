@@ -287,7 +287,7 @@ A to-do may be started again; each start adds a link.
   then those done, a quick add line (title only), and a tap that ticks one
   off or opens it again; dropped to-dos stay off the phone. The phone reads
   the list again every 30 seconds while it is in front. A long press on an
-  open to-do offers Start: it opens the Inbox's new-thread sheet with the
+  open to-do offers Start: it opens the New thread page with the
   title and notes as the prompt and a removable "From to-do" label, in the
   to-do's first Project on the computer new threads go to (its type is the
   mode), or Chat when none is there. When the computer answers with the

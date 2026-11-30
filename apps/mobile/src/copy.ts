@@ -60,6 +60,9 @@ export const MOBILE_COPY = {
   newConversation: "New conversation",
   newCodeQuestion: "What's next for",
   newWorkQuestion: "What needs doing in",
+  /** Before the computer's name under the question: "on Studio Mac". */
+  newThreadOn: "on",
+  newThreadCreating: "Creating",
   threadEmpty: "Select a thread from Inbox.",
   threadStart: "Start the conversation with your host.",
   threadStartHelp: "Follow-ups stream on the paired host. Pick a model, then send.",

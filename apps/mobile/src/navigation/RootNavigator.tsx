@@ -38,6 +38,7 @@ import { HomeScreen } from "../inbox/HomeScreen";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { MobileThreadsProvider, useMobileThreads } from "../inbox/MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "../inbox/NewThreadContext";
+import { NewThreadScreen } from "../inbox/NewThreadScreen";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileThreadFilter } from "../inbox/threadFilters";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
@@ -461,6 +462,12 @@ function PairRoute({ navigation, route }: ScreenProps<"pair">) {
   );
 }
 
+/** On the workbench the page takes the stage and its bar; a phone's stack gives it Back. */
+function NewThreadRoute() {
+  const stage = useContext(PadStageContext);
+  return <NewThreadScreen stageBar={stage?.stageBar} />;
+}
+
 function TodosRoute() {
   const shell = useShell();
   return (
@@ -533,6 +540,7 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
       <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
       <Stack.Screen component={PairRoute} name="pair" />
       <Stack.Screen component={TodosRoute} name="todos" />
+      <Stack.Screen component={NewThreadRoute} name="newThread" />
       <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
       <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
     </Stack.Navigator>
@@ -618,6 +626,11 @@ function PadStageStack() {
       <PadStage.Screen component={SettingsRoute} name="settings" />
       <PadStage.Screen component={PairRoute} name="pair" />
       <PadStage.Screen component={TodosRoute} name="todos" />
+      <PadStage.Screen
+        component={NewThreadRoute}
+        name="newThread"
+        options={{ headerShown: false }}
+      />
       <PadStage.Screen component={UsageRoute} name="usage" />
       <PadStage.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
     </PadStage.Navigator>
@@ -641,7 +654,7 @@ function PadShell(props: {
   readonly settingsOpen: boolean;
 }) {
   const shell = useShell();
-  const { openNewThread, accessReason } = useNewThread();
+  const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
   const newDisabled = accessReason !== undefined || hosts.length === 0;
@@ -713,6 +726,11 @@ function PadShell(props: {
     },
     [onSelectPlace, sidebarOverlays],
   );
+  // New thread takes the stage, which an overlaid sidebar would cover.
+  const openNewThread = useCallback(() => {
+    if (sidebarOverlays) setSidebarOpen(false);
+    openNewThreadPage();
+  }, [openNewThreadPage, sidebarOverlays]);
   // An overlaid sidebar steps aside once a thread or pull request opens,
   // whatever opened it: the sidebar, New, a shared item or a link.
   const opened =
@@ -1093,7 +1111,7 @@ export function RootNavigator(props: RootNavigatorProps) {
     [popStageToRoot],
   );
   const openPadSubpage = useCallback(
-    (name: "settings" | "todos" | "pair", params?: Record<string, unknown>) => {
+    (name: "settings" | "todos" | "pair" | "newThread", params?: Record<string, unknown>) => {
       if (!navigation.isReady()) return;
       if (navigation.canGoBack()) navigation.dispatch(StackActions.popToTop());
       navigation.dispatch(StackActions.push(name, params));
@@ -1153,11 +1171,18 @@ export function RootNavigator(props: RootNavigatorProps) {
       for (const page of pages) navigation.dispatch(StackActions.push(page.name, page.params));
     }
   }, [navigation, ready, wide]);
+  const openNewThreadPage = useCallback(() => {
+    if (!navigation.isReady()) return;
+    // New pressed on the page itself: the page and its draft are already there.
+    if (navigation.getCurrentRoute()?.name === "newThread") return;
+    if (wide) openPadSubpage("newThread");
+    else navigation.dispatch(StackActions.push("newThread"));
+  }, [navigation, openPadSubpage, wide]);
   const [linkNotice, setLinkNotice] = useState<string | undefined>();
   const linksOpened = useRef(0);
   const [arrangement, setArrangement] = useState<MobileThreadArrangement>("status");
   const [mode, setMode] = useState<MobileThreadFilter["mode"]>("all");
-  // A Start pressed on To-dos, waiting for the new-thread sheet to take it.
+  // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
   const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
@@ -1392,9 +1417,19 @@ export function RootNavigator(props: RootNavigatorProps) {
             >
               <StagingNoticeBanner isMock={environment.kind === "mock"} />
               <NewThreadProvider
+                onOpenPage={openNewThreadPage}
                 onOpenThread={(row) => {
-                  if (wide) openPadThread(row);
-                  else navigation.dispatch(StackActions.push("thread", { row }));
+                  if (wide) {
+                    openPadThread(row);
+                    return;
+                  }
+                  // The thread takes the page's place, so Back leads to the
+                  // list the page was opened from and not to an empty draft.
+                  navigation.dispatch(
+                    navigation.getCurrentRoute()?.name === "newThread"
+                      ? StackActions.replace("thread", { row })
+                      : StackActions.push("thread", { row }),
+                  );
                 }}
                 onTodoLinked={recordTodoLink}
                 onTodoStartOpened={() => setTodoStart(undefined)}

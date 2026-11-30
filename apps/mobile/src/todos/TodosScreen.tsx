@@ -29,7 +29,7 @@ export interface TodosScreenProps {
   readonly draft: MobileTodoQuickAddDraft;
   readonly onDraftChange: (text: string) => void;
   readonly onDraftSubmitted: (draftId: string, text: string, hostId: string | undefined) => void;
-  /** Opens the new-thread sheet with the to-do in it; nothing starts until the person sends. */
+  /** Opens the New thread page with the to-do in it; nothing starts until the person sends. */
   readonly onStart: (todo: Todo) => void;
   /** Threads a Start made that the list did not take, by to-do id. */
   readonly unlinked: ReadonlyMap<string, MobileStartedThread>;
