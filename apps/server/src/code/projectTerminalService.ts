@@ -48,6 +48,7 @@ import { LINUX_BUBBLEWRAP_MISSING_NOTICE } from "../process/linuxConfinement";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
 import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
 import type { TerminalService, TerminalSnapshot } from "./terminalService";
+import { isTerminalReport } from "./terminalReports";
 import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
 
@@ -59,6 +60,12 @@ const decodeActor = Schema.decodeUnknownSync(EventActor);
  * (its registration expiring, an owner list the hub changed).
  */
 const DEVICE_STANDING_CHECK_MS = 15_000;
+/**
+ * How long a terminal that no other window or device can pick up runs with no
+ * command from the device that opened it. A paired client reads a shown
+ * terminal's output every few seconds, so a minute of nothing is gone.
+ */
+const DEVICE_QUIET_MS = 60_000;
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -270,8 +277,8 @@ interface Owner {
   uncertainty?: "server-transport-lost" | "server-stop-unconfirmed";
   /** Who the journal names for this shell's start and end: the device that opened it, if one did. */
   readonly actor?: EventActorValue;
-  /** Set for a shell a paired device opened: the session it was opened from. */
-  readonly device?: { readonly binding?: ProjectTerminalDeviceBinding };
+  /** Set for a shell a paired device opened: the session it was opened from, and when it last sent a command. */
+  readonly device?: { readonly binding?: ProjectTerminalDeviceBinding; lastSeenMs: number };
   /**
    * A plain shell the person opened in a local Project: any of their windows
    * and devices that can open the Project may pick it up. A saved action's
@@ -354,12 +361,21 @@ export class ProjectTerminalService {
    * only went quiet keeps its shell: a command started from a phone runs on
    * after the phone locks, and the person picks it up again or stops it from
    * any of their windows and devices (maintainer decision, 2026-11-30).
+   *
+   * A terminal nobody else can pick up (a saved action's run, a provider
+   * program, a login on a server) still ends once its device goes quiet. Only
+   * the session that opened it reaches it, and a phone's session does not
+   * outlast a long lock, so without this it would run on with nobody able to
+   * read it or stop it.
    */
   async #endRevokedDeviceTerminals(): Promise<void> {
+    const now = Date.now();
     for (const owner of this.#owners.values()) {
       if (owner.device === undefined || owner.ended) continue;
       if (!this.#deviceOwnerCurrent(owner.windowId, owner.device.binding))
         await this.#end(owner.terminalId, owner, "authority-revoked").catch(() => undefined);
+      else if (!owner.shared && now - owner.device.lastSeenMs > DEVICE_QUIET_MS)
+        await this.#end(owner.terminalId, owner, "transport-lost").catch(() => undefined);
     }
   }
 
@@ -492,6 +508,7 @@ export class ProjectTerminalService {
     ) {
       return refused("unauthorized", "This terminal belongs to another window or Project.");
     }
+    if (opener && owner.device !== undefined) owner.device.lastSeenMs = Date.now();
     if (!opener) {
       // Whoever picks a shell up must be able to open its Project themselves,
       // and learns nothing of the shell until then.
@@ -531,6 +548,11 @@ export class ProjectTerminalService {
               "unavailable",
               "Work server actions do not accept interactive terminal input.",
             );
+          // Every view of a shell answers a program's questions to the
+          // terminal by itself. The shell gets the answer of whoever typed
+          // last, and an answer is not typing.
+          if (owner.typist !== viewer && isTerminalReport(command.data))
+            return this.#view(command.terminalId, owner);
           this.#options.terminals.write(String(command.terminalId), command.data);
           // The shell follows whoever typed last, at the size they last
           // asked for (maintainer decision, 2026-11-30).
@@ -1592,7 +1614,10 @@ export class ProjectTerminalService {
         ? {}
         : {
             actor: device.actor,
-            device: device.binding === undefined ? {} : { binding: device.binding },
+            device: {
+              lastSeenMs: Date.now(),
+              ...(device.binding === undefined ? {} : { binding: device.binding }),
+            },
           }),
       shared,
       typist: openedBy,

@@ -1053,6 +1053,62 @@ describe("Project terminals", () => {
       }
     });
 
+    it("ends a saved action's run once the device that started it goes quiet, because nobody else can reach it", async () => {
+      vi.useFakeTimers();
+      try {
+        const actionId = "92000000-0000-4000-8000-000000000002";
+        const { service, terminals, journal } = harness({
+          projects: new Map([
+            [
+              ids.project,
+              project({
+                actions: [{ id: actionId, name: "Test", command: "bun test", directory: "." }],
+              }),
+            ],
+          ]),
+          access: () => true,
+          personPairedDevice: (scope) => scope === deviceId,
+          strict: false,
+        });
+        const started = await service.execute(
+          deviceScope,
+          "local-window",
+          {
+            kind: "start-action",
+            projectId,
+            terminalId,
+            actionId: actionId as never,
+            columns: 100,
+            rows: 30,
+          },
+          deviceActor,
+        );
+        expect(started).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
+
+        // The device still reads the run's output, so it stays.
+        await vi.advanceTimersByTimeAsync(45_000);
+        await service.execute(deviceScope, "local-window", {
+          kind: "read-output",
+          projectId,
+          terminalId,
+          afterCharacters: 0,
+        });
+        await vi.advanceTimersByTimeAsync(45_000);
+        expect(terminals.terminated).toEqual([]);
+
+        // A run is named to no other window or device, so a minute of nothing
+        // from the one that started it would leave it running out of reach.
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(terminals.terminated).toEqual([ids.terminal]);
+        expect(journaled(journal).at(-1)).toMatchObject({
+          name: "code.project-terminal-ended@1",
+          payload: { reason: "transport-lost" },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("ends the device's shell once the device stops acting as the person, with no command from anyone", async () => {
       vi.useFakeTimers();
       try {
@@ -1807,7 +1863,7 @@ describe("a Project's running shells across the person's windows and devices", (
     deviceId: browserId,
   });
   const names = new Map([
-    [phoneId, "Henrik's phone"],
+    [phoneId, "Pocket phone"],
     [browserId, "Kitchen laptop"],
   ]);
   const listRunning = { kind: "list-running", projectId } satisfies ProjectTerminalCommand;
@@ -1851,7 +1907,7 @@ describe("a Project's running shells across the person's windows and devices", (
       projectId,
       shells: [
         { terminalId, openedFrom: { kind: "window" } },
-        { terminalId: ids.secondTerminal, openedFrom: { kind: "device", name: "Henrik's phone" } },
+        { terminalId: ids.secondTerminal, openedFrom: { kind: "device", name: "Pocket phone" } },
       ],
     });
     expect(atPhone).toMatchObject({
@@ -1860,7 +1916,7 @@ describe("a Project's running shells across the person's windows and devices", (
     expect(atWindow).toMatchObject({
       shells: [
         { openedFrom: { kind: "here" } },
-        { openedFrom: { kind: "device", name: "Henrik's phone" } },
+        { openedFrom: { kind: "device", name: "Pocket phone" } },
       ],
     });
   });
@@ -2054,6 +2110,36 @@ describe("a Project's running shells across the person's windows and devices", (
     expect(terminals.resizes.at(-1)).toEqual([50, 28]);
     await type(windowId, "s");
     expect(terminals.resizes.at(-1)).toEqual([100, 30]);
+  });
+
+  it("sends the shell only the answer of whoever typed last when a program questions the terminal, and never counts an answer as typing", async () => {
+    const { service, terminals } = people();
+    await service.execute(windowId, "local-window", start());
+    const send = (scope: WindowId, data: string) =>
+      service.execute(scope, "local-window", { kind: "write", projectId, terminalId, data });
+    await service.execute(phone, "local-window", {
+      kind: "resize",
+      projectId,
+      terminalId,
+      columns: 48,
+      rows: 30,
+    });
+    const before = terminals.writes.length;
+
+    // A program asks where the cursor is and what the terminal is. The
+    // window's view and the phone's each answer for themselves.
+    const answers = "\u001b[12;1R\u001b[?62;4c";
+    expect((await send(phone, answers)).kind).toBe("project-terminal");
+    await send(windowId, answers);
+
+    expect(terminals.writes.slice(before)).toEqual([answers]);
+    expect(terminals.resizes).toEqual([]);
+
+    // A key the phone really pressed (Shift+F3 ends as a cursor report does)
+    // is typing: it reaches the shell and the shell takes the phone's size.
+    await send(phone, "\u001b[1;2R");
+    expect(terminals.writes.at(-1)).toBe("\u001b[1;2R");
+    expect(terminals.resizes).toEqual([[48, 30]]);
   });
 
   it("keeps a saved action's run and a server Project's shell with the window that opened them", async () => {

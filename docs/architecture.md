@@ -19982,8 +19982,9 @@ approval-gated` command that undoes it. The terminal shows no one-time
   went quiet was considered and rejected, because a command started from the
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
-  and devices. Saved actions, worktree
-  setup and a server Project's shell stay at a window. A device the hub's
+  and devices. Worktree setup stays at a window. The host answers a
+  device's saved-action run and its shell in a server Project as it answers a
+  window's, and no phone or paired-browser screen offers either yet. A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
@@ -20000,9 +20001,17 @@ approval-gated` command that undoes it. The terminal shows no one-time
   that is no longer current picks nothing up. A saved action's run, a
   provider program's terminal and a login on a server (a server Project's
   shell) stay with the window or device that opened them and are named to
-  no other. A shell shown in several places is the size of whoever typed
-  into it last: a `resize` from a window or device that is only watching is
-  remembered and applied when it types. A stop is journaled with whoever
+  no other. One of those that a device opened still ends as `transport-lost`
+  after a minute with no command from that device: only the session that
+  opened it reaches it, so without that rule it would run on with nobody
+  able to read it or stop it. A shell shown in several places is the size of
+  whoever typed into it last: a `resize` from a window or device that is
+  only watching is remembered and applied when it types. Every view of a
+  shell answers a program's questions to the terminal by itself (where the
+  cursor is, which terminal this is, a colour, focus). The host sends the
+  shell only the answer of whoever typed last and never counts an answer as
+  typing, so a program gets one answer and a view that only watches does not
+  take the size by answering. A stop is journaled with whoever
   stopped the shell as actor, and every other end with whoever opened it.
   Each client lists the running shells in its terminal tool, with no screen
   of their own: under This Project in Zen's Add terminal on the desktop, in
