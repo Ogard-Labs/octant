@@ -142,11 +142,15 @@ final class OfflineDemoTests: XCTestCase {
         let contextEdges = [Double(contextBounds.minX), Double(contextBounds.minY), Double(contextBounds.maxX), Double(contextBounds.maxY)]
         let hostEdges = [Double(hostBounds.minX), Double(hostBounds.minY), Double(hostBounds.maxX), Double(hostBounds.maxY)]
         // The shared bottom edge differed by 0.000019 points, one adjacent
-        // Float32 value after native origin/size rounding; other edges stay exact.
+        // Float32 value after native origin/size rounding. On one line with
+        // the Project, the menu shares the line's top edge as well, which
+        // differed by 1e-13 points as doubles and by nothing as Float32. The
+        // sides stay exact.
         let hostContained = !contextBounds.isEmpty && !hostBounds.isEmpty &&
             contextEdges.allSatisfy(\.isFinite) && hostEdges.allSatisfy(\.isFinite) &&
             Float(contextBounds.maxY).isFinite && Float(hostBounds.maxY).isFinite &&
-            contextBounds.minX <= hostBounds.minX && contextBounds.minY <= hostBounds.minY &&
+            contextBounds.minX <= hostBounds.minX &&
+            Float(contextBounds.minY) <= Float(hostBounds.minY) &&
             contextBounds.maxX >= hostBounds.maxX &&
             Float(hostBounds.maxY) <= Float(contextBounds.maxY).nextUp
         if !hostContained {

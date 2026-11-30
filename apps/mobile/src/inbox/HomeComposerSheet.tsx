@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   type TextInputKeyPressEvent,
+  useWindowDimensions,
 } from "react-native";
 import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -43,6 +44,16 @@ const MOBILE_CREATE_MODES: ReadonlyArray<{
 // The bar's title shares its row with the close button, so it stops growing
 // before the message does; the message follows the system size all the way.
 const BAR_TEXT_SCALE = 1.2;
+
+/**
+ * Below this window height the sheet draws its tight form: the modes beside
+ * the close button and the composer on one line. A phone on its side leaves
+ * about 177 points above its keyboard (iPhone 18 Pro, iOS 27.2), where the
+ * full form stands 250 points tall: its bar left the top of the screen and
+ * Send went under the keys. A foldable's inner screen and a tablet on its
+ * side are taller than this and keep the full form.
+ */
+const SHORT_WINDOW_HEIGHT = 560;
 
 function placeholderFor(mode: MobileCreateMode): string {
   if (mode === "work") return MOBILE_COPY.composerWork;
@@ -90,6 +101,13 @@ export function HomeComposerSheet(props: {
   readonly over?: ReactNode;
 }) {
   const { colors } = useTheme();
+  const windowHeight = useWindowDimensions().height;
+  const short = windowHeight < SHORT_WINDOW_HEIGHT;
+  // How tall a long message may grow before it scrolls: a share of the
+  // window, since the keyboard takes the rest. On an iPad mini on its side the
+  // sheet has 64 points to grow into above the keys, where a fixed 160 let a
+  // long message push its bar off the top.
+  const inputMaxHeight = Math.round(Math.min(160, Math.max(69, windowHeight * 0.16)));
   useEffect(() => {
     composerValueShown(props.typedScope, props.prompt);
   }, [props.prompt, props.typedScope]);
@@ -99,8 +117,14 @@ export function HomeComposerSheet(props: {
         // As tall as what it holds and no taller: a fixed least height pushed
         // the composer under the keyboard wherever the window was short (a
         // phone on its side, a foldable's inner screen).
-        content: { paddingHorizontal: space.md, gap: 10 },
-        header: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+        content: { paddingHorizontal: space.md, gap: short ? 6 : 10 },
+        header: {
+          minHeight: short ? 34 : 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+        },
+        headerModes: { flex: 1 },
         headerTitle: {
           flex: 1,
           color: colors.textPrimary,
@@ -132,13 +156,23 @@ export function HomeComposerSheet(props: {
         notice: { gap: 4 },
         source: { flexDirection: "row", alignItems: "center", gap: 6 },
         composer: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 4 },
+        composerLine: {
+          flexDirection: "row",
+          alignItems: "flex-end",
+          gap: 2,
+          paddingLeft: 14,
+          paddingRight: 6,
+          paddingVertical: 6,
+        },
+        inputRoom: { flex: 1 },
+        inputLine: { minHeight: 24, maxHeight: 69, marginVertical: 5 },
         tools: { flexDirection: "row", alignItems: "center", gap: 2 },
         toolsSpace: { flex: 1 },
         input: {
           // Room for a few lines from the start, so the sheet does not jump
           // as the second line is typed.
           minHeight: 69,
-          maxHeight: 160,
+          maxHeight: inputMaxHeight,
           color: colors.textPrimary,
           fontSize: 17,
           lineHeight: 23,
@@ -162,8 +196,8 @@ export function HomeComposerSheet(props: {
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
         model: {
           height: 34,
-          maxWidth: 220,
-          marginLeft: -8,
+          maxWidth: short ? 120 : 220,
+          marginLeft: short ? 0 : -8,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
@@ -178,7 +212,7 @@ export function HomeComposerSheet(props: {
           fontWeight: "500",
         },
       }),
-    [colors],
+    [colors, inputMaxHeight, short],
   );
 
   const editable = props.editable !== false && props.busy !== true;
@@ -194,6 +228,55 @@ export function HomeComposerSheet(props: {
 
   const choices = props.projects ?? [];
   const hosts = props.hosts ?? [];
+  const modes = (
+    <SegmentedControl
+      onSelect={props.onSelectMode}
+      optionTestID={(id) => `mobile-home-composer-mode-${id}`}
+      options={MOBILE_CREATE_MODES}
+      selected={props.mode}
+    />
+  );
+  const marked = props.modelDriverKind !== undefined && hasProviderMark(props.modelDriverKind);
+  const tools = (
+    <>
+      <Pressable
+        accessibilityLabel={`Choose model, ${props.modelLabel}`}
+        accessibilityRole="button"
+        hitSlop={6}
+        onPress={props.onPressModel}
+        style={({ pressed }) => [styles.model, pressed ? styles.modelPressed : null]}
+        testID="mobile-home-composer-model"
+      >
+        {marked && props.modelDriverKind !== undefined ? (
+          <ProviderMark driverKind={props.modelDriverKind} size={18} />
+        ) : null}
+        {/* Under the message the model has the row to itself, so its name
+            stands beside the provider's mark; beside the message there is
+            room for the mark alone. */}
+        {short && marked ? null : (
+          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.modelText}>
+            {props.modelLabel}
+          </Text>
+        )}
+        <Icon color={colors.textSecondary} name="chevron-down" size={12} />
+      </Pressable>
+      {short ? null : <View style={styles.toolsSpace} />}
+      {props.voice === undefined ? null : <ComposerVoiceButton size={34} voice={props.voice} />}
+      <IconButton
+        accessibilityLabel={props.busy === true ? "Creating" : "Send"}
+        disabled={!canSubmit}
+        iconSize={18}
+        name={props.busy === true ? "hourglass-outline" : "arrow-up"}
+        onPress={() => {
+          hapticSend();
+          props.onSubmit();
+        }}
+        size={34}
+        testID="mobile-home-composer-submit"
+        variant="send"
+      />
+    </>
+  );
   return (
     <BottomSheet
       contentStyle={styles.content}
@@ -213,22 +296,20 @@ export function HomeComposerSheet(props: {
           size={34}
           testID="mobile-home-composer-cancel"
         />
-        <Text
-          accessibilityRole="header"
-          maxFontSizeMultiplier={BAR_TEXT_SCALE}
-          numberOfLines={1}
-          style={styles.headerTitle}
-        >
-          {MOBILE_COPY.newThread}
-        </Text>
+        {short ? (
+          <View style={styles.headerModes}>{modes}</View>
+        ) : (
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={BAR_TEXT_SCALE}
+            numberOfLines={1}
+            style={styles.headerTitle}
+          >
+            {MOBILE_COPY.newThread}
+          </Text>
+        )}
       </View>
-
-      <SegmentedControl
-        onSelect={props.onSelectMode}
-        optionTestID={(id) => `mobile-home-composer-mode-${id}`}
-        options={MOBILE_CREATE_MODES}
-        selected={props.mode}
-      />
+      {short ? null : modes}
 
       <View style={styles.context} testID="mobile-home-composer-context">
         {question === undefined ? (
@@ -336,7 +417,7 @@ export function HomeComposerSheet(props: {
         onChoose={props.onChangePrompt}
         providerLabel={props.slashProviderLabel ?? ""}
       />
-      <ComposerSurface contentStyle={styles.composer}>
+      <ComposerSurface contentStyle={short ? styles.composerLine : styles.composer}>
         <NativeKeyboardScope
           onShortcut={(id) => {
             if ((id === "return" || id === "send") && canSubmit) {
@@ -345,6 +426,7 @@ export function HomeComposerSheet(props: {
             }
           }}
           returnToSend={canSubmit}
+          style={short ? styles.inputRoom : undefined}
         >
           <TextInput
             autoFocus
@@ -379,47 +461,16 @@ export function HomeComposerSheet(props: {
             }}
             placeholder={placeholderFor(props.mode)}
             placeholderTextColor={colors.textTertiary}
-            style={[styles.input, !editable ? styles.disabled : null]}
+            style={[
+              styles.input,
+              short ? styles.inputLine : null,
+              !editable ? styles.disabled : null,
+            ]}
             testID="mobile-home-composer-input"
             value={props.prompt}
           />
         </NativeKeyboardScope>
-        <View style={styles.tools}>
-          <Pressable
-            accessibilityLabel={`Choose model, ${props.modelLabel}`}
-            accessibilityRole="button"
-            hitSlop={6}
-            onPress={props.onPressModel}
-            style={({ pressed }) => [styles.model, pressed ? styles.modelPressed : null]}
-            testID="mobile-home-composer-model"
-          >
-            {props.modelDriverKind !== undefined && hasProviderMark(props.modelDriverKind) ? (
-              <ProviderMark driverKind={props.modelDriverKind} size={18} />
-            ) : null}
-            {/* Under the message the model has the row to itself, so its name
-                stands beside the provider's mark; beside the message there
-                was room for the mark alone. */}
-            <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.modelText}>
-              {props.modelLabel}
-            </Text>
-            <Icon color={colors.textSecondary} name="chevron-down" size={12} />
-          </Pressable>
-          <View style={styles.toolsSpace} />
-          {props.voice === undefined ? null : <ComposerVoiceButton size={34} voice={props.voice} />}
-          <IconButton
-            accessibilityLabel={props.busy === true ? "Creating" : "Send"}
-            disabled={!canSubmit}
-            iconSize={18}
-            name={props.busy === true ? "hourglass-outline" : "arrow-up"}
-            onPress={() => {
-              hapticSend();
-              props.onSubmit();
-            }}
-            size={34}
-            testID="mobile-home-composer-submit"
-            variant="send"
-          />
-        </View>
+        {short ? tools : <View style={styles.tools}>{tools}</View>}
       </ComposerSurface>
       {props.over}
     </BottomSheet>
