@@ -4601,6 +4601,26 @@ export class WorkTurnService {
     }
   }
 
+  /**
+   * The bytes of an attachment one of this thread's turns carries, for the
+   * picture a transcript draws of it. Authority is the thread's own, as for
+   * staging: whoever may read the thread may see what was sent to it. The
+   * store checks the stored bytes against the size and digest named, which
+   * are the ones the thread's journal recorded for the turn.
+   */
+  async readAttachment(
+    authenticatedWindowId: WindowId,
+    threadId: WorkThreadId,
+    reference: Pick<WorkAttachmentReference, "attachmentId" | "byteLength" | "digest">,
+  ): Promise<Uint8Array> {
+    const attachments = await this.#authorizeAttachment(authenticatedWindowId, threadId);
+    try {
+      return await attachments.read(threadId, reference);
+    } catch {
+      throw this.#failure("invalid", "Work attachment is not available.");
+    }
+  }
+
   async #authorizeAttachment(
     authenticatedWindowId: WindowId,
     threadId: WorkThreadId,

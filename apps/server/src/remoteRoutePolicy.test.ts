@@ -57,6 +57,22 @@ describe("remote route policy", () => {
     }
     expect(remote.inspect(request("/api/image/profiles"))).toMatchObject({ kind: "reject" });
   });
+  it("admits a paired read of an attachment's picture in each mode, and no removal through it", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    for (const path of [
+      "/api/chat/attachments/00000000-0000-4000-8000-000000000001/picture?size=small",
+      "/api/work/attachments/picture?thread=t&attachment=a&size=small",
+      "/api/code/attachments/picture?thread=t&attachment=a&size=large",
+    ]) {
+      expect(remote.inspect(request(path))).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(remote.inspect(request(path, { method: "DELETE" }))).toMatchObject({
+        kind: "reject",
+      });
+    }
+  });
   it("accepts canonical HTTPS default port 443 while rejecting wrong authority", () => {
     const defaultOrigin = "https://octant.example";
     const requestFor = (url: string, host: string, requestOrigin: string) =>

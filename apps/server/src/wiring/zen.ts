@@ -1,4 +1,5 @@
 import type { PersonSentTurns } from "../usage/usageLimitDefaults";
+import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../chat/assistantTranscript";
 import { createWorkTurnRouteHandler } from "../workTurnRoutes";
@@ -323,6 +324,7 @@ export function wireZen(deps: ZenDependencies) {
   });
   const workTurnRoutes = createWorkTurnRouteHandler({
     service: workTurnService,
+    attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
     notePersonSentTurn: (turnId) => deps.personSentTurns.note("work", turnId),
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,

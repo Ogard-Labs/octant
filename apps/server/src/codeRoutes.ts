@@ -14,6 +14,12 @@ import {
 } from "@octant/contracts/code-provider-file-review";
 import type { CodeOperationExecuteOptions } from "./code/codeOperationService";
 import {
+  attachmentPictureResponse,
+  decodeAttachmentPictureSize,
+  type AttachmentPictures,
+  type AttachmentPictureSize,
+} from "./image/attachmentPicture";
+import {
   refusesTerminalSessionImport,
   TERMINAL_SESSION_LOCAL_ONLY,
 } from "./terminalSessions/terminalSessionAuthority";
@@ -651,6 +657,8 @@ export interface CodeRouteService {
 
 export interface CodeRouteDependencies {
   readonly service: CodeRouteService;
+  /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
+  readonly attachmentPictures?: AttachmentPictures;
   /**
    * Records a turn the person sent (a window on this host or a device they
    * paired; never an outside agent's grant or a device only the hub
@@ -2923,6 +2931,40 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             },
           });
         }
+        case "attachment-picture": {
+          const service = dependencies.service;
+          if (
+            service.readAttachment === undefined ||
+            dependencies.attachmentPictures === undefined
+          ) {
+            return failureResponse(
+              { category: "unavailable", message: "Code attachments are unavailable." },
+              503,
+              origin,
+            );
+          }
+          if (request.method !== "GET") {
+            throw new CodeRouteRejected("Code request is invalid.", 400);
+          }
+          const identity = readAttachmentIdentity(url);
+          const size = readAttachmentPictureSize(url);
+          // The same read the whole attachment takes: the caller's access to
+          // the thread's Project, then the stored bytes against the digest.
+          const bytes = await service.readAttachment(authenticatedWindowId, identity.threadId, {
+            attachmentId: identity.attachmentId,
+            byteLength: identity.byteLength,
+            digest: identity.digest,
+          });
+          return attachmentPictureResponse(
+            await dependencies.attachmentPictures.read({
+              bytes,
+              digest: identity.digest,
+              mediaType: identity.mediaType,
+              size,
+            }),
+            Object.fromEntries(corsHeaders(origin).entries()),
+          );
+        }
         case "checkout-submodules": {
           if (request.method !== "GET") {
             throw new CodeRouteRejected("Code request is invalid.", 400);
@@ -3025,6 +3067,7 @@ type MatchedRoute =
         | "stage-evidence"
         | "evidence-batch"
         | "attachment"
+        | "attachment-picture"
         | "board"
         | "planner-commands"
         | "planner-proposal-commands"
@@ -3119,6 +3162,14 @@ function readAttachmentTarget(url: URL): {
       threadId: decodeCodeThreadId(url.searchParams.get("thread") ?? ""),
       attachmentId: decodeCodeAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
+  } catch {
+    throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
+  }
+}
+
+function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
+  try {
+    return decodeAttachmentPictureSize(url.searchParams.get("size"));
   } catch {
     throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
   }
@@ -3224,6 +3275,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/evidence") return { kind: "stage-evidence" };
   if (pathname === "/api/code/evidence/batch") return { kind: "evidence-batch" };
   if (pathname === "/api/code/attachments") return { kind: "attachment" };
+  if (pathname === "/api/code/attachments/picture") return { kind: "attachment-picture" };
   const thread = /^\/api\/code\/threads\/([^/]+)$/.exec(pathname);
   if (thread !== null) return { kind: "thread", threadId: thread[1]! };
   const events = /^\/api\/code\/threads\/([^/]+)\/events$/.exec(pathname);

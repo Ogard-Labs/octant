@@ -368,7 +368,7 @@ export function hostIconSetRenderer(input: {
     renderIconSetWithResizer({ ...source, workDirectory: input.workDirectory, resizer });
 }
 
-function runSips(args: ReadonlyArray<string>): Promise<{ readonly stdout: string }> {
+export function runSips(args: ReadonlyArray<string>): Promise<{ readonly stdout: string }> {
   return new Promise((resolve, reject) => {
     execFile(
       SIPS_PATH,

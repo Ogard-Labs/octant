@@ -12,6 +12,7 @@ import { createChatRouteHandler, imagesCurrentFor } from "./chatRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { ChatServiceError } from "./chat/chatService";
+import type { AttachmentPicture } from "./image/attachmentPicture";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
@@ -518,6 +519,90 @@ describe("Chat routes", () => {
     const image = await served("image/png");
     expect(image?.get("content-type")).toBe("image/png");
     expect(image?.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("answers a smaller picture of an attachment only through the read its thread allows", async () => {
+    const attachment = {
+      id: attachmentId,
+      threadId,
+      displayName: "error.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      digest: "a".repeat(64),
+      status: "finalized" as const,
+      createdAt: now,
+    };
+    const stored = new Uint8Array([1, 2, 3]);
+    const readAttachment = vi.fn(async () => stored);
+    const picture: AttachmentPicture = {
+      mediaType: "image/jpeg",
+      bytes: new Uint8Array([9, 9]),
+      width: 2,
+      height: 1,
+    };
+    const read = vi.fn(async (): Promise<AttachmentPicture | undefined> => picture);
+    const service = {
+      readAttachment,
+      read: vi.fn(() => ({
+        thread: threadFixture,
+        turns: [],
+        lastSequence: 0,
+        contents: [],
+        attachments: [attachment],
+        citations: [],
+        workItems: [],
+      })),
+    };
+    const route = routeFixture(service, undefined, { attachmentPictures: { read } });
+    const ask = (query: string, init: RequestInit = {}) =>
+      route(
+        request(`/api/chat/attachments/${attachmentId}/picture${query}`, {
+          headers: { "x-octant-chat-thread-id": String(threadId) },
+          ...init,
+        }),
+      );
+
+    const response = await ask("?size=small");
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("image/jpeg");
+    expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(picture.bytes);
+    expect(readAttachment).toHaveBeenCalledWith(threadId, attachmentId);
+    expect(read).toHaveBeenCalledWith({
+      bytes: stored,
+      digest: attachment.digest,
+      mediaType: "image/png",
+      size: "small",
+    });
+
+    readAttachment.mockClear();
+    expect((await ask("?size=original"))?.status).toBe(400);
+    expect((await ask(""))?.status).toBe(400);
+    expect((await ask("?size=small&thread=other"))?.status).toBe(400);
+    expect((await ask("?size=small", { method: "POST" }))?.status).toBe(400);
+    expect((await ask("?size=small", { headers: {} }))?.status).toBe(400);
+    expect(readAttachment).not.toHaveBeenCalled();
+
+    // An attachment of another thread, or a thread that cannot be read, is
+    // refused by the attachment's own read before anything is drawn.
+    read.mockClear();
+    readAttachment.mockRejectedValueOnce(
+      new ChatServiceError({ category: "invalid", message: "Chat attachment is not available." }),
+    );
+    expect((await ask("?size=small"))?.status).toBe(400);
+    expect(read).not.toHaveBeenCalled();
+
+    read.mockResolvedValueOnce(undefined);
+    expect((await ask("?size=large"))?.status).toBe(404);
+    expect(
+      (
+        await routeFixture(service)(
+          request(`/api/chat/attachments/${attachmentId}/picture?size=small`, {
+            headers: { "x-octant-chat-thread-id": String(threadId) },
+          }),
+        )
+      )?.status,
+    ).toBe(503);
   });
 
   it("opens the event response before a future frame arrives", async () => {

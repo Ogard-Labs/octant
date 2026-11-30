@@ -76,7 +76,10 @@ async function shrinkOversize(image: RgbaImage): Promise<RgbaImage> {
  * not a readable PNG, JPEG, WebP or GIF — the four formats a generated or
  * attached image can hold.
  */
-async function decodeIconSource(bytes: Uint8Array, mime: string): Promise<RgbaImage | undefined> {
+export async function decodeIconSource(
+  bytes: Uint8Array,
+  mime: string,
+): Promise<RgbaImage | undefined> {
   try {
     if (mime === "image/png") {
       const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));

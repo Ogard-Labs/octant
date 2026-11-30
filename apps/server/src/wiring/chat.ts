@@ -44,6 +44,7 @@ import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/chatAttachmentStore";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
+import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { createThreadVideoAgentTools } from "../video/videoAgentTools";
 import { attachedImageSources } from "../image/threadImageSourcePorts";
 import { createLinkedThreadRouteHandler } from "../linkedThread/linkedThreadRoutes";
@@ -1111,6 +1112,7 @@ export function wireChat(deps: ChatDependencies) {
     });
     const chatRoutes = createChatRouteHandler({
       service: chatService,
+      attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       notePersonSentTurn: (turnId, attemptId) =>
         deps.personSentTurns.note("chat", `${turnId}:${attemptId}`),
       windowAuthorityStore,
