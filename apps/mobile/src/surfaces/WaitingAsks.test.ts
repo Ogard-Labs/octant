@@ -87,6 +87,38 @@ it("keeps the ask in view when a newer one arrives", async () => {
   expect(host.textContent).toContain("1 of 2 waiting on you");
 });
 
+it("keeps the ask in view when a later one is answered and a new one arrives", async () => {
+  const host = await draw(
+    createElement(WaitingAsks, { children: [ask("approval"), ask("question")] }),
+  );
+  await press(host, "mobile-thread-asks-next");
+  expect(shown(host)).toEqual(["question"]);
+
+  await draw(createElement(WaitingAsks, { children: [ask("approval")] }));
+  expect(shown(host)).toEqual(["approval"]);
+  await draw(createElement(WaitingAsks, { children: [ask("approval"), ask("secret")] }));
+  expect(shown(host)).toEqual(["approval"]);
+});
+
+it("keeps what was typed into an ask while another is looked at", async () => {
+  const typed = (name: string) =>
+    createElement(AskSlot, {
+      key: name,
+      children: createElement("input", { "data-ask": name, defaultValue: "" }),
+    });
+  const host = await draw(
+    createElement(WaitingAsks, { children: [typed("secret"), typed("question")] }),
+  );
+  const field = host.querySelector<HTMLInputElement>('[data-ask="secret"]');
+  if (field === null) throw new Error("No secret field.");
+  field.value = "half a token";
+
+  await press(host, "mobile-thread-asks-next");
+  await press(host, "mobile-thread-asks-previous");
+  expect(host.querySelector<HTMLInputElement>('[data-ask="secret"]')).toBe(field);
+  expect(field.value).toBe("half a token");
+});
+
 it("draws an ask used outside a thread's stack as it is", async () => {
   const host = await draw([ask("approval"), ask("question")]);
   expect(shown(host)).toEqual(["approval", "question"]);

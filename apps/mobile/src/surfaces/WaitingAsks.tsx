@@ -16,16 +16,35 @@ import { AskStackContext } from "./AskSlot";
  */
 export function WaitingAsks(props: { readonly children: ReactNode }) {
   const { colors } = useTheme();
-  const [ids, setIds] = useState<ReadonlyArray<string>>([]);
-  const [position, setPosition] = useState(0);
+  // The ask in view is held by name, not by its place in the line: a place
+  // left pointing past the end, after the last ask was answered, was taken by
+  // the next ask to arrive, which then replaced the one being read.
+  const [waiting, setWaiting] = useState<{
+    readonly ids: ReadonlyArray<string>;
+    readonly shown: string | undefined;
+  }>({ ids: [], shown: undefined });
   const enter = useCallback(
-    (id: string) => setIds((held) => (held.includes(id) ? held : [...held, id])),
+    (id: string) =>
+      setWaiting((held) =>
+        held.ids.includes(id) ? held : { ids: [...held.ids, id], shown: held.shown ?? id },
+      ),
     [],
   );
-  const leave = useCallback((id: string) => setIds((held) => held.filter((one) => one !== id)), []);
-  // An answered ask leaves, and the next one takes its position.
-  const at = Math.min(position, Math.max(0, ids.length - 1));
-  const shown = ids[at];
+  const leave = useCallback(
+    (id: string) =>
+      setWaiting((held) => {
+        const left = held.ids.indexOf(id);
+        if (left === -1) return held;
+        const ids = held.ids.filter((one) => one !== id);
+        // An answered ask leaves, and the next one takes its place.
+        const shown = held.shown === id ? ids[Math.min(left, ids.length - 1)] : held.shown;
+        return { ids, shown };
+      }),
+    [],
+  );
+  const { ids, shown } = waiting;
+  const at = Math.max(0, shown === undefined ? 0 : ids.indexOf(shown));
+  const step = (to: number) => setWaiting((held) => ({ ...held, shown: held.ids[to] }));
   const stack = useMemo(() => ({ enter, leave, shown }), [enter, leave, shown]);
   const styles = useMemo(
     () =>
@@ -60,7 +79,7 @@ export function WaitingAsks(props: { readonly children: ReactNode }) {
               disabled={at === 0}
               iconSize={18}
               name="chevron-back"
-              onPress={() => setPosition(at - 1)}
+              onPress={() => step(at - 1)}
               size={44}
               testID="mobile-thread-asks-previous"
               variant="ghost"
@@ -70,7 +89,7 @@ export function WaitingAsks(props: { readonly children: ReactNode }) {
               disabled={at === ids.length - 1}
               iconSize={18}
               name="chevron-forward"
-              onPress={() => setPosition(at + 1)}
+              onPress={() => step(at + 1)}
               size={44}
               testID="mobile-thread-asks-next"
               variant="ghost"

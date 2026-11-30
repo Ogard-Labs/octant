@@ -29,9 +29,16 @@ export function AskSlot(props: { readonly children: ReactNode }) {
     enter(id);
     return () => leave(id);
   }, [enter, id, leave]);
-  if (stack === undefined || stack.shown === undefined || stack.shown === id) return props.children;
+  if (stack === undefined) return props.children;
+  // One wrapper whether the ask is in view or put aside: a tree that changed
+  // shape between the two made a new card each time, and a secret half typed
+  // was gone after a look at the next ask.
+  const aside = stack.shown !== undefined && stack.shown !== id;
   return (
-    <View style={styles.aside} testID="mobile-thread-ask-aside">
+    <View
+      style={aside ? styles.aside : undefined}
+      testID={aside ? "mobile-thread-ask-aside" : undefined}
+    >
       {props.children}
     </View>
   );
