@@ -353,4 +353,16 @@ describe("canvasDesignLayerPolicy", () => {
     expect(marginIdx).toBeGreaterThan(-1);
     expect(marginLeftIdx).toBeGreaterThan(marginIdx);
   });
+
+  it("preserves literal less-than signs in text without inventing spurious elements", () => {
+    const comparison = '<p data-octant-id="p">x < y and y > z</p>';
+    expect(ensureDesignLayerIds(comparison).html).toBe(comparison);
+    const comparisonLayers = readDesignFrameLayers(comparison);
+    expect(comparisonLayers.map((layer) => layer.id)).toEqual(["p"]);
+    expect(comparisonLayers[0]?.textContent).toBe("x < y and y > z");
+
+    const beforeTag = '<p data-octant-id="p">a < 5<span data-octant-id="s">ok</span></p>';
+    expect(ensureDesignLayerIds(beforeTag).html).toBe(beforeTag);
+    expect(readDesignFrameLayers(beforeTag).map((layer) => layer.id)).toEqual(["p", "s"]);
+  });
 });

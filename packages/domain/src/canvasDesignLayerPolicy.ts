@@ -752,14 +752,14 @@ interface MutableElement {
   readonly selfClosing: boolean;
   children: Array<
     | MutableElement
-    | { readonly kind: "text"; readonly text: string }
+    | { readonly kind: "text"; text: string }
     | { readonly kind: "comment"; readonly text: string }
   >;
 }
 
 type MutableNode =
   | MutableElement
-  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "text"; text: string }
   | { readonly kind: "comment"; readonly text: string };
 
 function popImplicitScope(
@@ -833,18 +833,27 @@ export function parseDesignHtmlTree(html: string): ReadonlyArray<DesignHtmlNode>
     const top = stack.at(-1);
     return top === undefined ? rootChildren : top.children;
   };
+  const pushText = (text: string) => {
+    if (text.length === 0) return;
+    const list = currentList();
+    const prev = list.at(-1);
+    if (prev?.kind === "text") {
+      prev.text += text;
+    } else {
+      list.push({ kind: "text", text });
+    }
+  };
 
   let cursor = 0;
   const len = html.length;
   while (cursor < len) {
     const nextLt = html.indexOf("<", cursor);
     if (nextLt === -1) {
-      const trailing = html.slice(cursor);
-      if (trailing.length > 0) currentList().push({ kind: "text", text: trailing });
+      pushText(html.slice(cursor));
       break;
     }
     if (nextLt > cursor) {
-      currentList().push({ kind: "text", text: html.slice(cursor, nextLt) });
+      pushText(html.slice(cursor, nextLt));
     }
     if (html.startsWith("<!--", nextLt)) {
       const commentEnd = html.indexOf("-->", nextLt + 4);
@@ -857,8 +866,16 @@ export function parseDesignHtmlTree(html: string): ReadonlyArray<DesignHtmlNode>
       continue;
     }
     if (html.startsWith("</", nextLt)) {
+      if (!/^[A-Za-z]/.test(html.charAt(nextLt + 2))) {
+        pushText("<");
+        cursor = nextLt + 1;
+        continue;
+      }
       const closeEnd = html.indexOf(">", nextLt + 2);
-      if (closeEnd === -1) break;
+      if (closeEnd === -1) {
+        pushText(html.slice(nextLt));
+        break;
+      }
       const closeTag = html
         .slice(nextLt + 2, closeEnd)
         .trim()
@@ -872,21 +889,28 @@ export function parseDesignHtmlTree(html: string): ReadonlyArray<DesignHtmlNode>
       cursor = closeEnd + 1;
       continue;
     }
+    // HTML5 tag open state requires an ASCII alpha immediately after `<`;
+    // otherwise `<` is literal text (e.g. `x < y and y > z` or `a < 5<span>`).
+    if (!/^[A-Za-z]/.test(html.charAt(nextLt + 1))) {
+      pushText("<");
+      cursor = nextLt + 1;
+      continue;
+    }
     const tagEnd = findTagEnd(html, nextLt + 1);
     if (tagEnd === -1) {
-      currentList().push({ kind: "text", text: html.slice(nextLt) });
+      pushText(html.slice(nextLt));
       break;
     }
     const rawInside = html.slice(nextLt + 1, tagEnd);
-    const trimmed = rawInside.trim();
-    const nameMatch = /^([A-Za-z][A-Za-z0-9:-]*)/.exec(trimmed);
+    const nameMatch = /^([A-Za-z][A-Za-z0-9:-]*)(?=[\s/]|$)/.exec(rawInside);
     if (nameMatch === null || nameMatch[1] === undefined) {
-      currentList().push({ kind: "text", text: html.slice(nextLt, tagEnd + 1) });
-      cursor = tagEnd + 1;
+      pushText("<");
+      cursor = nextLt + 1;
       continue;
     }
     const tag = nameMatch[1];
     const lowerTag = tag.toLowerCase();
+    const trimmed = rawInside.trimEnd();
     const explicitSelfClosing = trimmed.endsWith("/");
     const attrSlice = trimmed.slice(
       tag.length,
