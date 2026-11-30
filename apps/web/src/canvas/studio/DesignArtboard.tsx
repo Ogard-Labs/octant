@@ -37,6 +37,265 @@ export interface StudioComputedPosition {
   readonly marginTop: string;
 }
 
+export interface StudioLayerTransform {
+  readonly resizeSupported: boolean;
+  readonly moveSupported: boolean;
+  readonly selfScaleX: number;
+  readonly selfScaleY: number;
+  readonly parentScaleX: number;
+  readonly parentScaleY: number;
+}
+
+const TRANSFORM_EPSILON = 1e-4;
+const ZERO_ANGLE_RE = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:deg|rad|grad|turn)?$/i;
+const ZERO_LENGTH_RE = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:px|em|rem|%|vw|vh|cm|mm|in|pt|pc)?$/i;
+
+function parsePositiveScaleFactor(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.endsWith("%")) {
+    const num = Number(trimmed.slice(0, -1));
+    return Number.isFinite(num) && num / 100 > TRANSFORM_EPSILON ? num / 100 : undefined;
+  }
+  const num = Number(trimmed);
+  return Number.isFinite(num) && num > TRANSFORM_EPSILON ? num : undefined;
+}
+
+function parseElementAxisScale(
+  computed: CSSStyleDeclaration,
+): { readonly x: number; readonly y: number } | undefined {
+  let sx = 1;
+  let sy = 1;
+
+  const rotateRaw = computed.rotate?.trim() ?? "";
+  if (
+    rotateRaw.length > 0 &&
+    rotateRaw.toLowerCase() !== "none" &&
+    !ZERO_ANGLE_RE.test(rotateRaw)
+  ) {
+    return undefined;
+  }
+
+  const scaleRaw = computed.scale?.trim() ?? "";
+  if (scaleRaw.length > 0 && scaleRaw.toLowerCase() !== "none") {
+    const parts = scaleRaw.split(/\s+/);
+    if (parts.length < 1 || parts.length > 3) return undefined;
+    const x = parsePositiveScaleFactor(parts[0] ?? "");
+    const y = parts.length >= 2 ? parsePositiveScaleFactor(parts[1] ?? "") : x;
+    const z = parts.length === 3 ? parsePositiveScaleFactor(parts[2] ?? "") : 1;
+    if (
+      x === undefined ||
+      y === undefined ||
+      z === undefined ||
+      Math.abs(z - 1) > TRANSFORM_EPSILON
+    ) {
+      return undefined;
+    }
+    sx *= x;
+    sy *= y;
+  }
+
+  const transformRaw = computed.transform?.trim() ?? "";
+  if (transformRaw.length > 0 && transformRaw.toLowerCase() !== "none") {
+    const fnRe = /([a-zA-Z0-9]+)\(([^()]*)\)/g;
+    let cursor = 0;
+    let matchedAny = false;
+    for (const match of transformRaw.matchAll(fnRe)) {
+      const start = match.index ?? 0;
+      if (transformRaw.slice(cursor, start).trim().length > 0) return undefined;
+      cursor = start + match[0].length;
+      matchedAny = true;
+      const fnName = (match[1] ?? "").toLowerCase();
+      const args = (match[2] ?? "")
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0);
+
+      if (fnName === "matrix") {
+        if (args.length !== 6) return undefined;
+        const nums = args.map((arg) => Number(arg));
+        if (nums.some((num) => !Number.isFinite(num))) return undefined;
+        const a = nums[0] ?? 0;
+        const b = nums[1] ?? 0;
+        const c = nums[2] ?? 0;
+        const d = nums[3] ?? 0;
+        if (
+          Math.abs(b) > TRANSFORM_EPSILON ||
+          Math.abs(c) > TRANSFORM_EPSILON ||
+          a <= TRANSFORM_EPSILON ||
+          d <= TRANSFORM_EPSILON
+        ) {
+          return undefined;
+        }
+        sx *= a;
+        sy *= d;
+      } else if (fnName === "matrix3d") {
+        if (args.length !== 16) return undefined;
+        const m = args.map((arg) => Number(arg));
+        if (m.some((num) => !Number.isFinite(num))) return undefined;
+        const zeroIndices = [1, 2, 3, 4, 6, 7, 8, 9, 11, 14] as const;
+        if (zeroIndices.some((idx) => Math.abs(m[idx] ?? 0) > TRANSFORM_EPSILON)) {
+          return undefined;
+        }
+        const m0 = m[0] ?? 0;
+        const m5 = m[5] ?? 0;
+        const m10 = m[10] ?? 0;
+        const m15 = m[15] ?? 0;
+        if (
+          m0 <= TRANSFORM_EPSILON ||
+          m5 <= TRANSFORM_EPSILON ||
+          Math.abs(m10 - 1) > TRANSFORM_EPSILON ||
+          Math.abs(m15 - 1) > TRANSFORM_EPSILON
+        ) {
+          return undefined;
+        }
+        sx *= m0;
+        sy *= m5;
+      } else if (fnName === "scale") {
+        if (args.length < 1 || args.length > 2) return undefined;
+        const x = parsePositiveScaleFactor(args[0] ?? "");
+        const y = args.length === 2 ? parsePositiveScaleFactor(args[1] ?? "") : x;
+        if (x === undefined || y === undefined) return undefined;
+        sx *= x;
+        sy *= y;
+      } else if (fnName === "scalex") {
+        if (args.length !== 1) return undefined;
+        const x = parsePositiveScaleFactor(args[0] ?? "");
+        if (x === undefined) return undefined;
+        sx *= x;
+      } else if (fnName === "scaley") {
+        if (args.length !== 1) return undefined;
+        const y = parsePositiveScaleFactor(args[0] ?? "");
+        if (y === undefined) return undefined;
+        sy *= y;
+      } else if (fnName === "scalez") {
+        if (args.length !== 1) return undefined;
+        const z = parsePositiveScaleFactor(args[0] ?? "");
+        if (z === undefined || Math.abs(z - 1) > TRANSFORM_EPSILON) return undefined;
+      } else if (fnName === "scale3d") {
+        if (args.length !== 3) return undefined;
+        const x = parsePositiveScaleFactor(args[0] ?? "");
+        const y = parsePositiveScaleFactor(args[1] ?? "");
+        const z = parsePositiveScaleFactor(args[2] ?? "");
+        if (
+          x === undefined ||
+          y === undefined ||
+          z === undefined ||
+          Math.abs(z - 1) > TRANSFORM_EPSILON
+        ) {
+          return undefined;
+        }
+        sx *= x;
+        sy *= y;
+      } else if (fnName === "translate" || fnName === "translatex" || fnName === "translatey") {
+        if (args.length < 1 || args.length > 2) return undefined;
+      } else if (fnName === "translate3d") {
+        if (args.length !== 3 || !ZERO_LENGTH_RE.test(args[2] ?? "")) return undefined;
+      } else if (fnName === "translatez") {
+        if (args.length !== 1 || !ZERO_LENGTH_RE.test(args[0] ?? "")) return undefined;
+      } else if (
+        fnName === "rotate" ||
+        fnName === "rotatez" ||
+        fnName === "skew" ||
+        fnName === "skewx" ||
+        fnName === "skewy"
+      ) {
+        if (args.length === 0 || !args.every((arg) => ZERO_ANGLE_RE.test(arg))) return undefined;
+      } else {
+        return undefined;
+      }
+    }
+    if (!matchedAny || transformRaw.slice(cursor).trim().length > 0) return undefined;
+  }
+
+  const zoomRaw = (computed as CSSStyleDeclaration & { readonly zoom?: string }).zoom?.trim() ?? "";
+  if (zoomRaw.length > 0 && zoomRaw.toLowerCase() !== "normal") {
+    const z = parsePositiveScaleFactor(zoomRaw);
+    if (z === undefined) return undefined;
+    sx *= z;
+    sy *= z;
+  }
+
+  return { x: sx, y: sy };
+}
+
+function parseTransformOriginRatio(
+  raw: string | undefined,
+  layoutSize: number,
+  axis: "x" | "y",
+): number {
+  const parts = raw?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+  if (parts.length === 0) return 0.5;
+  let token: string | undefined;
+  if (parts.length === 1) {
+    const only = parts[0];
+    if (axis === "x") {
+      token = only === "top" || only === "bottom" ? "center" : only;
+    } else {
+      token = only === "top" || only === "bottom" ? only : "center";
+    }
+  } else {
+    const first = parts[0];
+    const second = parts[1];
+    const swapped =
+      (first === "top" || first === "bottom") && (second === "left" || second === "right");
+    token = axis === "x" ? (swapped ? second : first) : swapped ? first : second;
+  }
+  if (token === undefined || token.length === 0 || token === "center") return 0.5;
+  if (token === "left" || token === "top") return 0;
+  if (token === "right" || token === "bottom") return 1;
+  if (token.endsWith("%")) {
+    const pct = Number(token.slice(0, -1));
+    return Number.isFinite(pct) ? pct / 100 : 0.5;
+  }
+  if (token.endsWith("px") && layoutSize > 0) {
+    const px = Number(token.slice(0, -2));
+    return Number.isFinite(px) ? px / layoutSize : 0.5;
+  }
+  return 0.5;
+}
+
+export function readLayerTransform(
+  iframe: HTMLIFrameElement | null,
+  layerId: string,
+): StudioLayerTransform {
+  const doc = iframe?.contentDocument;
+  const view = iframe?.contentWindow;
+  const el = doc?.querySelector(`[data-octant-id="${CSS.escape(layerId)}"]`) ?? null;
+  if (el === null || view === null || view === undefined) {
+    return {
+      resizeSupported: true,
+      moveSupported: true,
+      selfScaleX: 1,
+      selfScaleY: 1,
+      parentScaleX: 1,
+      parentScaleY: 1,
+    };
+  }
+  const selfScale = parseElementAxisScale(view.getComputedStyle(el));
+  let parentScaleX = 1;
+  let parentScaleY = 1;
+  let parentSupported = true;
+  let ancestor = el.parentElement;
+  while (ancestor !== null) {
+    const ancestorScale = parseElementAxisScale(view.getComputedStyle(ancestor));
+    if (ancestorScale === undefined) {
+      parentSupported = false;
+      break;
+    }
+    parentScaleX *= ancestorScale.x;
+    parentScaleY *= ancestorScale.y;
+    ancestor = ancestor.parentElement;
+  }
+  return {
+    resizeSupported: parentSupported && selfScale !== undefined,
+    moveSupported: parentSupported,
+    selfScaleX: selfScale?.x ?? 1,
+    selfScaleY: selfScale?.y ?? 1,
+    parentScaleX,
+    parentScaleY,
+  };
+}
+
 export function readComputedLayerPosition(
   iframe: HTMLIFrameElement | null,
   layerId: string,
@@ -405,6 +664,7 @@ function StudioFrameCanvas({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const dims = designFrameDimensions(block, frame);
   const [selectedRect, setSelectedRect] = useState<StudioElementRect | undefined>(undefined);
+  const [selectedResizable, setSelectedResizable] = useState(true);
   const [hoveredRect, setHoveredRect] = useState<StudioElementRect | undefined>(undefined);
   const [inlineEdit, setInlineEdit] = useState<
     | { readonly layerId: string; readonly value: string; readonly rect: StudioElementRect }
@@ -418,6 +678,8 @@ function StudioFrameCanvas({
     readonly startX: number;
     readonly startY: number;
     readonly initial: StudioElementRect;
+    readonly parentScaleX: number;
+    readonly parentScaleY: number;
     readonly computedPosition?: StudioComputedPosition;
     moved: boolean;
   } | null>(null);
@@ -429,6 +691,14 @@ function StudioFrameCanvas({
     latest: StudioElementRect;
     readonly extraWidth: number;
     readonly extraHeight: number;
+    readonly scaleX: number;
+    readonly scaleY: number;
+    readonly selfScaleX: number;
+    readonly selfScaleY: number;
+    readonly parentScaleX: number;
+    readonly parentScaleY: number;
+    readonly originXRatio: number;
+    readonly originYRatio: number;
     readonly computedPosition?: StudioComputedPosition;
     readonly layerId: string;
   } | null>(null);
@@ -468,6 +738,11 @@ function StudioFrameCanvas({
 
   const refreshOverlays = useCallback(() => {
     setSelectedRect(measureLayer(selectedLayerId));
+    setSelectedResizable(
+      selectedLayerId === undefined
+        ? false
+        : readLayerTransform(iframeRef.current, selectedLayerId).resizeSupported,
+    );
     setHoveredRect(measureLayer(hoveredLayerId));
   }, [hoveredLayerId, measureLayer, selectedLayerId]);
 
@@ -518,12 +793,16 @@ function StudioFrameCanvas({
     if (hitId === undefined) return;
     const rect = measureLayer(hitId);
     if (rect === undefined) return;
+    const transform = readLayerTransform(iframeRef.current, hitId);
+    if (!transform.moveSupported) return;
     const computedPosition = readComputedPosition(hitId);
     moveState.current = {
       layerId: hitId,
       startX: event.clientX,
       startY: event.clientY,
       initial: rect,
+      parentScaleX: transform.parentScaleX,
+      parentScaleY: transform.parentScaleY,
       ...(computedPosition === undefined ? {} : { computedPosition }),
       moved: false,
     };
@@ -557,8 +836,8 @@ function StudioFrameCanvas({
     setMoveDraft(undefined);
     if (!active.moved) return;
     suppressNextClickRef.current = true;
-    const dx = Math.round((event.clientX - active.startX) / zoom);
-    const dy = Math.round((event.clientY - active.startY) / zoom);
+    const dx = Math.round((event.clientX - active.startX) / (zoom * active.parentScaleX));
+    const dy = Math.round((event.clientY - active.startY) / (zoom * active.parentScaleY));
     if (dx !== 0 || dy !== 0) {
       onMoveLayerPosition?.(frameId, active.layerId, dx, dy, active.computedPosition);
     }
@@ -610,20 +889,36 @@ function StudioFrameCanvas({
 
   const beginResize = (handle: ResizeHandle, event: PointerEvent<HTMLButtonElement>) => {
     if (selectedLayerId === undefined || selectedRect === undefined) return;
+    const transform = readLayerTransform(iframeRef.current, selectedLayerId);
+    if (!transform.resizeSupported) return;
     event.stopPropagation();
     event.preventDefault();
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    // `getBoundingClientRect()` returns border-box dimensions, while CSS `width`/`height`
-    // target the content box whenever `box-sizing` is `content-box` (the default).
+    // `getBoundingClientRect()` returns post-transform border-box dimensions, while CSS
+    // `width`/`height` target the untransformed content box whenever `box-sizing` is `content-box`.
+    const scaleX = transform.selfScaleX * transform.parentScaleX;
+    const scaleY = transform.selfScaleY * transform.parentScaleY;
     let extraWidth = 0;
     let extraHeight = 0;
+    let originXRatio = 0.5;
+    let originYRatio = 0.5;
     const doc = iframeRef.current?.contentDocument;
     const view = iframeRef.current?.contentWindow;
     const el = doc?.querySelector(`[data-octant-id="${CSS.escape(selectedLayerId)}"]`) ?? null;
     if (el !== null && view !== null && view !== undefined) {
       const computed = view.getComputedStyle(el);
+      originXRatio = parseTransformOriginRatio(
+        computed.transformOrigin,
+        selectedRect.width / scaleX,
+        "x",
+      );
+      originYRatio = parseTransformOriginRatio(
+        computed.transformOrigin,
+        selectedRect.height / scaleY,
+        "y",
+      );
       if (computed.boxSizing !== "border-box") {
         const px = (value: string): number => {
           const parsed = Number.parseFloat(value);
@@ -650,6 +945,14 @@ function StudioFrameCanvas({
       latest: selectedRect,
       extraWidth,
       extraHeight,
+      scaleX,
+      scaleY,
+      selfScaleX: transform.selfScaleX,
+      selfScaleY: transform.selfScaleY,
+      parentScaleX: transform.parentScaleX,
+      parentScaleY: transform.parentScaleY,
+      originXRatio,
+      originYRatio,
       ...(computedPosition === undefined ? {} : { computedPosition }),
       layerId: selectedLayerId,
     };
@@ -662,8 +965,8 @@ function StudioFrameCanvas({
     event.stopPropagation();
     const dx = (event.clientX - active.startX) / zoom;
     const dy = (event.clientY - active.startY) / zoom;
-    const minWidth = Math.max(16, Math.ceil(active.extraWidth));
-    const minHeight = Math.max(16, Math.ceil(active.extraHeight));
+    const minWidth = Math.max(16, Math.ceil(active.extraWidth * active.scaleX));
+    const minHeight = Math.max(16, Math.ceil(active.extraHeight * active.scaleY));
     let width = active.initial.width;
     let height = active.initial.height;
     let left = active.initial.left;
@@ -692,16 +995,36 @@ function StudioFrameCanvas({
     if (active === null) return;
     event.stopPropagation();
     const finalRect = active.latest;
-    const dx = Math.round(finalRect.left - active.initial.left);
-    const dy = Math.round(finalRect.top - active.initial.top);
     const changedX = active.handle.includes("e") || active.handle.includes("w");
     const changedY = active.handle.includes("n") || active.handle.includes("s");
+    const initialLayoutWidth = active.initial.width / active.scaleX;
+    const initialLayoutHeight = active.initial.height / active.scaleY;
+    const nextLayoutWidth = finalRect.width / active.scaleX;
+    const nextLayoutHeight = finalRect.height / active.scaleY;
     const cssWidth = changedX
-      ? Math.max(0, Math.round(finalRect.width - active.extraWidth))
+      ? Math.max(0, Math.round(nextLayoutWidth - active.extraWidth))
       : undefined;
     const cssHeight = changedY
-      ? Math.max(0, Math.round(finalRect.height - active.extraHeight))
+      ? Math.max(0, Math.round(nextLayoutHeight - active.extraHeight))
       : undefined;
+    const deltaLayoutWidth =
+      changedX && cssWidth !== undefined ? cssWidth + active.extraWidth - initialLayoutWidth : 0;
+    const deltaLayoutHeight =
+      changedY && cssHeight !== undefined
+        ? cssHeight + active.extraHeight - initialLayoutHeight
+        : 0;
+    const dx = active.handle.includes("w")
+      ? Math.round(
+          (finalRect.left - active.initial.left) / active.parentScaleX -
+            active.originXRatio * deltaLayoutWidth * (1 - active.selfScaleX),
+        )
+      : 0;
+    const dy = active.handle.includes("n")
+      ? Math.round(
+          (finalRect.top - active.initial.top) / active.parentScaleY -
+            active.originYRatio * deltaLayoutHeight * (1 - active.selfScaleY),
+        )
+      : 0;
     resizeState.current = null;
     setResizeDraft(undefined);
     onResizeLayer(frameId, active.layerId, cssWidth, cssHeight, dx, dy, active.computedPosition);
@@ -806,7 +1129,7 @@ function StudioFrameCanvas({
               <span className="design-studio__size-pill">
                 {`${String(Math.round(activeBox.width))} × ${String(Math.round(activeBox.height))}`}
               </span>
-              {readOnly
+              {readOnly || !selectedResizable
                 ? null
                 : RESIZE_HANDLES.map((handle) => (
                     <OctantButton

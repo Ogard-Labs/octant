@@ -1061,4 +1061,101 @@ describe("DesignStudio", () => {
     expect(onUndoRight).toHaveBeenCalledTimes(1);
     expect(onUndoLeft).not.toHaveBeenCalled();
   });
+
+  it("converts scaled resize bounds back to layout dimensions and disables resize handles on rotated layers", () => {
+    const transformedBlock = decodeCanvasBlock({
+      blockId: "resize-transform",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Transformed",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="scaled" style="box-sizing:border-box;width:100px;height:50px;transform:scale(2)">Scaled</div><div data-octant-id="parent" style="transform:scale(2)"><div data-octant-id="nested" style="box-sizing:content-box;padding:10px;width:80px;height:40px">Nested</div></div><div data-octant-id="rotated" style="width:100px;height:50px;transform:rotate(30deg)">Rotated</div></section>',
+        },
+      ],
+    });
+    if (transformedBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = transformedBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container, rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const seedDom = () => {
+      const doc = container.querySelector("iframe")?.contentDocument;
+      if (doc === null || doc === undefined) return;
+      doc.body.innerHTML = `<div class="octant-frame">${current.frames[0]?.html ?? ""}</div>`;
+      for (const id of ["scaled", "nested", "rotated"]) {
+        const el = doc.querySelector(`[data-octant-id="${id}"]`);
+        if (el !== null) {
+          Object.defineProperty(el, "getBoundingClientRect", {
+            value: () => ({
+              left: 40,
+              top: 40,
+              right: 240,
+              bottom: 140,
+              width: 200,
+              height: 100,
+              x: 40,
+              y: 40,
+              toJSON: () => ({}),
+            }),
+          });
+        }
+      }
+    };
+    seedDom();
+
+    // 1. Self-scaled 2x border-box layer (100px -> 200px visual): +10px visual drag saves 105px layout.
+    fireEvent.click(screen.getByTestId("design-layer-select-scaled"));
+    const eastScaled = screen.getByRole("button", { name: "Resize e" });
+    // Default zoom is 0.6; dragging clientX by +6 shifts artboard width by +10px (200 -> 210 visual -> 105 layout).
+    fireEvent.pointerDown(eastScaled, { clientX: 100, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(eastScaled, { clientX: 106, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(eastScaled, { clientX: 106, clientY: 50, pointerId: 1 });
+    expect(current.frames[0]?.html).toContain('data-octant-id="scaled"');
+    expect(current.frames[0]?.html).toContain("width: 105px");
+    expect(current.frames[0]?.html).not.toContain("width: 210px");
+
+    // 2. Child of a 2x scaled ancestor with content-box padding 10px (extraWidth=20): 210/2 - 20 = 85px.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedDom();
+    fireEvent.click(screen.getByTestId("design-layer-select-nested"));
+    const eastNested = screen.getByRole("button", { name: "Resize e" });
+    fireEvent.pointerDown(eastNested, { clientX: 100, clientY: 50, pointerId: 2 });
+    fireEvent.pointerMove(eastNested, { clientX: 106, clientY: 50, pointerId: 2 });
+    fireEvent.pointerUp(eastNested, { clientX: 106, clientY: 50, pointerId: 2 });
+    expect(current.frames[0]?.html).toContain("width: 85px");
+
+    // 3. Rotated layer hides resize handles because axis-aligned bounds do not map cleanly to layout size.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedDom();
+    fireEvent.click(screen.getByTestId("design-layer-select-rotated"));
+    expect(screen.queryByRole("button", { name: "Resize e" })).toBeNull();
+  });
 });
