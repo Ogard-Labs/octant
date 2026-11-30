@@ -580,8 +580,8 @@ hands checked v2 messages to its hub:
   arrived, and a tap opens it larger. Before, a row showed a file's name in
   Chat and nothing in Work and Code, and one screenshot could not be told
   from the next (maintainer request, 2026-11-30). A file that is not a
-  picture, a picture its computer cannot read, and every file in a sample
-  thread show the name. The phone holds the pictures it has drawn in memory
+  picture and a picture its computer cannot read show the name. The phone
+  holds the pictures it has drawn in memory
   while the app runs, 24 MiB of them at most, and writes none to disk.
 
 #### Capture rules

@@ -38,7 +38,7 @@ export function SentAttachments(props: {
   readonly attachments: ReadonlyArray<SentAttachment>;
   /** Under the person's own message, which sits at the trailing edge. */
   readonly user: boolean;
-  /** Absent where nothing can be read (a sample thread): every file shows its name. */
+  /** Absent where the thread's computer cannot be asked: every file shows its name. */
   readonly source: SentAttachmentSource | undefined;
 }) {
   const { colors } = useTheme();

@@ -847,8 +847,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
-    // A sample thread has no computer to make a picture: its files show their names.
-    ...(offlineDemo || transport === undefined || mode === undefined || threadId === undefined
+    // A read like the transcript's own, so the demo's sample thread draws its picture too.
+    ...(transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
     allowProductMutations: staleGate.allowProductMutations,
