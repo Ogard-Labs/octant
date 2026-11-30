@@ -7,6 +7,7 @@ import {
   decodeCodeThreadId,
   decodeCodeOperationId,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
+  decodeProject,
   decodeWindowId,
   type CodeEventFrame,
   type CodeOperationEventFrame,
@@ -23,6 +24,7 @@ import {
   createCodeRouteHandler,
 } from "./codeRoutes";
 import { CodeOperationSnapshotRequiredError } from "./code/codeOperationService";
+import { ProjectTerminalService } from "./code/projectTerminalService";
 import type { CodeRouteService } from "./codeRoutes";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -1469,6 +1471,174 @@ describe("Code routes", () => {
         credentialGeneration: 1,
       },
     );
+  });
+
+  it("tells a window or device that acts as the person which shells a Project is running and where each was opened, and refuses a device below Full, a hub member and an agent grant", async () => {
+    const terminalProjectId = "00000000-0000-4000-8000-000000000960";
+    const phoneId = "00000000-0000-4000-8000-000000000961";
+    const guestId = "00000000-0000-4000-8000-000000000962";
+    const windowShell = "00000000-0000-4000-8000-000000000963";
+    const phoneShell = "00000000-0000-4000-8000-000000000964";
+    const person = { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000965" } as const;
+    const typed: string[] = [];
+    const running = (terminalId: string) => ({
+      terminalId,
+      status: "running" as const,
+      canRerun: false,
+      transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
+    });
+    let sequence = 0;
+    const projectTerminals = new ProjectTerminalService({
+      terminals: {
+        launch: async (launch) => running(launch.terminalId),
+        observe: () => () => undefined,
+        readSince: (terminalId) => ({
+          text: "",
+          replace: false,
+          characters: 0,
+          snapshot: running(terminalId),
+        }),
+        write: (_terminalId, data) => void typed.push(data),
+        resize: () => undefined,
+        terminate: async (terminalId) => ({ ...running(terminalId), status: "interrupted" }),
+      },
+      readProject: () =>
+        decodeProject({
+          id: terminalProjectId,
+          name: "Octant",
+          lifecycle: "active",
+          pinned: false,
+          rank: "1/1",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+          type: "code",
+          binding: { canonicalRoot: "/Users/person/code/octant" },
+          bindingHistory: [
+            {
+              revisionId: bindingRevisionId,
+              revision: 1,
+              currentBinding: { canonicalRoot: "/Users/person/code/octant" },
+              actor: person,
+              changedAt: now,
+            },
+          ],
+          codeAccessPersistence: "current-session",
+        }),
+      // As the host wires it: the window holds the Project, and a device
+      // reaches it only while it acts as the person.
+      canAccessProject: (scope) => String(scope) === String(windowId) || String(scope) === phoneId,
+      personPairedDevice: (scope) => String(scope) === phoneId,
+      isPersonPairedDeviceCurrent: (deviceId) => deviceId === phoneId,
+      deviceName: (deviceId) => (deviceId === phoneId ? "Pocket phone" : undefined),
+      resolveRoot: async () => "/Users/person/code/octant",
+      suggestActions: async () => [],
+      readRunning: () => [],
+      journal: { append: vi.fn() },
+      actor: person as never,
+      uuid: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
+      clock: () => now,
+      strict: () => false,
+    });
+    const route = routeFixture({}, undefined, projectTerminals);
+    const send = (
+      body: unknown,
+      device?: Pick<
+        Parameters<typeof createRemoteDevicePrincipal>[0],
+        "admittedBy" | "accessLevel"
+      > & { readonly origin?: string; readonly deviceId: string },
+    ) => {
+      const sent = request("/api/code/project-terminals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (device !== undefined) {
+        const { deviceId, ...principal } = device;
+        bindPrincipalRouteContext(sent, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: deviceId as never,
+            credentialGeneration: 1,
+            origin: "https://octant.invalid",
+            protocolVersion: 1,
+            capabilityDigest: "b".repeat(64),
+            sessionId: "00000000-0000-4000-8000-000000000966" as never,
+            ...principal,
+          }),
+          scopeId: deviceId as never,
+        });
+      }
+      return route(sent).then((response) => response?.json());
+    };
+    const phone = { deviceId: phoneId, admittedBy: "host-person" as const };
+    const start = (terminalId: string) => ({
+      kind: "start",
+      projectId: terminalProjectId,
+      terminalId,
+      columns: 100,
+      rows: 30,
+    });
+    const listRunning = { kind: "list-running", projectId: terminalProjectId };
+
+    expect(await send(start(windowShell))).toMatchObject({ kind: "project-terminal" });
+    expect(await send(start(phoneShell), phone)).toMatchObject({ kind: "project-terminal" });
+
+    expect(await send(listRunning)).toEqual({
+      kind: "project-shells-running",
+      projectId: terminalProjectId,
+      shells: [
+        { terminalId: windowShell, openedFrom: { kind: "here" } },
+        { terminalId: phoneShell, openedFrom: { kind: "device", name: "Pocket phone" } },
+      ],
+    });
+    expect(await send(listRunning, phone)).toEqual({
+      kind: "project-shells-running",
+      projectId: terminalProjectId,
+      shells: [
+        { terminalId: windowShell, openedFrom: { kind: "window" } },
+        { terminalId: phoneShell, openedFrom: { kind: "here" } },
+      ],
+    });
+    // The phone picks up the shell the window opened and types into it.
+    expect(
+      await send(
+        { kind: "write", projectId: terminalProjectId, terminalId: windowShell, data: "ls\r" },
+        phone,
+      ),
+    ).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
+    expect(typed).toEqual(["ls\r"]);
+
+    for (const device of [
+      { deviceId: guestId },
+      { deviceId: guestId, admittedBy: "hub-roster" as const },
+      {
+        deviceId: guestId,
+        admittedBy: "host-person" as const,
+        accessLevel: "approve-and-steer" as const,
+      },
+      { deviceId: guestId, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { deviceId: guestId, admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+      // The same holds when such a session carries the phone's own scope.
+      { deviceId: phoneId, admittedBy: "hub-roster" as const },
+      { deviceId: phoneId, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+    ]) {
+      for (const command of [
+        listRunning,
+        { kind: "attach", projectId: terminalProjectId, terminalId: windowShell },
+        { kind: "write", projectId: terminalProjectId, terminalId: phoneShell, data: "id\r" },
+        { kind: "stop", projectId: terminalProjectId, terminalId: windowShell },
+      ]) {
+        expect(await send(command, device)).toMatchObject({
+          kind: "project-terminal-refused",
+          reason: "unauthorized",
+        });
+      }
+    }
+    expect(typed).toEqual(["ls\r"]);
+    expect(await send(listRunning)).toMatchObject({
+      shells: [{ terminalId: windowShell }, { terminalId: phoneShell }],
+    });
   });
 
   it("reports Project terminals unavailable on a host without them", async () => {

@@ -11,6 +11,7 @@ import {
   EventActor,
   EventId,
   EventName,
+  MAX_RUNNING_PROJECT_SHELLS,
   PROJECT_TERMINAL_EVENT_NAMES,
   UtcTimestamp,
   decodeProjectTerminalEnded,
@@ -27,6 +28,7 @@ import {
   type EventActor as EventActorValue,
   type Project,
   type ProjectId,
+  type ProjectShellOpenedFrom,
   type ProjectTerminalCommand,
   type ProjectTerminalEndReason,
   type ProjectTerminalPosture,
@@ -51,8 +53,13 @@ import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
-/** A paired client reads a shown shell's output every few seconds; a minute of nothing is gone. */
-const DEVICE_QUIET_MS = 60_000;
+/**
+ * How often the host asks whether each device that opened a shell still acts
+ * as the person. A revoke that commits to the journal settles at once; this
+ * catches the ways a device stops being the person without a commit here
+ * (its registration expiring, an owner list the hub changed).
+ */
+const DEVICE_STANDING_CHECK_MS = 15_000;
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -63,7 +70,11 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export const PROJECT_TERMINAL_AGGREGATE = "project-terminal";
 
-/** Who is asking. Only the person at a local window may drive a Project terminal. */
+/**
+ * Who is asking, as the route judged them: `local-window` is a window on this
+ * computer or a device that acts as the host's person, and only they may
+ * drive a Project terminal.
+ */
 export type ProjectTerminalCaller = "local-window" | "remote-device";
 
 interface ActionCheckout {
@@ -206,9 +217,11 @@ export interface ProjectTerminalServiceOptions {
     credentialGeneration: number,
     sessionId?: string,
   ) => boolean;
-  /** How long a device's terminal runs with no command from it; 60 seconds by default. */
-  readonly deviceQuietMs?: number;
-  readonly nowMs?: () => number;
+  /**
+   * The name the host holds for a paired device, shown beside a shell that
+   * device opened. Absent or unknown, the shell reads as a paired device's.
+   */
+  readonly deviceName?: (deviceId: string) => string | undefined;
 }
 
 /** Commands a person-paired device may issue on a Project terminal or saved action. */
@@ -222,6 +235,7 @@ const DEVICE_TERMINAL_COMMANDS: ReadonlySet<ProjectTerminalCommand["kind"]> = ne
   "suggest-actions",
   "preview-action",
   "start-action",
+  "list-running",
 ]);
 
 /** Where a server Project's terminal logs in. Canonical: docs/design/server-projects.md § Threads. */
@@ -257,11 +271,19 @@ interface Owner {
   uncertainty?: "server-transport-lost" | "server-stop-unconfirmed";
   /** Who the journal names for this shell's start and end: the device that opened it, if one did. */
   readonly actor?: EventActorValue;
-  /** Set for a shell a paired device owns: its session binding and when it last sent a command. */
-  device?: {
-    lastSeenMs: number;
-    readonly binding?: ProjectTerminalDeviceBinding;
-  };
+  /** Set for a shell a paired device opened: the session it was opened from. */
+  readonly device?: { readonly binding?: ProjectTerminalDeviceBinding };
+  /**
+   * A plain shell the person opened in a local Project: any of their windows
+   * and devices that can open the Project may pick it up. A saved action's
+   * run, a provider program's terminal and a login on a server stay with the
+   * window or device that opened them.
+   */
+  readonly shared: boolean;
+  /** Whoever typed into the shell last; the shell is their size. */
+  typist: string;
+  /** The size each window or device showing the shell last asked for. */
+  readonly sizes: Map<string, { readonly columns: number; readonly rows: number }>;
 }
 
 type Authority =
@@ -286,10 +308,12 @@ type Authority =
  *
  * The shell is the same confined terminal a Code thread gets, started at the
  * Project's bound root. What differs is who may reach it: nothing but the
- * person at the local window that opened it. No provider, tool, or thread is
- * handed a way to name one, which is why it needs no approval prompt — the
- * person opening their own shell is the approval, exactly as it is for a
- * user-started terminal in an approval-gated Code thread.
+ * person, at a local window that holds the Project or a device that acts as
+ * them. A plain shell they opened from one of those can be picked up from
+ * another. No provider, tool, or thread is handed a way to name one, which is
+ * why it needs no approval prompt — the person opening their own shell is the
+ * approval, exactly as it is for a user-started terminal in an
+ * approval-gated Code thread.
  */
 export class ProjectTerminalService {
   readonly #options: ProjectTerminalServiceOptions;
@@ -321,27 +345,22 @@ export class ProjectTerminalService {
     decodeActorId(actor.actorId);
     this.#actor = actor;
     if (options.personPairedDevice !== undefined) {
-      const quiet = options.deviceQuietMs ?? DEVICE_QUIET_MS;
-      setInterval(() => void this.#sweepDeviceTerminals(), Math.min(quiet / 4, 15_000)).unref?.();
+      setInterval(() => void this.#endRevokedDeviceTerminals(), DEVICE_STANDING_CHECK_MS).unref?.();
     }
   }
 
   /**
-   * Ends each device-owned shell whose device stopped acting as the person
-   * (revoked, expired) or went quiet. A paired client reads a shell's output
-   * every few seconds while it shows it, so a device that sent nothing for
-   * the quiet period has disconnected or closed it, and its shell does not
-   * keep running on the host with nobody there.
+   * Ends each shell whose opening device stopped acting as the person
+   * (revoked, signed out, expired), whoever else is showing it. A device that
+   * only went quiet keeps its shell: a command started from a phone runs on
+   * after the phone locks, and the person picks it up again or stops it from
+   * any of their windows and devices (maintainer decision, 2026-11-30).
    */
-  async #sweepDeviceTerminals(): Promise<void> {
-    const now = this.#options.nowMs?.() ?? Date.now();
-    const quiet = this.#options.deviceQuietMs ?? DEVICE_QUIET_MS;
+  async #endRevokedDeviceTerminals(): Promise<void> {
     for (const owner of this.#owners.values()) {
       if (owner.device === undefined || owner.ended) continue;
       if (!this.#deviceOwnerCurrent(owner.windowId, owner.device.binding))
         await this.#end(owner.terminalId, owner, "authority-revoked").catch(() => undefined);
-      else if (now - owner.device.lastSeenMs > quiet)
-        await this.#end(owner.terminalId, owner, "transport-lost").catch(() => undefined);
     }
   }
 
@@ -358,6 +377,17 @@ export class ProjectTerminalService {
       );
     }
     return true;
+  }
+
+  /**
+   * Whether a device asking for a shell it did not open is one current
+   * session of a device that acts as the person. Where the host can check a
+   * session, a request that names none proves nothing and is refused.
+   */
+  #devicePicksUp(scopeId: WindowId, binding: ProjectTerminalDeviceBinding | undefined): boolean {
+    if (binding === undefined && this.#options.isPersonPairedDeviceCurrent !== undefined)
+      return false;
+    return this.#deviceOwnerCurrent(scopeId, binding);
   }
 
   /**
@@ -417,6 +447,8 @@ export class ProjectTerminalService {
     if (command.kind === "child-worktree-source") return this.#childSource(windowId, command);
     if (command.kind === "worktree-preparation") return this.#preparation(windowId, command);
     if (command.kind === "suggest-actions") return this.#suggest(windowId, command.projectId);
+    if (command.kind === "list-running")
+      return this.#listRunning(windowId, command.projectId, device, deviceBinding);
 
     const owner = this.#owners.get(String(command.terminalId));
     if (owner === undefined) {
@@ -452,14 +484,21 @@ export class ProjectTerminalService {
       }
       return refused("unavailable", "This terminal is not running on this host.");
     }
+    const opener =
+      String(owner.windowId) === String(windowId) &&
+      deviceBindingMatches(owner.device?.binding, deviceBinding);
     if (
-      String(owner.windowId) !== String(windowId) ||
       String(owner.projectId) !== String(command.projectId) ||
-      !deviceBindingMatches(owner.device?.binding, deviceBinding)
+      (!opener && (!owner.shared || (device && !this.#devicePicksUp(windowId, deviceBinding))))
     ) {
       return refused("unauthorized", "This terminal belongs to another window or Project.");
     }
-    if (owner.device !== undefined) owner.device.lastSeenMs = this.#options.nowMs?.() ?? Date.now();
+    if (!opener) {
+      // Whoever picks a shell up must be able to open its Project themselves,
+      // and learns nothing of the shell until then.
+      const reach = this.#authority(windowId, command.projectId);
+      if (reach.kind === "refused") return refused(reach.reason, reach.message);
+    }
     if (owner.authorized?.() === false) {
       await this.#end(command.terminalId, owner, "authority-revoked");
       return refused("authority-revoked", "This terminal's authority changed.");
@@ -476,6 +515,7 @@ export class ProjectTerminalService {
       return refused("authority-revoked", "This Project's folder changed, so its terminal ended.");
     }
 
+    const viewer = viewerKey(windowId, deviceBinding);
     try {
       switch (command.kind) {
         case "attach":
@@ -493,12 +533,33 @@ export class ProjectTerminalService {
               "Work server actions do not accept interactive terminal input.",
             );
           this.#options.terminals.write(String(command.terminalId), command.data);
+          // The shell follows whoever typed last, at the size they last
+          // asked for (maintainer decision, 2026-11-30).
+          if (owner.typist !== viewer) {
+            owner.typist = viewer;
+            const size = owner.sizes.get(viewer);
+            if (size !== undefined)
+              this.#options.terminals.resize(String(command.terminalId), size.columns, size.rows);
+          }
           return this.#view(command.terminalId, owner);
         case "resize":
-          this.#options.terminals.resize(String(command.terminalId), command.columns, command.rows);
+          owner.sizes.set(viewer, { columns: command.columns, rows: command.rows });
+          // A window or device that is only watching does not resize the shell.
+          if (owner.typist === viewer)
+            this.#options.terminals.resize(
+              String(command.terminalId),
+              command.columns,
+              command.rows,
+            );
           return this.#view(command.terminalId, owner);
         case "stop":
-          await this.#end(command.terminalId, owner, "stopped");
+          // The journal names whoever stopped it, which need not be who opened it.
+          await this.#end(
+            command.terminalId,
+            owner,
+            "stopped",
+            opener ? owner.actor : (deviceContext?.actor ?? this.#actor),
+          );
           return this.#view(command.terminalId, owner);
         case "run-action":
           return refused(
@@ -686,6 +747,46 @@ export class ProjectTerminalService {
       ending.push(this.#end(owner.terminalId, owner, "authority-revoked"));
     }
     await Promise.allSettled(ending);
+  }
+
+  /**
+   * The Project's running shells the asker may pick up, each with where it
+   * was opened. Only a window or device that can open the Project is told of
+   * any, and a shell whose opening device is no longer the person ends here
+   * rather than being offered.
+   */
+  async #listRunning(
+    windowId: WindowId,
+    projectId: ProjectId,
+    device: boolean,
+    deviceBinding: ProjectTerminalDeviceBinding | undefined,
+  ): Promise<ProjectTerminalResult> {
+    if (device && !this.#devicePicksUp(windowId, deviceBinding))
+      return refused("unauthorized", "This device session is no longer current.");
+    const authority = this.#authority(windowId, projectId);
+    if (authority.kind === "refused") return refused(authority.reason, authority.message);
+    const shells: Array<{
+      readonly terminalId: CodeTerminalId;
+      readonly openedFrom: ProjectShellOpenedFrom;
+    }> = [];
+    for (const owner of this.#owners.values()) {
+      if (owner.ended || !owner.shared || String(owner.projectId) !== String(projectId)) continue;
+      if (owner.authorized?.() === false) {
+        await this.#end(owner.terminalId, owner, "authority-revoked");
+        continue;
+      }
+      if (String(owner.bindingRevisionId) !== String(authority.bindingRevisionId)) continue;
+      if (shells.length === MAX_RUNNING_PROJECT_SHELLS) break;
+      shells.push({ terminalId: owner.terminalId, openedFrom: this.#openedFrom(owner, windowId) });
+    }
+    return decodeProjectTerminalResult({ kind: "project-shells-running", projectId, shells });
+  }
+
+  #openedFrom(owner: Owner, asker: WindowId): ProjectShellOpenedFrom {
+    if (String(owner.windowId) === String(asker)) return { kind: "here" };
+    if (owner.device === undefined) return { kind: "window" };
+    const name = this.#options.deviceName?.(String(owner.windowId))?.trim().slice(0, 120).trim();
+    return { kind: "device", name: name === undefined || name === "" ? "A paired device" : name };
   }
 
   async #suggest(windowId: WindowId, projectId: ProjectId): Promise<ProjectTerminalResult> {
@@ -1266,6 +1367,7 @@ export class ProjectTerminalService {
       false,
       device,
       providerProgram === undefined ? undefined : providerProgram.name,
+      action === undefined && providerProgram === undefined,
     );
   }
 
@@ -1465,6 +1567,8 @@ export class ProjectTerminalService {
     device?: { readonly actor: EventActorValue; readonly binding?: ProjectTerminalDeviceBinding },
     /** The provider program's name, for a terminal that runs one. */
     programName?: string,
+    /** A plain shell in a local Project, which the person's other windows and devices may pick up. */
+    shared = false,
   ): Promise<ProjectTerminalResult> {
     const personPairedDevice = this.#options.personPairedDevice;
     // A device's shell holds only while that device still acts as the person.
@@ -1472,6 +1576,7 @@ export class ProjectTerminalService {
       device === undefined || personPairedDevice === undefined
         ? authorized
         : () => this.#deviceOwnerCurrent(windowId, device.binding) && authorized?.() !== false;
+    const openedBy = viewerKey(windowId, device?.binding);
     const owner: Owner = {
       terminalId: command.terminalId,
       windowId,
@@ -1488,11 +1593,11 @@ export class ProjectTerminalService {
         ? {}
         : {
             actor: device.actor,
-            device: {
-              lastSeenMs: this.#options.nowMs?.() ?? Date.now(),
-              ...(device.binding === undefined ? {} : { binding: device.binding }),
-            },
+            device: device.binding === undefined ? {} : { binding: device.binding },
           }),
+      shared,
+      typist: openedBy,
+      sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };
     try {
       if (!recorded)
@@ -1636,7 +1741,13 @@ export class ProjectTerminalService {
     return { kind: "allowed", project, bindingRevisionId: revision.revisionId };
   }
 
-  async #end(terminalId: CodeTerminalId, owner: Owner, reason: ProjectTerminalEndReason) {
+  async #end(
+    terminalId: CodeTerminalId,
+    owner: Owner,
+    reason: ProjectTerminalEndReason,
+    /** Who the journal names for the end; the shell's opener unless another of the person's stopped it. */
+    actor: EventActorValue | undefined = owner.actor,
+  ) {
     if (owner.ended) return;
     if (owner.action?.server !== undefined || owner.serverWorkShell)
       owner.uncertainty = "server-stop-unconfirmed";
@@ -1653,7 +1764,7 @@ export class ProjectTerminalService {
       terminalId,
       owner.uncertainty === "server-stop-unconfirmed" ? "server-stop-unconfirmed" : reason,
       snapshot?.exitCode,
-      owner.actor,
+      actor,
     );
   }
 
@@ -1778,6 +1889,14 @@ function deviceBindingMatches(
     owner.sessionId === incoming.sessionId &&
     owner.credentialGeneration === incoming.credentialGeneration
   );
+}
+
+/**
+ * One window, or one session of one device, showing a shell: what the size
+ * rule tells apart.
+ */
+function viewerKey(scopeId: WindowId, binding: ProjectTerminalDeviceBinding | undefined): string {
+  return binding === undefined ? String(scopeId) : `${String(scopeId)}\n${binding.sessionId}`;
 }
 
 function refused(

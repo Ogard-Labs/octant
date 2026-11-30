@@ -85,6 +85,7 @@ import { installedLanguageServerComponents } from "../code/installedLanguageServ
 import { projectTypeScriptServerBinary } from "../code/projectTypeScriptToolchain";
 import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { EXTENSION_AGGREGATE_TYPE } from "../persistence/extensionProjection";
+import { readDeviceRegistration } from "../persistence/remoteAccessProjection";
 import {
   createCodeCheckoutOpenRouteHandler,
   createCodeExternalEditorRouteHandler,
@@ -477,6 +478,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             readProject: persistence.readProject,
             personPairedDevice,
             isPersonPairedDeviceCurrent: deps.isPersonPairedDeviceCurrent,
+            deviceName: (deviceId) =>
+              readDeviceRegistration(persistence.connection, deviceId)?.deviceLabel,
             canAccessProject: (scopeId, projectId) => {
               const project = persistence.readProject(projectId);
               const serverWork = serverProjectStore.workProject(String(projectId));
@@ -728,6 +731,11 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           // committed state, rather than keeping a session against the old one.
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         }
+        // A revoke, a sign-out or a lowered level ends the shells that device
+        // opened at once, whoever else is showing them, without waiting for
+        // the next command or the periodic check.
+        if (event.aggregateType === "remote-device" || event.aggregateType === "remote-host")
+          queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         if (
           event.aggregateType === "code-thread" ||
           event.aggregateType === "code-checkout" ||
