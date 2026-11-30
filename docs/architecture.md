@@ -18200,6 +18200,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
       an attachment chip; a paired device's upload of any `type/subtype` is
       admitted on every mode's route. Chat serves an attachment back as its own
       type only for the types a model takes natively, and as bytes otherwise.
+      Each mode also answers a smaller picture of an image attachment, made
+      from its pixels without its metadata and behind the attachment's own
+      read, which is what a phone's transcript draws; the phone never fetches
+      the original for it
+      ([capture rules](design/mobile-maturity.md#capture-rules)).
 
   Rationale: Plan's and Chat's limits are what the person relies on, not
   the absence of a tool; each of these keeps the limit at the boundary that
