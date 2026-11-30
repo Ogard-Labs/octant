@@ -936,4 +936,56 @@ describe("DesignStudio", () => {
     fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
     expect(current.frames[0]?.html).toContain("left: 108px");
   });
+
+  it("preserves and restores an authored inline display value when hiding and showing a layer", () => {
+    const flexBlock = decodeCanvasBlock({
+      blockId: "visibility-flex",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Visibility Flex",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div aria-label="Flex Row" data-octant-id="row" style="display:flex;gap:12px"><span>A long enough child label that exceeds twenty-eight characters</span></div></section>',
+        },
+      ],
+    });
+    if (flexBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = flexBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    // Hide the flex row: display switches to none and authored `flex` is preserved.
+    fireEvent.click(screen.getByRole("button", { name: "Hide Flex Row" }));
+    expect(current.frames[0]?.html).toContain("display: none");
+    expect(current.frames[0]?.html).toContain('data-octant-display="flex"');
+
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    // Show the flex row again: authored `display: flex` is restored and stash attribute removed.
+    fireEvent.click(screen.getByRole("button", { name: "Show Flex Row" }));
+    expect(current.frames[0]?.html).toContain("display: flex");
+    expect(current.frames[0]?.html).toContain("gap: 12px");
+    expect(current.frames[0]?.html).not.toContain("display: none");
+    expect(current.frames[0]?.html).not.toContain("data-octant-display");
+  });
 });

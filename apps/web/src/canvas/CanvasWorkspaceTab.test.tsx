@@ -2401,4 +2401,152 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     );
     expect(screen.getByTestId("design-studio-expand")).toBeInTheDocument();
   });
+
+  it("flushes pending Studio edits before Export HTML, exports the new version, and aborts if save fails", async () => {
+    let latestVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    let committedVersionId: string | undefined;
+    let shouldFailSave = false;
+    const htmlFile = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: canvasTab.canvasId,
+      versionId: latestVersion.version.versionId,
+      fileName: "release-bento.html",
+      html: "<!doctype html><html></html>",
+      imagesLeftOut: 0,
+    }));
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        if (shouldFailSave) {
+          return {
+            kind: "denied" as const,
+            denialCode: "denied" as const,
+            message: "Save refused.",
+          };
+        }
+        committedVersionId = String(request.versionId);
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const baseClient = createCanvasClient(latestVersion);
+    const client = {
+      ...baseClient,
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+      htmlFile,
+    };
+
+    const createObjectUrl = vi.fn(() => "blob:octant-test");
+    const revokeObjectUrl = vi.fn();
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectUrl;
+    URL.revokeObjectURL = revokeObjectUrl;
+    try {
+      render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+
+      // Edit a layer (dirty draft, before the 2.5s autosave fires) then immediately export HTML.
+      fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Updated Headline" },
+      });
+      // Switch back to frame inspector (unselect layer) to reveal Export HTML.
+      const selectFrameButton = () => {
+        const btn = screen.getAllByRole("button", { name: /Frame 1/i })[0];
+        if (btn === undefined) throw new Error("Expected Frame 1 button.");
+        return btn;
+      };
+      fireEvent.click(selectFrameButton());
+      fireEvent.click(await screen.findByRole("button", { name: "Export HTML" }));
+
+      await waitFor(() => {
+        expect(reviseDocument).toHaveBeenCalledTimes(1);
+        expect(htmlFile).toHaveBeenCalledTimes(1);
+      });
+      expect(committedVersionId).toBeDefined();
+      expect(htmlFile).toHaveBeenCalledWith(
+        expect.objectContaining({ versionId: committedVersionId }),
+      );
+
+      // Now edit again while save is configured to fail -> Export HTML must not run.
+      shouldFailSave = true;
+      fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Unsaved Draft" },
+      });
+      fireEvent.click(selectFrameButton());
+      fireEvent.click(await screen.findByRole("button", { name: "Export HTML" }));
+
+      await waitFor(() => {
+        expect(reviseDocument).toHaveBeenCalledTimes(2);
+      });
+      expect(htmlFile).toHaveBeenCalledTimes(1);
+    } finally {
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
 });

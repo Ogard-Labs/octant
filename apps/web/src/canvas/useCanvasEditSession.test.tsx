@@ -230,4 +230,72 @@ describe("useCanvasEditSession", () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenCalledWith("Edited before unmount", 3);
   });
+
+  it("awaits an in-flight save when flush is called concurrently and propagates its failure", async () => {
+    let resolveSave:
+      | ((
+          value: { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string },
+        ) => void)
+      | undefined;
+    const onCommit = vi.fn(
+      () =>
+        new Promise<
+          { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string }
+        >((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Start",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 2_500,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Updated");
+    });
+
+    let blurFlush!: Promise<boolean>;
+    let exportFlush!: Promise<boolean>;
+    let exportSettled = false;
+    act(() => {
+      blurFlush = result.current.flush();
+      exportFlush = result.current.flush().then((ok) => {
+        exportSettled = true;
+        return ok;
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(exportSettled).toBe(false);
+
+    await act(async () => {
+      resolveSave?.({ kind: "accepted", nextSequence: 2 });
+      expect(await blurFlush).toBe(true);
+      expect(await exportFlush).toBe(true);
+    });
+    expect(exportSettled).toBe(true);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    // A failing in-flight save returns false to the awaiting caller as well.
+    act(() => {
+      result.current.edit("Will fail");
+    });
+    act(() => {
+      blurFlush = result.current.flush();
+      exportFlush = result.current.flush();
+    });
+    await act(async () => {
+      resolveSave?.({ kind: "denied", message: "Refused" });
+      expect(await blurFlush).toBe(false);
+      expect(await exportFlush).toBe(false);
+    });
+  });
 });

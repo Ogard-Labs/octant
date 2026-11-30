@@ -178,6 +178,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [selectedVersionId, setSelectedVersionId] = useState<CanvasVersionId | undefined>(
     undefined,
   );
+  const selectedVersionIdRef = useRef<CanvasVersionId | undefined>(selectedVersionId);
+  useEffect(() => {
+    selectedVersionIdRef.current = selectedVersionId;
+  }, [selectedVersionId]);
   const [expectedSequence, setExpectedSequence] = useState(1);
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
@@ -285,6 +289,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setLoading(false);
       if (outcome.kind === "ready") {
         setDefinition(outcome.version.definition);
+        selectedVersionIdRef.current = outcome.version.versionId;
         setSelectedVersionId(outcome.version.versionId);
         setExpectedSequence(outcome.version.sequence);
         const provenance = outcome.version.definition.provenance;
@@ -799,10 +804,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (draft === undefined || reviseDocument === undefined) {
         return { kind: "accepted", nextSequence: sequence };
       }
+      const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
       const result = await reviseDocument({
         kind: "canvas-document-revise",
         canvasId: props.tab.canvasId,
-        versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+        versionId: nextVersionId,
         title: draft.title,
         blocks: draft.blocks,
         ...(draft.directions === undefined ? {} : { directions: draft.directions }),
@@ -812,6 +818,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         issuedAt: decodeUtcTimestamp(new Date().toISOString()),
       });
       if (result.kind === "accepted") {
+        selectedVersionIdRef.current = nextVersionId;
         await loadCanvas();
         await loadHistory();
         await loadExportOffers();
@@ -1011,6 +1018,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
+      // Flush any unsaved or in-flight local draft before asking the host for
+      // the exported file so the download reflects what is on screen.
+      if (isHeadSelected) {
+        const saved = await editSession.flush();
+        if (!saved) {
+          setHtmlFileBusy(false);
+          return;
+        }
+      }
+      const versionId = selectedVersionIdRef.current ?? selectedVersionId;
       const form =
         action === "save-tsx"
           ? ("mockups-tsx" as const)
@@ -1025,7 +1042,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
-        versionId: selectedVersionId,
+        versionId,
         ...(form === undefined ? {} : { form }),
         ...(form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
@@ -1038,7 +1055,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       );
       setHtmlFileBusy(false);
     },
-    [holdsDesign, htmlFile, props.tab.canvasId, selectedVersionId],
+    [
+      editSession.flush,
+      holdsDesign,
+      htmlFile,
+      isHeadSelected,
+      props.tab.canvasId,
+      selectedVersionId,
+    ],
   );
 
   const handleSpreadsheetFileSelected = useCallback(

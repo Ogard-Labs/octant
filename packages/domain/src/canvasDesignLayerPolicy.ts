@@ -177,6 +177,8 @@ export interface DesignLayerSummary {
   readonly depth: number;
   readonly parentId?: string;
   readonly hidden: boolean;
+  /** Previous authored inline `display` value stashed in `data-octant-display` while hidden. */
+  readonly savedDisplay?: string;
   readonly textPreview?: string;
   /** Full HTML-decoded text content for inspector editing (never truncated like `textPreview`). */
   readonly textContent?: string;
@@ -1234,7 +1236,10 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
       if (id !== undefined && id.trim().length > 0) {
         const styleAttr = getAttr(node, "style") ?? "";
         const styles = parseInlineStyle(styleAttr);
-        const hidden = styles["display"] === "none" || styles["visibility"] === "hidden";
+        const hidden =
+          /^none(?:\s*!\s*important)?$/i.test(styles["display"] ?? "") ||
+          /^hidden(?:\s*!\s*important)?$/i.test(styles["visibility"] ?? "");
+        const savedDisplay = getAttr(node, "data-octant-display")?.trim();
         const textContent = lowerTag === "svg" ? "" : extractRawText(node);
         const textPreviewRaw = textContent.replace(/\s+/g, " ").trim();
         const textPreview = textPreviewRaw.length > 0 ? textPreviewRaw.slice(0, 64) : undefined;
@@ -1250,6 +1255,7 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
           depth,
           ...(parentId === undefined ? {} : { parentId }),
           hidden,
+          ...(savedDisplay === undefined || savedDisplay.length === 0 ? {} : { savedDisplay }),
           ...(textPreview === undefined ? {} : { textPreview }),
           ...(textContent.length === 0 ? {} : { textContent }),
           childIds: [],

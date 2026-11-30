@@ -445,6 +445,65 @@ export function DesignStudio({
     [block, onUpdateBlock],
   );
 
+  const handleToggleLayerVisibility = useCallback(
+    (layerId: string, hidden: boolean) => {
+      const layer = layers.find((entry) => entry.id === layerId);
+      if (hidden) {
+        const authoredDisplay = layer?.styles.display?.trim();
+        const hasAuthoredVisibleDisplay =
+          authoredDisplay !== undefined &&
+          authoredDisplay.length > 0 &&
+          !/^none(?:\s*!\s*important)?$/i.test(authoredDisplay);
+        const displayIsImportant =
+          hasAuthoredVisibleDisplay && CSS_IMPORTANT_RE.test(authoredDisplay);
+        const ops: CanvasDesignLayerOp[] = [
+          ...(hasAuthoredVisibleDisplay
+            ? [
+                {
+                  op: "set-attribute" as const,
+                  targetId: layerId,
+                  attributes: { "data-octant-display": authoredDisplay },
+                },
+              ]
+            : []),
+          {
+            op: "set-style",
+            targetId: layerId,
+            styles: { display: displayIsImportant ? "none !important" : "none" },
+          },
+        ];
+        commitFrameOps(activeFrameId, ops);
+        return;
+      }
+      const restoredDisplay = layer?.savedDisplay?.trim();
+      const clearVisibility =
+        layer?.styles.visibility !== undefined &&
+        /^hidden(?:\s*!\s*important)?$/i.test(layer.styles.visibility);
+      const ops: CanvasDesignLayerOp[] = [
+        {
+          op: "set-style",
+          targetId: layerId,
+          styles: {
+            display:
+              restoredDisplay !== undefined && restoredDisplay.length > 0 ? restoredDisplay : null,
+            ...(clearVisibility ? { visibility: null } : {}),
+          },
+        },
+        ...(layer?.savedDisplay !== undefined
+          ? [
+              {
+                op: "set-attribute" as const,
+                targetId: layerId,
+                attributes: { "data-octant-display": null },
+              },
+            ]
+          : []),
+      ];
+      commitFrameOps(activeFrameId, ops);
+    },
+    [activeFrameId, commitFrameOps, layers],
+  );
+
   const handleSetLayerStyle = useCallback(
     (layerId: string, styles: Readonly<Record<string, string | null>>, coalesceKey?: string) => {
       commitFrameOps(activeFrameId, [{ op: "set-style", targetId: layerId, styles }], coalesceKey);
@@ -1075,9 +1134,7 @@ export function DesignStudio({
             onMoveLayer={handleMoveLayer}
             onSelectFrame={focusFrame}
             onSelectLayer={(layerId) => setSelection({ frameId: activeFrameId, layerId })}
-            onToggleLayerVisibility={(layerId, hidden) =>
-              handleSetLayerStyle(layerId, { display: hidden ? "none" : null })
-            }
+            onToggleLayerVisibility={handleToggleLayerVisibility}
             readOnly={readOnly}
             selection={selection}
             {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
