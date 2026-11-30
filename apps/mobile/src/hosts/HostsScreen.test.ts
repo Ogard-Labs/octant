@@ -5,9 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { HostsScreen } from "./HostsScreen";
 
-const { context, none } = vi.hoisted(() => {
+const { context, none, removeComputer } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return { context: { session: undefined as unknown }, none: () => null };
+  return {
+    context: { session: undefined as unknown },
+    none: () => null,
+    removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
+  };
 });
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -37,7 +41,9 @@ vi.mock("../navigation/ScreenHeader", () => ({
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => context.session,
 }));
-vi.mock("../session/mobileSessionLifecycle", () => ({ createMobileHostRemover: () => none }));
+vi.mock("../session/mobileSessionLifecycle", () => ({
+  createMobileHostRemover: () => removeComputer,
+}));
 vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
 vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
@@ -77,7 +83,10 @@ vi.mock("./NewDevicesPanel", () => ({ NewDevicesPanel: none }));
 vi.mock("./OwnerAlertsPanel", () => ({ OwnerAlertsPanel: none }));
 vi.mock("./OwnerMovesPanel", () => ({ OwnerMovesPanel: none }));
 vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
-vi.mock("./RemoveHostPanel", () => ({ RemoveHostPanel: none }));
+vi.mock("./RemoveHostPanel", () => ({
+  RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
+    createElement("button", { "data-testid": "remove", onClick: props.onRemove }),
+}));
 vi.mock("./RelayChoicePanel", () => ({ RelayChoicePanel: none }));
 
 let container: HTMLDivElement;
@@ -217,6 +226,24 @@ it("shows one computer's own settings on that computer's page, under its name", 
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
   // A page is not searched; the first page is.
   expect(seen("search")).toBeUndefined();
+});
+
+it("says on a removed computer's page that this phone could not delete its key for it", async () => {
+  const session = pairedSession();
+  context.session = {
+    ...session,
+    refreshHosts: async () => {
+      context.session = { ...session, hosts: session.hosts.slice(0, 1) };
+    },
+  };
+  removeComputer.mockResolvedValueOnce({ localCredentialRemoved: false });
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  await show("manage", { page });
+
+  await act(async () => seen("remove")?.click());
+  await show("manage", { page });
+  expect(seen(`mobile-settings-computer-${laptop.hostId}`)).toBeUndefined();
+  expect(seen("mobile-host-key-not-deleted")).toBeDefined();
 });
 
 it("finds a setting by a word for what it holds, and says when nothing matches", async () => {

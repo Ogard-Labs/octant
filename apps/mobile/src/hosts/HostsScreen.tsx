@@ -410,7 +410,13 @@ export function HostsScreen(props: {
           privacyPanel
         ) : page?.kind === "computer" ? (
           pageHost === undefined ? (
-            <Text style={styles.sectionBody}>{MOBILE_COPY.settingsComputerGone}</Text>
+            <>
+              <Text style={styles.sectionBody}>{MOBILE_COPY.settingsComputerGone}</Text>
+              {/* Removing the computer is what empties this page, so what could
+                  not be deleted with it is said here: the first page is another
+                  screen and never heard of it. */}
+              {removalNotices}
+            </>
           ) : (
             (() => {
               const host = pageHost;

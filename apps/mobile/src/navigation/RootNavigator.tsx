@@ -85,7 +85,11 @@ import {
 import { PAD_CONTROLS_WIDTH } from "./PadControls";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal } from "./deepLinkNavigation";
-import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
+import {
+  KeyboardShortcutsProvider,
+  phonePlace,
+  useKeyboardShortcutDispatch,
+} from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
@@ -1012,7 +1016,7 @@ function PlacesShell(props: { readonly onNavigatePlace: (place: MobilePlaceId) =
         if (!newDisabled) openNewThread();
       }}
       onSearch={() => props.onNavigatePlace("threads")}
-      onSelectPlace={props.onNavigatePlace}
+      onSelectPlace={(place) => props.onNavigatePlace(phonePlace(place))}
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
     </KeyboardShortcutsProvider>
