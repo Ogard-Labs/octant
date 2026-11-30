@@ -434,6 +434,57 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.customSize).toEqual({ width: 2560, height: 900 });
   });
 
+  it("allows clearing and typing intermediate frame dimension values before committing valid bounds", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const widthInput = screen.getByTestId("design-inspector-frame-width") as HTMLInputElement;
+    const heightInput = screen.getByTestId("design-inspector-frame-height") as HTMLInputElement;
+
+    // Replacing 1440 with 390 by typing "", "3", "39", "390" keeps intermediate text in the field.
+    fireEvent.change(widthInput, { target: { value: "" } });
+    expect(widthInput.value).toBe("");
+    fireEvent.change(widthInput, { target: { value: "3" } });
+    expect(widthInput.value).toBe("3");
+    fireEvent.change(widthInput, { target: { value: "39" } });
+    expect(widthInput.value).toBe("39");
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    fireEvent.change(widthInput, { target: { value: "390" } });
+    expect(current.frames[0]?.customSize).toEqual({ width: 390, height: 900 });
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    expect(widthInput.value).toBe("390");
+
+    // Typing an out-of-range height keeps the draft until blur restores the committed height.
+    fireEvent.change(heightInput, { target: { value: "8" } });
+    expect(heightInput.value).toBe("8");
+    fireEvent.blur(heightInput);
+    expect(heightInput.value).toBe("900");
+
+    // Typing a valid height character-by-character commits 844.
+    fireEvent.change(heightInput, { target: { value: "84" } });
+    expect(heightInput.value).toBe("84");
+    fireEvent.change(heightInput, { target: { value: "844" } });
+    expect(current.frames[0]?.customSize).toEqual({ width: 390, height: 844 });
+  });
+
   it("enforces CANVAS_MAX_DESIGN_FRAMES (24) before adding or duplicating frames", () => {
     const fullBlock = decodeCanvasBlock({
       blockId: "full-deck",

@@ -430,13 +430,25 @@ const SAFE_FONT_WEIGHT = /^[A-Za-z0-9\s.-]{1,32}$/;
 const SAFE_BASE64 = /^[A-Za-z0-9+/=]+$/;
 
 /**
+ * Combined wire-size cap for `/api/canvas/design-page` so inlined images plus
+ * inlined `@font-face` rules stay strictly below the 8 MiB remote gateway cap.
+ */
+const DESIGN_PAGE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
+const STYLE_WRAPPER_BYTES = Buffer.byteLength("<style></style>", "utf8");
+
+/**
  * Emit `@font-face` declarations for verified WOFF2 font faces resolved by the
  * host so standalone exports, running pages, and picture captures render the
  * design's Project and Google Fonts without any network requests.
  */
-function renderDesignFontFaceStyles(fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>): string {
+function renderDesignFontFaceStyles(
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  maxBytes?: number,
+): string {
   if (fonts === undefined || fonts.length === 0) return "";
+  if (maxBytes !== undefined && maxBytes <= STYLE_WRAPPER_BYTES) return "";
   const rules: string[] = [];
+  let spent = STYLE_WRAPPER_BYTES;
   for (const face of fonts) {
     if (face.status !== "resolved") continue;
     if (face.mediaType !== "font/woff2") continue;
@@ -447,9 +459,13 @@ function renderDesignFontFaceStyles(fonts?: ReadonlyArray<CanvasDesignFontFaceRe
       .replaceAll('"', '\\"')
       .replace(/<\/style/gi, "<\\/style");
     const style = face.style === "italic" ? "italic" : "normal";
-    rules.push(
-      `@font-face{font-family:"${escapedFamily}";font-weight:${face.weight};font-style:${style};font-display:swap;src:url(data:font/woff2;base64,${face.data}) format("woff2");}`,
-    );
+    const rule = `@font-face{font-family:"${escapedFamily}";font-weight:${face.weight};font-style:${style};font-display:swap;src:url(data:font/woff2;base64,${face.data}) format("woff2");}`;
+    if (maxBytes !== undefined) {
+      const ruleBytes = Buffer.byteLength(rule, "utf8");
+      if (spent + ruleBytes > maxBytes) continue;
+      spent += ruleBytes;
+    }
+    rules.push(rule);
   }
   return rules.length === 0 ? "" : `<style>${rules.join("")}</style>`;
 }
@@ -495,8 +511,7 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
-  const fontStyles = renderDesignFontFaceStyles(fonts);
-  return [
+  const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
     `<script>${BRIDGE_SCRIPT}</script>`,
@@ -504,12 +519,21 @@ export function renderCanvasDesignPage(
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     `<style>${UNTHEMED_PAGE}</style>`,
-    ...(fontStyles.length === 0 ? [] : [fontStyles]),
+  ].join("");
+  const afterFonts = [
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the host some other way.
     `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
+  const remainingFontBytes = Math.max(
+    0,
+    DESIGN_PAGE_MAX_BYTES -
+      Buffer.byteLength(beforeFonts, "utf8") -
+      Buffer.byteLength(afterFonts, "utf8"),
+  );
+  const fontStyles = renderDesignFontFaceStyles(fonts, remainingFontBytes);
+  return `${beforeFonts}${fontStyles}${afterFonts}`;
 }
 
 /**

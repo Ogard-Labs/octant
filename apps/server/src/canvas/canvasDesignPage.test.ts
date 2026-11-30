@@ -443,4 +443,79 @@ describe("a brand design's export", () => {
     expect(page).toContain('font-family:"Playfair Display"');
     expect(page).toContain("data:font/woff2;base64,d09GMgABAAAAAA==");
   });
+
+  it("bounds combined inlined image and font bytes in running design pages below 8 MiB", () => {
+    const heavy = {
+      blockId: "heavy-page",
+      kind: "design",
+      title: "Heavy",
+      size: "desktop",
+      runsScript: true,
+      assets: [
+        { assetId: "img-a", source: { kind: "generated-image", imageId: "a" } },
+        { assetId: "img-b", source: { kind: "generated-image", imageId: "b" } },
+      ],
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<img src="octant-asset:img-a"><img src="octant-asset:img-b">',
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const assets = [
+      {
+        assetId: "img-a" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "A".repeat(3_900_000),
+      },
+      {
+        assetId: "img-b" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "B".repeat(2_900_000),
+      },
+    ];
+    const largeFont = "C".repeat(660_000);
+    const fonts = [
+      {
+        family: "Heavy A",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Heavy B",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Heavy C",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Small Face",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: "d09GMgABAAAAAA==",
+      },
+    ];
+
+    const page = renderCanvasDesignPage(heavy, "home", assets, undefined, fonts);
+    expect(Buffer.byteLength(page, "utf8")).toBeLessThan(8 * 1024 * 1024);
+    expect(page).toContain('font-family:"Small Face"');
+    expect(page).not.toContain('font-family:"Heavy C"');
+  });
 });

@@ -215,6 +215,55 @@ export function DesignInspectorPanel({
   }, [block.brand]);
 
   const dims = designFrameDimensions(block, activeFrame);
+  const activeFrameId = String(activeFrame.frameId);
+  const [frameWidthDraft, setFrameWidthDraft] = useState<string | undefined>(undefined);
+  const [frameHeightDraft, setFrameHeightDraft] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setFrameWidthDraft(undefined);
+  }, [activeFrameId, dims.width]);
+
+  useEffect(() => {
+    setFrameHeightDraft(undefined);
+  }, [activeFrameId, dims.height]);
+
+  const parseBoundedFrameInt = (raw: string, min: number, max: number): number | undefined => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return undefined;
+    const value = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(value) || value < min || value > max) return undefined;
+    return value;
+  };
+
+  const commitFrameWidthDraft = (raw: string | undefined) => {
+    if (raw === undefined) return;
+    const width = parseBoundedFrameInt(
+      raw,
+      CANVAS_DESIGN_FRAME_MIN_WIDTH,
+      CANVAS_DESIGN_FRAME_MAX_WIDTH,
+    );
+    setFrameWidthDraft(undefined);
+    if (width !== undefined && width !== dims.width) {
+      onUpdateFrameMeta(activeFrameId, {
+        customSize: { width, height: dims.height },
+      });
+    }
+  };
+
+  const commitFrameHeightDraft = (raw: string | undefined) => {
+    if (raw === undefined) return;
+    const height = parseBoundedFrameInt(
+      raw,
+      CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+      CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+    );
+    setFrameHeightDraft(undefined);
+    if (height !== undefined && height !== dims.height) {
+      onUpdateFrameMeta(activeFrameId, {
+        customSize: { width: dims.width, height },
+      });
+    }
+  };
 
   const applyStyle = (key: string, value: string, coalesceSuffix?: string) => {
     if (selectedLayer === undefined) return;
@@ -800,21 +849,30 @@ export function DesignInspectorPanel({
               data-testid="design-inspector-frame-width"
               max={CANVAS_DESIGN_FRAME_MAX_WIDTH}
               min={CANVAS_DESIGN_FRAME_MIN_WIDTH}
+              onBlur={() => commitFrameWidthDraft(frameWidthDraft)}
               onChange={(event) => {
-                const width = Number.parseInt(event.target.value, 10);
-                if (
-                  !Number.isFinite(width) ||
-                  width < CANVAS_DESIGN_FRAME_MIN_WIDTH ||
-                  width > CANVAS_DESIGN_FRAME_MAX_WIDTH
-                ) {
-                  return;
+                const raw = event.target.value;
+                setFrameWidthDraft(raw);
+                const width = parseBoundedFrameInt(
+                  raw,
+                  CANVAS_DESIGN_FRAME_MIN_WIDTH,
+                  CANVAS_DESIGN_FRAME_MAX_WIDTH,
+                );
+                if (width !== undefined) {
+                  onUpdateFrameMeta(activeFrameId, {
+                    customSize: { width, height: dims.height },
+                  });
                 }
-                onUpdateFrameMeta(String(activeFrame.frameId), {
-                  customSize: { width, height: dims.height },
-                });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitFrameWidthDraft(frameWidthDraft);
+                } else if (event.key === "Escape") {
+                  setFrameWidthDraft(undefined);
+                }
               }}
               type="number"
-              value={String(dims.width)}
+              value={frameWidthDraft ?? String(dims.width)}
             />
           </label>
           <label className="design-studio__field">
@@ -824,21 +882,30 @@ export function DesignInspectorPanel({
               data-testid="design-inspector-frame-height"
               max={CANVAS_DESIGN_FRAME_MAX_HEIGHT}
               min={CANVAS_DESIGN_FRAME_MIN_HEIGHT}
+              onBlur={() => commitFrameHeightDraft(frameHeightDraft)}
               onChange={(event) => {
-                const height = Number.parseInt(event.target.value, 10);
-                if (
-                  !Number.isFinite(height) ||
-                  height < CANVAS_DESIGN_FRAME_MIN_HEIGHT ||
-                  height > CANVAS_DESIGN_FRAME_MAX_HEIGHT
-                ) {
-                  return;
+                const raw = event.target.value;
+                setFrameHeightDraft(raw);
+                const height = parseBoundedFrameInt(
+                  raw,
+                  CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+                  CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+                );
+                if (height !== undefined) {
+                  onUpdateFrameMeta(activeFrameId, {
+                    customSize: { width: dims.width, height },
+                  });
                 }
-                onUpdateFrameMeta(String(activeFrame.frameId), {
-                  customSize: { width: dims.width, height },
-                });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitFrameHeightDraft(frameHeightDraft);
+                } else if (event.key === "Escape") {
+                  setFrameHeightDraft(undefined);
+                }
               }}
               type="number"
-              value={String(dims.height)}
+              value={frameHeightDraft ?? String(dims.height)}
             />
           </label>
         </div>
@@ -846,11 +913,13 @@ export function DesignInspectorPanel({
           {STUDIO_FRAME_PRESETS.map((preset: StudioFramePreset) => (
             <OctantButton
               key={preset.id}
-              onClick={() =>
-                onUpdateFrameMeta(String(activeFrame.frameId), {
+              onClick={() => {
+                setFrameWidthDraft(undefined);
+                setFrameHeightDraft(undefined);
+                onUpdateFrameMeta(activeFrameId, {
                   customSize: { width: preset.width, height: preset.height },
-                })
-              }
+                });
+              }}
               size="sm"
               type="button"
               variant="ghost"

@@ -1250,6 +1250,198 @@ describe("canvas routes", () => {
     expect(resolveDesignAssets).not.toHaveBeenCalled();
   });
 
+  it("bounds combined design-assets image and font JSON payload below the 8 MiB remote gateway cap", async () => {
+    const projection = new CanvasProjection();
+    seedProjection(projection);
+    const current = projection.getById(canvasId)?.currentVersion;
+    if (current === undefined) throw new Error("expected a seeded Canvas");
+    const versionId = "33333333-3333-4333-8333-333333333333";
+    projection.applyVersionAppended({
+      canvasId,
+      version: {
+        ...current,
+        versionId: versionId as never,
+        sequence: 2,
+        definition: {
+          ...current.definition,
+          blocks: [
+            {
+              blockId: "heavy" as never,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Heavy",
+              size: "desktop",
+              assets: [
+                {
+                  assetId: "img-a" as never,
+                  source: {
+                    kind: "generated-image",
+                    imageId: "55555555-5555-4555-8555-555555555555" as never,
+                  },
+                },
+                {
+                  assetId: "img-b" as never,
+                  source: {
+                    kind: "generated-image",
+                    imageId: "55555555-5555-4555-8555-555555555556" as never,
+                  },
+                },
+              ],
+              fonts: [
+                { family: "Fraunces", source: { kind: "google-font" } },
+                { family: "Plus Jakarta Sans", source: { kind: "google-font" } },
+                { family: "Small Face", source: { kind: "google-font" } },
+              ],
+              frames: [{ frameId: "home" as never, title: "Home", html: "<p>Heavy</p>" }],
+            },
+          ],
+        },
+      },
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability: windowCapability, now: 0 });
+    const canvasService = new CanvasService(
+      {
+        projection,
+        eventStore: {
+          appendVersion: () => {
+            throw new Error("not used");
+          },
+        } as never,
+        uuid: () => "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        clock: () => later as never,
+      },
+      {
+        authorize: () => true,
+        resolveWorkspace: () => ({ kind: "chat-virtual", projectId: null }),
+      },
+    );
+    const largeImageA = "A".repeat(3_900_000);
+    const largeImageB = "B".repeat(2_900_000);
+    const largeFontData = "C".repeat(660_000);
+    const smallFontData = "d09GMgABAAAAAA==";
+    const route = createCanvasRouteHandler({
+      canvasProjection: projection,
+      canvasService,
+      windowAuthorityStore: store,
+      resolveDesignAssets: async () => [
+        {
+          assetId: "img-a" as never,
+          status: "resolved",
+          mediaType: "image/png",
+          data: largeImageA,
+        },
+        {
+          assetId: "img-b" as never,
+          status: "resolved",
+          mediaType: "image/png",
+          data: largeImageB,
+        },
+      ],
+      resolveDesignFonts: async () => [
+        {
+          family: "Fraunces",
+          status: "resolved",
+          weight: "400",
+          style: "normal",
+          mediaType: "font/woff2",
+          data: largeFontData,
+        },
+        {
+          family: "Fraunces",
+          status: "resolved",
+          weight: "700",
+          style: "normal",
+          mediaType: "font/woff2",
+          data: largeFontData,
+        },
+        {
+          family: "Plus Jakarta Sans",
+          status: "resolved",
+          weight: "400",
+          style: "normal",
+          mediaType: "font/woff2",
+          data: largeFontData,
+        },
+        {
+          family: "Plus Jakarta Sans",
+          status: "resolved",
+          weight: "700",
+          style: "normal",
+          mediaType: "font/woff2",
+          data: largeFontData,
+        },
+        {
+          family: "Small Face",
+          status: "resolved",
+          weight: "400",
+          style: "normal",
+          mediaType: "font/woff2",
+          data: smallFontData,
+        },
+      ],
+      projects: {
+        bootstrap: async () => ({
+          active: [
+            {
+              id: projectId,
+              name: "Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      activeContextResolver: async () => ({ mode: "chat", projectId }),
+      now: () => 1,
+    });
+
+    const response = await route(
+      new Request(
+        `http://127.0.0.1/api/canvas/design-assets?canvasId=${String(canvasId)}&versionId=${versionId}&blockId=heavy`,
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": windowCapability },
+        },
+      ),
+    );
+    expect(response?.status).toBe(200);
+    const raw = (await response?.text()) ?? "";
+    expect(Buffer.byteLength(raw, "utf8")).toBeLessThan(8 * 1024 * 1024);
+    const parsed = JSON.parse(raw) as {
+      readonly kind: string;
+      readonly assets: ReadonlyArray<{ readonly status: string }>;
+      readonly resolvedFonts?: ReadonlyArray<{
+        readonly family: string;
+        readonly status: string;
+        readonly reason?: string;
+      }>;
+    };
+    expect(parsed.kind).toBe("ready");
+    expect(parsed.assets.every((asset) => asset.status === "resolved")).toBe(true);
+    expect(
+      parsed.resolvedFonts?.some(
+        (face) => face.family === "Small Face" && face.status === "resolved",
+      ),
+    ).toBe(true);
+    expect(
+      parsed.resolvedFonts?.some(
+        (face) =>
+          face.family === "Plus Jakarta Sans" &&
+          face.status === "unavailable" &&
+          face.reason === "design-budget",
+      ),
+    ).toBe(true);
+  });
+
   it("withholds a replaced Project image on older versions across design-assets, html-file, and design-page while keeping unchanged files and newest-version live reads", async () => {
     const pngA = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
     const pngB = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 8, 7, 6]);

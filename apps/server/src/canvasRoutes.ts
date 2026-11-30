@@ -2899,6 +2899,48 @@ async function resolveCanvasGet(
  * thread. Nothing is cached, so a paired device or a window asks through the
  * same checks every time it draws the design.
  */
+/**
+ * Combined wire-size cap for `/api/canvas/design-assets` so images plus
+ * declared fonts stay strictly below the 8 MiB remote gateway response limit
+ * (`remoteRoutePolicy.ts`). Resolved images keep priority so image-heavy
+ * designs remain readable remotely; font faces are appended while they fit.
+ */
+const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
+
+function fitResolvedFontsToResponseBudget(
+  baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }>,
+  resolvedFonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
+): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
+  if (resolvedFonts === undefined || resolvedFonts.length === 0) return undefined;
+  const baseBytes = Buffer.byteLength(JSON.stringify(baseOutcome), "utf8");
+  let spent = baseBytes + Buffer.byteLength(',"resolvedFonts":[]', "utf8");
+  const kept: CanvasDesignFontFaceResolution[] = [];
+  const omittedFamilies = new Set<string>();
+  for (const face of resolvedFonts) {
+    const faceBytes = Buffer.byteLength(JSON.stringify(face), "utf8") + (kept.length > 0 ? 1 : 0);
+    if (spent + faceBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+      spent += faceBytes;
+      kept.push(face);
+      continue;
+    }
+    if (face.status === "resolved" && !omittedFamilies.has(face.family)) {
+      const unavailable: CanvasDesignFontFaceResolution = {
+        family: face.family,
+        status: "unavailable",
+        reason: "design-budget",
+      };
+      const unavailableBytes =
+        Buffer.byteLength(JSON.stringify(unavailable), "utf8") + (kept.length > 0 ? 1 : 0);
+      if (spent + unavailableBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+        spent += unavailableBytes;
+        kept.push(unavailable);
+        omittedFamilies.add(face.family);
+      }
+    }
+  }
+  return kept.length === 0 ? undefined : kept;
+}
+
 async function resolveDesignAssetsForReader(
   dependencies: CanvasRouteDependencies,
   reader: CanvasReader,
@@ -2956,13 +2998,17 @@ async function resolveDesignAssetsForReader(
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts({ fonts: found.fonts }, definition.provenance)
       : undefined;
-  return {
+  const baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }> = {
     kind: "ready",
     canvasId: input.canvasId,
     versionId: read.version.versionId,
     blockId: block.blockId,
     assets,
-    ...(resolvedFonts === undefined || resolvedFonts.length === 0 ? {} : { resolvedFonts }),
+  };
+  const boundedFonts = fitResolvedFontsToResponseBudget(baseOutcome, resolvedFonts);
+  return {
+    ...baseOutcome,
+    ...(boundedFonts === undefined ? {} : { resolvedFonts: boundedFonts }),
   };
 }
 
