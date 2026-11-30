@@ -35,6 +35,13 @@ const GH_PR_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
   reopen: "reopened",
 };
 
+/**
+ * `gh pr` reads of the one pull request they name. `list`, `status` and a
+ * search name none, and linking what they print would list every open pull
+ * request on a thread that only looked.
+ */
+const GH_PR_READS: ReadonlySet<string> = new Set(["view", "diff", "checks", "checkout", "co"]);
+
 const GH_ISSUE_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
   create: "created",
   comment: "commented",
@@ -287,6 +294,8 @@ interface GhInvocation {
   readonly kind: Kind;
   /** Undefined for a read (`view`, `list`, `checks`, `diff`, …). */
   readonly action: ThreadForgeAction | undefined;
+  /** A read of the one pull request the command names (`gh pr view 12`). */
+  readonly reads: boolean;
   /** A `gh pr merge`, whose outcome gh reports: merged, queued, or left to GitHub. */
   readonly merges: boolean;
   /** The identity the command names itself, when it names one fully. */
@@ -356,12 +365,19 @@ const GH_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--json",
   "--jq",
   "-q",
+  "--interval",
+  "-i",
+  "--branch",
+  "--color",
+  "--exclude",
+  "-e",
 ]);
 
 /** Flags of one subcommand that take no value, though others' of the same name do. */
 const GH_SWITCHES: Readonly<Record<string, ReadonlySet<string>>> = {
   "pr review": new Set(["-a", "-c", "--comment", "-r"]),
   "pr merge": new Set(["-m", "-r"]),
+  "pr view": new Set(["-c"]),
 };
 
 /** Words that run the command after them, with their own options and durations. */
@@ -454,7 +470,8 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
   if (named === undefined && repository !== undefined && number !== undefined) {
     named = { kind, ...repository, number };
   }
-  return { kind, action, merges, named, number, exitSpeaks };
+  const reads = noun === "pr" && action === undefined && GH_PR_READS.has(verb);
+  return { kind, action, reads, merges, named, number, exitSpeaks };
 }
 
 function fromShell(
@@ -472,7 +489,7 @@ function fromShell(
   const confirmed = confirmedWritesIn(output ?? "");
   const references: ThreadForgeReference[] = [];
   for (const invocation of invocations) {
-    if (invocation.action === undefined) continue;
+    if (invocation.action === undefined && !invocation.reads) continue;
     const sameKind = invocations.filter((candidate) => candidate.kind === invocation.kind);
     let identity = invocation.named;
     if (identity === undefined && invocation.number !== undefined) {
@@ -495,6 +512,32 @@ function fromShell(
           .map((candidate) => [identityKey(candidate), candidate] as const),
       );
       if (ofKind.size === 1) identity = [...ofKind.values()][0];
+    }
+    if (invocation.action === undefined) {
+      // A read of one pull request. The call succeeded, and a read changes
+      // nothing, so it is not held to the exit-status rule a write is: most
+      // reads are piped (`gh pr view 12 --json title | jq`). `gh` resolves a
+      // bare number against the folder it ran in, and `--json` output and a
+      // diff name no repository, so such a read is recorded by number alone
+      // for the host to place in the thread's own repository.
+      if (identity !== undefined) {
+        references.push({
+          forge: "github",
+          kind: "pull-request",
+          action: "viewed",
+          owner: identity.owner,
+          repository: identity.repository,
+          number: identity.number,
+        });
+      } else if (invocation.number !== undefined) {
+        references.push({
+          forge: "github",
+          kind: "pull-request-number",
+          action: "viewed",
+          number: invocation.number,
+        });
+      }
+      continue;
     }
     if (identity === undefined) continue;
     // When the call's exit status does not speak for this command (it ran
@@ -627,11 +670,42 @@ interface ResultIdentity {
   readonly state?: string;
 }
 
+/** Reads of one thing by its identity; a list, a search or a find names none. */
+const SINGLE_READ_WORDS = /(^|_)(get|read|fetch|view)(_|$)/;
+const MANY_READ_WORDS = /(^|_)(list|search|find)(_|$)/;
+
+/** The one pull request a structured tool read, when its arguments name it fully. */
+function fromGithubToolRead(
+  operation: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): ReadonlyArray<ThreadForgeReference> {
+  if (
+    !operation.includes("pull_request") ||
+    !SINGLE_READ_WORDS.test(operation) ||
+    MANY_READ_WORDS.test(operation)
+  ) {
+    return [];
+  }
+  const owner = text(input?.owner, 39);
+  const repository = text(input?.repo ?? input?.repository, 100);
+  const number = numberField(input, ["pullNumber", "pull_number", "number"]);
+  if (
+    owner === undefined ||
+    repository === undefined ||
+    number === undefined ||
+    !new RegExp(`^${OWNER}$`).test(owner) ||
+    !new RegExp(`^${REPOSITORY}$`).test(repository)
+  ) {
+    return [];
+  }
+  return [{ forge: "github", kind: "pull-request", action: "viewed", owner, repository, number }];
+}
+
 function fromGithubTool(call: ForgeToolCall): ReadonlyArray<ThreadForgeReference> {
   const input = record(call.input);
   const operation = operationName(call.toolName);
   const action = githubToolAction(operation, input);
-  if (action === undefined) return [];
+  if (action === undefined) return fromGithubToolRead(operation, input);
   const parsed = parseJson(call.output);
   const objects = objectsIn(parsed);
   // The result's own address is the most exact identity; a create has no
@@ -761,9 +835,10 @@ function fromLinearTool(call: ForgeToolCall): ReadonlyArray<ThreadForgeReference
 }
 
 /**
- * The pull requests and issues one finished tool call wrote to, by exact
- * identity, for an adapter to put on its `tool-success` event. A read never
- * counts, a title or branch name never stands in for an identity, and an
+ * The pull requests and issues one finished tool call wrote to, and the pull
+ * requests it read one at a time, for an adapter to put on its `tool-success`
+ * event. A list or a search never counts, nor does a read of an issue; a
+ * title or branch name never stands in for an identity; and a write whose
  * identity the call does not pin down exactly is left out rather than
  * guessed. Returns undefined when the call touched none.
  */
@@ -785,10 +860,19 @@ export function forgeReferencesFromToolCall(
     if (!isThreadForgeReference(reference)) continue;
     const key = identityKey(reference);
     const earlier = unique.get(key);
+    if (reference.kind === "pull-request-number") {
+      unique.set(key, reference);
+      continue;
+    }
+    // A read after a write in one call does not undo what the write said.
+    if (reference.action === "viewed" && earlier !== undefined && earlier.action !== "viewed") {
+      continue;
+    }
+    const described = earlier?.kind === "pull-request-number" ? undefined : earlier;
     // One call can write to the same thing twice (comment, then close). The
     // last write stands, with the state and title it did not report itself.
-    const state = reference.state ?? earlier?.state;
-    const title = reference.title ?? earlier?.title;
+    const state = reference.state ?? described?.state;
+    const title = reference.title ?? described?.title;
     unique.set(key, {
       ...reference,
       ...(title === undefined ? {} : { title }),
