@@ -9,7 +9,11 @@ import {
   speechTestInstances,
   speechTestSettings,
 } from "../voice/speechTestSupport";
-import { navigatorConversation, navigatorSnapshot } from "./navigatorConversation.test-fixture";
+import {
+  navigatorConversation,
+  navigatorSnapshot,
+  noNavigatorProposals,
+} from "./navigatorConversation.test-fixture";
 import { NavigatorPanel } from "./NavigatorPanel";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
 
@@ -46,6 +50,7 @@ type Transcript = NavigatorAssistantSnapshot["transcript"];
 function navigatorClient(before: Transcript, after: Transcript) {
   let transcript = before;
   const client: NavigatorAssistantClient = {
+    ...noNavigatorProposals,
     snapshot: async () => navigatorSnapshot({ transcript }),
     execute: async () => ({
       kind: "conversation-opened",

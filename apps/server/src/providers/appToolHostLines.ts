@@ -58,6 +58,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_memory:
     "When the person states a durable fact, decision or convention about this Project that its future threads should retain, use octant_memory; keep transient task details in the current thread.",
   octant_narrate: NARRATE_TOOL_HOST_LINE,
+  octant_navigator:
+    "When the person wants one of their threads told something or stopped, or an app setting changed, ask them with octant_navigator; nothing happens until they confirm its card.",
   octant_offer_side_task:
     "When you notice work outside this request, offer it to the person with octant_offer_side_task instead of doing it.",
   octant_past_threads:

@@ -4752,8 +4752,17 @@ function LaunchedShell(
             ...(providerController.snapshot === undefined
               ? {}
               : { providerSnapshot: providerController.snapshot }),
+            ...(navigatorAssistantClient === undefined
+              ? {}
+              : { proposalClient: navigatorAssistantClient }),
           },
-    [chatClient, chatProviderGroups, chatReadCursorStore, providerController.snapshot],
+    [
+      chatClient,
+      chatProviderGroups,
+      chatReadCursorStore,
+      navigatorAssistantClient,
+      providerController.snapshot,
+    ],
   );
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.

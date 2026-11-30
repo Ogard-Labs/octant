@@ -4,6 +4,7 @@ import {
   type ChatThreadId,
   type WindowId,
 } from "@octant/contracts";
+import { decideSiblingThreadTarget, parseSiblingThreadReference } from "@octant/domain";
 import type { AppManagedToolSet } from "../chat/chatTurnRunner";
 import {
   createThreadsTools,
@@ -100,4 +101,34 @@ export function navigatorThreadTools(deps: {
       waitsPerTurn: deps.waitsPerTurn,
     });
   };
+}
+
+/**
+ * The open Work or Code thread a reference names, if Navigator may see it
+ * now: the rule `octant_threads` lists by, asked again wherever a reference
+ * comes back, so a reference alone reaches nothing.
+ */
+export function resolveNavigatorThread(input: {
+  readonly source: SiblingThreadSource;
+  readonly conversationId: ChatThreadId;
+  readonly reference: string;
+}): (SiblingThreadSnapshot & { readonly mode: "work" | "code" }) | undefined {
+  const named = parseSiblingThreadReference(input.reference);
+  const target = named === undefined ? undefined : input.source.thread(named.threadId);
+  const decision = decideSiblingThreadTarget({
+    caller: {
+      threadId: decodeSiblingThreadId(String(input.conversationId)),
+      projectId: undefined,
+      mode: "chat",
+      widerView: true,
+      hostConversation: true,
+    },
+    reference: input.reference,
+    target,
+    depth: "status",
+  });
+  if (decision.status === "refused" || target === undefined) return undefined;
+  return target.mode === "work" || target.mode === "code"
+    ? { ...target, mode: target.mode }
+    : undefined;
 }

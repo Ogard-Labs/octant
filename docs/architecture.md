@@ -6526,6 +6526,36 @@ it creates a worker thread, under the rules in
   external-data frame, the reader's own journal record, and the per-turn
   bounds under Strict. No other Chat thread is offered the tool, and no Chat
   thread, Navigator's included, is ever listed or read.
+- **Navigator asks before it steers (maintainer decision, 2026-12-01).**
+  Navigator's own tool, `octant_navigator`, is offered on the same turns. Its
+  operations ask and never act: `message-thread` and `stop-thread` name a
+  thread by a reference `list` returned, and `change-setting` names an app
+  setting and its new value. Each shows the person a card above Navigator's
+  composer with what the host resolved (the thread's title and Project and
+  the exact message, or the setting with its value now and the value asked
+  for), and the tool call waits. Only a confirm acts, and it acts as the
+  window that confirmed, through the path that person's own click takes: the
+  thread mode's own send, which starts a turn at that thread's own level under
+  ordinary admission; the Stop a person presses, which ends the running turn
+  and the helpers it started; or the shell's `replace-settings` command. The
+  host decides the thread again at the confirm, so one that closed or moved
+  out of Navigator's view is not acted on, and a setting whose value changed
+  while the card waited is left alone. A decline, a stopped turn, or a window
+  that goes away ends the ask, and no answer covers a later one. The card is
+  held in memory, visible only to the window whose turn raised it, at most 16
+  host-wide, and answered only from a local window. It carries the
+  outside-content note when Navigator has read a thread. Rationale: Navigator
+  reads threads in every Project, so text planted in one could ask it to
+  steer another; with the person reading the exact words before they are
+  sent, that text reaches no thread on Navigator's word.
+  `read-settings` returns, and `change-setting` accepts, only a closed list of
+  settings for how the app looks and how threads behave
+  (`NAVIGATOR_MANAGED_SETTINGS`). Access levels, limits on agents, remembered
+  grants, provider launch settings, updates, which modes exist, the person's
+  profile, and Navigator's own model are changed only by the person in
+  Settings. The line this protects is that an agent never widens an agent's
+  authority: a card is a poor place to weigh a grant asked for in friendly
+  words.
 - **Operations.** `list` returns, for each target, a reference, the title, the
   state (`working`, `waiting-for-person`, or `idle`), when the state last
   changed, and (from the shared active-work row builder) optional structured

@@ -149,6 +149,7 @@ import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
 import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
+import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
 
@@ -297,6 +298,7 @@ export function startOctantServer(
     // before the hub side, which binds it once its spoke link exists.
     const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
+    const navigatorStopSlot: NavigatorStopSlot = {};
     const {
       agentRunParentAuthority,
       agentRunRequestOwner,
@@ -1515,6 +1517,7 @@ export function startOctantServer(
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
+      sendThreadTurn,
     } = yield* wireWork({
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -1790,7 +1793,11 @@ export function startOctantServer(
         hostSiblingThreadsSlot,
         isPairedDeviceScope,
         isRestrictedDeviceScope,
+        machineChangeFeed,
+        navigatorStopSlot,
+        onWindowRevoked,
         resolveThreadStrict,
+        sendThreadTurn,
         siblingThreadsService,
         contributeChatTools,
         chatService,
@@ -2592,6 +2599,7 @@ export function startOctantServer(
       threadRetention,
     } = wireRemote({
       personDevices,
+      navigatorStopSlot,
       providerUsageLimitsService,
       hostDrain,
       shieldServerStore,

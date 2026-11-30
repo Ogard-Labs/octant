@@ -2841,6 +2841,7 @@ export function wireWork(deps: WorkDependencies) {
       canOpenThread: canOpenWorkOrCodeThread,
     });
     return {
+      sendThreadTurn: sendSideTaskTurn,
       canOpenWorkOrCodeThread,
       fileMentionRoutes,
       fileMentionService,

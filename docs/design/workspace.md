@@ -3108,8 +3108,14 @@ Navigator is for). The rule for what it may see is in
 [Architecture: modes](../architecture.md#modes-chat-work-and-code).
 A turn is an
 ordinary Chat turn
-on that thread, and Navigator still has no command that changes app state: it
-reads threads and messages, starts and stops none.
+on that thread. Navigator changes nothing by itself; it asks. Told to nudge a
+thread, stop one, or change how the app looks or behaves, it raises a card
+above its composer, labelled **Navigator asks**, with the thread and the exact
+message, or the setting with its value now and the value asked for. **Send**,
+**Stop thread** or **Change setting** does it as the person; **Decline** ends
+the ask (maintainer decision, 2026-12-01). The settings it may ask about are
+the ones for appearance and thread behaviour; for access levels, limits,
+providers and grants it says where in Settings to go.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in

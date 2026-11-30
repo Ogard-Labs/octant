@@ -85,6 +85,7 @@ import { GEMINI_OMNI_FLASH } from "../video/geminiVideoAdapter";
 import { RUNWAY_GEN4_TURBO, RUNWAY_GEN45 } from "../video/runwayVideoAdapter";
 import { describeReadyModels } from "../video/videoAgentTools";
 import { ZEN_ASSISTANT_TOOL_DEFINITION } from "../zen/zenAssistantTools";
+import { NAVIGATOR_TOOL_DEFINITION } from "../navigatorAssistant/navigatorTools";
 
 /**
  * How much Octant itself puts in front of a model: the widest tool list and
@@ -303,6 +304,10 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         THREAD_DIALOGUE_TOOL_DEFINITION,
         // A Zen space's assistant is a Chat thread with this beside the rest.
         ZEN_ASSISTANT_TOOL_DEFINITION,
+        // That thread is Navigator's conversation, which also follows the
+        // person's threads and asks before it steers one.
+        threadsToolDefinition(["help", "list", "read", "wait"], "host"),
+        NAVIGATOR_TOOL_DEFINITION,
       ];
     case "work":
       return [

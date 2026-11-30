@@ -2,6 +2,10 @@ import {
   type NavigatorAssistantCommand,
   NavigatorAssistantCommandResult,
   NavigatorAssistantSnapshot,
+  type NavigatorProposal,
+  type NavigatorProposalDecision,
+  NavigatorProposalDecisionResult,
+  NavigatorProposalList,
   type SettingsDeepLink,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -19,6 +23,10 @@ export interface NavigatorAssistantClient {
     command: NavigatorAssistantCommand,
     signal?: AbortSignal,
   ): Promise<NavigatorAssistantCommandResult>;
+  /** What Navigator asked to do in this window's turns and the person has not answered. */
+  listProposals(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorProposal>>;
+  /** The person's answer to one ask. Only a confirm makes the host act. */
+  decideProposal(decision: NavigatorProposalDecision): Promise<NavigatorProposalDecisionResult>;
 }
 
 /**
@@ -90,6 +98,37 @@ export function createNavigatorAssistantClient(
         "Navigator command failed.",
       );
       return decodeHostAnswer(NavigatorAssistantCommandResult)(body);
+    },
+
+    async listProposals(signal) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/proposals", options.baseUrl).toString(),
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+          ...(signal === undefined ? {} : { signal }),
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorProposalList)(body).proposals;
+    },
+
+    async decideProposal(decision) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/proposals/decide", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": options.windowCapability,
+          },
+          body: JSON.stringify(decision),
+        },
+        "Your answer could not be sent.",
+      );
+      return decodeHostAnswer(NavigatorProposalDecisionResult)(body);
     },
   };
 }

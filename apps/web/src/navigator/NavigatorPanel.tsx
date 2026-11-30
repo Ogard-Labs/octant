@@ -1,4 +1,5 @@
 import "../styles/navigator.css";
+import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
   NavigatorAssistantModelRef,
@@ -36,6 +37,8 @@ export interface NavigatorConversationClients {
   readonly readCursorStore: ChatReadCursorStore;
   readonly modelGroups: ReadonlyArray<PickerGroup>;
   readonly providerSnapshot?: ProviderRegistrySnapshot;
+  /** Lists and answers what Navigator asked to do; absent, no card is shown. */
+  readonly proposalClient?: NavigatorProposalClient;
 }
 
 export interface NavigatorPanelProps {
@@ -389,6 +392,14 @@ function NavigatorConversation(props: {
       >
         <ChatWorkspace
           controller={controller}
+          hostPrompt={({ turnActive, className }) => (
+            <NavigatorProposalPrompt
+              className={className}
+              client={props.clients.proposalClient}
+              threadId={String(props.threadId)}
+              turnActive={turnActive}
+            />
+          )}
           narrow
           providerGroups={ownModelGroups}
           {...(props.clients.providerSnapshot === undefined

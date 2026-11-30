@@ -67,7 +67,7 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
@@ -177,6 +177,14 @@ export interface ChatWorkspaceProps {
   readonly sideChatReturnPending?: boolean;
   readonly extensionClient?: ExtensionClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
+  /**
+   * A waiting ask owned by the surface that hosts this thread, shown with the
+   * thread's other approval cards above the composer.
+   */
+  readonly hostPrompt?: (context: {
+    readonly turnActive: boolean;
+    readonly className: string;
+  }) => ReactNode;
   /** Answers a follow-up this thread's agent proposed; nothing exists until the person confirms. */
   readonly automationClient?: AutomationClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
@@ -2010,6 +2018,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
             turnActive={turnActive}
           />
+          {props.hostPrompt?.({
+            turnActive,
+            className: "chat-workspace__tool-approval thread-column",
+          })}
           <RoutineProposalPrompt
             className="chat-workspace__tool-approval thread-column"
             client={props.automationClient}

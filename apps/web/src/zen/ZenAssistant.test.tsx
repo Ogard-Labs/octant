@@ -7,6 +7,7 @@ import {
   NAVIGATOR_THREAD_ID,
   navigatorConversation,
   navigatorSnapshot,
+  noNavigatorProposals,
 } from "../navigator/navigatorConversation.test-fixture";
 import { useNavigatorAssistant } from "../navigator/useNavigatorAssistant";
 import { ZenAssistant } from "./ZenAssistant";
@@ -37,6 +38,7 @@ const snapshot: ZenAssistantSnapshot = {
 /** The host's one Navigator conversation; `commands` records what a front asked of it. */
 function hostNavigator(commands: string[] = []): NavigatorAssistantClient {
   return {
+    ...noNavigatorProposals,
     snapshot: async () => navigatorSnapshot(),
     execute: async (command) => {
       commands.push(command.kind);
