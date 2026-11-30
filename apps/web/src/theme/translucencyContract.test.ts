@@ -37,10 +37,24 @@ describe("window glass", () => {
     // The theme provider writes each level's share; the fallbacks are the
     // dark defaults (three fifths of a 74% and a 58% coat).
     expect(shell).toMatch(
-      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) var\(--octant-frost-keep-subtle, 44%\), transparent \);/,
+      /\.shell\.shell--material-translucent \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-subtle, 44%\)/,
     );
     expect(shell).toMatch(
-      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) var\(--octant-frost-keep-strong, 35%\), transparent \);/,
+      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-frost: color-mix\( in srgb, var\(--octant-frost-tone\) calc\(var\(--octant-frost-keep-strong, 35%\)/,
+    );
+    // Over Ridges, the bold scene, a card keeps two fifths more: its bands
+    // keep their strength behind the column and crossed a card at the plain
+    // share. One multiplier on the shell, so both levels and the Tint still
+    // move the card.
+    expect(shell).toMatch(/\.shell\.shell--material-translucent \{[^}]*--octant-frost-thicken: 1;/);
+    expect(shell).toContain(
+      "calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken))",
+    );
+    expect(shell).toContain(
+      "calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken))",
+    );
+    expect(shell).toMatch(
+      /\.shell\.shell--material-translucent:has\( \.app-backdrop\[data-octant-app-backdrop="pixels"\]\[data-scene="ridges"\] \) \{ --octant-frost-thicken: 1\.4; \}/,
     );
     // The tone is a step lighter than the float in dark, and the float's own
     // white in light, where nothing is lighter.

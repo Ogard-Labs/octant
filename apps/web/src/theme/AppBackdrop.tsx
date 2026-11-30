@@ -233,6 +233,9 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
       className="app-backdrop"
       data-octant-app-backdrop={resolved.kind}
       data-placement={placement}
+      // The pixel ground's scene, so a surface over it can tell Ridges, whose
+      // bands keep their strength behind the start screen's column.
+      {...(pixels && scene !== undefined ? { "data-scene": scene } : {})}
     >
       {builtinUrl === null ? null : (
         <div

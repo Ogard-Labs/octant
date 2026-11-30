@@ -489,10 +489,15 @@ under the fill).
   the ground is already dimmed behind the start screen's column and faded at
   the stage's foot ([Application ground](docs/design/application-ground.md));
   rendered at the thinnest coat over a photo and at Strong over the field of
-  characters, the rows read in both themes. Over Ridges, the bold scene, shown
-  behind every page, its bands cross a card where the card colour at 94% hid
-  them before; the rows still read, and a higher Tint or Reduce transparency
-  thickens the card. Text contrast was measured in the
+  characters, the rows read in both themes. Ridges is the exception: it is
+  the bold scene and keeps its strength behind the column, so at the plain
+  share its bands crossed a card's rows as sharp lines. Over Ridges a card
+  keeps two fifths more (`--octant-frost-thicken: 1.4`, keyed on the ground's
+  `data-scene`): 49% at Strong and 62% at Subtle in dark, still moved by the
+  level and the Tint. Drawn at 35%, 50%, 60% and 70%, 50% was the least that
+  left the bands as soft shapes behind the glass (maintainer request,
+  2026-11-30: what looks best); a photo, Burst, Drift and the field of
+  characters looked best at the plain share and keep it. Text contrast was measured in the
   visual check's Glass scenes over a bare white and a bare black stand-in
   desktop, the worst the coat allows before the native material's own tint: where a card lowers it
   (a dark window over a dark desktop, a light window over a light one) the

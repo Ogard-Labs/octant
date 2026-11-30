@@ -146,10 +146,13 @@ html[data-octant-theme-mode="light"] .shell {
   /* A frosted pane on the glass: the frost tone at a share of the level's own
      coat, which the theme provider writes per level (three fifths; this
      fallback is the default dark Subtle value), so Glass and Tint move it with
-     the window. */
+     the window. The share is multiplied once here, so a ground that needs a
+     thicker pane says so with one number and both levels still follow. */
+  --octant-frost-thicken: 1;
   --octant-frost: color-mix(
     in srgb,
-    var(--octant-frost-tone) var(--octant-frost-keep-subtle, 44%),
+    var(--octant-frost-tone)
+      calc(var(--octant-frost-keep-subtle, 44%) * var(--octant-frost-thicken)),
     transparent
   );
 }
@@ -166,9 +169,24 @@ html[data-octant-theme-mode="light"] .shell {
   );
   --octant-frost: color-mix(
     in srgb,
-    var(--octant-frost-tone) var(--octant-frost-keep-strong, 35%),
+    var(--octant-frost-tone)
+      calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken)),
     transparent
   );
+}
+
+/* Ridges is the bold scene: its bands keep their strength behind the start
+   screen's column, where every other ground is dimmed, and at the plain share
+   they crossed a card's rows as sharp lines. Over it a pane keeps two fifths
+   more (49% at Strong and 62% at Subtle in dark), which leaves the bands as
+   soft shapes behind the glass. Drawn at 35%, 50%, 60% and 70%: 50% was the
+   least that kept the lines out of the text (maintainer request, 2026-11-30:
+   what looks best). A photo, Burst, Drift and the field of characters stay at
+   the plain share. */
+.shell.shell--material-translucent:has(
+  .app-backdrop[data-octant-app-backdrop="pixels"][data-scene="ridges"]
+) {
+  --octant-frost-thicken: 1.4;
 }
 
 /* Over a ground in the desktop app a card is near opaque even under Glass: a

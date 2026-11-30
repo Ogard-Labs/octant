@@ -57,6 +57,28 @@ describe("AppBackdrop", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("names the pixel ground's scene on the ground, so the page can tell the bold one", () => {
+    const drawn = (scene: "ridges" | "burst") =>
+      render(
+        <AppBackdrop
+          fetcher={vi.fn()}
+          placement="welcome"
+          resolved={{ ...dials, kind: "pixels", backgroundId: null, scene }}
+        />,
+      ).container.querySelector("[data-octant-app-backdrop]");
+    expect(drawn("ridges")).toHaveAttribute("data-scene", "ridges");
+    expect(drawn("burst")).toHaveAttribute("data-scene", "burst");
+    // A ground with no scene says none.
+    const flowing = render(
+      <AppBackdrop
+        fetcher={vi.fn()}
+        placement="welcome"
+        resolved={{ ...dials, kind: "flowing", backgroundId: null }}
+      />,
+    ).container.querySelector("[data-octant-app-backdrop]");
+    expect(flowing).not.toHaveAttribute("data-scene");
+  });
+
   it("draws the dithered pixel field on its own canvas and asks for no picture", () => {
     const fetcher = vi.fn();
     const { container } = render(

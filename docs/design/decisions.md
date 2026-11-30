@@ -3244,7 +3244,7 @@ Every start screen shows one question, its composer, and one calm list under the
 - Chat, Work and Code share one top-anchored start screen, so New thread, choosing a Project or switching mode moves nothing (maintainer request, 2026-11-16).
 - The list is laid out from its first frame and nothing above a section moves while it loads (maintainer request, 2026-11-15).
 - Everything under the composer is one kind of section: a heading line on the rows' glyph column, then the ordinary card, 24px apart. A grid card and the Activity section follow it too (maintainer request, 2026-11-30).
-- Under window Glass every card under the composer is a frosted pane that follows the transparency settings: three fifths of the Glass level's coat, moved by Tint, and the ordinary card under Reduce transparency, increased contrast or with Glass off (maintainer request, 2026-11-30; [DESIGN.md: Translucency](../../DESIGN.md#translucency)).
+- Under window Glass every card under the composer is a frosted pane that follows the transparency settings: three fifths of the Glass level's coat, moved by Tint, two fifths more over the bold Ridges ground, and the ordinary card under Reduce transparency, increased contrast or with Glass off (maintainer request, 2026-11-30; [DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 - A row says where it stands in a chip at its title's edge, in the tones the Pull requests page's chips use (maintainer request, 2026-11-30).
 - A start screen has no dock ([Right dock and thread tools](#right-dock-and-thread-tools)).
 
