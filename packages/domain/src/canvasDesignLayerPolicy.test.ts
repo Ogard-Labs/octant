@@ -396,4 +396,29 @@ describe("canvasDesignLayerPolicy", () => {
     expect(deleted.frame.html).not.toContain(">One<");
     expect(deleted.frame.html).toContain(">Two<");
   });
+
+  it("ignores CSS comments containing semicolons or colons when parsing and re-serializing inline styles", () => {
+    expect(
+      parseInlineStyle(
+        '/* lead: note */ color: red /* keep; this */ !important /* end */; width: 100px; content: "/* literal; */"',
+      ),
+    ).toEqual({
+      color: "red   !important",
+      width: "100px",
+      content: '"/* literal; */"',
+    });
+
+    const html =
+      '<div data-octant-id="box" style="color:red /* keep; this */; width:100px">Hi</div>';
+    const edited = applyDesignFrameLayerOps({
+      frame: sampleFrame(html),
+      ops: [{ op: "set-style", targetId: "box", styles: { height: "50px" } }],
+    });
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.frame.html).toContain("color: red");
+    expect(edited.frame.html).toContain("width: 100px");
+    expect(edited.frame.html).toContain("height: 50px");
+    expect(edited.frame.html).not.toContain("/*");
+  });
 });

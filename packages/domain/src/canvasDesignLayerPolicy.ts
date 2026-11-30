@@ -1006,8 +1006,52 @@ function isImportantCssValue(value: string): boolean {
   return CSS_IMPORTANT_SUFFIX.test(value.trim());
 }
 
+/**
+ * Strip CSS comments outside quoted strings (including unterminated trailing
+ * comments per CSS Syntax Level 3) so comments with `;` or `:` never split or
+ * swallow adjacent inline declarations on re-serialization.
+ */
+function stripInlineCssComments(raw: string): string {
+  if (!raw.includes("/*")) return raw;
+  let out = "";
+  let quote: '"' | "'" | undefined;
+  let i = 0;
+  const len = raw.length;
+  while (i < len) {
+    const ch = raw.charAt(i);
+    if (quote !== undefined) {
+      out += ch;
+      if (ch === "\\" && i + 1 < len) {
+        out += raw.charAt(i + 1);
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && raw.charAt(i + 1) === "*") {
+      const end = raw.indexOf("*/", i + 2);
+      out += " ";
+      if (end === -1) break;
+      i = end + 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 /** Parse an inline CSS `style="..."` string into a normalized property map. */
 export function parseInlineStyle(raw: string): Record<string, string> {
+  const cleaned = stripInlineCssComments(raw);
   const result: Record<string, string> = {};
   let depth = 0;
   let quote: '"' | "'" | undefined;
@@ -1026,9 +1070,13 @@ export function parseInlineStyle(raw: string): Record<string, string> {
     delete result[prop];
     result[prop] = val;
   };
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw.charAt(i);
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const ch = cleaned.charAt(i);
     if (quote !== undefined) {
+      if (ch === "\\" && i + 1 < cleaned.length) {
+        i += 1;
+        continue;
+      }
       if (ch === quote) quote = undefined;
       continue;
     }
@@ -1039,11 +1087,11 @@ export function parseInlineStyle(raw: string): Record<string, string> {
     } else if (ch === ")" && depth > 0) {
       depth -= 1;
     } else if (ch === ";" && depth === 0) {
-      pushDecl(raw.slice(start, i));
+      pushDecl(cleaned.slice(start, i));
       start = i + 1;
     }
   }
-  pushDecl(raw.slice(start));
+  pushDecl(cleaned.slice(start));
   return result;
 }
 
