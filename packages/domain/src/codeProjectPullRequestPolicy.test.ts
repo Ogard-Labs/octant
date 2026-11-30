@@ -5,6 +5,7 @@ import {
   boundActivePullRequestRefresh,
   dropPrivatePullRequestFacts,
   matchLinkedThreadsToPullRequest,
+  threadOnlyViewedPullRequest,
 } from "./codeProjectPullRequestPolicy";
 
 const octantRepo = { owner: "octant", name: "octant" };
@@ -112,6 +113,43 @@ describe("Code Project pull-request policy", () => {
     expect(
       matchLinkedThreadsToPullRequest({ pullRequest, threads: [thread("2026-11-24T11:00:00Z")] }),
     ).toEqual([{ threadId: "thread-a", title: "Manual refresh" }]);
+  });
+
+  it("tells a thread that only read a pull request from one that worked on it", () => {
+    const pullRequest = { repository: octantRepo, number: 12, headBranch: "feature/elsewhere" };
+    const thread = (
+      pullRequestNumbers: ReadonlyArray<{
+        readonly number: number;
+        readonly observedAt: string;
+        readonly repository?: { readonly owner: string; readonly name: string };
+        readonly viewedOnly?: true;
+      }>,
+      deliveryBranch = "feature/assess",
+    ) => ({
+      threadId: "thread-a",
+      projectId: "project-a",
+      title: "Assess the open pull requests",
+      repository: octantRepo,
+      deliveryBranch,
+      pullRequestNumbers,
+    });
+    const read = { number: 12, observedAt: "2026-11-24T09:00:00Z", viewedOnly: true as const };
+
+    expect(threadOnlyViewedPullRequest(thread([read]), pullRequest)).toBe(true);
+    // One record of a write, under either way of naming the repository, is work.
+    expect(
+      threadOnlyViewedPullRequest(
+        thread([read, { number: 12, observedAt: "2026-11-24T09:05:00Z", repository: octantRepo }]),
+        pullRequest,
+      ),
+    ).toBe(false);
+    // The pull request is on the thread's own branch: its own work.
+    expect(threadOnlyViewedPullRequest(thread([read], "feature/elsewhere"), pullRequest)).toBe(
+      false,
+    );
+    // A read of another pull request, or no record at all, says nothing here.
+    expect(threadOnlyViewedPullRequest(thread([{ ...read, number: 13 }]), pullRequest)).toBe(false);
+    expect(threadOnlyViewedPullRequest(thread([]), pullRequest)).toBe(false);
   });
 
   it("never matches a linked thread by title or loose branch text", () => {

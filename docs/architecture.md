@@ -5024,7 +5024,10 @@ third-party reviewer plugin could not take.
   and diff reads fail closed when GitHub reports a different node ID.
 - **Trigger, read-only gate, and staleness.** Runs at most once per pushed PR
   head SHA (deduplicated across repeated pushes, refreshes, and restarts) after
-  the linked Code thread's worker turn settles. Executes as a host-scope
+  the linked Code thread's worker turn settles. The linked thread is the first
+  one working on the pull request; a thread linked only because it read the
+  pull request ([Workspace](design/workspace.md#sidebar)) is
+  passed over, and a pull request with only such threads gets no review. Executes as a host-scope
   (`ROUTINE_HOST_SCOPE_ID`), research-only, read-only review turn at Plan's
   read-only gate (`executionPolicy: "plan"`, zero tools, no child-run tool),
   whatever the parent thread's guardrail level (Full access included): file

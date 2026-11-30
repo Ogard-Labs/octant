@@ -21,6 +21,8 @@ export interface CodeProjectLinkedThreadFact {
     readonly number: number;
     readonly observedAt: string;
     readonly repository?: CodeProjectPullRequestRepositoryIdentity;
+    /** Set when every record of the pull request in the journal is a read. */
+    readonly viewedOnly?: true;
   }>;
   /** Pull requests a person unlinked from the thread, each with when. */
   readonly unlinkedPullRequests?: ReadonlyArray<{
@@ -78,6 +80,40 @@ export interface CodeProjectPullRequestMatchTarget {
 export interface CodeProjectLinkedThreadEvidence {
   readonly threadId: string;
   readonly title: string;
+}
+
+/**
+ * Whether reads alone link the thread to this pull request: the pull request
+ * is not on the thread's own branch, and every record of it in the thread's
+ * journal is a read. Such a thread is shown beside the pull request, and
+ * nothing automatic treats it as the thread working on it. A thread with no
+ * record of the pull request at all is not one that only read it.
+ */
+export function threadOnlyViewedPullRequest(
+  thread: CodeProjectLinkedThreadFact,
+  pullRequest: {
+    readonly repository: CodeProjectPullRequestRepositoryIdentity;
+    readonly number: number;
+    readonly headBranch?: string;
+  },
+  same: SameCodeProjectRepository = sameRepository,
+): boolean {
+  const ownRepository = same(thread.repository, pullRequest.repository);
+  if (
+    ownRepository &&
+    thread.deliveryBranch !== undefined &&
+    thread.deliveryBranch === pullRequest.headBranch
+  ) {
+    return false;
+  }
+  const records = (thread.pullRequestNumbers ?? []).filter(
+    (entry) =>
+      entry.number === pullRequest.number &&
+      (entry.repository === undefined
+        ? ownRepository
+        : same(entry.repository, pullRequest.repository)),
+  );
+  return records.length > 0 && records.every((entry) => entry.viewedOnly === true);
 }
 
 /**

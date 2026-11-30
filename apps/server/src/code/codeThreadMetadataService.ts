@@ -650,6 +650,8 @@ export interface CodeThreadKnownPullRequest {
   readonly number: number;
   readonly observedAt: string;
   readonly repository?: { readonly owner: string; readonly name: string };
+  /** Set when every record of the pull request in the journal is a read. */
+  readonly viewedOnly?: true;
 }
 
 /**
@@ -666,13 +668,17 @@ export function pullRequestIdentitiesFromHistory(
 ): ReadonlyArray<CodeThreadKnownPullRequest> {
   if (history.status !== "ok") return [];
   const latest = new Map<string, CodeThreadKnownPullRequest>();
-  const note = (entry: CodeThreadKnownPullRequest) => {
+  // A pull request the thread wrote to, or handled through an operation, stays
+  // one it worked on however often it is read afterwards.
+  const worked = new Set<string>();
+  const note = (entry: CodeThreadKnownPullRequest, evidence: "worked" | "viewed" = "worked") => {
     const key =
       entry.repository === undefined
         ? `#${String(entry.number)}`
         : `${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
+    if (evidence === "worked") worked.add(key);
     latest.delete(key);
-    latest.set(key, entry);
+    latest.set(key, worked.has(key) ? entry : { ...entry, viewedOnly: true });
   };
   for (const frame of history.frames) {
     const event = frame.event;
@@ -680,15 +686,18 @@ export function pullRequestIdentitiesFromHistory(
       for (const reference of event.forgeReferences ?? []) {
         if (reference.forge !== "github") continue;
         if (reference.kind === "pull-request-number") {
-          note({ number: reference.number, observedAt: frame.occurredAt });
+          note({ number: reference.number, observedAt: frame.occurredAt }, "viewed");
           continue;
         }
         if (reference.kind !== "pull-request") continue;
-        note({
-          number: reference.number,
-          observedAt: frame.occurredAt,
-          repository: { owner: reference.owner, name: reference.repository },
-        });
+        note(
+          {
+            number: reference.number,
+            observedAt: frame.occurredAt,
+            repository: { owner: reference.owner, name: reference.repository },
+          },
+          reference.action === "viewed" ? "viewed" : "worked",
+        );
       }
       continue;
     }

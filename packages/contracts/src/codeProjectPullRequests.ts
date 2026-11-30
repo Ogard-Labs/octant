@@ -741,6 +741,13 @@ export type CodeProjectPullRequestWorkThreadOutcome =
 export const CodeProjectPullRequestLinkedThread = Schema.Struct({
   threadId: CodeThreadId,
   title: boundedNonEmptyText(512),
+  /**
+   * Set when the thread is linked only because it read the pull request: it
+   * never wrote to it and the pull request is not on its branch. The thread is
+   * listed with the pull request, and nothing automatic acts on it for the
+   * pull request. Absent on a snapshot from before this was recorded.
+   */
+  viewedOnly: Schema.optional(Schema.Literal(true)),
 });
 export type CodeProjectPullRequestLinkedThread = typeof CodeProjectPullRequestLinkedThread.Type;
 

@@ -862,6 +862,39 @@ describe("CodeProjectPullRequestService", () => {
     ).toEqual([]);
   });
 
+  it("lists a thread that only read a pull request beside it, marked as not working on it", async () => {
+    const readerId = "20000000-0000-4000-8000-0000000000ee";
+    const { service } = serviceFixture({
+      threads: [
+        {
+          threadId: String(threadId),
+          projectId: String(projectA),
+          title: "Manual refresh",
+          repository: { owner: "octant", name: "octant" },
+          deliveryBranch: "feature/manual-refresh",
+        },
+        {
+          threadId: readerId,
+          projectId: String(projectA),
+          title: "Assess the open pull requests",
+          repository: { owner: "octant", name: "octant" },
+          deliveryBranch: "feature/assess",
+          pullRequestNumbers: [
+            { number: 12, observedAt: "2026-08-22T06:00:00Z", viewedOnly: true },
+          ],
+        },
+      ],
+    });
+
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+
+    const board = await service.boardSnapshot(windowId);
+    expect(board.rows.find((row) => row.number === 12)?.linkedThreads).toEqual([
+      { threadId, title: "Manual refresh" },
+      { threadId: readerId, title: "Assess the open pull requests", viewedOnly: true },
+    ]);
+  });
+
   it("tells the host which of a thread's own pull requests a refresh recovered as merged outside Octant, and nothing once GitHub access is revoked", async () => {
     // A merge made on GitHub leaves the open list; the refresh recovers it by
     // the thread's journal-known number, which is how the put-away pass sees it.

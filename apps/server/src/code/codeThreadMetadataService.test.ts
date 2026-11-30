@@ -251,11 +251,12 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
     ];
     const read = [
       // No repository: the host places it in the thread's own.
-      { number: 3041, observedAt: "2026-11-24T08:03:00.000Z" },
+      { number: 3041, observedAt: "2026-11-24T08:03:00.000Z", viewedOnly: true },
       {
         number: 12,
         observedAt: "2026-11-24T08:03:00.000Z",
         repository: { owner: "acme", name: "docs" },
+        viewedOnly: true,
       },
     ];
     const known = pullRequestIdentitiesFromHistory({ status: "ok", frames });
@@ -266,6 +267,37 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
     expect(
       pullRequestIdentitiesFromHistory({ status: "ok", frames: summarizeThreadHistory(frames) }),
     ).toEqual(known);
+  });
+
+  it("marks a pull request as only read until the thread writes to it, and not again after", () => {
+    const reference = (action: string) => ({
+      forge: "github",
+      kind: "pull-request",
+      action,
+      owner: "acme",
+      repository: "docs",
+      number: 12,
+    });
+    const call = (action: string, minute: number) =>
+      frame(
+        {
+          kind: "tool-activity",
+          toolCallId: `call-${String(minute)}`,
+          toolName: "Bash",
+          state: "completed",
+          forgeReferences: [reference(action)],
+        } as never,
+        `2026-11-24T09:0${String(minute)}:00.000Z`,
+        minute,
+      );
+    const known = (frames: ReadonlyArray<ReturnType<typeof call>>) =>
+      pullRequestIdentitiesFromHistory({ status: "ok", frames });
+
+    expect(known([call("viewed", 1)])).toMatchObject([{ number: 12, viewedOnly: true }]);
+    const commentedThenRead = known([call("viewed", 1), call("commented", 2), call("viewed", 3)]);
+    expect(commentedThenRead).toHaveLength(1);
+    expect(commentedThenRead[0]).toMatchObject({ observedAt: "2026-11-24T09:03:00.000Z" });
+    expect(commentedThenRead[0]).not.toHaveProperty("viewedOnly");
   });
 
   it("lists every issue newest first, keeping an earlier title when a later call reported none", () => {

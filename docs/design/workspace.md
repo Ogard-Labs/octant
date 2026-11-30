@@ -3534,7 +3534,13 @@ repository, as the number of one of Octant's own pull-request operations is;
 in a Project of several repositories that can name another repository's pull
 request, and the person unlinks it. A list, a status or a search links
 nothing, or a thread would list every open pull request its agent glanced at,
-and reading an issue links nothing. The Claude and
+and reading an issue links nothing. A thread that only read a pull request is
+listed with it and is not taken to be working on it: while every record of the
+pull request in its journal is a read and the pull request is not on its
+branch, the second-model reviewer neither runs for that thread nor hands
+findings back to it, and failing checks open no follow-up on it. Its first
+write to the pull request ends that. What a person starts by hand (Auto-fix, a
+watch, a guide) may still name such a thread. The Claude and
 Codex adapters report them, and an adapter that cannot see a call's command and
 result reports none. Thread rows
 are not indented under their Project, so every row's fill sits the same

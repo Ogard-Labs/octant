@@ -837,7 +837,7 @@ succeeding is enough. When neither the command nor its result names the
 repository (`--json` output and a diff name none), the read is recorded as a
 `pull-request-number` reference, the number alone, which the host places in
 the thread's own repository
-([Workspace](workspace.md#pull-requests-and-issues)).
+([Workspace](workspace.md#sidebar)).
 The Claude
 mapper keeps a shell, GitHub or Linear call's input until its result arrives
 for this; the Codex mapper reads a command that exited cleanly and its printed

@@ -532,7 +532,10 @@ export function createPullRequestReviewHostRuntime(
     const observations: ObservedPullRequestHead[] = [];
     for (const row of rows) {
       if (row.state !== "open") continue;
-      const linked = row.linkedThreads[0];
+      // A thread that only read the pull request is not working on it: a
+      // review is neither triggered by its turns, counted against its spend,
+      // nor handed back to it.
+      const linked = row.linkedThreads.find((thread) => thread.viewedOnly !== true);
       if (linked === undefined) continue;
       const link =
         row.linkId !== undefined

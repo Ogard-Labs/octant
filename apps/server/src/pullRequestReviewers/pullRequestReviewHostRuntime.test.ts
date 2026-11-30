@@ -11,6 +11,7 @@ import {
   decodeCodeEvidenceReference,
   decodeCodeOperationEventFrame,
   decodeCodeOperationId,
+  decodeCodeProjectPullRequestRow,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeThread,
@@ -679,6 +680,7 @@ function makeProductionHarness(options: {
   return {
     service,
     runtime: host.runtime,
+    observeSnapshotRows: host.observeSnapshotRows,
     codeOperationService,
     journal,
     savedFindings,
@@ -978,5 +980,61 @@ describe("pull request review host runtime integration with ReviewFindingService
         controller.signal,
       ),
     ).toBe(HEAD_SHA);
+  });
+
+  it("reviews a pull request for the thread working on it, never for one that only read it", async () => {
+    const harness = makeProductionHarness({
+      localHeadSha: HEAD_SHA,
+      ghBaseBranch: "main",
+      ghDiff: MAIN_DIFF,
+      replyText: JSON.stringify({ findings: [] }),
+    });
+    const reader = { threadId: randomUUID(), title: "Assess the open pull requests" };
+    const row = (
+      number: number,
+      linkedThreads: ReadonlyArray<{ threadId: string; title: string; viewedOnly?: true }>,
+    ) =>
+      decodeCodeProjectPullRequestRow({
+        projectId: String(PROJECT_ID),
+        projectName: "Octant",
+        repositoryOwner: "ogard-labs",
+        repositoryName: "octant",
+        number,
+        title: "Guard the release",
+        draft: false,
+        state: "open",
+        mergeability: "mergeable",
+        author: "octocat",
+        baseBranch: "main",
+        headBranch: "feature/release-guard",
+        updatedAt: "2026-11-30T07:00:00Z",
+        checks: "passing",
+        review: "pending",
+        linkedThreads,
+      });
+    const observed: Array<{ readonly number: number; readonly threadId: string }> = [];
+    await harness.observeSnapshotRows(
+      {
+        observePullRequests: async (
+          heads: ReadonlyArray<{
+            readonly target: PullRequestReviewTarget;
+            readonly threadId: unknown;
+          }>,
+        ) => {
+          for (const head of heads) {
+            observed.push({ number: head.target.number, threadId: String(head.threadId) });
+          }
+        },
+      } as never,
+      [
+        row(77, [
+          { ...reader, viewedOnly: true },
+          { threadId: String(THREAD_ID), title: "Guard the release" },
+        ]),
+        row(78, [{ ...reader, viewedOnly: true }]),
+      ],
+    );
+
+    expect(observed).toEqual([{ number: 77, threadId: String(THREAD_ID) }]);
   });
 });
