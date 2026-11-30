@@ -41,7 +41,11 @@ import {
   type DesignFontRuntime,
   type DesignFrameThemeValues,
 } from "../blocks/designDocument";
-import { DesignArtboard, type StudioComputedPosition } from "./DesignArtboard";
+import {
+  DesignArtboard,
+  readComputedLayerPosition,
+  type StudioComputedPosition,
+} from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
 import {
@@ -325,6 +329,7 @@ export function DesignStudio({
   onClose,
 }: DesignStudioProps) {
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
+  const studioRootRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<StudioSelection>({ frameId: firstFrameId });
   const [hoveredLayerId, setHoveredLayerId] = useState<string | undefined>(undefined);
   const [tool, setTool] = useState<StudioTool>("select");
@@ -852,16 +857,17 @@ export function DesignStudio({
       ) {
         event.preventDefault();
         const step = event.shiftKey ? 8 : 1;
-        const prop =
-          event.key === "ArrowLeft" || event.key === "ArrowRight" ? "margin-left" : "margin-top";
-        const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -step : step;
-        const current = Number.parseInt(selectedLayer.styles[prop] ?? "0", 10);
-        const next = (Number.isFinite(current) ? current : 0) + delta;
-        handleSetLayerStyle(
-          selectedLayer.id,
-          { [prop]: `${String(next)}px` },
-          `nudge:${selectedLayer.id}`,
-        );
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        const frameIframe =
+          studioRootRef.current?.querySelector<HTMLIFrameElement>(
+            `[data-studio-frame="${CSS.escape(activeFrameId)}"] iframe`,
+          ) ?? null;
+        const computedPosition = readComputedLayerPosition(frameIframe, selectedLayer.id);
+        const positionStyles = computePositionDeltaStyles(selectedLayer, dx, dy, computedPosition);
+        if (Object.keys(positionStyles).length > 0) {
+          handleSetLayerStyle(selectedLayer.id, positionStyles, `nudge:${selectedLayer.id}`);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -911,6 +917,7 @@ export function DesignStudio({
         .join(" ")}
       data-mode={mode}
       data-testid="design-studio"
+      ref={studioRootRef}
     >
       <header className="design-studio__topbar">
         <div className="design-studio__topbar-left">

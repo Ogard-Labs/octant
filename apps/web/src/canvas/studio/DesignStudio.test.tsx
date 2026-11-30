@@ -862,4 +862,78 @@ describe("DesignStudio", () => {
       'data-octant-id="sheet" style="width: 190px; height: 90px; margin-left: 50px; margin-top: 50px"',
     );
   });
+
+  it("preserves CSS units and computed stylesheet offsets when nudging layers with arrow keys", () => {
+    const nudgeBlock = decodeCanvasBlock({
+      blockId: "arrow-nudge",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Arrow Nudge",
+      size: "desktop",
+      styles: ".sheet-nudge { margin: 40px 0 0 40px; }",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="pct" style="margin-left:10%">Percent</div><div class="sheet-nudge" data-octant-id="sheet">Sheet</div><div data-octant-id="abs" style="position:absolute;left:100px">Abs</div></section>',
+        },
+      ],
+    });
+    if (nudgeBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = nudgeBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container, rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const seedDom = () => {
+      const doc = container.querySelector("iframe")?.contentDocument;
+      if (doc === null || doc === undefined) return;
+      doc.head.innerHTML = "<style>.sheet-nudge { margin: 40px 0 0 40px; }</style>";
+      doc.body.innerHTML =
+        '<div class="octant-frame"><section data-octant-id="root"><div data-octant-id="pct" style="margin-left:10%">Percent</div><div class="sheet-nudge" data-octant-id="sheet">Sheet</div><div data-octant-id="abs" style="position:absolute;left:100px">Abs</div></section></div>';
+    };
+    seedDom();
+
+    // 1. Percentage margin-left preserves `%` via calc() on ArrowRight.
+    fireEvent.click(screen.getByTestId("design-layer-select-pct"));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(current.frames[0]?.html).toContain("margin-left: calc(10% + 1px)");
+
+    // 2. Stylesheet margin resolves computed starting margin (40px -> 41px).
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedDom();
+    fireEvent.click(screen.getByTestId("design-layer-select-sheet"));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(current.frames[0]?.html).toContain('data-octant-id="sheet" style="margin-left: 41px"');
+
+    // 3. Positioned element nudges `left` instead of injecting `margin-left`.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedDom();
+    fireEvent.click(screen.getByTestId("design-layer-select-abs"));
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    expect(current.frames[0]?.html).toContain("left: 108px");
+  });
 });

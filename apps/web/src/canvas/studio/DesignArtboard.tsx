@@ -37,6 +37,24 @@ export interface StudioComputedPosition {
   readonly marginTop: string;
 }
 
+export function readComputedLayerPosition(
+  iframe: HTMLIFrameElement | null,
+  layerId: string,
+): StudioComputedPosition | undefined {
+  const doc = iframe?.contentDocument;
+  const view = iframe?.contentWindow;
+  const el = doc?.querySelector(`[data-octant-id="${CSS.escape(layerId)}"]`) ?? null;
+  if (el === null || view === null || view === undefined) return undefined;
+  const computed = view.getComputedStyle(el);
+  return {
+    position: computed.position,
+    left: computed.left,
+    top: computed.top,
+    marginLeft: computed.marginLeft,
+    marginTop: computed.marginTop,
+  };
+}
+
 export interface DesignArtboardProps {
   readonly block: CanvasDesignBlock;
   readonly theme?: DesignFrameThemeValues;
@@ -482,20 +500,8 @@ function StudioFrameCanvas({
     return tagged?.getAttribute("data-octant-id") ?? undefined;
   };
 
-  const readComputedPosition = (layerId: string): StudioComputedPosition | undefined => {
-    const doc = iframeRef.current?.contentDocument;
-    const view = iframeRef.current?.contentWindow;
-    const el = doc?.querySelector(`[data-octant-id="${CSS.escape(layerId)}"]`) ?? null;
-    if (el === null || view === null || view === undefined) return undefined;
-    const computed = view.getComputedStyle(el);
-    return {
-      position: computed.position,
-      left: computed.left,
-      top: computed.top,
-      marginLeft: computed.marginLeft,
-      marginTop: computed.marginTop,
-    };
-  };
+  const readComputedPosition = (layerId: string): StudioComputedPosition | undefined =>
+    readComputedLayerPosition(iframeRef.current, layerId);
 
   const handleOverlayPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (
