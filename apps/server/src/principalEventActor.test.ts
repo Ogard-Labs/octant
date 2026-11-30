@@ -17,6 +17,8 @@ const JUDGES_A_DEVICE_AS_THE_PERSON =
 const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "archivedWorktreeRoutes.ts": "lists and deletes archived git worktrees on disk; journals nothing",
   "clientPrincipal.ts": "defines the judgement",
+  "codeOperationApprovalRoutes.ts":
+    "prepares and mints a one-use approval held in memory; journals nothing, and the command that spends the approval names the device",
   "principalRouteContext.ts": "defines the judgement for a bound request",
   "authenticatedProductRoutes.ts": "dispatches only; each route it hands to resolves its own",
   "automation/automationRoutes.ts": "hands the principal to the command service, which resolves it",
