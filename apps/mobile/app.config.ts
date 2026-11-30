@@ -132,7 +132,32 @@ const config: ExpoConfig = {
     "./plugins/withOctantAndroidMaterial",
     "expo-secure-store",
     "expo-local-authentication",
-    "expo-font",
+    [
+      "expo-font",
+      {
+        // The app's text on Android: one family whose four files follow
+        // `fontWeight`. The name is `fonts.androidSans` in the design tokens.
+        android: {
+          fonts: [
+            {
+              fontFamily: "DMSans",
+              fontDefinitions: [
+                {
+                  path: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
+                  weight: 400,
+                },
+                { path: "@expo-google-fonts/dm-sans/500Medium/DMSans_500Medium.ttf", weight: 500 },
+                {
+                  path: "@expo-google-fonts/dm-sans/600SemiBold/DMSans_600SemiBold.ttf",
+                  weight: 600,
+                },
+                { path: "@expo-google-fonts/dm-sans/700Bold/DMSans_700Bold.ttf", weight: 700 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
     "expo-system-ui",
     [
       "expo-image-picker",

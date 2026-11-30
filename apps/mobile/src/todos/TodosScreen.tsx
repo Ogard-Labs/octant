@@ -1,7 +1,8 @@
 import { changeMobileTodos, readMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import type { Todo, TodoCommand, TodoListView } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";

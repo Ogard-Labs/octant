@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Text } from "../ui/Text";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   describeVideoOffer,

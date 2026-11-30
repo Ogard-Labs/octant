@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
 import { radii, useTheme, withAlpha } from "../../design-system";
 import {

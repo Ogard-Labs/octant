@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { PROVIDER_GLYPH_COLOR_FALLBACKS } from "@octant/theme";
 import { radii, space, typography, useTheme } from "../../design-system";

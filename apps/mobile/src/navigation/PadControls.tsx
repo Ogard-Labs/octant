@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "../ui/Text";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { Icon } from "../ui/Icon";

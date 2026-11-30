@@ -58,7 +58,12 @@ maintainer's device acceptance pass.
    Reading text is 16 on 23, a row's name 16 at weight 500, a row's second
    line 14 on 19, and a group heading 12 in spaced capitals at weight 700, the
    phone's own (the desktop's are sentence case). The face is the system's on
-   both platforms and JetBrains Mono for code, as on the desktop. No file
+   iOS and DM Sans on Android, where a phone's default differs by maker, with
+   JetBrains Mono for code as on the desktop. Android has no app-wide default
+   for React Native text, so the app's own `Text` and `TextInput`
+   (`src/ui/Text.tsx`) name the family and every file draws text with them; a
+   check refuses the system's own anywhere else. The font plugin bundles the
+   four weights of the scale under one family name (`app.config.ts`). No file
    writes a text size as a number (maintainer request, 2026-11-30: at the
    desktop's 15 and 13 a transcript read as fine print beside the system's own
    apps).

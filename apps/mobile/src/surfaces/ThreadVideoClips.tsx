@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View, Platform } from "react-native";
+import { Pressable, StyleSheet, View, Platform } from "react-native";
+import { Text } from "../ui/Text";
 import { useEvent } from "expo";
 import type { File } from "expo-file-system";
 import { useVideoPlayer, VideoView } from "expo-video";

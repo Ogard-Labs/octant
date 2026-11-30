@@ -1,6 +1,7 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system/theme";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../ui/Text";
 import { loadMobileThreadRoutines } from "@octant/client-runtime";
 import type { MobileRemoteTransport, MobileThreadRoutine } from "@octant/client-runtime";
 import { routineScheduleLabel } from "@octant/domain";

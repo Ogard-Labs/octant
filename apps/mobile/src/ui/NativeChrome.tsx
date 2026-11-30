@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";

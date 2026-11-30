@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import type { ChatAttemptOutcome } from "@octant/contracts";
 import { chatAttemptStatusLabel } from "@octant/client-runtime";
 import { radii, space, typography, useTheme } from "../../design-system";

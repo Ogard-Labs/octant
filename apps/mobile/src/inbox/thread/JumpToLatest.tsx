@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "../../ui/Text";
 import { radii, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { ComposerSurface } from "../../ui/ComposerSurface";

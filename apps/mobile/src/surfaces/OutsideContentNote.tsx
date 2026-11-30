@@ -1,7 +1,8 @@
 import { approvalOutsideContentLines } from "@octant/domain";
 import type { ApprovalOutsideContent } from "@octant/contracts";
 import { Icon } from "../ui/Icon";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";

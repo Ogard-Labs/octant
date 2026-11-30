@@ -5,10 +5,10 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {

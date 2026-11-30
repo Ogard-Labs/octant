@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "./Text";
 import type { MobileIconName } from "./symbols";
 import { Icon } from "./Icon";
 import { messageTime } from "./turnTime";

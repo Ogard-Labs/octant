@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from "react";
-import { Text, type StyleProp, type TextStyle } from "react-native";
+import { type StyleProp, type TextStyle } from "react-native";
+import { Text } from "./Text";
 import type { CodeToken, CodeTokenLines } from "./codeHighlight";
 
 /**

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";

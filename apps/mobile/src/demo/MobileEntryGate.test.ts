@@ -27,6 +27,7 @@ vi.mock("react-native", () => ({
   View: (props: ElementProps) =>
     createElement("div", { "data-testid": props.testID }, props.children),
   ActivityIndicator: () => createElement("span", null, "Checking"),
+  Platform: { OS: "ios" },
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));

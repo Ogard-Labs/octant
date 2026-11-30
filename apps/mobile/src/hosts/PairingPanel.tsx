@@ -1,15 +1,7 @@
 import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  AppState,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import {
   createRemotePairingClient,

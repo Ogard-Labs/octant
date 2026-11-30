@@ -315,6 +315,14 @@ export const fonts = {
   mono: "JetBrainsMonoNerdFont",
   /** Platform UI stack for headlines and body copy. */
   sans: undefined as string | undefined,
+  /**
+   * The family Android draws the app's text in: DM Sans at the scale's four
+   * weights, bundled by the font plugin in `app.config.ts` under this name.
+   * iOS draws its system font, which is the face its own apps read in; an
+   * Android phone's default differs by maker, so the app carries one there
+   * (maintainer decision, 2026-11-30).
+   */
+  androidSans: "DMSans",
 } as const;
 
 /**

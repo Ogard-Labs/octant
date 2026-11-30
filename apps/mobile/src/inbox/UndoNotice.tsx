@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { typography, useTheme } from "../../design-system";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ComposerSurface } from "../ui/ComposerSurface";

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import type { MobileAttachmentPictureTarget, MobileRemoteTransport } from "@octant/client-runtime";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { Icon } from "../../ui/Icon";
+import { Text } from "../../ui/Text";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
 import { attachmentHasPicture, useAttachmentPicture } from "./attachmentPictures";
 

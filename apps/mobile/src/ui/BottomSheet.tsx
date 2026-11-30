@@ -11,11 +11,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Text } from "./Text";
 import { BottomSheet as SystemSheet } from "@expo/ui/community/bottom-sheet";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { space, typography, useTheme } from "../../design-system";

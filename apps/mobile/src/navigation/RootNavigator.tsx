@@ -9,7 +9,8 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "../ui/Text";
 import {
   createNavigationContainerRef,
   DarkTheme,
@@ -27,7 +28,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { Todo } from "@octant/contracts/todos";
-import { ScreenCanvas, space, typography, useTheme } from "../../design-system";
+import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
@@ -553,7 +554,7 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
         // page's colour behind the bar.
         headerStyle: { backgroundColor: hasLiquidGlass() ? "transparent" : colors.canvas },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textPrimary },
+        headerTitleStyle: { color: colors.textPrimary, ...BAR_TITLE_FAMILY },
         headerLargeTitleStyle: { color: colors.textPrimary },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
@@ -586,6 +587,9 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
   );
 }
 
+// A system bar's title is drawn by the system, so on Android it is told the
+// app's typeface as the app's own text is.
+const BAR_TITLE_FAMILY = Platform.OS === "android" ? { fontFamily: fonts.androidSans } : {};
 const ROOT_OPTIONS = { headerLargeTitleEnabled: Platform.OS === "ios" } as const;
 // On Liquid Glass a place's name is in the bar (ScreenHeader). Older systems
 // keep the large title.
@@ -648,7 +652,7 @@ function PadStageStack() {
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
         headerStyle: { backgroundColor: colors.canvas },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textPrimary },
+        headerTitleStyle: { color: colors.textPrimary, ...BAR_TITLE_FAMILY },
         headerLargeTitleStyle: { color: colors.textPrimary },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,

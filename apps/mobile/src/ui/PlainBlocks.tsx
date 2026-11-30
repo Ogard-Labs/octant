@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import * as Clipboard from "expo-clipboard";
 import { Icon } from "./Icon";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";

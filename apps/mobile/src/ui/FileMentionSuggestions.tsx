@@ -5,7 +5,8 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
+import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { activeFileMentionQuery, applyFileMention } from "./fileMentions";

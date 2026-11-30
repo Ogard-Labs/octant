@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { IconButton } from "../ui/IconButton";

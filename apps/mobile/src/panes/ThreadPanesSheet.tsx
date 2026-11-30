@@ -4,10 +4,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   listMobileThreadDirectory,
