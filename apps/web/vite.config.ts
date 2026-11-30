@@ -82,6 +82,7 @@ export default defineConfig({
           exclude: domTestFilesWithoutJsx,
           isolate: false,
           maxWorkers: 2,
+          setupFiles: ["./src/nodeTimers.test-support.ts"],
           sequence: { groupOrder: 0 },
         },
       },
