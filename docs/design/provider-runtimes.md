@@ -2886,6 +2886,24 @@ in Octant's managed folder. Reusing a host profile exposes only allowlisted
 profile paths; roots, temporary state, network, tool callbacks, approvals and
 confinement stay app-managed.
 
+### Images and long lines
+
+An attached image goes to an agent that takes them as an `image` block in
+`session/prompt`, in base64. An agent repeats it back as one
+`user_message_chunk` update, one block to a line: Mistral Vibe 3.1.5 repeats
+the whole image in the turn that sent it and again on `session/load`, and
+OpenCode 2.4.2 repeats its own smaller re-encoding on `session/load`
+(measured against a local model: a 5.9 MB image came back as a 7.8 MB line
+from Vibe and a 3.6 MB line from OpenCode). The transport's line bound is
+therefore 1 MiB for what an agent says of its own, plus one attachment of the
+largest size Octant hands a provider, in base64, about 36 MiB in all. A flat
+1 MiB ended the transport on any such line, which failed the turn on Vibe,
+the resume of every agent that resumes through `session/load`, and the read
+of an earlier session's conversation. The allowance is flat, not what Octant
+sent this process as it is for Codex and Pi, because a `session/load` runs in
+a new process that was sent nothing. A session made outside Octant with a
+larger image still fails its read, and imports nothing.
+
 ### Where an agent message ends
 
 ACP gives an agent message no ID and no end, and a turn's text is stored as
