@@ -133,6 +133,25 @@ describe("authenticated product route dispatch", () => {
         classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
       ).toBe("code.desktop.operate");
     }
+    // A device confirming its own action is its own action, not a Code turn.
+    expect(
+      classifyProductAction(
+        new Request("https://octant.example/api/code/operation-approvals/challenges", {
+          method: "POST",
+        }),
+      ),
+    ).toBe("code.approve-own-action");
+    // A thread's Simulator: watching it is a read, driving it its own action.
+    for (const path of ["/api/apple/screen-stream", "/api/apple/artifacts"]) {
+      expect(
+        classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
+      ).toBe("simulator.observe");
+    }
+    expect(
+      classifyProductAction(
+        new Request("https://octant.example/api/apple/toolchain", { method: "POST" }),
+      ),
+    ).toBe("simulator.operate");
     // Language reads, and the open documents they read, are their own action.
     for (const path of ["/api/code/language/read", "/api/code/language/documents"]) {
       expect(
@@ -346,21 +365,22 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  const pairedAt = (accessLevel: "approve-and-steer" | "read-only") =>
+    createRemoteDevicePrincipal({
+      hostId: principal.hostId,
+      deviceId: principal.deviceId,
+      credentialGeneration: 1,
+      origin: principal.origin,
+      protocolVersion: 1,
+      capabilityDigest: principal.capabilityDigest,
+      sessionId: principal.sessionId,
+      admittedBy: "host-person",
+      accessLevel,
+    });
+
   it("holds a device paired below Full to its level before any route runs", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
-    const pairedAt = (accessLevel: "approve-and-steer" | "read-only") =>
-      createRemoteDevicePrincipal({
-        hostId: principal.hostId,
-        deviceId: principal.deviceId,
-        credentialGeneration: 1,
-        origin: principal.origin,
-        protocolVersion: 1,
-        capabilityDigest: principal.capabilityDigest,
-        sessionId: principal.sessionId,
-        admittedBy: "host-person",
-        accessLevel,
-      });
     const steer = pairedAt("approve-and-steer");
     const reader = pairedAt("read-only");
 
@@ -422,6 +442,28 @@ describe("authenticated product route dispatch", () => {
       );
     }
     expect(dispatch).toHaveBeenCalledTimes(6);
+  });
+
+  it("lets Approve and steer drive a thread's Simulator and confirm its own actions, and Read only only watch", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+    const steer = pairedAt("approve-and-steer");
+    const reader = pairedAt("read-only");
+    const operates = [
+      "/api/apple/toolchain",
+      "/api/code/operation-approvals/challenges",
+      "/api/code/operation-approvals/confirmations",
+    ];
+    for (const path of operates) {
+      expect((await product({ ...handoff(path, "POST"), principal: steer }))?.status).toBe(200);
+      const refused = await product({ ...handoff(path, "POST"), principal: reader });
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({ reasonCode: "device-access-level" });
+    }
+    for (const path of ["/api/apple/screen-stream", "/api/apple/artifacts"]) {
+      expect((await product({ ...handoff(path, "POST"), principal: reader }))?.status).toBe(200);
+    }
+    expect(dispatch).toHaveBeenCalledTimes(operates.length + 2);
   });
 
   it("passes a shared remote principal context to the existing product route chain", async () => {

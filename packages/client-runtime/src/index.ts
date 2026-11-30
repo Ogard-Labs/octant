@@ -15,6 +15,7 @@ export * from "./computerUseClient";
 export * from "./citedFile";
 export * from "./codeClient";
 export * from "./codeFileListingClient";
+export * from "./codeOperationApprovalClient";
 export * from "./workMutationClient";
 export * from "./workFileListingClient";
 export * from "./workPromotionClient";

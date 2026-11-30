@@ -103,6 +103,14 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
   "browser.observe",
   "browser.interact",
   "simulator.observe",
+  // A Code thread's Simulator, driven as the thread's own pane drives it:
+  // its destinations, builds and input. Every action still follows the
+  // thread's access, so below Full access the device confirms it first.
+  "simulator.operate",
+  // Confirming, on the device's own screen, an action the device itself asked
+  // for: the same one-use approval a window's native prompt mints, bound to
+  // the device and to that exact effect. Read only never asks for one.
+  "code.approve-own-action",
   "terminal.read",
   "automation.manage",
   // Ending an outside agent's grant: it only takes authority away, so the

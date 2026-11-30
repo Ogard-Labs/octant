@@ -200,6 +200,11 @@ export function classifyProductAction(request: Request): string | undefined {
     ) {
       return "code.language.read";
     }
+    // A device confirming an action it asked for; the route itself admits
+    // only a device the host's person paired, at Full or Approve and steer.
+    if (method === "POST" && path.startsWith("/api/code/operation-approvals/")) {
+      return "code.approve-own-action";
+    }
     if (method === "POST" && path.endsWith("/commands")) return "code.plan-turn";
     if (method === "GET" || method === "HEAD") return "project.overview.read";
     return undefined;
@@ -479,6 +484,16 @@ export function classifyProductAction(request: Request): string | undefined {
   if (path === "/api/apple/xcode-build-data" || path.startsWith("/api/apple/xcode-build-data/")) {
     return undefined;
   }
+  // A Code thread's Simulator. Its live screen and a recorded screenshot are
+  // reads; discovery, actions and input operate it, each still decided by the
+  // thread's access, with the device confirming below Full access.
+  if (
+    method === "POST" &&
+    (path === "/api/apple/screen-stream" || path === "/api/apple/artifacts")
+  ) {
+    return "simulator.observe";
+  }
+  if (method === "POST" && path === "/api/apple/toolchain") return "simulator.operate";
   if (
     path === "/api/agent-profiles" ||
     path.startsWith("/api/agent-profiles/") ||

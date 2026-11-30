@@ -4,7 +4,12 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { createCodeOperationApprovalRouteHandler } from "./codeOperationApprovalRoutes";
+import {
+  createCodeOperationApprovalRouteHandler,
+  createDeviceCodeOperationApprovalRouteHandler,
+} from "./codeOperationApprovalRoutes";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { CodeOperationApprovalUnavailableError } from "./code/codeOperationApprovalStore";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -225,5 +230,118 @@ describe("Code operation approval route", () => {
       }),
     );
     expect(confirmation?.status).toBe(503);
+  });
+});
+
+describe("approvals a paired device confirms on its own screen", () => {
+  const deviceId = "60000000-0000-4000-8000-0000000000d1";
+  const device = (
+    overrides: {
+      readonly admittedBy?: "host-person" | "hub-roster";
+      readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+      readonly origin?: string;
+    } = {},
+  ) =>
+    createRemoteDevicePrincipal({
+      hostId: "local" as never,
+      deviceId: deviceId as never,
+      credentialGeneration: 1,
+      origin: overrides.origin ?? "https://octant.invalid",
+      admittedBy: overrides.admittedBy ?? "host-person",
+      ...(overrides.accessLevel === undefined ? {} : { accessLevel: overrides.accessLevel }),
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      sessionId: "60000000-0000-4000-8000-0000000000d4" as never,
+    });
+  const deviceFixture = () => {
+    const prepare = vi.fn(async () => challenge);
+    const confirm = vi.fn(async () => receipt);
+    const cancel = vi.fn();
+    return {
+      prepare,
+      confirm,
+      cancel,
+      handle: createDeviceCodeOperationApprovalRouteHandler({
+        windowAuthorityStore: new WindowAuthorityStore(),
+        prepare,
+        confirm,
+        cancel,
+        now: () => 1_000,
+      }),
+    };
+  };
+  const asked = (
+    step: "challenges" | "confirmations" | "cancellations",
+    body: unknown,
+    principal?: ReturnType<typeof device>,
+  ) => {
+    const asking = new Request(`http://127.0.0.1/api/code/operation-approvals/${step}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (principal !== undefined) {
+      bindPrincipalRouteContext(asking, { principal, scopeId: deviceId as never });
+    }
+    return asking;
+  };
+
+  it("lets a device the person paired at Full or Approve and steer confirm its own action, bound to that device", async () => {
+    for (const accessLevel of ["full", "approve-and-steer"] as const) {
+      const route = deviceFixture();
+      const principal = device({ accessLevel });
+      const prepared = await route.handle(asked("challenges", request, principal));
+      expect(prepared?.status).toBe(201);
+      expect(decodeCodeOperationApprovalChallenge(await prepared?.json())).toEqual(challenge);
+      expect(route.prepare).toHaveBeenCalledWith(deviceId, request);
+      const confirmed = await route.handle(
+        asked("confirmations", { challengeId: challenge.challengeId }, principal),
+      );
+      expect(confirmed?.status).toBe(201);
+      expect(await confirmed?.json()).toEqual(receipt);
+      expect(route.confirm).toHaveBeenCalledWith(deviceId, {
+        challengeId: challenge.challengeId,
+      });
+      const cancelled = await route.handle(
+        asked("cancellations", { challengeId: challenge.challengeId }, principal),
+      );
+      expect(cancelled?.status).toBe(204);
+    }
+  });
+
+  it("refuses Read only, a hub-introduced device, an agent grant and a window, before any approval is prepared", async () => {
+    const route = deviceFixture();
+    for (const principal of [
+      device({ accessLevel: "read-only" }),
+      device({ admittedBy: "hub-roster" }),
+      device({ origin: AGENT_ACCESS_ORIGIN }),
+    ]) {
+      expect((await route.handle(asked("challenges", request, principal)))?.status).toBe(403);
+      expect(
+        (
+          await route.handle(
+            asked("confirmations", { challengeId: challenge.challengeId }, principal),
+          )
+        )?.status,
+      ).toBe(403);
+    }
+    // A window holds no device session here; it keeps its native confirmation.
+    expect((await route.handle(asked("challenges", request)))?.status).toBe(401);
+    expect(route.prepare).not.toHaveBeenCalled();
+    expect(route.confirm).not.toHaveBeenCalled();
+  });
+
+  it("leaves raising a thread to Full access to its own path", async () => {
+    const route = deviceFixture();
+    const raise = {
+      effect: {
+        kind: "change-thread-full-access",
+        threadId: request.effect.command.threadId,
+        expectedVersion: 3,
+        permissionPersistence: "current-session",
+      },
+    };
+    expect((await route.handle(asked("challenges", raise, device())))?.status).toBe(403);
+    expect(route.prepare).not.toHaveBeenCalled();
   });
 });

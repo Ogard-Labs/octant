@@ -10,6 +10,10 @@ import { createAppleToolchainClient, type AppleToolchainClient } from "./appleTo
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 import {
+  createCodeOperationApprovalClient,
+  type CodeOperationApprovalClient,
+} from "./codeOperationApprovalClient";
+import {
   createPairedBrowserControlClient,
   type PairedBrowserControlClient,
 } from "./pairedBrowserControlClient";
@@ -285,6 +289,21 @@ export function createMobileAppleToolchainClient(
   transport: MobileRemoteTransport,
 ): AppleToolchainClient {
   return createAppleToolchainClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    windowCapability: "",
+    fetch: createMobileProductFetch(transport),
+  });
+}
+
+/**
+ * The phone's confirmation of an action it asked for, such as Allow input on
+ * a Simulator: the same one-use approval a window confirms natively, bound to
+ * this phone. No window capability is sent.
+ */
+export function createMobileCodeOperationApprovalClient(
+  transport: MobileRemoteTransport,
+): CodeOperationApprovalClient {
+  return createCodeOperationApprovalClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     windowCapability: "",
     fetch: createMobileProductFetch(transport),
