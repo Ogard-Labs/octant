@@ -16,6 +16,9 @@ import { confirmFilesClose, modelUri } from "./filesCloseGuard";
 import { noticeTouches } from "./useCodeFileChangeWatch";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeController } from "./useCodeController";
+import type { CitedFile } from "../markdown/citedFile";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { HostFileView, type HostFileAnswer } from "./HostFileView";
 
 const MonacoEditorPane = lazy(() =>
   import("./MonacoEditorPane").then((module) => ({ default: module.MonacoEditorPane })),
@@ -29,6 +32,19 @@ interface OpenFile {
   /** A preview tab is replaced by the next single click; keeping it makes it stay. */
   readonly preview: boolean;
 }
+
+/** A file a reply cited from outside the checkout, open read-only by its host path. */
+interface HostTab {
+  readonly answer: HostFileAnswer;
+  readonly revealAt?: CitedPlace;
+}
+
+interface CitedPlace {
+  readonly line: number;
+  readonly column?: number;
+}
+
+const HOST_TAB_PREFIX = "host:";
 
 export interface CodeFilesViewerProps {
   readonly controller: Pick<
@@ -47,8 +63,18 @@ export interface CodeFilesViewerProps {
     CodeFileExplorerPanelProps,
     "onOpenFile" | "onKeepFile" | "selectedPath" | "changes" | "onFilesChanged"
   >;
-  /** Opens the file as a workspace tab: an explicit act from the file menu. */
-  readonly onOpenInMainArea: (path: CodeRelativePath) => void;
+  /**
+   * Opens the file as a workspace tab: an explicit act from the file menu.
+   * Absent where there is no workspace to open it in (a paired browser).
+   */
+  readonly onOpenInMainArea?: (path: CodeRelativePath) => void;
+  /**
+   * Shows every file without edits or Save: a paired device reads the
+   * thread's files, and the host keeps edits to its own windows.
+   */
+  readonly readOnly?: boolean;
+  /** A file a reply cited, to open here; a new object asks again. */
+  readonly requestedFile?: { readonly file: CitedFile };
 }
 
 /**
@@ -60,6 +86,14 @@ export interface CodeFilesViewerProps {
 export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const [files, setFiles] = useState<ReadonlyArray<OpenFile>>([]);
   const [active, setActive] = useState<CodeRelativePath>();
+  const [hostFiles, setHostFiles] = useState<ReadonlyArray<HostTab>>([]);
+  // The host file on show; while it is set it stands in front of `active`.
+  const [activeHost, setActiveHost] = useState<string>();
+  const [revealAt, setRevealAt] = useState<{
+    readonly path: CodeRelativePath;
+    readonly at: CitedPlace;
+  }>();
+  const [citeNotice, setCiteNotice] = useState<string>();
   const [treeOpen, setTreeOpen] = useState(true);
   // The checkout's listing failed: with no file open there is no tree to
   // browse and no file to choose, so the whole pane is that one state.
@@ -83,6 +117,8 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         : current.map((file, index) => (index === previewAt ? { path, preview: true } : file));
     });
     setActive(path);
+    setActiveHost(undefined);
+    setCiteNotice(undefined);
     // In a pane too narrow for both, the tree gives way to the file just chosen.
     if (!fromTree) return;
     const width = root.current?.getBoundingClientRect().width ?? 0;
@@ -133,6 +169,66 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   );
 
   const keep = useCallback((path: CodeRelativePath) => open(path, true), [open]);
+
+  const hostFilesRef = useRef(hostFiles);
+  hostFilesRef.current = hostFiles;
+  const activeHostRef = useRef(activeHost);
+  activeHostRef.current = activeHost;
+  const closeHost = useCallback((path: string) => {
+    const current = hostFilesRef.current;
+    const index = current.findIndex((tab) => tab.answer.path === path);
+    const remaining = current.filter((tab) => tab.answer.path !== path);
+    setHostFiles(remaining);
+    // The last host file closing shows the checkout file behind it again.
+    if (activeHostRef.current === path) {
+      setActiveHost(remaining[Math.min(index, remaining.length - 1)]?.answer.path);
+    }
+  }, []);
+
+  // A cited file opens once per request. The client and the thread are read
+  // through refs so a re-render of the thread does not open it again.
+  const citeScope = useRef({ client: props.controller.client, view: props.view });
+  citeScope.current = { client: props.controller.client, view: props.view };
+  const requested = props.requestedFile;
+  useEffect(() => {
+    if (requested === undefined) return;
+    const { client, view } = citeScope.current;
+    const cited = requested.file;
+    if (view === undefined) return;
+    if (client.openCitedFile === undefined) {
+      setCiteNotice(`${cited.path} cannot be opened from here.`);
+      return;
+    }
+    let current = true;
+    setCiteNotice(undefined);
+    const at: CitedPlace | undefined =
+      cited.line === undefined
+        ? undefined
+        : { line: cited.line, ...(cited.column === undefined ? {} : { column: cited.column }) };
+    client
+      .openCitedFile(view.thread.id, view.checkout.id, cited.path)
+      .then((answer) => {
+        if (!current) return;
+        if (answer.status === "checkout") {
+          open(answer.relativePath, true);
+          setRevealAt(at === undefined ? undefined : { path: answer.relativePath, at });
+          return;
+        }
+        if (answer.status === "refused") {
+          setCiteNotice(`${cited.path}: ${answer.message}`);
+          return;
+        }
+        const tab: HostTab = { answer, ...(at === undefined ? {} : { revealAt: at }) };
+        setHostFiles((tabs) => [...tabs.filter((other) => other.answer.path !== answer.path), tab]);
+        setActiveHost(answer.path);
+      })
+      .catch(() => {
+        if (current) setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, requested]);
   const changesTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(changesTimer.current), []);
   const dirtyKeeps = useCallback(
@@ -159,7 +255,13 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const barLead = useDockBarLead();
   const placement = useDockBarPlacement();
   const toggleTree = useCallback(() => setTreeOpen((value) => !value), []);
-  const unavailable = listingFailed && files.length === 0;
+  const unavailable = listingFailed && files.length === 0 && hostFiles.length === 0;
+  const selectedTab = activeHost !== undefined ? `${HOST_TAB_PREFIX}${activeHost}` : active;
+  const rovingTab =
+    selectedTab ??
+    files[0]?.path ??
+    (hostFiles[0] === undefined ? undefined : `${HOST_TAB_PREFIX}${hostFiles[0].answer.path}`);
+  const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
   useDockBarControls(
     placement === undefined || unavailable
       ? []
@@ -175,8 +277,12 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         ],
   );
   const tabs =
-    files.length === 0 ? null : (
-      <PanelTabStrip className="code-files-viewer__tabs" label="Open files" selectedId={active}>
+    files.length === 0 && hostFiles.length === 0 ? null : (
+      <PanelTabStrip
+        className="code-files-viewer__tabs"
+        label="Open files"
+        selectedId={selectedTab}
+      >
         {files.map((file) => (
           <PanelTab
             dirty={dirtyMarks.has(String(file.path))}
@@ -185,13 +291,31 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             label={pathBasename(file.path)}
             onClose={() => close(file.path)}
             onKeep={() => keep(file.path)}
-            onSelect={() => setActive(file.path)}
+            onSelect={() => {
+              setActive(file.path);
+              setActiveHost(undefined);
+            }}
             preview={file.preview}
-            roving={file.path === (active ?? files[0]?.path)}
-            selected={file.path === active}
+            roving={file.path === rovingTab}
+            selected={file.path === selectedTab}
             title={file.path}
           />
         ))}
+        {hostFiles.map((tab) => {
+          const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
+          return (
+            <PanelTab
+              id={id}
+              key={id}
+              label={pathBasename(tab.answer.path)}
+              onClose={() => closeHost(tab.answer.path)}
+              onSelect={() => setActiveHost(tab.answer.path)}
+              roving={id === rovingTab}
+              selected={id === selectedTab}
+              title={tab.answer.path}
+            />
+          );
+        })}
       </PanelTabStrip>
     );
 
@@ -220,10 +344,22 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           )}
         </div>
       )}
+      {citeNotice === undefined ? null : (
+        <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
+          {citeNotice}
+        </OctantAlert>
+      )}
       <div className="code-files-viewer__frame" data-tree={treeOpen ? "open" : "closed"}>
         <div className="code-files-viewer__main">
           <div className="code-files-viewer__body">
-            {active === undefined || props.view === undefined ? (
+            {shownHost !== undefined ? (
+              <HostFileView
+                client={props.controller.client}
+                file={shownHost.answer}
+                key={shownHost.answer.path}
+                {...(shownHost.revealAt === undefined ? {} : { revealAt: shownHost.revealAt })}
+              />
+            ) : active === undefined || props.view === undefined ? (
               <p className="code-files-viewer__empty">
                 <File aria-hidden="true" size={16} />
                 Choose a file to open it here.
@@ -237,9 +373,15 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
                 onDirty={(dirty) => dirtyKeeps(active, dirty)}
                 onEditorKey={(key) => editorKeys.current.set(String(active), key)}
                 onOpen={(path) => open(path, false)}
-                onOpenInMainArea={() => props.onOpenInMainArea(active)}
+                {...(props.onOpenInMainArea === undefined
+                  ? {}
+                  : { onOpenInMainArea: () => props.onOpenInMainArea?.(active) })}
                 path={active}
+                {...(props.readOnly === true ? { readOnly: true } : {})}
                 refreshRef={refreshActive}
+                {...(revealAt !== undefined && revealAt.path === active
+                  ? { revealAt: revealAt.at }
+                  : {})}
                 view={props.view}
               />
             )}
@@ -269,9 +411,11 @@ function ActiveFile(props: {
   /** Reports the editor's close-registry key for this file once its identity is known. */
   readonly onEditorKey: (key: string) => void;
   readonly onOpen: (path: CodeRelativePath) => void;
-  readonly onOpenInMainArea: () => void;
+  readonly onOpenInMainArea?: () => void;
   readonly path: CodeRelativePath;
+  readonly readOnly?: boolean;
   readonly refreshRef: { current: (() => void) | undefined };
+  readonly revealAt?: CitedPlace;
   readonly view: CodeThreadView;
 }): ReactNode {
   const { controller, view } = props;
@@ -349,8 +493,12 @@ function ActiveFile(props: {
         onDirtyChange={props.onDirty}
         {...(props.filesCloseScope === undefined ? {} : { filesCloseScope: props.filesCloseScope })}
         onOpenFile={(path) => props.onOpen(path as CodeRelativePath)}
-        onOpenInMainArea={props.onOpenInMainArea}
+        {...(props.onOpenInMainArea === undefined
+          ? {}
+          : { onOpenInMainArea: props.onOpenInMainArea })}
         onRequestRefresh={refresh}
+        {...(props.readOnly === true ? { readOnly: true } : {})}
+        {...(props.revealAt === undefined ? {} : { revealAt: props.revealAt })}
         {...(response === undefined ? {} : { agentResponse: response.text })}
         {...(editorFile.openError === undefined ? {} : { openError: editorFile.openError })}
         {...(openExternal === undefined || view.checkout.kind === "remote-root"

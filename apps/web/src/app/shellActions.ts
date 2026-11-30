@@ -1,4 +1,5 @@
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CitedFile } from "../markdown/citedFile";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type {
@@ -224,6 +225,8 @@ export type ShellActions = {
   readonly openPullRequests: () => void;
   readonly openReview: () => void;
   readonly openReviewForThread: (threadId: string, request?: CodeReviewFileRequest) => void;
+  /** Opens a file a Code thread's reply cited in that thread's Files tool. */
+  readonly openCitedFileForThread: (threadId: string, file: CitedFile) => void;
   readonly openRunningService: (
     service: RunningService,
     target: LocalServerOpenTarget,

@@ -84,6 +84,7 @@ import {
   type CodeTerminalInspectionRequest,
   type CodeTerminalLiveRequest,
   type CodeFileOpenPublicResult,
+  type CodeCitedFileResult,
   type CodeFileSavePublicResult,
   type CodeRelativePath,
   CodeRepositoryTestListing,
@@ -97,6 +98,8 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   CodeCheckoutIdentity,
   CodeFileOpenResultEnvelope,
+  CodeCitedFileResultEnvelope,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
   CodeFileSaveResultEnvelope,
   CodeThread,
   decodeHostAnswer,
@@ -328,6 +331,17 @@ export interface CodeClient {
     checkoutId: CodeCheckoutId,
     relativePath: CodeRelativePath,
   ): Promise<CodeFileOpenResult>;
+  /**
+   * Open a path a reply cited, as the reply wrote it. The host answers with a
+   * checkout-relative path for `openFile`, or a read-only file elsewhere on
+   * the host whose text is fetched through `content`, or why it refused.
+   * Optional because only the Code thread surfaces carry it.
+   */
+  openCitedFile?(
+    threadId: CodeThreadId,
+    checkoutId: CodeCheckoutId,
+    path: string,
+  ): Promise<CodeCitedFileResult>;
   /**
    * The repository tests the host discovered for a thread's checkout.
    *
@@ -1257,6 +1271,27 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         url.toString(),
         { method: "GET", headers },
         (value) => decodeHostAnswer(CodeFileOpenResultEnvelope)(value).result,
+      );
+    },
+    async openCitedFile(threadId, checkoutId, path) {
+      try {
+        decodeCodeThreadId(threadId);
+        decodeCodeCheckoutId(checkoutId);
+      } catch {
+        throw invalidCommand();
+      }
+      if (path.trim() === "" || path.length > MAX_CODE_CITED_FILE_PATH_LENGTH) {
+        throw invalidCommand();
+      }
+      const url = new URL("/api/code/files/cited", options.baseUrl);
+      url.searchParams.set("threadId", String(threadId));
+      url.searchParams.set("checkoutId", String(checkoutId));
+      url.searchParams.set("path", path);
+      return request(
+        fetch,
+        url.toString(),
+        { method: "GET", headers },
+        (value) => decodeHostAnswer(CodeCitedFileResultEnvelope)(value).result,
       );
     },
     listTests(threadId, checkoutId) {

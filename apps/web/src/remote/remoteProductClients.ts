@@ -11,8 +11,10 @@ import {
   type ConversationInputClient,
 } from "@octant/client-runtime/conversation-input-client";
 import {
+  createCodeFileListingClient,
   createDefaultDeviceKeyStore,
   createRemoteProductFetch,
+  type CodeFileListingClient,
   type RemoteSessionBridge,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
@@ -183,6 +185,12 @@ export interface RemoteProductClients {
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
   readonly code: CodeClient;
+  /**
+   * A Code thread's files, listed, searched and watched for the Files panel.
+   * The host judges every read: its folder for any session that can open the
+   * thread, a file elsewhere on the host for its own person alone.
+   */
+  readonly codeFileListing?: CodeFileListingClient;
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
@@ -390,6 +398,7 @@ export function createRemoteProductClients(
         pageOrigin: globalThis.location.origin,
       }),
     }),
+    codeFileListing: createCodeFileListingClient(port),
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),

@@ -16,6 +16,7 @@ type Props = Pick<
   | "hostBridge"
   | "onOpenFile"
   | "projectExtraFolders"
+  | "requestedCitedFile"
   | "serverUrl"
   | "subject"
   | "windowCapability"
@@ -64,6 +65,9 @@ export default function FilesModule(props: Props) {
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
           hostBridge={props.hostBridge}
           onOpenInMainArea={props.onOpenFile}
+          {...(props.requestedCitedFile === undefined
+            ? {}
+            : { requestedFile: props.requestedCitedFile })}
           view={props.codeThreadView ?? props.codeController.activeView}
         />
       </Suspense>

@@ -91,6 +91,8 @@ import {
   decodeCodeFileReference,
   decodeCodeRelativePath,
   decodeCodeSettings,
+  CodeRelativePath as CodeRelativePathSchema,
+  decodeCodeCitedFileResultEnvelope,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFileSaveResultEnvelope,
   decodeCodeThread,
@@ -128,6 +130,8 @@ import {
   type CodeSearchResult,
   type CodeSearchScope,
   type CodeFileListingResult,
+  CodeCitedFileResult,
+  type CodeCitedFileResultEnvelope,
   type CodeFileOpenResultEnvelope,
   type CodeFileReference,
   type CodeFileSaveResultEnvelope,
@@ -254,6 +258,9 @@ import {
   CodeAttachmentTooLarge,
 } from "./codeAttachmentStore";
 import type { CodeFileService, CodeFileOpenResult, CodeFileSaveResult } from "./codeFileService";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
+import { locateCitedFile, readCitedHostFile } from "./citedFile";
+import { secretGuardRefusal } from "../process/secretGuard";
 import type { CodeFileWatchService } from "./codeFileWatchService";
 import type { CodeSearchService } from "./codeSearchService";
 import { liveCodeTestSourcePort, type CodeTestSourcePort } from "./codeDirectoryPort";
@@ -1168,6 +1175,7 @@ export interface CodeNavigationPullRequestSource {
  * listing never opens this file, it only needs the authority's root decision.
  */
 const CODE_LISTING_ROOT_PROBE_PATH = decodeCodeRelativePath("package.json");
+const isCodeRelativePath = Schema.is(CodeRelativePathSchema);
 
 /**
  * The slice of the shared content store that opened-file staging may hold.
@@ -1372,6 +1380,16 @@ export interface CodeOpenFileInput {
   readonly threadId: CodeThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly relativePath: CodeRelativePath;
+  readonly signal?: AbortSignal | undefined;
+}
+
+export interface CodeOpenCitedFileInput {
+  readonly threadId: CodeThreadId;
+  readonly checkoutId: CodeCheckoutId;
+  /** The path as the reply wrote it, without a line suffix. */
+  readonly path: string;
+  /** A local window or a device the host's own person paired at Full. */
+  readonly actsAsHostPerson: boolean;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -5195,6 +5213,100 @@ export class CodeService {
       kind: "code-file-open-result",
       result: publicOpenResult(fileId, opened),
     });
+  }
+
+  /**
+   * Opens a path a reply cited, under the same checkout read authority as
+   * `openFile`. A path inside the checkout is handed back checkout-relative so
+   * the confined open and its editor take it from there. A file elsewhere on
+   * this host is the person's own to read, as a terminal they open is
+   * (maintainer request, 2026-11-30): a local window and a device the host's
+   * person paired at Full get it read-only, any other caller is refused, and
+   * the person's protected-files list refuses it for everyone.
+   */
+  async openCitedFile(
+    authenticatedWindowId: WindowId,
+    input: CodeOpenCitedFileInput,
+  ): Promise<CodeCitedFileResultEnvelope> {
+    const authorized = await this.#authorizeCheckoutRead(
+      authenticatedWindowId,
+      input.threadId,
+      input.checkoutId,
+      "Code file open is unauthorized.",
+    );
+    const answer = (result: typeof CodeCitedFileResult.Encoded) =>
+      decodeCodeCitedFileResultEnvelope({ kind: "code-cited-file-result", result });
+    if (authorized.checkout.kind === "remote-root") {
+      // A server checkout's root is a path on the server, so only a path
+      // relative to it names a file there; an absolute one could name either
+      // machine.
+      const relativePath = input.path.replace(/^\.\//u, "");
+      return answer(
+        isCodeRelativePath(relativePath)
+          ? { status: "checkout", relativePath: decodeCodeRelativePath(relativePath) }
+          : {
+              status: "refused",
+              reason: "on-server",
+              message:
+                "This thread works on a server, so only a path inside its folder opens here.",
+            },
+      );
+    }
+    const root = await this.#roots.resolve(
+      authenticatedWindowId,
+      authorized.effectiveThread,
+      authorized.checkout,
+      CODE_LISTING_ROOT_PROBE_PATH,
+      input.signal,
+    );
+    if (root === undefined) {
+      throw this.#failure("unavailable", "Code file authority is unavailable.");
+    }
+    const located = await locateCitedFile(root.rootPath, input.path);
+    if (located.kind === "missing") {
+      return answer({
+        status: "refused",
+        reason: "not-found",
+        message: "No file is at that path.",
+      });
+    }
+    if (located.kind === "checkout") {
+      return isCodeRelativePath(located.relativePath)
+        ? answer({ status: "checkout", relativePath: decodeCodeRelativePath(located.relativePath) })
+        : answer({ status: "refused", reason: "not-a-file", message: "That path is not a file." });
+    }
+    if (!input.actsAsHostPerson) {
+      return answer({
+        status: "refused",
+        reason: "person-only",
+        message: "Only this computer's own person can open a file outside the thread's folder.",
+      });
+    }
+    const read = await readCitedHostFile(located.path, {
+      maximumBytes: MAX_EDITABLE_CODE_FILE_BYTES,
+      protectedRefusal: (path) => secretGuardRefusal(path),
+    });
+    switch (read.status) {
+      case "refused":
+        return answer({ status: "refused", reason: read.reason, message: read.message });
+      case "read-only":
+        return answer({
+          status: "host-read-only",
+          path: located.path,
+          byteLength: read.byteLength,
+          reason: read.reason,
+        });
+      case "text": {
+        let content: CodeContentReference;
+        try {
+          content = this.#content.put(read.bytes);
+        } catch {
+          throw this.#failure("unavailable", "Code content is unavailable.");
+        }
+        this.#stageOpenedFile(authorized.thread.id, content);
+        return answer({ status: "host-file", path: located.path, content });
+      }
+    }
   }
 
   /**

@@ -135,6 +135,7 @@ export interface ThreadPaneContainerProps {
     | "openProjectCreate"
     | "openRoutine"
     | "openReviewForThread"
+    | "openCitedFileForThread"
     | "openSubagent"
     | "reviewSubagentChanges"
     | "refuseUnlessCreatableDestination"
@@ -416,6 +417,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openProjectCreate,
     openRoutine,
     openReviewForThread,
+    openCitedFileForThread,
     openSettings,
     openSideChat,
     openSubagent,
@@ -913,6 +915,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     }
                     onOpenReview={(threadId, request) =>
                       openReviewForThread(String(threadId), request)
+                    }
+                    onOpenCitedFile={(threadId, file) =>
+                      openCitedFileForThread(String(threadId), file)
                     }
                     onSelectPullRequest={selectProjectPullRequestIdentity}
                     onOpenThreadPullRequestTab={(threadId, pullRequest, title) =>

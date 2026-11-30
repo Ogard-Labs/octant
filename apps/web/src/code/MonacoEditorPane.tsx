@@ -115,6 +115,13 @@ export interface MonacoEditorPaneProps {
   readonly loadRuntime?: () => Promise<MonacoAdapterRuntime>;
   /** A refused or failed re-open, while the mounted buffer stays. */
   readonly openError?: string;
+  /**
+   * Shows the file without edits or Save: a paired device reads the thread's
+   * files, and the host keeps their edits to this computer.
+   */
+  readonly readOnly?: boolean;
+  /** A line to show once the file is open, as a reply cited it; a new object asks again. */
+  readonly revealAt?: { readonly line: number; readonly column?: number };
   readonly onRequestRefresh?: () => void;
   readonly onOpenExternalEditor?: () => Promise<void>;
   /**
@@ -254,8 +261,9 @@ function AvailableEditor(
   currentDebugFileKey.current = debugFileKey;
   const requestGeneration = useRef(0);
   const mounted = useRef(true);
-  // Manual edits are the user's own action; only Plan mode is read-only.
-  const writable = props.file.executionPolicy !== "plan";
+  // Manual edits are the user's own action; only Plan mode, and a surface
+  // whose host keeps edits to its own windows, is read-only.
+  const writable = props.file.executionPolicy !== "plan" && props.readOnly !== true;
   const draftKey = modelUri(props.file.checkoutId, props.file.fileId);
 
   useEffect(() => {
@@ -586,6 +594,20 @@ function AvailableEditor(
   });
   const [languageNotice, setLanguageNotice] = useState<string>();
   const [reveal, setReveal] = useState<{ readonly range: MonacoEditorRange }>();
+  const revealAt = props.revealAt;
+  const textReady = loadState.kind === "ready";
+  useEffect(() => {
+    if (revealAt === undefined || !textReady) return;
+    const column = revealAt.column ?? 1;
+    setReveal({
+      range: {
+        startLineNumber: revealAt.line,
+        startColumn: column,
+        endLineNumber: revealAt.line,
+        endColumn: column,
+      },
+    });
+  }, [revealAt, textReady]);
   const cursor = useRef<MonacoEditorPosition>({ lineNumber: 1, column: 1 });
   const referenceSequence = useRef(0);
   const paneRef = useRef<HTMLElement>(null);
@@ -946,7 +968,11 @@ function AvailableEditor(
           </span>
         ))}
       </span>
-      {!writable ? <span className="code-editor-pane__crumb-note">Plan · read-only</span> : null}
+      {!writable ? (
+        <span className="code-editor-pane__crumb-note">
+          {props.readOnly === true ? "Read only on this device" : "Plan · read-only"}
+        </span>
+      ) : null}
       <span className="code-editor-pane__crumb-note">
         {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
       </span>

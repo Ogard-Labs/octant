@@ -1340,6 +1340,44 @@ comparison. Apply replacement to draft is allowed only while the complete draft
 still equals the captured baseline and the editor is writable; it writes no
 file. Save remains the explicit disk write.
 
+### Files a reply cites
+
+A file a Code thread's reply cites opens in that thread's Files tool, beside
+the thread (maintainer request, 2026-11-30). A citation is a Markdown link
+whose target is a path (absolute, under `~/`, relative to the thread's folder,
+or a `file://` URL) or inline code that names a path with a folder, either
+with an optional line (`src/app.ts:42`, `#L42`). It reads as the link or code
+it was written as; activating it opens the file, never the browser. Where the
+surface cannot show the thread's files, and in Work and Chat for now, a cited
+path is its text, not a link: resolved as a web address, `/Users/me/app.ts`
+pointed at the app's own address.
+
+The renderer sends the path as written and the host places it, because only
+the host knows the checkout's root and its own home. A file inside the
+checkout opens in the editor at the cited line, as a tree click does. A file
+elsewhere on the host, such as an agent's scratch page, opens read-only in a
+tab of its own named by its full path, with no Save, edits or selection to
+the agent; a binary or oversized one shows a notice. Reading outside the
+folder is the person's own act, as a terminal they open is: the host gives it
+to a local window and to a device its person paired at Full, refuses every
+other caller, and refuses a path the person's protected-files list covers for
+everyone. The open refuses a link in any part of the path, so the file read
+is the one judged. A server Project's thread places only a path relative to
+its folder, since an absolute one could name either machine. A refusal is
+one line above the editor, naming the path and the host's reason.
+
+### Files in a paired browser
+
+A paired browser has no dock, so its Code thread offers **Files** beside the
+Desktop button: the same viewer as the Files tool, as a panel beside the
+thread where the window is at least 1200px wide and under it where it is
+not. It lists the thread's folder, opens its files, and opens the files the
+thread's replies cite, all over the device session. Every file shows
+read-only ("Read only on this device"), because the host keeps file edits to
+its own windows; Open in main area and the desktop's external open are not
+offered. The host judges each read, so a device that can open the thread
+reads its folder, and only the person reads a cited file outside it.
+
 ## Start-screen cards
 
 Every start screen is one column in every mode: the question, its composer

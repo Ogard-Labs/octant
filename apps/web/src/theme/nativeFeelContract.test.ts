@@ -120,6 +120,9 @@ describe("native feel", () => {
       ["threadReferences/thread-reference.css", ".thread-reference"],
       ["threadReferences/thread-reference.css", ".thread-reference-link"],
       ["trackerMentions/tracker-mention.css", ".tracker-mention"],
+      // A file a reply cites, in its prose: the link it was written as,
+      // opened in Files rather than the browser.
+      ["styles/chat.css", ".markdown-cited-file"],
       // A subagent's name in the row above the composer is drawn as an
       // underlined link to its thread.
       ["agents/agent-hierarchy.css", ".composer-subagents__name--link"],

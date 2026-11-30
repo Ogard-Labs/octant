@@ -6471,6 +6471,57 @@ describe("CodeService.listFiles", () => {
   });
 });
 
+describe("CodeService.openCitedFile", () => {
+  it("hands a cited file in the checkout to the editor and shows the person one elsewhere on the host, read-only", async () => {
+    const parent = realpathSync(mkdtempSync(join(tmpdir(), "octant-code-cited-")));
+    try {
+      const root = join(parent, "checkout");
+      mkdirSync(join(root, "src"), { recursive: true });
+      writeFileSync(join(root, "src", "app.ts"), "export {};\n");
+      writeFileSync(join(parent, "concepts.html"), "<h1>Concepts</h1>\n");
+      const fixture = serviceFixture();
+      fixture.roots.resolve.mockResolvedValue({
+        fileId: ids.file,
+        rootPath: root,
+        rootIdentity: { device: "7", inode: "8" },
+      });
+      const at = { threadId: ids.thread, checkoutId: checkout.id };
+
+      const inside = await fixture.service.openCitedFile(ids.window, {
+        ...at,
+        path: join(root, "src", "app.ts"),
+        actsAsHostPerson: false,
+      });
+      expect(inside.result).toEqual({ status: "checkout", relativePath: "src/app.ts" });
+
+      const elsewhere = await fixture.service.openCitedFile(ids.window, {
+        ...at,
+        path: join(parent, "concepts.html"),
+        actsAsHostPerson: true,
+      });
+      expect(elsewhere.result).toMatchObject({
+        status: "host-file",
+        path: join(parent, "concepts.html"),
+      });
+      if (elsewhere.result.status !== "host-file") throw new Error("expected a host file");
+      const content = await fixture.service.readContent(
+        ids.window,
+        elsewhere.result.content.contentId,
+      );
+      expect(new TextDecoder().decode(content.bytes)).toBe("<h1>Concepts</h1>\n");
+
+      const restricted = await fixture.service.openCitedFile(ids.window, {
+        ...at,
+        path: join(parent, "concepts.html"),
+        actsAsHostPerson: false,
+      });
+      expect(restricted.result).toMatchObject({ status: "refused", reason: "person-only" });
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("CodeService.readFile", () => {
   it("reads a listed file on a host with no file helper, where the editor open fails", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-code-read-")));

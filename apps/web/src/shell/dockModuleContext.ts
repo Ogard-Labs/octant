@@ -1,4 +1,5 @@
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CitedFile } from "../markdown/citedFile";
 import type { WorkFileOpenRequest } from "../work/WorkFilesPanel";
 import type { SubagentWorkerThread } from "../agents/AgentHierarchyPanel";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
@@ -60,6 +61,8 @@ export interface ThreadUtilityDockContentProps {
   readonly onOpenCoordinatorWorker?: (threadId: string) => void;
   readonly requestedAgentReview?: AgentResultReviewRequest;
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
+  /** A file a reply cited, for the Files tool to open; a new object asks again. */
+  readonly requestedCitedFile?: { readonly file: CitedFile };
   readonly onAgentReviewBack?: () => void;
   readonly onReviewAgentChanges?: (request: AgentResultReviewRequest) => void;
   readonly nativeHarnessClient?: NativeHarnessClient;

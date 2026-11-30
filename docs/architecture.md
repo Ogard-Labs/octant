@@ -1127,7 +1127,10 @@ built assets. A paired browser mounts the remote shell rather than the desktop
 workspace: the same Chat, Work, and Code thread workspaces, driven by the
 ordinary product clients over `createRemoteProductFetch`, which carries each
 request on the device session and never presents a window capability. The
-desktop's window-bound sidebar, dock, and Settings are not served remotely.
+desktop's window-bound sidebar, dock, and Settings are not served remotely;
+a Code thread there opens its Files beside the thread instead, every file
+read-only because saving stays with a window on the host
+([Workspace: Files in a paired browser](design/workspace.md#files-in-a-paired-browser)).
 
 **Mobile (`apps/mobile`).** An Expo iOS/Android remote-control client. Threads
 are host-owned; the phone stores only device keys, a host registry, and session
@@ -17916,7 +17919,10 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   Network limits; local work resource limits; growing an MCP grant by
   answering any prompt whose thread still stands in its Project; a Project
   terminal, the device's own shell, ended when the device is revoked or goes
-  quiet; a Private Project browser page; making and changing agent grants,
+  quiet; a Private Project browser page; a file a Code thread's reply cites
+  from outside the thread's folder, opened read-only in Files and refused
+  by the person's protected-files list (maintainer request, 2026-11-30);
+  making and changing agent grants,
   over the forwarded `/api/agent-grants/commands` route and the paired
   browser's Agent access settings; approving or declining a coordinator's
   proposed worker from the paired browser and phone, as the coordinator asked

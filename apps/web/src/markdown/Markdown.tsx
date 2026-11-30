@@ -1,4 +1,5 @@
-import { MarkdownLinkActionsContext } from "./markdownLinkActions";
+import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
+import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";
 import {
   Children,
   createContext,
@@ -15,6 +16,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { AppWindow, ExternalLink, Link2 } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
   OctantContextMenuContent,
@@ -212,7 +214,7 @@ const components: Components = {
     const code = collectText(fenceProps.children).replace(/\n$/, "");
     return <CodeBlock code={code} {...(language === undefined ? {} : { language })} />;
   },
-  code: ({ children }) => <code>{children}</code>,
+  code: ({ children }) => <MarkdownCode>{children}</MarkdownCode>,
   // An image is named, never fetched. `![](https://…)` in model output or in an
   // agent-written document would otherwise reach that host the moment the text
   // rendered, with no one having clicked anything — and the URL itself carries
@@ -226,8 +228,10 @@ const components: Components = {
   a: ({ href, children }) =>
     href === undefined || href === "" ? (
       <>{children}</>
-    ) : (
+    ) : isHttpUrl(href) ? (
       <MarkdownLink href={href}>{children}</MarkdownLink>
+    ) : (
+      <MarkdownFileLink href={href}>{children}</MarkdownFileLink>
     ),
   p: ({ children }) => (
     <p>
@@ -342,16 +346,69 @@ function collectText(node: ReactNode): string {
 
 /**
  * Links reach the page only as `http` or `https`. Anything else — `javascript:`
- * most of all, but equally a `file:` path a model invented — renders as its own
- * text, with no anchor around it.
+ * most of all — renders as its own text, with no anchor around it. A target
+ * that names a file is kept as written for the file link below, which is a
+ * button, never an anchor: resolved as a URL, `/Users/me/app.ts` became a
+ * link to the app's own address.
  */
 function onlyHttpUrls(url: string): string {
+  if (citedFileFromHref(url) !== undefined) return url;
   try {
     const parsed = new URL(url, window.location.href);
     return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "";
   } catch {
     return "";
   }
+}
+
+function isHttpUrl(href: string): boolean {
+  return /^https?:\/\//iu.test(href);
+}
+
+/**
+ * A link to a file the reply cites. Where the surface can show the thread's
+ * files it opens the file there; elsewhere it is the link's text.
+ */
+function MarkdownFileLink(props: { readonly href: string; readonly children: ReactNode }) {
+  const actions = useContext(MarkdownFileActionsContext);
+  const file = citedFileFromHref(props.href);
+  if (actions === undefined || file === undefined) return <>{props.children}</>;
+  return (
+    <CitedFileButton file={file} onOpen={actions.openCitedFile}>
+      {props.children}
+    </CitedFileButton>
+  );
+}
+
+/** Inline code; a span that reads as a file path opens that file where the surface can. */
+function MarkdownCode(props: { readonly children?: ReactNode }) {
+  const actions = useContext(MarkdownFileActionsContext);
+  const file = actions === undefined ? undefined : citedFileFromCode(collectText(props.children));
+  if (actions === undefined || file === undefined) return <code>{props.children}</code>;
+  return (
+    <CitedFileButton file={file} onOpen={actions.openCitedFile}>
+      <code>{props.children}</code>
+    </CitedFileButton>
+  );
+}
+
+function CitedFileButton(props: {
+  readonly file: CitedFile;
+  readonly onOpen: (file: CitedFile) => void;
+  readonly children: ReactNode;
+}) {
+  const where = props.file.line === undefined ? "" : ` at line ${props.file.line}`;
+  return (
+    <OctantButton
+      className="markdown-cited-file"
+      onClick={() => props.onOpen(props.file)}
+      title={`Open ${props.file.path}${where}`}
+      type="button"
+      variant="bare"
+    >
+      {props.children}
+    </OctantButton>
+  );
 }
 
 /**

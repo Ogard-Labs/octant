@@ -2753,6 +2753,73 @@ describe("Code routes", () => {
     expect(JSON.stringify(openFile.mock.calls[0]?.slice(0, 2))).not.toContain("rootPath");
   });
 
+  it("opens a cited path as the person at a window or a device they paired, and as no one else", async () => {
+    const envelope = {
+      kind: "code-cited-file-result",
+      result: { status: "checkout", relativePath: "src/file.ts" },
+    };
+    const openCitedFile = vi.fn(async () => envelope);
+    const route = routeFixture({ openCitedFile });
+    const cited = (path: string) =>
+      request(
+        `/api/code/files/cited?threadId=${threadId}&checkoutId=${checkoutId}&path=${encodeURIComponent(path)}`,
+      );
+
+    const response = await route(cited("/private/tmp/scratch/concepts.html"));
+    expect(response?.status).toBe(200);
+    expect(await response!.json()).toEqual(envelope);
+    expect(openCitedFile).toHaveBeenLastCalledWith(windowId, {
+      threadId,
+      checkoutId,
+      path: "/private/tmp/scratch/concepts.html",
+      actsAsHostPerson: true,
+      signal: expect.any(AbortSignal),
+    });
+
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000915";
+    const fromDevice = (admittedBy: "host-person" | "hub-roster") => {
+      const remote = cited("~/notes/plan.md");
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          admittedBy,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return remote;
+    };
+    expect((await route(fromDevice("host-person")))?.status).toBe(200);
+    expect(openCitedFile).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      expect.objectContaining({ path: "~/notes/plan.md", actsAsHostPerson: true }),
+    );
+    expect((await route(fromDevice("hub-roster")))?.status).toBe(200);
+    expect(openCitedFile).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      expect.objectContaining({ actsAsHostPerson: false }),
+    );
+
+    openCitedFile.mockClear();
+    expect((await route(cited("")))?.status).toBe(400);
+    expect((await route(cited("x".repeat(4_097))))?.status).toBe(400);
+    expect(
+      (
+        await route(
+          request(
+            `/api/code/files/cited?threadId=${threadId}&checkoutId=${checkoutId}&path=a.ts&rootPath=%2F`,
+          ),
+        )
+      )?.status,
+    ).toBe(400);
+    expect(openCitedFile).not.toHaveBeenCalled();
+  });
+
   it("passes an absolute path in an extra folder to the service and still rejects an escape from it", async () => {
     const openFile = vi.fn(async () => {
       throw Object.assign(new Error("unavailable"), {

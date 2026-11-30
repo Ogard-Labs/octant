@@ -128,6 +128,8 @@ import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import type { CodeConversationMessage, CodeController } from "./useCodeController";
 import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { CodeCheckoutBar } from "./CodeCheckoutBar";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { serverCodeThreadProviderGroups } from "./composer/serverCodeComposer";
@@ -299,6 +301,11 @@ const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
 export interface CodeThreadWorkspaceProps {
   readonly readOnly?: boolean;
   readonly onOpenReview?: (request?: CodeReviewFileRequest) => void;
+  /**
+   * Opens a file a reply cited in this thread's Files view. Without it a
+   * cited path in a reply stays its text.
+   */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly controller: CodeController;
   /**
    * A search hit's provider turn to bring into view once. Earlier pages load
@@ -1087,6 +1094,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     [conversation, turnActivity],
   );
   usePublishThreadTaskList(String(props.threadId), latestTasks);
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const fileActions = useMemo(
+    () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
+    [onOpenCitedFile],
+  );
   if (props.controller.status === "disconnected") {
     return (
       <section aria-label="Code thread" className="code-thread-workspace">
@@ -2745,12 +2757,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             heading and a numbered list, and rendering it as one
                             long line is what made plans unreadable here. */}
                             {message.text.length > 0 ? (
-                              <AssistantMessageBody
-                                body={message.text}
-                                streaming={
-                                  message.status === "incomplete" || message.status === "waiting"
-                                }
-                              />
+                              <MarkdownFileActionsContext.Provider value={fileActions}>
+                                <AssistantMessageBody
+                                  body={message.text}
+                                  streaming={
+                                    message.status === "incomplete" || message.status === "waiting"
+                                  }
+                                />
+                              </MarkdownFileActionsContext.Provider>
                             ) : (
                               <p>{busy ? "Thinking…" : ""}</p>
                             )}

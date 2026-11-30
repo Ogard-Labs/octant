@@ -3,6 +3,7 @@ import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/t
 import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CitedFile } from "../markdown/citedFile";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { useBrowserThreadSnapshot } from "../threadActivity/useBrowserThreadSnapshot";
@@ -210,6 +211,10 @@ export interface DockContainerProps {
     readonly threadKey: string;
     readonly request: CodeReviewFileRequest;
   };
+  readonly requestedCitedFile?: {
+    readonly threadKey: string;
+    readonly request: { readonly file: CitedFile };
+  };
   readonly requestedAgentReview?: {
     readonly threadKey: string;
     readonly request: AgentResultReviewRequest;
@@ -281,6 +286,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     providerController,
     requestedAgentReview,
     requestedCodeReviewFile,
+    requestedCitedFile,
     requestedAgentView,
     selectedProjectPullRequest,
     selectedProjectPullRequestKey,
@@ -382,6 +388,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }}
         {...(requestedCodeReviewFile?.threadKey === dockThreadKey
           ? { requestedCodeReviewFile: requestedCodeReviewFile.request }
+          : {})}
+        {...(requestedCitedFile?.threadKey === dockThreadKey
+          ? { requestedCitedFile: requestedCitedFile.request }
           : {})}
         {...(requestedAgentReview?.threadKey === dockThreadKey
           ? {

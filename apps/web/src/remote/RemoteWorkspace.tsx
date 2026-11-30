@@ -20,6 +20,8 @@ import { useCodeController } from "../code/useCodeController";
 import { RemoteAccessDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
+import { RemoteCodeFiles } from "./RemoteCodeFiles";
+import type { CitedFile } from "../markdown/citedFile";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
@@ -594,6 +596,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly imageResults?: RemoteProductClients["imageResults"];
     readonly folderBrowse?: RemoteProductClients["folderBrowse"];
     readonly browserAutomation?: RemoteProductClients["browserAutomation"];
+    /** Absent where the Files panel is not offered (a desktop window's paired computer). */
+    readonly codeFileListing?: RemoteProductClients["codeFileListing"];
   };
   /**
    * False in a desktop window showing a paired computer's threads: the page's
@@ -707,6 +711,13 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     !props.actsAsHostPerson &&
     !activeThreadInAct;
   const threadReadOnly = props.readOnly === true || watchingActiveThread;
+  const listingClient = props.clients.codeFileListing;
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
+  // A cited file belongs to the thread that cited it; another thread starts clean.
+  useEffect(() => {
+    setCitedRequest(undefined);
+  }, [activeThreadId]);
   const codeCanvasClient = useMemo(() => {
     if (props.clients.canvas === undefined) return undefined;
     if (!props.actsAsHostPerson) return props.clients.canvas;
@@ -808,26 +819,57 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               client={props.clients.desktop}
             />
           )}
-          <CodeThreadWorkspace
-            actsAsHostPerson={props.actsAsHostPerson}
-            {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
-            {...(props.clients.browserAutomation === undefined
-              ? {}
-              : { browserAutomationClient: props.clients.browserAutomation })}
-            {...serviceOfferProps(props)}
-            onOpenCanvas={props.onOpenCanvas}
-            onOpenCanvasInSidebar={props.onOpenCanvas}
-            canvasOpenLabel="Open Canvas"
-            controller={controller}
-            {...(props.extensionClient === undefined
-              ? {}
-              : { extensionClient: props.extensionClient })}
-            pairedDevice
-            {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
-            readOnly={threadReadOnly}
-            threadId={activeThreadId}
-            providerGroups={props.providerGroups}
-          />
+          {activeThread === undefined || listingClient === undefined ? null : (
+            <OctantButton
+              aria-expanded={filesOpen}
+              className="remote-code-files__toggle"
+              onClick={() => setFilesOpen(!filesOpen)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Files
+            </OctantButton>
+          )}
+          <div className="remote-code-thread" data-files={filesOpen ? "open" : "closed"}>
+            <CodeThreadWorkspace
+              actsAsHostPerson={props.actsAsHostPerson}
+              {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
+              {...(props.clients.browserAutomation === undefined
+                ? {}
+                : { browserAutomationClient: props.clients.browserAutomation })}
+              {...serviceOfferProps(props)}
+              onOpenCanvas={props.onOpenCanvas}
+              onOpenCanvasInSidebar={props.onOpenCanvas}
+              canvasOpenLabel="Open Canvas"
+              controller={controller}
+              {...(props.extensionClient === undefined
+                ? {}
+                : { extensionClient: props.extensionClient })}
+              pairedDevice
+              {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
+              {...(listingClient === undefined
+                ? {}
+                : {
+                    onOpenCitedFile: (file: CitedFile) => {
+                      setFilesOpen(true);
+                      setCitedRequest({ file });
+                    },
+                  })}
+              readOnly={threadReadOnly}
+              threadId={activeThreadId}
+              providerGroups={props.providerGroups}
+            />
+            {filesOpen && listingClient !== undefined && activeThread !== undefined ? (
+              <RemoteCodeFiles
+                controller={controller}
+                key={activeThread.id}
+                listingClient={listingClient}
+                onClose={() => setFilesOpen(false)}
+                {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
+              />
+            ) : null}
+          </div>
         </>
       )}
     </RemoteThreadPane>

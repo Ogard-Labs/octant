@@ -101,7 +101,9 @@ import {
   decodeCodeFileChangeNotice,
   decodeCodeFileListingResult,
   decodeCodeSearchResult,
+  decodeCodeCitedFileResultEnvelope,
   decodeCodeFileOpenResultEnvelope,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
   decodeCodeFileSaveResultEnvelope,
   decodeCodeFollowUpCommand,
   decodeCodePlannerCommand,
@@ -176,6 +178,7 @@ import {
   type CodeSearchResult,
   type CodeSearchScope,
   type CodeFileListingResult,
+  type CodeCitedFileResultEnvelope,
   type CodeFileOpenResultEnvelope,
   type CodeFileSaveResultEnvelope,
   type CodeRelativePath,
@@ -308,6 +311,16 @@ export interface CodeFileOpenInput {
   readonly threadId: CodeThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   readonly relativePath: CodeRelativePath;
+  readonly signal?: AbortSignal | undefined;
+}
+
+export interface CodeCitedFileInput {
+  readonly threadId: CodeThreadId;
+  readonly checkoutId: typeof CodeCheckoutId.Type;
+  /** The path as the reply wrote it, without a line suffix. */
+  readonly path: string;
+  /** A local window or a device the host's own person paired at Full. */
+  readonly actsAsHostPerson: boolean;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -540,6 +553,14 @@ export interface CodeRouteService {
     authenticatedWindowId: WindowId,
     input: CodeFileOpenInput,
   ) => Promise<CodeFileOpenResultEnvelope> | CodeFileOpenResultEnvelope;
+  /**
+   * Opens a path a reply cited: checkout-relative when it lies in the
+   * checkout, read-only when it lies elsewhere on the host.
+   */
+  readonly openCitedFile?: (
+    authenticatedWindowId: WindowId,
+    input: CodeCitedFileInput,
+  ) => Promise<CodeCitedFileResultEnvelope>;
   /**
    * Resolves a Code file identity (journaled or opened via `openFile`) to its
    * authorized local root and path for desktop external-editor / default-app
@@ -2666,6 +2687,30 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "file-cited": {
+          if (request.method !== "GET") {
+            throw new CodeRouteRejected("Code request is invalid.", 400);
+          }
+          if (dependencies.service.openCitedFile === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Opening a cited file is unavailable." },
+              503,
+              origin,
+            );
+          }
+          const citedInput = decodeCitedFileQuery(url);
+          return jsonResponse(
+            decodeCodeCitedFileResultEnvelope(
+              await dependencies.service.openCitedFile(authenticatedWindowId, {
+                ...citedInput,
+                actsAsHostPerson: callerAuthority === "local-window",
+                signal: request.signal,
+              }),
+            ),
+            200,
+            origin,
+          );
+        }
         case "git-history": {
           if (
             request.method !== "GET" ||
@@ -3058,6 +3103,7 @@ type MatchedRoute =
         | "debug-session"
         | "file-save"
         | "file-open"
+        | "file-cited"
         | "git-history"
         | "file-listing"
         | "file-search"
@@ -3266,6 +3312,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/debug/session") return { kind: "debug-session" };
   if (pathname === "/api/code/files/content") return { kind: "file-save" };
   if (pathname === "/api/code/files/open") return { kind: "file-open" };
+  if (pathname === "/api/code/files/cited") return { kind: "file-cited" };
   if (pathname === "/api/code/git/history") return { kind: "git-history" };
   if (pathname === "/api/code/files/listing") return { kind: "file-listing" };
   if (pathname === "/api/code/files/search") return { kind: "file-search" };
@@ -3629,6 +3676,36 @@ function decodeFileOpenQuery(url: URL): Omit<CodeFileOpenInput, "signal"> {
     };
   } catch {
     throw new CodeRouteRejected("Code file open query is invalid.", 400);
+  }
+}
+
+/**
+ * Decode a cited-file query: the thread, its checkout, and the path as the
+ * reply wrote it. The host places the path; the query only bounds it.
+ */
+function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "actsAsHostPerson"> {
+  const threadId = url.searchParams.get("threadId");
+  const checkoutId = url.searchParams.get("checkoutId");
+  const path = url.searchParams.get("path");
+  if (
+    threadId === null ||
+    checkoutId === null ||
+    path === null ||
+    url.searchParams.size !== 3 ||
+    path.trim() === "" ||
+    path.length > MAX_CODE_CITED_FILE_PATH_LENGTH ||
+    path.includes("\0")
+  ) {
+    throw new CodeRouteRejected("Code cited file query is invalid.", 400);
+  }
+  try {
+    return {
+      threadId: decodeCodeThreadId(threadId),
+      checkoutId: decodeCheckoutId(checkoutId),
+      path,
+    };
+  } catch {
+    throw new CodeRouteRejected("Code cited file query is invalid.", 400);
   }
 }
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Markdown, settledMarkdownBlocks } from "./Markdown";
-import { MarkdownLinkActionsContext } from "./markdownLinkActions";
+import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 
 describe("Markdown", () => {
   // A link definition renders nothing and makes the renderer parse the whole
@@ -84,6 +84,32 @@ describe("Markdown", () => {
     // A refused link keeps its text; it just stops being a link.
     expect(screen.getByText(/unsafe/)).toBeInTheDocument();
     expect(screen.getByText(/file/)).toBeInTheDocument();
+  });
+
+  it("opens a file the reply links or names in code through the surface's file opener", () => {
+    const openCitedFile = vi.fn();
+    render(
+      <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+        <Markdown body="See [http.ts:42](/Users/me/app/src/http.ts:42) and `src/app/routes.ts:7`, not `bun test`." />
+      </MarkdownFileActionsContext.Provider>,
+    );
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "http.ts:42" }));
+    expect(openCitedFile).toHaveBeenLastCalledWith({ path: "/Users/me/app/src/http.ts", line: 42 });
+    fireEvent.click(screen.getByRole("button", { name: "src/app/routes.ts:7" }));
+    expect(openCitedFile).toHaveBeenLastCalledWith({ path: "src/app/routes.ts", line: 7 });
+    expect(screen.getByText("bun test").tagName).toBe("CODE");
+    expect(screen.queryByRole("button", { name: "bun test" })).not.toBeInTheDocument();
+  });
+
+  it("leaves a file link as its text where the surface cannot show files", () => {
+    // Resolved as a URL, the path became a link to the app's own address.
+    render(<Markdown body="See [the plan](/Users/me/notes/plan.md)." />);
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText(/the plan/)).toBeInTheDocument();
   });
 
   it("names an image instead of fetching it", () => {

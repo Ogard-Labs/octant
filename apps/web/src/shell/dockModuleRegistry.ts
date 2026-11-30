@@ -78,6 +78,7 @@ export const dockModuleInputs = {
     "hostBridge",
     "onOpenFile",
     "projectExtraFolders",
+    "requestedCitedFile",
     "serverUrl",
     "subject",
     "windowCapability",

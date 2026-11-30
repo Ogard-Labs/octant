@@ -16,6 +16,7 @@ import type { PreparationTarget } from "./projects/WorktreePreparationDialog";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./code/worktreeLaunchContext";
 import type { trackWorktreeLaunch } from "./code/WorktreeLaunchProgress";
 import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
+import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
 import {
@@ -1532,6 +1533,10 @@ function LaunchedShell(
   const [requestedCodeReviewFile, setRequestedCodeReviewFile] = useState<{
     readonly threadKey: string;
     readonly request: CodeReviewFileRequest;
+  }>();
+  const [requestedCitedFile, setRequestedCitedFile] = useState<{
+    readonly threadKey: string;
+    readonly request: { readonly file: CitedFile };
   }>();
   const [requestedAgentReview, setRequestedAgentReview] = useState<{
     readonly threadKey: string;
@@ -5353,6 +5358,13 @@ function LaunchedShell(
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "agents"));
   }
+  function openCitedFileForThread(threadId: string, file: CitedFile) {
+    const key = threadUtilityDockKey("code", threadId);
+    // A new object each time, so citing the same file again opens it again.
+    setRequestedCitedFile({ threadKey: key, request: { file } });
+    setDockVisible(true);
+    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "files"));
+  }
   function openReviewForThread(threadId: string, request?: CodeReviewFileRequest) {
     setRequestedAgentReview(undefined);
     const key = threadUtilityDockKey("code", threadId);
@@ -6596,6 +6608,7 @@ function LaunchedShell(
       openPullRequests,
       openReview,
       openReviewForThread,
+      openCitedFileForThread,
       openRunningService,
       openSelectedProject,
       openSettings: controller.openSettings,
@@ -10306,6 +10319,7 @@ function LaunchedShell(
                     {...(toolsPresented ? { providerController } : {})}
                     {...(requestedAgentReview === undefined ? {} : { requestedAgentReview })}
                     {...(requestedCodeReviewFile === undefined ? {} : { requestedCodeReviewFile })}
+                    {...(requestedCitedFile === undefined ? {} : { requestedCitedFile })}
                     {...(requestedAgentView === undefined ? {} : { requestedAgentView })}
                     {...(selectedProjectPullRequest === undefined
                       ? {}
