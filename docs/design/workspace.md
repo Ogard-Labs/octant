@@ -1172,7 +1172,7 @@ a draft keeps no attachments), at most eight for a thread; past that the
 person is told to drop the rest on the composer. A composer that is asking the
 host whether Sees images can describe a picture takes the waiting files once
 it has the answer, so a picture is not refused on the model picker's word
-alone. A Chat composer holds at most one message's attachments (16) and says so
+alone. A Chat composer holds at most one message's attachments (20) and says so
 for each file past that, however the files arrive. When a drop of several
 files has some refused, the window's notice names each refused file and its
 reason, since the composer's own warning clears when it takes the next file.

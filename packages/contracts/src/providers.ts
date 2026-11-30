@@ -261,7 +261,17 @@ const MAX_PROVIDER_JSON_ENTRIES = 256;
 const MAX_PROVIDER_JSON_KEY_LENGTH = 128;
 const MAX_PROVIDER_JSON_STRING_LENGTH = 4_096;
 const MAX_PROVIDER_ATTACHMENT_BYTES = 26_214_400;
-export const MAX_PROVIDER_ATTACHMENTS = 16;
+/**
+ * A message's own twenty attachments and eight more, the room a turn has
+ * always kept for what the host adds beside them (held attachments, feedback
+ * crops, a continuation's inputs).
+ */
+export const MAX_PROVIDER_ATTACHMENTS = 28;
+/**
+ * The most bytes one message's attachments weigh together in a composer,
+ * measured as they are sent (an image after it is scaled down).
+ */
+export const MAX_TURN_ATTACHMENT_TOTAL_BYTES = 52_428_800;
 export const MAX_PROVIDER_CONTEXT_BLOCKS = 256;
 // The native harness offers twelve tools beside research and extension tools;
 // the wire protocols this bound guards accept far more than that.

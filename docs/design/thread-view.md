@@ -1015,6 +1015,28 @@ route a create for any other computer, one aimed there is refused with a
 sentence;
 [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
+A message carries at most twenty attachments in Chat, Work and Code
+(maintainer decision, 2026-11-30; eight in Work and Code and sixteen in Chat
+before). The bound is on what one message adds, because every inline image
+stays in the thread's context for the rest of the conversation; a file past it
+is refused where it is attached with "A message carries at most 20
+attachments. Send the rest in a follow-up message." A PNG, JPEG or WebP whose
+longest edge passes 2000 px is scaled down to it in the window, in its own
+format, before it is uploaded; a GIF, which may move, any other file, and a
+picture the browser cannot decode or encode go as they are. The models scale
+a larger picture down themselves, so the extra pixels only cost: Codex and Pi
+repeat an image back in each of three lines
+([Provider runtimes](provider-runtimes.md)), the session keeps it, and
+Anthropic refuses an image past 2000 px once a request holds more than twenty.
+In Work and Code the 10 MiB per-file limit is judged on the file that
+is sent, so a larger screenshot attaches when its scaled copy fits, up to a
+50 MiB source; Chat keeps its 25 MiB limit on the file as chosen.
+A message's attachments weigh at most 50 MiB together
+as sent, a composer's rule: the file that would pass it is refused by name
+with the same follow-up hint. The original picture is not kept. The host
+allows a provider turn twenty-eight attachments, the message's twenty and the
+eight it has always kept for what it adds beside them.
+
 Attachment and model controls sit on the left; access, context usage and send
 stay together at the right edge even when the controls wrap. Menus use compact
 interface text, and model choices stay in a bounded scrollable popup.

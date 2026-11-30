@@ -1,4 +1,4 @@
-import { decodeProviderSessionId } from "@octant/contracts";
+import { MAX_PROVIDER_ATTACHMENTS, decodeProviderSessionId } from "@octant/contracts";
 import {
   decodeWorkTurnAuthority,
   decodeWorkTurnId,
@@ -2840,7 +2840,8 @@ describe("WorkTurnRuntime", () => {
       expect(feedback).toHaveBeenCalledTimes(stillCurrent ? 1 : 0);
       expect(send).toHaveBeenCalledTimes(stillCurrent ? 1 : 0);
       if (stillCurrent) {
-        expect(feedback).toHaveBeenCalledWith(15);
+        // The turn's one attachment leaves the rest of the provider's room.
+        expect(feedback).toHaveBeenCalledWith(MAX_PROVIDER_ATTACHMENTS - 1);
         expect(order).toEqual(["feedback", "send"]);
         expect(send.mock.calls[0]?.[0]).toMatchObject({
           prompt: "Use my selected notes",

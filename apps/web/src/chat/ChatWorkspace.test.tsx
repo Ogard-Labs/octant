@@ -844,7 +844,7 @@ describe("Chat host queue", () => {
     expect(upload).toHaveBeenCalledTimes(MAX_CHAT_TURN_ATTACHMENTS);
     expect(say).toHaveBeenCalledWith(
       expect.stringContaining(
-        `${MAX_CHAT_TURN_ATTACHMENTS}.png was not added. A message can hold ${MAX_CHAT_TURN_ATTACHMENTS} attachments.`,
+        `${MAX_CHAT_TURN_ATTACHMENTS}.png was not added. A message carries at most ${MAX_CHAT_TURN_ATTACHMENTS} attachments. Send the rest in a follow-up message.`,
       ),
     );
   });

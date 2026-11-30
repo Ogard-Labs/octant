@@ -2981,7 +2981,7 @@ describe("provider registry contracts", () => {
     expect(() =>
       decodeProviderTurnInput({
         ...turn,
-        attachments: Array.from({ length: 17 }, (_, index) => ({
+        attachments: Array.from({ length: 29 }, (_, index) => ({
           ...turn.attachments[0],
           attachmentId: `attachment-${index}`,
         })),

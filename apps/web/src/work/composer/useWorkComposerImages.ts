@@ -1,8 +1,14 @@
 import {
+  MAX_TURN_ATTACHMENT_TOTAL_BYTES,
   MAX_WORK_ATTACHMENT_BYTES,
   MAX_WORK_TURN_ATTACHMENTS,
   WORK_ATTACHMENT_MEDIA_TYPES,
 } from "@octant/contracts";
+import {
+  attachmentCountRefusal,
+  attachmentTotalRefusal,
+  fitAttachmentImage,
+} from "../../composer/attachmentImageFit";
 import { isImageAttachment } from "../../composer/attachmentMediaType";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -174,33 +180,58 @@ export function useWorkComposerImages(): WorkComposerImages {
       let attached = false;
       let refusal: string | undefined;
       for (const file of files) {
-        if (file.size === 0 || file.size > MAX_WORK_ATTACHMENT_BYTES) {
+        const image = isImageAttachment(file);
+        // A picture is scaled down before it is sent, so its size as chosen
+        // is judged once that is done; any other file is judged now.
+        const tooLarge =
+          file.size > (image ? MAX_TURN_ATTACHMENT_TOTAL_BYTES : MAX_WORK_ATTACHMENT_BYTES);
+        if (file.size === 0 || tooLarge) {
           refusal = `${pastedImageName(file)} is ${file.size === 0 ? "empty" : "too large to attach"}.`;
           setMessage(refusal);
           continue;
         }
         if (current.current.length >= MAX_WORK_TURN_ATTACHMENTS) {
-          refusal = `A turn carries at most ${MAX_WORK_TURN_ATTACHMENTS} attachments.`;
+          refusal = attachmentCountRefusal(MAX_WORK_TURN_ATTACHMENTS);
           setMessage(refusal);
           break;
         }
-        const previewUrl = isImageAttachment(file) ? URL.createObjectURL(file) : "";
+        const previewUrl = image ? URL.createObjectURL(file) : "";
         if (previewUrl !== "") previews.current.add(previewUrl);
-        apply((list) => [
-          ...list,
-          {
-            id: globalThis.crypto.randomUUID(),
-            file,
-            displayName: pastedImageName(file),
-            previewUrl,
-          },
-        ]);
+        const id = globalThis.crypto.randomUUID();
+        apply((list) => [...list, { id, file, displayName: pastedImageName(file), previewUrl }]);
         attached = true;
         setMessage(undefined);
+        // The chip shows at once and the file it holds is swapped for the one
+        // that is sent. A file still too large then, or one that takes the
+        // message past its total, leaves again with the reason.
+        void fitAttachmentImage(file).then((fitted) =>
+          apply((list) => {
+            const entry = list.find((candidate) => candidate.id === id);
+            if (entry === undefined) return list;
+            const others = list.filter((candidate) => candidate.id !== id);
+            const settled =
+              fitted.size > MAX_WORK_ATTACHMENT_BYTES
+                ? `${entry.displayName} is too large to attach.`
+                : attachmentTotalRefusal(
+                    others.reduce((bytes, other) => bytes + other.file.size, 0),
+                    { name: entry.displayName, size: fitted.size },
+                  );
+            if (settled !== undefined) {
+              forget(entry.previewUrl);
+              setMessage(settled);
+              return others;
+            }
+            return fitted === entry.file
+              ? list
+              : list.map((candidate) =>
+                  candidate.id === id ? { ...entry, file: fitted } : candidate,
+                );
+          }),
+        );
       }
       return attached ? undefined : refusal;
     },
-    [apply],
+    [apply, forget],
   );
 
   const restore = useCallback(
@@ -254,7 +285,9 @@ export function useWorkComposerImages(): WorkComposerImages {
       if (!clipboardHasImage(clipboard)) return false;
       const selection = collectPastedImages(clipboard, {
         allowedMediaTypes: WORK_ATTACHMENT_MEDIA_TYPES,
-        maxBytes: MAX_WORK_ATTACHMENT_BYTES,
+        // A pasted screenshot is scaled down before it is sent; `attach`
+        // judges what is left.
+        maxBytes: MAX_TURN_ATTACHMENT_TOTAL_BYTES,
       });
       if (selection.files.length === 0 && selection.rejected.length === 0) return false;
       for (const rejection of selection.rejected) {
