@@ -290,4 +290,41 @@ describe("canvasDesignLayerPolicy", () => {
     expect(edited.frame.html).toContain(">Copyright © 2026 — Café… A!</p>");
     expect(edited.frame.html).not.toContain("&amp;copy;");
   });
+
+  it("releases deleted and replaced subtree IDs so delete-and-replace atomic batches can reuse them", () => {
+    const html =
+      '<section data-octant-id="root"><div data-octant-id="card"><h2 data-octant-id="card-title">Old</h2></div></section>';
+    const replaced = applyDesignFrameLayerOps({
+      frame: sampleFrame(html),
+      ops: [
+        { op: "delete", targetId: "card" },
+        {
+          op: "insert-html",
+          parentId: "root",
+          html: '<div data-octant-id="card"><h2 data-octant-id="card-title">New</h2></div>',
+        },
+      ],
+    });
+    expect(replaced.ok).toBe(true);
+    if (!replaced.ok) return;
+    expect(replaced.frame.html).toContain(
+      '<div data-octant-id="card"><h2 data-octant-id="card-title">New</h2></div>',
+    );
+    expect(replaced.frame.html).not.toContain("Old");
+
+    const clearedAndReused = applyDesignFrameLayerOps({
+      frame: sampleFrame(replaced.frame.html),
+      ops: [
+        { op: "set-text", targetId: "card", text: "Plain" },
+        {
+          op: "insert-html",
+          parentId: "root",
+          html: '<h2 data-octant-id="card-title">Recovered</h2>',
+        },
+      ],
+    });
+    expect(clearedAndReused.ok).toBe(true);
+    if (!clearedAndReused.ok) return;
+    expect(clearedAndReused.frame.html).toContain('<h2 data-octant-id="card-title">Recovered</h2>');
+  });
 });

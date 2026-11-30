@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { canvasFixture } from "../test-fixtures";
 import { designAssetPlaceholder, type DesignAssetRuntime } from "./designDocument";
+import { DesignFrameView } from "./DesignBlock";
 import * as designFrameFonts from "./designFrameFonts";
 import {
   designRunRuntimeFor,
@@ -1712,6 +1713,58 @@ describe("design bridge messages", () => {
       expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin");
       fireEvent.load(iframe);
       expect(spy).toHaveBeenCalledWith(iframe, undefined);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("resolves and installs declared Google and Project fonts inside DesignFrameView for flow and deck frames", async () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      const faces = [
+        {
+          family: "Playfair Display",
+          status: "resolved" as const,
+          weight: "400",
+          style: "normal" as const,
+          mediaType: "font/woff2" as const,
+          data: "d09GMg==",
+        },
+      ];
+      const resolveFonts = vi.fn(async () => faces);
+      const runtime: DesignAssetRuntime = {
+        resolve: async () => [],
+        resolveFonts,
+      };
+      const block = decodeCanvasBlock({
+        blockId: "flow-card",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Flow Card",
+        size: "phone",
+        fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [400] } }],
+        frames: [{ frameId: "f1", title: "Landing", html: "<section><h1>Hello</h1></section>" }],
+      });
+      if (block.kind !== "design") throw new Error("Expected design block.");
+
+      render(<DesignFrameView assetRuntime={runtime} block={block} frameId="f1" scale={0.5} />);
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Landing, design screen");
+      fireEvent.load(iframe);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(resolveFonts).toHaveBeenCalledWith("flow-card");
+      expect(
+        spy.mock.calls.some(
+          ([target, installed]) =>
+            target === iframe &&
+            installed?.some(
+              (face) => face.family === "Playfair Display" && face.status === "resolved",
+            ),
+        ),
+      ).toBe(true);
     } finally {
       spy.mockRestore();
     }

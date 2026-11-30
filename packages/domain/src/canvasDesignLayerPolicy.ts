@@ -1111,6 +1111,18 @@ function reserveExplicitFragmentIds(
   return undefined;
 }
 
+function releaseSubtreeIds(nodes: ReadonlyArray<DesignHtmlNode>, used: Set<string>): void {
+  for (const node of nodes) {
+    if (node.kind !== "element") continue;
+    const rawId = getAttr(node, "data-octant-id");
+    if (rawId !== undefined) {
+      const id = rawId.trim();
+      if (id.length > 0) used.delete(id);
+    }
+    releaseSubtreeIds(node.children, used);
+  }
+}
+
 function stampMissingIds(
   nodes: ReadonlyArray<DesignHtmlNode>,
   used: Set<string>,
@@ -1387,10 +1399,13 @@ export function applyDesignFrameLayerOps(input: {
     }
 
     if (op.op === "set-text") {
-      const mapped = mapElementById(tree, op.targetId, (el) => ({
-        ...el,
-        children: op.text.length === 0 ? [] : [{ kind: "text", text: escapeTextNode(op.text) }],
-      }));
+      const mapped = mapElementById(tree, op.targetId, (el) => {
+        releaseSubtreeIds(el.children, usedIds);
+        return {
+          ...el,
+          children: op.text.length === 0 ? [] : [{ kind: "text", text: escapeTextNode(op.text) }],
+        };
+      });
       if (!mapped.matched) {
         return { ok: false, message: `${step} refused: layer "${op.targetId}" was not found.` };
       }
@@ -1515,7 +1530,10 @@ export function applyDesignFrameLayerOps(input: {
     }
 
     if (op.op === "delete") {
-      const mapped = mapElementById(tree, op.targetId, () => null);
+      const mapped = mapElementById(tree, op.targetId, (el) => {
+        releaseSubtreeIds([el], usedIds);
+        return null;
+      });
       if (!mapped.matched) {
         return { ok: false, message: `${step} refused: layer "${op.targetId}" was not found.` };
       }

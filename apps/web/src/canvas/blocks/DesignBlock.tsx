@@ -934,6 +934,7 @@ export function DesignFrameView({
   const size = block.size === "document" ? "desktop" : block.size;
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
   const assetUrls = useDesignAssetUrls(block, assetRuntime);
+  const resolvedFonts = useDesignResolvedFonts(block, assetRuntime);
   const frame = block.frames.find((candidate) => String(candidate.frameId) === frameId);
   if (frame === undefined) return null;
   return (
@@ -943,7 +944,7 @@ export function DesignFrameView({
       size={size}
       still
       scale={scale}
-      frame={{ theme, assetUrls }}
+      frame={{ theme, assetUrls, ...(resolvedFonts === undefined ? {} : { resolvedFonts }) }}
       title={`${frame.title}, design screen`}
       {...(sandboxOverride === undefined ? {} : { sandboxOverride })}
     />
