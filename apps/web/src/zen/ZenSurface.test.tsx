@@ -496,6 +496,72 @@ describe("ZenSurface", () => {
     }
   });
 
+  it("tells a window where it stands on a ground its glass can show, and keeps the dense fill otherwise", () => {
+    const note: ZenElementPayload = {
+      elementId,
+      kind: "notes",
+      widgetVersion: 0 as AggregateVersion,
+      content: "On glass",
+      geometry: { x: 40, y: 64, width: 360, height: 220 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const base = makeSpace([note]);
+    const surfaceProps = {
+      barCollapsed: false,
+      onExit: () => undefined,
+      onExpandBar: () => undefined,
+      onHideBar: () => undefined,
+      onUpdateElement: () => undefined,
+      onUpdateViewport: () => undefined,
+    };
+    const gradient: ZenSpace = {
+      ...base,
+      appearance: {
+        ...base.appearance,
+        background: {
+          kind: "gradient",
+          style: "linear",
+          from: "#112233",
+          to: "#445566",
+          angle: 90,
+        },
+      },
+    };
+    const { rerender } = render(<ZenSurface {...surfaceProps} space={gradient} />);
+
+    // A gradient is already smooth: the pane draws it behind itself, offset
+    // by where the window stands so it lines up with the ground around it.
+    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    expect(surface).toHaveAttribute("data-glass-ground", "smooth");
+    expect(surface.style.getPropertyValue("--zen-frost-image")).toContain("linear-gradient");
+    const pane = screen.getByRole("group", { name: "Notes" });
+    expect(pane.style.getPropertyValue("--zen-pane-x")).toBe("40px");
+    expect(pane.style.getPropertyValue("--zen-pane-y")).toBe("64px");
+
+    // The application's ground is not Zen's to blur.
+    rerender(
+      <ZenSurface
+        {...surfaceProps}
+        space={{ ...base, appearance: { ...base.appearance, background: { kind: "theme" } } }}
+      />,
+    );
+    expect(surface).toHaveAttribute("data-glass-ground", "plain");
+
+    // Nor is anything shown through a pane that was asked to be opaque.
+    rerender(
+      <ZenSurface
+        {...surfaceProps}
+        space={{
+          ...gradient,
+          appearance: { ...gradient.appearance, reducedTransparency: true },
+        }}
+      />,
+    );
+    expect(surface).toHaveAttribute("data-glass-ground", "plain");
+  });
+
   it("forces readable opaque elements when transparency is reduced", () => {
     const base = makeSpace([
       {

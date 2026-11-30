@@ -18,6 +18,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -74,6 +75,7 @@ import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
 import { ZenGroundEffectLayer } from "./ZenGroundEffectLayer";
+import { useZenFrost } from "./zenFrost";
 import { ZenBar } from "./ZenBar";
 import { ZenAssistant } from "./ZenAssistant";
 import { ZenSpaceSwitcher } from "./ZenSpaceSwitcher";
@@ -584,6 +586,25 @@ export function ZenSurface(props: ZenSurfaceProps) {
             }
           : props.appBackground;
   const groundEffectLayer = resolveGroundEffect(appearance, props.backgroundImageUrl);
+  // Glass shows the ground through itself. Over a picture that takes the
+  // picture blurred; a colour or a gradient is already smooth and is shown
+  // as it is; and the application's own ground, or no readable picture,
+  // keeps the dense fill.
+  const frostPicture = forceOpaque
+    ? undefined
+    : resolveGroundPicture(background, props.backgroundImageUrl);
+  const frostUrl = useZenFrost({
+    src: frostPicture?.src,
+    fill: frostPicture?.fill ?? "cover",
+    viewport: surfaceSize,
+  });
+  const glassGround = forceOpaque
+    ? "plain"
+    : frostUrl !== undefined
+      ? "picture"
+      : background.kind === "solid" || background.kind === "gradient"
+        ? "smooth"
+        : "plain";
   const overlay = Math.max(
     appearance.dimming,
     background.kind === "image" || background.kind === "builtin" ? background.overlay : 0,
@@ -754,10 +775,38 @@ export function ZenSurface(props: ZenSurfaceProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [closeTopPanel]);
 
+  // A pane draws the frost offset by where it stands, so each one is told. A
+  // window's place is its stored geometry; the bars and sheets are placed by
+  // the stylesheet, so theirs is measured, after every render that could have
+  // moved one and whenever one changes size.
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (surface === null || glassGround === "plain") return;
+    const place = () => {
+      const panes = [...surface.querySelectorAll<HTMLElement>(ZEN_MEASURED_PANES)];
+      const origin = surface.getBoundingClientRect();
+      const rects = panes.map((pane) => pane.getBoundingClientRect());
+      panes.forEach((pane, index) => {
+        const rect = rects[index];
+        if (rect === undefined) return;
+        pane.style.setProperty("--zen-pane-x", `${String(rect.left - origin.left)}px`);
+        pane.style.setProperty("--zen-pane-y", `${String(rect.top - origin.top)}px`);
+      });
+      return panes;
+    };
+    const panes = place();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(place);
+    observer.observe(surface);
+    for (const pane of panes) observer.observe(pane);
+    return () => observer.disconnect();
+  });
+
   return (
     <div
       aria-label="Zen workspace"
       className="zen-surface"
+      data-glass-ground={glassGround}
       data-layout={wall ? "wall" : "arrange"}
       onKeyDown={handleSurfaceKeyDown}
       onPointerMove={handlePointerMove}
@@ -765,7 +814,22 @@ export function ZenSurface(props: ZenSurfaceProps) {
       onPointerCancel={finishPointerInteraction}
       ref={surfaceRef}
       role="application"
-      style={resolvedBackground.style}
+      style={
+        {
+          ...resolvedBackground.style,
+          "--zen-frost-image":
+            frostUrl !== undefined
+              ? `url("${frostUrl}")`
+              : glassGround === "smooth"
+                ? (resolvedBackground.style.backgroundImage ?? "none")
+                : "none",
+          ...(glassGround === "smooth"
+            ? { "--zen-frost-color": resolvedBackground.style.backgroundColor }
+            : {}),
+          "--zen-surface-width": `${String(surfaceSize.width)}px`,
+          "--zen-surface-height": `${String(surfaceSize.height)}px`,
+        } as CSSProperties
+      }
       tabIndex={0}
     >
       {resolvedBackground.systemGround ? <div aria-hidden="true" className="zen-ground" /> : null}
@@ -859,6 +923,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 ...(element.minimized ? {} : { height: geometry.height }),
                 zIndex: element.zIndex,
                 opacity: forceOpaque ? 1 : appearance.elementOpacity,
+                ...paneOrigin(geometry.x, geometry.y),
               }}
               tabIndex={0}
             >
@@ -1486,6 +1551,15 @@ function resolveZenBackgroundStyle(
   };
 }
 
+/** The floating chrome and sheets, which the stylesheet places and the surface measures. */
+const ZEN_MEASURED_PANES =
+  '.zen-bar, .zen-pill, .zen-surface__empty, .zen-research, [data-slot="card"][data-variant="glass"]';
+
+/** Where a pane stands on the surface, for the frost it draws behind itself. */
+function paneOrigin(x: number, y: number): CSSProperties {
+  return { "--zen-pane-x": `${String(x)}px`, "--zen-pane-y": `${String(y)}px` } as CSSProperties;
+}
+
 function sameGeometry(left: ZenGeometry, right: ZenGeometry): boolean {
   return (
     left.x === right.x &&
@@ -1493,6 +1567,25 @@ function sameGeometry(left: ZenGeometry, right: ZenGeometry): boolean {
     left.width === right.width &&
     left.height === right.height
   );
+}
+
+/**
+ * The picture the ground shows, when it shows one. An animated picture gives
+ * its still frame: glass over a moving picture keeps one frost.
+ */
+function resolveGroundPicture(
+  background: ZenAppearance["background"],
+  uploadedImageUrl: string | undefined,
+): { readonly src: string; readonly fill: "cover" | "contain" | "tile" } | undefined {
+  if (background.kind === "builtin") {
+    const preset = getZenBuiltinBackground(background.presetId);
+    const src = "stillSrc" in preset ? preset.stillSrc : preset.src;
+    return { src, fill: background.fill ?? "cover" };
+  }
+  if (background.kind === "image" && uploadedImageUrl !== undefined) {
+    return { src: uploadedImageUrl, fill: background.fill ?? "cover" };
+  }
+  return undefined;
 }
 
 /**
