@@ -3258,6 +3258,8 @@ Navigator is one host-owned conversation, opened as an app-wide popover that sho
 - Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
 - A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.
 - The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
+- The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads; they are not given to its model.
+- In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
 - The command palette's Open Navigator and the Navigator chord open it; inside Zen they open Zen's Navigator panel on the same conversation.
 - Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.
 

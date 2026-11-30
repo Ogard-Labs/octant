@@ -589,6 +589,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
+import { NavigatorActiveWork } from "./navigator/NavigatorActiveWork";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
@@ -7981,6 +7982,37 @@ function LaunchedShell(
     setAutomationCenterOpen(true);
   }
 
+  // What Navigator shows before it is asked, in the popover and in Zen: the
+  // work waiting and running on every computer the window reaches. Opening a
+  // row or the whole overview leaves the surface that showed it.
+  function navigatorActiveWork(leave: () => void) {
+    if (launchedClients === undefined) return null;
+    return (
+      <NavigatorActiveWork
+        hosts={{
+          localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
+          local: launchedClients.accessActivityPort,
+          localRevision: pendingRequestFeedRevision,
+          snapshots: computerSnapshots,
+          transports: hostFederationTransports,
+          selection: environmentSelection,
+        }}
+        onOpened={leave}
+        onShowAll={() => {
+          leave();
+          openAgentsCenter();
+        }}
+        openers={{
+          selectChatThread,
+          selectWorkThread,
+          selectCodeThread,
+          openPairedComputerThread: openPairedComputerThreadLatest,
+        }}
+        pairedRefreshTicks={pairedRefreshTicks}
+      />
+    );
+  }
+
   function openAgentsCenter() {
     closeWorkspaceReaders();
     setAgentsCenterOpen(true);
@@ -9863,6 +9895,7 @@ function LaunchedShell(
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       navigatorAssistant={navigatorAssistant}
       {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
+      navigatorLead={navigatorActiveWork(() => zen.exitZen())}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}
@@ -10298,7 +10331,9 @@ function LaunchedShell(
                   }}
                   open={navigatorOpen}
                   restoreFocus={navigatorOpener}
-                />
+                >
+                  {navigatorActiveWork(() => setNavigatorOpen(false))}
+                </NavigatorPopover>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
                     focusedTool={focusedDockTool}

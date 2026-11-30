@@ -209,8 +209,21 @@
   overflow: hidden;
 }
 
-.zen-assistant:has(.navigator-panel__conversation) {
-  height: 640px;
+/* Navigator docks at the desk's left edge, between the spaces bar and the
+   dock, and the wall stands beside it (ZenSurface). Floating over the middle
+   it covered the very windows a person was asking about. With no
+   conversation to show, the card is only as tall as its notice. */
+.zen-surface__panel-anchor--docked {
+  top: 56px;
+  bottom: 88px;
+  left: 16px;
+  width: min(400px, calc(100% - 32px));
+  max-height: none;
+  transform: none;
+}
+
+.zen-assistant:not(:has(.navigator-panel__conversation)) {
+  align-self: flex-start;
 }
 
 .zen-assistant > .navigator-panel {

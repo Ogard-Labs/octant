@@ -142,7 +142,8 @@ function ActiveWorkSection(props: {
   );
 }
 
-function ActiveWorkRowItem(props: {
+/** One row of active work, as the overview and Navigator's digest both show it. */
+export function ActiveWorkRowItem(props: {
   readonly host: ActiveWorkHost;
   readonly row: ActiveWorkRow;
   readonly now: number;

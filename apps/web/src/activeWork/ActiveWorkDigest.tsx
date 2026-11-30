@@ -1,0 +1,72 @@
+import "../styles/board.css";
+import "./active-work.css";
+import { threadBoardStatusLabel } from "../threadBoard/threadBoardGrouping";
+import { OctantButton } from "../ui/base/OctantButton";
+import { ActiveWorkRowItem, type ActiveWorkViewProps } from "./ActiveWorkView";
+import { useActiveWork } from "./useActiveWork";
+
+/** Waiting rows shown before the rest is left to the overview. */
+const DIGEST_ROWS = 4;
+
+export interface ActiveWorkDigestProps {
+  readonly hosts: ActiveWorkViewProps["hosts"];
+  readonly canOpen: ActiveWorkViewProps["canOpen"];
+  readonly onOpen: ActiveWorkViewProps["onOpen"];
+  /** Opens the whole overview. */
+  readonly onShowAll?: () => void;
+}
+
+/**
+ * What is waiting and what is running, in a few lines: the overview's own rows
+ * and the Board's own words, for a surface that has room for a glance and not
+ * for the page. It says nothing when nothing is waiting or running.
+ */
+export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
+  const readings = useActiveWork(props.hosts);
+  const now = Date.now();
+  const listed = props.hosts.flatMap((host) => {
+    const reading = readings.get(host.hostId);
+    return reading?.status === "answered" ? reading.work.rows.map((row) => ({ host, row })) : [];
+  });
+  const waiting = listed
+    .filter(({ row }) => row.board.status === "waiting")
+    .toSorted((left, right) => right.row.updatedAt.localeCompare(left.row.updatedAt));
+  const running = listed.filter(({ row }) => row.board.status === "in-progress").length;
+  if (waiting.length === 0 && running === 0) return null;
+  const summary = [
+    waiting.length === 0
+      ? undefined
+      : `${String(waiting.length)} ${threadBoardStatusLabel("waiting").toLowerCase()}`,
+    running === 0
+      ? undefined
+      : `${String(running)} ${threadBoardStatusLabel("in-progress").toLowerCase()}`,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return (
+    <section aria-label="Active work" className="active-work-digest">
+      <header className="active-work-digest__head oct-meta">
+        <h3>{summary}</h3>
+        {props.onShowAll === undefined ? null : (
+          <OctantButton onClick={props.onShowAll} size="sm" type="button" variant="ghost">
+            Show all
+          </OctantButton>
+        )}
+      </header>
+      {waiting.length === 0 ? null : (
+        <ul className="active-work__rows">
+          {waiting.slice(0, DIGEST_ROWS).map(({ host, row }) => (
+            <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
+              <ActiveWorkRowItem
+                host={host}
+                now={now}
+                row={row}
+                {...(props.canOpen(host, row) ? { onOpen: () => props.onOpen(host, row) } : {})}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

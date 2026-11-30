@@ -138,6 +138,27 @@ function stubSystemVoice() {
   return { speak, cancel };
 }
 
+describe("Navigator's head", () => {
+  it("names the model the host has it on and says so while a reply is on its way", async () => {
+    const navigator = answeredNavigator();
+    const ui = () => <Harness client={navigator.client} />;
+    const { rerender } = render(ui());
+    await screen.findByText("Navigator conversation");
+
+    const head = screen.getByRole("heading", { name: "Navigator" }).parentElement;
+    expect(head).toHaveTextContent("Model A");
+    expect(head).not.toHaveTextContent("Replying");
+
+    chat.running = true;
+    rerender(ui());
+    await waitFor(() => expect(head).toHaveTextContent("Model A · Replying…"));
+
+    chat.running = false;
+    rerender(ui());
+    await waitFor(() => expect(head).not.toHaveTextContent("Replying"));
+  });
+});
+
 describe("Navigator read-aloud", () => {
   it("offers no read-aloud when neither a provider voice nor a system voice exists", async () => {
     render(<Harness client={answeredNavigator().client} />);

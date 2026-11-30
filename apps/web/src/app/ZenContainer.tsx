@@ -47,6 +47,8 @@ export interface ZenContainerProps {
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
   /** What the window lends Navigator to show its conversation as a thread. */
   readonly navigatorConversation?: NavigatorConversationClients;
+  /** What the window shows above Navigator's conversation in Zen. */
+  readonly navigatorLead?: ReactNode;
   readonly serverUrl: string;
   readonly windowCapability: string;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
@@ -377,6 +379,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
               {...(props.navigatorConversation === undefined
                 ? {}
                 : { navigatorConversation: props.navigatorConversation })}
+              navigatorLead={props.navigatorLead}
               onAssistantTurn={() => zen.refreshAssistant()}
               onOpenAssistant={() => zen.openAssistant()}
               onOpenSettings={(target) => void actions.openSettings(target)}

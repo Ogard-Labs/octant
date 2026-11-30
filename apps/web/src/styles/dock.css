@@ -2021,6 +2021,15 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   background: var(--octant-control);
 }
 
+/* What is waiting and running sits between the head and the conversation, on
+   the head's inset less the rows' own padding, and ends in a hairline so the
+   thread below starts as its own thing. */
+.navigator-panel > .active-work-digest {
+  margin: 0 calc(var(--navigator-inset) - var(--oct-space-2));
+  padding-bottom: var(--oct-space-2);
+  box-shadow: inset 0 -1px 0 var(--oct-border-soft);
+}
+
 .navigator-panel__notice {
   display: grid;
   gap: var(--oct-space-2);

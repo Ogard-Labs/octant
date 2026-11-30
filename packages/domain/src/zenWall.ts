@@ -30,6 +30,11 @@ export interface ZenWallOptions {
   readonly insetTop?: number;
   readonly insetBottom?: number;
   /**
+   * Room the wall leaves at its left edge for a panel docked there, so the
+   * panel stands beside the cards instead of over the first column.
+   */
+  readonly insetLeft?: number;
+  /**
    * The narrowest a card may be before the wall spends a column instead. A
    * thread card is a reading, and a reading needs a measure; three columns on
    * a laptop would leave each one too narrow to read a reply in.
@@ -67,8 +72,9 @@ export function planZenWall(
   const minTileWidth = options.minTileWidth ?? DEFAULT_MIN_TILE_WIDTH;
   const insetTop = options.insetTop ?? 0;
   const insetBottom = options.insetBottom ?? 0;
+  const insetLeft = options.insetLeft ?? 0;
 
-  const innerWidth = Math.max(0, area.width - gap * 2);
+  const innerWidth = Math.max(0, area.width - gap * 2 - insetLeft);
   const innerHeight = Math.max(0, area.height - gap * 2 - insetTop - insetBottom);
 
   const fitting = Math.floor((innerWidth + gap) / (minTileWidth + gap));
@@ -91,7 +97,7 @@ export function planZenWall(
       (innerWidth - gap * (inThisRow - 1)) / inThisRow,
     );
     tiles.push({
-      x: Math.round(gap + column * (tileWidth + gap)),
+      x: Math.round(gap + insetLeft + column * (tileWidth + gap)),
       y: Math.round(gap + insetTop + row * (rowHeight + gap)),
       width: Math.round(tileWidth),
       height: Math.round(rowHeight),

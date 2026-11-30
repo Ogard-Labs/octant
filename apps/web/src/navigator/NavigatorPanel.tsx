@@ -128,8 +128,18 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
     onTurnSettled?.();
   };
 
-  const subtitle = describe(state);
   const conversation = props.conversation;
+  // The head says who is answering and whether it is: the name, the model the
+  // host has it on, and a word while a reply is on its way.
+  const [replying, setReplying] = useState(false);
+  const model =
+    configured === null
+      ? undefined
+      : (modelName(conversation?.modelGroups ?? [], configured) ?? String(configured.modelId));
+  const subtitle =
+    state.kind === "ready"
+      ? [model, replying ? "Replying…" : undefined].filter((part) => part !== undefined).join(" · ")
+      : describe(state);
   const chooseModel = props.onChooseModel;
   const canChooseHere =
     chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
@@ -139,7 +149,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       <header className="navigator-panel__header">
         <div>
           <h2>Navigator</h2>
-          {subtitle === undefined ? null : <p>{subtitle}</p>}
+          {subtitle === undefined || subtitle === "" ? null : <p role="status">{subtitle}</p>}
         </div>
         <div className="navigator-panel__header-actions">
           {state.kind === "ready" && readAloud.voice !== "none" ? (
@@ -273,6 +283,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : (
         <NavigatorConversation
           clients={conversation}
+          onRunningChange={setReplying}
           onTurnSettled={turnSettled}
           threadId={state.snapshot.threadId}
         />
@@ -289,6 +300,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
  */
 function NavigatorConversation(props: {
   readonly clients: NavigatorConversationClients;
+  readonly onRunningChange: (running: boolean) => void;
   readonly onTurnSettled: { readonly current: () => void };
   readonly threadId: ChatThreadId;
 }) {
@@ -305,10 +317,14 @@ function NavigatorConversation(props: {
   const running = view !== undefined && hasRunningAttempt(view);
   const wasRunning = useRef(false);
   const settled = props.onTurnSettled;
+  const onRunningChange = props.onRunningChange;
   useEffect(() => {
     if (wasRunning.current && !running) settled.current();
     wasRunning.current = running;
-  }, [running, settled]);
+    onRunningChange(running);
+  }, [onRunningChange, running, settled]);
+  // A conversation that leaves the screen is not replying on it.
+  useEffect(() => () => onRunningChange(false), [onRunningChange]);
 
   // The composer names the model the thread is on and offers no other. The
   // host puts the thread on the configured model each time Navigator opens, so
@@ -396,6 +412,23 @@ function hasRunningAttempt(view: ChatThreadView): boolean {
   );
 }
 
+/** The name a model goes by in the picker, when the window lists it. */
+function modelName(
+  groups: ReadonlyArray<PickerGroup>,
+  model: NavigatorAssistantModelRef,
+): string | undefined {
+  for (const group of groups) {
+    if (String(group.instance.id) !== String(model.providerInstanceId)) continue;
+    for (const section of group.sections) {
+      const found = section.models.find(
+        (picker) => String(picker.model.id) === String(model.modelId),
+      );
+      if (found !== undefined) return found.model.displayName;
+    }
+  }
+  return undefined;
+}
+
 /** The picker groups narrowed to one model, keeping its provider's group. */
 function onlyModel(
   groups: ReadonlyArray<PickerGroup>,
@@ -425,8 +458,8 @@ function describe(state: NavigatorAssistantState): string | undefined {
       return "Unavailable";
     case "unconfigured":
     case "ready":
-      // The notice below says a model is needed; once there is one, the
-      // composer names it.
+      // The notice below says a model is needed; once there is one, the head
+      // names it.
       return undefined;
   }
 }

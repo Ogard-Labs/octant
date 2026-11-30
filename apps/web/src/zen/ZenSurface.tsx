@@ -262,6 +262,8 @@ export interface ZenSurfaceProps {
   readonly navigatorAssistant?: NavigatorAssistantController;
   /** What the window lends Navigator to show its conversation as a thread. */
   readonly navigatorConversation?: NavigatorConversationClients;
+  /** What the window shows above Navigator's conversation. */
+  readonly navigatorLead?: ReactNode;
   /**
    * Re-reads what is Zen's about the assistant surface once a turn has stopped
    * running. The conversation is the host's, but what the turn's tool calls
@@ -370,12 +372,19 @@ export function ZenSurface(props: ZenSurfaceProps) {
       // first and last rows underneath them.
       insetTop: ZEN_WALL_INSET_TOP,
       insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
+      // Navigator docks at the left edge and the wall stands beside it. A
+      // window too narrow for a card beside the dock keeps the whole width,
+      // and Navigator lies over the cards there.
+      insetLeft:
+        props.assistantOpen === true && surfaceSize.width >= ZEN_NAVIGATOR_DOCK_MIN_SURFACE
+          ? ZEN_NAVIGATOR_DOCK_INSET
+          : 0,
     });
     return props.space.elements.map((element, index) => {
       const tile = tiles[index];
       return tile === undefined ? element : { ...element, geometry: tile };
     });
-  }, [props.barCollapsed, props.space.elements, sorted, surfaceSize, wall]);
+  }, [props.assistantOpen, props.barCollapsed, props.space.elements, sorted, surfaceSize, wall]);
   // The desk is the window: nothing is off screen to pan to or zoom out for,
   // and a stored pan or zoom from the old canvas would strand cards out of
   // reach, so the surface always draws at one to one.
@@ -1107,8 +1116,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
       ) : null}
 
       {props.assistantOpen ? (
-        <div className="zen-surface__panel-anchor window-no-drag">
+        <div className="zen-surface__panel-anchor zen-surface__panel-anchor--docked window-no-drag">
           <ZenAssistant
+            lead={props.navigatorLead}
             controller={navigatorAssistant}
             {...(props.navigatorConversation === undefined
               ? {}
@@ -1470,6 +1480,11 @@ type ResolvedZenBackground = {
 const ZEN_WALL_INSET_TOP = 56;
 const ZEN_WALL_INSET_BOTTOM = 88;
 const ZEN_WALL_INSET_BOTTOM_COLLAPSED = 64;
+/* Navigator's dock: 400px wide at the surface's 16px edge inset, so the wall
+   starts 416px in. Below 880px a card beside it would be narrower than the
+   wall's own minimum, so the wall keeps the whole width. */
+const ZEN_NAVIGATOR_DOCK_INSET = 416;
+const ZEN_NAVIGATOR_DOCK_MIN_SURFACE = 880;
 
 const SYSTEM_GROUND = "var(--oct-bg)";
 

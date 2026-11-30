@@ -3091,7 +3091,17 @@ other, and **Change model** opens the setting. The popover is one surface: its
 head holds the name and three icon controls (read replies aloud, Change model,
 Close), the thread runs to the popover's edges on the head's inset, and the
 caret starts in the composer. The thread menu is not offered, because
-Navigator's conversation is not one to file, move or hand off. A turn is an
+Navigator's conversation is not one to file, move or hand off. Under its name
+the head says which model the host has it on, and "Replying…" while a reply is
+on its way. Above the conversation Navigator shows what is waiting and what is
+in progress on every computer the window reaches, in the Board's words: one
+line that counts them, up to four waiting threads that each open their thread,
+and **Show all**, which opens the Agents page. It shows nothing when nothing
+is waiting or in progress. These are the facts the window already reads for
+the Agents page; they are not given to Navigator's model, which learns of a
+thread only when a person hands it one (maintainer request, 2026-11-30:
+Navigator should be useful in the main window and be the baseline for a bot).
+A turn is an
 ordinary Chat turn
 on that thread, and Navigator still has no command that changes app state.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
@@ -4688,7 +4698,13 @@ does not print a stored ISO timestamp or a provider instance id.
 Zen's own chrome is one dock and one sheet. The dock is a row of icon keys,
 each named in a tooltip and to assistive technology: Threads, Add, Navigator,
 Appearance, then Hide and Exit Zen after a divider. Asking the Navigator lives
-in the Navigator panel, which shows the conversation as a thread. Putting
+in the Navigator panel, which shows the conversation as a thread under the
+same waiting and in-progress lines the popover shows. The panel docks at the
+desk's left edge, 400px wide, between the spaces bar and the dock. On a wall
+the cards stand beside it; in a window under 880px wide a card beside it would
+be narrower than the wall allows, so the wall keeps the whole width and the
+panel lies over it. Floating over the middle of the desk, the panel covered
+the windows a person was asking about. Putting
 something on the desk is one destination, not two: the Add sheet shows each
 kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
 two that take a value, a timer's minutes and a link, as one line each. A panel

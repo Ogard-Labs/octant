@@ -1,5 +1,6 @@
 import type { ZenAssistantSnapshot } from "@octant/contracts/zen";
 import type { SettingsDeepLink } from "@octant/contracts";
+import type { ReactNode } from "react";
 import { NavigatorPanel, type NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -17,6 +18,8 @@ export interface ZenAssistantProps {
   readonly onOpenThreads: () => void;
   /** A turn stopped running; its tool calls may have changed this space. */
   readonly onTurnSettled?: () => void;
+  /** What the window shows above the conversation, such as the work waiting on the person. */
+  readonly lead?: ReactNode;
 }
 
 /**
@@ -45,6 +48,7 @@ export function ZenAssistant(props: ZenAssistantProps) {
         // answered without Zen's own actions.
         opening={props.snapshot === null}
       >
+        {props.lead}
         {toolsAvailable ? (
           <p className="zen-assistant__capability">Typed Zen actions supported</p>
         ) : (
