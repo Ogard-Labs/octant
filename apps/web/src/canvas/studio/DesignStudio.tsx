@@ -127,6 +127,56 @@ function fontFaceKey(face: CanvasDesignFontFaceResolution): string {
     : `${face.family.toLowerCase()}|unavailable`;
 }
 
+function hasBalancedParens(expr: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr.charAt(i);
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function adjustCssLength(raw: string | undefined, deltaPx: number): string {
+  const trimmed = raw?.trim() ?? "";
+  if (
+    trimmed === "" ||
+    trimmed === "0" ||
+    /^(?:auto|inherit|initial|unset|revert)$/i.test(trimmed)
+  ) {
+    return `${String(deltaPx)}px`;
+  }
+  const pxMatch = /^(-?\d+(?:\.\d+)?)px$/i.exec(trimmed);
+  if (pxMatch !== null && pxMatch[1] !== undefined) {
+    const base = Number.parseFloat(pxMatch[1]);
+    const next = Math.round((base + deltaPx) * 100) / 100;
+    return `${String(next)}px`;
+  }
+  const calcMatch = /^calc\(\s*(.+?)\s*([+-])\s*(-?\d+(?:\.\d+)?)px\s*\)$/i.exec(trimmed);
+  if (
+    calcMatch !== null &&
+    calcMatch[1] !== undefined &&
+    calcMatch[2] !== undefined &&
+    calcMatch[3] !== undefined &&
+    hasBalancedParens(calcMatch[1].trim())
+  ) {
+    const expr = calcMatch[1].trim();
+    const signedOffset = (calcMatch[2] === "-" ? -1 : 1) * Number.parseFloat(calcMatch[3]);
+    const total = Math.round((signedOffset + deltaPx) * 100) / 100;
+    if (total === 0) return expr;
+    return `calc(${expr} ${total >= 0 ? "+" : "-"} ${String(Math.abs(total))}px)`;
+  }
+  const outerCalc = /^calc\((.*)\)$/i.exec(trimmed);
+  const inner =
+    outerCalc?.[1] !== undefined && hasBalancedParens(outerCalc[1].trim())
+      ? outerCalc[1].trim()
+      : trimmed;
+  return `calc(${inner} ${deltaPx >= 0 ? "+" : "-"} ${String(Math.abs(deltaPx))}px)`;
+}
+
 function computePositionDeltaStyles(
   layer: { readonly styles: Readonly<Record<string, string>> } | undefined,
   dx: number,
@@ -139,16 +189,14 @@ function computePositionDeltaStyles(
       position === "relative" ||
       ((position === "absolute" || position === "fixed") && layer?.styles.left !== undefined);
     const prop = useLeft ? "left" : "margin-left";
-    const current = Number.parseInt(layer?.styles[prop] ?? "0", 10);
-    styles[prop] = `${String((Number.isFinite(current) ? current : 0) + dx)}px`;
+    styles[prop] = adjustCssLength(layer?.styles[prop], dx);
   }
   if (dy !== 0) {
     const useTop =
       position === "relative" ||
       ((position === "absolute" || position === "fixed") && layer?.styles.top !== undefined);
     const prop = useTop ? "top" : "margin-top";
-    const current = Number.parseInt(layer?.styles[prop] ?? "0", 10);
-    styles[prop] = `${String((Number.isFinite(current) ? current : 0) + dy)}px`;
+    styles[prop] = adjustCssLength(layer?.styles[prop], dy);
   }
   return styles;
 }

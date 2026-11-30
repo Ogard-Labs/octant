@@ -398,4 +398,82 @@ describe("createCanvasPreviewService", () => {
     const outcome = await service.preview(request({ version: 9 }), context, project);
     expect(outcome.kind).toBe("unavailable");
   });
+
+  it("resolves declared design fonts and forwards them to static preview assets and running pages", async () => {
+    const staticDesign = decodeCanvasBlock({
+      blockId: "hero-static",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Hero",
+      size: "desktop",
+      fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [700] } }],
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Hero</h1>" }],
+    });
+    const runningDesign = decodeCanvasBlock({
+      blockId: "hero-run",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Proto",
+      size: "desktop",
+      runsScript: true,
+      fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [700] } }],
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Proto</h1>" }],
+    });
+    const canvas = {
+      get: () => ({
+        kind: "ready" as const,
+        version: {
+          canvasId,
+          versionId: "version-1",
+          sequence: 1,
+          definition: {
+            title: "Branded",
+            presentation: "sidebar" as const,
+            provenance: { mode: "chat", projectId: context.projectId, threadId: "thread-a" },
+            blocks: [staticDesign, runningDesign],
+          },
+        },
+      }),
+      history: () => ({
+        kind: "ready" as const,
+        history: { canvasId, currentVersionId: "version-1", entries: [] },
+      }),
+    } as never;
+    const resolvedFace = {
+      family: "Playfair Display",
+      weight: "700",
+      style: "normal" as const,
+      status: "resolved" as const,
+      mediaType: "font/woff2" as const,
+      data: "d09GMgABAAAAAA==",
+    };
+    const resolveDesignFonts = vi.fn(async () => [resolvedFace]);
+    const renderer = rendererStub({
+      kind: "rendered",
+      png: new Uint8Array([1]),
+      height: 480,
+      designs: [],
+    });
+
+    const service = createCanvasPreviewService({ canvas, renderer, resolveDesignFonts });
+    const outcome = await service.preview(request(), context, project);
+    expect(outcome.kind).toBe("preview");
+    expect(resolveDesignFonts).toHaveBeenCalledTimes(2);
+    expect(renderer.render).toHaveBeenCalledWith(
+      expect.objectContaining({
+        designAssets: expect.arrayContaining([
+          expect.objectContaining({ blockId: "hero-static", resolvedFonts: [resolvedFace] }),
+          expect.objectContaining({ blockId: "hero-run", resolvedFonts: [resolvedFace] }),
+        ]),
+        designPages: [
+          expect.objectContaining({
+            blockId: "hero-run",
+            html: expect.stringContaining(
+              '@font-face{font-family:"Playfair Display";font-weight:700;font-style:normal;font-display:swap;src:url(data:font/woff2;base64,d09GMgABAAAAAA==) format("woff2");}',
+            ),
+          }),
+        ],
+      }),
+    );
+  });
 });

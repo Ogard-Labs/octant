@@ -924,6 +924,13 @@ export function wireCanvas(deps: CanvasDependencies) {
   // Canvas reaches. The Project and workspace are resolved from the window
   // here, never taken from the agent.
   const designSystemFiles = new DesignSystemFiles();
+  const canvasFontCatalog = createCanvasFontCatalogService({
+    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+  });
+  const resolveDesignFonts = (
+    block: Pick<CanvasDesignBlock, "fonts">,
+    provenance: CanvasProvenance,
+  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasAgentToolPort: CanvasAgentToolPort = {
     activeContext: (windowId) => resolveCanvasActiveContext(shellService.bootstrap(windowId)),
     project: async (windowId, projectId) => {
@@ -970,6 +977,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     preview: createCanvasPreviewService({
       canvas: canvasService,
       resolveDesignAssets,
+      resolveDesignFonts,
       renderer: canvasPreviewRenderer,
     }),
     imagesInToolResults: ({ providerInstanceId, modelId }) => {
@@ -1161,13 +1169,6 @@ export function wireCanvas(deps: CanvasDependencies) {
   // folder destination ships in-tree on that seam; a third-party destination
   // reaches this list the same way, so it is granted nothing a plugin could
   // not have.
-  const canvasFontCatalog = createCanvasFontCatalogService({
-    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
-  });
-  const resolveDesignFonts = (
-    block: Pick<CanvasDesignBlock, "fonts">,
-    provenance: CanvasProvenance,
-  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasExportService = new CanvasExportService({
     load: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(canvasId);

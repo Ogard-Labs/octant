@@ -623,4 +623,88 @@ describe("DesignStudio", () => {
     expect(current.frames[0]?.html).toContain("left: 130px");
     expect(current.frames[0]?.html).toContain("top: 100px");
   });
+
+  it("preserves non-px CSS units with calc() when applying positional deltas on resize or move", () => {
+    const responsiveBlock = decodeCanvasBlock({
+      blockId: "resize-units",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Responsive Units",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="card" style="position:absolute;left:50%;top:2rem;width:200px;height:120px">Card</div></section>',
+        },
+      ],
+    });
+    if (responsiveBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = responsiveBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container, rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const seedCardRect = () => {
+      const doc = container.querySelector("iframe")?.contentDocument;
+      if (doc === null || doc === undefined) return;
+      doc.body.innerHTML =
+        '<div class="octant-frame"><section data-octant-id="root"><div data-octant-id="card">Card</div></section></div>';
+      const cardEl = doc.querySelector('[data-octant-id="card"]');
+      if (cardEl !== null) {
+        Object.defineProperty(cardEl, "getBoundingClientRect", {
+          value: () => ({
+            left: 200,
+            top: 32,
+            right: 400,
+            bottom: 152,
+            width: 200,
+            height: 120,
+            x: 200,
+            y: 32,
+            toJSON: () => ({}),
+          }),
+        });
+      }
+    };
+    seedCardRect();
+
+    fireEvent.click(screen.getByTestId("design-layer-select-card"));
+    const nwHandle = screen.getByRole("button", { name: "Resize nw" });
+    // Default zoom is 0.6; dragging clientX/clientY by (+6, +6) shifts frame coords by (+10, +10).
+    fireEvent.pointerDown(nwHandle, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(nwHandle, { clientX: 106, clientY: 106, pointerId: 1 });
+    fireEvent.pointerUp(nwHandle, { clientX: 106, clientY: 106, pointerId: 1 });
+
+    expect(current.frames[0]?.html).toContain("left: calc(50% + 10px)");
+    expect(current.frames[0]?.html).toContain("top: calc(2rem + 10px)");
+
+    // Second drag collapses the existing calc() offset instead of nesting calc(calc(...)).
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    seedCardRect();
+    const nwHandleAgain = screen.getByRole("button", { name: "Resize nw" });
+    fireEvent.pointerDown(nwHandleAgain, { clientX: 100, clientY: 100, pointerId: 2 });
+    fireEvent.pointerMove(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 2 });
+    fireEvent.pointerUp(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 2 });
+
+    expect(current.frames[0]?.html).toContain("left: calc(50% + 20px)");
+    expect(current.frames[0]?.html).toContain("top: 2rem");
+    expect(current.frames[0]?.html).not.toContain("calc(calc(");
+  });
 });
