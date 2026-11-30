@@ -1,9 +1,25 @@
+// @vitest-environment jsdom
 import { contrastRatio } from "@octant/theme";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../design-system/theme";
 import { colorsForScheme } from "../../design-system/tokens";
 
+const { drawn } = vi.hoisted(() => ({
+  drawn: [] as Array<{
+    readonly markdown: string;
+    readonly onLinkPress: (event: { readonly url: string }) => void;
+  }>,
+}));
+
 vi.mock("expo-clipboard", () => ({ setStringAsync: async () => undefined }));
-vi.mock("react-native-enriched-markdown", () => ({ EnrichedMarkdownText: () => null }));
+vi.mock("react-native-enriched-markdown", () => ({
+  EnrichedMarkdownText: (props: (typeof drawn)[number]) => {
+    drawn.push(props);
+    return null;
+  },
+}));
 vi.mock("./PlainBlocks", () => ({ PlainBlocks: () => null, ReplyCode: () => null }));
 vi.mock("./useWhileHere", () => ({ useWhileHere: () => () => () => undefined }));
 vi.mock("../../design-system", async () => ({
@@ -32,4 +48,30 @@ it("draws a reply's task list in theme colours that read at 4.5:1 in light and d
       contrastRatio(task?.checkmarkColor ?? "", task?.checkedColor ?? ""),
     ).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+it("opens a file a Code reply cites when its link is pressed, and leaves web links to the browser", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const { MessageBlocks } = await import("./MessageBlocks.native");
+  const opened: string[] = [];
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(MessageBlocks, {
+          text: "Fixed in `apps/web/src/App.tsx:12`; see [the docs](https://example.com).",
+          tone: "assistant",
+          onOpenCitedFile: (path: string) => opened.push(path),
+        }),
+      ),
+    ),
+  );
+  const markdown = drawn.at(-1)?.markdown ?? "";
+  const fileLink = /\]\((#octant-file-[0-9a-f]+)\)/.exec(markdown)?.[1] ?? "";
+  act(() => drawn.at(-1)?.onLinkPress({ url: fileLink }));
+  act(() => drawn.at(-1)?.onLinkPress({ url: "https://example.com" }));
+  expect(opened).toEqual(["apps/web/src/App.tsx"]);
+  act(() => root.unmount());
 });

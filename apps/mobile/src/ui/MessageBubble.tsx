@@ -34,6 +34,11 @@ export interface MessageBubbleProps {
   readonly at?: string | undefined;
   /** The thread's Reply detail level; absent draws Low. */
   readonly replyDetail?: ReplyDetailLevel;
+  /**
+   * Opens a file the reply cites, by the path as it wrote it; given only
+   * where the host can place the path (a Code thread).
+   */
+  readonly onOpenCitedFile?: (path: string) => void;
 }
 
 type DisplayPart =
@@ -209,7 +214,13 @@ export function MessageBubble(props: MessageBubbleProps) {
                 {...heardAsOne(part.text, actions)}
                 {...(props.testID === undefined ? {} : { testID: `${props.testID}-prose` })}
               >
-                <MessageBlocks text={part.text} tone="assistant" />
+                <MessageBlocks
+                  {...(props.onOpenCitedFile === undefined
+                    ? {}
+                    : { onOpenCitedFile: props.onOpenCitedFile })}
+                  text={part.text}
+                  tone="assistant"
+                />
               </View>
             );
           })}

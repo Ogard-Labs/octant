@@ -13,6 +13,12 @@ export interface MessageBlocksProps {
   readonly text: string;
   readonly tone: "user" | "assistant";
   readonly testID?: string;
+  /**
+   * Opens a file the reply links or names in inline code, by the path as the
+   * reply wrote it. Only the system's own text draws those links; plain
+   * blocks leave the words as they are.
+   */
+  readonly onOpenCitedFile?: (path: string) => void;
 }
 
 function useBlockStyles(tone: MessageBlocksProps["tone"]) {

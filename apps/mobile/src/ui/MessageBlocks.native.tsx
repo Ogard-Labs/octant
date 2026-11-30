@@ -5,7 +5,7 @@ import { MOBILE_COPY } from "../copy";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
 import { PlainBlocks, ReplyCode, type MessageBlocksProps } from "./PlainBlocks";
-import { replySegments } from "./replyMarkdown";
+import { citedFilePathFromReplyLink, replySegments } from "./replyMarkdown";
 import { useWhileHere } from "./useWhileHere";
 
 /**
@@ -105,7 +105,17 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
 function Reply(props: MessageBlocksProps) {
   const { colors } = useTheme();
   const whileHere = useWhileHere();
-  const segments = useMemo(() => replySegments(props.text), [props.text]);
+  const openCitedFile = props.onOpenCitedFile;
+  const citesFiles = openCitedFile !== undefined;
+  const segments = useMemo(
+    () => replySegments(props.text, { citedFiles: citesFiles }),
+    [citesFiles, props.text],
+  );
+  const pressLink = (url: string) => {
+    const path = citedFilePathFromReplyLink(url);
+    if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
+    else offerLink(url, whileHere);
+  };
   const markdownStyle = useMemo(() => replyMarkdownStyle(colors), [colors]);
   return (
     <View style={{ gap: space.xs }} testID={props.testID ?? "mobile-message-blocks"}>
@@ -127,7 +137,7 @@ function Reply(props: MessageBlocksProps) {
             markdown={segment.markdown}
             markdownStyle={markdownStyle}
             onLinkLongPress={({ url }) => offerLink(url, whileHere)}
-            onLinkPress={({ url }) => offerLink(url, whileHere)}
+            onLinkPress={({ url }) => pressLink(url)}
             // The parser is given no picture; this is what it would be answered.
             resolveImageSource={() => ({ uri: "" })}
             selectable

@@ -12,6 +12,7 @@ export * from "./imageGenerationClient";
 export * from "./speechClient";
 export * from "./chatClient";
 export * from "./computerUseClient";
+export * from "./citedFile";
 export * from "./codeClient";
 export * from "./codeFileListingClient";
 export * from "./workMutationClient";

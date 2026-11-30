@@ -46,6 +46,9 @@ import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
+import { openCachedNativePreview } from "../surfaces/presentFilePreview";
+import { useCitedFiles } from "../surfaces/useCitedFiles";
+import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
@@ -849,6 +852,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
+  // A file a Code reply cites opens where the host places it; the host is
+  // asked only once the thread, and so its checkout, is known.
+  const citedFiles = useCitedFiles({
+    transport: offlineDemo ? undefined : transport,
+    threadId: selected?.mode === "code" ? selected.threadId : undefined,
+    checkoutId: code.thread === undefined ? undefined : String(code.thread.checkoutId),
+  });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
@@ -863,6 +873,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || selected?.mode !== "code"
       ? {}
       : { onOpenReview: () => openPanes("review") }),
+    ...(offlineDemo ||
+    transport === undefined ||
+    selected?.mode !== "code" ||
+    code.thread === undefined
+      ? {}
+      : { onOpenCitedFile: (path: string) => void citedFiles.open(path) }),
     replyDetail,
     turnActionsFor: turnActions.actionsFor,
     workTurns: work.turns,
@@ -2067,6 +2083,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </>
         )}
         <RewindSheet {...turnActions.sheet} />
+        <ImagePreviewModal
+          onClose={citedFiles.closeImage}
+          onOpenNativeViewer={
+            citedFiles.image === undefined
+              ? undefined
+              : () => {
+                  const image = citedFiles.image;
+                  if (image === undefined) return;
+                  void openCachedNativePreview(image, (message) =>
+                    Alert.alert(image.title, message),
+                  );
+                }
+          }
+          title={citedFiles.image?.title ?? ""}
+          uri={citedFiles.image?.uri}
+          visible={citedFiles.image !== undefined}
+        />
         <AttachSourceSheet
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}
