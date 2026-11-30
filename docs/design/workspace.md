@@ -3077,8 +3077,29 @@ Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
 states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation opened
-as an app-wide popover from the account menu, and
-opening it never changes the active Project or thread. Zen is a separate
+as an app-wide popover from the account menu, from the command palette's Open
+Navigator, or with its chord, and
+opening it never changes the active Project or thread. The account menu shows
+the Navigator row in every window that has a Navigator, before a model is
+chosen too: the popover then offers the model chooser in place and saves the
+choice as Navigator's default model, and it never picks a model itself. The
+popover shows the conversation with the Chat thread workspace, so a reply
+streams, renders as markdown, shows its tool activity and can be stopped.
+Opening Navigator is what creates the conversation, if the host has none, and
+puts it on the configured model; the composer names that model and offers no
+other, and **Change model** opens the setting. The popover is one surface: its
+head holds the name and three icon controls (read replies aloud, Change model,
+Close), the thread runs to the popover's edges on the head's inset, and the
+caret starts in the composer. The thread menu is not offered, because
+Navigator's conversation is not one to file, move or hand off. A turn is an
+ordinary Chat turn
+on that thread, and Navigator still has no command that changes app state.
+Inside Zen the chord and the palette entry open Zen's Navigator panel, which
+shows the same conversation once Zen has bound it to the space (maintainer
+decision, 2026-11-30). Rationale: the row was hidden until a model was set in
+Settings, so the popover's own "choose a model" state could not be reached from
+it, and a reply arrived only after its turn ended, as plain text behind a
+Refresh button. Zen is a separate
 presentation aggregate inside the same window, not a split-tree tab and not a
 fourth authority mode. Zen is a bundled plugin that is on by default. While it
 is off, the Zen keyboard chord does nothing, the account menu has no Zen row,
@@ -3689,7 +3710,7 @@ setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (its key, ⌘, in the Mac app, stands at the
 row's end; a browser has no such key and names none), Usage, Providers and
 Customize sidebar, then the destinations that wait in it, then Navigator,
-Archive, Zen mode and the tour. It opens beside the rail from the account face,
+Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge. Search is a compact in-place filter for the current mode's visible
 threads: the header's Search icon opens a Filter threads field under the
@@ -4548,7 +4569,7 @@ sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
 thread's Browser), Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
-action, Dock in the focus zone and Stop this Browser session, each only when it
+action, Dock on the Zen desk and Stop this Browser session, each only when it
 applies; the menu is absent when it would be empty. While a remote owner holds
 the page, **Reclaim locally** replaces Take over and Hand back as the trailing
 button, because a hand back is refused until the page is reclaimed. The profile
@@ -4627,7 +4648,12 @@ runtime reads overlap where independent.
 
 ### Zen
 
-Zen is a desk. Every card is a window: its title bar moves it, every edge and
+Zen is a desk: the place to follow several threads at once, from any mode,
+beside their terminals, a browser, a canvas and notes. No other surface mixes
+modes; a split tree holds one. The account menu, the command palette and
+Settings › Keybindings name it the Zen desk, and an empty space asks for
+threads to put side by side. Its calm ground, pictures and timer are how the
+desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
 on the one screen. **Tidy**, top right, re-tiles every window in reading order
@@ -4662,7 +4688,7 @@ does not print a stored ISO timestamp or a provider instance id.
 Zen's own chrome is one dock and one sheet. The dock is a row of icon keys,
 each named in a tooltip and to assistive technology: Threads, Add, Navigator,
 Appearance, then Hide and Exit Zen after a divider. Asking the Navigator lives
-in the Navigator panel, which has the field and shows the answer. Putting
+in the Navigator panel, which shows the conversation as a thread. Putting
 something on the desk is one destination, not two: the Add sheet shows each
 kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
 two that take a value, a timer's minutes and a link, as one line each. A panel
@@ -5066,6 +5092,11 @@ Redo. It is listed last among the actions, so a chord a person had already saved
 on another action keeps working. The other way round, a chord saved for Zen that
 another action also holds now stays with that action, and Settings marks Zen as
 the one that will not run.
+
+Navigator's default is `Mod+Shift+A`, held by no other default and no desktop
+menu item. It answers in a text field, because the composer is where a question
+usually occurs to a person and the chord types nothing there. It is listed after
+every earlier action, so a chord already saved on one of them stays with it.
 
 ### Command palette and agent-page strip
 

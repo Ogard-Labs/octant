@@ -4,29 +4,19 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OctantButton } from "../ui/base/OctantButton";
+import { navigatorConversation, navigatorSnapshot } from "./navigatorConversation.test-fixture";
 import { NavigatorPopover } from "./NavigatorPopover";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
 
-// The popover loads its panel when it opens. Loading it here keeps a cold
-// transform on a busy runner from counting against the wait for the dialog.
+// The popover loads its panel when it opens, and the panel loads the thread
+// workspace when it has a conversation. Loading both here keeps a cold
+// transform on a busy runner from counting against the wait for either.
 beforeAll(async () => {
   await import("./NavigatorPanel");
+  await import("../chat/ChatWorkspace");
 });
 
-function snapshot(): NavigatorAssistantSnapshot {
-  return {
-    status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
-    threadId: null,
-    transcript: [],
-    defaultProvider: {
-      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
-      modelId: "model-a",
-    },
-    imageInput: "supported",
-    visionReviewer: null,
-  } as unknown as NavigatorAssistantSnapshot;
-}
+const conversation = navigatorConversation();
 
 function Harness(props: {
   readonly onClose: () => void;
@@ -36,12 +26,16 @@ function Harness(props: {
   readonly snapshot?: NavigatorAssistantSnapshot;
 }) {
   const controller = useNavigatorAssistant({
-    snapshot: async () => props.snapshot ?? snapshot(),
-    execute: async () => ({ kind: "message-sent", snapshot: props.snapshot ?? snapshot() }),
+    snapshot: async () => props.snapshot ?? navigatorSnapshot(),
+    execute: async () => ({
+      kind: "conversation-opened",
+      snapshot: props.snapshot ?? navigatorSnapshot(),
+    }),
   });
   return (
     <NavigatorPopover
       controller={controller}
+      conversation={conversation}
       onClose={props.onClose}
       onOpenSettings={props.onOpenSettings}
       open={props.open}
@@ -51,7 +45,7 @@ function Harness(props: {
 }
 
 describe("NavigatorPopover", () => {
-  it("opens as an app-wide dialog and restores focus without needing a Project", async () => {
+  it("opens as an app-wide dialog with the caret in its composer and restores focus on close", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const opener = createRef<HTMLButtonElement>();
@@ -68,11 +62,9 @@ describe("NavigatorPopover", () => {
       "id",
       "navigator-popover",
     );
-    expect(await screen.findByText("Running on model-a")).toBeVisible();
-    const dialog = screen.getByRole("dialog", { name: "Navigator" });
-    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
-    expect(dialog).not.toHaveFocus();
-    expect(screen.getByLabelText("Message Navigator")).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+    // Opening Navigator is asking to type to it.
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
 
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledOnce();
@@ -96,15 +88,15 @@ describe("NavigatorPopover", () => {
         onClose={vi.fn()}
         onOpenSettings={onOpenSettings}
         open
-        snapshot={{
-          ...snapshot(),
+        snapshot={navigatorSnapshot({
           status: "unconfigured",
           defaultProvider: null,
-        }}
+          threadId: null,
+        })}
       />,
     );
 
-    expect(await screen.findByText("Navigator has no default model")).toBeVisible();
+    expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Navigator settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({
       section: "harness",

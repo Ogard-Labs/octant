@@ -9,67 +9,83 @@ import {
   speechTestInstances,
   speechTestSettings,
 } from "../voice/speechTestSupport";
+import { navigatorConversation, navigatorSnapshot } from "./navigatorConversation.test-fixture";
 import { NavigatorPanel } from "./NavigatorPanel";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
+
+// Read-aloud speaks what the host holds once a turn stops running. The thread
+// workspace and its stream are stood in for, so a test decides when that is.
+const chat = vi.hoisted(() => ({ running: false }));
+vi.mock("../chat/useChatController", () => ({
+  createChatReadCursorStore: () => ({}),
+  useChatController: () => ({
+    status: "ready",
+    retry: () => {},
+    activeView: {
+      thread: { providerInstanceId: "10000000-0000-4000-8000-000000000001", modelId: "model-a" },
+      turns: [{ attempts: [{ outcome: chat.running ? "streaming" : "completed" }] }],
+    },
+  }),
+}));
+vi.mock("../chat/ChatWorkspace", () => ({
+  ChatWorkspace: () => <p>Navigator conversation</p>,
+}));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  chat.running = false;
 });
 
 const TIMESTAMP = "2026-09-05T09:00:00.000Z" as UtcTimestamp;
 const LATER = "2026-09-05T09:00:05.000Z" as UtcTimestamp;
 
-function snapshot(
-  transcript: NavigatorAssistantSnapshot["transcript"],
-): NavigatorAssistantSnapshot {
+type Transcript = NavigatorAssistantSnapshot["transcript"];
+
+/** A Navigator whose host holds `before` until a turn settles, and `after` from then on. */
+function navigatorClient(before: Transcript, after: Transcript) {
+  let transcript = before;
+  const client: NavigatorAssistantClient = {
+    snapshot: async () => navigatorSnapshot({ transcript }),
+    execute: async () => ({
+      kind: "conversation-opened",
+      snapshot: navigatorSnapshot({ transcript }),
+    }),
+  };
   return {
-    status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
-    threadId: null,
-    transcript,
-    defaultProvider: {
-      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
-      modelId: "model-a",
+    client,
+    answer: () => {
+      transcript = after;
     },
-    imageInput: "supported",
-    visionReviewer: null,
-  } as NavigatorAssistantSnapshot;
+  };
 }
 
-/** A Navigator with nothing on screen that answers for the first time on send. */
-function emptyNavigatorClient(): NavigatorAssistantClient {
-  const existing = snapshot([]);
-  return {
-    snapshot: async () => existing,
-    execute: async () => ({
-      kind: "message-sent",
-      snapshot: snapshot([
-        { role: "user", text: "what now", createdAt: LATER },
-        { role: "assistant", text: "A first reply.", createdAt: LATER },
-      ]),
-    }),
-  } as unknown as NavigatorAssistantClient;
-}
+const ALREADY_ANSWERED: Transcript = [
+  { role: "user", text: "hi", createdAt: TIMESTAMP },
+  { role: "assistant", text: "Already on screen.", createdAt: TIMESTAMP },
+];
 
-/** A Navigator that already answered once and answers again on send. */
-function navigatorClient(): NavigatorAssistantClient {
-  const existing = snapshot([
-    { role: "user", text: "hi", createdAt: TIMESTAMP },
-    { role: "assistant", text: "Already on screen.", createdAt: TIMESTAMP },
+/** A Navigator that already answered once and answers again. */
+function answeredNavigator() {
+  return navigatorClient(ALREADY_ANSWERED, [
+    ...ALREADY_ANSWERED,
+    { role: "user", text: "what now", createdAt: LATER },
+    { role: "assistant", text: "A fresh reply.", createdAt: LATER },
   ]);
-  return {
-    snapshot: async () => existing,
-    execute: async () => ({
-      kind: "message-sent",
-      snapshot: snapshot([
-        ...existing.transcript,
-        { role: "user", text: "what now", createdAt: LATER },
-        { role: "assistant", text: "A fresh reply.", createdAt: LATER },
-      ]),
-    }),
-  } as unknown as NavigatorAssistantClient;
 }
+
+/** A Navigator with nothing on screen that answers for the first time. */
+function emptyNavigator() {
+  return navigatorClient(
+    [],
+    [
+      { role: "user", text: "what now", createdAt: LATER },
+      { role: "assistant", text: "A first reply.", createdAt: LATER },
+    ],
+  );
+}
+
+const conversation = navigatorConversation();
 
 function Harness(props: {
   readonly client: NavigatorAssistantClient;
@@ -83,9 +99,26 @@ function Harness(props: {
       instances={speechTestInstances()}
       settings={speechTestSettings({ synthesis: props.synthesisConfigured === true })}
     >
-      <NavigatorPanel controller={controller} onOpenSettings={() => {}} />
+      <NavigatorPanel
+        controller={controller}
+        conversation={conversation}
+        onOpenSettings={() => {}}
+      />
     </SpeechCapabilityProvider>
   );
+}
+
+/** One turn of the conversation: it runs, the host records the reply, it stops. */
+function runTurn(
+  navigator: ReturnType<typeof navigatorClient>,
+  rerender: (ui: React.ReactNode) => void,
+  ui: () => React.ReactNode,
+) {
+  chat.running = true;
+  rerender(ui());
+  navigator.answer();
+  chat.running = false;
+  rerender(ui());
 }
 
 function stubSystemVoice() {
@@ -107,24 +140,25 @@ function stubSystemVoice() {
 
 describe("Navigator read-aloud", () => {
   it("offers no read-aloud when neither a provider voice nor a system voice exists", async () => {
-    render(<Harness client={navigatorClient()} />);
-    await screen.findByRole("log", { name: "Navigator transcript" });
+    render(<Harness client={answeredNavigator().client} />);
+    await screen.findByText("Navigator conversation");
     expect(screen.queryByRole("button", { name: /Read replies aloud/ })).toBeNull();
   });
 
   it("reads only replies that arrive after it was switched on, with the system voice when no provider is set", async () => {
     const user = userEvent.setup();
     const { speak } = stubSystemVoice();
-    render(<Harness client={navigatorClient()} />);
-    await screen.findByRole("log", { name: "Navigator transcript" });
+    const navigator = answeredNavigator();
+    const ui = () => <Harness client={navigator.client} />;
+    const { rerender } = render(ui());
+    await screen.findByText("Navigator conversation");
 
     const toggle = screen.getByRole("button", { name: "Read replies aloud (system voice)" });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(speak).not.toHaveBeenCalled();
 
-    await user.type(screen.getByRole("textbox", { name: "Message Navigator" }), "what now");
-    await user.click(screen.getByRole("button", { name: "Send to Navigator" }));
+    runTurn(navigator, rerender, ui);
 
     await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
     expect((speak.mock.calls[0] as unknown as [{ text: string }])[0].text).toBe("A fresh reply.");
@@ -133,12 +167,13 @@ describe("Navigator read-aloud", () => {
   it("reads the first reply when read-aloud was switched on with an empty transcript", async () => {
     const user = userEvent.setup();
     const { speak } = stubSystemVoice();
-    render(<Harness client={emptyNavigatorClient()} />);
-    await screen.findByRole("log", { name: "Navigator transcript" });
+    const navigator = emptyNavigator();
+    const ui = () => <Harness client={navigator.client} />;
+    const { rerender } = render(ui());
+    await screen.findByText("Navigator conversation");
 
     await user.click(screen.getByRole("button", { name: "Read replies aloud (system voice)" }));
-    await user.type(screen.getByRole("textbox", { name: "Message Navigator" }), "what now");
-    await user.click(screen.getByRole("button", { name: "Send to Navigator" }));
+    runTurn(navigator, rerender, ui);
 
     await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
     expect((speak.mock.calls[0] as unknown as [{ text: string }])[0].text).toBe("A first reply.");
@@ -156,12 +191,13 @@ describe("Navigator read-aloud", () => {
       .spyOn(HTMLMediaElement.prototype, "play")
       .mockImplementation(async () => undefined);
     const { client, synthesize } = fakeSpeechClient();
-    render(<Harness client={navigatorClient()} speech={client} synthesisConfigured />);
-    await screen.findByRole("log", { name: "Navigator transcript" });
+    const navigator = answeredNavigator();
+    const ui = () => <Harness client={navigator.client} speech={client} synthesisConfigured />;
+    const { rerender } = render(ui());
+    await screen.findByText("Navigator conversation");
 
     await user.click(screen.getByRole("button", { name: "Read replies aloud" }));
-    await user.type(screen.getByRole("textbox", { name: "Message Navigator" }), "what now");
-    await user.click(screen.getByRole("button", { name: "Send to Navigator" }));
+    runTurn(navigator, rerender, ui);
 
     await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
     expect((synthesize.mock.calls[0] as unknown as [{ text: string }])[0].text).toBe(

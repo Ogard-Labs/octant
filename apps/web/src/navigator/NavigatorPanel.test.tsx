@@ -4,13 +4,19 @@ import {
 } from "@octant/client-runtime";
 import type {
   NavigatorAssistantCommand,
+  NavigatorAssistantModelRef,
   NavigatorAssistantSnapshot,
-  UtcTimestamp,
 } from "@octant/contracts";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NavigatorPanel } from "./NavigatorPanel";
+import {
+  NAVIGATOR_PROVIDER_ID,
+  NAVIGATOR_THREAD_ID,
+  navigatorConversation,
+  navigatorSnapshot,
+} from "./navigatorConversation.test-fixture";
+import { NavigatorPanel, type NavigatorConversationClients } from "./NavigatorPanel";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
 
 afterEach(cleanup);
@@ -21,7 +27,9 @@ afterEach(cleanup);
  */
 function Harness(props: {
   readonly client?: NavigatorAssistantClient;
+  readonly conversation?: NavigatorConversationClients;
   readonly enabled?: boolean;
+  readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   readonly onOpenSettings?: (target: { readonly section: string }) => void;
 }) {
   const controller = useNavigatorAssistant(
@@ -29,108 +37,96 @@ function Harness(props: {
     props.enabled === undefined ? undefined : { enabled: props.enabled },
   );
   return (
-    <NavigatorPanel controller={controller} onOpenSettings={props.onOpenSettings ?? (() => {})} />
+    <NavigatorPanel
+      controller={controller}
+      {...(props.conversation === undefined ? {} : { conversation: props.conversation })}
+      {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
+      onOpenSettings={props.onOpenSettings ?? (() => {})}
+    />
   );
-}
-
-const TIMESTAMP = "2026-08-15T09:00:00.000Z" as UtcTimestamp;
-
-function snapshot(overrides: Partial<NavigatorAssistantSnapshot> = {}): NavigatorAssistantSnapshot {
-  return {
-    status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
-    threadId: null,
-    transcript: [],
-    defaultProvider: {
-      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
-      modelId: "model-a",
-    },
-    imageInput: "supported",
-    visionReviewer: null,
-    ...overrides,
-  } as NavigatorAssistantSnapshot;
 }
 
 /** A client that answers with what the host said, and records what it was told. */
 function client(options: {
   readonly snapshot?: NavigatorAssistantSnapshot;
   readonly snapshotError?: unknown;
-  readonly onExecute?: (command: NavigatorAssistantCommand) => NavigatorAssistantSnapshot;
+  readonly opened?: NavigatorAssistantSnapshot;
 }): NavigatorAssistantClient & { readonly commands: NavigatorAssistantCommand[] } {
   const commands: NavigatorAssistantCommand[] = [];
   return {
     commands,
     snapshot: async () => {
       if (options.snapshotError !== undefined) throw options.snapshotError;
-      return options.snapshot ?? snapshot();
+      return options.snapshot ?? navigatorSnapshot();
     },
     execute: async (command) => {
       commands.push(command);
       return {
-        kind: "message-sent",
-        snapshot: options.onExecute?.(command) ?? options.snapshot ?? snapshot(),
+        kind: "conversation-opened",
+        snapshot: options.opened ?? options.snapshot ?? navigatorSnapshot(),
       };
     },
   };
 }
 
+const unconfigured = navigatorSnapshot({
+  status: "unconfigured",
+  defaultProvider: null,
+  threadId: null,
+});
+
 describe("NavigatorPanel", () => {
-  it("renders the host's Navigator conversation and sends through the client", async () => {
-    const user = userEvent.setup();
+  it("opens the host's conversation and shows it as a thread the person can message", async () => {
+    const requested: string[] = [];
+    // The host has no conversation until Navigator is opened.
     const navigator = client({
-      snapshot: snapshot({
-        transcript: [{ role: "user", text: "Earlier question", createdAt: TIMESTAMP }],
-      }),
-      onExecute: () =>
-        snapshot({
-          transcript: [
-            { role: "user", text: "Earlier question", createdAt: TIMESTAMP },
-            { role: "user", text: "Which model am I on?", createdAt: TIMESTAMP },
-            { role: "assistant", text: "model-a.", createdAt: TIMESTAMP },
-          ],
-        }),
+      snapshot: navigatorSnapshot({ threadId: null }),
+      opened: navigatorSnapshot(),
     });
 
-    render(<Harness client={navigator} />);
+    render(<Harness client={navigator} conversation={navigatorConversation(requested)} />);
 
-    // Settle on the revealed conversation rather than asserting against
-    // content a re-suspended boundary may only have hidden.
-    const transcript = await screen.findByRole("log", { name: "Navigator transcript" });
-    await waitFor(() => expect(transcript).toHaveTextContent("Earlier question"));
-
-    await user.type(screen.getByLabelText("Message Navigator"), "Which model am I on?");
-    await user.click(screen.getByRole("button", { name: "Send to Navigator" }));
-
-    expect(navigator.commands).toEqual([{ kind: "send-message", prompt: "Which model am I on?" }]);
-    await waitFor(() => expect(transcript).toHaveTextContent("model-a."));
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(navigator.commands).toEqual([{ kind: "open-conversation" }]);
   });
 
-  it("names the configured model it is running on", async () => {
-    render(<Harness client={client({})} />);
-
-    expect(await screen.findByText("Running on model-a")).toBeVisible();
-  });
-
-  it("offers the settings fix for an unconfigured Navigator instead of an empty transcript", async () => {
+  it("opens nothing and offers no composer until a model is chosen", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
-    render(
-      <Harness
-        client={client({ snapshot: snapshot({ status: "unconfigured", defaultProvider: null }) })}
-        onOpenSettings={onOpenSettings}
-      />,
-    );
+    const navigator = client({ snapshot: unconfigured });
+    render(<Harness client={navigator} onOpenSettings={onOpenSettings} />);
 
-    expect(await screen.findByText("Navigator has no default model")).toBeVisible();
-    // The configure state is not a blank conversation: there is no transcript
-    // at all, and the composer cannot spend a turn.
-    expect(screen.queryByRole("log", { name: "Navigator transcript" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Send to Navigator" })).toBeDisabled();
+    expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(navigator.commands).toEqual([]);
 
+    // A surface that cannot save the choice still names where it is made.
     await user.click(screen.getByRole("button", { name: "Open Navigator settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({
       section: "harness",
       setting: "default-model",
+    });
+  });
+
+  it("lets the person choose Navigator's model where they opened it", async () => {
+    const user = userEvent.setup();
+    const onChooseModel = vi.fn<(model: NavigatorAssistantModelRef) => void>();
+    render(
+      <Harness
+        client={client({ snapshot: unconfigured })}
+        conversation={navigatorConversation()}
+        onChooseModel={onChooseModel}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Navigator default model" }));
+    await user.click(screen.getByRole("option", { name: "Model A" }));
+
+    expect(onChooseModel).toHaveBeenCalledWith({
+      providerInstanceId: NAVIGATOR_PROVIDER_ID,
+      modelId: "model-a",
     });
   });
 
@@ -148,21 +144,22 @@ describe("NavigatorPanel", () => {
       />,
     );
 
-    expect(await screen.findByText("Navigator has no default model")).toBeVisible();
+    expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("waits to read Navigator until the window is a live workspace", async () => {
-    const snapshotFn = vi.fn(async () => snapshot());
+    const snapshotFn = vi.fn(async () => navigatorSnapshot());
     const navigator = client({});
     navigator.snapshot = snapshotFn;
     const { rerender } = render(<Harness client={navigator} enabled={false} />);
 
     expect(await screen.findByText("Reading Navigator readiness…")).toBeVisible();
     expect(snapshotFn).not.toHaveBeenCalled();
+    expect(navigator.commands).toEqual([]);
 
     rerender(<Harness client={navigator} enabled={true} />);
-    expect(await screen.findByText("Running on model-a")).toBeVisible();
+    await waitFor(() => expect(navigator.commands).toEqual([{ kind: "open-conversation" }]));
     expect(snapshotFn).toHaveBeenCalledOnce();
   });
 
@@ -194,31 +191,15 @@ describe("NavigatorPanel", () => {
             "unavailable",
           ),
         })}
+        conversation={navigatorConversation()}
       />,
     );
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Navigator is unavailable");
     expect(alert).toHaveTextContent("The Navigator conversation is unavailable.");
-    // Unavailable is not empty: no transcript and no composer are offered.
-    expect(screen.queryByRole("log", { name: "Navigator transcript" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Send to Navigator" })).toBeNull();
-  });
-
-  it("reports an empty conversation as empty, not as unavailable", async () => {
-    render(<Harness client={client({})} />);
-
-    expect(await screen.findByText("No messages yet. Ask Navigator anything.")).toBeVisible();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("reports a model that cannot read images rather than assuming it can", async () => {
-    render(<Harness client={client({ snapshot: snapshot({ imageInput: "unknown" }) })} />);
-
-    expect(await screen.findByText("Images unavailable")).toBeVisible();
-    expect(
-      screen.getByText("The Navigator model may not read images, and no image reviewer is set."),
-    ).toBeVisible();
+    // Unavailable is not empty: no conversation and no composer are offered.
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 
   it("says so plainly when the host serves no Navigator at all", async () => {

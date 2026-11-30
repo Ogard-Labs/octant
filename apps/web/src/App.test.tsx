@@ -21,7 +21,6 @@ import {
   type ProjectBootstrap,
   type ProviderRegistryCommand,
   type ProviderRegistryCommandResult,
-  type UtcTimestamp,
 } from "@octant/contracts";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
@@ -321,35 +320,25 @@ function codeHomeShellBootstrap(): ShellBootstrap {
   };
 }
 
-function navigatorAssistantClient(
-  transcript: NavigatorAssistantSnapshot["transcript"] = [],
-): NavigatorAssistantClient {
-  let current: NavigatorAssistantSnapshot["transcript"] = [...transcript];
-  const timestamp = "2026-08-15T09:00:00.000Z" as UtcTimestamp;
-  const snapshot = (): NavigatorAssistantSnapshot =>
-    ({
-      status: "ready",
-      settingsTarget: { section: "harness", setting: "default-model" },
-      threadId: null,
-      transcript: current,
-      defaultProvider: {
-        providerInstanceId: "00000000-0000-4000-8000-00000000b001",
-        modelId: "model-a",
-      },
-      imageInput: "supported",
-      visionReviewer: null,
-    }) as NavigatorAssistantSnapshot;
+/** A host with a Navigator on Model A; `opened` counts each time a surface opened it. */
+function navigatorAssistantClient(opened: { count: number }): NavigatorAssistantClient {
+  const snapshot = {
+    status: "ready",
+    settingsTarget: { section: "harness", setting: "default-model" },
+    threadId: null,
+    transcript: [],
+    defaultProvider: {
+      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
+      modelId: "model-a",
+    },
+    imageInput: "supported",
+    visionReviewer: null,
+  } as unknown as NavigatorAssistantSnapshot;
   return {
-    snapshot: async () => snapshot(),
-    execute: async (command) => {
-      if (command.kind === "send-message") {
-        current = [
-          ...current,
-          { role: "user", text: command.prompt, createdAt: timestamp },
-          { role: "assistant", text: `Answered: ${command.prompt}`, createdAt: timestamp },
-        ];
-      }
-      return { kind: "message-sent", snapshot: snapshot() };
+    snapshot: async () => snapshot,
+    execute: async () => {
+      opened.count += 1;
+      return { kind: "conversation-opened", snapshot };
     },
   };
 }
@@ -4130,18 +4119,13 @@ describe("App", () => {
 
   it("opens Navigator from the profile control without changing the active Project or thread", async () => {
     const user = userEvent.setup();
+    const opened = { count: 0 };
     render(
       <App
         codeClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        navigatorAssistantClient={navigatorAssistantClient([
-          {
-            role: "user",
-            text: "Earlier question",
-            createdAt: "2026-08-15T09:00:00.000Z" as never,
-          },
-        ])}
+        navigatorAssistantClient={navigatorAssistantClient(opened)}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         shellClient={client({
@@ -4160,27 +4144,21 @@ describe("App", () => {
 
     const navigator = await screen.findByRole("dialog", { name: "Navigator" });
     expect(navigator).toBeVisible();
-    expect(await within(navigator).findByText("Earlier question")).toBeVisible();
-    expect(within(navigator).getByText("Running on model-a")).toBeVisible();
-    expect(
-      screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
-    ).toBeVisible();
+    // Opening the popover is what asks the host for its conversation.
+    await waitFor(() => expect(opened.count).toBe(1));
+    // The dialog is modal, so the pane behind it leaves the accessibility
+    // tree while it is open; it is still the pane that was showing.
+    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
 
-    await user.type(within(navigator).getByLabelText("Message Navigator"), "Stay on this thread");
-    await user.click(within(navigator).getByRole("button", { name: "Send to Navigator" }));
-    expect(await within(navigator).findByText("Answered: Stay on this thread")).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
     expect(await screen.findByRole("dialog", { name: "Navigator" })).toBeVisible();
-    expect(screen.getByText("Answered: Stay on this thread")).toBeVisible();
-    expect(
-      screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
-    ).toBeVisible();
+    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {

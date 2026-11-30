@@ -1,30 +1,74 @@
-import type { NavigatorAssistantSnapshot, SettingsDeepLink } from "@octant/contracts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantInput } from "../ui/base/OctantInput";
-import { appendTranscript } from "../voice/appendTranscript";
-import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
+import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type {
+  NavigatorAssistantModelRef,
+  NavigatorAssistantSnapshot,
+  SettingsDeepLink,
+} from "@octant/contracts";
+import type { ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
+import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
+import type { PickerGroup } from "@octant/domain";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
+import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
   NavigatorAssistantState,
 } from "./useNavigatorAssistant";
-import { OctantAlert } from "../ui/base/OctantAlert";
+
+// The thread workspace is the largest thing either Navigator front shows, and
+// neither shows it until Navigator has a model and a conversation.
+const ChatWorkspace = lazy(() =>
+  import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
+);
+
+/**
+ * What a window lends Navigator so it can show its conversation as a thread:
+ * the Chat client the thread is read and sent through, and the models a person
+ * may choose from.
+ */
+export interface NavigatorConversationClients {
+  readonly chatClient: ChatClient;
+  readonly readCursorStore: ChatReadCursorStore;
+  readonly modelGroups: ReadonlyArray<PickerGroup>;
+  readonly providerSnapshot?: ProviderRegistrySnapshot;
+}
 
 export interface NavigatorPanelProps {
-  /**
-   * The shared Navigator reader. Both fronts are handed the same controller,
-   * so a turn sent from either is on screen in both without a re-read.
-   */
+  /** The shared Navigator reader. Both fronts are handed the same controller. */
   readonly controller: NavigatorAssistantController;
+  /**
+   * Absent on a surface that cannot show a Chat thread, which then says so
+   * rather than presenting an empty conversation.
+   */
+  readonly conversation?: NavigatorConversationClients;
+  /**
+   * True while a surface is still doing its own part of opening, such as Zen
+   * binding the conversation to its space. A turn sent before that would run
+   * without what the surface adds, so the composer waits for it.
+   */
+  readonly opening?: boolean;
+  /**
+   * Saves the model Navigator runs on. Absent on a surface that cannot write
+   * settings; it offers the Settings link instead.
+   */
+  readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   /** Deep-links into Settings. Navigator proposes the fix; the user applies it. */
   readonly onOpenSettings: (target: SettingsDeepLink) => void;
   readonly onClose?: () => void;
   /**
-   * Surface-specific content rendered above the conversation — Zen's inert
-   * recipe preview and its tool-capability notice. It is passed in rather than
-   * known here so the panel stays the shared conversation, not a switch over
-   * which front is showing it.
+   * Called when a turn of the conversation stops running, so a surface whose
+   * own state the turn's tools may have changed can read it again.
+   */
+  readonly onTurnSettled?: () => void;
+  /**
+   * Surface-specific content rendered above the conversation, such as Zen's
+   * tool-capability notice. It is passed in rather than known here so the
+   * panel stays the shared conversation, not a switch over which front is
+   * showing it.
    */
   readonly children?: ReactNode;
 }
@@ -32,18 +76,16 @@ export interface NavigatorPanelProps {
 /**
  * The Navigator surface.
  *
- * Navigator is host-owned: readiness, the bound conversation, and the model
- * every turn runs on all come from the host's snapshot, and this panel renders
- * exactly what it was told. Configuring a default model in Settings is what
- * moves this conversation onto that model, because the send below is the same
- * host command that pins it.
+ * Navigator is host-owned: readiness, the bound conversation, and the model it
+ * runs on all come from the host's snapshot. The conversation itself is shown
+ * with the same workspace every Chat thread uses, so a reply streams, renders
+ * as markdown, shows its tool activity and can be stopped.
  *
- * The panel has no mutation authority. Its only command is `send-message`;
- * every fix it offers is a deep link into Settings that the user applies.
+ * The panel has no mutation authority. It opens the host's conversation, and
+ * every turn is an ordinary Chat turn on that thread.
  */
 export function NavigatorPanel(props: NavigatorPanelProps) {
   const navigator = props.controller;
-  const [prompt, setPrompt] = useState("");
   const state = navigator.state;
   const readAloud = useReadAloud();
   const [readAloudOn, setReadAloudOn] = useState(false);
@@ -64,19 +106,98 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
     void readAloud.speak(latestReply.text);
   }, [latestReply, readAloud, readAloudOn]);
 
+  // Showing the panel is the explicit act that opens the conversation. It is
+  // repeated when the configured model changes under an open panel, because
+  // opening is what puts the thread on that model.
+  const configured = state.kind === "ready" ? state.snapshot.defaultProvider : null;
+  const configuredKey =
+    configured === null
+      ? undefined
+      : `${String(configured.providerInstanceId)}/${String(configured.modelId)}`;
+  const open = navigator.open;
+  useEffect(() => {
+    if (configuredKey !== undefined) void open();
+  }, [configuredKey, open]);
+
+  const refresh = navigator.refresh;
+  const onTurnSettled = props.onTurnSettled;
+  const turnSettled = useRef(() => {});
+  turnSettled.current = () => {
+    // The host's own reading of the conversation is what read-aloud speaks.
+    void refresh();
+    onTurnSettled?.();
+  };
+
+  const subtitle = describe(state);
+  const conversation = props.conversation;
+  const chooseModel = props.onChooseModel;
+  const canChooseHere =
+    chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
+
   return (
     <section aria-label="Navigator" className="navigator-panel">
       <header className="navigator-panel__header">
         <div>
           <h2>Navigator</h2>
-          <p>{describe(state)}</p>
+          {subtitle === undefined ? null : <p>{subtitle}</p>}
         </div>
-        {props.onClose === undefined ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="ghost">
-            Close
-          </OctantButton>
-        )}
+        <div className="navigator-panel__header-actions">
+          {state.kind === "ready" && readAloud.voice !== "none" ? (
+            <OctantIconButton
+              aria-pressed={readAloudOn}
+              label={
+                readAloud.voice === "provider"
+                  ? "Read replies aloud"
+                  : "Read replies aloud (system voice)"
+              }
+              onClick={() => {
+                const next = !readAloudOn;
+                setReadAloudOn(next);
+                lastHeardReply.current = latestReply?.key ?? null;
+                if (!next) readAloud.stop();
+              }}
+              type="button"
+            >
+              <Volume2 aria-hidden="true" />
+            </OctantIconButton>
+          ) : null}
+          {state.kind === "ready" ? (
+            <OctantIconButton
+              label="Change model"
+              onClick={() =>
+                props.onOpenSettings(navigatorSettingsTarget(state.snapshot.settingsTarget))
+              }
+              type="button"
+            >
+              <Settings aria-hidden="true" />
+            </OctantIconButton>
+          ) : null}
+          {props.onClose === undefined ? null : (
+            <OctantIconButton label="Close" onClick={props.onClose} type="button">
+              <X aria-hidden="true" />
+            </OctantIconButton>
+          )}
+        </div>
       </header>
+
+      {/* Reading is switched on in the header; this row exists only while a
+          reply is being spoken or a voice refused, so it costs the
+          conversation no room otherwise. */}
+      {state.kind === "ready" && (readAloud.speaking || readAloud.error !== undefined) ? (
+        <div className="navigator-panel__read-aloud">
+          {readAloud.speaking ? (
+            <>
+              <span role="status">Reading the reply aloud…</span>
+              <OctantButton onClick={readAloud.stop} size="sm" type="button" variant="ghost">
+                Stop reading
+              </OctantButton>
+            </>
+          ) : null}
+          {readAloud.error === undefined ? null : (
+            <OctantAlert tone="warning">{readAloud.error}</OctantAlert>
+          )}
+        </div>
+      ) : null}
 
       {props.children}
 
@@ -94,12 +215,23 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
 
       {state.kind === "unconfigured" ? (
         <div className="navigator-panel__notice" role="status">
-          <strong>Navigator has no default model</strong>
-          <p>
-            Choose the provider and model Navigator runs on. Until then it will not answer — it
-            never falls back to another configured model.
-          </p>
-          {state.settingsTarget === undefined ? null : (
+          <strong>Choose a model for Navigator</strong>
+          <p>Navigator answers on the model you choose. It never picks one for you.</p>
+          {canChooseHere ? (
+            <ComposerModelPicker
+              ariaLabel="Navigator default model"
+              groups={conversation.modelGroups}
+              menuSide="bottom"
+              onSelect={(selection) =>
+                chooseModel({
+                  providerInstanceId: selection.providerInstanceId,
+                  modelId: selection.modelId,
+                })
+              }
+              rememberChoice={false}
+              unselectedLabel="Choose model"
+            />
+          ) : (
             <OctantButton
               onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
               type="button"
@@ -130,158 +262,172 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         </OctantAlert>
       ) : null}
 
-      {state.kind === "ready" ? (
-        <ReadyNavigator
-          busy={navigator.busy}
-          onOpenSettings={props.onOpenSettings}
-          onRefresh={() => void navigator.refresh()}
-          snapshot={state.snapshot}
+      {state.kind !== "ready" ? null : conversation === undefined ? (
+        <p className="navigator-panel__notice" role="status">
+          This window cannot show Navigator's conversation.
+        </p>
+      ) : props.opening === true || state.snapshot.threadId === null ? (
+        <p className="navigator-panel__notice" role="status">
+          Opening Navigator…
+        </p>
+      ) : (
+        <NavigatorConversation
+          clients={conversation}
+          onTurnSettled={turnSettled}
+          threadId={state.snapshot.threadId}
         />
-      ) : null}
-
-      {state.kind === "ready" && readAloud.voice !== "none" ? (
-        <div className="navigator-panel__read-aloud">
-          <OctantButton
-            aria-pressed={readAloudOn}
-            onClick={() => {
-              const next = !readAloudOn;
-              setReadAloudOn(next);
-              lastHeardReply.current = latestReply?.key ?? null;
-              if (!next) readAloud.stop();
-            }}
-            size="sm"
-            type="button"
-            variant={readAloudOn ? "secondary" : "ghost"}
-          >
-            {readAloud.voice === "provider"
-              ? "Read replies aloud"
-              : "Read replies aloud (system voice)"}
-          </OctantButton>
-          {readAloud.speaking ? (
-            <OctantButton onClick={readAloud.stop} size="sm" type="button" variant="ghost">
-              Stop reading
-            </OctantButton>
-          ) : null}
-          {readAloud.error === undefined ? null : (
-            <OctantAlert tone="warning">{readAloud.error}</OctantAlert>
-          )}
-        </div>
-      ) : null}
-
-      {state.kind === "ready" || state.kind === "unconfigured" ? (
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = prompt.trim();
-            if (next.length === 0 || navigator.busy) return;
-            setPrompt("");
-            void navigator.send(next);
-          }}
-        >
-          <OctantInput
-            aria-label="Message Navigator"
-            disabled={state.kind === "unconfigured"}
-            onChange={(event) => setPrompt(event.currentTarget.value)}
-            placeholder="Ask Navigator…"
-            type="text"
-            value={prompt}
-          />
-          <ComposerVoiceButton
-            disabled={navigator.busy || state.kind === "unconfigured"}
-            onTranscript={(transcript) =>
-              setPrompt((current) => appendTranscript("navigator", current, transcript))
-            }
-          />
-          <OctantButton
-            disabled={navigator.busy || state.kind === "unconfigured"}
-            type="submit"
-            variant="default"
-          >
-            Send to Navigator
-          </OctantButton>
-        </form>
-      ) : null}
+      )}
     </section>
   );
 }
 
-function ReadyNavigator(props: {
-  readonly busy: boolean;
-  readonly onOpenSettings: (target: SettingsDeepLink) => void;
-  readonly onRefresh: () => void;
-  readonly snapshot: NavigatorAssistantSnapshot;
+/**
+ * Navigator's conversation, live, in the workspace every Chat thread uses.
+ *
+ * The controller is built from the host's bound thread id, so this streams the
+ * one Navigator conversation whatever the window behind it has open.
+ */
+function NavigatorConversation(props: {
+  readonly clients: NavigatorConversationClients;
+  readonly onTurnSettled: { readonly current: () => void };
+  readonly threadId: ChatThreadId;
 }) {
-  const { snapshot } = props;
-  // `unknown` is not `supported`: a model the host has not observed to read
-  // images is reported as unable to, and a configured reviewer is named as the
-  // thing that would cover it. Routing an image is slice 5; saying so honestly
-  // is this surface's job now.
-  const imagesUnsupported = snapshot.imageInput !== "supported";
+  const controller = useChatController({
+    // The App-level controller already refreshes navigation; this one only
+    // follows its own thread.
+    navigationRefreshMs: 0,
+    activeThreadId: props.threadId,
+    client: props.clients.chatClient,
+    readCursorStore: props.clients.readCursorStore,
+  });
+  const view = controller.activeView;
 
-  return (
-    <>
-      {imagesUnsupported ? (
-        <div className="navigator-panel__capability" role="status">
-          <strong>Images unavailable</strong>
-          <p>
-            {snapshot.visionReviewer === null
-              ? "The Navigator model may not read images, and no image reviewer is set."
-              : "The Navigator model may not read images. The image reviewer covers them."}
-          </p>
-          <OctantButton
-            onClick={() => props.onOpenSettings(navigatorSettingsTarget(snapshot.settingsTarget))}
-            type="button"
-            variant="secondary"
-          >
-            Open Navigator settings
-          </OctantButton>
-        </div>
-      ) : null}
+  const running = view !== undefined && hasRunningAttempt(view);
+  const wasRunning = useRef(false);
+  const settled = props.onTurnSettled;
+  useEffect(() => {
+    if (wasRunning.current && !running) settled.current();
+    wasRunning.current = running;
+  }, [running, settled]);
 
-      <div aria-label="Navigator transcript" className="navigator-panel__transcript" role="log">
-        {snapshot.transcript.length === 0 ? (
-          <p className="navigator-panel__empty">No messages yet. Ask Navigator anything.</p>
-        ) : (
-          snapshot.transcript.map((message, index) => (
-            <p
-              className={`navigator-panel__message navigator-panel__message--${message.role}`}
-              key={`${message.createdAt}-${index}`}
-            >
-              <strong>{message.role === "user" ? "You" : "Navigator"}</strong>
-              <span>{message.text}</span>
-            </p>
-          ))
-        )}
+  // The composer names the model the thread is on and offers no other. The
+  // host puts the thread on the configured model each time Navigator opens, so
+  // a model picked here would be undone the next time; the model is changed
+  // where it is saved.
+  const providerInstanceId = view?.thread.providerInstanceId;
+  const modelId = view?.thread.modelId;
+  const modelGroups = props.clients.modelGroups;
+  const ownModelGroups = useMemo(
+    () =>
+      providerInstanceId === undefined || modelId === undefined
+        ? []
+        : onlyModel(modelGroups, { providerInstanceId, modelId }),
+    [modelGroups, modelId, providerInstanceId],
+  );
+
+  // Opening Navigator is asking to type to it, so the caret lands in the
+  // composer once the conversation is on screen. Focus that has already moved
+  // to another part of the window (a Zen card being typed in) is left alone.
+  const frame = useRef<HTMLDivElement>(null);
+  const loaded = view !== undefined;
+
+  if (controller.status === "disconnected" && view === undefined) {
+    return (
+      <div className="navigator-panel__notice">
+        <OctantAlert tone="warning">
+          {controller.errorMessage ?? "Navigator's conversation could not be reached."}
+        </OctantAlert>
+        <OctantButton onClick={controller.retry} size="sm" type="button" variant="secondary">
+          Try again
+        </OctantButton>
       </div>
-
-      <OctantButton
-        disabled={props.busy}
-        onClick={props.onRefresh}
-        size="sm"
-        type="button"
-        variant="ghost"
+    );
+  }
+  return (
+    <div className="navigator-panel__conversation" ref={frame}>
+      <Suspense
+        fallback={
+          <p className="navigator-panel__notice" role="status">
+            Opening Navigator…
+          </p>
+        }
       >
-        Refresh conversation
-      </OctantButton>
-    </>
+        <ChatWorkspace
+          controller={controller}
+          narrow
+          providerGroups={ownModelGroups}
+          {...(props.clients.providerSnapshot === undefined
+            ? {}
+            : { providerSnapshot: props.clients.providerSnapshot })}
+        />
+        <ComposerFocus frame={frame} loaded={loaded} />
+      </Suspense>
+    </div>
   );
 }
 
-function describe(state: NavigatorAssistantState): string {
+/**
+ * Rendered after the workspace inside its Suspense boundary, so its effect
+ * runs only once the lazily loaded composer is in the document.
+ */
+function ComposerFocus(props: {
+  readonly frame: { readonly current: HTMLDivElement | null };
+  readonly loaded: boolean;
+}) {
+  const frame = props.frame;
+  const loaded = props.loaded;
+  useEffect(() => {
+    if (!loaded) return;
+    const panel = frame.current?.closest(".navigator-panel");
+    const focused = document.activeElement;
+    const elsewhere = focused !== null && focused !== document.body && !panel?.contains(focused);
+    if (elsewhere) return;
+    frame.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+  }, [frame, loaded]);
+  return null;
+}
+
+/** Whether a reply is queued or arriving on any turn of the conversation. */
+function hasRunningAttempt(view: ChatThreadView): boolean {
+  return view.turns.some((turn) =>
+    turn.attempts.some(
+      (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
+    ),
+  );
+}
+
+/** The picker groups narrowed to one model, keeping its provider's group. */
+function onlyModel(
+  groups: ReadonlyArray<PickerGroup>,
+  model: NavigatorAssistantModelRef,
+): ReadonlyArray<PickerGroup> {
+  return groups.flatMap((group) => {
+    if (String(group.instance.id) !== String(model.providerInstanceId)) return [];
+    const sections = group.sections
+      .map((section) => ({
+        ...section,
+        models: section.models.filter(
+          (picker) => String(picker.model.id) === String(model.modelId),
+        ),
+      }))
+      .filter((section) => section.models.length > 0);
+    return [{ ...group, sections }];
+  });
+}
+
+function describe(state: NavigatorAssistantState): string | undefined {
   switch (state.kind) {
     case "loading":
       return "Reading Navigator readiness…";
     case "unsupported":
       return "Not available on this computer";
-    case "unconfigured":
-      return "No default model configured";
     case "unavailable":
       return "Unavailable";
+    case "unconfigured":
     case "ready":
-      return state.snapshot.defaultProvider === null
-        ? "Ready"
-        : `Running on ${String(state.snapshot.defaultProvider.modelId)}`;
+      // The notice below says a model is needed; once there is one, the
+      // composer names it.
+      return undefined;
   }
 }
 

@@ -15,7 +15,6 @@ import {
   resolveAccessibilityFallbacks,
   validateGeometry,
   validateSafeUrl,
-  validateWidgetRecipe,
   validateLocalHostSource,
   ZenPolicyRejected,
   MAX_ZEN_ELEMENTS,
@@ -32,7 +31,6 @@ import type {
   ZenSpaceId,
   ZenElementId,
   ZenElementPayload,
-  ZenWidgetRecipeDraft,
   ZenSourceContext,
 } from "@octant/contracts/zen";
 import type { AggregateVersion } from "@octant/contracts/events";
@@ -888,42 +886,6 @@ describe("validateSafeUrl", () => {
 
   it("rejects javascript url", () => {
     expect(() => validateSafeUrl("javascript:alert(1)")).toThrow(ZenPolicyRejected);
-  });
-});
-
-describe("validateWidgetRecipe", () => {
-  it("accepts valid recipe", () => {
-    const recipe: ZenWidgetRecipeDraft = {
-      recipeId: makeId("77777777"),
-      name: "Focus Timer",
-      primitives: ["timer"],
-      fields: [],
-    };
-    expect(() => validateWidgetRecipe(recipe)).not.toThrow();
-  });
-
-  it("rejects recipe with script content", () => {
-    const recipe: ZenWidgetRecipeDraft = {
-      recipeId: makeId("77777777"),
-      name: "<script>alert(1)</script>",
-      primitives: ["notes"],
-      fields: [],
-    };
-    expect(() => validateWidgetRecipe(recipe)).toThrow(ZenPolicyRejected);
-  });
-
-  it("rejects an event handler attribute even after a long run of lookalikes", () => {
-    const draft = (name: string): ZenWidgetRecipeDraft => ({
-      recipeId: makeId("77777777"),
-      name,
-      primitives: ["notes"],
-      fields: [],
-    });
-    expect(() => validateWidgetRecipe(draft(`${"on".repeat(5000)} onclick = x`))).toThrow(
-      ZenPolicyRejected,
-    );
-    expect(() => validateWidgetRecipe(draft(`x${"on".repeat(5000)}`))).not.toThrow();
-    expect(() => validateWidgetRecipe(draft("on = 1"))).not.toThrow();
   });
 });
 

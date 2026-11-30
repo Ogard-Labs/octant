@@ -794,10 +794,10 @@ export function useZenController(options: UseZenControllerOptions) {
    * Re-read what is Zen's about the assistant surface.
    *
    * The turn itself belongs to the host's Navigator conversation, but what that
-   * turn may have proposed — a recipe preview, and the space version a
-   * confirmation is checked against — is Zen's, and only the host knows it. So
-   * a turn sent from either Zen front is followed by this read; without it the
-   * preview surface stays mounted over facts that never arrive.
+   * turn's tool calls did to this space (a card pinned, a window moved, the
+   * dimming changed) is Zen's, and only the host knows it. So a turn sent from
+   * either Zen front is followed by this read; without it the desk keeps
+   * showing the arrangement from before the turn.
    */
   const refreshAssistant = useCallback(async () => {
     if (client === undefined) return;
@@ -815,45 +815,6 @@ export function useZenController(options: UseZenControllerOptions) {
       }
     }
   }, [client]);
-
-  const confirmRecipePreview = useCallback(
-    async (action: "save" | "place") => {
-      if (
-        client === undefined ||
-        space === null ||
-        assistant?.recipePreview === undefined ||
-        assistant.recipePreview === null
-      ) {
-        return;
-      }
-      setPanelBusy(true);
-      try {
-        const result = await client.command({
-          command: "confirm-recipe-preview",
-          spaceId: space.spaceId,
-          previewId: assistant.recipePreview.previewId,
-          action,
-          expectedVersion: space.version,
-        });
-        if (!("result" in result && result.result === "mutation"))
-          throw new Error("Recipe confirmation failed.");
-        if (mounted.current) {
-          setSpace(result.space);
-          setAssistant(await client.assistant());
-          setMessage(action === "place" ? "Recipe placed in Zen." : "Recipe saved to Zen.");
-        }
-      } catch (error) {
-        if (mounted.current) {
-          setMessage(error instanceof Error ? error.message : "Recipe confirmation failed.");
-          const refreshed = await client.assistant().catch(() => null);
-          if (refreshed !== null) setAssistant(refreshed);
-        }
-      } finally {
-        if (mounted.current) setPanelBusy(false);
-      }
-    },
-    [assistant, client, space],
-  );
 
   const updateAppearance = useCallback(
     async (patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">) => {
@@ -1607,7 +1568,6 @@ export function useZenController(options: UseZenControllerOptions) {
     assistant,
     openAssistant,
     refreshAssistant,
-    confirmRecipePreview,
     updateAppearance,
     addTimer,
     timerAction,

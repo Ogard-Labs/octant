@@ -2,6 +2,7 @@ import { decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeWorkThreadId, type CodeOperationId, type ProjectId } from "@octant/contracts";
 import { memo, Suspense, useCallback, useMemo, useRef, type ReactNode } from "react";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
+import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { useNavigatorAssistant } from "../navigator/useNavigatorAssistant";
 import type { useProjectController } from "../projects/useProjectController";
 import {
@@ -44,6 +45,8 @@ export interface ZenContainerProps {
   /** Opens a thread in the shell; the Project browser's agent pages use it. */
   readonly onOpenThread?: (thread: CommandThread) => void;
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
+  /** What the window lends Navigator to show its conversation as a thread. */
+  readonly navigatorConversation?: NavigatorConversationClients;
   readonly serverUrl: string;
   readonly windowCapability: string;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
@@ -362,7 +365,6 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                   clients: zenLiveThreadClients,
                 })
               }
-              onConfirmRecipePreview={(action) => void zen.confirmRecipePreview(action)}
               onCreateReference={(url, label) =>
                 void zen.createReference(url, label).catch(() => undefined)
               }
@@ -372,6 +374,9 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
               onExpandBar={() => zen.setBarCollapsed(false)}
               onHideBar={() => zen.setBarCollapsed(true)}
               navigatorAssistant={navigatorAssistant}
+              {...(props.navigatorConversation === undefined
+                ? {}
+                : { navigatorConversation: props.navigatorConversation })}
               onAssistantTurn={() => zen.refreshAssistant()}
               onOpenAssistant={() => zen.openAssistant()}
               onOpenSettings={(target) => void actions.openSettings(target)}

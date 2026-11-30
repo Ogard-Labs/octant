@@ -580,12 +580,23 @@
   overscroll-behavior: contain;
 }
 
+/* Navigator draws to its own edges: its head and its conversation set their
+   insets, so the thread is the dialog's body and not a well inside it. */
 .navigator-popover {
   --octant-dialog-width: 480px;
   --octant-dialog-height: 640px;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* With a conversation the dialog holds its full height from the first
+   message on. Sized by its content it opened short and grew a step with
+   every reply. A notice alone stays as tall as the notice. */
+.navigator-popover:has(.navigator-panel__conversation) {
+  height: min(var(--octant-dialog-height), calc(100vh - 48px));
 }
 
 /* Thread utilities are complete work surfaces rather than cards inside the
@@ -1961,99 +1972,127 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   border-color: var(--octant-border-strong);
 }
 
-/* Navigator: the host-owned conversation, also embedded by Zen's assistant. */
+/* Navigator: the host-owned conversation, also embedded by Zen's assistant.
+   The panel is one surface. Its head and notices carry the inline inset; the
+   conversation runs edge to edge on the thread's own gutter. */
 .navigator-panel {
+  --navigator-inset: var(--oct-space-4);
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 12px;
   min-height: 0;
 }
 
 .navigator-panel__header {
   display: flex;
-  align-items: flex-start;
+  flex: none;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--oct-space-3);
+  min-height: 44px;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
 }
 
+/* The dialog's own title size is for a dialog about one question; here the
+   title is a pane's name over a conversation. */
 .navigator-panel__header h2 {
+  margin: 0;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
 }
 
 .navigator-panel__header p {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__notice,
-.navigator-panel__capability {
-  display: grid;
-  gap: var(--oct-space-1);
-  justify-items: start;
-  padding: var(--oct-space-3) 12px;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-}
-
-.navigator-panel__notice p,
-.navigator-panel__capability p {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__transcript {
-  display: grid;
-  gap: 8px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.navigator-panel__empty {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__message {
-  display: grid;
-  gap: 4px;
-  padding: var(--oct-space-3) 12px;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.navigator-panel__message span {
-  white-space: pre-wrap;
-}
-
-.navigator-panel form {
-  display: flex;
-  gap: 8px;
-}
-
-.navigator-panel form input {
-  min-width: 0;
-  flex: 1;
-}
-
-/* Read-aloud lives with the transcript it reads; the row keeps the toggle,
-   the stop control while speaking, and the reason when a voice refused. */
-.navigator-panel__read-aloud {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.navigator-panel__read-aloud p {
   margin: 0;
-  color: var(--octant-danger-text);
+  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 
-html[data-octant-increased-contrast="true"] .navigator-panel__notice,
-html[data-octant-increased-contrast="true"] .navigator-panel__capability {
-  border-color: var(--octant-border-strong);
+.navigator-panel__header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--oct-muted);
+}
+
+/* Reading aloud is on while its control is held down. */
+.navigator-panel__header-actions > [aria-pressed="true"] {
+  color: var(--oct-fg);
+  background: var(--octant-control);
+}
+
+.navigator-panel__notice {
+  display: grid;
+  gap: var(--oct-space-2);
+  justify-items: start;
+  margin: 0 var(--navigator-inset) var(--navigator-inset);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
+.navigator-panel__notice p {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+}
+
+/* The model chooser is the notice's one action. Its trigger is drawn for a
+   composer's foot, where it is a quiet label; alone here it read as a line of
+   text. */
+.navigator-panel__notice .composer-model-picker__trigger {
+  padding-inline: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  background: var(--octant-control);
+}
+
+.navigator-panel__notice .composer-model-picker__trigger:hover {
+  background: var(--octant-control-hover);
+}
+
+/* The conversation is a whole thread workspace: it takes the room the panel
+   has left and scrolls inside itself, so the composer stays at the bottom. */
+.navigator-panel__conversation {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The thread lays itself out on the window's gutter, which is 20px a side in
+   a wide window and nothing in a narrow one, where the pane supplies it. Here
+   the panel is the pane: the thread takes the head's inset at every width, so
+   its text starts under the title. */
+.navigator-panel__conversation {
+  --oct-thread-gutter: calc(var(--navigator-inset) * 2);
+  --oct-thread-column: calc(100% - var(--oct-thread-gutter));
+}
+
+/* The workspace paints the main window's page colour. Inside Navigator that
+   was a darker box set into the dialog, with the thread inset twice. */
+.navigator-panel__conversation .chat-workspace {
+  background: transparent;
+}
+
+/* The thread menu files, moves and hands off a conversation. Navigator's is
+   the host's own and is none of those things, and the row it stood on put an
+   empty band between the head and the first message. */
+.navigator-panel__conversation .chat-workspace__header {
+  display: none;
+}
+
+/* Shown only while a reply is being spoken or a voice refused. */
+.navigator-panel__read-aloud {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
 }
 
 /* A Browser with several pages: the pages' row, then the page itself. */

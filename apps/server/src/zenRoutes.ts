@@ -232,6 +232,11 @@ async function handleZenCommand(
   if (command.command === "add-element" && command.element.kind === "timer") {
     return failureResponse("Zen timer state is server-authoritative.", 400, origin);
   }
+  // Nothing creates a recipe card any more. A space saved before may still hold
+  // a recipe, and without this a caller could place a new card from it.
+  if (command.command === "add-element" && command.element.kind === "recipe") {
+    return failureResponse("Zen no longer places recipe cards.", 400, origin);
+  }
   if (command.command === "bind-assistant") {
     return failureResponse("Navigator binding is server-authoritative.", 400, origin);
   }

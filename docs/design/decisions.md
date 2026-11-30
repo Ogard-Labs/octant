@@ -59,7 +59,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 11      | 1            | 0                   |
-| [Workspace](#workspace)                                                               | 21        | 17      | 4            | 0                   |
+| [Workspace](#workspace)                                                               | 23        | 19      | 4            | 0                   |
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **327**   | **227** | **96**       | **4**               |
+| **All areas**                                                                         | **329**   | **229** | **96**       | **4**               |
 
 ## Principles and hard lines
 
@@ -838,7 +838,7 @@ Status: Built. Since: 2026-11-24. Detail: [Host reads and commands: Linear issue
 Zen's assistant arranges its window's Zen space through one family, `octant_zen`, offered only to the Chat thread bound as that space's assistant.
 
 - It reads layout, never element content, and every change names the version it applies to.
-- A recipe widget exists only after the person confirms a preview.
+- It creates only Notes, Checklist and Timer widgets. Nothing creates a recipe widget; a recipe card saved before stays readable and removable (maintainer decision, 2026-11-30).
 - Switching the Zen plugin off withholds the tool without deleting Zen data.
 
 Status: Built. Detail: [Architecture: Zen assistant tool](../architecture.md#zen-assistant-tool).
@@ -3246,8 +3246,32 @@ A remapped shortcut never runs alongside, or instead of, undo, redo, the clipboa
 
 - Settings › Keybindings refuses a global action on those chords; a saved override on one is reported and the default applies.
 - Zen's default chord is Mod+Shift+E (maintainer decision, 2026-11-24).
+- Navigator's default chord is Mod+Shift+A, and it answers in a text field (maintainer decision, 2026-11-30).
 
 Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](workspace.md#reserved-keybindings).
+
+### Navigator popover
+
+Navigator is one host-owned conversation, opened as an app-wide popover that shows it with the Chat thread workspace (maintainer decision, 2026-11-30).
+
+- The account menu offers Navigator in every window that has one, before a model is chosen too; the popover then offers the model chooser in place, and Navigator never picks a model itself.
+- Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
+- A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.
+- The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
+- The command palette's Open Navigator and the Navigator chord open it; inside Zen they open Zen's Navigator panel on the same conversation.
+- Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.
+
+Status: Built. Since: 2026-11-30. Detail: [Workspace: Context and usage](workspace.md#context-and-usage).
+
+### The Zen desk
+
+Zen is the desk for following several threads at once, from any mode, beside their terminals, a browser, a canvas and notes (maintainer decision, 2026-11-30).
+
+- The account menu, the command palette and Settings › Keybindings name it the Zen desk.
+- Its ground, pictures and timer are how the desk looks, not what it is for.
+- What the assistant may do to a space is the [Zen assistant tool](#zen-assistant-tool) decision.
+
+Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
 
 ## Start screen
 

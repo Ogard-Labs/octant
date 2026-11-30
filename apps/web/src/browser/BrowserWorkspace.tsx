@@ -1854,7 +1854,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : [
           {
             icon: <PanelRight aria-hidden="true" size={16} />,
-            label: "Dock in the focus zone",
+            label: "Dock on the Zen desk",
             value: "dock",
           },
         ]),

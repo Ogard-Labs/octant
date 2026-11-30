@@ -69,26 +69,22 @@ export const NavigatorAssistantSnapshot = Schema.Struct({
 });
 export type NavigatorAssistantSnapshot = typeof NavigatorAssistantSnapshot.Type;
 
-const NavigatorAssistantPrompt = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(100_000),
-);
-
 /**
- * Renderer commands for the Navigator surface. `send-message` appends a user
- * turn to the host-owned Navigator conversation through the ordinary Chat
- * turn pipeline. Navigator has no mutation commands: anything that would
- * change app state must go through the existing command surfaces after the
- * user confirms it, never through this endpoint.
+ * Renderer commands for the Navigator surface. `open-conversation` is the
+ * explicit act of opening Navigator: it creates the host-owned conversation if
+ * this host has none and puts it on the configured model, so the surface can
+ * show that thread with the shared Chat workspace. Turns are sent through the
+ * ordinary Chat commands, under Chat's own checks. Navigator has no mutation
+ * commands: anything that would change app state must go through the existing
+ * command surfaces after the user confirms it, never through this endpoint.
  */
 export const NavigatorAssistantCommand = Schema.Struct({
-  kind: Schema.Literal("send-message"),
-  prompt: NavigatorAssistantPrompt,
+  kind: Schema.Literal("open-conversation"),
 });
 export type NavigatorAssistantCommand = typeof NavigatorAssistantCommand.Type;
 
 export const NavigatorAssistantCommandResult = Schema.Struct({
-  kind: Schema.Literal("message-sent"),
+  kind: Schema.Literal("conversation-opened"),
   snapshot: NavigatorAssistantSnapshot,
 });
 export type NavigatorAssistantCommandResult = typeof NavigatorAssistantCommandResult.Type;

@@ -38,6 +38,8 @@ export interface OctantCommandSources {
   readonly onJumpToNextWaiting?: () => void;
   /** Opens Zen. Absent when this window cannot enter it. */
   readonly onOpenZen?: () => void;
+  /** Absent in a window that has no Navigator. */
+  readonly onOpenNavigator?: () => void;
   /** Shows or hides the sidebar, the same action as its chord and its button. */
   readonly onToggleSidebar?: () => void;
   /** The pages the rail and sidebar open, by the label they carry there. */
@@ -504,12 +506,21 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: sources.onOpenTodos },
     });
   }
+  if (sources.onOpenNavigator !== undefined) {
+    commands.push({
+      id: "workspace:navigator",
+      title: "Open Navigator",
+      group: "Workspace",
+      keywords: ["ask", "assistant", "help"],
+      action: { kind: "run", run: sources.onOpenNavigator },
+    });
+  }
   if (sources.onOpenZen !== undefined) {
     commands.push({
       id: "workspace:zen-mode",
-      title: "Toggle Zen mode",
+      title: "Toggle Zen desk",
       group: "Workspace",
-      keywords: ["focus", "zen"],
+      keywords: ["zen", "desk", "side by side", "focus"],
       action: { kind: "run", run: sources.onOpenZen },
     });
   }

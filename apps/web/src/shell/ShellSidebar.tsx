@@ -82,7 +82,7 @@ export interface ShellSidebarProps {
   readonly onAddFolder: () => void;
   readonly onOpenArchive?: () => void;
   readonly onOpenNavigator: () => void;
-  /** Absent until Navigator has a model, so the profile menu does not advertise it. */
+  /** False in a window that has no Navigator, so the profile menu does not offer one. */
   readonly navigatorAvailable?: boolean;
   readonly nativeHost?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;

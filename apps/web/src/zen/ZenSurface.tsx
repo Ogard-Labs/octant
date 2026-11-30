@@ -60,6 +60,7 @@ import type { CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
+import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import {
   UNSUPPORTED_NAVIGATOR_ASSISTANT,
   type NavigatorAssistantController,
@@ -257,13 +258,14 @@ export interface ZenSurfaceProps {
    * Navigator, which its assistant reports rather than papers over.
    */
   readonly navigatorAssistant?: NavigatorAssistantController;
+  /** What the window lends Navigator to show its conversation as a thread. */
+  readonly navigatorConversation?: NavigatorConversationClients;
   /**
-   * Re-reads what is Zen's about the assistant surface once a turn has been
-   * accepted. The conversation is the host's, but a recipe the turn proposed is
-   * Zen's, and nothing else asks the host for it.
+   * Re-reads what is Zen's about the assistant surface once a turn has stopped
+   * running. The conversation is the host's, but what the turn's tool calls
+   * did to this space is Zen's, and nothing else asks the host for it.
    */
   readonly onAssistantTurn?: () => void | Promise<void>;
-  readonly onConfirmRecipePreview?: (action: "save" | "place") => void;
   readonly onTimerAction?: (
     elementId: ZenElementPayload["elementId"],
     action: ZenTimerAction,
@@ -307,17 +309,13 @@ function useZenEffectiveAppearance(appearance: ZenAppearance): ZenAppearance {
 }
 
 export function ZenSurface(props: ZenSurfaceProps) {
-  const hostNavigator = props.navigatorAssistant ?? UNSUPPORTED_NAVIGATOR_ASSISTANT;
-  // Zen's fronts read and send through the host's one controller; what is added
-  // here is Zen's own follow-up read, so a recipe the turn proposed reaches the
-  // surface that is meant to show it.
-  const navigatorAssistant: NavigatorAssistantController = {
-    ...hostNavigator,
-    send: async (prompt) => {
-      await hostNavigator.send(prompt);
-      await props.onAssistantTurn?.();
-    },
-  };
+  const navigatorAssistant = props.navigatorAssistant ?? UNSUPPORTED_NAVIGATOR_ASSISTANT;
+  // What a turn's tool calls did to this space is Zen's to read; the
+  // conversation itself is the host's. Kept in a ref so the panel's settled
+  // effect does not re-run for a new callback identity.
+  const assistantTurn = useRef(props.onAssistantTurn);
+  assistantTurn.current = props.onAssistantTurn;
+  const onAssistantTurnSettled = useCallback(() => void assistantTurn.current?.(), []);
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
   const [interaction, setInteraction] = useState<ElementInteraction | null>(null);
   const [previewGeometry, setPreviewGeometry] = useState<
@@ -804,8 +802,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
       ) : null}
       {props.space.elements.length === 0 ? (
         <div className="zen-surface__empty">
-          <strong>Build your focus space</strong>
-          <span>Open Threads to pin active work, or Add a note, checklist, or timer.</span>
+          <strong>Put your threads side by side</strong>
+          <span>
+            Open Threads to pin the ones you are following, from any mode. Add brings a terminal, a
+            browser, notes, a checklist, or a timer.
+          </span>
         </div>
       ) : null}
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
@@ -1043,14 +1044,14 @@ export function ZenSurface(props: ZenSurfaceProps) {
       {props.assistantOpen ? (
         <div className="zen-surface__panel-anchor window-no-drag">
           <ZenAssistant
-            {...(props.panelBusy === undefined ? {} : { busy: props.panelBusy })}
             controller={navigatorAssistant}
+            {...(props.navigatorConversation === undefined
+              ? {}
+              : { conversation: props.navigatorConversation })}
+            onTurnSettled={onAssistantTurnSettled}
             onClose={() => props.onCloseAssistant?.()}
             onOpenSettings={(target) => props.onOpenSettings?.(target)}
             onOpenThreads={() => props.onOpenThreads?.()}
-            {...(props.onConfirmRecipePreview === undefined
-              ? {}
-              : { onConfirmRecipe: props.onConfirmRecipePreview })}
             snapshot={props.assistant ?? null}
           />
         </div>

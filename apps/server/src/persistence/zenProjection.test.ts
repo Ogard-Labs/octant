@@ -257,7 +257,7 @@ describe("Zen timer projection", () => {
     store.connection.close();
   });
 
-  it("replays saved recipe provenance exactly after a projection rebuild", () => {
+  it("replays a saved recipe and its placed card exactly after a projection rebuild", () => {
     const store = openStore();
     const initial = createZenSpace(windowId, LOCAL_HOST_ID);
     const assistantThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000311");
@@ -281,6 +281,21 @@ describe("Zen timer projection", () => {
           },
         },
       ],
+      // Recipes are no longer created, so the only recipe cards are ones a
+      // journal already holds; this is the shape a placed one was written in.
+      elements: [
+        {
+          elementId: "00000000-0000-4000-8000-000000000315" as never,
+          kind: "recipe",
+          recipeId: "00000000-0000-4000-8000-000000000313" as never,
+          state: { goal: "Ship" },
+          geometry: { x: 64, y: 96, width: 420, height: 300 },
+          zIndex: 1,
+          minimized: false,
+          locked: false,
+          title: "Release focus" as never,
+        },
+      ],
     };
 
     const committed = store.eventStore.append(recipeSpace, 0);
@@ -291,7 +306,9 @@ describe("Zen timer projection", () => {
       clock: () => now,
     });
 
-    expect(loadZenSpace(store.connection, committed.spaceId)?.recipes).toEqual(recipeSpace.recipes);
+    const replayed = loadZenSpace(store.connection, committed.spaceId);
+    expect(replayed?.recipes).toEqual(recipeSpace.recipes);
+    expect(replayed?.elements).toEqual(recipeSpace.elements);
     store.connection.close();
   });
 });

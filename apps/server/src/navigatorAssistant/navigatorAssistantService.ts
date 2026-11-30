@@ -38,7 +38,7 @@ export interface NavigatorAssistantThreadFacts {
 }
 
 /**
- * Navigator's window onto the existing Chat turn pipeline.
+ * Navigator's window onto Chat.
  *
  * Kept a port so Navigator never grows a second turn runtime: every method
  * maps onto a Chat command a user could have issued, and Chat keeps its own
@@ -58,12 +58,6 @@ export interface NavigatorAssistantChatPort {
     readonly expectedVersion: AggregateVersion;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
-  }): Promise<void>;
-  send(input: {
-    readonly threadId: ChatThreadId;
-    readonly expectedVersion: AggregateVersion;
-    readonly prompt: string;
-    readonly windowId: WindowId;
   }): Promise<void>;
 }
 
@@ -121,11 +115,12 @@ export class NavigatorAssistantServiceError extends Error {
  *
  * 1. The configured `defaultProvider` is what Navigator actually converses
  *    with. The conversation thread is created and then pinned to that pair
- *    through the ordinary `change-chat-provider` command, and every send
- *    re-asserts it, so changing the setting moves the next turn and a thread
- *    that drifted is re-pinned instead of quietly answering on another model.
+ *    through the ordinary `change-chat-provider` command each time a
+ *    surface opens it, so changing the setting moves the next turn and a
+ *    thread that drifted is re-pinned instead of quietly answering on another
+ *    model.
  * 2. No default model means Navigator reports `unconfigured` and refuses to
- *    send, with the settings deep link that fixes it. There is no fallback to
+ *    open, with the settings deep link that fixes it. There is no fallback to
  *    a Chat default: a silent substitution would make the Settings section
  *    claim something the runtime does not do.
  * 3. Image handling is decided by the shared domain policy over the observed
@@ -133,16 +128,14 @@ export class NavigatorAssistantServiceError extends Error {
  *    it does not restate the rule.
  *
  * This service has no mutation authority. Its whole command surface is
- * `send-message`; there is no command here that changes app state, so anything
+ * `open-conversation`; there is no command here that changes app state, so anything
  * Navigator suggests reaches the app only after the user runs it through the
  * existing command surfaces with their existing authority checks.
  *
  * What the conversation may do is decided elsewhere and per window: a window
  * whose user opened Zen's assistant has bound this conversation as that
  * window's Zen assistant surface, and Zen authorizes its own bounded tool
- * vocabulary against that binding. A recipe those tools propose is still inert
- * until the user confirms it, which is the propose-then-confirm shape the plan
- * requires of anything Navigator can reach.
+ * vocabulary against that binding.
  */
 export class NavigatorAssistantService {
   readonly #deps: NavigatorAssistantServiceDependencies;
@@ -218,22 +211,24 @@ export class NavigatorAssistantService {
     // The command union has exactly one member today. Keeping the switch means
     // a future member cannot be added without deciding its authority here.
     switch (command.kind) {
-      case "send-message":
-        return await this.#sendMessage(windowId, command.prompt);
+      case "open-conversation":
+        return await this.#openForSurface(windowId);
     }
   }
 
-  async #sendMessage(windowId: WindowId, prompt: string): Promise<NavigatorAssistantCommandResult> {
+  /**
+   * Open the conversation for a surface that is about to show it.
+   *
+   * The surface sends its turns through Chat, so this is the one place the
+   * configured model reaches the thread: it is pinned here, when Navigator is
+   * opened and again when the setting changes under an open surface, rather
+   * than on each send.
+   */
+  async #openForSurface(windowId: WindowId): Promise<NavigatorAssistantCommandResult> {
     const defaultProvider = this.#requireDefaultProvider();
     const conversation = await this.#ensureConversation();
-    const pinned = await this.#pinConfiguredModel(conversation, defaultProvider);
-    await this.#deps.chat.send({
-      threadId: pinned.threadId,
-      expectedVersion: pinned.version,
-      prompt,
-      windowId,
-    });
-    return { kind: "message-sent", snapshot: this.snapshot(windowId) };
+    await this.#pinConfiguredModel(conversation, defaultProvider);
+    return { kind: "conversation-opened", snapshot: this.snapshot(windowId) };
   }
 
   #requireDefaultProvider(): NavigatorAssistantModelRef {
@@ -241,7 +236,7 @@ export class NavigatorAssistantService {
     if (defaultProvider === undefined) {
       throw new NavigatorAssistantServiceError(
         "unconfigured",
-        "Navigator has no default model. Choose one in Settings before sending.",
+        "Navigator has no default model. Choose one before opening it.",
         NAVIGATOR_ASSISTANT_DEFAULT_MODEL_TARGET,
       );
     }
@@ -326,9 +321,9 @@ export class NavigatorAssistantService {
    *
    * A newly created thread carries whatever Chat's own default selection is,
    * and a thread bound before the setting changed carries the old pair, so
-   * this is re-asserted on every send through the same `change-chat-provider`
+   * this is re-asserted on every open through the same `change-chat-provider`
    * command a user would issue. A pair that will not stick is reported
-   * unavailable rather than sent anyway: answering on a model the user did not
+   * unavailable rather than opened anyway: answering on a model the user did not
    * configure is exactly the silent fallback the settings section rules out.
    */
   async #pinConfiguredModel(

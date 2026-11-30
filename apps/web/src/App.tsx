@@ -588,11 +588,13 @@ import { useAndroidEmulatorPaneOffer } from "./android/useAndroidEmulatorPaneOff
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
+import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
   useNavigatorAssistant,
 } from "./navigator/useNavigatorAssistant";
+import { useNavigatorShortcut } from "./navigator/useNavigatorShortcut";
 import { PERMISSION_MODE_LABEL } from "./code/PermissionModePicker";
 import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupControl";
 import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
@@ -4728,6 +4730,33 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
+  // What this window lends Navigator to show its conversation as a thread.
+  // The popover and Zen's assistant are two fronts on the one conversation, so
+  // both are handed the same clients.
+  const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
+    () =>
+      chatClient === undefined
+        ? undefined
+        : {
+            chatClient,
+            readCursorStore: chatReadCursorStore,
+            modelGroups: chatProviderGroups,
+            ...(providerController.snapshot === undefined
+              ? {}
+              : { providerSnapshot: providerController.snapshot }),
+          },
+    [chatClient, chatProviderGroups, chatReadCursorStore, providerController.snapshot],
+  );
+  // A window with no Navigator client has nothing to open; every other state,
+  // the one with no model chosen included, is somewhere the person can act.
+  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  // Inside Zen the shell is covered, and Zen's own Navigator panel is the
+  // front on the same conversation.
+  const openNavigatorHere = () => {
+    if (zen.active) void zen.openAssistant();
+    else openNavigator();
+  };
+  useNavigatorShortcut(openNavigatorHere, navigatorAvailable);
   useEffect(() => {
     const settings = chatController.bootstrap?.settings;
     if (settings === undefined) return;
@@ -9662,6 +9691,7 @@ function LaunchedShell(
           onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
         }),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
+    ...(navigatorAvailable ? { onOpenNavigator: openNavigatorHere } : {}),
     ...(zen.enabled
       ? {
           onOpenZen: () => {
@@ -9832,6 +9862,7 @@ function LaunchedShell(
       createCodeOperationId={createCodeOperationId}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       navigatorAssistant={navigatorAssistant}
+      {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}
@@ -9971,7 +10002,7 @@ function LaunchedShell(
                   todosCount={todosCount}
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
-                  navigatorAvailable={navigatorAssistant.state.kind === "ready"}
+                  navigatorAvailable={navigatorAvailable}
                   {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
                   {...(projectController.errorMessage === undefined
                     ? {}
@@ -10249,6 +10280,17 @@ function LaunchedShell(
                 </div>
                 <NavigatorPopover
                   controller={navigatorAssistant}
+                  {...(navigatorConversation === undefined
+                    ? {}
+                    : { conversation: navigatorConversation })}
+                  onChooseModel={(defaultProvider) =>
+                    void controller.updateSettings({
+                      navigatorAssistant: {
+                        ...controller.settings?.navigatorAssistant,
+                        defaultProvider,
+                      },
+                    })
+                  }
                   onClose={() => setNavigatorOpen(false)}
                   onOpenSettings={(target) => {
                     setNavigatorOpen(false);

@@ -99,7 +99,7 @@ describe("SidebarProfile", () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: "Account menu, Henrik" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Zen mode" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Zen desk" }));
     expect(onOpenZen).toHaveBeenCalledOnce();
   });
 
@@ -150,7 +150,7 @@ describe("SidebarProfile", () => {
     expect(agents).toHaveBeenCalledOnce();
   });
 
-  it("omits Navigator until the host has a model for it", async () => {
+  it("omits Navigator in a window that has none", async () => {
     const user = userEvent.setup();
     render(<SidebarProfile onOpenNavigator={vi.fn()} onOpenSettings={vi.fn()} profile={profile} />);
 
@@ -165,7 +165,7 @@ describe("SidebarProfile", () => {
 
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await screen.findByRole("menuitem", { name: "Settings" });
-    expect(screen.queryByRole("menuitem", { name: "Zen mode" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Zen desk" })).not.toBeInTheDocument();
   });
 
   it("opens the sidebar destination editor from the account menu", async () => {

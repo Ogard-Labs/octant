@@ -200,22 +200,42 @@
   background: var(--oct-fg-soft);
 }
 
-.zen-assistant__capability {
+/* Navigator's panel draws to the card's edges, as it does in its dialog, and
+   scrolls its conversation itself. A panel otherwise scrolls whole and holds
+   its rows at their content height, which let the thread grow past the card
+   and carried the composer off its foot. */
+.zen-assistant {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.zen-assistant:has(.navigator-panel__conversation) {
+  height: 640px;
+}
+
+.zen-assistant > .navigator-panel {
+  flex: 1 1 auto;
+}
+
+/* Whether the model can act on the space: a line under the head when it can,
+   and a notice with the way out when it cannot. */
+.zen-assistant .zen-assistant__capability {
+  flex: none;
+  margin: 0 var(--navigator-inset) var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.zen-assistant .zen-assistant__capability[role="status"] {
+  display: grid;
+  gap: var(--oct-space-2);
+  justify-items: start;
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-md);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
   background: var(--oct-fg-soft);
-}
-
-.zen-assistant form {
-  display: flex;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-4);
-}
-
-.zen-assistant form input {
-  min-width: 0;
-  flex: 1;
 }
 
 .zen-surface__manual-panel {
