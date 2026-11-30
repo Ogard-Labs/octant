@@ -767,7 +767,7 @@ export function DesignInspectorPanel({
                     type="button"
                     variant="ghost"
                   >
-                    <X aria-hidden="true" size={11} />
+                    <X aria-hidden="true" size={12} />
                   </OctantButton>
                 )}
               </span>
