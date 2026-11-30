@@ -334,6 +334,9 @@ export function RemoteShellView(props: RemoteShellViewProps) {
             (standing.actsAsHostPerson || standing.accessLevel !== undefined)
           }
           clients={clients}
+          confirmsOwnActions={
+            standing.actsAsHostPerson || standing.accessLevel === "approve-and-steer"
+          }
           connected={connected}
           extensionClient={extensionClient}
           {...(openedThread === undefined

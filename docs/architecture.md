@@ -20537,6 +20537,25 @@ approval-gated` command that undoes it. The terminal shows no one-time
     `actsAsHostPerson`, for a device the host's person paired only, so a client
     can say why a control is missing; like `actsAsHostPerson` it grants
     nothing.
+  - **A device confirms its own actions** (maintainer request, 2026-11-30).
+    Where a window confirms a Code action natively (staging, unstaging or
+    reversing hunks in Review, a Simulator action such as Allow input), a
+    device its person paired at Full or at Approve and steer confirms it on
+    its own screen: the paired browser's page, the phone's system alert.
+    `/api/code/operation-approvals/{challenges,confirmations,cancellations}`
+    run the same challenge and confirmation as the desktop's native prompt,
+    under the catalogue action `code.approve-own-action`, and mint a one-use
+    approval for the device's own scope, so it authorizes only that device's
+    next request for that exact effect and context. Read only, a device only
+    the hub introduced and an agent grant confirm nothing, and raising a
+    thread to Full access keeps its own path. Script in the device's page
+    could answer such a question, which is no more than the device's level
+    already lets it do: the native prompt protected no hard line for a
+    device, so it is not required of one (principle 6). In a Full-access
+    thread nothing asks. A thread's Simulator is its own catalogue action,
+    `simulator.operate` (`/api/apple/toolchain`), beside `simulator.observe`
+    (the live screen and recorded screenshots), so Approve and steer drives
+    it under the thread's access.
   - **Pause remote access and signing out other devices.** Pausing is a host
     setting journaled as `remote.access-pause-changed@1` with its actor. While
     it is on, the private listener refuses every paired device's session

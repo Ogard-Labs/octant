@@ -1373,11 +1373,13 @@ conversation, and one tool at a time opens beside it, or under it in a
 window narrower than 1200px (maintainer request, 2026-11-30): **Files**
 (below), **Review**, **Simulator** when the checkout holds an Xcode project,
 and **Browser**. Review is the desktop's Review of the checkout's changes,
-opened at the turn a changed-files card names; staging and reversing hunks
-run where the thread's access asks nothing, since a browser cannot give the
-desktop's native confirmation. Simulator and Browser are offered to a device the host's own
-person paired at Full, since both drive the computer for them. Simulator is
-the desktop's device pane over the session
+opened at the turn a changed-files card names. Staging and reversing hunks
+just run in a Full-access thread; below it, a device its person paired at
+Full or at Approve and steer confirms each on the page, where a window
+confirms natively ([Architecture: Remote clients](../architecture.md#security-and-authority)).
+Simulator is offered to those same devices, and Browser to a device the
+host's own person paired at Full, whose captures and prompts it reads.
+Simulator is the desktop's device pane over the session
 ([Device workbench](device-workbench.md#device-pane)); Browser is the
 thread's Browser drawn live, which the person takes over and hands back as
 the desktop's Browser tool does for a paired device. A citation in a reply

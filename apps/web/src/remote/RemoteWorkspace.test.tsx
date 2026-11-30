@@ -519,18 +519,66 @@ describe("RemoteWorkspace", () => {
     const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
     fireEvent.click(await within(tools).findByRole("button", { name: "Simulator" }));
     expect(await screen.findByRole("region", { name: "Simulator" })).toBeVisible();
-    await waitFor(() =>
-      expect(discover).toHaveBeenCalledWith(
-        expect.objectContaining({ projectPath: "Divetools.xcodeproj", threadId: coordinator.id }),
-        expect.anything(),
-      ),
+    // The pane loads lazily, which took over a second with other suites running.
+    await waitFor(
+      () =>
+        expect(discover).toHaveBeenCalledWith(
+          expect.objectContaining({ projectPath: "Divetools.xcodeproj", threadId: coordinator.id }),
+          expect.anything(),
+        ),
+      { timeout: 5_000 },
     );
     // One tool beside the thread at a time.
     fireEvent.click(within(tools).getByRole("button", { name: "Browser" }));
     expect(await screen.findByRole("region", { name: "Browser" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Simulator" })).toBeNull();
 
-    // A session that is not the host's person is offered neither.
+    // A device its person paired at Approve and steer drives the Simulator
+    // too, confirming its own actions on the page; the Browser's captures
+    // and prompts stay the person's.
+    const steerProjects = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [
+          {
+            id: coordinator.projectId,
+            type: "code",
+            name: "Backlog",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            binding: { canonicalRoot: "/repositories/backlog" },
+            bindingRevisionId: coordinator.bindingRevisionId,
+            codeAccessPersistence: "current-session",
+          },
+        ],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    rerender(
+      <RemoteWorkspace
+        clients={{
+          ...clients,
+          project: steerProjects,
+          codeFileListing,
+          appleToolchain,
+          browserAutomation,
+        }}
+        confirmsOwnActions
+        connected
+        mode="code"
+      />,
+    );
+    const steerTools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    expect(await within(steerTools).findByRole("button", { name: "Simulator" })).toBeVisible();
+    expect(within(steerTools).queryByRole("button", { name: "Browser" })).toBeNull();
+
+    // A session its person did not pair at Full or Approve and steer is offered neither.
     rerender(
       <RemoteWorkspace
         clients={{ ...clients, codeFileListing, appleToolchain, browserAutomation }}

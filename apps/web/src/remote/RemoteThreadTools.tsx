@@ -10,6 +10,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
 import { dockTabIds } from "../dockModules/workspaceDockTab";
+import type { DeviceApprovals } from "./deviceApprovals";
 
 const AppleWorkbenchSurface = lazy(() =>
   import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
@@ -54,13 +55,14 @@ export function RemoteThreadToolPanel(props: {
  * A Code thread's iOS Simulator over the device session: the destinations,
  * the live screen and the input, the same workbench a window draws. The live
  * view needs the Octant desktop app on the Mac, which the host says when it
- * is missing. Input runs where the thread's access allows it; an approval the
- * desktop asks natively is not offered here.
+ * is missing. In a Full-access thread input just runs; below it, the device
+ * confirms on this page what a window would confirm natively.
  */
 export function RemoteCodeSimulator(props: {
   readonly controller: CodeController;
   readonly client: AppleToolchainClient;
   readonly project: AppleProjectEntry;
+  readonly requestApproval?: DeviceApprovals["apple"];
 }) {
   const view = props.controller.activeView;
   const tab = useMemo(() => {
@@ -86,6 +88,7 @@ export function RemoteCodeSimulator(props: {
         client={props.client}
         createUuid={() => crypto.randomUUID()}
         liveViewOverSession
+        {...(props.requestApproval === undefined ? {} : { requestApproval: props.requestApproval })}
         tab={tab}
         thread={view.thread}
       />
@@ -96,13 +99,14 @@ export function RemoteCodeSimulator(props: {
 /**
  * A Code thread's changes over the device session: the same Review a window
  * draws, file by file, with the turn a card named. Staging and reversing
- * hunks run where the thread's access asks nothing; a desktop's native
- * confirmation is not offered here.
+ * hunks just run in a Full-access thread; below it, the device confirms each
+ * on this page, where a window would confirm natively.
  */
 export function RemoteCodeReview(props: {
   readonly controller: CodeController;
   readonly listingClient?: CodeFileListingClient;
   readonly requestedFile?: CodeReviewFileRequest;
+  readonly requestApproval?: DeviceApprovals["operation"];
 }) {
   const view = props.controller.activeView;
   if (view === undefined) return <OctantEmpty state="loading" title="Loading changes" />;
@@ -118,6 +122,7 @@ export function RemoteCodeReview(props: {
         {...(props.requestedFile === undefined
           ? {}
           : { requestedCodeReviewFile: props.requestedFile })}
+        {...(props.requestApproval === undefined ? {} : { requestApproval: props.requestApproval })}
         threadId={view.thread.id}
         view={view}
         {...(props.listingClient === undefined ? {} : { watchClient: props.listingClient })}

@@ -136,6 +136,26 @@
   flex: 1 1 auto;
 }
 
+/* Why the computer refused the last confirmation this device asked for. It
+   sits above the tool at its own height; the tool keeps the rest. */
+.remote-thread-tool__body > .device-approval__refusal {
+  flex: 0 0 auto;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+/* The action a device confirms, as the computer worded it: its lines (a
+   hunk's file and range, a Simulator action) kept as written, scrolling
+   when long. */
+.device-approval__detail {
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  white-space: pre-wrap;
+}
+
 /* A coordinator's proposed workers sit above the thread in its frame. Left to
    the frame, a short thread let the grid stretch their row and spread each
    card's lines apart, the first card met the frame's top edge, and in dark a
