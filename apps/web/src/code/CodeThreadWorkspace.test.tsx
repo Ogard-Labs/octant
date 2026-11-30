@@ -458,7 +458,9 @@ describe("Code host queue", () => {
     await user.type(composer, "Second");
     expect(host.execute).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    expect(await screen.findByRole("button", { name: "2 queued" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
+    );
     rerender(
       <CodeThreadWorkspace
         messageQueueClient={host}

@@ -1,150 +1,96 @@
-/* The queue stands on the page above the composer's box, on the box's own
-   edges, and draws no box of its own: one header line (the count, a hold
-   mark, the one control for its flow), the hold sentence, then the waiting
-   messages as list rows with their actions as 24px squares at the trailing
-   edge. Inside the box it was a card within the composer, with five text
-   buttons under every message (maintainer request, 2026-11-30). */
+/* The messages the host holds for this thread, on the page above the
+   composer's box: each one a person's bubble where it will be sent, dashed
+   while it waits, with its controls under it. */
 .thread-message-queue {
   display: grid;
-  gap: 2px;
-  padding-inline: var(--oct-composer-inset);
+  min-width: 0;
+  gap: var(--oct-space-1);
   padding-block-end: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: var(--oct-leading-detail);
 }
 /* The thread's connection notice speaks for the lost connection; the queue only
    steps back while its controls cannot act. */
 .thread-message-queue[data-connection="lost"] {
   opacity: 0.6;
 }
-.thread-message-queue__heading {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-.thread-message-queue__toggle,
-.thread-message-queue__flow {
-  font-size: inherit;
-}
-.thread-message-queue__toggle[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-/* The hold is a state of the queue, so it is a mark and two words in the
-   warning ink beside the count, never a second box with a button of its own. */
-.thread-message-queue__hold {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--octant-warning-text);
-  white-space: nowrap;
-}
-.thread-message-queue__flow {
-  margin-inline-start: auto;
-}
-/* Sentences stand on the count's own edge: the toggle's 8px of padding. */
-.thread-message-queue__note {
-  margin: 0;
-  padding-inline: var(--oct-space-2);
-  max-width: 68ch;
-}
-.thread-message-queue__check {
-  justify-self: start;
-  margin-inline-start: var(--oct-space-2);
-}
 .thread-message-queue ol {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-2);
   margin: 0;
   padding: 0;
+  list-style: none;
+  /* A long queue scrolls in place and never pushes the thread off the window. */
   max-height: min(22rem, 40vh);
   overflow-y: auto;
   overscroll-behavior: contain;
-  list-style: none;
 }
-.thread-message-queue ol[hidden] {
+.thread-message-queue ol:empty {
   display: none;
 }
-.thread-message-queue__item {
+.thread-message-queue li {
   display: grid;
-  grid-template-columns: var(--oct-space-4) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-}
-.thread-message-queue__item:hover,
-.thread-message-queue__item:focus-within {
-  background: var(--oct-wash-hover);
-}
-/* The place in line, in tabular digits on the first line's own leading. */
-.thread-message-queue__position {
-  padding-block: 2px;
-  color: var(--octant-text-muted);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-.thread-message-queue__body {
-  display: grid;
-  min-width: 0;
+  justify-items: end;
   gap: 2px;
-  padding-block: 2px;
+  min-width: 0;
 }
-/* A long message shows its first three lines; Edit opens the rest. */
-.thread-message-queue__prompt {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  color: var(--octant-text-primary);
+/* The sent bubble's measure and type, without its fill: a dashed edge says
+   the message has not gone yet. */
+.thread-message-queue__bubble {
+  max-width: min(80%, 620px);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 1px dashed var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-md);
+  font-family: var(--oct-font-transcript);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-leading-body);
   overflow-wrap: anywhere;
+}
+.thread-message-queue__bubble p {
+  margin: 0;
   white-space: pre-wrap;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  max-height: 8rem;
+  overflow: auto;
+}
+/* Under the bubble at its trailing edge: what the message waits on, then
+   Send now in words and the rest as icons. The queue's own line sits the same
+   way: why it is held, then its one pause or resume. */
+.thread-message-queue__actions,
+.thread-message-queue__state {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .thread-message-queue__facts {
   display: flex;
   flex-wrap: wrap;
+  gap: 0 var(--oct-space-2);
   margin: 0;
+  padding-inline-end: var(--oct-space-2);
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-meta);
 }
 .thread-message-queue__facts:empty {
   display: none;
 }
-.thread-message-queue__facts > span + span::before {
-  content: "·";
-  margin-inline: var(--oct-space-1);
-}
-.thread-message-queue__actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--octant-text-muted);
-}
-.thread-message-queue__actions[hidden] {
-  display: none;
-}
-/* An action that cannot act keeps its square and steps well back: at the
-   button's own 0.75 a dimmed arrow in the muted ink read as one that works. */
-.thread-message-queue__actions > :disabled {
-  opacity: 0.35;
-}
 .thread-message-queue__edit {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+  width: min(80%, 620px);
+  min-width: 0;
 }
-.thread-message-queue__edit .thread-message-queue__note {
-  padding-inline: 0;
+.thread-message-queue__edit > p {
+  margin: 0;
 }
-.thread-message-queue__edit-answers {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
+.thread-message-queue__state {
+  gap: 0 var(--oct-space-2);
+}
+.thread-message-queue__state p,
+.thread-message-queue__note {
+  margin: 0;
+  color: var(--octant-text-muted);
+  text-align: end;
 }
 /* A message steered into a running turn says so above its bubble. */
 .turn-user__steered {

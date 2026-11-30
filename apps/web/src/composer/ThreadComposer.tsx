@@ -373,7 +373,12 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // attach, the prompt, the microphone and send. With the model, the access
   // level and the context ring in a toolbar inside it, it was a third taller
   // than its prompt and read as a form; those describe the thread, so they
-  // stand on the page under the box with the thread's other facts.
+  // stand on the page under the box with the thread's other facts. What the
+  // thread still holds (its waiting line, a saved session, the messages the
+  // host accepted) stands on the page above the box for the same reason:
+  // inside it, three queued messages and their controls made the box a panel
+  // five rows tall with the prompt as its last line (maintainer request,
+  // 2026-11-30).
   const message = (
     <>
       {props.chips}
@@ -502,12 +507,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             </span>
           </div>
         )}
-        {held ? null : noticeCard}
-        {/* The waiting messages are the thread's, not part of the message being
-            written, so they stand on the page above the box. Inside it they
-            were a second card in the composer, and an empty prompt under them
-            grew to the tall layout. */}
         {held ? null : props.queue}
+        {held ? null : noticeCard}
         {held ? null : (
           <div className="thread-composer__surface" ref={surfaceRef}>
             {dropActive ? <ComposerThreadDropCue /> : null}
