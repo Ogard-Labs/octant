@@ -2068,11 +2068,9 @@ The kit is `settings/primitives.tsx`; contents are in
   or removed protection opens by itself. Search and deep links open the fold
   holding their row and focus it (maintainer request, 2026-11-11).
 - **Titlebar**: the shared Settings titlebar has no bottom rule, because the
-  strip it bounded is empty and read as a bar. Its controls stand on the
-  reading column's edges at every width (the gutter while the column fills
-  the page, the column's own inset once it is centred), and in the sheet on
-  the line of the rail's title; the close control's glyph, not its box, ends
-  on the column's right edge.
+  strip it bounded is empty and read as a bar. In the sheet its last control
+  is the sheet's close, in the sheet's top right corner: the glyph 20px in
+  from the top and from the right edge, on the line of the rail's title.
 - **Rhythm**: a 32px gutter, 24px between sections, 48px under the last, 12px
   under a label and under a note.
 - **Actions**: the secondary button; one main action may be primary; extras

@@ -278,31 +278,26 @@ describe("the shell's edges and gaps", () => {
     expect(rule(settings, ".settings-view__content-inner")).toMatch(
       /padding:\s*var\(--oct-space-12\) var\(--oct-settings-gutter\) var\(--oct-space-12\)/,
     );
-    expect(settings).not.toMatch(
-      /settings-view--sheet \.settings-view__workspace-titlebar \{\s*padding-inline-end/,
+    expect(settings).toMatch(
+      /\.settings-view__workspace-titlebar \{[^}]*padding:\s*0 var\(--oct-settings-gutter\);/,
     );
   });
 
-  it("stands the Settings band's controls on the reading column's edges at every width, the close glyph on its right edge", () => {
-    // The gutter while the column fills the page, and the column's own inset
-    // once it is centred in a wider one. With the gutter alone, the sheet's
-    // close control stood 32px outside the cards at 1280px.
-    expect(settings.replace(/\s+/g, " ")).toMatch(
-      /\.settings-view__workspace-titlebar \{[^}]*padding: 0 max\(var\(--oct-settings-gutter\), calc\(\(100% - var\(--oct-settings-reading-width\)\) \/ 2\)\);/,
-    );
-    // In the sheet the band takes the rail head's inset from the top, so the
-    // close control stands on the line of the rail's "Settings" title.
+  it("stands the Settings sheet's close control in its top right corner, as far from the right edge as from the top", () => {
+    const band = rule(settings, ".settings-view--sheet .settings-view__workspace-titlebar");
+    // The rail head's inset from the top, so the control is on the line of
+    // the rail's "Settings" title...
     expect(rule(settings, ".settings-view--sheet .settings-view__sidebar-content")).toContain(
       "padding-top: var(--oct-space-3);",
     );
-    expect(rule(settings, ".settings-view--sheet .settings-view__workspace-titlebar")).toContain(
-      "padding-top: var(--oct-space-3);",
+    expect(band).toContain("padding-top: var(--oct-space-3);");
+    // ...and the same 14px from the right edge that its box then stands from
+    // the top: that inset and the 2px a 28px button stands inside a 32px line.
+    expect(band).toContain(
+      "padding-inline-end: calc(var(--oct-space-3) + var(--oct-space-1) / 2);",
     );
-    // A ghost button shows only its glyph at rest, so the glyph, not the
-    // button's box, ends on the edge.
-    expect(rule(settings, ".settings-view__close")).toMatch(
-      /margin-inline-end:\s*calc\(\(var\(--oct-icon-md\) - var\(--oct-settings-control-height\)\) \/ 2\);/,
-    );
+    // Nothing pulls the control back onto the page's column.
+    expect(rule(settings, ".settings-view__close")).not.toContain("margin-inline-end");
   });
 
   it("leaves 12px under a Settings label and 12px under its note, in whole pixels", () => {
