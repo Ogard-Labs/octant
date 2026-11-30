@@ -2407,8 +2407,8 @@ child's result line and the composer's folded card). The surface scenes
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn
 still running a command, drawn at its top and at its end; and a stopped turn
-over a held message queue, opened to its rows), the start screen's card grid
-holding CI failures, and the Terminal,
+over a held message queue, opened to its rows), the area under a start screen's
+composer (two list sections, then CI failures in the grid), and the Terminal,
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its

@@ -348,8 +348,8 @@ export function CodeHomeActivity(props: CodeHomeActivityProps) {
   const titleId = useId();
   return (
     <section aria-label="Activity" className="code-home-activity">
-      <div className="code-home-activity__bar">
-        <h2 className="oct-section-label code-home-activity__title" id={titleId}>
+      <div className="home-list__head code-home-activity__bar">
+        <h2 className="home-list__title code-home-activity__title" id={titleId}>
           Activity
         </h2>
         <ActivityRangeField
@@ -370,7 +370,7 @@ export function CodeHomeActivity(props: CodeHomeActivityProps) {
         />
       </div>
       {grid.length === 0 ? (
-        <p className="oct-row-detail code-home-activity__quiet">
+        <p className="home-list__quiet code-home-activity__quiet">
           Every activity card is hidden — Customize activity brings one back.
         </p>
       ) : (
@@ -635,23 +635,22 @@ function ActivityCard(props: {
     <OctantCard
       aria-busy={loading}
       aria-labelledby={titleId}
-      className="home-card code-home-activity-card outline-0"
+      className="code-home-activity-card"
       data-card={definition.id}
       data-state={state}
-      variant="glass"
     >
-      <OctantCardHeader className="home-card__header">
-        <Icon aria-hidden="true" className="home-card__icon" size={16} />
-        <h2 className="oct-section-label home-card__title" id={titleId}>
+      <OctantCardHeader className="code-home-activity-card__header">
+        <Icon aria-hidden="true" className="code-home-activity-card__icon" size={16} />
+        <h3 className="code-home-activity-card__title" id={titleId}>
           {definition.title}
-        </h2>
+        </h3>
         {definition.input.pinned ? (
           <span className="oct-meta code-home-activity-card__range">
             {activityRangeLabel(input.range)}
           </span>
         ) : null}
       </OctantCardHeader>
-      <OctantCardContent className="home-card__body code-home-activity-card__body">
+      <OctantCardContent className="code-home-activity-card__body">
         {figure}
         <p className="oct-row-detail code-home-activity-card__context">{context}</p>
         {runsLine}

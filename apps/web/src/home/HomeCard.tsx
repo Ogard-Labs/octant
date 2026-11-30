@@ -1,13 +1,16 @@
 import { useId } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCard, OctantCardContent, OctantCardHeader } from "../ui/base/OctantCard";
+import { OctantCard } from "../ui/base/OctantCard";
 import type { HomeGridCardDefinition } from "./homeCards";
 
 /**
- * One card's chrome: icon, title, and count in the header, then its body or one
- * quiet line. The card's data hook runs here, so a card that is off is never
- * mounted and reads nothing. A card that hides when empty leaves the grid
- * instead of showing its line.
+ * One card as a section of the start screen: its title and count on the
+ * heading line above, then its body, or one quiet line, on the card the list's
+ * sections use. A glass card with an icon and a heavier title inside it once
+ * stood under those sections and read as a different kind of thing. The card's
+ * data hook runs here, so a card that is off is never mounted and reads
+ * nothing. A card that hides when empty leaves the grid instead of showing its
+ * line.
  */
 export function HomeCard(props: { readonly definition: HomeGridCardDefinition }) {
   const { definition } = props;
@@ -16,37 +19,29 @@ export function HomeCard(props: { readonly definition: HomeGridCardDefinition })
   if (content.status === "ready" && content.count === 0 && definition.hideWhenEmpty === true) {
     return null;
   }
-  const Icon = definition.icon;
   return (
-    <OctantCard
+    <section
       aria-labelledby={titleId}
-      className="home-card outline-0"
+      className="home-card"
       data-card={definition.id}
-      // The cards stand on the start screen's ground beside the composer, so
-      // they wear its material. With the plain card fill the ground's
-      // characters ran through them at full strength.
-      variant="glass"
       data-state={
         content.status === "loading" ? "loading" : content.count === 0 ? "empty" : "ready"
       }
     >
-      <OctantCardHeader className="home-card__header">
-        <Icon aria-hidden="true" className="home-card__icon" size={16} />
-        <h2 className="oct-section-label home-card__title" id={titleId}>
+      <header className="home-list__head">
+        <h2 className="home-list__title home-card__title" id={titleId}>
           {definition.title}
         </h2>
         {content.status === "ready" && content.count > 0 ? (
-          <span className="oct-meta home-card__count">{content.count}</span>
+          <span className="home-list__count home-card__count">{content.count}</span>
         ) : null}
-      </OctantCardHeader>
-      <OctantCardContent className="home-card__body">
+      </header>
+      <OctantCard className="home-list__card home-card__body">
         {content.status === "loading" ? (
-          <p className="oct-row-detail home-card__quiet">Looking…</p>
+          <p className="home-list__quiet">Looking…</p>
         ) : content.count === 0 ? (
           <>
-            <p className="oct-row-detail home-card__quiet">
-              {content.emptyLabel ?? definition.emptyLabel}
-            </p>
+            <p className="home-list__quiet">{content.emptyLabel ?? definition.emptyLabel}</p>
             {content.emptyAction === undefined ? null : (
               <OctantButton
                 className="home-card__empty-action window-no-drag"
@@ -62,7 +57,7 @@ export function HomeCard(props: { readonly definition: HomeGridCardDefinition })
         ) : (
           content.body
         )}
-      </OctantCardContent>
-    </OctantCard>
+      </OctantCard>
+    </section>
   );
 }

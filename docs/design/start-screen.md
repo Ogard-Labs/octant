@@ -152,9 +152,10 @@ hides still keeps its item out of a later section.
 
 A section header is the title in 12px meta ink with its count right-aligned; the
 first header also carries a small **…** menu with **Customize**. Header and rows
-share one grid: the heading's left edge is the glyph column's left edge, and the
+share one grid: the heading's left edge is the glyph column's left edge (12px
+in from the card: the card's 4px and a row's 8px), and the
 count, a row's status word and a self-drawn row's actions all end at one right
-edge, a 24px gutter in from the list's edge, which holds only the menu. Every
+edge, a 24px gutter in from that same inset, which holds only the menu. Every
 header keeps the same slots (title, a 12px busy mark, count, menu), so nothing
 shifts when a section starts or stops updating. Each section's rows sit on
 one card under its header (`OctantCard`: the card colour and its hairline, 4px
@@ -211,10 +212,16 @@ ground; it is back at full strength 140px past the column's edges.
 
 ### Cards
 
-A card that does not belong in the list keeps the glass card recipe
-(`OctantCard` `variant="glass"`) in a grid of two columns, one under 560px, under
-the list: **CI failures**, **Handovers** and **Computers**, each leaving the grid
-while it has nothing to show. When the window has no list sources the Customize
+A card that does not belong in the list is still a section of the same screen,
+drawn as the list draws one: its title and count on the heading line (12px meta
+ink, on the rows' glyph column), then its rows on the ordinary card
+(`OctantCard`, the list's own). The grid has two columns, one under 560px, and
+stands under the list at the list's distance between sections (24px): **CI
+failures**, **Handovers** and **Computers**, each leaving the grid while it has
+nothing to show. A card's count ends where its rows' trailing control ends. A
+glass card with a 16px icon and a heavier title inside it stood here before and
+read as a different kind of thing from the sections above it, 8px under the
+last of them (maintainer request, 2026-11-30). When the window has no list sources the Customize
 menu stands alone above the grid. Needs you, Working now, Running services and
 Pull requests are cards of the registry (so Customize still switches them) that
 give their rows to the list instead of drawing a frame.
@@ -613,12 +620,16 @@ area; the New thread draft and the other modes' starts share the card
 registry but never the panel. The section holds four cards — **Pull
 requests merged**, **Issues closed**, **Releases published** and
 **Successful runs** — each counting work over a named timeframe against
-the matching previous stretch. Its header holds one shared timeframe
+the matching previous stretch. Its header is the list's heading line (the
+title in 12px meta ink on the rows' glyph column) and holds one shared timeframe
 control, a **Refresh activity** button and a **Customize activity** dialog
 with the history source, a show/hide and reorder for each card, and a
 per-card timeframe pin shown at the card's header end. Every card draws
 the same rows — its count as the figure, one context line, and the source
-it read — so loading, empty, unavailable and ready cards keep one shape.
+it read — so loading, empty, unavailable and ready cards keep one shape. A
+card is a tile on the ordinary card: its 16px glyph and its name as a caption
+at the 13px detail step in secondary ink and regular weight, so the figure
+under it is what the eye meets first (maintainer request, 2026-11-30).
 The count itself opens a drill-down dialog listing the records (at most 25
 a page against the frozen snapshot); a run opens its thread, a pull
 request or issue opens its GitHub page. The context line compares the

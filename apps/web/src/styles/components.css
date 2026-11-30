@@ -1706,6 +1706,17 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   padding-inline-end: 32px;
 }
 
+/* A row that shows only on hover stands in the space between two rows, not on
+   top of it. Added to the transcript's 20px, the two reserved rows put 56px
+   between a message and its reply and 68px between turns, and a short thread
+   read as scattered lines. Only a row that ends its turn gives the space up, so
+   nothing that follows it is ever covered. */
+.turn-user > .turn-message-meta:last-child,
+.turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
+.turn-agent > .turn-actions:last-child:not([data-latest="true"]) {
+  margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
 @media (hover: none) {
   .turn-message-meta {
     opacity: 1;

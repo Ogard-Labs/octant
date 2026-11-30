@@ -23,9 +23,7 @@ describe("the checkout capture notes", () => {
     expect(details?.open).toBe(false);
     expect(container.querySelectorAll("details")).toHaveLength(1);
     expect(details?.querySelector("summary")).toHaveTextContent(/^Checkout capture · /);
-    expect(screen.getByText(/Checkout changes since start tree 32962ea0/).closest("details")).toBe(
-      details,
-    );
+    expect(screen.getByText(/since start tree 32962ea0/).closest("details")).toBe(details);
     expect(screen.getByText(/A final comparison was not captured/).closest("details")).toBe(
       details,
     );

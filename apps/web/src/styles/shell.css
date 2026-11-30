@@ -954,6 +954,13 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   padding: 0 var(--oct-space-3);
 }
 
+/* In the sidebar the name heads the rows' icon column: the content column's
+   8px and a row's 12px. At 12px alone it stood 8px left of every icon under
+   it. */
+.sidebar__primary > .sidebar__application-identity {
+  padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));
+}
+
 .sidebar__native-leading {
   display: flex;
   min-width: 0;

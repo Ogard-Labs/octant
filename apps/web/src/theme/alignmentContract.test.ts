@@ -328,6 +328,43 @@ describe("the shell's edges and gaps", () => {
     expect(glyph).toContain("height: var(--oct-icon-lg);");
   });
 
+  it("heads a start screen section on its rows' glyph column and ends its count on their status word", () => {
+    // The card's 4px and a row's 8px. At 8px the title and the count each
+    // stood 4px outside the rows they head.
+    const homeList = source("home/home-list.css");
+    expect(rule(homeList, ".home-list__head")).toContain("padding-inline: var(--oct-space-3);");
+    expect(rule(homeList, ".home-list__card.home-list__card")).toContain(
+      "padding: var(--oct-space-1);",
+    );
+    expect(rule(homeList, ".home-list__row.home-list__row")).toContain(
+      "padding: var(--oct-space-2);",
+    );
+  });
+
+  it("keeps one distance between every section under a start screen's composer", () => {
+    const home = source("home/home.css");
+    expect(rule(home, ".home-dashboard")).toContain("gap: var(--oct-space-6);");
+    expect(rule(source("home/home-list.css"), ".home-list")).toContain("gap: var(--oct-space-6);");
+  });
+
+  it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
+    const hoverRows = rule(
+      components,
+      [
+        ".turn-user > .turn-message-meta:last-child,",
+        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,",
+        '.turn-agent > .turn-actions:last-child:not([data-latest="true"])',
+      ].join("\n"),
+    );
+    expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
+  });
+
+  it("heads the sidebar's icon column with the app's name", () => {
+    expect(rule(shell, ".sidebar__primary > .sidebar__application-identity")).toContain(
+      "padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));",
+    );
+  });
+
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {
     // A reasoning rule is thin, not a 2px quote bar; the hairline was 1.2:1.
     expect(rule(octant, ".thinking")).toMatch(

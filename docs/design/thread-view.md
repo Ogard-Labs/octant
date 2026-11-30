@@ -164,7 +164,12 @@ status, how long it took, and the provider and time in its hover details.
 The rest of the thread view is one set of recipes in `octant.css` and the
 reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows and fades its content out over 12px at both edges, in every mode:
+between rows. A row that shows only on hover (the time and Copy under a
+message, the actions under an older reply) keeps its 28px so nothing moves when
+it appears, and stands in that space rather than adding to it when it ends its
+turn: added to it, a message stood 56px above its reply and 68px below the
+reply before it (maintainer request, 2026-11-30). The frame fades its content
+out over 12px at both edges, in every mode:
 text scrolling under the title band's hairline or into the composer ended in half
 a line cut flat, and only Code had a fade, at the top. At rest the first line
 sits below it. The find bar sits just below the top fade so it is never dimmed;
@@ -379,11 +384,13 @@ trusted, shows no time rather than an invented one. The preview is drawn, not re
 stays the one place the summary's words are, and clicking the row opens it as
 before. A call that finishes changes its mark only.
 
-A Code turn's checkout capture notes (the latest capture and its time, what the
-changes are measured from, a note that no paths were captured, and that a final
-comparison is missing) are one quiet, closed line below the reply: a camera
-icon and "Checkout capture · 19:04". The sentences sit inside it, so they do not
-read as part of the answer.
+A Code turn's checkout capture notes are one quiet, closed line below the
+reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
+it, so they do not read as part of the answer. Opened, it is one line of facts
+("Final capture 1 · 19:04:29 · since start tree 32962ea0"), then only what
+applies: "No files changed." or, when files did change, that other people or
+agents may have changed them; that only part of the comparison is retained; and
+the host's own note, or that a final comparison is missing.
 
 The thread's own choice is a row of the thread's
 [info panel](workspace.md#thread-info) in Chat, Work, and Code. The

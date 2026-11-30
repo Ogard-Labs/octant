@@ -36,6 +36,7 @@ import {
   automationCatalog,
   automationClient,
   CODE_PROJECT,
+  CODE_SOURCES,
   CODE_TAB,
   FIRST_RUN_READINESS,
   codeProjectClient,
@@ -44,6 +45,8 @@ import {
   planUsageClient,
   RAIL_ACCOUNTS,
   SIDEBAR_THREADS,
+  codeSourceClient,
+  pullRequestReviewClient,
   threadRoutinesClient,
   threadUsageClient,
   SUBAGENT_RESULT_DELIVERY,
@@ -565,6 +568,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             onOpenUsageDashboard={noop}
             project={CODE_PROJECT}
             projectClient={codeProjectClient()}
+            pullRequestReviewClient={pullRequestReviewClient()}
+            sourceClient={codeSourceClient()}
+            sources={CODE_SOURCES}
             tab={CODE_TAB}
             usageDashboardClient={threadUsageClient()}
           >

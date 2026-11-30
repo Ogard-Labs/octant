@@ -20,6 +20,7 @@ import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
 import { createCiFailuresCard } from "../home/CiFailuresCard";
 import { HomeDashboard } from "../home/HomeDashboard";
+import type { HomeListContributor } from "../home/homeCards";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -383,13 +384,62 @@ const CI_FAILURES_CARD = createCiFailuresCard({
   onStartFix: noop,
 });
 
-/** The start screen's card grid holding CI failures: its rows and their one action. */
+const HOME_LIST_ROWS: ReadonlyArray<HomeListContributor> = [
+  {
+    id: "visual-rows",
+    useRows: () => ({
+      status: "ready",
+      rows: [
+        {
+          id: "pull-request-12046",
+          section: "your-pull-requests",
+          glyph: "pull-request",
+          tone: "positive",
+          label: "Passed",
+          title: "Make the phone app fit foldables, tablets and short windows",
+          meta: ["octant", "#12046", "3h"],
+          trailing: "Passed",
+          onOpen: noop,
+        },
+        {
+          id: "pull-request-12045",
+          section: "your-pull-requests",
+          glyph: "pull-request",
+          tone: "negative",
+          label: "Failing",
+          title: "Use a Code thread's Simulator and cited files from the phone",
+          meta: ["octant", "#12045", "3h"],
+          trailing: "Failing",
+          onOpen: noop,
+        },
+        {
+          id: "thread-settings",
+          section: "continue",
+          glyph: "thread",
+          tone: "warning",
+          label: "Waiting",
+          title: "Tidy the settings pages",
+          meta: ["Octant", "main", "12m"],
+          trailing: "Waiting",
+          onOpen: noop,
+        },
+      ],
+    }),
+  },
+];
+
+/**
+ * The area under a start screen's composer: two list sections, then CI
+ * failures in the grid, each a heading line over its card.
+ */
 function HomeCardsScene() {
   return (
     <div className="thread-column">
       <HomeDashboard
+        cacheStorage={{ getItem: () => null, setItem: noop }}
         cards={[CI_FAILURES_CARD]}
         customization={{ order: [], visibility: [] }}
+        extraRows={HOME_LIST_ROWS}
         onCustomizationChange={noop}
       />
     </div>

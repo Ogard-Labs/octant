@@ -1363,8 +1363,9 @@ wording, and reads are specified in [Start screen](start-screen.md).
   the full page, and one quiet line with a next step when everything is empty.
   The list draws once every source has answered, so nothing moves when a late
   one lands. Cards that give it rows: Needs you, Working now, Running services
-  and Pull requests. Other cards (CI failures, Handovers, Computers) stay glass
-  cards in a grid under it. Customize is a **…** menu in the first section's
+  and Pull requests. Other cards (CI failures, Handovers, Computers) are
+  sections of the same kind in a grid under it: a heading line, then the list's
+  card. Customize is a **…** menu in the first section's
   header. The ground behind the column keeps a fifth of its strength. See
   [Start screen: The list](start-screen.md#the-list).
 - **Cards, in default order.** Needs you, Working now, Running services, Pull
@@ -4198,7 +4199,7 @@ and the gap after the name is its only separator, with no "·" (maintainer
 request, 2026-11-29). Rows are 44px, lift their ink on hover
 rather than taking a fill, and an open row's content starts under its name.
 Other servers stay behind a nested disclosure; none are stopped or removed by
-hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present.
+hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present, one to a line under the row's name: a 20px thumbnail, then the file's name. Pull request review leads with a glyph like every other row.
 Computer use offers Picture in Picture show/hide for its live activity card
 that floats over the main conversation. The Browser's live preview is separate:
 it is a card on the dock's shelf and follows the thread's Browser, not this

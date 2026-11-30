@@ -36,19 +36,21 @@ export function CodeTurnReviewPreviewCard(props: {
         <div className="turn-activity__notes">
           {capture === undefined ? null : (
             <>
+              {/* One line of facts, then only what applies. Three sentences
+                  once stood here for a turn that changed nothing, two of them
+                  repeating the host's own note below. */}
               <p>
                 {capture.final ? "Final" : "Latest"} capture {capture.version} ·{" "}
                 <time dateTime={capture.capturedAt}>
                   {new Date(capture.capturedAt).toLocaleTimeString()}
                 </time>
-              </p>
-              <p>
-                Checkout changes since start tree {capture.baseline.slice(0, 8)}. Other people or
-                agents may have changed these files.
+                {" · "}since start tree {capture.baseline.slice(0, 8)}
               </p>
               {capture.changedFiles.total === 0 ? (
-                <p>No changed paths were captured. Later edits may be uncaptured.</p>
-              ) : null}
+                <p>No files changed.</p>
+              ) : (
+                <p>Other people or agents may have changed these files.</p>
+              )}
               {capture.diff.truncated === true ? (
                 <p role="status">Only part of this captured comparison is retained.</p>
               ) : null}
