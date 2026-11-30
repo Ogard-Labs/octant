@@ -420,41 +420,26 @@
 }
 
 /* A file the reply cites: it reads as the link or code it was written as,
-   and opens the file in Files beside the thread. The bare button's recipe is
-   a block-level control (inline-flex, no wrapping, its own type size), so a
-   long path in a sentence would have pushed the line apart. */
+   and opens the file in Files beside the thread. The button's recipe is a
+   block-level control (inline-flex, no wrapping, its own type size), so a
+   long path in a sentence would have pushed the line apart. A cited path in
+   code keeps its chip; the underline under it is what says it opens. */
 .markdown-cited-file {
   display: inline;
-  height: auto;
-  padding: 0;
-  margin: 0;
   border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
   font: inherit;
-  text-align: inherit;
   white-space: normal;
-  vertical-align: baseline;
   user-select: text;
-  text-decoration: underline;
-  text-decoration-color: var(--oct-border);
-  text-underline-offset: 2px;
   cursor: pointer;
 }
 
-.markdown-cited-file:hover {
-  text-decoration-color: currentColor;
-}
-
-/* A cited path in code keeps its chip; the underline under it is what says
-   it opens, as a link's does. */
+.markdown-cited-file,
 .markdown-cited-file > code {
-  text-decoration: underline;
-  text-decoration-color: var(--oct-border);
+  text-decoration: underline var(--oct-border);
   text-underline-offset: 2px;
 }
 
+.markdown-cited-file:hover,
 .markdown-cited-file:hover > code {
   text-decoration-color: currentColor;
 }
