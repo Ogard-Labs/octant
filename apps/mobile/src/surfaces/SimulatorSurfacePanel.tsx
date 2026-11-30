@@ -1,0 +1,637 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
+import {
+  AppleToolchainClientFailure,
+  createMobileAppleToolchainClient,
+  listMobileThreadDirectory,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import { LOCAL_TOOL_HOST_ID, type CodeThread, type DeviceAccessLevel } from "@octant/contracts";
+import type {
+  AppleActionRequest,
+  AppleRuntimeSnapshot,
+  AppleSimulatorRecord,
+} from "@octant/contracts/apple-toolchain";
+import { APPLE_INPUT_GRANT_MS, appleInputGrantIsLive } from "@octant/domain";
+import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { useTheme } from "../../design-system";
+import {
+  MAX_SIMULATOR_TEXT_LENGTH,
+  SIMULATOR_INPUT_NOTE,
+  appleProjectAtRoot,
+  jpegDataUrl,
+  jpegSize,
+  screenFacing,
+  shownSimulatorId,
+  simulatorActionRequest,
+  simulatorDiscoveryRequest,
+  simulatorGestureFrom,
+  simulatorInputAccess,
+  type SimulatorInputIntent,
+  type SimulatorThreadScope,
+  type TouchSample,
+} from "./simulatorSurfacePresentation";
+
+export interface SimulatorSurfacePanelProps {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: Pick<
+    CodeThread,
+    "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
+  >;
+  /** Whether the host said this session acts as its own person. */
+  readonly actsAsHostPerson: boolean;
+  readonly accessLevel?: DeviceAccessLevel;
+  /**
+   * Asks the person to approve Allow input, and answers the approval's id, or
+   * nothing when it was declined. Without it, an approval-gated thread with no
+   * live grant sends no input from this phone.
+   */
+  readonly requestApproval?: (request: AppleActionRequest) => Promise<string | undefined>;
+  /**
+   * Called while a finger is on the screen, so the list around the view can
+   * stop scrolling and leave a swipe to the device.
+   */
+  readonly onTouchingScreen?: (touching: boolean) => void;
+}
+
+type Setup =
+  | { readonly status: "loading" }
+  | { readonly status: "failed"; readonly message: string }
+  | { readonly status: "ready"; readonly simulators: ReadonlyArray<AppleSimulatorRecord> };
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+type LiveView =
+  | { readonly status: "off" }
+  | { readonly status: "connecting" }
+  | {
+      readonly status: "live";
+      readonly screen: Size;
+      readonly frame?: { readonly src: string; readonly size?: Size };
+    }
+  | { readonly status: "ended"; readonly message: string };
+
+/** The host learns of a new grant or Simulator on its own cadence; this keeps up while open. */
+const SNAPSHOT_POLL_MS = 5_000;
+/**
+ * Every view opens with a picture of the screen as it is. One that has shown
+ * none by now will not, since a still screen sends nothing more.
+ */
+const FIRST_PICTURE_MS = 5_000;
+
+/**
+ * A Code thread's Simulator on the phone: the booted Simulators to choose
+ * from, the chosen one's screen as the host streams it, and taps, swipes,
+ * typing, and Home sent back to it.
+ *
+ * The picture is the host's. A touch is turned into a point in the device's
+ * own pixels and the host places it; whether input is allowed at all is the
+ * host's decision on every request, which this view only mirrors so it never
+ * sends what would be refused.
+ */
+export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
+  const { colors } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const { transport, thread, requestApproval, onTouchingScreen } = props;
+  const client = useMemo(() => createMobileAppleToolchainClient(transport), [transport]);
+  const scope = useMemo<SimulatorThreadScope>(
+    () => ({
+      authority: {
+        hostId: LOCAL_TOOL_HOST_ID,
+        mode: "code",
+        projectId: thread.projectId,
+        providerInstanceId: thread.providerInstanceId,
+        extension: { kind: "core" },
+      },
+      threadId: thread.id,
+      checkoutId: thread.checkoutId,
+    }),
+    [thread.checkoutId, thread.id, thread.projectId, thread.providerInstanceId],
+  );
+  const [setup, setSetup] = useState<Setup>({ status: "loading" });
+  const [setupAttempt, setSetupAttempt] = useState(0);
+  const [runtime, setRuntime] = useState<AppleRuntimeSnapshot>();
+  const [chosen, setChosen] = useState<string>();
+  const [live, setLive] = useState<LiveView>({ status: "off" });
+  const [viewAttempt, setViewAttempt] = useState(0);
+  const [appActive, setAppActive] = useState(() => AppState.currentState === "active");
+  const [stage, setStage] = useState<Size>({ width: 0, height: 0 });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const [typedText, setTypedText] = useState("");
+  // The host opens a grant when Allow input succeeds, and the snapshot that
+  // reports it can lag behind; remembering it here skips only what the host
+  // already admits.
+  const rememberedGrants = useRef(new Map<string, number>());
+  const [, setGrantEpoch] = useState(0);
+  const inputFlight = useRef(Promise.resolve());
+  const touchDown = useRef<TouchSample | undefined>(undefined);
+
+  // A live frame leaves the screen as soon as the app does, so the app
+  // switcher never keeps a picture of the device, and the stream stops with it.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => subscription.remove();
+  }, []);
+
+  // A view closed while a finger was down must not leave the list around it frozen.
+  useEffect(() => () => onTouchingScreen?.(false), [onTouchingScreen]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    const signal = abort.signal;
+    setSetup({ status: "loading" });
+    void (async () => {
+      const listed = await listMobileThreadDirectory({
+        transport,
+        scope: {
+          mode: "code",
+          threadId: String(scope.threadId),
+          checkoutId: String(scope.checkoutId),
+        },
+        signal,
+      });
+      if (signal.aborted) return;
+      if (listed.status !== "ready") {
+        setSetup({ status: "failed", message: listed.message });
+        return;
+      }
+      const projectPath = appleProjectAtRoot(listed.files);
+      if (projectPath === undefined) {
+        setSetup({
+          status: "failed",
+          message: "This thread's checkout has no Xcode project at its root.",
+        });
+        return;
+      }
+      try {
+        // Discovery is what makes the host list its Simulators for the thread.
+        const discovery = await client.discover(
+          simulatorDiscoveryRequest({
+            scope,
+            projectPath,
+            actionId: globalThis.crypto.randomUUID(),
+            correlationId: globalThis.crypto.randomUUID(),
+          }),
+          signal,
+        );
+        const snapshot = await client.snapshot(snapshotRequest(scope), signal);
+        if (signal.aborted) return;
+        setRuntime(snapshot);
+        setSetup({ status: "ready", simulators: discovery.simulators });
+      } catch (cause) {
+        if (signal.aborted) return;
+        setSetup({ status: "failed", message: failureMessage(cause) });
+      }
+    })();
+    return () => abort.abort();
+  }, [client, scope, setupAttempt, transport]);
+
+  const ready = setup.status === "ready";
+  useEffect(() => {
+    if (!ready || !appActive) return;
+    const abort = new AbortController();
+    const timer = setInterval(() => {
+      void client
+        .snapshot(snapshotRequest(scope), abort.signal)
+        .then((next) => {
+          if (!abort.signal.aborted) setRuntime(next);
+        })
+        // A poll that fails leaves the last good snapshot; the next one tries again.
+        .catch(() => undefined);
+    }, SNAPSHOT_POLL_MS);
+    return () => {
+      abort.abort();
+      clearInterval(timer);
+    };
+  }, [appActive, client, ready, scope]);
+
+  const simulators =
+    runtime !== undefined && runtime.simulators.length > 0
+      ? runtime.simulators
+      : setup.status === "ready"
+        ? setup.simulators
+        : [];
+  const booted = simulators.filter((simulator) => simulator.state === "booted");
+  const shownId = shownSimulatorId({
+    simulators: simulators.map((simulator) => ({
+      simulatorId: String(simulator.simulatorId),
+      state: simulator.state,
+    })),
+    ...(chosen === undefined ? {} : { chosen }),
+    ...(runtime?.paneOpenRequest === undefined
+      ? {}
+      : { requested: String(runtime.paneOpenRequest.simulatorId) }),
+  });
+  const shown = simulators.find((simulator) => String(simulator.simulatorId) === shownId);
+
+  useEffect(() => {
+    if (!ready || shown === undefined || !appActive) {
+      setLive({ status: "off" });
+      return;
+    }
+    const abort = new AbortController();
+    // Set when this view is left: its frames end then, and that is no ending to report.
+    let left = false;
+    setLive({ status: "connecting" });
+    void (async () => {
+      const watch = await client.watchScreen(
+        {
+          kind: "apple-screen-stream-request",
+          ...scope,
+          simulatorId: shown.simulatorId,
+        },
+        abort.signal,
+      );
+      if (left) return;
+      if (watch.status === "failed") {
+        // The host's own words: no desktop app on the Mac, a Simulator that is
+        // not booted, or a refusal.
+        setLive({ status: "ended", message: watch.message });
+        return;
+      }
+      setLive({ status: "live", screen: watch.screen });
+      let ending = "The live view stopped.";
+      const noPicture = setTimeout(() => {
+        ending = "The live view showed no picture.";
+        abort.abort();
+      }, FIRST_PICTURE_MS);
+      for await (const jpeg of watch.frames) {
+        if (abort.signal.aborted) break;
+        clearTimeout(noPicture);
+        const size = jpegSize(jpeg);
+        setLive({
+          status: "live",
+          screen: watch.screen,
+          frame: { src: jpegDataUrl(jpeg), ...(size === undefined ? {} : { size }) },
+        });
+      }
+      clearTimeout(noPicture);
+      // The host or the connection stopped the frames. The view does not
+      // reconnect on its own: the person decides, with Reconnect.
+      if (!left) setLive({ status: "ended", message: ending });
+    })();
+    return () => {
+      left = true;
+      abort.abort();
+    };
+  }, [appActive, client, ready, scope, shown?.simulatorId, viewAttempt]);
+
+  const grantLive =
+    shownId !== undefined &&
+    (appleInputGrantIsLive(runtime, shownId, Date.now()) ||
+      (rememberedGrants.current.get(shownId) ?? 0) > Date.now());
+  const access = simulatorInputAccess({
+    actsAsHostPerson: props.actsAsHostPerson,
+    ...(props.accessLevel === undefined ? {} : { accessLevel: props.accessLevel }),
+    executionPolicy: thread.executionPolicy,
+    grantLive,
+    canAskApproval: requestApproval !== undefined,
+  });
+
+  const send = useCallback(
+    async (intent: SimulatorInputIntent, approvalId?: string) => {
+      if (shownId === undefined) return false;
+      // Inputs land in the order they were made.
+      const previous = inputFlight.current;
+      let release = () => {};
+      inputFlight.current = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      setBusy(true);
+      setMessage(undefined);
+      try {
+        const evidence = await client.execute(
+          simulatorActionRequest({
+            scope,
+            simulatorId: shownId,
+            intent,
+            actionId: globalThis.crypto.randomUUID(),
+            correlationId: globalThis.crypto.randomUUID(),
+            ...(approvalId === undefined ? {} : { approvalId }),
+          }),
+        );
+        if (evidence.outcome !== "succeeded") {
+          setMessage("The Mac could not do that on the Simulator.");
+          return false;
+        }
+        return true;
+      } catch (cause) {
+        setMessage(failureMessage(cause));
+        return false;
+      } finally {
+        setBusy(false);
+        release();
+      }
+    },
+    [client, scope, shownId],
+  );
+
+  const sendInput = (intent: Exclude<SimulatorInputIntent, { readonly kind: "open-input" }>) => {
+    // Nothing is sent that the host would refuse; the person is told why instead.
+    if (access.kind !== "open") {
+      setMessage(access.reason);
+      return;
+    }
+    void send(intent);
+  };
+
+  const allowInput = useCallback(async () => {
+    if (requestApproval === undefined || shownId === undefined) return;
+    setMessage(undefined);
+    let approvalId: string | undefined;
+    try {
+      approvalId = await requestApproval(
+        simulatorActionRequest({
+          scope,
+          simulatorId: shownId,
+          intent: { kind: "open-input" },
+          actionId: globalThis.crypto.randomUUID(),
+          correlationId: globalThis.crypto.randomUUID(),
+        }),
+      );
+    } catch {
+      approvalId = undefined;
+    }
+    if (approvalId === undefined) {
+      setMessage("Nothing ran, because it wasn't approved.");
+      return;
+    }
+    if (await send({ kind: "open-input" }, approvalId)) {
+      rememberedGrants.current.set(shownId, Date.now() + APPLE_INPUT_GRANT_MS);
+      setGrantEpoch(Date.now());
+    }
+  }, [requestApproval, scope, send, shownId]);
+
+  const touchAt = (event: GestureResponderEvent): TouchSample => ({
+    x: event.nativeEvent.locationX,
+    y: event.nativeEvent.locationY,
+    atMs: Date.now(),
+  });
+  const touching = (value: boolean) => onTouchingScreen?.(value);
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        panel: { gap: mobileSpacing.xs, paddingHorizontal: mobileSpacing.md },
+        note: { ...mobileTypography.caption, color: colors.textSecondary },
+        status: { ...mobileTypography.caption, color: colors.textTertiary },
+        message: { ...mobileTypography.caption, color: colors.danger },
+        actionsRow: { flexDirection: "row", gap: mobileSpacing.sm, alignItems: "center" },
+        actionButton: {
+          ...mobileTypography.caption,
+          color: colors.accent,
+          paddingVertical: mobileSpacing.xs,
+        },
+        simulatorRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: mobileSpacing.xs,
+        },
+        simulatorName: { ...mobileTypography.caption, color: colors.textPrimary },
+        simulatorChosen: { ...mobileTypography.caption, color: colors.accent },
+        stage: {
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: colors.border,
+          overflow: "hidden",
+          backgroundColor: colors.surface,
+          height: Math.max(240, Math.round(windowHeight * 0.6)),
+          justifyContent: "center",
+        },
+        picture: { width: "100%", height: "100%" },
+        empty: {
+          ...mobileTypography.caption,
+          color: colors.textTertiary,
+          padding: mobileSpacing.md,
+          textAlign: "center",
+        },
+        textRow: { flexDirection: "row", gap: mobileSpacing.xs, alignItems: "center" },
+        textInput: {
+          ...mobileTypography.caption,
+          flex: 1,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: 8,
+          paddingHorizontal: mobileSpacing.sm,
+          paddingVertical: mobileSpacing.xs,
+          color: colors.textPrimary,
+          backgroundColor: colors.surface,
+        },
+      }),
+    [colors, windowHeight],
+  );
+
+  if (setup.status === "loading") {
+    return (
+      <View style={styles.panel} testID="mobile-simulator-surface">
+        <ActivityIndicator color={colors.accent} />
+        <Text style={styles.status}>Finding this thread's Simulators…</Text>
+      </View>
+    );
+  }
+  if (setup.status === "failed") {
+    return (
+      <View style={styles.panel} testID="mobile-simulator-surface">
+        <Text style={styles.status}>{setup.message}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setSetupAttempt((value) => value + 1)}
+          testID="mobile-simulator-surface-retry"
+        >
+          <Text style={styles.actionButton}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const screen = live.status === "live" ? screenFacing(live.screen, live.frame?.size) : undefined;
+
+  return (
+    <View style={styles.panel} testID="mobile-simulator-surface">
+      <Text style={styles.note} testID="mobile-simulator-surface-note">
+        {access.kind === "open" ? SIMULATOR_INPUT_NOTE : access.reason}
+      </Text>
+      {access.kind === "ask" && shownId !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => void allowInput()}
+          testID="mobile-simulator-surface-allow-input"
+        >
+          <Text style={styles.actionButton}>Allow input</Text>
+        </Pressable>
+      ) : null}
+      {booted.length === 0 ? (
+        <Text style={styles.status}>No Simulator is running for this thread.</Text>
+      ) : (
+        <View testID="mobile-simulator-surface-list">
+          {booted.map((simulator) => {
+            const id = String(simulator.simulatorId);
+            const selected = id === shownId;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                key={id}
+                onPress={() => setChosen(id)}
+                style={styles.simulatorRow}
+                testID={`mobile-simulator-surface-choose-${id}`}
+              >
+                <Text style={styles.simulatorName}>
+                  {simulator.name} · {simulator.runtimeVersion}
+                </Text>
+                {selected ? <Text style={styles.simulatorChosen}>Showing</Text> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {booted.length > 1 && shownId === undefined ? (
+        <Text style={styles.status}>Choose a Simulator to watch.</Text>
+      ) : null}
+      {shown === undefined ? null : (
+        <View
+          onLayout={(event) => setStage(event.nativeEvent.layout)}
+          onMoveShouldSetResponder={() => live.status === "live"}
+          onResponderGrant={(event) => {
+            touchDown.current = touchAt(event);
+            touching(true);
+          }}
+          onResponderRelease={(event) => {
+            touching(false);
+            const down = touchDown.current;
+            touchDown.current = undefined;
+            if (access.kind !== "open") {
+              setMessage(access.reason);
+              return;
+            }
+            if (down === undefined || screen === undefined) return;
+            const gesture = simulatorGestureFrom(down, touchAt(event), stage, screen);
+            if (gesture === undefined) return;
+            sendInput(
+              gesture.kind === "tap"
+                ? { kind: "tap", point: gesture.point }
+                : {
+                    kind: "swipe",
+                    from: gesture.from,
+                    to: gesture.to,
+                    durationMs: gesture.durationMs,
+                  },
+            );
+          }}
+          onResponderTerminate={() => {
+            // Something else took the finger; half a gesture is not sent.
+            touchDown.current = undefined;
+            touching(false);
+          }}
+          // A swipe that drifts must stay on the device, not turn into a scroll.
+          onResponderTerminationRequest={() => false}
+          onStartShouldSetResponder={() => live.status === "live"}
+          style={styles.stage}
+          testID="mobile-simulator-surface-stage"
+        >
+          {!appActive ? (
+            <Text style={styles.empty}>
+              The live view pauses while Octant is in the background.
+            </Text>
+          ) : live.status === "live" && live.frame !== undefined ? (
+            // The picture takes no touches itself, so every touch is measured
+            // against the stage the gesture math knows.
+            <View pointerEvents="none" style={styles.picture}>
+              <Image
+                accessibilityIgnoresInvertColors
+                accessibilityLabel={`The screen of ${shown.name}`}
+                resizeMode="contain"
+                source={{ uri: live.frame.src }}
+                style={styles.picture}
+              />
+            </View>
+          ) : live.status === "ended" ? (
+            <View>
+              <Text style={styles.empty}>{live.message}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setViewAttempt((value) => value + 1)}
+                testID="mobile-simulator-surface-reconnect"
+              >
+                <Text style={[styles.actionButton, { textAlign: "center" }]}>Reconnect</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.empty}>Connecting to the Simulator…</Text>
+          )}
+        </View>
+      )}
+      {shown === undefined || access.kind !== "open" ? null : (
+        <>
+          <View style={styles.actionsRow}>
+            <Pressable
+              accessibilityLabel={`Press Home on ${shown.name}`}
+              accessibilityRole="button"
+              onPress={() => sendInput({ kind: "key-press", key: "home" })}
+              testID="mobile-simulator-surface-home"
+            >
+              <Text style={styles.actionButton}>Home</Text>
+            </Pressable>
+          </View>
+          <View style={styles.textRow}>
+            <TextInput
+              accessibilityLabel={`Type into ${shown.name}`}
+              onChangeText={setTypedText}
+              placeholder="Type into the Simulator"
+              style={styles.textInput}
+              testID="mobile-simulator-surface-text-input"
+              value={typedText}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const text = typedText.slice(0, MAX_SIMULATOR_TEXT_LENGTH);
+                if (text.trim().length === 0) return;
+                setTypedText("");
+                sendInput({ kind: "type-text", text });
+              }}
+              testID="mobile-simulator-surface-text-send"
+            >
+              <Text style={styles.actionButton}>Type</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+      {busy ? <ActivityIndicator color={colors.accent} /> : null}
+      {message === undefined ? null : (
+        <Text style={styles.message} testID="mobile-simulator-surface-message">
+          {message}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function snapshotRequest(scope: SimulatorThreadScope) {
+  return { kind: "apple-snapshot-request" as const, ...scope };
+}
+
+function failureMessage(cause: unknown): string {
+  if (cause instanceof AppleToolchainClientFailure) return cause.message;
+  return "The Mac did not answer.";
+}

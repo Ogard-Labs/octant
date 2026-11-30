@@ -6,6 +6,7 @@ import type { ToolActionAuthority } from "@octant/contracts";
 import type { BrowserViewportPoint } from "@octant/contracts/browser-automation";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { PairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
+import { createAppleToolchainClient, type AppleToolchainClient } from "./appleToolchainClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import {
   createPairedBrowserControlClient,
@@ -269,6 +270,51 @@ export function createMobilePairedBrowserControlClient(
         ...(Object.keys(headers).length === 0 ? {} : { headers }),
         ...(contentType === undefined ? {} : { contentType }),
         ...(init.signal == null ? {} : { signal: init.signal }),
+      });
+    },
+  });
+}
+
+/**
+ * The window capability is how a desktop window proves itself; a paired phone
+ * proves itself with its session, so the header never travels over it.
+ */
+const WINDOW_CAPABILITY_HEADER = "x-octant-window-capability";
+
+/**
+ * The Apple toolchain client over a phone's paired session: a thread's
+ * Simulators, its runtime state and input grants, the actions on a Simulator,
+ * and the live screen as a stream of frames.
+ *
+ * The client builds its requests against a loopback base URL; here that URL
+ * only shapes the path, because the session owns the destination, and no
+ * window capability is sent.
+ */
+export function createMobileAppleToolchainClient(
+  transport: MobileRemoteTransport,
+): AppleToolchainClient {
+  return createAppleToolchainClient({
+    baseUrl: "http://127.0.0.1",
+    windowCapability: "",
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const headers: Record<string, string> = {};
+      new Headers(init?.headers).forEach((value, key) => {
+        headers[key] = value;
+      });
+      delete headers[WINDOW_CAPABILITY_HEADER];
+      const contentType = headers["content-type"];
+      delete headers["content-type"];
+      const body =
+        typeof init?.body === "string" || init?.body instanceof Uint8Array ? init.body : undefined;
+      return transport.authenticatedFetch({
+        method: init?.method ?? "GET",
+        path: url.pathname,
+        ...(url.search === "" ? {} : { query: url.search }),
+        ...(body === undefined ? {} : { body }),
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
+        ...(contentType === undefined ? {} : { contentType }),
+        ...(init?.signal == null ? {} : { signal: init.signal }),
       });
     },
   });

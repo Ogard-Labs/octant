@@ -9,7 +9,7 @@ import {
 describe("the surfaces a thread offers on the phone", () => {
   it("offers the conversation and the host's browser, and names the mode it is in", () => {
     const full = { session: { actsAsHostPerson: false, accessLevel: "full" as const } };
-    expect(listMobileThreadSurfaces({ mode: "code", ...full })).toEqual([
+    expect(listMobileThreadSurfaces({ mode: "work", ...full })).toEqual([
       { id: "chat", label: "Thread", reach: "interactive" },
       { id: "browser", label: "Browser", reach: "interactive" },
     ]);
@@ -18,7 +18,28 @@ describe("the surfaces a thread offers on the phone", () => {
     expect(listMobileThreadSurfaces({ mode: "code" }).map((surface) => surface.reach)).toEqual([
       "read-only",
       "read-only",
+      "read-only",
     ]);
+  });
+
+  it("offers the Simulator for a Code thread the session can reach, and not for Chat or Work", () => {
+    const person = { session: { actsAsHostPerson: true, accessLevel: "full" as const } };
+    expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
+      id: "simulator",
+      label: "Simulator",
+      // Watching is what the catalog grants; whether input may be sent is the
+      // thread's own rule, decided in the view.
+      reach: "read-only",
+    });
+    const watching = { session: { actsAsHostPerson: false, accessLevel: "read-only" as const } };
+    expect(
+      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
+    ).toContain("simulator");
+    for (const mode of ["chat", "work"] as const) {
+      expect(
+        listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),
+      ).not.toContain("simulator");
+    }
   });
 
   it("disables the composer with a reason when the pairing only lets the device watch", () => {
@@ -42,9 +63,9 @@ describe("the surfaces a thread offers on the phone", () => {
   });
 
   it("offers nothing this device cannot draw, however far the host would let it reach", () => {
-    // Terminal, simulator, canvas, and preview are settled in the shared
-    // matrix but have no view on the phone yet, so they are absent rather than
-    // shown as tabs that open onto nothing.
+    // Terminal, canvas, and preview are settled in the shared matrix but have
+    // no view on the phone yet, so they are absent rather than shown as tabs
+    // that open onto nothing.
     expect(listMobileThreadSurfaces({ mode: "code" }).map((surface) => surface.id)).not.toContain(
       "terminal",
     );

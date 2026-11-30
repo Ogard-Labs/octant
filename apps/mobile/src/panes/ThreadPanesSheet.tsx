@@ -94,8 +94,9 @@ export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
 
 export type ThreadTool = "terminal" | "page" | "import-html";
 
-const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, "globe-outline">>> = {
+const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconName>>> = {
   browser: "globe-outline",
+  simulator: "phone-portrait-outline",
 };
 
 const TOOL_ROWS: Readonly<
