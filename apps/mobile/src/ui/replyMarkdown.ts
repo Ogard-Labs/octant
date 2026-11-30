@@ -1,4 +1,6 @@
-import { citedFileFromCode, citedFileFromHref } from "@octant/client-runtime";
+// The parser alone: the package's root pulls in every client, which made a
+// reply's first draw import seconds of modules it never uses.
+import { citedFileFromCode, citedFileFromHref } from "@octant/client-runtime/cited-file";
 
 export type ReplySegment =
   | { readonly kind: "prose"; readonly markdown: string }
