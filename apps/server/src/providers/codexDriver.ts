@@ -250,6 +250,8 @@ export interface CodexThreadResumeInput {
   readonly config?: CodexThreadConfig;
   /** The permissions profile the resumed thread runs under, which its `config` defines. */
   readonly permissions?: string;
+  /** Leaves the thread's stored turns out of the answer; see {@link CODEX_RESUME_WITHOUT_TURNS_RELEASE}. */
+  readonly excludeTurns?: true;
 }
 
 /**
@@ -866,6 +868,15 @@ const CODEX_FORK_RELEASE = [0, 143, 0] as const;
 function codexForksSessions(version: string): boolean {
   return isAtLeastRelease(version, CODEX_FORK_RELEASE);
 }
+
+/**
+ * The oldest release measured to honor `excludeTurns` on `thread/resume`
+ * (codex-cli 0.143.0 and 0.172.0). Without it the answer carries every stored
+ * turn in one line, and Octant reads none of them: a thread whose history held
+ * a 1.5 MB screenshot answered with 2 MB, past the transport's line bound, so
+ * each later message ended as "no longer available for resume".
+ */
+const CODEX_RESUME_WITHOUT_TURNS_RELEASE = [0, 143, 0] as const;
 
 const capabilities = {
   streaming: "supported",
@@ -4185,6 +4196,9 @@ function makeConnection(
                     ...(posture.permissions === undefined
                       ? {}
                       : { permissions: CODEX_OCTANT_PROFILE }),
+                    ...(isAtLeastRelease(version, CODEX_RESUME_WITHOUT_TURNS_RELEASE)
+                      ? { excludeTurns: true as const }
+                      : {}),
                   }),
                 catch: (error) =>
                   error instanceof CodexRpcClientFailure ? error : providerFailure(error),

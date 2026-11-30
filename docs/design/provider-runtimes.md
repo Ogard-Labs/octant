@@ -2055,6 +2055,20 @@ folder or mode, a turn with no anchor, a Codex release older than `0.143.0`, or
 a failed copy goes back cleanly with the text handoff. Files come back only
 through Octant's checkpoints.
 
+**Codex images and long lines** (built). An attached image goes to Codex as a
+`data:` address inside `turn/start`, and Codex repeats the whole input back in
+the user message's `item/started` and `item/completed`, then again in the
+stored turns of every `thread/resume` answer (measured with codex-cli 0.172.0:
+a 1.5 MB screenshot came back as 2 MB lines in all three). The transport's
+line bound stays 1 MiB for what Codex sends of its own, and a line may run as
+long as the largest message Octant sent that process on top of it, so an echo
+of the person's own attachments is never read as a broken stream; one flat
+bound ended the process, and with it every thread on it, on any image past
+about 780 KB. Every `thread/resume` asks for `excludeTurns` from `0.143.0`
+(measured there and on 0.172.0), because Octant reads none of the stored
+turns and a thread whose history held such an image could not be resumed
+again. An older release is not asked, and resumes as before.
+
 **Codex skills and plugins in `@`** (maintainer requests, 2026-11-18 and 2026-11-19; built).
 The composer's `@` menu lists Codex's own skills and plugins after Octant's,
 labelled as Codex's. The probe reads the account's skills with `skills/list`
@@ -2716,7 +2730,14 @@ driver reports `nativeAttachments` supported when any listed model does. In
 Work and Code any other file is named by its path in the thread's attachments
 folder, which Pi's launch confinement reads and never writes, at every level;
 in Chat it follows Chat's rule. An image to a text-only model is refused unless
-Sees images describes it. Octant reviewed Pi's tool attestation, approval
+Sees images describes it. Pi repeats a prompt back, images included, in the
+user message's `message_start` and `message_end` and in the run's `agent_end`
+(measured with Pi 1.6.0 against a local model: a 1.5 MB image came back as
+three lines of about 2 MB). The RPC transport, which Oh My Pi shares, keeps
+its 1 MiB line bound for what Pi sends of its own and lets a line run as long
+as the largest message Octant sent that process on top of it, as the Codex
+transport does; one flat bound read the echo as a broken stream and ended the
+session on any image past about 780 KB. Octant reviewed Pi's tool attestation, approval
 bridge, and confinement on 0.85.1 and from 1.1.0; app-managed tools are
 reported for every release from 0.85.1 whose probe attests the tool bridge,
 and one between 0.85.1 and 1.1.0 keeps them unverified, as its runtime card

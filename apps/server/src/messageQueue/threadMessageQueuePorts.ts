@@ -3,6 +3,7 @@ import {
   decodeChatThreadId,
   decodeCodeOperationCommand,
   decodeCodeOperationEventFrame,
+  type CodeOperationEventFrame,
   decodeCodeThreadId,
   decodeWorkThreadId,
   type CodeCheckoutIdentity,
@@ -198,6 +199,38 @@ function settledAs(source: string): {
   return status === "active" ? { status: "accepted" } : { status, ...ordinaryFailure(source) };
 }
 
+/** A Code operation's journaled frames, as far as the queue reads them. */
+function codeOperationFrames(
+  deps: ThreadMessageQueuePortDependencies,
+  operationId: string,
+): ReadonlyArray<CodeOperationEventFrame> {
+  return deps.journal
+    .replayAggregate({
+      aggregateType: "code-operation",
+      aggregateId: operationId,
+      afterVersion: 0,
+      limit: 256,
+    })
+    .map((event) => decodeCodeOperationEventFrame(event.payload));
+}
+
+/**
+ * Whether a Code turn was parked because the provider refused to resume the
+ * thread's saved session. Its runtime work stays `waiting` for the person to
+ * choose how to go on, but the operation has ended and the thread takes a new
+ * turn, as the composer already reads it. Read as a running turn, it kept the
+ * queue behind it for good: every later message was queued and none was sent
+ * (observed after "Codex thread is no longer available for resume.").
+ */
+function resumeRefused(frames: ReadonlyArray<CodeOperationEventFrame>): boolean {
+  const state = frames.findLast((frame) => frame.event.kind === "operation-state")?.event;
+  return (
+    state?.kind === "operation-state" &&
+    state.state === "waiting" &&
+    (state.failure?.category === "stale" || state.failure?.category === "tools-changed")
+  );
+}
+
 function readFacts(
   deps: ThreadMessageQueuePortDependencies,
   scope: ThreadMessageQueueScope,
@@ -286,7 +319,12 @@ function readFacts(
       : {
           tail: parkedStopReleased(thread, String(latest.id))
             ? releasedTail(String(latest.id))
-            : tailOf(String(latest.id), latest.state),
+            : latest.state === "waiting" &&
+                resumeRefused(codeOperationFrames(deps, String(latest.id)))
+              ? // Not an ordinary failure: the next message would be refused
+                // the same way, so the queue holds for the person to look.
+                { id: String(latest.id), status: "failed" as const }
+              : tailOf(String(latest.id), latest.state),
         }),
     checkoutAvailable: checkout?.availability === "available",
   };
@@ -389,14 +427,7 @@ export function createThreadMessageQueuePort(
     const operationId = codeOperationId ?? messageId;
     const codeThread = deps.persistence.readCodeThread(id);
     if (codeThread === undefined) return { status: "unknown" };
-    const frames = deps.journal
-      .replayAggregate({
-        aggregateType: "code-operation",
-        aggregateId: String(operationId),
-        afterVersion: 0,
-        limit: 256,
-      })
-      .map((event) => decodeCodeOperationEventFrame(event.payload));
+    const frames = codeOperationFrames(deps, String(operationId));
     if (frames.some((frame) => String(frame.threadId) !== String(scope.threadId)))
       return { status: "unknown" };
     const result = frames.findLast((frame) => frame.event.kind === "operation-result")?.event;
@@ -420,6 +451,7 @@ export function createThreadMessageQueuePort(
       .find(({ work }) => String(work.id) === String(operationId))?.work;
     if (work !== undefined && parkedStopReleased(codeThread, String(work.id)))
       return { status: "failed", ordinaryFailure: true };
+    if (work?.state === "waiting" && resumeRefused(frames)) return { status: "failed" };
     if (work !== undefined) return settledAs(work.state);
     if (result?.kind === "operation-result") {
       if (result.result.kind === "operation-failed") return { status: "failed" };

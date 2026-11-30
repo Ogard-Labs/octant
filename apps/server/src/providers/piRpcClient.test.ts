@@ -82,6 +82,37 @@ describe("PiRpcClient", () => {
     await expect(incomplete.client.exited).rejects.toMatchObject({ kind: "protocol" });
   });
 
+  it("accepts Pi's echo of a prompt as large as one this host sent it", async () => {
+    const { client, stdout } = transport({ lineBytes: 256 });
+    const events: Array<{ readonly type: string }> = [];
+    client.onEvent((event) => events.push(event));
+    const images = [{ type: "image", mimeType: "image/png", data: "A".repeat(2_048) }];
+    const prompt = client.request("prompt", { message: "What is this?", images });
+    await tick();
+    // Pi repeats the prompt back in `message_start`, `message_end` and
+    // `agent_end`, in many pieces.
+    const echo = `${JSON.stringify({
+      type: "message_start",
+      message: { role: "user", content: [{ type: "text", text: "What is this?" }, ...images] },
+    })}\n`;
+    for (let index = 0; index < echo.length; index += 300)
+      stdout.write(echo.slice(index, index + 300));
+    stdout.write(
+      `${JSON.stringify({ id: "octant-1", type: "response", command: "prompt", success: true })}\n`,
+    );
+    await expect(prompt).resolves.toMatchObject({ success: true });
+    expect(events.map((event) => event.type)).toEqual(["message_start"]);
+    await client.close();
+  });
+
+  it("fails a line larger than the bound and everything this host sent together", async () => {
+    const { client, stdout } = transport({ lineBytes: 256 });
+    void client.request("prompt", { message: "x".repeat(512) }).catch(() => undefined);
+    await tick();
+    stdout.write("y".repeat(2_048));
+    await expect(client.exited).rejects.toMatchObject({ kind: "protocol" });
+  });
+
   it("rejects dialog requests with missing correlation or unsupported methods", async () => {
     const { client, stdout } = transport();
     stdout.write(

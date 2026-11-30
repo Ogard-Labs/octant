@@ -1592,6 +1592,7 @@ Unsent drafts stay on the client that typed them. Messages sent while a turn run
 
 - Drafts are not journaled or sent until the person sends; deleting or purging the thread removes them.
 - Every dispatch rechecks authority through ordinary admission. Changed authority, uncertain delivery, a cancel and a Work Done mark hold the queue until a person resumes it. (maintainer request, 2026-11-12)
+- A Code turn parked because its saved provider session could not be resumed has ended: the queue holds on it as a failed turn and is never left waiting behind it.
 - A paired device queues on a thread it may send to and edits its own; one the host's own person paired at Full manages the whole queue. (maintainer decision, 2026-11-13)
 - A steered message is a user message of its turn everywhere it is carried. (maintainer decision, 2026-11-21)
 - The phone's Work and Code composer queues a follow-up while a turn runs and lists, edits, removes and sends now its waiting messages (maintainer request, 2026-11-26).

@@ -289,6 +289,63 @@ describe("CodexRpcClient", () => {
     expect(failure.message).not.toContain("xxx");
   });
 
+  it("accepts Codex's echo of a message as large as one this host sent it", async () => {
+    const { client, stdout } = transport({ limits: { lineBytes: 256 } });
+    const received: CodexServerNotification[] = [];
+    client.onNotification((message) => received.push(message));
+    // Codex repeats a turn's input in `item/started`, image and all.
+    const image = `data:image/png;base64,${"A".repeat(512)}`;
+    await client.notify("turn/start", { input: [{ type: "image", url: image }] });
+    stdout.write(
+      `${JSON.stringify({
+        method: "item/started",
+        params: {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          item: { type: "userMessage", id: "item-1", content: [{ type: "image", url: image }] },
+          startedAtMs: 1,
+        },
+      })}\n`,
+    );
+    await tick();
+
+    expect(received.map((message) => message.method)).toEqual(["item/started"]);
+    await client.close();
+  });
+
+  it("fails a line larger than the bound and everything this host sent together", async () => {
+    const { client, stdout } = transport({ limits: { lineBytes: 64 } });
+    const exited = client.exited;
+    await client.notify("turn/start", { input: [{ type: "text", text: "x".repeat(128) }] });
+    stdout.write("x".repeat(512));
+    expect(await failureOf(exited)).toMatchObject({
+      kind: "protocol",
+      message: "Codex message exceeded the line limit.",
+    });
+  });
+
+  it("reads a line that arrives in many pieces", async () => {
+    const { client, stdout } = transport();
+    const received: CodexServerNotification[] = [];
+    client.onNotification((message) => received.push(message));
+    const line = `${JSON.stringify({
+      method: "item/started",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        item: { type: "userMessage", id: "i".repeat(4_096) },
+        startedAtMs: 1,
+      },
+    })}\r\n`;
+    for (let offset = 0; offset < line.length; offset += 100) {
+      stdout.write(line.slice(offset, offset + 100));
+    }
+    await tick();
+
+    expect(received.map((message) => message.method)).toEqual(["item/started"]);
+    await client.close();
+  });
+
   it.each(["\n", "\r\n"])("accepts an exact-size payload with %j framing", async (framing) => {
     const line = JSON.stringify({ method: "future/notification" });
     const { client, stdout } = transport({
