@@ -97,6 +97,7 @@ export function useCanvasEditSession<T>(
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingFlushRef = useRef(false);
+  const inFlightFlushRef = useRef<Promise<boolean> | null>(null);
 
   // Sync external head updates only when the local buffer is clean so an
   // in-progress edit is never overwritten silently and its pinned base sequence
@@ -122,55 +123,66 @@ export function useCanvasEditSession<T>(
 
   const flush = useCallback(async (): Promise<boolean> => {
     clearTimer();
-    if (!dirtyRef.current || !options.editable) return !dirtyRef.current;
-    if (savingRef.current) {
+    if (inFlightFlushRef.current !== null) {
       pendingFlushRef.current = true;
-      return false;
-    }
-    setSaving(true);
-    savingRef.current = true;
-    pendingFlushRef.current = false;
-    setErrorMessage(undefined);
-    const snapshotToCommit = draftRef.current;
-    let shouldFollowUp = false;
-    try {
-      const outcome = await options.onCommit(snapshotToCommit, sequenceRef.current);
-      if (outcome.kind === "accepted") {
-        sequenceRef.current = outcome.nextSequence;
-        setStaleConflict(undefined);
-        // Only clear dirty if no newer edit landed while the commit was in flight.
-        if (Object.is(draftRef.current, snapshotToCommit)) {
-          setDirty(false);
-          dirtyRef.current = false;
-        } else {
-          shouldFollowUp = true;
-        }
-        return true;
+      const prior = await inFlightFlushRef.current;
+      if (!prior) return false;
+      if (inFlightFlushRef.current !== null) {
+        return flushRef.current();
       }
-      if (outcome.kind === "stale") {
-        setStaleConflict(outcome.message);
+      if (!dirtyRef.current || !editableRef.current) return !dirtyRef.current;
+      return flushRef.current();
+    }
+    if (!dirtyRef.current || !editableRef.current) return !dirtyRef.current;
+    const run = (async (): Promise<boolean> => {
+      setSaving(true);
+      savingRef.current = true;
+      pendingFlushRef.current = false;
+      setErrorMessage(undefined);
+      const snapshotToCommit = draftRef.current;
+      let shouldFollowUp = false;
+      try {
+        const outcome = await onCommitRef.current(snapshotToCommit, sequenceRef.current);
+        if (outcome.kind === "accepted") {
+          sequenceRef.current = outcome.nextSequence;
+          setStaleConflict(undefined);
+          // Only clear dirty if no newer edit landed while the commit was in flight.
+          if (Object.is(draftRef.current, snapshotToCommit)) {
+            setDirty(false);
+            dirtyRef.current = false;
+          } else {
+            shouldFollowUp = true;
+          }
+          return true;
+        }
+        if (outcome.kind === "stale") {
+          setStaleConflict(outcome.message);
+          return false;
+        }
+        setErrorMessage(outcome.message);
         return false;
-      }
-      setErrorMessage(outcome.message);
-      return false;
-    } catch {
-      setErrorMessage("Could not save changes to this artifact.");
-      return false;
-    } finally {
-      setSaving(false);
-      savingRef.current = false;
-      if (shouldFollowUp && dirtyRef.current && options.editable) {
-        if (pendingFlushRef.current) {
-          pendingFlushRef.current = false;
-          void flushRef.current();
-        } else if (timerRef.current === undefined && settleMs > 0) {
-          timerRef.current = setTimeout(() => {
+      } catch {
+        setErrorMessage("Could not save changes to this artifact.");
+        return false;
+      } finally {
+        setSaving(false);
+        savingRef.current = false;
+        inFlightFlushRef.current = null;
+        if (shouldFollowUp && dirtyRef.current && editableRef.current) {
+          if (pendingFlushRef.current) {
+            pendingFlushRef.current = false;
             void flushRef.current();
-          }, settleMs);
+          } else if (timerRef.current === undefined && settleMs > 0) {
+            timerRef.current = setTimeout(() => {
+              void flushRef.current();
+            }, settleMs);
+          }
         }
       }
-    }
-  }, [clearTimer, options, settleMs]);
+    })();
+    inFlightFlushRef.current = run;
+    return run;
+  }, [clearTimer, settleMs]);
   flushRef.current = flush;
 
   const scheduleSettle = useCallback(() => {

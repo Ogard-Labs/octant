@@ -571,7 +571,7 @@ export class CanvasService {
         request.actor.kind === "agent"
           ? {
               kind: "agent-turn" as const,
-              turnId: String(request.requestId),
+              turnId: request.turnId ?? String(request.requestId),
               ...(diff === undefined || diff.touchedBlockIds.length === 0
                 ? {}
                 : { touchedBlockIds: diff.touchedBlockIds }),

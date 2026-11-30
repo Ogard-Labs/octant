@@ -338,7 +338,7 @@ function sharedDesign(
   block: Extract<CanvasBlock, { readonly kind: "design" }>,
   images: SharedImages,
 ): CanvasStaticExportBlock {
-  const { assets: declared, ...design } = block;
+  const { assets: declared, fonts: _fonts, ...design } = block;
   // The images a frame shows leave with it, as the host resolved them; one
   // the host could not resolve draws as a placeholder.
   const shown = designAssetsShown(block);

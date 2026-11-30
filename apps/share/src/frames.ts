@@ -166,6 +166,11 @@ function themeStyles(): string {
   ].join("");
 }
 
+export interface RenderDesignFramePageOptions {
+  /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
+  readonly frameId?: string;
+}
+
 /**
  * The page for one design's frames, as the app draws them but without the
  * host bridge: a shared page has no host to report to. A static design gets a
@@ -176,6 +181,7 @@ export function renderDesignFramePage(
   block: DesignBlock,
   images: ReadonlyArray<CanvasShareImage>,
   imageAddress: (image: CanvasShareImage) => string,
+  options?: RenderDesignFramePageOptions,
 ): string {
   // An image the share carries is drawn from its own address on this
   // origin, which the browser fetches once however often the frame names it;
@@ -192,13 +198,24 @@ export function renderDesignFramePage(
     });
   const isDocument = block.size === "document";
   const themed = (block.theme ?? (isDocument ? "workspace" : "none")) === "workspace";
-  const viewport = block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
-  const first = String(block.frames[0]?.frameId ?? "");
+  const activeFrame =
+    options?.frameId === undefined
+      ? block.frames[0]
+      : (block.frames.find((frame) => String(frame.frameId) === options.frameId) ??
+        block.frames[0]);
+  const viewport =
+    block.size === "document"
+      ? undefined
+      : (activeFrame?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size]);
+  const startId = String(activeFrame?.frameId ?? "");
   const styles = draw(block.styles ?? "", "css");
+  // Keep every frame in the document even when `?f=` selects a non-first
+  // starting frame so authored `#otherFrame` fragment links keep working under
+  // static `sandbox=""` CSP while `data-start` shows the requested frame first.
   const frames = block.frames
     .map((frame) => {
       const id = String(frame.frameId);
-      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === first ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
+      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
     })
     .join("");
   return [
@@ -303,19 +320,34 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
+  const requestedFrameId = url.searchParams.get("f") ?? undefined;
+  if (
+    requestedFrameId !== undefined &&
+    !block.frames.some((candidate) => String(candidate.frameId) === requestedFrameId)
+  ) {
+    return plain(404, "Not found", refused);
+  }
   const base = `/f/${id}/${encodeURIComponent(blockId)}/images/`;
   const imageToken = encodeURIComponent(mintFrameImageToken(key, id, share.revision, blockId, now));
   const imagePrefix = images.length === 0 ? "" : `${new URL(ctx.usercontentOrigin).origin}${base}`;
   const address = (image: CanvasShareImage) => `${base}${image.sha256}?t=${imageToken}`;
-  return new Response(renderDesignFramePage(block, images, address), {
-    status: 200,
-    headers: {
-      ...FRAME_HEADERS,
-      "content-type": "text/html; charset=utf-8",
-      "content-security-policy":
-        mode === "running"
-          ? runningFramePolicy(ctx.publicOrigin, imagePrefix)
-          : staticFramePolicy(ctx.publicOrigin, imagePrefix),
+  return new Response(
+    renderDesignFramePage(
+      block,
+      images,
+      address,
+      requestedFrameId === undefined ? undefined : { frameId: requestedFrameId },
+    ),
+    {
+      status: 200,
+      headers: {
+        ...FRAME_HEADERS,
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy":
+          mode === "running"
+            ? runningFramePolicy(ctx.publicOrigin, imagePrefix)
+            : staticFramePolicy(ctx.publicOrigin, imagePrefix),
+      },
     },
-  });
+  );
 }

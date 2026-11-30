@@ -2592,3 +2592,68 @@ and `octant_canvas` keep their existing names for continuity.
   `nodeId`s across branches), support selective `copy`/`style`/`layout`/`all`
   adoption, cross-thread continuation inside the artifact's Project, and
   `reviewContext` persistence on `canvas-choice-answers`.
+
+## Design Studio, local/bundled/Google `.woff2` typography, and live co-editing
+
+At schema version 32 (and share schema version 20), static `design` blocks gain
+direct Figma-like artboard editing, offline editorial and host-cached `.woff2`
+typography, atomic HTML layer patching, computed preview geometry, and live
+agent co-editing cues without widening frame isolation.
+
+- **Bundled, Project, and host-cached Google `.woff2` typography.** Design
+  frames never make network calls for fonts. Three sources feed static
+  same-origin design frames via in-realm `FontFace` bytes:
+  1. Bundled offline variable editorial faces (`Fraunces`, `Plus Jakarta Sans`,
+     alongside `Geist Variable` and `Geist Mono Variable`), lazy-loaded only
+     when a design frame opens so initial renderer startup weight does not grow.
+  2. Project-confined `.woff2` files declared in `design.fonts`
+     (`source.kind === "project-file"`), resolved under Work/Code confinement
+     only (refused in Chat), verified by `wOF2` magic bytes, capped at 512 KiB
+     per font and 2 MiB across up to 8 fonts per design, and stripped from
+     public shares so Project paths never leave the computer.
+  3. Host-downloaded Google Fonts (`source.kind === "google-font"`), listed via
+     `GET /api/canvas/fonts/catalog` and fetched on the host via
+     `POST /api/canvas/fonts/download` (host-person gated, strict HTTPS
+     allowlist `fonts.googleapis.com` and `fonts.gstatic.com`, redirects
+     refused, `wOF2` verified, cached under `<dataDir>/canvas-fonts/`).
+- **Direct Figma-like Design Studio for static `design` frames.** Design Studio
+  is a specialized editing surface over Artifacts rather than a separate library
+  or store. When an Artifact's sole block is a static visual `design` block
+  (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
+  directly into the lazy-loaded inline Design Studio pan/zoom artboard
+  (auto-fitted, with Layers and Inspector starting collapsed as floating
+  drawers in narrow side docks and expandable to a full-viewport modal); mixed
+  Artifacts and `size: "document"` articles keep their document view and offer
+  **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
+  visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
+  addressable `data-octant-id` layers), reachable from **Design Studio** in the
+  Artifacts library header and Command Palette (which opens a new thread beside
+  the blank artboard) and **New design** in any thread's Artifacts dock. Studio
+  provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
+  click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
+  distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,
+  Add Frame preset `F`, Box `R`, Text `T`, Comment `C`, Undo/Redo), and a
+  collapsible property inspector (Layout, Typography with bundled/Project/Google
+  Fonts picker that injects newly downloaded `.woff2` faces live into the
+  artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
+  custom `W × H` via `frame.customSize`, and Quick Export). Studio frames run
+  with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
+  `allow-same-origin` — and running prototypes (`runsScript: true`) never open
+  in Studio. Every edit flows through `applyDesignFrameLayerOps` into
+  `useCanvasEditSession` undo/redo and `manual-edit` checkpoints; historical
+  versions remain pannable and inspectable in read-only mode.
+- **Atomic HTML layer patching and computed preview measurements.** Agents can
+  revise static `design` frames incrementally through `designEdits.frameEdits`
+  (`insert-html`, `set-text`, `set-style`, `set-attribute`, `duplicate`,
+  `delete`, `reorder`) addressed by `data-octant-id` (re-validating every CSS
+  declaration and final markup against the markup containment policy, capped at
+  48 ops per edit and 3,000 elements per frame) without clobbering untouched
+  manual edits. Headless Chromium `preview` also returns bounded computed
+  element bounding boxes and typography/color styles (`designMeasurements`, up
+  to 64 elements per design) so agents verify visual craft across iterations.
+- **Live agent presence and one-click turn-card restore.** Open Artifacts
+  display a pulsing **Agent editing** pill and highlight active design frames
+  while an agent turn is revising them. Thread Artifact cards expose a direct
+  **Restore before this turn** action backed by the server's conflict-previewed
+  `POST /api/canvas/version-restore` flow, requiring explicit confirmation when
+  manual or newer edits would be overwritten.

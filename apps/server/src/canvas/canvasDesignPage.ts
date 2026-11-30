@@ -12,6 +12,7 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
+  type CanvasDesignFontFaceResolution,
   type CanvasId,
   type CanvasProvenance,
   type CanvasVersionId,
@@ -425,6 +426,50 @@ const DOCUMENT_FRAME_RULES = [
 // as a browser would show it, whatever theme Octant is in.
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
 
+const SAFE_FONT_WEIGHT = /^[A-Za-z0-9\s.-]{1,32}$/;
+const SAFE_BASE64 = /^[A-Za-z0-9+/=]+$/;
+
+/**
+ * Combined wire-size cap for `/api/canvas/design-page` so inlined images plus
+ * inlined `@font-face` rules stay strictly below the 8 MiB remote gateway cap.
+ */
+const DESIGN_PAGE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
+const STYLE_WRAPPER_BYTES = Buffer.byteLength("<style></style>", "utf8");
+
+/**
+ * Emit `@font-face` declarations for verified WOFF2 font faces resolved by the
+ * host so standalone exports, running pages, and picture captures render the
+ * design's Project and Google Fonts without any network requests.
+ */
+function renderDesignFontFaceStyles(
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  maxBytes?: number,
+): string {
+  if (fonts === undefined || fonts.length === 0) return "";
+  if (maxBytes !== undefined && maxBytes <= STYLE_WRAPPER_BYTES) return "";
+  const rules: string[] = [];
+  let spent = STYLE_WRAPPER_BYTES;
+  for (const face of fonts) {
+    if (face.status !== "resolved") continue;
+    if (face.mediaType !== "font/woff2") continue;
+    if (!SAFE_FONT_WEIGHT.test(face.weight)) continue;
+    if (!SAFE_BASE64.test(face.data)) continue;
+    const escapedFamily = face.family
+      .replaceAll("\\", "\\\\")
+      .replaceAll('"', '\\"')
+      .replace(/<\/style/gi, "<\\/style");
+    const style = face.style === "italic" ? "italic" : "normal";
+    const rule = `@font-face{font-family:"${escapedFamily}";font-weight:${face.weight};font-style:${style};font-display:swap;src:url(data:font/woff2;base64,${face.data}) format("woff2");}`;
+    if (maxBytes !== undefined) {
+      const ruleBytes = Buffer.byteLength(rule, "utf8");
+      if (spent + ruleBytes > maxBytes) continue;
+      spent += ruleBytes;
+    }
+    rules.push(rule);
+  }
+  return rules.length === 0 ? "" : `<style>${rules.join("")}</style>`;
+}
+
 /**
  * The page for one running design. Declared images the host resolved are
  * written in as `data:` images, and any other is a placeholder, so the page
@@ -436,10 +481,17 @@ export function renderCanvasDesignPage(
   startFrameId: string,
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
 ): string {
   const isDocument = block.size === "document";
+  const startFrame =
+    block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
   const viewportWidth =
-    block.size === "document" ? "device-width" : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
+    startFrame?.customSize !== undefined
+      ? String(startFrame.customSize.width)
+      : block.size === "document"
+        ? "device-width"
+        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const urls = new Map<string, string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -459,7 +511,7 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
-  return [
+  const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
     `<script>${BRIDGE_SCRIPT}</script>`,
@@ -467,11 +519,21 @@ export function renderCanvasDesignPage(
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     `<style>${UNTHEMED_PAGE}</style>`,
+  ].join("");
+  const afterFonts = [
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the host some other way.
     `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
+  const remainingFontBytes = Math.max(
+    0,
+    DESIGN_PAGE_MAX_BYTES -
+      Buffer.byteLength(beforeFonts, "utf8") -
+      Buffer.byteLength(afterFonts, "utf8"),
+  );
+  const fontStyles = renderDesignFontFaceStyles(fonts, remainingFontBytes);
+  return `${beforeFonts}${fontStyles}${afterFonts}`;
 }
 
 /**
@@ -520,6 +582,7 @@ export function renderCanvasDesignExportFrames(
   block: CanvasDesignBlock,
   theme?: DesignFrameThemeValues,
   images?: CanvasExportImages,
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
 ): ReadonlyArray<CanvasDesignExportFrame> | undefined {
   const chosen = block.theme ?? (block.size === "document" ? "workspace" : "none");
   const themed = chosen === "workspace";
@@ -548,9 +611,16 @@ export function renderCanvasDesignExportFrames(
         ].join("")
       : `<style>${UNTHEMED_PAGE}</style>`;
   const isDocument = block.size === "document";
-  const viewport = block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const defaultViewport =
+    block.size === "document" ? undefined : CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewportOf = (frame?: CanvasDesignBlock["frames"][number]) =>
+    frame?.customSize ?? defaultViewport;
   const running = block.runsScript === true;
-  const page = (frames: CanvasDesignBlock["frames"], startFrameId: string): string => {
+  const page = (
+    frames: CanvasDesignBlock["frames"],
+    startFrameId: string,
+    frameViewport: { readonly width: number; readonly height: number } | undefined,
+  ): string => {
     const budget = images?.forDesign(block) ?? new PageAssetBudget(new Map());
     const body = frames
       .map((frame) => {
@@ -559,30 +629,43 @@ export function renderCanvasDesignExportFrames(
         return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withOwnAddress(withAssets(frame.html, budget))}</div>`;
       })
       .join("");
+    const fontStyles = renderDesignFontFaceStyles(fonts);
     return [
       "<!doctype html>",
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
-      `<meta name="viewport" content="width=${viewport === undefined ? "device-width" : String(viewport.width)}">`,
+      `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
+      ...(fontStyles.length === 0 ? [] : [fontStyles]),
       `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
       `</head><body>${body}</body></html>`,
     ].join("");
   };
-  const size = { width: viewport?.width, height: viewport?.height ?? EXPORT_DOCUMENT_HEIGHT };
   if (running) {
-    const first = String(block.frames[0]?.frameId ?? "");
+    const firstFrame = block.frames[0];
+    const first = String(firstFrame?.frameId ?? "");
+    const firstViewport = viewportOf(firstFrame);
     return [
-      { title: block.title, sandbox: "allow-scripts", ...size, page: page(block.frames, first) },
+      {
+        title: block.title,
+        sandbox: "allow-scripts",
+        width: firstViewport?.width,
+        height: firstViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
+        page: page(block.frames, first, firstViewport),
+      },
     ];
   }
-  return block.frames.map((frame) => ({
-    title: frame.title,
-    sandbox: "",
-    ...size,
-    page: page([frame], String(frame.frameId)),
-  }));
+  return block.frames.map((frame) => {
+    const frameViewport = viewportOf(frame);
+    return {
+      title: frame.title,
+      sandbox: "",
+      width: frameViewport?.width,
+      height: frameViewport?.height ?? EXPORT_DOCUMENT_HEIGHT,
+      page: page([frame], String(frame.frameId), frameViewport),
+    };
+  });
 }
 
 /**

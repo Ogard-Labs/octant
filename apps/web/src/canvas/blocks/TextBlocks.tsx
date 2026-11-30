@@ -14,6 +14,11 @@ export interface CanvasDocumentEditRuntime {
   readonly onUpdateBlock: (block: CanvasBlock, coalesceKey?: string) => void;
   readonly onDeleteBlock?: (blockId: string) => void;
   readonly onMoveBlock?: (blockId: string, direction: "up" | "down") => void;
+  readonly canUndo?: boolean;
+  readonly canRedo?: boolean;
+  readonly onUndo?: () => void;
+  readonly onRedo?: () => void;
+  readonly allowProjectFonts?: boolean;
 }
 
 const headingLevel = (level: number): 1 | 2 | 3 | 4 | 5 | 6 => {

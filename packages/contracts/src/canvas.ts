@@ -161,6 +161,12 @@ export const CANVAS_MAX_DIAGRAM_GROUP_DEPTH = 3;
 export const CANVAS_MAX_DESIGN_ASSETS = 12;
 export const CANVAS_DESIGN_ASSET_MAX_BYTES = 3 * 1024 * 1024;
 export const CANVAS_DESIGN_ASSETS_MAX_BYTES = 5 * 1024 * 1024;
+export const CANVAS_MAX_DESIGN_FONTS = 8;
+export const CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY = 16;
+export const CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES =
+  CANVAS_MAX_DESIGN_FONTS * CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY;
+export const CANVAS_DESIGN_FONT_MAX_BYTES = 512 * 1024;
+export const CANVAS_DESIGN_FONTS_MAX_BYTES = 2 * 1024 * 1024;
 /**
  * How frame markup and styles name a declared asset, in `src`, `srcset`, a CSS
  * `url()`, or an `image-set()` candidate: `octant-asset:hero`. The renderer
@@ -306,6 +312,9 @@ export const CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION = 30;
 // spreadsheet-bound charts, editable mockup layout/style/breakpoint/instance
 // fields, stateful flow overlays/validation/scenarios, and named directions.
 export const CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION = 31;
+// Version 32 adds Design Studio custom frame sizes and declarative design fonts
+// (confined Project .woff2 files and host-cached Google Fonts).
+export const CANVAS_DESIGN_STUDIO_SCHEMA_VERSION = 32;
 // The metric's sparkline, goodDirection, and caption arrived with the bar list.
 export const CANVAS_METRIC_TREND_SCHEMA_VERSION = 7;
 
@@ -2536,10 +2545,33 @@ export const CanvasDesignMarkup = boundedText(CANVAS_MAX_DESIGN_MARKUP_LENGTH);
  * in a sandboxed frame that runs no script and loads nothing from the network;
  * the domain policy refuses markup that would need either.
  */
+export const CANVAS_DESIGN_FRAME_MIN_WIDTH = 240;
+export const CANVAS_DESIGN_FRAME_MAX_WIDTH = 2_560;
+export const CANVAS_DESIGN_FRAME_MIN_HEIGHT = 240;
+export const CANVAS_DESIGN_FRAME_MAX_HEIGHT = 4_096;
+
+export const CanvasDesignFrameCustomSize = Schema.Struct({
+  width: Schema.Int.check(
+    Schema.isBetween({
+      minimum: CANVAS_DESIGN_FRAME_MIN_WIDTH,
+      maximum: CANVAS_DESIGN_FRAME_MAX_WIDTH,
+    }),
+  ),
+  height: Schema.Int.check(
+    Schema.isBetween({
+      minimum: CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+      maximum: CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+    }),
+  ),
+});
+export type CanvasDesignFrameCustomSize = typeof CanvasDesignFrameCustomSize.Type;
+
 export const CanvasDesignFrame = Schema.Struct({
   frameId: CanvasDesignFrameId,
   title: CanvasMockupText,
   html: CanvasDesignMarkup,
+  /** Optional explicit artboard dimensions for Design Studio frames. */
+  customSize: Schema.optional(CanvasDesignFrameCustomSize),
   /** Plain-text notes for the presenter or reviewer; shown as text, never as markup. */
   notes: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DESIGN_NOTES_LENGTH)),
 });
@@ -2599,6 +2631,32 @@ export type CanvasDesignAsset = typeof CanvasDesignAsset.Type;
  * run in a frame the host serves with its own policy, which still loads
  * nothing from the network. A design without it runs nothing.
  */
+export const CanvasDesignFontSource = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("project-file"),
+    path: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
+    weight: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32))),
+    style: Schema.optional(Schema.Literals(["normal", "italic"])),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("google-font"),
+    weights: Schema.optional(
+      Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 900 }))).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(9),
+      ),
+    ),
+    italic: Schema.optional(Schema.Boolean),
+  }),
+]);
+export type CanvasDesignFontSource = typeof CanvasDesignFontSource.Type;
+
+export const CanvasDesignFont = Schema.Struct({
+  family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+  source: CanvasDesignFontSource,
+});
+export type CanvasDesignFont = typeof CanvasDesignFont.Type;
+
 export const CanvasDesignBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("design"),
@@ -2610,6 +2668,9 @@ export const CanvasDesignBlock = Schema.Struct({
   styles: Schema.optional(CanvasDesignMarkup),
   assets: Schema.optional(
     Schema.Array(CanvasDesignAsset).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS)),
+  ),
+  fonts: Schema.optional(
+    Schema.Array(CanvasDesignFont).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS)),
   ),
   frames: Schema.Array(CanvasDesignFrame).check(
     Schema.isMinLength(1),
@@ -2634,6 +2695,20 @@ export const CanvasDesignAssetMediaType = Schema.Literals([
   "image/webp",
 ]);
 export type CanvasDesignAssetMediaType = typeof CanvasDesignAssetMediaType.Type;
+
+/** The font media type admitted for confined Project or host-cached fonts. */
+export const CanvasDesignFontMediaType = Schema.Literal("font/woff2");
+export type CanvasDesignFontMediaType = typeof CanvasDesignFontMediaType.Type;
+
+/** Any resolved media type a design asset slot may carry (raster image or woff2 font). */
+export const CanvasDesignResolvedAssetMediaType = Schema.Literals([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "font/woff2",
+]);
+export type CanvasDesignResolvedAssetMediaType = typeof CanvasDesignResolvedAssetMediaType.Type;
 
 /**
  * Why a declared asset is drawn as a placeholder. `missing`: nothing by that
@@ -2678,7 +2753,7 @@ export const CanvasDesignAssetResolution = Schema.Union([
   Schema.Struct({
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("resolved"),
-    mediaType: CanvasDesignAssetMediaType,
+    mediaType: CanvasDesignResolvedAssetMediaType,
     // Base64 of at most the per-image budget.
     data: Schema.String.check(
       Schema.isMaxLength(Math.ceil(CANVAS_DESIGN_ASSET_MAX_BYTES / 3) * 4),
@@ -2694,8 +2769,28 @@ export const CanvasDesignAssetResolution = Schema.Union([
 ]);
 export type CanvasDesignAssetResolution = typeof CanvasDesignAssetResolution.Type;
 
+export const CanvasDesignFontFaceResolution = Schema.Union([
+  Schema.Struct({
+    family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+    status: Schema.Literal("resolved"),
+    weight: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32)),
+    style: Schema.Literals(["normal", "italic"]),
+    mediaType: CanvasDesignFontMediaType,
+    data: Schema.String.check(
+      Schema.isMaxLength(Math.ceil(CANVAS_DESIGN_FONT_MAX_BYTES / 3) * 4),
+      Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
+    ),
+  }),
+  Schema.Struct({
+    family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+    status: Schema.Literal("unavailable"),
+    reason: CanvasDesignAssetUnavailableReason,
+  }),
+]);
+export type CanvasDesignFontFaceResolution = typeof CanvasDesignFontFaceResolution.Type;
+
 /**
- * One design's declared images as the host resolved them for this reader,
+ * One design's declared images and fonts as the host resolved them for this reader,
  * now. Never stored: a reader asks again each time it draws the design.
  */
 export const CanvasDesignAssetsOutcome = Schema.Union([
@@ -2707,6 +2802,11 @@ export const CanvasDesignAssetsOutcome = Schema.Union([
     assets: Schema.Array(CanvasDesignAssetResolution).check(
       Schema.isMaxLength(CANVAS_MAX_DESIGN_ASSETS),
     ),
+    resolvedFonts: Schema.optional(
+      Schema.Array(CanvasDesignFontFaceResolution).check(
+        Schema.isMaxLength(CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES),
+      ),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal("unauthorized"), canvasId: CanvasId }),
   Schema.Struct({
@@ -2716,6 +2816,60 @@ export const CanvasDesignAssetsOutcome = Schema.Union([
   }),
 ]);
 export type CanvasDesignAssetsOutcome = typeof CanvasDesignAssetsOutcome.Type;
+
+export const CanvasDesignFontDownloadRequest = Schema.Struct({
+  family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+  weights: Schema.optional(
+    Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 900 }))).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(9),
+    ),
+  ),
+  italic: Schema.optional(Schema.Boolean),
+});
+export type CanvasDesignFontDownloadRequest = typeof CanvasDesignFontDownloadRequest.Type;
+export const decodeCanvasDesignFontDownloadRequest = Schema.decodeUnknownSync(
+  CanvasDesignFontDownloadRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const CanvasDesignFontDownloadOutcome = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+    cached: Schema.Boolean,
+    faces: Schema.Array(CanvasDesignFontFaceResolution).check(
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_FONT_FACES_PER_FAMILY),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("unavailable"),
+    reason: boundedNonEmptyText(512),
+  }),
+]);
+export type CanvasDesignFontDownloadOutcome = typeof CanvasDesignFontDownloadOutcome.Type;
+export const decodeCanvasDesignFontDownloadOutcome = Schema.decodeUnknownSync(
+  CanvasDesignFontDownloadOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const CanvasDesignFontCatalogEntry = Schema.Struct({
+  family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
+  category: Schema.Literals(["sans", "serif", "display", "mono"]),
+  source: Schema.Literals(["bundled", "google-font"]),
+  cached: Schema.Boolean,
+});
+export type CanvasDesignFontCatalogEntry = typeof CanvasDesignFontCatalogEntry.Type;
+
+export const CanvasDesignFontCatalogOutcome = Schema.Struct({
+  kind: Schema.Literal("ready"),
+  fonts: Schema.Array(CanvasDesignFontCatalogEntry).check(Schema.isMaxLength(128)),
+});
+export type CanvasDesignFontCatalogOutcome = typeof CanvasDesignFontCatalogOutcome.Type;
+export const decodeCanvasDesignFontCatalogOutcome = Schema.decodeUnknownSync(
+  CanvasDesignFontCatalogOutcome,
+  STRICT_DECODE_OPTIONS,
+);
 
 // ── Flow ──────────────────────────────────────────────────────────────────────
 //
@@ -3781,7 +3935,25 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
       definition.blocks.some(canvasBlockUsesArtifactsWorkspaceFields),
     requirement: `Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require Canvas schema version ${String(CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_DESIGN_STUDIO_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesStudioFields),
+    requirement: `Design Studio custom frame sizes and declarative design fonts require Canvas schema version ${String(CANVAS_DESIGN_STUDIO_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design block uses custom frame sizes or declarative fonts introduced at schema version 32. */
+export function canvasDesignUsesStudioFields(block: Record<string, unknown>): boolean {
+  if (block.kind !== "design") return false;
+  if (Array.isArray(block.fonts) && block.fonts.length > 0) return true;
+  const frames = Array.isArray(block.frames) ? block.frames : [];
+  return frames.some(
+    (frame) =>
+      typeof frame === "object" &&
+      frame !== null &&
+      (frame as Record<string, unknown>).customSize !== undefined,
+  );
+}
 
 /** Whether a block uses any kind or field introduced at Canvas schema version 31. */
 export function canvasBlockUsesArtifactsWorkspaceFields(block: Record<string, unknown>): boolean {

@@ -485,7 +485,10 @@ describe("the unified waiting row", () => {
     expect(within(region).getByText("Waiting on 1 wake-up, 1 agent")).toBeTruthy();
     expect(within(region).getByText("Verify migration scripts")).toBeTruthy();
     expect(within(region).getByText(/^Wakes /)).toBeTruthy();
-    expect(reported.at(-1)).toBe(true);
+    // `setVisible(true)` runs in a passive `useEffect` after the region mounts.
+    await waitFor(() => {
+      expect(reported.at(-1)).toBe(true);
+    });
   });
 
   it("cancels a wake-up, runs a missed wake-up, and only offers Stop on managed agents and stoppable tasks", async () => {

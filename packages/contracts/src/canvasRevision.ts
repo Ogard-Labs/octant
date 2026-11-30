@@ -61,6 +61,12 @@ export const CanvasReviseDenialCode = Schema.Literals([
 ]);
 export type CanvasReviseDenialCode = typeof CanvasReviseDenialCode.Type;
 
+const BoundedToken = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+);
+
 export const CanvasReviseRequest = Schema.Struct({
   schemaVersion: CanvasCardSchemaVersion,
   kind: Schema.Literal("canvas-revise"),
@@ -76,6 +82,8 @@ export const CanvasReviseRequest = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   requestedAuthority: AgentRunAuthority,
+  /** Stable identifier grouping multiple revisions written during one agent turn. */
+  turnId: Schema.optional(BoundedToken),
 })
 
   .check(
@@ -140,12 +148,6 @@ export const CanvasVersionHistory = Schema.Struct({
 export type CanvasVersionHistory = typeof CanvasVersionHistory.Type;
 
 // ── Version & agent-turn restore points ──────────────────────────────────────
-
-const BoundedToken = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(128),
-  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-);
 
 export const CanvasRestoreScope = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("whole-version") }),

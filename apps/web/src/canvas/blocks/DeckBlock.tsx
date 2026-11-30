@@ -166,11 +166,14 @@ function DeckPlayer(props: {
   const slide = current?.slide;
   const block = current?.block;
   const notes = slide?.notes;
-  // A design frame is drawn at its declared viewport, scaled to fit the stage
-  // as the design player scales a slide, not at a fixed fraction of nothing.
+  // A design frame is drawn at its declared viewport (honoring per-frame
+  // customSize), scaled to fit the stage as the design player scales a slide.
   const designViewport =
     block?.kind === "design"
-      ? CANVAS_DESIGN_VIEWPORT[block.size === "document" ? "desktop" : block.size]
+      ? ((slide?.frameId === undefined
+          ? block.frames[0]
+          : block.frames.find((candidate) => String(candidate.frameId) === String(slide.frameId))
+        )?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size === "document" ? "desktop" : block.size])
       : undefined;
   const designScale =
     designViewport === undefined || stage === undefined

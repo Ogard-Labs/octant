@@ -9,6 +9,7 @@ import { Schema } from "effect";
 import {
   CanvasBlockId,
   CanvasDesignAssetResolution,
+  CanvasDesignFontFaceResolution,
   decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
@@ -43,6 +44,7 @@ const decodeDesignAssets = Schema.decodeUnknownSync(
     Schema.Struct({
       blockId: CanvasBlockId,
       assets: Schema.Array(CanvasDesignAssetResolution),
+      resolvedFonts: Schema.optional(Schema.Array(CanvasDesignFontFaceResolution)),
     }),
   ),
 );
@@ -112,6 +114,8 @@ function readInput(): CanvasPreviewReading {
     const designAssets: DesignAssetRuntime = {
       resolve: async (blockId) =>
         resolved.find((entry) => String(entry.blockId) === blockId)?.assets,
+      resolveFonts: async (blockId) =>
+        resolved.find((entry) => String(entry.blockId) === blockId)?.resolvedFonts,
     };
     const pages = decodeDesignPages(record.designPages ?? []);
     const designRun: DesignRunRuntime = {

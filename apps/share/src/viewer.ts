@@ -144,6 +144,7 @@ function renderShare(
   id: string,
   share: StoredShare,
   runParameter: string | null,
+  runFrameParameter: string | null,
 ): Response {
   const { document } = share;
   const key = ctx.store.frameKey();
@@ -161,7 +162,8 @@ function renderShare(
       return image === undefined ? undefined : `/s/${id}/images/${image.sha256}`;
     },
     runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
-    frameAddress: (blockId, mode) =>
+    runFrameId: runFrameParameter ?? undefined,
+    frameAddress: (blockId, mode, frameId) =>
       `${ctx.usercontentOrigin}/f/${id}/${encodeURIComponent(blockId)}?t=${mintFrameToken(
         key,
         id,
@@ -169,7 +171,7 @@ function renderShare(
         blockId,
         mode,
         now,
-      )}`,
+      )}${frameId === undefined ? "" : `&f=${encodeURIComponent(frameId)}`}`,
   });
   return page(
     ctx,
@@ -238,7 +240,7 @@ async function viewShare(
     return lockedPage(ctx, id, false, 401);
   }
   ctx.store.recordView(id);
-  return renderShare(ctx, id, share, url.searchParams.get("run"));
+  return renderShare(ctx, id, share, url.searchParams.get("run"), url.searchParams.get("frame"));
 }
 
 /**

@@ -10,7 +10,7 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Layers, Plus, Search } from "../ui/icons";
+import { Layers, PenLine, Plus, Search } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -60,6 +60,8 @@ export interface ArtifactLibraryViewProps {
   readonly onMediaTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
   /** Opens the host-wide image generation studio from the unified Artifacts header. */
   readonly onOpenImageStudio?: () => void;
+  /** Opens a blank Design Studio artboard beside a new thread. */
+  readonly onNewDesign?: () => void;
   /** What a Claude page's card can do on this surface. */
   readonly claudePageActions?: ClaudePageActions;
 }
@@ -197,11 +199,26 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       <SurfaceHeader
         title="Artifacts"
         {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-        {...(props.onCreate === undefined && props.onOpenImageStudio === undefined
+        {...(props.onCreate === undefined &&
+        props.onOpenImageStudio === undefined &&
+        props.onNewDesign === undefined
           ? {}
           : {
               actions: (
                 <div className="artifact-library__header-actions">
+                  {props.onNewDesign === undefined ? null : (
+                    <OctantButton
+                      data-testid="artifact-library-new-design"
+                      onClick={props.onNewDesign}
+                      size="sm"
+                      title="Open a blank Design Studio artboard beside a new thread."
+                      type="button"
+                      variant="outline"
+                    >
+                      <PenLine aria-hidden="true" size={12} />
+                      Design Studio
+                    </OctantButton>
+                  )}
                   {props.onOpenImageStudio === undefined ? null : (
                     <OctantButton
                       onClick={props.onOpenImageStudio}

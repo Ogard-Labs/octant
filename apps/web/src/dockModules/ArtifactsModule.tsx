@@ -9,19 +9,25 @@ import type {
   ArtifactLibraryEntry,
   ArtifactLibraryListing,
 } from "@octant/contracts/artifact-library";
-import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import {
+  decodeCanvasCreateRequest,
+  type CanvasOriginThreadId,
+  type CanvasThreadReferenceCard,
+} from "@octant/contracts/canvas-cards";
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
+import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ArtifactTableHead, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
+import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
-import { Compass } from "../ui/icons";
+import { Compass, PenLine } from "../ui/icons";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -102,6 +108,55 @@ export default function ArtifactsModule(props: Props) {
   const [browsingList, setBrowsingList] = useState(false);
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString());
   const [reloads, setReloads] = useState(0);
+  const [creatingDesign, setCreatingDesign] = useState(false);
+
+  const canCreateDesign =
+    canvasClient?.create !== undefined && (subject.mode === "chat" || projectId !== undefined);
+  const handleCreateDesign = async () => {
+    const createCanvas = canvasClient?.create;
+    if (createCanvas === undefined || creatingDesign) return;
+    setCreatingDesign(true);
+    try {
+      const context = buildCanvasCreationContext({
+        hostId: subject.hostId === undefined ? LOCAL_HOST_ID : decodeHostId(subject.hostId),
+        mode: subject.mode,
+        originThreadId: subject.threadId as CanvasOriginThreadId,
+        projectId: projectId ?? null,
+      });
+      const result = await createCanvas(
+        decodeCanvasCreateRequest({
+          schemaVersion: 1,
+          kind: "canvas-create",
+          requestId: globalThis.crypto.randomUUID(),
+          intent: "template",
+          templateId: "design-studio",
+          hostId: context.hostId,
+          mode: context.mode,
+          workspace: context.workspace,
+          originThreadId: context.originThreadId,
+          title: "Untitled design",
+          sourceManifest: context.sourceManifest,
+          requestedAuthority: context.requestedAuthority,
+        }),
+      );
+      if (result.kind === "accepted") {
+        const cardProject = cardProjectId(result.card, projectId);
+        setBrowsingList(false);
+        setOpen({
+          canvasId: result.card.canvasId,
+          versionId: result.card.versionId,
+          mode: result.card.scope.mode,
+          title: result.card.title,
+          ...(cardProject === undefined ? {} : { projectId: cardProject }),
+        });
+        setReloads((count) => count + 1);
+      }
+    } catch {
+      // Leave the dock intact if creation fails.
+    } finally {
+      setCreatingDesign(false);
+    }
+  };
 
   // Reset manual list browsing when a newer artifact is written or handed off.
   useEffect(() => {
@@ -259,7 +314,21 @@ export default function ArtifactsModule(props: Props) {
   if (projectId === undefined && threadCards.length > 0) {
     return (
       <section aria-label="Thread artifacts" className="dock-canvas-tool">
-        <PaneBar title="Artifacts" />
+        <PaneBar title="Artifacts">
+          {canCreateDesign ? (
+            <OctantButton
+              data-testid="dock-new-design"
+              disabled={creatingDesign}
+              onClick={() => void handleCreateDesign()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <PenLine aria-hidden="true" size={12} />
+              New design
+            </OctantButton>
+          ) : null}
+        </PaneBar>
         <ul className="dock-canvas-tool__list">
           {threadCards.map((card) => {
             const cardProject = cardProjectId(card, undefined);
@@ -293,6 +362,23 @@ export default function ArtifactsModule(props: Props) {
   if (state.status === "unavailable") {
     return (
       <OctantEmpty
+        {...(canCreateDesign && projectId === undefined
+          ? {
+              action: (
+                <OctantButton
+                  data-testid="dock-new-design"
+                  disabled={creatingDesign}
+                  onClick={() => void handleCreateDesign()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <PenLine aria-hidden="true" size={12} />
+                  {creatingDesign ? "Creating design…" : "New design"}
+                </OctantButton>
+              ),
+            }
+          : {})}
         detail={state.message}
         icon={<Compass size={16} />}
         layout="line"
@@ -306,6 +392,19 @@ export default function ArtifactsModule(props: Props) {
   return (
     <section aria-label="Project artifacts" className="dock-artifacts">
       <div className="dock-artifacts__bar">
+        {canCreateDesign ? (
+          <OctantButton
+            data-testid="dock-new-design"
+            disabled={creatingDesign}
+            onClick={() => void handleCreateDesign()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <PenLine aria-hidden="true" size={12} />
+            New design
+          </OctantButton>
+        ) : null}
         <OctantButton
           onClick={() => setReloads((count) => count + 1)}
           size="sm"

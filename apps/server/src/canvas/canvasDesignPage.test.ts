@@ -376,4 +376,146 @@ describe("a brand design's export", () => {
     expect(page).not.toContain("example.com");
     expect(page).toContain("--brand-radius-card: 12px;");
   });
+
+  it("honors per-frame customSize dimensions in server-side export frames", () => {
+    const mixed = {
+      blockId: "mixed",
+      kind: "design",
+      title: "Mixed",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "desk",
+          title: "Desktop",
+          customSize: { width: 1200, height: 900 },
+          html: "<section>Desktop</section>",
+        },
+        {
+          frameId: "phone",
+          title: "Phone",
+          customSize: { width: 390, height: 844 },
+          html: "<section>Phone</section>",
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const exported = renderCanvasDesignExportFrames(mixed);
+    expect(exported).toHaveLength(2);
+    expect(exported?.[0]).toMatchObject({ width: 1200, height: 900 });
+    expect(exported?.[0]?.page).toContain('content="width=1200"');
+    expect(exported?.[1]).toMatchObject({ width: 390, height: 844 });
+    expect(exported?.[1]?.page).toContain('content="width=390"');
+  });
+
+  it("embeds verified resolved WOFF2 fonts as @font-face rules in server exports and running pages", () => {
+    const design = {
+      blockId: "brand-doc",
+      kind: "design",
+      title: "Branded",
+      size: "desktop",
+      styles: "body { font-family: 'Playfair Display', serif; }",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Editorial</h1>" }],
+    } as unknown as CanvasDesignBlock;
+    const fonts = [
+      {
+        family: "Playfair Display",
+        weight: "700",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: "d09GMgABAAAAAA==",
+      },
+      {
+        family: "Missing Font",
+        weight: "400",
+        style: "normal" as const,
+        status: "unavailable" as const,
+        reason: "missing" as const,
+      },
+    ];
+
+    const exported = renderCanvasDesignExportFrames(design, undefined, undefined, fonts);
+    expect(exported?.[0]?.page).toContain(
+      '@font-face{font-family:"Playfair Display";font-weight:700;font-style:normal;font-display:swap;src:url(data:font/woff2;base64,d09GMgABAAAAAA==) format("woff2");}',
+    );
+    expect(exported?.[0]?.page).not.toContain("Missing Font");
+
+    const page = renderCanvasDesignPage(design, "home", [], undefined, fonts);
+    expect(page).toContain('font-family:"Playfair Display"');
+    expect(page).toContain("data:font/woff2;base64,d09GMgABAAAAAA==");
+  });
+
+  it("bounds combined inlined image and font bytes in running design pages below 8 MiB", () => {
+    const heavy = {
+      blockId: "heavy-page",
+      kind: "design",
+      title: "Heavy",
+      size: "desktop",
+      runsScript: true,
+      assets: [
+        { assetId: "img-a", source: { kind: "generated-image", imageId: "a" } },
+        { assetId: "img-b", source: { kind: "generated-image", imageId: "b" } },
+      ],
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<img src="octant-asset:img-a"><img src="octant-asset:img-b">',
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const assets = [
+      {
+        assetId: "img-a" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "A".repeat(3_900_000),
+      },
+      {
+        assetId: "img-b" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "B".repeat(2_900_000),
+      },
+    ];
+    const largeFont = "C".repeat(660_000);
+    const fonts = [
+      {
+        family: "Heavy A",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Heavy B",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Heavy C",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: largeFont,
+      },
+      {
+        family: "Small Face",
+        weight: "400",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: "d09GMgABAAAAAA==",
+      },
+    ];
+
+    const page = renderCanvasDesignPage(heavy, "home", assets, undefined, fonts);
+    expect(Buffer.byteLength(page, "utf8")).toBeLessThan(8 * 1024 * 1024);
+    expect(page).toContain('font-family:"Small Face"');
+    expect(page).not.toContain('font-family:"Heavy C"');
+  });
 });

@@ -38,6 +38,35 @@ export default defineConfig([
       dbMaintenance: "src/maintenanceCli.ts",
       canvasExportWorker: "src/canvas/canvasExportWorker.mjs",
     },
+    // Ship Octant's bundled variable WOFF2 faces beside the built server so
+    // standalone HTML/PNG/PDF exports embed Fraunces, Plus Jakarta Sans, and
+    // Geist offline without requiring `@fontsource-variable/*` in runtime node_modules.
+    copy: [
+      {
+        from: "../../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2",
+        to: "dist/canvas-fonts",
+      },
+      {
+        from: "../../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2",
+        to: "dist/canvas-fonts",
+      },
+      {
+        from: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
+        to: "dist/canvas-fonts",
+      },
+      {
+        from: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-italic.woff2",
+        to: "dist/canvas-fonts",
+      },
+      {
+        from: "../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
+        to: "dist/canvas-fonts",
+      },
+      {
+        from: "../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+        to: "dist/canvas-fonts",
+      },
+    ],
   },
   // These entry points are copied by content hash into private host storage.
   // Build each as its own complete file: neither node_modules nor a shared

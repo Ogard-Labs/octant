@@ -13,7 +13,7 @@ import type { CanvasActionRuntime } from "./canvasActionRuntime";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
-import type { DesignAssetRuntime } from "./blocks/designDocument";
+import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocument";
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
@@ -86,16 +86,26 @@ export interface CanvasViewProps {
   readonly planRuntime?: PlanTaskRuntime;
   /** Host-owned resolution of a design's images; omitted when the host has none. */
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /** Host-owned font catalog & Google Fonts download runtime for Design Studio. */
+  readonly designFontRuntime?: DesignFontRuntime;
   /** Host-owned tickets for a prototype's page; omitted when the host has none. */
   readonly designRunRuntime?: DesignRunRuntime;
   /** Host-owned clip tickets for generated video blocks. */
   readonly videoRuntime?: CanvasVideoRuntime;
   /** Local-first document editing callbacks when editing head directly. */
   readonly documentEditRuntime?: CanvasDocumentEditRuntime;
+  /** True while an agent turn is actively revising this Canvas. */
+  readonly agentEditing?: boolean;
+  /** Renders a single static visual design Artifact edge-to-edge in Design Studio. */
+  readonly inlineStudio?: boolean;
+  /** Starts inline Design Studio sidebars collapsed in narrow dock panes. */
+  readonly compactStudio?: boolean;
   /** Non-destructive viewport/text-scale/stress preview state. */
   readonly previewStress?: CanvasPreviewStressState;
   /** Attach an element inside a mockup or static design into the thread composer. */
   readonly onAttachElement?: CanvasAttachElementCallback;
+  /** Quick export shortcut from Design Studio. */
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /** Sends a choice to the Canvas's thread, or says why not; omitted, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
   readonly comments?: CanvasDocumentComments;
@@ -108,11 +118,16 @@ export function CanvasView({
   layoutRuntime,
   planRuntime,
   designAssetRuntime,
+  designFontRuntime,
   designRunRuntime,
   videoRuntime,
   documentEditRuntime,
+  agentEditing,
+  inlineStudio,
+  compactStudio,
   previewStress,
   onAttachElement,
+  onQuickExport,
   choiceRuntime,
   comments,
   placement,
@@ -144,11 +159,16 @@ export function CanvasView({
           {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
           {...(planRuntime === undefined ? {} : { planRuntime })}
           {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+          {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
           {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
           {...(videoRuntime === undefined ? {} : { videoRuntime })}
           {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+          {...(agentEditing === undefined ? {} : { agentEditing })}
+          {...(inlineStudio === undefined ? {} : { inlineStudio })}
+          {...(compactStudio === undefined ? {} : { compactStudio })}
           {...(previewStress === undefined ? {} : { previewStress })}
           {...(onAttachElement === undefined ? {} : { onAttachElement })}
+          {...(onQuickExport === undefined ? {} : { onQuickExport })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
           {...(comments === undefined ? {} : { comments })}
           {...(placement === undefined ? {} : { placement })}

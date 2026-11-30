@@ -1,6 +1,7 @@
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
+  CANVAS_DESIGN_FONT_MAX_BYTES,
   type CanvasDesignAssetMarks,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
@@ -20,6 +21,7 @@ import {
   canonicalizeWorkRelativePath,
   canvasShareImageKey,
   canvasShareImageSources,
+  sniffWoff2FontBytes,
   WorkConfinementRejected,
   type CanvasShareResolvedImage,
   type CanvasShareResolvedImages,
@@ -203,7 +205,15 @@ export async function resolveCanvasDesignAssets(
       unavailable(maximumBytes < CANVAS_DESIGN_ASSET_MAX_BYTES ? "design-budget" : "too-large");
       continue;
     }
-    const mediaType = sniffGeneratedImageMediaType(read.bytes);
+    const imageMediaType = sniffGeneratedImageMediaType(read.bytes);
+    const fontMediaType =
+      imageMediaType === undefined &&
+      asset.source.kind === "project-file" &&
+      read.bytes.byteLength <= CANVAS_DESIGN_FONT_MAX_BYTES &&
+      sniffWoff2FontBytes(read.bytes)
+        ? ("font/woff2" as const)
+        : undefined;
+    const mediaType = imageMediaType ?? fontMediaType;
     if (mediaType === undefined) {
       unavailable("not-an-image");
       continue;

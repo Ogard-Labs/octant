@@ -183,9 +183,10 @@ export const CANVAS_SHARE_IMAGES_SCHEMA_VERSION = 18;
 // and multi-sheet spreadsheets (with host-recomputed cached values), alongside
 // Canvas schema version 31.
 export const CANVAS_SHARE_ARTIFACTS_WORKSPACE_SCHEMA_VERSION = 19;
-export const CANVAS_SHARE_SCHEMA_VERSION = 19 as const;
+export const CANVAS_SHARE_DESIGN_STUDIO_SCHEMA_VERSION = 20;
+export const CANVAS_SHARE_SCHEMA_VERSION = 20 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 31 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 32 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -205,6 +206,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   16,
   17,
   18,
+  19,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;

@@ -16,6 +16,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { canvasFixture } from "../test-fixtures";
 import { designAssetPlaceholder, type DesignAssetRuntime } from "./designDocument";
+import { DesignFrameView } from "./DesignBlock";
+import * as designFrameFonts from "./designFrameFonts";
 import {
   designRunRuntimeFor,
   readDesignBridgeMessage,
@@ -1587,5 +1589,239 @@ describe("design bridge messages", () => {
     ]) {
       expect(rejected).toBeUndefined();
     }
+  });
+
+  it("installs resolved host fonts into already-loaded static and document frames when async font resolution completes late", async () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      let resolveFonts!: (
+        faces: ReadonlyArray<{
+          readonly family: string;
+          readonly status: "resolved";
+          readonly weight: string;
+          readonly style: "normal";
+          readonly mediaType: "font/woff2";
+          readonly data: string;
+        }>,
+      ) => void;
+      const runtime: DesignAssetRuntime = {
+        resolve: async () => [],
+        resolveFonts: () =>
+          new Promise((resolve) => {
+            resolveFonts = resolve;
+          }),
+      };
+      const docDesign = decodeCanvasBlock({
+        blockId: "editorial-doc",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Editorial",
+        size: "document",
+        fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [400] } }],
+        frames: [{ frameId: "f1", title: "Page", html: "<article><h1>Hello</h1></article>" }],
+      });
+      if (docDesign.kind !== "design") throw new Error("Expected design block.");
+
+      render(
+        <CanvasDocument
+          definition={{ ...canvasFixture, blocks: [docDesign] }}
+          designAssetRuntime={runtime}
+        />,
+      );
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Editorial, document");
+      fireEvent.load(iframe);
+
+      await act(async () => {
+        resolveFonts([
+          {
+            family: "Playfair Display",
+            status: "resolved",
+            weight: "400",
+            style: "normal",
+            mediaType: "font/woff2",
+            data: "d09GMg==",
+          },
+        ]);
+        await Promise.resolve();
+      });
+
+      expect(
+        spy.mock.calls.some(
+          ([target, faces]) =>
+            target === iframe &&
+            faces?.some((face) => face.family === "Playfair Display" && face.status === "resolved"),
+        ),
+      ).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("preserves custom frame dimensions in DesignPlayer for non-slide playback", () => {
+    const customBlock = decodeCanvasBlock({
+      blockId: "mixed-frames",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Mixed Sizes",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "desktop-home",
+          title: "Desktop Home",
+          customSize: { width: 1200, height: 900 },
+          html: "<section><h1>Desktop</h1></section>",
+        },
+        {
+          frameId: "phone-card",
+          title: "Phone Card",
+          customSize: { width: 390, height: 844 },
+          html: "<section><h1>Phone</h1></section>",
+        },
+      ],
+    });
+    if (customBlock.kind !== "design") throw new Error("Expected design block.");
+
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [customBlock] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play from Phone Card" }));
+
+    const playerIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Sizes, prototype");
+    expect(playerIframe.style.width).toBe("390px");
+    expect(playerIframe.style.height).toBe("844px");
+  });
+
+  it("installs bundled offline fonts during unthemed static viewing and playback when referenced", () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      const unthemedBundled = decodeCanvasBlock({
+        blockId: "editorial-card",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Editorial Card",
+        size: "desktop",
+        frames: [
+          {
+            frameId: "f1",
+            title: "Card",
+            html: "<section><h1 style=\"font-family: 'Fraunces', Georgia, serif\">Display</h1></section>",
+          },
+        ],
+      });
+      if (unthemedBundled.kind !== "design") throw new Error("Expected design block.");
+
+      render(<CanvasDocument definition={{ ...canvasFixture, blocks: [unthemedBundled] }} />);
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Card, Desktop screen");
+      expect(iframe.getAttribute("sandbox")).toBe("allow-same-origin");
+      fireEvent.load(iframe);
+      expect(spy).toHaveBeenCalledWith(iframe, undefined);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("resolves and installs declared Google and Project fonts inside DesignFrameView for flow and deck frames", async () => {
+    const spy = vi.spyOn(designFrameFonts, "installFrameFonts");
+    try {
+      const faces = [
+        {
+          family: "Playfair Display",
+          status: "resolved" as const,
+          weight: "400",
+          style: "normal" as const,
+          mediaType: "font/woff2" as const,
+          data: "d09GMg==",
+        },
+      ];
+      const resolveFonts = vi.fn(async () => faces);
+      const runtime: DesignAssetRuntime = {
+        resolve: async () => [],
+        resolveFonts,
+      };
+      const block = decodeCanvasBlock({
+        blockId: "flow-card",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Flow Card",
+        size: "phone",
+        fonts: [{ family: "Playfair Display", source: { kind: "google-font", weights: [400] } }],
+        frames: [{ frameId: "f1", title: "Landing", html: "<section><h1>Hello</h1></section>" }],
+      });
+      if (block.kind !== "design") throw new Error("Expected design block.");
+
+      render(<DesignFrameView assetRuntime={runtime} block={block} frameId="f1" scale={0.5} />);
+      const iframe = screen.getByTitle<HTMLIFrameElement>("Landing, design screen");
+      fireEvent.load(iframe);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(resolveFonts).toHaveBeenCalledWith("flow-card");
+      expect(
+        spy.mock.calls.some(
+          ([target, installed]) =>
+            target === iframe &&
+            installed?.some(
+              (face) => face.family === "Playfair Display" && face.status === "resolved",
+            ),
+        ),
+      ).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("updates DesignPlayer iframe dimensions when fragment navigation switches to a frame with a different customSize", () => {
+    const mixedBlock = decodeCanvasBlock({
+      blockId: "mixed-nav",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Mixed Nav",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "phone",
+          title: "Phone",
+          customSize: { width: 390, height: 844 },
+          html: '<section><a href="#desktop">Go Desktop</a></section>',
+        },
+        {
+          frameId: "desktop",
+          title: "Desktop",
+          customSize: { width: 1440, height: 900 },
+          html: "<section><h1>Desktop View</h1></section>",
+        },
+      ],
+    });
+    if (mixedBlock.kind !== "design") throw new Error("Expected design block.");
+
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [mixedBlock] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play from Phone" }));
+
+    const playerIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Nav, prototype");
+    expect(playerIframe.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(playerIframe.style.width).toBe("390px");
+    expect(playerIframe.style.height).toBe("844px");
+    const initialSrcDoc = playerIframe.getAttribute("srcdoc");
+
+    fireEvent.load(playerIframe);
+    const frameWindow = playerIframe.contentWindow;
+    expect(frameWindow).not.toBeNull();
+    if (frameWindow !== null) {
+      act(() => {
+        frameWindow.location.hash = "#desktop";
+        frameWindow.dispatchEvent(new Event("hashchange"));
+      });
+    }
+
+    expect(playerIframe.style.width).toBe("1440px");
+    expect(playerIframe.style.height).toBe("900px");
+    // Updating viewport dimensions does not reload srcDoc or drop the fragment state.
+    expect(playerIframe.getAttribute("srcdoc")).toBe(initialSrcDoc);
+
+    // Clicking Restart returns the viewport to the starting phone frame.
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+    const restartedIframe = screen.getByTitle<HTMLIFrameElement>("Mixed Nav, prototype");
+    expect(restartedIframe.style.width).toBe("390px");
+    expect(restartedIframe.style.height).toBe("844px");
   });
 });

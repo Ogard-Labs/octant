@@ -732,8 +732,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(19);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(31);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(20);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(32);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {

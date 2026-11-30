@@ -100,6 +100,7 @@ import {
   readWorkspaceFrameTheme,
   withWorkspaceFrameTheme,
   type DesignAssetRuntime,
+  type DesignFontRuntime,
 } from "./blocks/designDocument";
 import { copyCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
@@ -135,6 +136,11 @@ export interface CanvasWorkspaceTabProps {
    * head metadata without unmounting the editor or discarding dirty drafts.
    */
   readonly revisionKey?: string;
+  /**
+   * True while an agent turn is actively editing this Canvas. Shows a subtle
+   * live "Agent editing" badge and highlights active design frames.
+   */
+  readonly agentEditing?: boolean;
   /**
    * The message queue of the Canvas's owning thread. Without it no comment
    * offers Send to agent; with it the turn still runs under the thread's own
@@ -172,6 +178,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [selectedVersionId, setSelectedVersionId] = useState<CanvasVersionId | undefined>(
     undefined,
   );
+  const selectedVersionIdRef = useRef<CanvasVersionId | undefined>(selectedVersionId);
+  useEffect(() => {
+    selectedVersionIdRef.current = selectedVersionId;
+  }, [selectedVersionId]);
   const [expectedSequence, setExpectedSequence] = useState(1);
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
@@ -279,6 +289,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setLoading(false);
       if (outcome.kind === "ready") {
         setDefinition(outcome.version.definition);
+        selectedVersionIdRef.current = outcome.version.versionId;
         setSelectedVersionId(outcome.version.versionId);
         setExpectedSequence(outcome.version.sequence);
         const provenance = outcome.version.definition.provenance;
@@ -404,7 +415,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   ]);
 
   // Softly refresh when the dock notices a newer version of the same Canvas
-  // without clearing `definition` or unmounting `editSession`.
+  // without clearing `definition` or unmounting `editSession`. Also pulses a
+  // brief live presence indicator when a fresh agent revision arrives.
+  const [recentAgentPulse, setRecentAgentPulse] = useState(false);
   const prevRevisionKeyRef = useRef(props.revisionKey);
   useEffect(() => {
     const prev = prevRevisionKeyRef.current;
@@ -417,10 +430,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     ) {
       return;
     }
+    setRecentAgentPulse(true);
+    const timer = window.setTimeout(() => setRecentAgentPulse(false), 3500);
     void loadCanvas();
     void loadHistory();
     void loadExportOffers();
+    return () => window.clearTimeout(timer);
   }, [props.client, props.revisionKey, loadCanvas, loadHistory, loadExportOffers]);
+
+  const isAgentEditing = props.agentEditing === true || recentAgentPulse;
 
   const handleRevise = useCallback(
     async (request: CanvasReviseRequest) => {
@@ -531,8 +549,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
         return outcome.assets;
       },
+      resolveFonts: async (blockId) => {
+        const outcome = await designAssets({
+          canvasId,
+          versionId,
+          blockId,
+          marks: "labelled",
+          isCurrentVersion,
+        });
+        if (outcome.kind !== "ready") return undefined;
+        return outcome.resolvedFonts;
+      },
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
+
+  const designFontRuntime = useMemo<DesignFontRuntime | undefined>(() => {
+    const listCatalog = props.client?.listDesignFonts;
+    const downloadGoogleFont = props.client?.downloadDesignFont;
+    if (listCatalog === undefined || downloadGoogleFont === undefined) return undefined;
+    return { listCatalog, downloadGoogleFont };
+  }, [props.client]);
 
   // A Canvas's "Allow network" switch matters only to a prototype. It is the
   // same switch in a browser on the host's machine and in the desktop app,
@@ -768,10 +804,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (draft === undefined || reviseDocument === undefined) {
         return { kind: "accepted", nextSequence: sequence };
       }
+      const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
       const result = await reviseDocument({
         kind: "canvas-document-revise",
         canvasId: props.tab.canvasId,
-        versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+        versionId: nextVersionId,
         title: draft.title,
         blocks: draft.blocks,
         ...(draft.directions === undefined ? {} : { directions: draft.directions }),
@@ -781,6 +818,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         issuedAt: decodeUtcTimestamp(new Date().toISOString()),
       });
       if (result.kind === "accepted") {
+        selectedVersionIdRef.current = nextVersionId;
         await loadCanvas();
         await loadHistory();
         await loadExportOffers();
@@ -800,6 +838,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
     return {
+      canUndo: editSession.canUndo,
+      canRedo: editSession.canRedo,
+      onUndo: editSession.undo,
+      onRedo: editSession.redo,
+      allowProjectFonts: props.tab.mode === "work" || props.tab.mode === "code",
       onUpdateBlock: (updatedBlock, coalesceKey) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -837,7 +880,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         });
       },
     };
-  }, [editSession.edit, isHeadSelected, reviseBase, reviseDocument]);
+  }, [
+    editSession.canRedo,
+    editSession.canUndo,
+    editSession.edit,
+    editSession.redo,
+    editSession.undo,
+    isHeadSelected,
+    props.tab.mode,
+    reviseBase,
+    reviseDocument,
+  ]);
 
   const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const headSequence = history.reduce(
@@ -965,6 +1018,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
       setHtmlFileMessage(undefined);
+      // Flush any unsaved or in-flight local draft before asking the host for
+      // the exported file so the download reflects what is on screen.
+      if (isHeadSelected) {
+        const saved = await editSession.flush();
+        if (!saved) {
+          setHtmlFileBusy(false);
+          return;
+        }
+      }
+      const versionId = selectedVersionIdRef.current ?? selectedVersionId;
       const form =
         action === "save-tsx"
           ? ("mockups-tsx" as const)
@@ -979,7 +1042,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
-        versionId: selectedVersionId,
+        versionId,
         ...(form === undefined ? {} : { form }),
         ...(form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
@@ -992,7 +1055,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       );
       setHtmlFileBusy(false);
     },
-    [holdsDesign, htmlFile, props.tab.canvasId, selectedVersionId],
+    [
+      editSession.flush,
+      holdsDesign,
+      htmlFile,
+      isHeadSelected,
+      props.tab.canvasId,
+      selectedVersionId,
+    ],
   );
 
   const handleSpreadsheetFileSelected = useCallback(
@@ -1135,6 +1205,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // preserve any dirty head draft in `editSession` for when the person jumps
   // back to the current version.
   const displayedDefinition = isHeadSelected ? (editSession.draft ?? definition) : definition;
+  // A Canvas whose sole content is a visual static `design` block opens
+  // straight into the inline Design Studio pan/zoom artboard rather than
+  // making the person click through a modal first.
+  const soleBlock =
+    displayedDefinition.blocks.length === 1 ? displayedDefinition.blocks[0] : undefined;
+  const isStudioDocument =
+    soleBlock !== undefined &&
+    soleBlock.kind === "design" &&
+    soleBlock.runsScript !== true &&
+    soleBlock.size !== "document";
 
   const selectedEntry = history.find(
     (entry) => String(entry.versionId) === String(selectedVersionId),
@@ -1667,6 +1747,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         )}
       </OctantPopover>
       {/* On the Canvas for as long as it holds, and the way back to the switch. */}
+      {isAgentEditing ? (
+        <span
+          className="canvas-workspace-tab__agent-pill"
+          data-testid="canvas-agent-editing-badge"
+          role="status"
+        >
+          <span aria-hidden="true" className="canvas-workspace-tab__agent-dot" />
+          Agent editing
+        </span>
+      ) : null}
       {network.allowed === true ? (
         <OctantButton onClick={() => setDialog("network")} size="sm" type="button" variant="ghost">
           <Globe aria-hidden="true" size={14} />
@@ -1824,7 +1914,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   );
 
   return (
-    <div className="canvas-workspace-tab">
+    <div
+      className={
+        isStudioDocument
+          ? "canvas-workspace-tab canvas-workspace-tab--studio"
+          : "canvas-workspace-tab"
+      }
+      data-studio={isStudioDocument ? "true" : undefined}
+    >
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"
@@ -1886,7 +1983,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             </OctantButton>
           </div>
         ) : null}
-        {displayedDefinition.blocks.some(
+        {!isStudioDocument &&
+        displayedDefinition.blocks.some(
           (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
         ) ? (
           <div
@@ -2136,9 +2234,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
             {...(planRuntime === undefined ? {} : { planRuntime })}
             {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+            {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
             {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
             {...(videoRuntime === undefined ? {} : { videoRuntime })}
             {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+            agentEditing={isAgentEditing}
+            {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+            {...(htmlFile === undefined
+              ? {}
+              : {
+                  onQuickExport: (format) => {
+                    if (format === "print-pdf") {
+                      globalThis.print?.();
+                      return;
+                    }
+                    void takeHtmlFile("save-html");
+                  },
+                })}
             previewStress={previewStress}
             {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
               ? {

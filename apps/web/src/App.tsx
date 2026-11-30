@@ -130,6 +130,8 @@ import {
   type ChatThreadId,
 } from "@octant/contracts/chat";
 import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host";
+import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
+import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
 import {
   ALL_ENVIRONMENTS,
   pruneEnvironmentSelection,
@@ -6548,6 +6550,7 @@ function LaunchedShell(
       openArchivedThread,
       openThreadRecord,
       openArtifactLibrary,
+      openDesignStudio,
       openAutomationCenter,
       openRoutine,
       openBottomTool,
@@ -7941,6 +7944,77 @@ function LaunchedShell(
   function openArtifactLibrary() {
     closeWorkspaceReaders();
     setArtifactLibraryOpen(true);
+  }
+
+  // Starts a fresh thread paired with a blank Design Studio artboard so the
+  // person lands directly in a side-by-side prompt + pan/zoom visual canvas.
+  async function openDesignStudio(): Promise<void> {
+    closeWorkspaceReaders();
+    const createCanvas = canvasClient?.create;
+    if (createCanvas === undefined) {
+      createChat();
+      return;
+    }
+    const candidateChatProjectId =
+      controller.workspace === undefined
+        ? undefined
+        : activePaneContext(controller.workspace, "chat").projectId;
+    const activeChatProjectId =
+      candidateChatProjectId !== undefined &&
+      candidateChatProjectId !== null &&
+      projectController.projects.some(
+        (candidate) =>
+          candidate.id === candidateChatProjectId &&
+          candidate.type === "chat" &&
+          candidate.lifecycle === "active",
+      )
+        ? candidateChatProjectId
+        : undefined;
+    const createdThread = await chatController.execute({
+      kind: "create-chat-thread",
+      title: "Design Studio",
+      ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
+    });
+    if (createdThread?.kind !== "thread-created") {
+      createChat();
+      return;
+    }
+    const thread = createdThread.thread;
+    const opened = await controller.openChatThread(
+      thread.id,
+      thread.title,
+      ...(thread.projectId === null || thread.projectId === undefined ? [] : [thread.projectId]),
+    );
+    if (!opened) return;
+    const context = buildCanvasCreationContext({
+      hostId: LOCAL_HOST_ID,
+      mode: "chat",
+      originThreadId: thread.id,
+      projectId: thread.projectId ?? null,
+    });
+    try {
+      const created = await createCanvas(
+        decodeCanvasCreateRequest({
+          schemaVersion: 1,
+          kind: "canvas-create",
+          requestId: globalThis.crypto.randomUUID(),
+          intent: "template",
+          templateId: "design-studio",
+          hostId: context.hostId,
+          mode: context.mode,
+          workspace: context.workspace,
+          originThreadId: context.originThreadId,
+          title: "Untitled design",
+          sourceManifest: context.sourceManifest,
+          requestedAuthority: context.requestedAuthority,
+        }),
+      );
+      if (created.kind === "accepted") {
+        openCanvasInSidebar(created.card);
+      }
+    } catch {
+      // The new thread is already open; the person can still prompt the agent to create a design.
+    }
   }
 
   function openImageLibrary() {
@@ -9505,6 +9579,7 @@ function LaunchedShell(
           ]),
       { id: "agents", label: "Agents", onOpen: openAgentsCenter },
       { id: "artifact-library", label: "Artifacts", onOpen: openArtifactLibrary },
+      { id: "design-studio", label: "Design Studio", onOpen: () => void openDesignStudio() },
       { id: "projects", label: "Projects", onOpen: openProjects },
     ],
     settingsPages: settingsCommandPages((contributedSection) =>

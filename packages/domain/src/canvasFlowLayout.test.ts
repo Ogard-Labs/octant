@@ -250,6 +250,37 @@ describe("flow board layout", () => {
     expect(canvasFlowScreenIntrinsicSize(panel)).toEqual({ width: 360, height: 720 });
   });
 
+  it("uses the referenced design frame customSize when laying out flow screens", () => {
+    const design: CanvasFlowScreenSourceBlock = {
+      kind: "design",
+      blockId: "site",
+      title: "Site",
+      size: "desktop",
+      frames: [
+        { frameId: "hero", title: "Hero" },
+        { frameId: "mobile", title: "Mobile", customSize: { width: 390, height: 844 } },
+      ],
+    };
+    expect(canvasFlowScreenIntrinsicSize(design, "hero")).toEqual({ width: 1440, height: 900 });
+    expect(canvasFlowScreenIntrinsicSize(design, "mobile")).toEqual({ width: 390, height: 844 });
+
+    const laid = layoutCanvasFlow(
+      flow(
+        [
+          { screenId: "s-hero", blockId: "site", frameId: "hero" },
+          { screenId: "s-mobile", blockId: "site", frameId: "mobile" },
+        ],
+        [{ edgeId: "e1", fromScreenId: "s-hero", toScreenId: "s-mobile" }],
+      ),
+      [design],
+    );
+    const mobileBox = laid.screens.find((screen) => screen.screenId === "s-mobile");
+    expect(mobileBox).toBeDefined();
+    expect(mobileBox?.width).toBe(390);
+    expect(mobileBox?.height).toBe(844);
+    expect(mobileBox?.scale).toBe(1);
+  });
+
   it("admits the interactive components as hotspots and refuses the rest", () => {
     for (const component of ["button", "list-row", "nav", "tabs", "select", "checkbox", "toggle"]) {
       expect(isCanvasFlowHotspotComponent(component)).toBe(true);

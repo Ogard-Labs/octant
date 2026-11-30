@@ -4,8 +4,12 @@ import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skil
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
   canvasImageBlockAssets,
+  decodeCanvasDesignFontCatalogOutcome,
+  decodeCanvasDesignFontDownloadOutcome,
+  decodeCanvasDesignFontDownloadRequest,
   decodeCanvasVideoTicketOutcome,
   decodeCanvasVideoTicketRequest,
+  type CanvasDesignFontFaceResolution,
   type CanvasDesignSystem,
   type CanvasVideoBlock,
   type CanvasVideoTicketOutcome,
@@ -103,9 +107,14 @@ import {
   canvasExportPlannedName,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
+  referencedBundledDesignFonts,
 } from "@octant/domain";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
+import type {
+  CanvasDesignFontResolutionTarget,
+  CanvasFontCatalogService,
+} from "./canvas/canvasFontCatalogService";
 import type { CanvasService } from "./canvas/canvasService";
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
@@ -182,6 +191,12 @@ export interface CanvasRouteDependencies {
    * Publishing goes through the export routes, never here.
    */
   readonly canvasPublicShareService?: CanvasPublicShareService;
+  /** Host-side Google Fonts catalog, download cache, and Project woff2 resolution. */
+  readonly canvasFontCatalog?: CanvasFontCatalogService;
+  readonly resolveDesignFonts?: (
+    block: CanvasDesignFontResolutionTarget,
+    provenance: CanvasProvenance | undefined,
+  ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
    * Brings the export destinations' connection state current before they are
    * listed or prepared. The offer list itself is synchronous, so a destination
@@ -350,6 +365,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "inventory" &&
       route !== "get" &&
       route !== "design-assets" &&
+      route !== "fonts/catalog" &&
+      route !== "fonts/download" &&
       route !== "design-run" &&
       route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
@@ -533,6 +550,51 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodeCanvasDesignAssetsOutcome(outcome), 200, origin);
+      }
+
+      if (route === "fonts/catalog" && request.method === "GET") {
+        if (!principalActsAsHostPerson(principal)) {
+          return failureResponse("Design font catalog requires host-person access.", 403, origin);
+        }
+        if (dependencies.canvasFontCatalog === undefined) {
+          return jsonResponse(
+            decodeCanvasDesignFontCatalogOutcome({ kind: "ready", fonts: [] }),
+            200,
+            origin,
+          );
+        }
+        const catalog = await dependencies.canvasFontCatalog.listCatalog();
+        return jsonResponse(decodeCanvasDesignFontCatalogOutcome(catalog), 200, origin);
+      }
+
+      if (route === "fonts/download" && request.method === "POST") {
+        if (!principalActsAsHostPerson(principal)) {
+          return failureResponse(
+            "Downloading design fonts requires host-person access.",
+            403,
+            origin,
+          );
+        }
+        if (dependencies.canvasFontCatalog === undefined) {
+          return jsonResponse(
+            decodeCanvasDesignFontDownloadOutcome({
+              kind: "unavailable",
+              reason: "Font catalog is not enabled on this host.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const body = await readJson(request);
+        let parsed;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeCanvasDesignFontDownloadRequest(body.value);
+        } catch {
+          return failureResponse("Canvas font download request is invalid.", 400, origin);
+        }
+        const outcome = await dependencies.canvasFontCatalog.downloadGoogleFont(parsed);
+        return jsonResponse(decodeCanvasDesignFontDownloadOutcome(outcome), 200, origin);
       }
 
       if (route === "design-run" && request.method === "POST") {
@@ -2837,6 +2899,48 @@ async function resolveCanvasGet(
  * thread. Nothing is cached, so a paired device or a window asks through the
  * same checks every time it draws the design.
  */
+/**
+ * Combined wire-size cap for `/api/canvas/design-assets` so images plus
+ * declared fonts stay strictly below the 8 MiB remote gateway response limit
+ * (`remoteRoutePolicy.ts`). Resolved images keep priority so image-heavy
+ * designs remain readable remotely; font faces are appended while they fit.
+ */
+const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
+
+function fitResolvedFontsToResponseBudget(
+  baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }>,
+  resolvedFonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
+): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
+  if (resolvedFonts === undefined || resolvedFonts.length === 0) return undefined;
+  const baseBytes = Buffer.byteLength(JSON.stringify(baseOutcome), "utf8");
+  let spent = baseBytes + Buffer.byteLength(',"resolvedFonts":[]', "utf8");
+  const kept: CanvasDesignFontFaceResolution[] = [];
+  const omittedFamilies = new Set<string>();
+  for (const face of resolvedFonts) {
+    const faceBytes = Buffer.byteLength(JSON.stringify(face), "utf8") + (kept.length > 0 ? 1 : 0);
+    if (spent + faceBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+      spent += faceBytes;
+      kept.push(face);
+      continue;
+    }
+    if (face.status === "resolved" && !omittedFamilies.has(face.family)) {
+      const unavailable: CanvasDesignFontFaceResolution = {
+        family: face.family,
+        status: "unavailable",
+        reason: "design-budget",
+      };
+      const unavailableBytes =
+        Buffer.byteLength(JSON.stringify(unavailable), "utf8") + (kept.length > 0 ? 1 : 0);
+      if (spent + unavailableBytes <= DESIGN_ASSETS_RESPONSE_MAX_BYTES) {
+        spent += unavailableBytes;
+        kept.push(unavailable);
+        omittedFamilies.add(face.family);
+      }
+    }
+  }
+  return kept.length === 0 ? undefined : kept;
+}
+
 async function resolveDesignAssetsForReader(
   dependencies: CanvasRouteDependencies,
   reader: CanvasReader,
@@ -2888,12 +2992,23 @@ async function resolveDesignAssetsForReader(
           versionId: read.version.versionId,
           ...(input.marks === undefined ? { legacyClient: true as const } : { marks: input.marks }),
         });
-  return {
+  const resolvedFonts =
+    found?.kind === "design" &&
+    (found.fonts?.length ?? 0) > 0 &&
+    dependencies.resolveDesignFonts !== undefined
+      ? await dependencies.resolveDesignFonts({ fonts: found.fonts }, definition.provenance)
+      : undefined;
+  const baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }> = {
     kind: "ready",
     canvasId: input.canvasId,
     versionId: read.version.versionId,
     blockId: block.blockId,
     assets,
+  };
+  const boundedFonts = fitResolvedFontsToResponseBudget(baseOutcome, resolvedFonts);
+  return {
+    ...baseOutcome,
+    ...(boundedFonts === undefined ? {} : { resolvedFonts: boundedFonts }),
   };
 }
 
@@ -3039,10 +3154,25 @@ async function renderCanvasHtmlFileForReader(
       );
     }
   }
+  const designFonts = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
+  const resolveFonts = dependencies.resolveDesignFonts;
+  if (resolveFonts !== undefined) {
+    for (const block of definition.blocks) {
+      if (
+        block.kind !== "design" ||
+        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
+      ) {
+        continue;
+      }
+      const faces = await resolveFonts(block, definition.provenance);
+      if (faces.length > 0) designFonts.set(String(block.blockId), faces);
+    }
+  }
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
     designAssets,
+    ...(designFonts.size === 0 ? {} : { designFonts }),
   });
   if (rendered.kind === "too-large") {
     return {
@@ -3291,8 +3421,14 @@ async function serveDesignPage(
       : desktopSurface === undefined
         ? canvasDesignPageNetworkBase(url.origin, token)
         : `${CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX}${desktopSurface}/`;
+  const fonts =
+    ((grant.block.fonts?.length ?? 0) > 0 ||
+      referencedBundledDesignFonts(grant.block).length > 0) &&
+    dependencies.resolveDesignFonts !== undefined
+      ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
+      : undefined;
   return new Response(
-    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase),
+    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase, fonts),
     {
       status: 200,
       headers: {

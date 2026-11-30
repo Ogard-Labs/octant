@@ -1,0 +1,1373 @@
+import "../../styles/canvas-design-studio.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CANVAS_MAX_DESIGN_FONTS,
+  CANVAS_MAX_DESIGN_FRAMES,
+  CanvasDesignFrameId,
+  type CanvasDesignBlock,
+  type CanvasDesignFont,
+  type CanvasDesignFontFaceResolution,
+  type CanvasDesignFrame,
+} from "@octant/contracts/canvas";
+import { Schema } from "effect";
+import {
+  applyDesignFrameLayerOps,
+  ensureDesignLayerIds,
+  readDesignFrameLayers,
+  type CanvasDesignLayerOp,
+} from "@octant/domain";
+import {
+  Hand,
+  Maximize2,
+  MessageSquare,
+  Minus,
+  MousePointer2,
+  PanelLeft,
+  PanelRight,
+  Play,
+  Plus,
+  Redo2,
+  Square,
+  SquareDashed,
+  Type,
+  Undo2,
+  X,
+} from "../../ui/icons";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantMenu } from "../../ui/base/OctantMenu";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
+import {
+  designFrameDimensions,
+  type DesignFontRuntime,
+  type DesignFrameThemeValues,
+} from "../blocks/designDocument";
+import {
+  DesignArtboard,
+  readComputedLayerPosition,
+  type StudioComputedPosition,
+} from "./DesignArtboard";
+import { DesignInspectorPanel } from "./DesignInspectorPanel";
+import { DesignLayersPanel } from "./DesignLayersPanel";
+import {
+  STUDIO_DEFAULT_BOX_HTML,
+  STUDIO_DEFAULT_TEXT_HTML,
+  STUDIO_FRAME_PRESETS,
+  type StudioFramePreset,
+  type StudioSelection,
+  type StudioTool,
+} from "./studioTypes";
+
+export interface DesignStudioProps {
+  readonly block: CanvasDesignBlock;
+  readonly theme?: DesignFrameThemeValues;
+  readonly assetUrls: ReadonlyMap<string, string>;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  readonly fontRuntime?: DesignFontRuntime;
+  readonly allowProjectFonts?: boolean;
+  readonly agentEditing?: boolean;
+  /** `inline` fills the Artifacts pane directly; `dialog` renders inside the full-viewport modal. */
+  readonly mode?: "inline" | "dialog";
+  /** Starts Layers & Inspector collapsed so narrow side docks give the artboard maximum room. */
+  readonly compact?: boolean;
+  /** True on historical versions: pan/zoom & layer inspection stay active while edits stay closed. */
+  readonly readOnly?: boolean;
+  /** False when a modal dialog or player sits above this Studio instance and owns keyboard shortcuts. */
+  readonly shortcutsActive?: boolean;
+  readonly canUndo?: boolean;
+  readonly canRedo?: boolean;
+  readonly onUndo?: () => void;
+  readonly onRedo?: () => void;
+  readonly onUpdateBlock: (block: CanvasDesignBlock, coalesceKey?: string) => void;
+  readonly onAttachDesignElement?: (target: {
+    readonly kind: "frame";
+    readonly blockId: string;
+    readonly frameId: string;
+    readonly label: string;
+  }) => void;
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
+  readonly onPlay?: (frameId?: string) => void;
+  readonly onExpandDialog?: () => void;
+  readonly onClose?: () => void;
+}
+
+function isEditableFocus(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable;
+}
+
+function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
+  const existing = new Set(block.frames.map((frame) => String(frame.frameId)));
+  if (!existing.has(base)) return base;
+  let index = 2;
+  while (existing.has(`${base}-${String(index)}`)) index += 1;
+  return `${base}-${String(index)}`;
+}
+
+function computeFitView(
+  viewport: { readonly width: number; readonly height: number } | undefined,
+  frameDims: { readonly width: number; readonly height: number },
+  frameOffsetX = 0,
+): { readonly zoom: number; readonly pan: { readonly x: number; readonly y: number } } {
+  if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) {
+    return { zoom: 0.6, pan: { x: 48, y: 36 } };
+  }
+  const padX = 56;
+  const padY = 84;
+  const availW = Math.max(120, viewport.width - padX * 2);
+  const availH = Math.max(120, viewport.height - padY * 2);
+  const rawZoom = Math.min(1, availW / frameDims.width, availH / frameDims.height);
+  const zoom = Math.max(0.15, Math.min(1, Math.round(rawZoom * 100) / 100));
+  const scaledW = frameDims.width * zoom;
+  const scaledH = frameDims.height * zoom;
+  const x = Math.round((viewport.width - scaledW) / 2 - frameOffsetX * zoom);
+  const y = Math.round(Math.max(24, (viewport.height - scaledH) / 2 - 12));
+  return { zoom, pan: { x, y } };
+}
+
+function fontFaceKey(face: CanvasDesignFontFaceResolution): string {
+  return face.status === "resolved"
+    ? `${face.family.toLowerCase()}|${face.weight}|${face.style}`
+    : `${face.family.toLowerCase()}|unavailable`;
+}
+
+function hasBalancedParens(expr: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr.charAt(i);
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+const CSS_IMPORTANT_RE = /\s*!\s*important$/i;
+
+function splitCssTokens(raw: string): ReadonlyArray<string> {
+  const tokens: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw.charAt(i);
+    if (ch === "(") {
+      if (start === -1) start = i;
+      depth += 1;
+    } else if (ch === ")") {
+      if (depth > 0) depth -= 1;
+    } else if (/\s/.test(ch) && depth === 0) {
+      if (start !== -1) {
+        tokens.push(raw.slice(start, i));
+        start = -1;
+      }
+    } else if (start === -1) {
+      start = i;
+    }
+  }
+  if (start !== -1) tokens.push(raw.slice(start));
+  return tokens;
+}
+
+function extractMarginShorthandEdge(raw: string, edge: "top" | "left"): string | undefined {
+  const trimmed = raw.trim();
+  const important = CSS_IMPORTANT_RE.test(trimmed);
+  const body = important ? trimmed.replace(CSS_IMPORTANT_RE, "").trim() : trimmed;
+  const tokens = splitCssTokens(body);
+  let token: string | undefined;
+  if (tokens.length === 1) token = tokens[0];
+  else if (tokens.length === 2 || tokens.length === 3)
+    token = edge === "top" ? tokens[0] : tokens[1];
+  else if (tokens.length === 4) token = edge === "top" ? tokens[0] : tokens[3];
+  if (token === undefined || /^(?:auto|inherit|initial|unset|revert)$/i.test(token)) {
+    return undefined;
+  }
+  return important ? `${token} !important` : token;
+}
+
+function isKeywordCssLength(raw: string): boolean {
+  const body = raw.trim().replace(CSS_IMPORTANT_RE, "").trim();
+  return /^(?:auto|inherit|initial|unset|revert)$/i.test(body);
+}
+
+function resolveInlineMarginBase(
+  styles: Readonly<Record<string, string>> | undefined,
+  prop: "margin-left" | "margin-top",
+): string | undefined {
+  if (styles === undefined) return undefined;
+  const longhand = styles[prop];
+  const shorthand = styles.margin;
+  const edge = prop === "margin-top" ? "top" : "left";
+  const usableLonghand =
+    longhand !== undefined && !isKeywordCssLength(longhand) ? longhand : undefined;
+  if (longhand === undefined) {
+    return shorthand === undefined ? undefined : extractMarginShorthandEdge(shorthand, edge);
+  }
+  if (shorthand === undefined) return usableLonghand;
+  const longImportant = CSS_IMPORTANT_RE.test(longhand.trim());
+  const shortImportant = CSS_IMPORTANT_RE.test(shorthand.trim());
+  if (shortImportant && !longImportant) {
+    return extractMarginShorthandEdge(shorthand, edge);
+  }
+  if (longImportant && !shortImportant) return usableLonghand;
+  const keys = Object.keys(styles);
+  if (keys.indexOf("margin") > keys.indexOf(prop)) {
+    return extractMarginShorthandEdge(shorthand, edge);
+  }
+  return usableLonghand;
+}
+
+function adjustCssLength(raw: string | undefined, deltaPx: number): string {
+  const rawTrimmed = raw?.trim() ?? "";
+  const important = CSS_IMPORTANT_RE.test(rawTrimmed);
+  const trimmed = important ? rawTrimmed.replace(CSS_IMPORTANT_RE, "").trim() : rawTrimmed;
+  const suffix = important ? " !important" : "";
+  if (
+    trimmed === "" ||
+    trimmed === "0" ||
+    /^(?:auto|inherit|initial|unset|revert)$/i.test(trimmed)
+  ) {
+    return `${String(deltaPx)}px${suffix}`;
+  }
+  const pxMatch = /^(-?\d+(?:\.\d+)?)px$/i.exec(trimmed);
+  if (pxMatch !== null && pxMatch[1] !== undefined) {
+    const base = Number.parseFloat(pxMatch[1]);
+    const next = Math.round((base + deltaPx) * 100) / 100;
+    return `${String(next)}px${suffix}`;
+  }
+  const calcMatch = /^calc\(\s*(.+?)\s*([+-])\s*(-?\d+(?:\.\d+)?)px\s*\)$/i.exec(trimmed);
+  if (
+    calcMatch !== null &&
+    calcMatch[1] !== undefined &&
+    calcMatch[2] !== undefined &&
+    calcMatch[3] !== undefined &&
+    hasBalancedParens(calcMatch[1].trim())
+  ) {
+    const expr = calcMatch[1].trim();
+    const signedOffset = (calcMatch[2] === "-" ? -1 : 1) * Number.parseFloat(calcMatch[3]);
+    const total = Math.round((signedOffset + deltaPx) * 100) / 100;
+    if (total === 0) return `${expr}${suffix}`;
+    return `calc(${expr} ${total >= 0 ? "+" : "-"} ${String(Math.abs(total))}px)${suffix}`;
+  }
+  const outerCalc = /^calc\((.*)\)$/i.exec(trimmed);
+  const inner =
+    outerCalc?.[1] !== undefined && hasBalancedParens(outerCalc[1].trim())
+      ? outerCalc[1].trim()
+      : trimmed;
+  return `calc(${inner} ${deltaPx >= 0 ? "+" : "-"} ${String(Math.abs(deltaPx))}px)${suffix}`;
+}
+
+function isUsableComputedOffset(value: string | undefined): boolean {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 && !/^(?:auto|normal)$/i.test(trimmed);
+}
+
+function computePositionDeltaStyles(
+  layer: { readonly styles: Readonly<Record<string, string>> } | undefined,
+  dx: number,
+  dy: number,
+  computed?: StudioComputedPosition,
+): Record<string, string> {
+  const styles: Record<string, string> = {};
+  const position = (layer?.styles.position ?? computed?.position)?.trim().toLowerCase();
+  if (dx !== 0) {
+    const useLeft =
+      position === "relative" ||
+      ((position === "absolute" || position === "fixed") &&
+        (layer?.styles.left !== undefined || isUsableComputedOffset(computed?.left)));
+    const prop = useLeft ? "left" : "margin-left";
+    const base = useLeft
+      ? (layer?.styles.left ?? computed?.left)
+      : (resolveInlineMarginBase(layer?.styles, "margin-left") ?? computed?.marginLeft);
+    styles[prop] = adjustCssLength(base, dx);
+  }
+  if (dy !== 0) {
+    const useTop =
+      position === "relative" ||
+      ((position === "absolute" || position === "fixed") &&
+        (layer?.styles.top !== undefined || isUsableComputedOffset(computed?.top)));
+    const prop = useTop ? "top" : "margin-top";
+    const base = useTop
+      ? (layer?.styles.top ?? computed?.top)
+      : (resolveInlineMarginBase(layer?.styles, "margin-top") ?? computed?.marginTop);
+    styles[prop] = adjustCssLength(base, dy);
+  }
+  return styles;
+}
+
+function frameStageOffsetX(block: CanvasDesignBlock, targetFrameId: string): number {
+  let offset = 0;
+  for (const frame of block.frames) {
+    if (String(frame.frameId) === targetFrameId) return offset;
+    offset += designFrameDimensions(block, frame).width + 48;
+  }
+  return 0;
+}
+
+export function DesignStudio({
+  block,
+  theme,
+  assetUrls,
+  resolvedFonts,
+  fontRuntime,
+  allowProjectFonts = false,
+  agentEditing = false,
+  mode = "dialog",
+  compact = false,
+  readOnly = false,
+  shortcutsActive = true,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onUpdateBlock,
+  onAttachDesignElement,
+  onQuickExport,
+  onPlay,
+  onExpandDialog,
+  onClose,
+}: DesignStudioProps) {
+  const firstFrameId = String(block.frames[0]?.frameId ?? "");
+  const studioRootRef = useRef<HTMLDivElement | null>(null);
+  const [studioFocused, setStudioFocused] = useState(false);
+  const [selection, setSelection] = useState<StudioSelection>({ frameId: firstFrameId });
+  const [hoveredLayerId, setHoveredLayerId] = useState<string | undefined>(undefined);
+  const [tool, setTool] = useState<StudioTool>("select");
+  const [zoom, setZoom] = useState(0.6);
+  const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({ x: 48, y: 36 });
+  const [layersOpen, setLayersOpen] = useState(!compact);
+  const [inspectorOpen, setInspectorOpen] = useState(!compact);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [sessionFonts, setSessionFonts] = useState<ReadonlyArray<CanvasDesignFontFaceResolution>>(
+    [],
+  );
+  const viewportSizeRef = useRef<{ readonly width: number; readonly height: number } | undefined>(
+    undefined,
+  );
+  const didAutoFitRef = useRef(false);
+
+  const effectiveResolvedFonts = useMemo<
+    ReadonlyArray<CanvasDesignFontFaceResolution> | undefined
+  >(() => {
+    const base = resolvedFonts ?? [];
+    if (base.length === 0 && sessionFonts.length === 0) return resolvedFonts;
+    const seen = new Set<string>();
+    const merged: Array<CanvasDesignFontFaceResolution> = [];
+    for (const face of [...sessionFonts, ...base]) {
+      const key = fontFaceKey(face);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(face);
+    }
+    return merged;
+  }, [resolvedFonts, sessionFonts]);
+
+  const activeFrame = useMemo<CanvasDesignFrame | undefined>(
+    () =>
+      block.frames.find((frame) => String(frame.frameId) === selection.frameId) ?? block.frames[0],
+    [block.frames, selection.frameId],
+  );
+
+  const activeFrameId = activeFrame === undefined ? firstFrameId : String(activeFrame.frameId);
+  const latestBlockRef = useRef({ block, activeFrameId, onUpdateBlock });
+  latestBlockRef.current = { block, activeFrameId, onUpdateBlock };
+  const activeFrameDims = useMemo(
+    () => designFrameDimensions(block, activeFrame),
+    [activeFrame, block],
+  );
+
+  const handleViewportSize = useCallback(
+    (size: { readonly width: number; readonly height: number }) => {
+      viewportSizeRef.current = size;
+      if (!didAutoFitRef.current) {
+        didAutoFitRef.current = true;
+        const fitted = computeFitView(size, activeFrameDims);
+        setZoom(fitted.zoom);
+        setPan(fitted.pan);
+      }
+    },
+    [activeFrameDims],
+  );
+
+  const normalizedFrameHtml = useMemo(
+    () => (activeFrame === undefined ? "" : ensureDesignLayerIds(activeFrame.html).html),
+    [activeFrame],
+  );
+
+  const layers = useMemo(() => readDesignFrameLayers(normalizedFrameHtml), [normalizedFrameHtml]);
+
+  const selectedLayer = useMemo(
+    () =>
+      selection.layerId === undefined
+        ? undefined
+        : layers.find((layer) => layer.id === selection.layerId),
+    [layers, selection.layerId],
+  );
+
+  const commitFrameOps = useCallback(
+    (
+      frameId: string,
+      ops: ReadonlyArray<CanvasDesignLayerOp>,
+      coalesceKey?: string,
+    ):
+      | {
+          readonly createdIds: ReadonlyArray<string>;
+          readonly duplicatedIdMap: Readonly<Record<string, string>>;
+        }
+      | undefined => {
+      const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (targetFrame === undefined) return undefined;
+      const normalizedTarget: CanvasDesignFrame = {
+        ...targetFrame,
+        html: ensureDesignLayerIds(targetFrame.html).html,
+      };
+      const result = applyDesignFrameLayerOps({
+        frame: normalizedTarget,
+        ops,
+        declaredAssets: new Set((block.assets ?? []).map((asset) => String(asset.assetId))),
+      });
+      if (!result.ok) {
+        setNotice(result.message);
+        return undefined;
+      }
+      setNotice(undefined);
+      onUpdateBlock(
+        {
+          ...block,
+          frames: block.frames.map((frame) =>
+            String(frame.frameId) === frameId ? result.frame : frame,
+          ),
+        },
+        coalesceKey,
+      );
+      return { createdIds: result.createdIds, duplicatedIdMap: result.duplicatedIdMap };
+    },
+    [block, onUpdateBlock],
+  );
+
+  const handleToggleLayerVisibility = useCallback(
+    (layerId: string, hidden: boolean) => {
+      const layer = layers.find((entry) => entry.id === layerId);
+      if (hidden) {
+        const authoredDisplay = layer?.styles.display?.trim();
+        const hasAuthoredVisibleDisplay =
+          authoredDisplay !== undefined &&
+          authoredDisplay.length > 0 &&
+          !/^none(?:\s*!\s*important)?$/i.test(authoredDisplay);
+        const displayIsImportant =
+          hasAuthoredVisibleDisplay && CSS_IMPORTANT_RE.test(authoredDisplay);
+        const ops: CanvasDesignLayerOp[] = [
+          ...(hasAuthoredVisibleDisplay
+            ? [
+                {
+                  op: "set-attribute" as const,
+                  targetId: layerId,
+                  attributes: { "data-octant-display": authoredDisplay },
+                },
+              ]
+            : []),
+          {
+            op: "set-style",
+            targetId: layerId,
+            styles: { display: displayIsImportant ? "none !important" : "none" },
+          },
+        ];
+        commitFrameOps(activeFrameId, ops);
+        return;
+      }
+      const restoredDisplay = layer?.savedDisplay?.trim();
+      const clearVisibility =
+        layer?.styles.visibility !== undefined &&
+        /^hidden(?:\s*!\s*important)?$/i.test(layer.styles.visibility);
+      const ops: CanvasDesignLayerOp[] = [
+        {
+          op: "set-style",
+          targetId: layerId,
+          styles: {
+            display:
+              restoredDisplay !== undefined && restoredDisplay.length > 0 ? restoredDisplay : null,
+            ...(clearVisibility ? { visibility: null } : {}),
+          },
+        },
+        ...(layer?.savedDisplay !== undefined
+          ? [
+              {
+                op: "set-attribute" as const,
+                targetId: layerId,
+                attributes: { "data-octant-display": null },
+              },
+            ]
+          : []),
+      ];
+      commitFrameOps(activeFrameId, ops);
+    },
+    [activeFrameId, commitFrameOps, layers],
+  );
+
+  const handleSetLayerStyle = useCallback(
+    (layerId: string, styles: Readonly<Record<string, string | null>>, coalesceKey?: string) => {
+      commitFrameOps(activeFrameId, [{ op: "set-style", targetId: layerId, styles }], coalesceKey);
+    },
+    [activeFrameId, commitFrameOps],
+  );
+
+  const handleSetLayerText = useCallback(
+    (frameId: string, layerId: string, text: string) => {
+      commitFrameOps(frameId, [{ op: "set-text", targetId: layerId, text }], `text:${layerId}`);
+    },
+    [commitFrameOps],
+  );
+
+  const handleDuplicateLayer = useCallback(
+    (layerId: string) => {
+      const outcome = commitFrameOps(activeFrameId, [{ op: "duplicate", targetId: layerId }]);
+      const copyId = outcome?.duplicatedIdMap[layerId] ?? outcome?.createdIds[0];
+      if (copyId !== undefined) {
+        setSelection({ frameId: activeFrameId, layerId: copyId });
+      }
+    },
+    [activeFrameId, commitFrameOps],
+  );
+
+  const handleDeleteLayer = useCallback(
+    (layerId: string) => {
+      const root = studioRootRef.current;
+      const hadFocus = root !== null && root.contains(document.activeElement);
+      const outcome = commitFrameOps(activeFrameId, [{ op: "delete", targetId: layerId }]);
+      if (outcome !== undefined) {
+        setSelection({ frameId: activeFrameId });
+        if (hadFocus) {
+          // Deleting a layer unmounts its row button; keep focus in this Studio so
+          // immediate Cmd+Z or further shortcuts stay scoped to this editor.
+          root.focus({ preventScroll: true });
+        }
+      }
+    },
+    [activeFrameId, commitFrameOps],
+  );
+
+  const handleMoveLayer = useCallback(
+    (layerId: string, direction: "up" | "down") => {
+      const target = layers.find((layer) => layer.id === layerId);
+      if (target === undefined) return;
+      const siblings = layers.filter((layer) => layer.parentId === target.parentId);
+      const index = siblings.findIndex((layer) => layer.id === layerId);
+      if (index === -1) return;
+      if (direction === "up") {
+        const previous = siblings[index - 1];
+        if (previous === undefined) return;
+        commitFrameOps(activeFrameId, [
+          {
+            op: "reorder",
+            targetId: layerId,
+            ...(target.parentId === undefined ? {} : { parentId: target.parentId }),
+            beforeId: previous.id,
+          },
+        ]);
+        return;
+      }
+      const afterNext = siblings[index + 2];
+      commitFrameOps(activeFrameId, [
+        {
+          op: "reorder",
+          targetId: layerId,
+          ...(target.parentId === undefined ? {} : { parentId: target.parentId }),
+          ...(afterNext === undefined ? {} : { beforeId: afterNext.id }),
+        },
+      ]);
+    },
+    [activeFrameId, commitFrameOps, layers],
+  );
+
+  const handleInsertElementAt = useCallback(
+    (frameId: string, parentId: string | undefined, kind: "box" | "text") => {
+      const html = kind === "box" ? STUDIO_DEFAULT_BOX_HTML : STUDIO_DEFAULT_TEXT_HTML;
+      const outcome = commitFrameOps(frameId, [
+        {
+          op: "insert-html",
+          ...(parentId === undefined ? {} : { parentId }),
+          html,
+        },
+      ]);
+      const created = outcome?.createdIds[0];
+      if (created !== undefined) {
+        setSelection({ frameId, layerId: created });
+        setTool("select");
+      }
+    },
+    [commitFrameOps],
+  );
+
+  const handleResizeLayer = useCallback(
+    (
+      frameId: string,
+      layerId: string,
+      width: number | undefined,
+      height: number | undefined,
+      dx = 0,
+      dy = 0,
+      computedPosition?: StudioComputedPosition,
+    ) => {
+      const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
+      const layer =
+        targetFrame === undefined || (dx === 0 && dy === 0)
+          ? undefined
+          : readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html).find(
+              (entry) => entry.id === layerId,
+            );
+      const styles: Record<string, string> = {
+        ...(width === undefined ? {} : { width: `${String(width)}px` }),
+        ...(height === undefined ? {} : { height: `${String(height)}px` }),
+        ...computePositionDeltaStyles(layer, dx, dy, computedPosition),
+      };
+      if (Object.keys(styles).length === 0) return;
+      commitFrameOps(
+        frameId,
+        [{ op: "set-style", targetId: layerId, styles }],
+        `resize:${layerId}`,
+      );
+    },
+    [block.frames, commitFrameOps],
+  );
+
+  const handleMoveLayerPosition = useCallback(
+    (
+      frameId: string,
+      layerId: string,
+      dx: number,
+      dy: number,
+      computedPosition?: StudioComputedPosition,
+    ) => {
+      const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (targetFrame === undefined) return;
+      const frameLayers = readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html);
+      const layer = frameLayers.find((entry) => entry.id === layerId);
+      const positionStyles = computePositionDeltaStyles(layer, dx, dy, computedPosition);
+      if (Object.keys(positionStyles).length === 0) return;
+      commitFrameOps(
+        frameId,
+        [
+          {
+            op: "set-style",
+            targetId: layerId,
+            styles: positionStyles,
+          },
+        ],
+        `move:${layerId}`,
+      );
+    },
+    [block.frames, commitFrameOps],
+  );
+
+  const handleAddFrame = useCallback(
+    (preset: StudioFramePreset) => {
+      if (block.frames.length >= CANVAS_MAX_DESIGN_FRAMES) {
+        setNotice(`A design can hold at most ${String(CANVAS_MAX_DESIGN_FRAMES)} frames.`);
+        return;
+      }
+      const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
+        uniqueFrameId(block, `frame-${preset.id}`),
+      );
+      const nextFrame: CanvasDesignFrame = {
+        frameId: nextId,
+        title: `${preset.label} ${String(block.frames.length + 1)}`,
+        html: '<section data-octant-id="root" style="padding:32px;display:flex;flex-direction:column;gap:16px"><h1 data-octant-id="heading">New frame</h1><p data-octant-id="body">Click or use Box / Text tools to build.</p></section>',
+        customSize: { width: preset.width, height: preset.height },
+      };
+      setNotice(undefined);
+      onUpdateBlock({ ...block, frames: [...block.frames, nextFrame] });
+      setSelection({ frameId: String(nextId) });
+      setTool("select");
+    },
+    [block, onUpdateBlock],
+  );
+
+  const handleDuplicateFrame = useCallback(
+    (frameId: string) => {
+      if (block.frames.length >= CANVAS_MAX_DESIGN_FRAMES) {
+        setNotice(`A design can hold at most ${String(CANVAS_MAX_DESIGN_FRAMES)} frames.`);
+        return;
+      }
+      const source = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (source === undefined) return;
+      const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
+        uniqueFrameId(block, `${frameId}-copy`),
+      );
+      const copy: CanvasDesignFrame = {
+        ...source,
+        frameId: nextId,
+        title: `${source.title} copy`,
+      };
+      setNotice(undefined);
+      onUpdateBlock({ ...block, frames: [...block.frames, copy] });
+      setSelection({ frameId: String(nextId) });
+    },
+    [block, onUpdateBlock],
+  );
+
+  const handleDeleteFrame = useCallback(
+    (frameId: string) => {
+      if (block.frames.length <= 1) return;
+      const remaining = block.frames.filter((frame) => String(frame.frameId) !== frameId);
+      onUpdateBlock({ ...block, frames: remaining });
+      setSelection({ frameId: String(remaining[0]?.frameId ?? "") });
+    },
+    [block, onUpdateBlock],
+  );
+
+  const handleUpdateFrameMeta = useCallback(
+    (
+      frameId: string,
+      patch: {
+        readonly title?: string;
+        readonly customSize?: { readonly width: number; readonly height: number };
+      },
+    ) => {
+      onUpdateBlock(
+        {
+          ...block,
+          frames: block.frames.map((frame) =>
+            String(frame.frameId) === frameId
+              ? {
+                  ...frame,
+                  ...(patch.title === undefined || patch.title.trim() === ""
+                    ? {}
+                    : { title: patch.title }),
+                  ...(patch.customSize === undefined ? {} : { customSize: patch.customSize }),
+                }
+              : frame,
+          ),
+        },
+        `frame-meta:${frameId}`,
+      );
+    },
+    [block, onUpdateBlock],
+  );
+
+  const handleAddDesignFont = useCallback(
+    (
+      font: CanvasDesignFont,
+      applyToLayerId?: string,
+      downloadedFaces?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+      targetFrameId?: string,
+    ): { readonly ok: true } | { readonly ok: false; readonly message: string } => {
+      // Read the latest block draft so an async Google Font download never
+      // overwrites concurrent layer edits or newly added frames.
+      const {
+        block: latestBlock,
+        activeFrameId: latestActiveFrameId,
+        onUpdateBlock: latestOnUpdateBlock,
+      } = latestBlockRef.current;
+      const existing = latestBlock.fonts ?? [];
+      const deduped = existing.filter(
+        (entry) => entry.family.toLowerCase() !== font.family.toLowerCase(),
+      );
+      if (deduped.length >= CANVAS_MAX_DESIGN_FONTS) {
+        const message = `A design can declare at most ${String(CANVAS_MAX_DESIGN_FONTS)} font families. Remove or replace an existing font first.`;
+        setNotice(message);
+        return { ok: false, message };
+      }
+      if (downloadedFaces !== undefined && downloadedFaces.length > 0) {
+        setSessionFonts((previous) => {
+          const seen = new Set(downloadedFaces.map(fontFaceKey));
+          return [...downloadedFaces, ...previous.filter((face) => !seen.has(fontFaceKey(face)))];
+        });
+      }
+      let nextFrames = latestBlock.frames;
+      const resolvedFrameId = targetFrameId ?? latestActiveFrameId;
+      const targetFrame = latestBlock.frames.find(
+        (frame) => String(frame.frameId) === resolvedFrameId,
+      );
+      if (applyToLayerId !== undefined && targetFrame !== undefined) {
+        const normalizedTarget: CanvasDesignFrame = {
+          ...targetFrame,
+          html: ensureDesignLayerIds(targetFrame.html).html,
+        };
+        const applied = applyDesignFrameLayerOps({
+          frame: normalizedTarget,
+          ops: [
+            {
+              op: "set-style",
+              targetId: applyToLayerId,
+              styles: { "font-family": `"${font.family}", sans-serif` },
+            },
+          ],
+          declaredAssets: new Set((latestBlock.assets ?? []).map((asset) => String(asset.assetId))),
+        });
+        if (applied.ok) {
+          nextFrames = latestBlock.frames.map((frame) =>
+            String(frame.frameId) === resolvedFrameId ? applied.frame : frame,
+          );
+        }
+      }
+      setNotice(undefined);
+      latestOnUpdateBlock({
+        ...latestBlock,
+        fonts: [...deduped, font],
+        frames: nextFrames,
+      });
+      return { ok: true };
+    },
+    [],
+  );
+
+  const handleRemoveDesignFont = useCallback((family: string) => {
+    const lower = family.toLowerCase();
+    const { block: latestBlock, onUpdateBlock: latestOnUpdateBlock } = latestBlockRef.current;
+    const remaining = (latestBlock.fonts ?? []).filter(
+      (entry) => entry.family.toLowerCase() !== lower,
+    );
+    setSessionFonts((previous) => previous.filter((face) => face.family.toLowerCase() !== lower));
+    setNotice(undefined);
+    const { fonts: _removed, ...rest } = latestBlock;
+    latestOnUpdateBlock(remaining.length === 0 ? rest : { ...rest, fonts: remaining });
+  }, []);
+
+  const focusFrame = useCallback(
+    (frameId: string) => {
+      setSelection({ frameId });
+      const target = block.frames.find((frame) => String(frame.frameId) === frameId);
+      if (target === undefined || viewportSizeRef.current === undefined) return;
+      const fitted = computeFitView(
+        viewportSizeRef.current,
+        designFrameDimensions(block, target),
+        frameStageOffsetX(block, frameId),
+      );
+      setZoom(fitted.zoom);
+      setPan(fitted.pan);
+    },
+    [block],
+  );
+
+  const handleResetView = useCallback(() => {
+    const fitted = computeFitView(
+      viewportSizeRef.current,
+      activeFrameDims,
+      frameStageOffsetX(block, activeFrameId),
+    );
+    setZoom(fitted.zoom);
+    setPan(fitted.pan);
+  }, [activeFrameDims, activeFrameId, block]);
+
+  const toggleLayers = useCallback(() => {
+    setLayersOpen((open) => {
+      const next = !open;
+      if (compact && next) setInspectorOpen(false);
+      return next;
+    });
+  }, [compact]);
+
+  const toggleInspector = useCallback(() => {
+    setInspectorOpen((open) => {
+      const next = !open;
+      if (compact && next) setLayersOpen(false);
+      return next;
+    });
+  }, [compact]);
+
+  useEffect(() => {
+    if (!shortcutsActive) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableFocus(event.target)) return;
+      if (mode === "inline") {
+        if (document.querySelector('[role="dialog"]') !== null) return;
+        // Scope inline Studio shortcuts strictly to the editor that owns focus so
+        // split panes never delete, undo, or mutate an inactive design artifact.
+        const root = studioRootRef.current;
+        if (root === null) return;
+        const targetNode = event.target instanceof Node ? event.target : null;
+        const activeEl = document.activeElement;
+        const insideThisStudio =
+          (targetNode !== null && root.contains(targetNode)) ||
+          (activeEl !== null && root.contains(activeEl));
+        if (!insideThisStudio) return;
+      }
+      const key = event.key.toLowerCase();
+      if (!readOnly && (event.metaKey || event.ctrlKey) && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) onRedo?.();
+        else onUndo?.();
+        return;
+      }
+      if (
+        !readOnly &&
+        (event.metaKey || event.ctrlKey) &&
+        key === "d" &&
+        selectedLayer !== undefined
+      ) {
+        event.preventDefault();
+        handleDuplicateLayer(selectedLayer.id);
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && selection.layerId !== undefined) {
+        event.preventDefault();
+        setSelection({ frameId: activeFrameId });
+        return;
+      }
+      if (key === "v") setTool("select");
+      else if (key === "h") setTool("hand");
+      else if (!readOnly && key === "f") {
+        const preset = STUDIO_FRAME_PRESETS[0];
+        if (preset !== undefined) handleAddFrame(preset);
+      } else if (!readOnly && key === "r") setTool("box");
+      else if (!readOnly && key === "t") setTool("text");
+      else if (key === "c") setTool("comment");
+      else if (key === "0") handleResetView();
+      else if (key === "=" || key === "+") {
+        setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100));
+      } else if (key === "-") {
+        setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100));
+      } else if (
+        !readOnly &&
+        (event.key === "Backspace" || event.key === "Delete") &&
+        selectedLayer !== undefined
+      ) {
+        event.preventDefault();
+        handleDeleteLayer(selectedLayer.id);
+      } else if (
+        !readOnly &&
+        selectedLayer !== undefined &&
+        (event.key === "ArrowUp" ||
+          event.key === "ArrowDown" ||
+          event.key === "ArrowLeft" ||
+          event.key === "ArrowRight")
+      ) {
+        event.preventDefault();
+        const step = event.shiftKey ? 8 : 1;
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        const frameIframe =
+          studioRootRef.current?.querySelector<HTMLIFrameElement>(
+            `[data-studio-frame="${CSS.escape(activeFrameId)}"] iframe`,
+          ) ?? null;
+        const computedPosition = readComputedLayerPosition(frameIframe, selectedLayer.id);
+        const positionStyles = computePositionDeltaStyles(selectedLayer, dx, dy, computedPosition);
+        if (Object.keys(positionStyles).length > 0) {
+          handleSetLayerStyle(selectedLayer.id, positionStyles, `nudge:${selectedLayer.id}`);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeFrameId,
+    handleAddFrame,
+    handleDeleteLayer,
+    handleDuplicateLayer,
+    handleResetView,
+    handleSetLayerStyle,
+    mode,
+    onRedo,
+    onUndo,
+    readOnly,
+    selectedLayer,
+    selection.layerId,
+    shortcutsActive,
+  ]);
+
+  const framePresetItems = useMemo(
+    () =>
+      STUDIO_FRAME_PRESETS.map((preset) => ({
+        label: `${preset.label} (${String(preset.width)}×${String(preset.height)})`,
+        value: preset.id,
+      })),
+    [],
+  );
+
+  const framePickerItems = useMemo(
+    () =>
+      block.frames.map((frame) => ({
+        label: frame.title,
+        value: String(frame.frameId),
+      })),
+    [block.frames],
+  );
+
+  return (
+    <div
+      className={[
+        "design-studio",
+        mode === "inline" ? "design-studio--inline" : "",
+        compact ? "design-studio--compact" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      data-mode={mode}
+      data-testid="design-studio"
+      onBlur={(event) => {
+        const nextFocus = event.relatedTarget;
+        if (!(nextFocus instanceof Node) || !event.currentTarget.contains(nextFocus)) {
+          setStudioFocused(false);
+        }
+      }}
+      onFocus={() => setStudioFocused(true)}
+      onPointerDownCapture={(event) => {
+        if (mode !== "inline") return;
+        const root = studioRootRef.current;
+        if (root === null) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (
+          target !== null &&
+          target.closest("button, input, textarea, select, [tabindex], [contenteditable]") !== null
+        ) {
+          return;
+        }
+        if (!root.contains(document.activeElement)) {
+          root.focus({ preventScroll: true });
+        }
+      }}
+      ref={studioRootRef}
+      tabIndex={-1}
+    >
+      <header className="design-studio__topbar">
+        <div className="design-studio__topbar-left">
+          <OctantTooltip label={layersOpen ? "Hide layers" : "Show layers"} side="bottom">
+            <OctantButton
+              aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
+              aria-pressed={layersOpen}
+              onClick={toggleLayers}
+              size="icon-sm"
+              type="button"
+              variant={layersOpen ? "secondary" : "ghost"}
+            >
+              <PanelLeft aria-hidden="true" size={14} />
+            </OctantButton>
+          </OctantTooltip>
+          <span className="design-studio__title">{block.title}</span>
+          {activeFrame === undefined ? null : block.frames.length > 1 ? (
+            <OctantMenu
+              items={framePickerItems}
+              onValueChange={focusFrame}
+              selectionMode="radio"
+              trigger={<span className="design-studio__subtitle">/ {activeFrame.title}</span>}
+              triggerLabel={`Active frame: ${activeFrame.title}`}
+              value={activeFrameId}
+            />
+          ) : (
+            <span className="design-studio__subtitle">/ {activeFrame.title}</span>
+          )}
+          {readOnly ? (
+            <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
+              History · read-only
+            </span>
+          ) : null}
+          {agentEditing ? (
+            <span
+              className="design-studio__agent-pill"
+              data-testid="design-studio-agent-editing"
+              role="status"
+            >
+              <span aria-hidden="true" className="design-studio__agent-dot" />
+              Agent editing
+            </span>
+          ) : null}
+        </div>
+        <div className="design-studio__topbar-right">
+          <OctantButton
+            aria-label="Zoom out"
+            onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <Minus aria-hidden="true" size={14} />
+          </OctantButton>
+          <OctantTooltip label="Fit frame to view (0)" side="bottom">
+            <OctantButton
+              aria-label="Reset zoom"
+              onClick={handleResetView}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {`${String(Math.round(zoom * 100))}%`}
+            </OctantButton>
+          </OctantTooltip>
+          <OctantButton
+            aria-label="Zoom in"
+            onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <Plus aria-hidden="true" size={14} />
+          </OctantButton>
+          {onPlay === undefined ? null : (
+            <OctantTooltip
+              label={block.size === "slide" ? "Present slides" : "Play design"}
+              side="bottom"
+            >
+              <OctantButton
+                aria-label={block.size === "slide" ? "Present" : "Play"}
+                onClick={() => onPlay(activeFrameId)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Play aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
+          {readOnly ? null : (
+            <OctantTooltip
+              label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+              side="bottom"
+            >
+              <OctantButton
+                aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
+                aria-pressed={inspectorOpen}
+                onClick={toggleInspector}
+                size="icon-sm"
+                type="button"
+                variant={inspectorOpen ? "secondary" : "ghost"}
+              >
+                <PanelRight aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
+          {mode === "inline" && onExpandDialog !== undefined ? (
+            <OctantTooltip label="Expand Design Studio" side="bottom">
+              <OctantButton
+                aria-label="Expand Design Studio"
+                data-testid="design-studio-expand"
+                onClick={onExpandDialog}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Maximize2 aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+          ) : null}
+          {mode === "dialog" && onClose !== undefined ? (
+            <OctantButton
+              aria-label="Close Design Studio"
+              data-testid="design-studio-close"
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <X aria-hidden="true" size={14} />
+              Done
+            </OctantButton>
+          ) : null}
+        </div>
+      </header>
+
+      {notice === undefined ? null : (
+        <p className="design-studio__notice" role="status">
+          {notice}
+        </p>
+      )}
+
+      <div className="design-studio__workspace">
+        {layersOpen ? (
+          <DesignLayersPanel
+            block={block}
+            layers={layers}
+            onAddFrame={handleAddFrame}
+            onDeleteFrame={handleDeleteFrame}
+            onDeleteLayer={handleDeleteLayer}
+            onDuplicateFrame={handleDuplicateFrame}
+            onDuplicateLayer={handleDuplicateLayer}
+            onHoverLayer={setHoveredLayerId}
+            onMoveLayer={handleMoveLayer}
+            onSelectFrame={focusFrame}
+            onSelectLayer={(layerId) => setSelection({ frameId: activeFrameId, layerId })}
+            onToggleLayerVisibility={handleToggleLayerVisibility}
+            readOnly={readOnly}
+            selection={selection}
+            {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
+          />
+        ) : null}
+
+        <div className="design-studio__center">
+          <DesignArtboard
+            agentEditing={agentEditing}
+            assetUrls={assetUrls}
+            block={block}
+            onCommitInlineText={handleSetLayerText}
+            onHoverLayer={setHoveredLayerId}
+            onInsertElementAt={handleInsertElementAt}
+            onMoveLayerPosition={handleMoveLayerPosition}
+            onPanChange={setPan}
+            onResizeLayer={handleResizeLayer}
+            onSelect={setSelection}
+            onViewportSize={handleViewportSize}
+            onZoomChange={setZoom}
+            pan={pan}
+            readOnly={readOnly}
+            selection={selection}
+            shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
+            tool={tool}
+            zoom={zoom}
+            {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
+            {...(onAttachDesignElement === undefined
+              ? {}
+              : {
+                  onCommentAt: (frameId, _layerId, label) =>
+                    onAttachDesignElement({
+                      kind: "frame",
+                      blockId: String(block.blockId),
+                      frameId,
+                      label,
+                    }),
+                })}
+            {...(effectiveResolvedFonts === undefined
+              ? {}
+              : { resolvedFonts: effectiveResolvedFonts })}
+            {...(theme === undefined ? {} : { theme })}
+          />
+
+          <div
+            aria-label="Design Studio tools"
+            className="design-studio__floating-bar"
+            data-testid="design-studio-toolbar"
+            role="toolbar"
+          >
+            <OctantTooltip label="Select (V)" side="top">
+              <OctantButton
+                aria-label="Select tool"
+                aria-pressed={tool === "select"}
+                onClick={() => setTool("select")}
+                size="icon-sm"
+                type="button"
+                variant={tool === "select" ? "secondary" : "ghost"}
+              >
+                <MousePointer2 aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+            <OctantTooltip label="Hand pan (H)" side="top">
+              <OctantButton
+                aria-label="Hand tool"
+                aria-pressed={tool === "hand"}
+                onClick={() => setTool("hand")}
+                size="icon-sm"
+                type="button"
+                variant={tool === "hand" ? "secondary" : "ghost"}
+              >
+                <Hand aria-hidden="true" size={14} />
+              </OctantButton>
+            </OctantTooltip>
+            {readOnly ? null : (
+              <>
+                <OctantMenu
+                  items={framePresetItems}
+                  onValueChange={(presetId) => {
+                    const preset = STUDIO_FRAME_PRESETS.find((p) => p.id === presetId);
+                    if (preset !== undefined) handleAddFrame(preset);
+                  }}
+                  selectionMode="action"
+                  trigger={<SquareDashed aria-hidden="true" size={14} />}
+                  triggerLabel="Add frame preset (F)"
+                  value=""
+                />
+                <OctantTooltip label="Insert box (R)" side="top">
+                  <OctantButton
+                    aria-label="Box tool"
+                    aria-pressed={tool === "box"}
+                    data-testid="design-studio-tool-box"
+                    onClick={() => setTool("box")}
+                    size="icon-sm"
+                    type="button"
+                    variant={tool === "box" ? "secondary" : "ghost"}
+                  >
+                    <Square aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Insert text (T)" side="top">
+                  <OctantButton
+                    aria-label="Text tool"
+                    aria-pressed={tool === "text"}
+                    data-testid="design-studio-tool-text"
+                    onClick={() => setTool("text")}
+                    size="icon-sm"
+                    type="button"
+                    variant={tool === "text" ? "secondary" : "ghost"}
+                  >
+                    <Type aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+              </>
+            )}
+            {onAttachDesignElement === undefined ? null : (
+              <OctantTooltip label="Comment / attach element (C)" side="top">
+                <OctantButton
+                  aria-label="Comment tool"
+                  aria-pressed={tool === "comment"}
+                  onClick={() => setTool("comment")}
+                  size="icon-sm"
+                  type="button"
+                  variant={tool === "comment" ? "secondary" : "ghost"}
+                >
+                  <MessageSquare aria-hidden="true" size={14} />
+                </OctantButton>
+              </OctantTooltip>
+            )}
+            {readOnly ? null : (
+              <>
+                <span aria-hidden="true" className="design-studio__toolbar-sep" />
+                <OctantTooltip label="Undo" side="top">
+                  <OctantButton
+                    aria-label="Undo"
+                    disabled={!canUndo || onUndo === undefined}
+                    onClick={() => onUndo?.()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Undo2 aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Redo" side="top">
+                  <OctantButton
+                    aria-label="Redo"
+                    disabled={!canRedo || onRedo === undefined}
+                    onClick={() => onRedo?.()}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Redo2 aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+              </>
+            )}
+          </div>
+        </div>
+
+        {inspectorOpen && activeFrame !== undefined && !readOnly ? (
+          <DesignInspectorPanel
+            activeFrame={activeFrame}
+            allowProjectFonts={allowProjectFonts}
+            block={block}
+            onAddDesignFont={handleAddDesignFont}
+            onDeleteLayer={handleDeleteLayer}
+            onDuplicateLayer={handleDuplicateLayer}
+            onRemoveDesignFont={handleRemoveDesignFont}
+            onSetLayerStyle={handleSetLayerStyle}
+            onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
+            onUpdateFrameMeta={handleUpdateFrameMeta}
+            {...(fontRuntime === undefined ? {} : { fontRuntime })}
+            {...(onAttachDesignElement === undefined
+              ? {}
+              : {
+                  onAttachLayer: (frameId, _layerId, label) =>
+                    onAttachDesignElement({
+                      kind: "frame",
+                      blockId: String(block.blockId),
+                      frameId,
+                      label,
+                    }),
+                })}
+            {...(onQuickExport === undefined ? {} : { onQuickExport })}
+            {...(selectedLayer === undefined ? {} : { selectedLayer })}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}

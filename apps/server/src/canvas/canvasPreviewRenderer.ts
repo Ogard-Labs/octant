@@ -2,7 +2,11 @@ import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import type { CanvasDefinition, CanvasDesignAssetResolution } from "@octant/contracts/canvas";
+import type {
+  CanvasDefinition,
+  CanvasDesignAssetResolution,
+  CanvasDesignFontFaceResolution,
+} from "@octant/contracts/canvas";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import { canvasDesignPageHeaders } from "./canvasDesignPage";
 import { readPreviewDesignFrames, type CanvasPreviewDesignReading } from "./canvasPreviewFrames";
@@ -62,6 +66,7 @@ export interface CanvasPreviewDesignPage {
 export interface CanvasPreviewDesignAssets {
   readonly blockId: string;
   readonly assets: ReadonlyArray<CanvasDesignAssetResolution>;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
 }
 
 export type CanvasPreviewRenderOutcome =
@@ -128,6 +133,7 @@ export interface CanvasExportPictureRequest {
         readonly slides: ReadonlyArray<{
           readonly definition: CanvasDefinition;
           readonly designPages?: ReadonlyArray<CanvasPreviewDesignPage>;
+          readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
         }>;
         /**
          * Device-size design frames the deck does not place, drawn as the
@@ -479,7 +485,7 @@ export function createPlaywrightCanvasPreviewRenderer(
               definition: slide.definition,
               theme: request.theme,
               placement: "document",
-              designAssets: [],
+              designAssets: slide.designAssets ?? [],
               designPages: pages,
             });
             if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };

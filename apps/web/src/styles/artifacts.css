@@ -14,6 +14,17 @@
   margin-bottom: var(--oct-space-6);
 }
 
+.artifact-library__header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.dock-artifacts__bar {
+  gap: var(--oct-space-1);
+}
+
 .artifact-library__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

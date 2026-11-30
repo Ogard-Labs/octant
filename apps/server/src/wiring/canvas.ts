@@ -80,6 +80,7 @@ import {
   resolveCanvasDesignAssets,
   resolveCanvasShareImages,
 } from "../canvas/canvasDesignAssets";
+import { createCanvasFontCatalogService } from "../canvas/canvasFontCatalogService";
 import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
 import {
   createCanvasSkillContributionLookup,
@@ -923,6 +924,14 @@ export function wireCanvas(deps: CanvasDependencies) {
   // Canvas reaches. The Project and workspace are resolved from the window
   // here, never taken from the agent.
   const designSystemFiles = new DesignSystemFiles();
+  const canvasFontCatalog = createCanvasFontCatalogService({
+    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+  });
+  const resolveDesignFonts = (
+    block: Pick<CanvasDesignBlock, "fonts"> &
+      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    provenance: CanvasProvenance | undefined,
+  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasAgentToolPort: CanvasAgentToolPort = {
     activeContext: (windowId) => resolveCanvasActiveContext(shellService.bootstrap(windowId)),
     project: async (windowId, projectId) => {
@@ -969,6 +978,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     preview: createCanvasPreviewService({
       canvas: canvasService,
       resolveDesignAssets,
+      resolveDesignFonts,
       renderer: canvasPreviewRenderer,
     }),
     imagesInToolResults: ({ providerInstanceId, modelId }) => {
@@ -1190,6 +1200,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     renderer: canvasPreviewRenderer,
     resolveShareImages,
     resolveDesignAssets,
+    resolveDesignFonts,
   });
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.
@@ -1432,6 +1443,8 @@ export function wireCanvas(deps: CanvasDependencies) {
   const canvasRoutes = createCanvasRouteHandler({
     canvasProjection: persistence.canvasProjection,
     canvasService,
+    canvasFontCatalog,
+    resolveDesignFonts,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },
     ...(options.desktopBridgeSecret === undefined
       ? {}

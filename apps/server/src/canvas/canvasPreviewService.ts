@@ -3,10 +3,11 @@ import {
   decodeCanvasId,
   type CanvasDesignAssetResolution,
   type CanvasDesignBlock,
+  type CanvasDesignFontFaceResolution,
   type CanvasProvenance,
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
-import { effectiveCanvasPresentation } from "@octant/domain";
+import { effectiveCanvasPresentation, referencedBundledDesignFonts } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
 import type {
   CanvasAuthorizationContext,
@@ -19,6 +20,7 @@ import {
   type CanvasPreviewPalette,
   type CanvasPreviewWarning,
 } from "./canvasPreviewWarnings";
+import type { CanvasPreviewElementMeasurement } from "./canvasPreviewFrames";
 import { renderCanvasDesignPage } from "./canvasDesignPage";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import type { CanvasPreviewRenderer } from "./canvasPreviewRenderer";
@@ -51,6 +53,15 @@ export interface CanvasPreviewServiceOptions {
     provenance: CanvasProvenance,
     version?: CanvasDesignAssetVersionContext,
   ) => Promise<ReadonlyArray<CanvasDesignAssetResolution>>;
+  /**
+   * Resolves a design's declared Project and Google `.woff2` font faces under
+   * the version's provenance so agent previews and layout readings match Studio.
+   */
+  readonly resolveDesignFonts?: (
+    block: Pick<CanvasDesignBlock, "fonts"> &
+      Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
+    provenance: CanvasProvenance,
+  ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /** Milliseconds since the epoch; injectable so a test owns the clock. */
   readonly now?: () => number;
   readonly previewsPerWindow?: number;
@@ -96,6 +107,11 @@ export type CanvasPreviewOutcome =
       readonly height?: number;
       /** Why no picture accompanies the warnings, when one does not. */
       readonly imageOmitted?: CanvasPreviewImageOmitted;
+      /** Bounded computed bounding boxes and styles for addressed design elements. */
+      readonly designMeasurements?: ReadonlyArray<{
+        readonly blockId: string;
+        readonly elements: ReadonlyArray<CanvasPreviewElementMeasurement>;
+      }>;
     }
   | { readonly kind: "unavailable"; readonly message: string }
   | { readonly kind: "busy" }
@@ -204,6 +220,22 @@ export function createCanvasPreviewService(
             );
           }
         }
+        const designFonts = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
+        const resolveDesignFonts = options.resolveDesignFonts;
+        if (resolveDesignFonts !== undefined) {
+          for (const block of definition.blocks) {
+            if (block.kind !== "design") continue;
+            const hasDeclared = (block.fonts?.length ?? 0) > 0;
+            const needsBundled =
+              block.runsScript === true && referencedBundledDesignFonts(block).length > 0;
+            if (!hasDeclared && !needsBundled) continue;
+            const faces = await resolveDesignFonts(
+              block.runsScript === true ? block : { fonts: block.fonts },
+              definition.provenance,
+            );
+            if (faces.length > 0) designFonts.set(String(block.blockId), faces);
+          }
+        }
         const warnings = canvasPreviewWarnings({
           definition,
           width,
@@ -228,22 +260,37 @@ export function createCanvasPreviewService(
         if (!(await options.renderer.available())) {
           return { ...base, imageOmitted: "no-browser" };
         }
+        const previewBlockIds = new Set<string>([...designAssets.keys(), ...designFonts.keys()]);
         const rendered = await options.renderer.render({
           definition,
           width,
           theme: request.theme,
           placement: presentation === "inline" ? "thread" : "document",
-          designAssets: [...designAssets].map(([blockId, assets]) => ({ blockId, assets })),
+          designAssets: [...previewBlockIds].map((blockId) => {
+            const resolvedFonts = designFonts.get(blockId);
+            return {
+              blockId,
+              assets: designAssets.get(blockId) ?? [],
+              ...(resolvedFonts === undefined || resolvedFonts.length === 0
+                ? {}
+                : { resolvedFonts }),
+            };
+          }),
           designPages: designs
             .filter((block) => block.runsScript === true)
-            .map((block) => ({
-              blockId: String(block.blockId),
-              html: renderCanvasDesignPage(
-                block,
-                String(block.frames[0]?.frameId ?? ""),
-                designAssets.get(String(block.blockId)) ?? [],
-              ),
-            })),
+            .map((block) => {
+              const id = String(block.blockId);
+              return {
+                blockId: id,
+                html: renderCanvasDesignPage(
+                  block,
+                  String(block.frames[0]?.frameId ?? ""),
+                  designAssets.get(id) ?? [],
+                  undefined,
+                  designFonts.get(id),
+                ),
+              };
+            }),
         });
         if (rendered.kind !== "rendered") {
           return {
@@ -266,9 +313,13 @@ export function createCanvasPreviewService(
                 },
               ]
             : [];
+        const designMeasurements = rendered.designs
+          .filter((d) => (d.elements?.length ?? 0) > 0)
+          .map((d) => ({ blockId: d.blockId, elements: d.elements ?? [] }));
         const measured = {
           ...base,
           warnings: [...warnings, ...canvasPreviewDesignWarnings(rendered.designs), ...pastCap],
+          ...(designMeasurements.length === 0 ? {} : { designMeasurements }),
         };
         if (!request.imagesInToolResults) {
           return { ...measured, imageOmitted: "provider-cannot-take-images" };

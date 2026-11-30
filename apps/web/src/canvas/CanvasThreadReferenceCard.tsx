@@ -4,7 +4,7 @@ import type {
   CanvasCardStatus,
   CanvasThreadReferenceCard as Card,
 } from "@octant/contracts/canvas-cards";
-import { ChevronRight, FileStack, Maximize2 } from "../ui/icons";
+import { ChevronRight, FileStack, Maximize2, RotateCcw } from "../ui/icons";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -23,6 +23,21 @@ export interface CanvasThreadReferenceCardProps {
   readonly onOpen?: (card: Card) => void;
   /** Draws the whole Canvas in place of the row; offered only inside a thread. */
   readonly onExpand?: () => void;
+  /**
+   * Restores the Canvas to the version immediately before this turn's version,
+   * backed by the server's conflict-previewed restore-point command.
+   */
+  readonly onRestoreBeforeTurn?: (card: Card) => void;
+  /** True while a turn-card restore request is in flight. */
+  readonly restoreBusy?: boolean;
+  /** Short status line shown beneath the card after a restore attempt. */
+  readonly restoreNotice?: string;
+  /** Conflict preview returned by the server when manual/newer edits would be overwritten. */
+  readonly restoreConflict?: {
+    readonly message: string;
+    readonly onConfirm: () => void;
+    readonly onCancel: () => void;
+  };
   /**
    * Inside a thread, a Canvas whose author asked for it inline but which holds
    * a block worked on in the sidebar (a plan, a mockup, or a device-size
@@ -57,6 +72,10 @@ export function CanvasThreadReferenceCard({
   client,
   onOpen,
   onExpand,
+  onRestoreBeforeTurn,
+  restoreBusy = false,
+  restoreNotice,
+  restoreConflict,
   previewWhenAskedInline,
 }: CanvasThreadReferenceCardProps) {
   const loaded = useCanvasDefinition(client, card, client !== undefined);
@@ -121,6 +140,22 @@ export function CanvasThreadReferenceCard({
           </span>
         )}
       </span>
+      {onRestoreBeforeTurn === undefined || card.status !== "ready" ? null : (
+        <OctantTooltip label="Restore before this turn" side="top">
+          <OctantButton
+            aria-label="Restore before this turn"
+            className="canvas-ref__expand"
+            data-testid="canvas-card-restore"
+            disabled={restoreBusy}
+            onClick={() => onRestoreBeforeTurn(card)}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <RotateCcw aria-hidden="true" size={14} />
+          </OctantButton>
+        </OctantTooltip>
+      )}
       {onExpand === undefined ? null : (
         // Above the row's open control, so this one press expands rather than opens.
         <OctantTooltip label="Expand in thread" side="top">
@@ -144,7 +179,7 @@ export function CanvasThreadReferenceCard({
   // The open control lies over the whole row rather than wrapping it: the
   // miniature is a real document with its own controls, and a button may not
   // hold other interactive content.
-  return (
+  const cardNode = (
     <div
       className="canvas-ref"
       data-kind={digest?.kind}
@@ -161,6 +196,51 @@ export function CanvasThreadReferenceCard({
         />
       )}
       {face}
+    </div>
+  );
+  if (restoreConflict === undefined && restoreNotice === undefined) {
+    return cardNode;
+  }
+  return (
+    <div className="canvas-ref-wrap">
+      {cardNode}
+      {restoreConflict !== undefined ? (
+        <div
+          className="canvas-ref__restore-bar"
+          data-testid="canvas-card-restore-conflict"
+          role="status"
+        >
+          <span>{restoreConflict.message}</span>
+          <span className="canvas-ref__restore-actions">
+            <OctantButton
+              disabled={restoreBusy}
+              onClick={restoreConflict.onConfirm}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Restore anyway
+            </OctantButton>
+            <OctantButton
+              disabled={restoreBusy}
+              onClick={restoreConflict.onCancel}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Cancel
+            </OctantButton>
+          </span>
+        </div>
+      ) : (
+        <p
+          className="canvas-ref__restore-note"
+          data-testid="canvas-card-restore-status"
+          role="status"
+        >
+          {restoreNotice}
+        </p>
+      )}
     </div>
   );
 }

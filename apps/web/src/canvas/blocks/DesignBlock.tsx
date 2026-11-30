@@ -1,5 +1,7 @@
 import "../../styles/canvas-design-player.css";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -15,6 +17,7 @@ import {
   ChevronRight,
   Maximize,
   Minimize,
+  PenLine,
   Play,
   RotateCcw,
   Square,
@@ -26,6 +29,7 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignBlock,
   type CanvasDesignDeviceSize,
+  type CanvasDesignFontFaceResolution,
   type CanvasDesignSize,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PAGE_RENEW_INTERVAL_MS } from "@octant/contracts/canvas-network";
@@ -36,10 +40,13 @@ import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import {
   designAssetUrls,
   designDocument,
+  designFrameDimensions,
   designFrameSandbox,
   designFrameTheme,
   readWorkspaceFrameTheme,
+  usesBundledDesignFont,
   type DesignAssetRuntime,
+  type DesignFontRuntime,
   type DesignFrameThemeValues,
 } from "./designDocument";
 import { installFrameFonts } from "./designFrameFonts";
@@ -59,6 +66,11 @@ import {
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
 import { extractDesignOctantIds } from "@octant/domain";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
+import type { CanvasDocumentEditRuntime } from "./TextBlocks";
+
+const LazyDesignStudio = lazy(() =>
+  import("../studio/DesignStudio").then((module) => ({ default: module.DesignStudio })),
+);
 
 const SIZE_NAME: Record<CanvasDesignSize, string> = {
   phone: "Phone",
@@ -93,15 +105,31 @@ const DESIGN_DOCUMENT_MIN_HEIGHT = 48;
 export function DesignBlock({
   block,
   assetRuntime,
+  fontRuntime,
   runRuntime,
+  editRuntime,
+  agentEditing,
+  inlineStudio = false,
+  compactStudio = false,
   previewStress,
   onAttachDesignElement,
+  onQuickExport,
 }: {
   readonly block: CanvasDesignBlock;
   /** Reaches the host for the design's images; without it they draw as placeholders. */
   readonly assetRuntime?: DesignAssetRuntime;
+  /** Reaches the host for bundled/Google `.woff2` font catalog & downloads in Design Studio. */
+  readonly fontRuntime?: DesignFontRuntime;
   /** Reaches the host to run a design that runs script; without it, it cannot run here. */
   readonly runRuntime?: DesignRunRuntime;
+  /** Enables Figma-like Design Studio direct editing on head static designs. */
+  readonly editRuntime?: CanvasDocumentEditRuntime;
+  /** Highlights the design while an agent turn is actively revising this Canvas. */
+  readonly agentEditing?: boolean;
+  /** Renders the pan/zoom Design Studio artboard directly inline for design-only Artifacts. */
+  readonly inlineStudio?: boolean;
+  /** Starts Layers & Inspector collapsed for narrow dock panes. */
+  readonly compactStudio?: boolean;
   readonly previewStress?: CanvasPreviewStressState;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
@@ -109,6 +137,7 @@ export function DesignBlock({
     readonly frameId: string;
     readonly label: string;
   }) => void;
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
 }) {
   const anchors = useMemo(
     () =>
@@ -132,6 +161,21 @@ export function DesignBlock({
       />
     );
   }
+  if (inlineStudio && block.size !== "document") {
+    return (
+      <StaticDesignBlock
+        block={block}
+        compactStudio={compactStudio}
+        inlineStudio
+        {...(assetRuntime === undefined ? {} : { assetRuntime })}
+        {...(fontRuntime === undefined ? {} : { fontRuntime })}
+        {...(editRuntime === undefined ? {} : { editRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
+      />
+    );
+  }
   const stressStyle: CSSProperties | undefined =
     previewStress === undefined
       ? undefined
@@ -145,7 +189,15 @@ export function DesignBlock({
         };
   return (
     <div style={stressStyle}>
-      <StaticDesignBlock block={block} {...(assetRuntime === undefined ? {} : { assetRuntime })} />
+      <StaticDesignBlock
+        block={block}
+        {...(assetRuntime === undefined ? {} : { assetRuntime })}
+        {...(fontRuntime === undefined ? {} : { fontRuntime })}
+        {...(editRuntime === undefined ? {} : { editRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
+      />
       {anchors.length > 0 && onAttachDesignElement !== undefined ? (
         <div className="canvas-design__anchors" data-testid="canvas-design-octant-anchors">
           <span>Elements:</span>
@@ -176,21 +228,226 @@ export function DesignBlock({
 function StaticDesignBlock({
   block,
   assetRuntime,
+  fontRuntime,
+  editRuntime,
+  agentEditing = false,
+  inlineStudio = false,
+  compactStudio = false,
+  onAttachDesignElement,
+  onQuickExport,
 }: {
   readonly block: CanvasDesignBlock;
   readonly assetRuntime?: DesignAssetRuntime;
+  readonly fontRuntime?: DesignFontRuntime;
+  readonly editRuntime?: CanvasDocumentEditRuntime;
+  readonly agentEditing?: boolean;
+  readonly inlineStudio?: boolean;
+  readonly compactStudio?: boolean;
+  readonly onAttachDesignElement?: (target: {
+    readonly kind: "frame";
+    readonly blockId: string;
+    readonly frameId: string;
+    readonly label: string;
+  }) => void;
+  readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
 }) {
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [playingInline, setPlayingInline] = useState<string | undefined>(undefined);
+  const studioButton = useRef<HTMLButtonElement>(null);
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
   const assetUrls = useDesignAssetUrls(block, assetRuntime);
-  const frame = { theme, assetUrls };
-  if (block.size === "document") return <DesignDocumentBlock block={block} frame={frame} />;
-  return <DesignBoard block={block} size={block.size} frame={frame} />;
+  const resolvedFonts = useDesignResolvedFonts(block, assetRuntime);
+  const frame: DesignFrameInputs = {
+    theme,
+    assetUrls,
+    ...(resolvedFonts === undefined ? {} : { resolvedFonts }),
+  };
+  const onOpenStudio = editRuntime === undefined ? undefined : () => setStudioOpen(true);
+
+  if (inlineStudio && block.size !== "document") {
+    const firstFrameId = String(block.frames[0]?.frameId ?? "");
+    return (
+      <>
+        <Suspense
+          fallback={
+            <p className="canvas-view__loading" role="status">
+              Opening Design Studio…
+            </p>
+          }
+        >
+          <LazyDesignStudio
+            agentEditing={agentEditing}
+            allowProjectFonts={editRuntime?.allowProjectFonts === true}
+            assetUrls={assetUrls}
+            block={block}
+            canRedo={editRuntime?.canRedo === true}
+            canUndo={editRuntime?.canUndo === true}
+            compact={compactStudio}
+            mode="inline"
+            onExpandDialog={() => setStudioOpen(true)}
+            onPlay={(frameId) => setPlayingInline(frameId ?? firstFrameId)}
+            onUpdateBlock={(next, coalesceKey) => editRuntime?.onUpdateBlock(next, coalesceKey)}
+            readOnly={editRuntime === undefined}
+            shortcutsActive={!studioOpen && playingInline === undefined}
+            {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+            {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
+            {...(fontRuntime === undefined ? {} : { fontRuntime })}
+            {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+            {...(onQuickExport === undefined ? {} : { onQuickExport })}
+            {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+            {...(theme === undefined ? {} : { theme })}
+          />
+        </Suspense>
+        <OctantDialogPresence>
+          {studioOpen ? (
+            <OctantDialog
+              className="design-studio-dialog"
+              label={`Design Studio: ${block.title}`}
+              onClose={() => setStudioOpen(false)}
+              open
+              restoreFocus={studioButton}
+            >
+              <Suspense
+                fallback={
+                  <p className="canvas-view__loading" role="status">
+                    Opening Design Studio…
+                  </p>
+                }
+              >
+                <LazyDesignStudio
+                  agentEditing={agentEditing}
+                  allowProjectFonts={editRuntime?.allowProjectFonts === true}
+                  assetUrls={assetUrls}
+                  block={block}
+                  canRedo={editRuntime?.canRedo === true}
+                  canUndo={editRuntime?.canUndo === true}
+                  mode="dialog"
+                  onClose={() => setStudioOpen(false)}
+                  onPlay={(frameId) => setPlayingInline(frameId ?? firstFrameId)}
+                  onUpdateBlock={(next, coalesceKey) =>
+                    editRuntime?.onUpdateBlock(next, coalesceKey)
+                  }
+                  readOnly={editRuntime === undefined}
+                  shortcutsActive={playingInline === undefined}
+                  {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+                  {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
+                  {...(fontRuntime === undefined ? {} : { fontRuntime })}
+                  {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+                  {...(onQuickExport === undefined ? {} : { onQuickExport })}
+                  {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                  {...(theme === undefined ? {} : { theme })}
+                />
+              </Suspense>
+            </OctantDialog>
+          ) : null}
+        </OctantDialogPresence>
+        <OctantDialogPresence>
+          {playingInline === undefined ? null : (
+            <DesignPlayer
+              block={block}
+              frame={frame}
+              onClose={() => setPlayingInline(undefined)}
+              restoreFocus={studioButton}
+              size={block.size}
+              startFrameId={playingInline}
+            />
+          )}
+        </OctantDialogPresence>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {block.size === "document" ? (
+        <DesignDocumentBlock
+          agentEditing={agentEditing}
+          block={block}
+          frame={frame}
+          studioButton={studioButton}
+          {...(onOpenStudio === undefined ? {} : { onOpenStudio })}
+        />
+      ) : (
+        <DesignBoard
+          agentEditing={agentEditing}
+          block={block}
+          frame={frame}
+          size={block.size}
+          studioButton={studioButton}
+          {...(onOpenStudio === undefined ? {} : { onOpenStudio })}
+        />
+      )}
+      <OctantDialogPresence>
+        {studioOpen && editRuntime !== undefined ? (
+          <OctantDialog
+            className="design-studio-dialog"
+            label={`Design Studio: ${block.title}`}
+            onClose={() => setStudioOpen(false)}
+            open
+            restoreFocus={studioButton}
+          >
+            <Suspense
+              fallback={
+                <p className="canvas-view__loading" role="status">
+                  Opening Design Studio…
+                </p>
+              }
+            >
+              <LazyDesignStudio
+                agentEditing={agentEditing}
+                allowProjectFonts={editRuntime.allowProjectFonts === true}
+                assetUrls={assetUrls}
+                block={block}
+                canRedo={editRuntime.canRedo === true}
+                canUndo={editRuntime.canUndo === true}
+                onClose={() => setStudioOpen(false)}
+                onUpdateBlock={(next, coalesceKey) => editRuntime.onUpdateBlock(next, coalesceKey)}
+                {...(editRuntime.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+                {...(editRuntime.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
+                {...(fontRuntime === undefined ? {} : { fontRuntime })}
+                {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+                {...(onQuickExport === undefined ? {} : { onQuickExport })}
+                {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                {...(theme === undefined ? {} : { theme })}
+              />
+            </Suspense>
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </>
+  );
 }
 
-/** What every frame of one design is drawn with: the theme and the images. */
+/** What every frame of one design is drawn with: the theme, images, and resolved `.woff2` fonts. */
 interface DesignFrameInputs {
   readonly theme: DesignFrameThemeValues | undefined;
   readonly assetUrls: ReadonlyMap<string, string>;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+}
+
+function useDesignResolvedFonts(
+  block: CanvasDesignBlock,
+  runtime: DesignAssetRuntime | undefined,
+): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
+  const declared = (block.fonts ?? []).length > 0;
+  const [resolved, setResolved] = useState<
+    ReadonlyArray<CanvasDesignFontFaceResolution> | undefined
+  >(undefined);
+  useEffect(() => {
+    setResolved(undefined);
+    const resolveFonts = runtime?.resolveFonts;
+    if (!declared || resolveFonts === undefined) return;
+    let current = true;
+    resolveFonts(String(block.blockId))
+      .then((fonts) => {
+        if (current) setResolved(fonts);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [block.blockId, block.fonts, declared, runtime]);
+  return resolved;
 }
 
 /**
@@ -241,21 +498,41 @@ function useDesignAssetUrls(
 function DesignDocumentBlock({
   block,
   frame,
+  agentEditing = false,
+  studioButton,
+  onOpenStudio,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: DesignFrameInputs;
+  readonly agentEditing?: boolean;
+  readonly studioButton?: RefObject<HTMLButtonElement | null>;
+  readonly onOpenStudio?: () => void;
 }) {
   return (
     <section
       aria-label={`${block.title}, document`}
       aria-roledescription="design"
       className="canvas-design"
+      data-agent-editing={agentEditing ? "true" : undefined}
       data-canvas-design={String(block.blockId)}
     >
       <header className="canvas-design__header">
         <div className="canvas-design__heading">
           <h3 className="canvas-design__title">{block.title}</h3>
         </div>
+        {onOpenStudio === undefined ? null : (
+          <OctantButton
+            data-testid="design-open-studio"
+            onClick={onOpenStudio}
+            ref={studioButton}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <PenLine aria-hidden="true" size={12} />
+            Edit in Studio
+          </OctantButton>
+        )}
       </header>
       <DocumentFrame block={block} frame={frame} />
     </section>
@@ -266,10 +543,16 @@ function DesignBoard({
   block,
   size,
   frame: inputs,
+  agentEditing = false,
+  studioButton,
+  onOpenStudio,
 }: {
   readonly block: CanvasDesignBlock;
   readonly size: CanvasDesignDeviceSize;
   readonly frame: DesignFrameInputs;
+  readonly agentEditing?: boolean;
+  readonly studioButton?: RefObject<HTMLButtonElement | null>;
+  readonly onOpenStudio?: () => void;
 }) {
   const slides = size === "slide";
   const [playing, setPlaying] = useState<string | undefined>(undefined);
@@ -277,9 +560,13 @@ function DesignBoard({
   const [boardRef, board] = useSize();
   const viewport = CANVAS_DESIGN_VIEWPORT[size];
   const count = block.frames.length;
+  const singleFrameDims =
+    count === 1 && block.frames[0] !== undefined
+      ? designFrameDimensions(block, block.frames[0])
+      : viewport;
   // One desktop window is the whole design, so it takes the board's width
   // instead of the thumbnail width a row of screens shares.
-  const cap = size === "desktop" && count === 1 ? viewport.width : BOARD_FRAME_WIDTH[size];
+  const cap = size === "desktop" && count === 1 ? singleFrameDims.width : BOARD_FRAME_WIDTH[size];
   // The stylesheet draws each box as wide as the board allows, up to its cap,
   // from the first paint. The page inside is scaled to the same width once the
   // board is measured, and waits until then: a page scaled for the cap in a
@@ -291,7 +578,6 @@ function DesignBoard({
         ? cap
         : undefined
       : Math.min(cap, board.width);
-  const scale = frameWidth === undefined ? undefined : frameWidth / viewport.width;
   const frameStyle = { "--canvas-design-frame-cap": `${String(cap)}px` } as CSSProperties;
   const [watchFrame, frameIsNear] = useFramesNearView(block.frames.map((f) => String(f.frameId)));
   const noun = slides ? (count === 1 ? "slide" : "slides") : count === 1 ? "screen" : "screens";
@@ -302,6 +588,7 @@ function DesignBoard({
       aria-label={`${block.title}, ${SIZE_NAME[block.size]} design`}
       aria-roledescription="design"
       className="canvas-design"
+      data-agent-editing={agentEditing ? "true" : undefined}
       data-canvas-design={String(block.blockId)}
     >
       <header className="canvas-design__header">
@@ -311,57 +598,78 @@ function DesignBoard({
             {`${SIZE_NAME[block.size]} · ${String(count)} ${noun}`}
           </span>
         </div>
-        <OctantButton
-          onClick={() => setPlaying(first)}
-          ref={playButton}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          <Play aria-hidden="true" size={12} />
-          {slides ? "Present" : "Play"}
-        </OctantButton>
+        <div className="canvas-design__header-actions">
+          {onOpenStudio === undefined ? null : (
+            <OctantButton
+              data-testid="design-open-studio"
+              onClick={onOpenStudio}
+              ref={studioButton}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <PenLine aria-hidden="true" size={12} />
+              Edit in Studio
+            </OctantButton>
+          )}
+          <OctantButton
+            onClick={() => setPlaying(first)}
+            ref={playButton}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <Play aria-hidden="true" size={12} />
+            {slides ? "Present" : "Play"}
+          </OctantButton>
+        </div>
       </header>
       <div className="canvas-design__board" ref={boardRef}>
-        {block.frames.map((frame, index) => (
-          <figure
-            className="canvas-design__frame"
-            data-canvas-design-frame={String(frame.frameId)}
-            key={String(frame.frameId)}
-            ref={watchFrame}
-            style={frameStyle}
-          >
-            <figcaption className="canvas-design__caption">
-              <span className="canvas-design__index">{String(index + 1)}</span>
-              <span className="canvas-design__frame-title">{frame.title}</span>
-            </figcaption>
-            {/* Chromium draws nothing for a frame inside a button, so the
-                button lies over the picture instead of holding it. */}
-            <div
-              className="canvas-design__preview"
-              style={{ aspectRatio: `${String(viewport.width)} / ${String(viewport.height)}` }}
+        {block.frames.map((frame, index) => {
+          const frameDims = designFrameDimensions(block, frame);
+          const scale = frameWidth === undefined ? undefined : frameWidth / frameDims.width;
+          return (
+            <figure
+              className="canvas-design__frame"
+              data-canvas-design-frame={String(frame.frameId)}
+              key={String(frame.frameId)}
+              ref={watchFrame}
+              style={frameStyle}
             >
-              {scale === undefined || !frameIsNear(index) ? null : (
-                <FrameView
-                  block={block}
-                  frameIds={[String(frame.frameId)]}
-                  size={size}
-                  still
-                  scale={scale}
-                  frame={inputs}
-                  title={`${frame.title}, ${SIZE_NAME[block.size]} ${slides ? "slide" : "screen"}`}
+              <figcaption className="canvas-design__caption">
+                <span className="canvas-design__index">{String(index + 1)}</span>
+                <span className="canvas-design__frame-title">{frame.title}</span>
+              </figcaption>
+              {/* Chromium draws nothing for a frame inside a button, so the
+                  button lies over the picture instead of holding it. */}
+              <div
+                className="canvas-design__preview"
+                style={{
+                  aspectRatio: `${String(frameDims.width)} / ${String(frameDims.height)}`,
+                }}
+              >
+                {scale === undefined || !frameIsNear(index) ? null : (
+                  <FrameView
+                    block={block}
+                    frameIds={[String(frame.frameId)]}
+                    size={size}
+                    still
+                    scale={scale}
+                    frame={inputs}
+                    title={`${frame.title}, ${SIZE_NAME[block.size]} ${slides ? "slide" : "screen"}`}
+                  />
+                )}
+                <OctantButton
+                  aria-label={`${slides ? "Present from" : "Play from"} ${frame.title}`}
+                  className="canvas-design__open"
+                  onClick={() => setPlaying(String(frame.frameId))}
+                  type="button"
+                  variant="bare"
                 />
-              )}
-              <OctantButton
-                aria-label={`${slides ? "Present from" : "Play from"} ${frame.title}`}
-                className="canvas-design__open"
-                onClick={() => setPlaying(String(frame.frameId))}
-                type="button"
-                variant="bare"
-              />
-            </div>
-          </figure>
-        ))}
+              </div>
+            </figure>
+          );
+        })}
       </div>
       <OctantDialogPresence>
         {playing === undefined ? null : (
@@ -414,13 +722,28 @@ function DesignPlayer({
   const [restarts, setRestarts] = useState(0);
   const [stageRef, stage] = useSize();
   const fullscreen = useFullscreen<HTMLDivElement>();
-  const viewport = CANVAS_DESIGN_VIEWPORT[size];
+  const current = block.frames[index];
+  const last = block.frames.length - 1;
+  const distinctFrameSizes =
+    !slides &&
+    block.frames.length > 1 &&
+    block.frames.some((frame) => {
+      const first = block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
+      const dims = frame.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
+      return dims.width !== first.width || dims.height !== first.height;
+    });
+  const viewport = current?.customSize ?? CANVAS_DESIGN_VIEWPORT[size];
   const scale =
     stage === undefined
       ? 1
       : Math.min(1, stage.width / viewport.width, stage.height / viewport.height);
-  const current = block.frames[index];
-  const last = block.frames.length - 1;
+  const handleActiveFrameChange = useCallback(
+    (nextFrameId: string) => {
+      const nextIdx = block.frames.findIndex((frame) => String(frame.frameId) === nextFrameId);
+      if (nextIdx !== -1) setIndex(nextIdx);
+    },
+    [block.frames],
+  );
 
   const step = (by: number) => setIndex((value) => Math.min(last, Math.max(0, value + by)));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -500,7 +823,10 @@ function DesignPlayer({
               </>
             ) : (
               <OctantButton
-                onClick={() => setRestarts((value) => value + 1)}
+                onClick={() => {
+                  setIndex(startIndex);
+                  setRestarts((value) => value + 1);
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -552,6 +878,13 @@ function DesignPlayer({
             ) : (
               <FrameView
                 block={block}
+                {...(distinctFrameSizes && current !== undefined
+                  ? {
+                      displayedFrameId: String(current.frameId),
+                      onActiveFrameChange: handleActiveFrameChange,
+                      sandboxOverride: "allow-same-origin" as const,
+                    }
+                  : {})}
                 key={restarts}
                 scale={scale}
                 size={size}
@@ -626,6 +959,7 @@ export function DesignFrameView({
   const size = block.size === "document" ? "desktop" : block.size;
   const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
   const assetUrls = useDesignAssetUrls(block, assetRuntime);
+  const resolvedFonts = useDesignResolvedFonts(block, assetRuntime);
   const frame = block.frames.find((candidate) => String(candidate.frameId) === frameId);
   if (frame === undefined) return null;
   return (
@@ -635,7 +969,7 @@ export function DesignFrameView({
       size={size}
       still
       scale={scale}
-      frame={{ theme, assetUrls }}
+      frame={{ theme, assetUrls, ...(resolvedFonts === undefined ? {} : { resolvedFonts }) }}
       title={`${frame.title}, design screen`}
       {...(sandboxOverride === undefined ? {} : { sandboxOverride })}
     />
@@ -645,9 +979,11 @@ export function DesignFrameView({
 function FrameView({
   block,
   size,
-  frame: { theme, assetUrls },
+  frame: { theme, assetUrls, resolvedFonts },
   frameIds,
   startFrameId,
+  displayedFrameId,
+  onActiveFrameChange,
   scale,
   title,
   still = false,
@@ -659,6 +995,10 @@ function FrameView({
   readonly frame: DesignFrameInputs;
   readonly frameIds?: ReadonlyArray<string>;
   readonly startFrameId?: string;
+  /** Currently active frame inside the page, used to size the viewport without reloading `srcDoc`. */
+  readonly displayedFrameId?: string;
+  /** Called when in-frame fragment navigation switches the displayed frame. */
+  readonly onActiveFrameChange?: (frameId: string) => void;
   readonly scale: number;
   readonly title: string;
   readonly still?: boolean;
@@ -671,7 +1011,20 @@ function FrameView({
   /** Widens the sandbox for a surface that reads the page (a flow's Play follows the frame's own anchors). */
   readonly sandboxOverride?: "" | "allow-same-origin";
 }) {
-  const viewport = CANVAS_DESIGN_VIEWPORT[size];
+  const displayedFrame =
+    displayedFrameId !== undefined
+      ? block.frames.find((candidate) => String(candidate.frameId) === displayedFrameId)
+      : frameIds !== undefined && frameIds.length === 1
+        ? block.frames.find((candidate) => String(candidate.frameId) === frameIds[0])
+        : startFrameId !== undefined
+          ? block.frames.find((candidate) => String(candidate.frameId) === startFrameId)
+          : block.frames.length === 1
+            ? block.frames[0]
+            : undefined;
+  const viewport =
+    displayedFrame?.customSize !== undefined
+      ? displayedFrame.customSize
+      : CANVAS_DESIGN_VIEWPORT[size];
   // Keyed by the ids, not the array, so a parent's new array of the same ids
   // does not reload the page. A frame id never holds a line break.
   const frameKey = frameIds?.join("\n");
@@ -685,16 +1038,107 @@ function FrameView({
       }),
     [assetUrls, block, frameKey, startFrameId, theme],
   );
-  const themed = designFrameTheme(block) === "workspace";
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const navCleanupRef = useRef<(() => void) | undefined>(undefined);
+  const sandbox = sandboxOverride ?? designFrameSandbox(block);
+  const installsFonts = sandbox === "allow-same-origin";
+  const syncFrameNavigation = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (iframe === null || onActiveFrameChange === undefined) return;
+    let view: Window | null = null;
+    let doc: Document | null = null;
+    try {
+      view = iframe.contentWindow;
+      doc = iframe.contentDocument;
+    } catch {
+      return;
+    }
+    if (view === null) return;
+    const rawHash = view.location.hash;
+    let hashId = "";
+    if (rawHash.startsWith("#")) {
+      try {
+        hashId = decodeURIComponent(rawHash.slice(1));
+      } catch {
+        hashId = rawHash.slice(1);
+      }
+    }
+    let matchedFrameId: string | undefined;
+    if (hashId.length > 0) {
+      const direct = block.frames.find((candidate) => String(candidate.frameId) === hashId);
+      if (direct !== undefined) {
+        matchedFrameId = String(direct.frameId);
+      } else if (doc !== null) {
+        const target = doc.getElementById(hashId);
+        const enclosingId = target?.closest(".octant-frame")?.getAttribute("id") ?? undefined;
+        if (
+          enclosingId !== undefined &&
+          block.frames.some((candidate) => String(candidate.frameId) === enclosingId)
+        ) {
+          matchedFrameId = enclosingId;
+        }
+      }
+    }
+    const fallbackId = startFrameId ?? String(block.frames[0]?.frameId ?? "");
+    const nextId = matchedFrameId ?? fallbackId;
+    if (nextId.length > 0) onActiveFrameChange(nextId);
+  }, [block.frames, onActiveFrameChange, startFrameId]);
+
+  const attachNavigationListener = useCallback(
+    (iframe: HTMLIFrameElement) => {
+      navCleanupRef.current?.();
+      navCleanupRef.current = undefined;
+      if (onActiveFrameChange === undefined) return;
+      let view: Window | null = null;
+      try {
+        view = iframe.contentWindow;
+      } catch {
+        return;
+      }
+      if (view === null) return;
+      view.addEventListener("hashchange", syncFrameNavigation);
+      navCleanupRef.current = () => {
+        try {
+          view?.removeEventListener("hashchange", syncFrameNavigation);
+        } catch {
+          // Detached frame windows may no longer allow listener removal.
+        }
+      };
+    },
+    [onActiveFrameChange, syncFrameNavigation],
+  );
+
+  useEffect(() => () => navCleanupRef.current?.(), []);
+  useEffect(() => {
+    if (iframeRef.current !== null && onActiveFrameChange !== undefined) {
+      attachNavigationListener(iframeRef.current);
+    }
+  }, [attachNavigationListener, onActiveFrameChange]);
+  useEffect(() => {
+    if (installsFonts && iframeRef.current !== null) {
+      installFrameFonts(iframeRef.current, resolvedFonts);
+    }
+  }, [installsFonts, resolvedFonts]);
   return (
     <iframe
       aria-hidden={beneath ? true : undefined}
       className={
         beneath ? "canvas-design__page canvas-design__page--beneath" : "canvas-design__page"
       }
-      onLoad={themed ? (event) => installFrameFonts(event.currentTarget) : undefined}
+      onLoad={
+        installsFonts || onActiveFrameChange !== undefined
+          ? (event) => {
+              if (installsFonts) installFrameFonts(event.currentTarget, resolvedFonts);
+              if (onActiveFrameChange !== undefined) {
+                attachNavigationListener(event.currentTarget);
+                syncFrameNavigation();
+              }
+            }
+          : undefined
+      }
+      ref={iframeRef}
       referrerPolicy="no-referrer"
-      sandbox={sandboxOverride ?? designFrameSandbox(block)}
+      sandbox={sandbox}
       srcDoc={srcDoc}
       style={{
         width: viewport.width,
@@ -715,25 +1159,38 @@ function FrameView({
  */
 function DocumentFrame({
   block,
-  frame: { theme, assetUrls },
+  frame: { theme, assetUrls, resolvedFonts },
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: DesignFrameInputs;
 }) {
   const [height, setHeight] = useState(DESIGN_DOCUMENT_MIN_HEIGHT);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
   useEffect(() => () => observer.current?.disconnect(), []);
   const srcDoc = useMemo(
     () => designDocument(block, { ...(theme === undefined ? {} : { theme }), assetUrls }),
     [assetUrls, block, theme],
   );
-  const themed = designFrameTheme(block) === "workspace";
+  const sandbox = designFrameSandbox(block);
+  const installsFonts =
+    sandbox === "allow-same-origin" &&
+    (designFrameTheme(block) === "workspace" ||
+      (block.fonts !== undefined && block.fonts.length > 0) ||
+      (resolvedFonts !== undefined && resolvedFonts.length > 0) ||
+      usesBundledDesignFont(block));
+
+  useEffect(() => {
+    if (installsFonts && iframeRef.current !== null) {
+      installFrameFonts(iframeRef.current, resolvedFonts);
+    }
+  }, [installsFonts, resolvedFonts]);
 
   const onLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
     const frame = event.currentTarget;
     observer.current?.disconnect();
     observer.current = null;
-    if (themed) installFrameFonts(frame);
+    if (installsFonts) installFrameFonts(frame, resolvedFonts);
     const page = frame.contentDocument;
     const body = page?.body;
     if (page === null || page === undefined || body === null || body === undefined) return;
@@ -756,8 +1213,9 @@ function DocumentFrame({
     <iframe
       className="canvas-design__document"
       onLoad={onLoad}
+      ref={iframeRef}
       referrerPolicy="no-referrer"
-      sandbox={designFrameSandbox(block)}
+      sandbox={sandbox}
       srcDoc={srcDoc}
       style={{ height }}
       title={`${block.title}, document`}
@@ -1208,7 +1666,7 @@ function RunningFrame({
       </div>
     );
   }
-  const viewport = CANVAS_DESIGN_VIEWPORT[block.size];
+  const viewport = block.frames[0]?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size];
   const scale =
     stage === undefined
       ? 1

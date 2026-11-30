@@ -4,6 +4,9 @@ import {
   CanvasActionResult,
   type CanvasDesignAssetMarks,
   CanvasDesignAssetsOutcome,
+  CanvasDesignFontCatalogOutcome,
+  CanvasDesignFontDownloadOutcome,
+  type CanvasDesignFontDownloadRequest,
   CanvasGetOutcome,
   CanvasHistoryOutcome,
   type CanvasId,
@@ -144,6 +147,12 @@ export interface CanvasClient {
    * without the route omits it and such a page says it cannot run here.
    */
   runPublishedSnapshot?(input: PublishedSnapshotRunRequest): Promise<CanvasDesignRunStart>;
+  /** Lists bundled offline fonts and curated/cached Google Fonts on the host. */
+  listDesignFonts?(): Promise<CanvasDesignFontCatalogOutcome>;
+  /** Downloads (or returns cached) WOFF2 faces for a Google Font on the host. */
+  downloadDesignFont?(
+    request: CanvasDesignFontDownloadRequest,
+  ): Promise<CanvasDesignFontDownloadOutcome>;
   /** A read-only transport omits editing and creation rather than offering refused controls. */
   revise?(request: CanvasReviseRequest): Promise<CanvasReviseResult>;
   restoreVersion?(command: CanvasVersionRestoreCommand): Promise<CanvasVersionRestoreResult>;
@@ -865,6 +874,26 @@ export function createCanvasClient(
         new URL("/api/canvas/recipes", options.baseUrl).toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasDocumentRecipeCatalog),
+      );
+    },
+    listDesignFonts() {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/fonts/catalog", options.baseUrl).toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasDesignFontCatalogOutcome),
+      );
+    },
+    downloadDesignFont(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/fonts/download", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDesignFontDownloadOutcome),
       );
     },
     threadReferenceCards(input) {

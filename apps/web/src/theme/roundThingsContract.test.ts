@@ -73,6 +73,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".project-tile__dot",
   ".device-dot",
   ".canvas-block__summary-dot",
+  ".canvas-workspace-tab__agent-dot",
+  ".design-studio__agent-dot",
   ".canvas-block__note::before",
   // A notice's tone icon sits on a small round dot of its tone.
   ".callout > svg",
@@ -121,6 +123,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // Round colour swatches.
   ".browser-markup__swatch",
   ".claude-account-accent-picker__swatch",
+  ".design-studio__swatch",
   ".provider-history__swatch",
   ".provider-history__token-swatch",
   // Meters, progress bars, and their fills.
