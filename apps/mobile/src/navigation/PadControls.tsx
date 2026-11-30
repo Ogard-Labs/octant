@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { Icon } from "../ui/Icon";
@@ -13,8 +13,13 @@ import { shippedMobilePlaces, type MobilePlaceId } from "./places";
 /** Width of the trailing column the workbench keeps for its controls. */
 export const PAD_CONTROLS_WIDTH = 72;
 
-const ROUND = 48;
-const PLACE = 44;
+/**
+ * Below this window height (a phone on its side) the buttons draw smaller and
+ * closer: at their full size New, More, a thread's own action and the four
+ * places need 386 points, and the column pushed Settings off a 390-point
+ * screen.
+ */
+const SHORT_WINDOW_HEIGHT = 480;
 
 export interface PadControlsProps {
   readonly topInset: number;
@@ -48,6 +53,11 @@ export interface PadControlsProps {
  */
 export function PadControls(props: PadControlsProps) {
   const { colors, scheme } = useTheme();
+  const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
+  // A press still reaches 44 points through each button's slop.
+  const roundSize = short ? 40 : 48;
+  const placeSize = short ? 40 : 44;
+  const gap = short ? 4 : 6;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -59,27 +69,27 @@ export function PadControls(props: PadControlsProps) {
           justifyContent: "space-between",
           backgroundColor: colors.canvas,
         },
-        top: { alignItems: "center", gap: 12 },
+        top: { alignItems: "center", gap: short ? 8 : 12 },
         round: {
-          width: ROUND,
-          height: ROUND,
-          borderRadius: ROUND / 2,
+          width: roundSize,
+          height: roundSize,
+          borderRadius: roundSize / 2,
           alignItems: "center",
           justifyContent: "center",
         },
         pressed: { opacity: 0.6 },
         disabled: { opacity: 0.35 },
         capsule: {
-          paddingVertical: 6,
-          paddingHorizontal: 6,
-          gap: 6,
+          paddingVertical: gap,
+          paddingHorizontal: gap,
+          gap,
           alignItems: "center",
         },
-        places: { gap: 6, alignItems: "center" },
+        places: { gap, alignItems: "center" },
         place: {
-          width: PLACE,
-          height: PLACE,
-          borderRadius: PLACE / 2,
+          width: placeSize,
+          height: placeSize,
+          borderRadius: placeSize / 2,
           alignItems: "center",
           justifyContent: "center",
         },
@@ -116,7 +126,7 @@ export function PadControls(props: PadControlsProps) {
           borderColor: colors.canvas,
         },
       }),
-    [colors, props.bottomInset, props.topInset, scheme],
+    [colors, gap, placeSize, props.bottomInset, props.topInset, roundSize, scheme, short],
   );
 
   const placeButton = (input: {
@@ -132,7 +142,7 @@ export function PadControls(props: PadControlsProps) {
     readonly testID: string;
     readonly onPress: () => void;
   }) => (
-    <PointerHover effect="highlight" key={input.id} radius={PLACE / 2}>
+    <PointerHover effect="highlight" key={input.id} radius={placeSize / 2}>
       <Pressable
         accessibilityLabel={[
           input.label,
@@ -179,8 +189,8 @@ export function PadControls(props: PadControlsProps) {
   return (
     <View style={styles.column} testID="mobile-pad-controls">
       <LiquidGlassGroup style={styles.top}>
-        <PointerHover effect="highlight" radius={ROUND / 2}>
-          <LiquidGlassSurface interactive radius={ROUND / 2}>
+        <PointerHover effect="highlight" radius={roundSize / 2}>
+          <LiquidGlassSurface interactive radius={roundSize / 2}>
             <Pressable
               accessibilityLabel={MOBILE_COPY.newThread}
               accessibilityRole="button"
@@ -199,15 +209,15 @@ export function PadControls(props: PadControlsProps) {
           </LiquidGlassSurface>
         </PointerHover>
         <MoreMenu label={MOBILE_COPY.more} sections={props.moreSections} testID="mobile-stage-more">
-          <LiquidGlassSurface radius={ROUND / 2}>
+          <LiquidGlassSurface radius={roundSize / 2}>
             <View style={styles.round}>
               <Icon color={colors.textPrimary} name="ellipsis-horizontal" size={21} />
             </View>
           </LiquidGlassSurface>
         </MoreMenu>
         {prominent === undefined ? null : (
-          <PointerHover effect="highlight" radius={ROUND / 2}>
-            <LiquidGlassSurface interactive radius={ROUND / 2}>
+          <PointerHover effect="highlight" radius={roundSize / 2}>
+            <LiquidGlassSurface interactive radius={roundSize / 2}>
               <Pressable
                 accessibilityLabel={prominent.label}
                 accessibilityRole="button"
@@ -228,7 +238,7 @@ export function PadControls(props: PadControlsProps) {
         )}
       </LiquidGlassGroup>
 
-      <LiquidGlassSurface contentStyle={styles.capsule} radius={(PLACE + 12) / 2}>
+      <LiquidGlassSurface contentStyle={styles.capsule} radius={(placeSize + gap * 2) / 2}>
         <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
           {shippedMobilePlaces()
             .filter((place) => place.id !== "home")

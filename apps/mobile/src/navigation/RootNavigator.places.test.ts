@@ -25,6 +25,9 @@ const context = vi.hoisted(() => {
     rows: [] as ReadonlyArray<unknown>,
     sheetOpen: false,
     detailsOpened: 0,
+    /** The computer new threads go to, and the thread it answers a send with. */
+    placement: undefined as unknown,
+    created: undefined as unknown,
   };
 });
 
@@ -54,7 +57,8 @@ vi.mock("../session/MobileSessionContext", () => ({
 }));
 vi.mock("../inbox/usePlacement", () => ({
   usePlacement: () => ({
-    placementTransport: undefined,
+    placementTransport: context.placement,
+    createChat: async () => context.created,
     staleGate: { allowProductMutations: true },
     models: { options: [] },
     modelLabel: "Host models",
@@ -81,10 +85,20 @@ vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
 vi.mock("../inbox/CodeDeliveryTargetSheet", () => ({ CodeDeliveryTargetSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
-vi.mock("../inbox/HomeComposerSheet", () => ({
-  HomeComposerSheet: (props: { readonly visible: boolean }) =>
-    props.visible ? createElement("div", { "data-testid": "new-thread-sheet" }) : null,
-}));
+vi.mock("../inbox/NewThreadScreen", async () => {
+  const { useNewThreadPage } = await import("../inbox/NewThreadContext");
+  return {
+    // The page as the navigation sees it: where it stands, and a send.
+    NewThreadScreen: (props: { readonly stageBar?: unknown }) => {
+      const page = useNewThreadPage();
+      return createElement(
+        "div",
+        { "data-testid": props.stageBar === undefined ? "new-thread-page" : "new-thread-stage" },
+        createElement("button", { "data-testid": "new-thread-send", onClick: page.onSubmit }),
+      );
+    },
+  };
+});
 vi.mock("../inbox/ThreadScreen", async () => {
   // The real bar, so an open thread on the workbench hands More its actions.
   const { StageHeaderBar } =
@@ -222,6 +236,8 @@ async function back(): Promise<void> {
 
 beforeEach(() => {
   context.session = session;
+  context.placement = undefined;
+  context.created = undefined;
   context.rows = [
     row("code", { live: "working" }),
     row("work", { mode: "work" }),
@@ -383,7 +399,7 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("slides the sidebar over the stage on a narrow iPad window and steps it aside once a thread opens", async () => {
+  it("keeps the list beside the open thread on an iPad mini held upright", async () => {
     const page = document.documentElement;
     const width = page.clientWidth;
     const resize = (value: number) => {
@@ -393,6 +409,32 @@ describe("the phone's navigation", () => {
     resize(744);
     try {
       await render();
+      expect(seen("mobile-sidebar-scrim")).toBeUndefined();
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")?.textContent).toBe("code");
+      expect(seen("mobile-pad-sidebar")).toBeDefined();
+      expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("opens a narrow window on the overview, slides the sidebar over it when a place is chosen, and steps it aside once a thread opens", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    // A foldable's inner screen held upright.
+    resize(669);
+    try {
+      await render();
+      // The overview is what the app opens on, with no drawer over it.
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("mobile-sidebar-scrim")).toBeUndefined();
+      expect(seen("mobile-pad-sidebar")).toBeUndefined();
+      await press("mobile-tab-threads");
       expect(seen("mobile-sidebar-scrim")).toBeDefined();
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");
@@ -406,14 +448,59 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("opens the new-thread sheet from every place", async () => {
+  it("opens New thread as a page from every place, and Back returns to the place", async () => {
     await render();
     for (const place of ["home", "threads", "inbox"]) {
       await press(`mobile-tab-${place}`);
-      expect(seen("mobile-new-thread"), place).toBeDefined();
+      // A press on the tab already shown returns its stack to the top on the next frame.
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+      await press("mobile-new-thread");
+      expect(seen("new-thread-page"), place).toBeDefined();
+      // New pressed where the bar still shows it leaves the one page there.
+      await press("mobile-new-thread");
+      await back();
+      expect(seen("new-thread-page"), place).toBeUndefined();
     }
+    expect(seen("mobile-inbox")).toBeDefined();
+  });
+
+  it("puts the thread a send makes in the New thread page's place, so Back returns to the list", async () => {
+    context.placement = transport(studio);
+    context.created = row("made", { mode: "chat" });
+    await render();
+    await press("mobile-tab-threads");
     await press("mobile-new-thread");
-    expect(seen("new-thread-sheet")).toBeDefined();
+    await press("new-thread-send");
+    expect(seen("thread")?.textContent).toBe("made");
+    expect(seen("new-thread-page")).toBeUndefined();
+    await back();
+    expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+    expect(seen("thread")).toBeUndefined();
+  });
+
+  it("shows New thread on the workbench's stage beside the list, where the thread it makes then opens", async () => {
+    context.placement = transport(studio);
+    context.created = row("made", { mode: "chat" });
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(1024);
+    try {
+      await render();
+      await press("mobile-new-thread");
+      expect(seen("new-thread-stage")).toBeDefined();
+      expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+      await press("new-thread-send");
+      expect(seen("thread")?.textContent).toBe("made");
+      expect(seen("new-thread-stage")).toBeUndefined();
+    } finally {
+      resize(width);
+    }
   });
 
   it("keeps the bar in a thread, and Back returns to the list it was opened from", async () => {

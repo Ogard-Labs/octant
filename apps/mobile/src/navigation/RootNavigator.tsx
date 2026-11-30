@@ -38,6 +38,7 @@ import { HomeScreen } from "../inbox/HomeScreen";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { MobileThreadsProvider, useMobileThreads } from "../inbox/MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "../inbox/NewThreadContext";
+import { NewThreadScreen } from "../inbox/NewThreadScreen";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileThreadFilter } from "../inbox/threadFilters";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
@@ -69,7 +70,7 @@ import {
   listColumnWidth,
   showsColumns,
   showsInspectorColumn,
-  STAGE_MIN_WIDTH,
+  sidebarOverlaysStage,
 } from "./columns";
 import { GoToAnything, type GoToAction } from "./GoToAnything";
 import {
@@ -91,6 +92,7 @@ import { PlaceColumns } from "./PlaceColumns";
 import { shippedMobilePlaces, type MobilePlaceId } from "./places";
 import {
   StageEmptyState,
+  StageHeaderBar,
   StageSidebarToggle,
   type StageBarControls,
   type StagePageActions,
@@ -262,9 +264,16 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
 
   // With no thread open the stage is Home's overview: what needs the person,
   // what works, what waits for review, and each computer. A "Select a thread"
-  // card there repeated what the sidebar already says.
+  // card there repeated what the sidebar already says. It has the stage's own
+  // bar, as an open thread does: a second "Octant" under a sidebar button
+  // floating alone repeated the wordmark beside it.
   return (
     <View style={styles.fill} testID="mobile-stage-overview">
+      <StageHeaderBar
+        controls={stage.stageBar}
+        subtitle={MOBILE_COPY.homeOverviewSubtitle}
+        title={MOBILE_COPY.overviewTitle}
+      />
       <HomeScreen
         embeddedInStage
         onAddWorkspace={() => navigation.push("pair", { entryMode: "add" })}
@@ -283,7 +292,6 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
         }}
         onScanToPair={() => navigation.push("pair", { entryMode: "scan" })}
       />
-      {floatingCorner}
     </View>
   );
 }
@@ -454,6 +462,12 @@ function PairRoute({ navigation, route }: ScreenProps<"pair">) {
   );
 }
 
+/** On the workbench the page takes the stage and its bar; a phone's stack gives it Back. */
+function NewThreadRoute() {
+  const stage = useContext(PadStageContext);
+  return <NewThreadScreen stageBar={stage?.stageBar} />;
+}
+
 function TodosRoute() {
   const shell = useShell();
   return (
@@ -526,6 +540,7 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
       <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
       <Stack.Screen component={PairRoute} name="pair" />
       <Stack.Screen component={TodosRoute} name="todos" />
+      <Stack.Screen component={NewThreadRoute} name="newThread" />
       <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
       <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
     </Stack.Navigator>
@@ -611,6 +626,11 @@ function PadStageStack() {
       <PadStage.Screen component={SettingsRoute} name="settings" />
       <PadStage.Screen component={PairRoute} name="pair" />
       <PadStage.Screen component={TodosRoute} name="todos" />
+      <PadStage.Screen
+        component={NewThreadRoute}
+        name="newThread"
+        options={{ headerShown: false }}
+      />
       <PadStage.Screen component={UsageRoute} name="usage" />
       <PadStage.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
     </PadStage.Navigator>
@@ -634,11 +654,15 @@ function PadShell(props: {
   readonly settingsOpen: boolean;
 }) {
   const shell = useShell();
-  const { openNewThread, accessReason } = useNewThread();
+  const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
   const newDisabled = accessReason !== undefined || hosts.length === 0;
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Over the stage the sidebar starts closed: open, it covered the overview
+  // the app opens on with a drawer nobody had asked for.
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => !sidebarOverlaysStage(props.width, PAD_CONTROLS_WIDTH),
+  );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const inspectorFits = showsInspectorColumn(props.width);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -662,15 +686,26 @@ function PadShell(props: {
     inspectorFits && inspectorOpen && props.openThread !== undefined && inspectorNode !== null;
   const listWidth = listColumnWidth(props.width);
   const inspectorWidth = showInspector ? inspectorColumnWidth(props.width) : 0;
-  // Too little room beside the sidebar (a narrow iPad window, an iPad mini
-  // upright, the inspector open on a 13-inch iPad upright): the sidebar slides
-  // over the stage. At the 640-point minimum the thread had 268 points left.
-  const sidebarOverlays =
-    props.width - listWidth - PAD_CONTROLS_WIDTH - inspectorWidth < STAGE_MIN_WIDTH;
+  // Too little room beside the sidebar (a narrow iPad window, a small
+  // foldable's inner screen, the inspector open on an iPad upright): the
+  // sidebar slides over the stage. At the 640-point minimum the thread had
+  // 268 points left.
+  const sidebarOverlays = sidebarOverlaysStage(props.width, PAD_CONTROLS_WIDTH + inspectorWidth);
   const wasOverlaying = useRef(sidebarOverlays);
+  // What the person had beside the stage, which comes back with the room:
+  // turned upright and back, an iPad mini kept its sidebar hidden.
+  const openBesideStage = useRef(true);
+  const sidebarOpenNow = useRef(sidebarOpen);
+  sidebarOpenNow.current = sidebarOpen;
   useEffect(() => {
-    if (sidebarOverlays && !wasOverlaying.current) setSidebarOpen(false);
+    if (sidebarOverlays === wasOverlaying.current) return;
     wasOverlaying.current = sidebarOverlays;
+    if (sidebarOverlays) {
+      openBesideStage.current = sidebarOpenNow.current;
+      setSidebarOpen(false);
+    } else {
+      setSidebarOpen(openBesideStage.current);
+    }
   }, [sidebarOverlays]);
   const besideFits =
     props.width -
@@ -678,7 +713,24 @@ function PadShell(props: {
       PAD_CONTROLS_WIDTH -
       inspectorWidth >=
     BESIDE_MIN_WIDTH;
-  const { onOpenThread, onOpenPullRequest } = props;
+  const { onOpenThread, onOpenPullRequest, onSelectPlace } = props;
+  // A place chooses what the sidebar lists, so a hidden sidebar comes back
+  // with its list: pressed while it was closed, Inbox changed nothing the
+  // person could see. Home is the stage itself, which an overlaid sidebar
+  // would cover.
+  const selectPlace = useCallback(
+    (place: MobilePlaceId) => {
+      if (place !== "home") setSidebarOpen(true);
+      else if (sidebarOverlays) setSidebarOpen(false);
+      onSelectPlace(place);
+    },
+    [onSelectPlace, sidebarOverlays],
+  );
+  // New thread takes the stage, which an overlaid sidebar would cover.
+  const openNewThread = useCallback(() => {
+    if (sidebarOverlays) setSidebarOpen(false);
+    openNewThreadPage();
+  }, [openNewThreadPage, sidebarOverlays]);
   // An overlaid sidebar steps aside once a thread or pull request opens,
   // whatever opened it: the sidebar, New, a shared item or a link.
   const opened =
@@ -724,7 +776,7 @@ function PadShell(props: {
         id: "overview",
         label: MOBILE_COPY.overviewTitle,
         icon: "home-outline",
-        onPress: () => props.onSelectPlace("home"),
+        onPress: () => selectPlace("home"),
       },
       ...shippedMobilePlaces()
         .filter((place) => place.id !== "home")
@@ -732,7 +784,7 @@ function PadShell(props: {
           id: place.id,
           label: place.label,
           icon: place.icon,
-          onPress: () => props.onSelectPlace(place.id),
+          onPress: () => selectPlace(place.id),
         })),
       {
         id: "settings",
@@ -753,14 +805,7 @@ function PadShell(props: {
         onPress: () => setSidebarOpen((open) => !open),
       },
     ],
-    [
-      newDisabled,
-      openNewThread,
-      props.onOpenSettings,
-      props.onOpenTodos,
-      props.onSelectPlace,
-      sidebarOpen,
-    ],
+    [newDisabled, openNewThread, props.onOpenSettings, props.onOpenTodos, selectPlace, sidebarOpen],
   );
 
   const besideThread = besideFits ? props.besideThread : undefined;
@@ -777,7 +822,7 @@ function PadShell(props: {
       besideThread,
       besideBar,
       openPullRequest: props.openPullRequest,
-      onSelectPlace: props.onSelectPlace,
+      onSelectPlace: selectPlace,
       onOpenThread,
       onOpenPullRequest,
       inspectorHost,
@@ -794,9 +839,9 @@ function PadShell(props: {
       onOpenThread,
       openNewThread,
       props.activePlace,
-      props.onSelectPlace,
       props.openPullRequest,
       props.openThread,
+      selectPlace,
       stageBar,
     ],
   );
@@ -809,10 +854,10 @@ function PadShell(props: {
       onQuickOpen={() => setGoToOpen(true)}
       onSearch={() => {
         setSidebarOpen(true);
-        if (props.activePlace === "home") props.onSelectPlace("threads");
+        if (props.activePlace === "home") selectPlace("threads");
         setSearchFocusNonce((count) => count + 1);
       }}
-      onSelectPlace={props.onSelectPlace}
+      onSelectPlace={selectPlace}
     >
       <OpenBesideContext.Provider value={openBeside}>
         <PadShellInner
@@ -830,7 +875,7 @@ function PadShell(props: {
           onQuickOpen={() => setGoToOpen(true)}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
-          onSelectPlace={props.onSelectPlace}
+          onSelectPlace={selectPlace}
           pageActions={pageActions}
           searchFocusNonce={searchFocusNonce}
           selectedPullRequestKey={
@@ -1066,7 +1111,7 @@ export function RootNavigator(props: RootNavigatorProps) {
     [popStageToRoot],
   );
   const openPadSubpage = useCallback(
-    (name: "settings" | "todos" | "pair", params?: Record<string, unknown>) => {
+    (name: "settings" | "todos" | "pair" | "newThread", params?: Record<string, unknown>) => {
       if (!navigation.isReady()) return;
       if (navigation.canGoBack()) navigation.dispatch(StackActions.popToTop());
       navigation.dispatch(StackActions.push(name, params));
@@ -1126,11 +1171,18 @@ export function RootNavigator(props: RootNavigatorProps) {
       for (const page of pages) navigation.dispatch(StackActions.push(page.name, page.params));
     }
   }, [navigation, ready, wide]);
+  const openNewThreadPage = useCallback(() => {
+    if (!navigation.isReady()) return;
+    // New pressed on the page itself: the page and its draft are already there.
+    if (navigation.getCurrentRoute()?.name === "newThread") return;
+    if (wide) openPadSubpage("newThread");
+    else navigation.dispatch(StackActions.push("newThread"));
+  }, [navigation, openPadSubpage, wide]);
   const [linkNotice, setLinkNotice] = useState<string | undefined>();
   const linksOpened = useRef(0);
   const [arrangement, setArrangement] = useState<MobileThreadArrangement>("status");
   const [mode, setMode] = useState<MobileThreadFilter["mode"]>("all");
-  // A Start pressed on To-dos, waiting for the new-thread sheet to take it.
+  // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
   const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
@@ -1365,9 +1417,19 @@ export function RootNavigator(props: RootNavigatorProps) {
             >
               <StagingNoticeBanner isMock={environment.kind === "mock"} />
               <NewThreadProvider
+                onOpenPage={openNewThreadPage}
                 onOpenThread={(row) => {
-                  if (wide) openPadThread(row);
-                  else navigation.dispatch(StackActions.push("thread", { row }));
+                  if (wide) {
+                    openPadThread(row);
+                    return;
+                  }
+                  // The thread takes the page's place, so Back leads to the
+                  // list the page was opened from and not to an empty draft.
+                  navigation.dispatch(
+                    navigation.getCurrentRoute()?.name === "newThread"
+                      ? StackActions.replace("thread", { row })
+                      : StackActions.push("thread", { row }),
+                  );
                 }}
                 onTodoLinked={recordTodoLink}
                 onTodoStartOpened={() => setTodoStart(undefined)}

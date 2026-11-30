@@ -20,3 +20,15 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
     </View>
   );
 }
+
+/**
+ * A page laid out in the room the keyboard leaves, so what it centres stays
+ * centred above the keys. A browser makes room for its keyboard itself.
+ */
+export function KeyboardPage(props: KeyboardRoomProps) {
+  return (
+    <View style={props.style} testID={props.testID}>
+      {props.children}
+    </View>
+  );
+}

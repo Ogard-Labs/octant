@@ -49,6 +49,8 @@ export interface BottomSheetProps {
 }
 
 const CLOSE_SIZE = 44;
+/** Material's widest bottom sheet, which the web stand-in follows. */
+const WIDE_SHEET_WIDTH = 640;
 
 const HEIGHTS: Record<SheetSize, { snapPoints?: string[]; enableDynamicSizing: boolean }> = {
   fitted: { enableDynamicSizing: true },
@@ -188,12 +190,18 @@ export function BottomSheet(props: BottomSheetProps) {
       // Android Material 3 bottom sheets sit on the elevated surface container.
       {...(Platform.OS === "ios"
         ? {}
-        : {
-            backgroundStyle: {
-              backgroundColor:
-                Platform.OS === "android" ? colors.surfaceElevatedSolid : colors.canvas,
-            },
-          })}
+        : Platform.OS === "android"
+          ? { backgroundStyle: { backgroundColor: colors.surfaceElevatedSolid } }
+          : {
+              // The stand-in is as wide as the system's sheets get on a wide
+              // window (the form sheet on an iPad, Material's 640dp sheet):
+              // drawn edge to edge it showed a tablet layout no device has.
+              backgroundStyle: {
+                backgroundColor: colors.canvas,
+                maxWidth: WIDE_SHEET_WIDTH,
+                marginHorizontal: "auto",
+              },
+            })}
       enablePanDownToClose={dismissible}
       index={phase === "on" && props.visible ? 0 : -1}
       onClose={() => {

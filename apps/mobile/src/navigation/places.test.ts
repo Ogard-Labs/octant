@@ -22,8 +22,9 @@ describe("the phone's places", () => {
     for (const place of MOBILE_PLACES) expect(place.label.length).toBeGreaterThan(0);
   });
 
-  it("puts New away over a thread's composer and keeps it on a place and its lists", () => {
+  it("puts New away over a thread's composer and on the New thread page, and keeps it on a place and its lists", () => {
     expect(screenHidesNew("thread")).toBe(true);
+    expect(screenHidesNew("newThread")).toBe(true);
     for (const screen of ["home", "threads", "prs", "inbox", "counted", "settings", "todos"])
       expect(screenHidesNew(screen)).toBe(false);
   });

@@ -78,9 +78,12 @@ export function placeFor(id: string): MobilePlaceId {
   return shippedMobilePlaces().find((place) => place.id === id)?.id ?? "home";
 }
 
-/** New drawn over the list's corner would cover a thread's composer. */
+/**
+ * New drawn over the list's corner would cover a thread's composer, and on
+ * the New thread page it would cover Send and open the page it stands on.
+ */
 export function screenHidesNew(screen: string): boolean {
-  return screen === "thread";
+  return screen === "thread" || screen === "newThread";
 }
 
 /** Room under a place's list for New, which floats over it where the bar has no place for it. */

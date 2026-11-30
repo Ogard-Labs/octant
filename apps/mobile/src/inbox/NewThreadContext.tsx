@@ -23,7 +23,7 @@ import {
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import type { CodeDeliveryTarget } from "@octant/contracts";
+import type { CodeDeliveryTarget, ProviderSlashCommand } from "@octant/contracts";
 import type { Todo } from "@octant/contracts/todos";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -34,11 +34,10 @@ import {
   type MobileStartedThread,
 } from "../todos/todosPresentation";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
-import { useVoiceDictation } from "../voice/useVoiceDictation";
+import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
 import type { MobileCreateMode } from "./createModePresentation";
-import { HomeComposerSheet } from "./HomeComposerSheet";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { createRequestGuard } from "./requestGuard";
 import { selectableModelSettings } from "./modelSettings";
@@ -57,10 +56,10 @@ export interface PullRequestCodeThreadSource {
   readonly url?: string | undefined;
 }
 
-/** The new-thread sheet, which New opens from every place. */
+/** The New thread page, which New opens from every place. */
 export interface NewThread {
   readonly openNewThread: () => void;
-  /** Opens the new-thread composer in Code mode pre-scoped to one pull request. */
+  /** Opens the New thread page in Code mode pre-scoped to one pull request. */
   readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
@@ -68,7 +67,58 @@ export interface NewThread {
   readonly staleReason: string | undefined;
 }
 
+/**
+ * What the New thread page shows and changes. The draft lives above the
+ * pages, so it is the same draft wherever the page is opened from, and after
+ * a fold or a resize swaps the phone's navigation for the workbench's.
+ */
+export interface NewThreadPage {
+  readonly mode: MobileCreateMode;
+  readonly prompt: string;
+  /** The draft the page holds, which says whose typing a send may claim. */
+  readonly typedScope: string;
+  readonly modelLabel: string;
+  readonly modelDriverKind: string | undefined;
+  /** The chosen model's provider commands, offered while the message begins with `/`. */
+  readonly slashCommands: ReadonlyArray<ProviderSlashCommand> | undefined;
+  readonly slashProviderLabel: string | undefined;
+  readonly placementLabel: string | undefined;
+  readonly projectLabel: string | undefined;
+  /** The host is making the thread. */
+  readonly creating: boolean;
+  readonly editable: boolean;
+  readonly error: string | undefined;
+  /** The Projects this computer offers the chosen mode; a Chat has none. */
+  readonly projects: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  /** The paired computers a new thread may go to. */
+  readonly hosts: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  readonly selectedHostId: string | undefined;
+  readonly selectedProjectId: string | undefined;
+  readonly placementDisabledReason: string | undefined;
+  /** Dictation through the host; absent while the host is not ready for it. */
+  readonly voice: ComposerVoice | undefined;
+  /** Where the draft came from ("From to-do"); removing it leaves an ordinary draft. */
+  readonly sourceLabel: string | undefined;
+  readonly onRemoveSource: () => void;
+  readonly onChangePrompt: (value: string) => void;
+  readonly onPressModel: () => void;
+  readonly onSelectMode: (mode: MobileCreateMode) => void;
+  readonly onSelectHost: (hostId: string) => void;
+  readonly onSelectProject: (projectId: string) => void;
+  readonly onRefreshHost: () => void;
+  readonly onSubmit: () => void;
+  /**
+   * Whether the page being shown was just asked for, and so takes the
+   * keyboard; asking once answers it. A page the navigation brings back after
+   * a fold or a turn waits for a tap, as an open thread does: taking the
+   * keyboard again while the old page's keyboard was still leaving left the
+   * composer under the keys (iPhone 18 Pro turned on its side, iOS 27.2).
+   */
+  readonly takesKeyboard: () => boolean;
+}
+
 const Context = createContext<NewThread | undefined>(undefined);
+const PageContext = createContext<NewThreadPage | undefined>(undefined);
 
 /** The one draft New thread holds, which says whose typing a send may claim. */
 const HOME_TYPED_SCOPE = "mobile-home";
@@ -79,13 +129,22 @@ export function useNewThread(): NewThread {
   return value;
 }
 
+export function useNewThreadPage(): NewThreadPage {
+  const value = useContext(PageContext);
+  if (value === undefined) throw new Error("The New thread page opens inside NewThreadProvider.");
+  return value;
+}
+
 export function NewThreadProvider(props: {
   readonly children: ReactNode;
+  /** Shows the New thread page: pushed over the place on a phone, on the stage of the workbench. */
+  readonly onOpenPage: () => void;
+  /** The thread a send made, which takes the New thread page's place. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
-  /** A Start pressed on To-dos: the sheet opens with it once this computer's Projects are read. */
+  /** A Start pressed on To-dos: the page opens with it once this computer's Projects are read. */
   readonly todoStart?: Todo | undefined;
   readonly onTodoStartOpened?: (() => void) | undefined;
-  /** Monotonic trigger from a Home Screen "New chat" quick action; opens the composer without sending. */
+  /** Monotonic trigger from a Home Screen "New chat" quick action; opens the page without sending. */
   readonly quickActionNewChatKey?: number | undefined;
   /** Whether the list took the link to a thread a Start made. */
   readonly onTodoLinked?:
@@ -100,7 +159,20 @@ export function NewThreadProvider(props: {
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
   const [modelOpen, setModelOpen] = useState(false);
-  const [open, setOpen] = useState(false);
+  // Read when the page is asked for, so New stays one function while the
+  // navigation it opens the page in changes with the window's width.
+  const onOpenPage = useRef(props.onOpenPage);
+  onOpenPage.current = props.onOpenPage;
+  const keyboardAsked = useRef(false);
+  const openPage = useCallback(() => {
+    keyboardAsked.current = true;
+    onOpenPage.current();
+  }, []);
+  const takesKeyboard = useCallback(() => {
+    const asked = keyboardAsked.current;
+    keyboardAsked.current = false;
+    return asked;
+  }, []);
   const [composerMode, setComposerMode] = useState<MobileCreateMode>("chat");
   const [workProjects, setWorkProjects] = useState<ReadonlyArray<MobileWorkProjectOption>>([]);
   const [codeProjects, setCodeProjects] = useState<ReadonlyArray<MobileCodeProjectOption>>([]);
@@ -234,7 +306,7 @@ export function NewThreadProvider(props: {
   }, [placementTransport, projectRequestGuard]);
 
   useEffect(() => {
-    // Without a computer for new threads the sheet still opens, as a Chat that
+    // Without a computer for new threads the page still opens, as a Chat that
     // says why it cannot send; until the paired list is read, the Start waits.
     const ready = projectsRead !== "no" || (placementTransport === undefined && hostsLoaded);
     if (todoStart === undefined || !ready) return;
@@ -251,14 +323,16 @@ export function NewThreadProvider(props: {
       todoId: String(todoStart.id),
       ...(draft.projectId === undefined ? {} : { projectId: draft.projectId }),
     });
+    setPullRequestSource(undefined);
     setComposerError(projectsRead === "failed" ? MOBILE_COPY.todoStartProjectsUnread : undefined);
     setCodeRetry(undefined);
-    setOpen(true);
+    openPage();
     onTodoStartOpened?.();
   }, [
     codeProjects,
     hostsLoaded,
     onTodoStartOpened,
+    openPage,
     placementTransport,
     projectsRead,
     todoStart,
@@ -340,7 +414,7 @@ export function NewThreadProvider(props: {
         });
         setPrompt("");
         setCodeRetry(undefined);
-        setOpen(false);
+        setPullRequestSource(undefined);
         void refresh();
         onOpenThread(row);
         return;
@@ -366,14 +440,12 @@ export function NewThreadProvider(props: {
           onCreated: started,
         });
         setPrompt("");
-        setOpen(false);
         void refresh();
         onOpenThread(row);
         return;
       }
       const row = await createChat(prompt, started, typedClaim.typedByPerson);
       setPrompt("");
-      setOpen(false);
       void refresh();
       onOpenThread(row);
     } catch (cause) {
@@ -401,14 +473,16 @@ export function NewThreadProvider(props: {
         ? selectedWorkProject
         : undefined;
 
+  // Every way to the page says where its draft came from, so a source never
+  // outlives the page that showed its label.
   const openNewThread = useCallback(() => {
     setComposerMode("chat");
     setTodoSource(undefined);
     setPullRequestSource(undefined);
     setComposerError(undefined);
     setCodeRetry(undefined);
-    setOpen(true);
-  }, []);
+    openPage();
+  }, [openPage]);
   const startCodeThreadFromPullRequest = useCallback(
     (source: PullRequestCodeThreadSource) => {
       const url =
@@ -427,9 +501,9 @@ export function NewThreadProvider(props: {
       setPrompt(lines.join("\n"));
       setComposerError(undefined);
       setCodeRetry(undefined);
-      setOpen(true);
+      openPage();
     },
-    [setPlacementHostId],
+    [openPage, setPlacementHostId],
   );
   const handledQuickActionKey = useRef(0);
   useEffect(() => {
@@ -457,101 +531,89 @@ export function NewThreadProvider(props: {
     ],
   );
 
+  const page: NewThreadPage = {
+    typedScope: HOME_TYPED_SCOPE,
+    mode: composerMode,
+    prompt,
+    creating,
+    editable: composerEditable,
+    error: composerError,
+    modelLabel,
+    modelDriverKind: selectedModel?.driverKind,
+    slashCommands: selectedModel?.commands,
+    slashProviderLabel: selectedModel?.detail,
+    placementLabel,
+    placementDisabledReason,
+    projectLabel: chosenProject?.name,
+    projects: projectChoices,
+    selectedProjectId: chosenProject?.projectId,
+    hosts: hosts.map((host) => ({ id: host.hostId, label: host.label })),
+    // The person's choice, also while that computer is out of reach, so the
+    // menu stays to choose another.
+    selectedHostId: placementHostId ?? placementTransport?.hostId,
+    voice,
+    sourceLabel:
+      todoSource !== undefined
+        ? MOBILE_COPY.todoSource
+        : pullRequestSource !== undefined
+          ? MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number)
+          : undefined,
+    onRemoveSource: () => {
+      setTodoSource(undefined);
+      setPullRequestSource(undefined);
+    },
+    onChangePrompt: (next) => {
+      setPrompt(next);
+      setCodeRetry(undefined);
+    },
+    onPressModel: () => setModelOpen(true),
+    onSelectMode: (mode) => {
+      setComposerMode(mode);
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+    },
+    onSelectHost: setPlacementHostId,
+    onSelectProject: (projectId) => {
+      if (composerMode === "code") setCodeProjectId(projectId);
+      else setWorkProjectId(projectId);
+      setCodeRetry(undefined);
+    },
+    onRefreshHost: refreshPlacement,
+    onSubmit: () => void createThread(composerMode),
+    takesKeyboard,
+  };
+
   return (
     <Context.Provider value={value}>
-      {props.children}
-      <HomeComposerSheet
-        typedScope={HOME_TYPED_SCOPE}
-        busy={creating}
-        editable={composerEditable}
-        error={composerError}
-        mode={composerMode}
-        modelLabel={modelLabel}
-        slashCommands={selectedModel?.commands}
-        slashProviderLabel={selectedModel?.detail}
-        onChangePrompt={(next) => {
-          setPrompt(next);
+      <PageContext.Provider value={page}>{props.children}</PageContext.Provider>
+      <ModelPickerSheet
+        onClose={() => setModelOpen(false)}
+        onChangeValue={setModelOptionValue}
+        onSelect={(id) => {
+          setModelOptionId(id);
+          // A model with settings keeps the sheet open so they can be set.
+          if (
+            selectableModelSettings(models.options.find((option) => option.id === id)?.settings)
+              .length === 0
+          ) {
+            setModelOpen(false);
+          }
           setCodeRetry(undefined);
         }}
-        onClose={() => {
-          // The label lives only in this sheet; a draft sent later must not
-          // carry a source the person cannot see.
-          setTodoSource(undefined);
-          setPullRequestSource(undefined);
-          setOpen(false);
-        }}
-        onPressModel={() => setModelOpen(true)}
-        over={
-          <>
-            <ModelPickerSheet
-              onClose={() => setModelOpen(false)}
-              onChangeValue={setModelOptionValue}
-              onSelect={(id) => {
-                setModelOptionId(id);
-                // A model with settings keeps the sheet open so they can be set.
-                if (
-                  selectableModelSettings(
-                    models.options.find((option) => option.id === id)?.settings,
-                  ).length === 0
-                ) {
-                  setModelOpen(false);
-                }
-                setCodeRetry(undefined);
-              }}
-              options={models.options.map((option) => ({
-                id: option.id,
-                label: option.label,
-                detail: option.detail,
-              }))}
-              selectedId={modelOptionId}
-              settings={selectedModel?.settings}
-              values={modelOptionValues}
-              visible={modelOpen}
-            />
-            <CodeDeliveryTargetSheet
-              onClose={() => finishDeliveryTarget(undefined)}
-              onConfirm={finishDeliveryTarget}
-              proposal={deliveryTargetProposal}
-            />
-          </>
-        }
-        onSelectMode={(mode) => {
-          setComposerMode(mode);
-          setComposerError(undefined);
-          setCodeRetry(undefined);
-        }}
-        onSelectProject={(projectId) => {
-          if (composerMode === "code") setCodeProjectId(projectId);
-          else setWorkProjectId(projectId);
-          setCodeRetry(undefined);
-        }}
-        onSubmit={() => void createThread(composerMode)}
-        {...(todoSource !== undefined
-          ? {
-              sourceLabel: MOBILE_COPY.todoSource,
-              onRemoveSource: () => setTodoSource(undefined),
-            }
-          : pullRequestSource !== undefined
-            ? {
-                sourceLabel: MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number),
-                onRemoveSource: () => setPullRequestSource(undefined),
-              }
-            : {})}
-        onRefreshHost={refreshPlacement}
-        hosts={hosts.map((host) => ({ id: host.hostId, label: host.label }))}
-        modelDriverKind={selectedModel?.driverKind}
-        onSelectHost={setPlacementHostId}
-        placementLabel={placementLabel}
-        // The person's choice, also while that computer is out of reach, so
-        // the menu stays to choose another.
-        selectedHostId={placementHostId ?? placementTransport?.hostId}
-        placementDisabledReason={placementDisabledReason}
-        projectLabel={chosenProject?.name}
-        projects={projectChoices}
-        prompt={prompt}
-        selectedProjectId={chosenProject?.projectId}
-        visible={open}
-        voice={voice}
+        options={models.options.map((option) => ({
+          id: option.id,
+          label: option.label,
+          detail: option.detail,
+        }))}
+        selectedId={modelOptionId}
+        settings={selectedModel?.settings}
+        values={modelOptionValues}
+        visible={modelOpen}
+      />
+      <CodeDeliveryTargetSheet
+        onClose={() => finishDeliveryTarget(undefined)}
+        onConfirm={finishDeliveryTarget}
+        proposal={deliveryTargetProposal}
       />
     </Context.Provider>
   );

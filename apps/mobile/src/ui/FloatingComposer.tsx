@@ -55,6 +55,8 @@ export interface FloatingComposerProps {
   /** A message is on its way, so it cannot be sent again. */
   readonly sending?: boolean;
   readonly editable?: boolean;
+  /** Takes the keyboard as its page opens: a page opened to write its first message. */
+  readonly autoFocus?: boolean;
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
@@ -116,6 +118,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
           paddingVertical: 0,
           textAlignVertical: "top",
           lineHeight: INPUT_LINE_HEIGHT,
+          // The surface it stands on marks the field; a browser's own focus
+          // ring drew a second box inside it.
+          outlineColor: "transparent",
+          outlineStyle: "solid",
+          outlineWidth: 0,
         },
         modelChip: {
           maxWidth: 128,
@@ -245,6 +252,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
             style={{ flex: 1 }}
           >
             <TextInput
+              autoFocus={props.autoFocus === true}
               editable={editable}
               multiline
               onChangeText={(value) => {

@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
-import { space } from "../../design-system";
-import { BottomSheet } from "./BottomSheet";
-import { ListRow, ListSection } from "./NativeChrome";
+import { MoreMenuSheet } from "./MoreMenuSheet";
 import type { MobileIconName } from "./symbols";
 
 export interface MoreMenuItem {
@@ -35,7 +33,6 @@ export interface MoreMenuProps {
 /** Where the system has no pull-down menu, More lists its sections in a sheet. */
 export function MoreMenu(props: MoreMenuProps) {
   const [open, setOpen] = useState(false);
-  const sections = props.sections.filter((section) => section.items.length > 0);
   return (
     <>
       <Pressable
@@ -47,42 +44,17 @@ export function MoreMenu(props: MoreMenuProps) {
       >
         {props.children}
       </Pressable>
-      <BottomSheet
-        contentStyle={styles.sheet}
+      <MoreMenuSheet
+        label={props.label}
         onClose={() => setOpen(false)}
-        size="fitted"
-        testID={`${props.testID}-sheet`}
-        title={props.label}
-        visible={open}
-      >
-        {sections.map((section) => (
-          <ListSection key={section.id} title={section.title}>
-            {section.items.map((item, index) => (
-              <ListRow
-                accessory={item.checked === true ? "check" : "none"}
-                {...(item.icon === undefined ? {} : { icon: item.icon })}
-                key={item.id}
-                label={item.label}
-                last={index === section.items.length - 1}
-                onPress={
-                  item.disabled === true
-                    ? undefined
-                    : () => {
-                        setOpen(false);
-                        item.onPress();
-                      }
-                }
-                testID={`${props.testID}-${section.id}-${item.id}`}
-              />
-            ))}
-          </ListSection>
-        ))}
-      </BottomSheet>
+        open={open}
+        sections={props.sections}
+        testID={props.testID}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
-  sheet: { paddingBottom: space.lg },
 });

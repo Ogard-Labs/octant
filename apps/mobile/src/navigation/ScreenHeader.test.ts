@@ -34,7 +34,29 @@ vi.mock("@react-navigation/elements", () => ({
   useFrameSize: <T>(select: (frame: { width: number; height: number }) => T) =>
     select({ width: native.frameWidth, height: 800 }),
 }));
-vi.mock("../ui/NativeChrome", () => ({ ToolbarButton: () => null }));
+vi.mock("../ui/NativeChrome", () => ({
+  ToolbarButton: (props: { readonly accessibilityLabel: string; readonly onPress: () => void }) =>
+    createElement("button", { "aria-label": props.accessibilityLabel, onClick: props.onPress }),
+}));
+vi.mock("../ui/MoreMenuSheet", () => ({
+  MoreMenuSheet: (props: {
+    readonly open: boolean;
+    readonly sections: ReadonlyArray<{
+      readonly items: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
+    }>;
+  }) =>
+    props.open
+      ? createElement(
+          "menu",
+          null,
+          props.sections.flatMap((section) =>
+            section.items.map((item) =>
+              createElement("button", { key: item.label, onClick: item.onPress }, item.label),
+            ),
+          ),
+        )
+      : null,
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -55,7 +77,11 @@ const THREAD_ACTIONS = [
 ];
 
 let root: Root | undefined;
+let bar: Root | undefined;
 afterEach(() => {
+  act(() => bar?.unmount());
+  bar = undefined;
+  native.platform.OS = "ios";
   act(() => root?.unmount());
   root = undefined;
   pressed.length = 0;
@@ -115,6 +141,51 @@ it("folds a thread's actions after the first into one system menu that reaches e
   ]);
   for (const entry of menu.menu.items) if (entry.type === "action") entry.onPress();
   if (first?.type === "button") first.onPress();
+  expect(pressed).toEqual(["Pull request: #812 open", "Changes", "Thread details", "Terminal"]);
+});
+
+it("folds a thread's actions after the first behind a More button on Android, where the bar has no menu of its own", async () => {
+  native.platform.OS = "android";
+  const { ScreenHeader } = await import("./ScreenHeader");
+  const screen = document.createElement("div");
+  root = createRoot(screen);
+  await act(async () =>
+    root?.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(ScreenHeader, {
+          title: "Polish the mobile review loop",
+          subtitle: "Octant",
+          actions: THREAD_ACTIONS,
+        }),
+      }),
+    ),
+  );
+  const trailing = document.createElement("div");
+  bar = createRoot(trailing);
+  await act(async () =>
+    bar?.render(native.options.headerRight?.({ canGoBack: true }) as ReactElement),
+  );
+  const buttons = [...trailing.querySelectorAll("button")];
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Terminal", "More"]);
+  // The title keeps the room of two items, as it does on iOS.
+  const titles = native.options.headerTitle;
+  if (typeof titles !== "function") throw new Error("The bar has no title.");
+  const element = titles({ children: "" }) as ReactElement<{ readonly style: ViewStyle }>;
+  expect(StyleSheet.flatten(element.props.style)?.maxWidth).toBe(402 - 112 - 2 * 50);
+
+  expect(screen.querySelector("menu")).toBeNull();
+  await act(async () => buttons[1]?.click());
+  const listed = [...screen.querySelectorAll<HTMLButtonElement>("menu button")];
+  expect(listed.map((entry) => entry.textContent)).toEqual([
+    "Pull request: #812 open",
+    "Changes",
+    "Thread details",
+  ]);
+  await act(async () => {
+    for (const entry of listed) entry.click();
+    buttons[0]?.click();
+  });
   expect(pressed).toEqual(["Pull request: #812 open", "Changes", "Thread details", "Terminal"]);
 });
 

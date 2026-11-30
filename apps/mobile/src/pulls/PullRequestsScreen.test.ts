@@ -97,7 +97,7 @@ vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
 vi.mock("../inbox/CodeDeliveryTargetSheet", () => ({ CodeDeliveryTargetSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
-vi.mock("../inbox/HomeComposerSheet", () => ({ HomeComposerSheet: () => null }));
+vi.mock("../inbox/NewThreadScreen", () => ({ NewThreadScreen: () => null }));
 vi.mock("../inbox/ThreadScreen", () => ({
   ThreadScreen: (props: {
     readonly selected?: MobileInboxRow;

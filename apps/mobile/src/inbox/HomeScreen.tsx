@@ -80,7 +80,6 @@ export function HomeScreen(props: HomeScreenProps) {
       StyleSheet.create({
         content: {
           paddingBottom: embedded ? space.xxl : NEW_BUTTON_CLEARANCE,
-          paddingTop: embedded ? 64 : 0,
           flexGrow: 1,
         },
         stageColumn: {
@@ -90,21 +89,6 @@ export function HomeScreen(props: HomeScreenProps) {
           paddingHorizontal: space.md,
           gap: space.md,
         },
-        stageHero: {
-          paddingHorizontal: space.md,
-          paddingBottom: space.xs,
-          gap: 4,
-        },
-        stageTitle: {
-          color: colors.textPrimary,
-          fontSize: 28,
-          fontWeight: "700",
-          letterSpacing: -0.6,
-        },
-        stageSubtitle: {
-          color: colors.textSecondary,
-          fontSize: typography.body.fontSize,
-        },
         stageCard: {
           marginHorizontal: 0,
         },
@@ -112,7 +96,7 @@ export function HomeScreen(props: HomeScreenProps) {
           flexDirection: stacked ? "column" : "row",
           gap: stacked ? space.sm : 10,
           paddingHorizontal: space.md,
-          marginTop: space.sm,
+          marginTop: embedded ? 0 : space.sm,
         },
         firstRun: {
           gap: space.md,
@@ -240,14 +224,6 @@ export function HomeScreen(props: HomeScreenProps) {
             </View>
           ) : (
             <View>
-              {embedded ? (
-                <View style={styles.stageHero}>
-                  <Text accessibilityRole="header" style={styles.stageTitle}>
-                    {MOBILE_SCREEN_TITLES.home}
-                  </Text>
-                  <Text style={styles.stageSubtitle}>{MOBILE_COPY.homeOverviewSubtitle}</Text>
-                </View>
-              ) : null}
               <View style={styles.tiles} testID="mobile-home-count-tiles">
                 <CountTile
                   count={counts.needsAttention}
