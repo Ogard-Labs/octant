@@ -111,6 +111,7 @@ export * from "./mobileThreadRestClient";
 export * from "./mobileTurnControlClient";
 export * from "./mobileTranscriptSearchClient";
 export * from "./mobileAttachmentClient";
+export * from "./mobileAttachmentPictureClient";
 export * from "./mobileFileMentionClient";
 export * from "./mobileFilePreviewClient";
 export * from "./mobileThreadSurfaceClient";

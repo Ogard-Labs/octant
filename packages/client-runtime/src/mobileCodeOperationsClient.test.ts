@@ -492,6 +492,26 @@ describe("mobile Code follow-through", () => {
     expect(conversation.turns[0]?.steeredMessages).toEqual(steeredMessages);
   });
 
+  it("carries what the person sent with a turn's message, so the phone can show the pictures", async () => {
+    const attachments = [
+      {
+        attachmentId: "8b000000-0000-4000-8000-000000000001",
+        displayName: "error.png",
+        mediaType: "image/png",
+        byteLength: 2048,
+        digest: "a".repeat(64),
+      },
+    ];
+    const conversation = await loadMobileCodeConversation(
+      transport([], { status: "waiting", attachments }),
+      threadId,
+    );
+    expect(conversation.turns[0]?.attachments).toEqual(attachments);
+    expect(
+      (await loadMobileCodeConversation(transport([], { status: "waiting" }), threadId)).turns[0],
+    ).not.toHaveProperty("attachments");
+  });
+
   it("reads the page ending at a search hit and says newer turns follow it", async () => {
     const queries: Array<string | undefined> = [];
     const base = transport([]);

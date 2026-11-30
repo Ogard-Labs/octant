@@ -444,6 +444,8 @@ export interface MobileCodeConversationTurn {
   readonly usageLimit?: NonNullable<CodeConversationTurn["failure"]>["usageLimit"];
   /** The person's messages the runtime took into this turn while it ran; absent when none. */
   readonly steeredMessages?: NonNullable<CodeConversationTurn["steeredMessages"]>;
+  /** What the person sent with the turn's message, for the pictures under it; absent when nothing. */
+  readonly attachments?: NonNullable<CodeConversationTurn["attachments"]>;
   readonly startedAt: string;
   readonly updatedAt: string;
 }
@@ -586,6 +588,9 @@ export async function loadMobileCodeConversation(
       ...(turn.steeredMessages === undefined || turn.steeredMessages.length === 0
         ? {}
         : { steeredMessages: turn.steeredMessages }),
+      ...(turn.attachments === undefined || turn.attachments.length === 0
+        ? {}
+        : { attachments: turn.attachments }),
       startedAt: turn.startedAt,
       updatedAt: turn.updatedAt,
     })),
