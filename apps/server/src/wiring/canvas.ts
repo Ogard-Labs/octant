@@ -1161,6 +1161,13 @@ export function wireCanvas(deps: CanvasDependencies) {
   // folder destination ships in-tree on that seam; a third-party destination
   // reaches this list the same way, so it is granted nothing a plugin could
   // not have.
+  const canvasFontCatalog = createCanvasFontCatalogService({
+    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+  });
+  const resolveDesignFonts = (
+    block: Pick<CanvasDesignBlock, "fonts">,
+    provenance: CanvasProvenance,
+  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
   const canvasExportService = new CanvasExportService({
     load: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
@@ -1191,6 +1198,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     renderer: canvasPreviewRenderer,
     resolveShareImages,
     resolveDesignAssets,
+    resolveDesignFonts,
   });
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.
@@ -1430,15 +1438,11 @@ export function wireCanvas(deps: CanvasDependencies) {
       hosts: deps.canvasNetworkOwnHosts?.() ?? [],
     }),
   });
-  const canvasFontCatalog = createCanvasFontCatalogService({
-    cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
-  });
   const canvasRoutes = createCanvasRouteHandler({
     canvasProjection: persistence.canvasProjection,
     canvasService,
     canvasFontCatalog,
-    resolveDesignFonts: (block, provenance) =>
-      canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts),
+    resolveDesignFonts,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },
     ...(options.desktopBridgeSecret === undefined
       ? {}

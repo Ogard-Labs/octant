@@ -12,6 +12,7 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
+  type CanvasDesignFontFaceResolution,
   type CanvasId,
   type CanvasProvenance,
   type CanvasVersionId,
@@ -425,6 +426,34 @@ const DOCUMENT_FRAME_RULES = [
 // as a browser would show it, whatever theme Octant is in.
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
 
+const SAFE_FONT_WEIGHT = /^[A-Za-z0-9\s.-]{1,32}$/;
+const SAFE_BASE64 = /^[A-Za-z0-9+/=]+$/;
+
+/**
+ * Emit `@font-face` declarations for verified WOFF2 font faces resolved by the
+ * host so standalone exports, running pages, and picture captures render the
+ * design's Project and Google Fonts without any network requests.
+ */
+function renderDesignFontFaceStyles(fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>): string {
+  if (fonts === undefined || fonts.length === 0) return "";
+  const rules: string[] = [];
+  for (const face of fonts) {
+    if (face.status !== "resolved") continue;
+    if (face.mediaType !== "font/woff2") continue;
+    if (!SAFE_FONT_WEIGHT.test(face.weight)) continue;
+    if (!SAFE_BASE64.test(face.data)) continue;
+    const escapedFamily = face.family
+      .replaceAll("\\", "\\\\")
+      .replaceAll('"', '\\"')
+      .replace(/<\/style/gi, "<\\/style");
+    const style = face.style === "italic" ? "italic" : "normal";
+    rules.push(
+      `@font-face{font-family:"${escapedFamily}";font-weight:${face.weight};font-style:${style};font-display:swap;src:url(data:font/woff2;base64,${face.data}) format("woff2");}`,
+    );
+  }
+  return rules.length === 0 ? "" : `<style>${rules.join("")}</style>`;
+}
+
 /**
  * The page for one running design. Declared images the host resolved are
  * written in as `data:` images, and any other is a placeholder, so the page
@@ -436,6 +465,7 @@ export function renderCanvasDesignPage(
   startFrameId: string,
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
 ): string {
   const isDocument = block.size === "document";
   const startFrame =
@@ -465,6 +495,7 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
+  const fontStyles = renderDesignFontFaceStyles(fonts);
   return [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
@@ -473,6 +504,7 @@ export function renderCanvasDesignPage(
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     `<style>${UNTHEMED_PAGE}</style>`,
+    ...(fontStyles.length === 0 ? [] : [fontStyles]),
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the host some other way.
     `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
@@ -526,6 +558,7 @@ export function renderCanvasDesignExportFrames(
   block: CanvasDesignBlock,
   theme?: DesignFrameThemeValues,
   images?: CanvasExportImages,
+  fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
 ): ReadonlyArray<CanvasDesignExportFrame> | undefined {
   const chosen = block.theme ?? (block.size === "document" ? "workspace" : "none");
   const themed = chosen === "workspace";
@@ -572,6 +605,7 @@ export function renderCanvasDesignExportFrames(
         return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withOwnAddress(withAssets(frame.html, budget))}</div>`;
       })
       .join("");
+    const fontStyles = renderDesignFontFaceStyles(fonts);
     return [
       "<!doctype html>",
       '<html><head><meta charset="utf-8">',
@@ -579,6 +613,7 @@ export function renderCanvasDesignExportFrames(
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
+      ...(fontStyles.length === 0 ? [] : [fontStyles]),
       `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
       `</head><body>${body}</body></html>`,
     ].join("");

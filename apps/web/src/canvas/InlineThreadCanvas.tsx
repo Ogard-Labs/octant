@@ -2,6 +2,7 @@ import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import type { CanvasRestoreScope } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   ChevronsDownUp,
@@ -143,6 +144,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
         readonly targetVersionId: string;
         readonly expectedSequence: number;
         readonly targetSequence: number;
+        readonly scope: CanvasRestoreScope;
         readonly message: string;
       }
     | undefined
@@ -153,6 +155,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
       readonly targetVersionId: string;
       readonly expectedSequence: number;
       readonly targetSequence: number;
+      readonly scope: CanvasRestoreScope;
       readonly acknowledgeConflicts: boolean;
     }) => {
       const restore = client.restoreVersion;
@@ -163,21 +166,25 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
         let targetVersionId = override?.targetVersionId;
         let expectedSequence = override?.expectedSequence;
         let targetSequence = override?.targetSequence;
+        let scope: CanvasRestoreScope | undefined = override?.scope;
         if (
           targetVersionId === undefined ||
           expectedSequence === undefined ||
-          targetSequence === undefined
+          targetSequence === undefined ||
+          scope === undefined
         ) {
           const historyOutcome = await client.history(card.canvasId);
           if (historyOutcome.kind !== "ready") {
             setNotice("Version history is unavailable.");
             return;
           }
-          const entries = historyOutcome.history.entries;
-          const headSequence = entries.reduce((max, entry) => Math.max(max, entry.sequence), 1);
+          const sorted = [...historyOutcome.history.entries].sort(
+            (left, right) => left.sequence - right.sequence,
+          );
+          const headSequence = sorted.at(-1)?.sequence ?? 1;
           const current =
-            entries.find((entry) => String(entry.versionId) === String(card.versionId)) ??
-            entries.find(
+            sorted.find((entry) => String(entry.versionId) === String(card.versionId)) ??
+            sorted.find(
               (entry) =>
                 String(entry.versionId) === String(historyOutcome.history.currentVersionId),
             );
@@ -185,27 +192,65 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
             setNotice("This version is no longer in history.");
             return;
           }
-          const previous = entries
-            .filter((entry) => entry.sequence < current.sequence)
-            .reduce<(typeof entries)[number] | undefined>(
-              (best, entry) =>
-                best === undefined || entry.sequence > best.sequence ? entry : best,
-              undefined,
+          const currentIdx = sorted.findIndex((entry) => entry.sequence === current.sequence);
+          const upToCurrent = sorted.slice(0, currentIdx + 1);
+          const turnEntry =
+            current.checkpoint?.kind === "agent-turn" && current.checkpoint.turnId !== undefined
+              ? current
+              : [...upToCurrent]
+                  .reverse()
+                  .find(
+                    (entry) =>
+                      entry.checkpoint?.kind === "agent-turn" &&
+                      entry.checkpoint.turnId !== undefined,
+                  );
+          if (
+            turnEntry?.checkpoint?.kind === "agent-turn" &&
+            turnEntry.checkpoint.turnId !== undefined
+          ) {
+            const turnId = turnEntry.checkpoint.turnId;
+            const earliestIdx = sorted.findIndex(
+              (entry) =>
+                entry.checkpoint?.kind === "agent-turn" && entry.checkpoint.turnId === turnId,
             );
-          if (previous === undefined) {
-            setNotice("This is the first version — nothing earlier to restore.");
+            const baseline = earliestIdx > 0 ? sorted[earliestIdx - 1] : undefined;
+            if (baseline === undefined) {
+              setNotice("This is the first version — nothing earlier to restore.");
+              return;
+            }
+            targetVersionId = String(baseline.versionId);
+            targetSequence = baseline.sequence;
+            expectedSequence = headSequence;
+            scope = { kind: "agent-turn", turnId };
+          } else if (upToCurrent.some((entry) => entry.checkpoint !== undefined)) {
+            setNotice("No agent turn to restore on this Canvas.");
             return;
+          } else {
+            let targetIdx = currentIdx;
+            while (targetIdx >= 0 && sorted[targetIdx]?.createdBy?.kind === "local-user") {
+              targetIdx -= 1;
+            }
+            if (targetIdx < 0) {
+              setNotice("No agent turn to restore on this Canvas.");
+              return;
+            }
+            const baseline = targetIdx > 0 ? sorted[targetIdx - 1] : undefined;
+            if (baseline === undefined) {
+              setNotice("This is the first version — nothing earlier to restore.");
+              return;
+            }
+            targetVersionId = String(baseline.versionId);
+            targetSequence = baseline.sequence;
+            expectedSequence = headSequence;
+            scope = { kind: "whole-version" };
           }
-          targetVersionId = String(previous.versionId);
-          targetSequence = previous.sequence;
-          expectedSequence = headSequence;
         }
         const result = await restore({
           kind: "canvas-version-restore",
           canvasId: card.canvasId,
           versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
           targetVersionId: decodeCanvasVersionId(targetVersionId),
-          scope: { kind: "whole-version" },
+          scope,
           expectedSequence,
           acknowledgeConflicts: override?.acknowledgeConflicts === true,
           actor: LOCAL_RESTORE_ACTOR,
@@ -221,6 +266,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
             targetVersionId,
             expectedSequence,
             targetSequence,
+            scope,
             message: result.message,
           });
           return;
@@ -252,6 +298,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
                 targetVersionId: conflict.targetVersionId,
                 expectedSequence: conflict.expectedSequence,
                 targetSequence: conflict.targetSequence,
+                scope: conflict.scope,
                 acknowledgeConflicts: true,
               }),
             onCancel: () => setConflict(undefined),

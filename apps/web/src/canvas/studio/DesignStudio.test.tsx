@@ -555,4 +555,72 @@ describe("DesignStudio", () => {
     expect(current.fonts?.some((f) => f.family === "Playfair Display")).toBe(true);
     expect(current.frames[0]?.html).toContain("Playfair Display");
   });
+
+  it("persists position adjustments alongside width and height when resizing from the north-west handle", () => {
+    const positionedBlock = decodeCanvasBlock({
+      blockId: "resize-nw",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Resize NW",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="root"><div data-octant-id="card" style="position:absolute;left:100px;top:80px;width:200px;height:120px">Card</div></section>',
+        },
+      ],
+    });
+    if (positionedBlock.kind !== "design") throw new Error("Expected design block.");
+
+    let current = positionedBlock;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    // Seed the iframe DOM so DesignArtboard measures the selected layer's bounding box.
+    const iframe = container.querySelector("iframe");
+    expect(iframe).not.toBeNull();
+    const doc = iframe?.contentDocument;
+    if (doc !== null && doc !== undefined) {
+      doc.body.innerHTML =
+        '<div class="octant-frame"><section data-octant-id="root"><div data-octant-id="card">Card</div></section></div>';
+      const cardEl = doc.querySelector('[data-octant-id="card"]');
+      if (cardEl !== null) {
+        Object.defineProperty(cardEl, "getBoundingClientRect", {
+          value: () => ({
+            left: 100,
+            top: 80,
+            right: 300,
+            bottom: 200,
+            width: 200,
+            height: 120,
+            x: 100,
+            y: 80,
+            toJSON: () => ({}),
+          }),
+        });
+      }
+    }
+
+    fireEvent.click(screen.getByTestId("design-layer-select-card"));
+    const nwHandle = screen.getByRole("button", { name: "Resize nw" });
+    // Default zoom is 0.6; dragging clientX/clientY by (+18, +12) shifts frame coords by (+30, +20).
+    fireEvent.pointerDown(nwHandle, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(nwHandle, { clientX: 118, clientY: 112, pointerId: 1 });
+    fireEvent.pointerUp(nwHandle, { clientX: 118, clientY: 112, pointerId: 1 });
+
+    expect(current.frames[0]?.html).toContain("width: 170px");
+    expect(current.frames[0]?.html).toContain("height: 100px");
+    expect(current.frames[0]?.html).toContain("left: 130px");
+    expect(current.frames[0]?.html).toContain("top: 100px");
+  });
 });

@@ -405,4 +405,42 @@ describe("a brand design's export", () => {
     expect(exported?.[1]).toMatchObject({ width: 390, height: 844 });
     expect(exported?.[1]?.page).toContain('content="width=390"');
   });
+
+  it("embeds verified resolved WOFF2 fonts as @font-face rules in server exports and running pages", () => {
+    const design = {
+      blockId: "brand-doc",
+      kind: "design",
+      title: "Branded",
+      size: "desktop",
+      styles: "body { font-family: 'Playfair Display', serif; }",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Editorial</h1>" }],
+    } as unknown as CanvasDesignBlock;
+    const fonts = [
+      {
+        family: "Playfair Display",
+        weight: "700",
+        style: "normal" as const,
+        status: "resolved" as const,
+        mediaType: "font/woff2" as const,
+        data: "d09GMgABAAAAAA==",
+      },
+      {
+        family: "Missing Font",
+        weight: "400",
+        style: "normal" as const,
+        status: "unavailable" as const,
+        reason: "missing" as const,
+      },
+    ];
+
+    const exported = renderCanvasDesignExportFrames(design, undefined, undefined, fonts);
+    expect(exported?.[0]?.page).toContain(
+      '@font-face{font-family:"Playfair Display";font-weight:700;font-style:normal;font-display:swap;src:url(data:font/woff2;base64,d09GMgABAAAAAA==) format("woff2");}',
+    );
+    expect(exported?.[0]?.page).not.toContain("Missing Font");
+
+    const page = renderCanvasDesignPage(design, "home", [], undefined, fonts);
+    expect(page).toContain('font-family:"Playfair Display"');
+    expect(page).toContain("data:font/woff2;base64,d09GMgABAAAAAA==");
+  });
 });

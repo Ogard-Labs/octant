@@ -3104,10 +3104,20 @@ async function renderCanvasHtmlFileForReader(
       );
     }
   }
+  const designFonts = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
+  const resolveFonts = dependencies.resolveDesignFonts;
+  if (resolveFonts !== undefined) {
+    for (const block of definition.blocks) {
+      if (block.kind !== "design" || (block.fonts?.length ?? 0) === 0) continue;
+      const faces = await resolveFonts(block, definition.provenance);
+      if (faces.length > 0) designFonts.set(String(block.blockId), faces);
+    }
+  }
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
     designAssets,
+    ...(designFonts.size === 0 ? {} : { designFonts }),
   });
   if (rendered.kind === "too-large") {
     return {
@@ -3356,8 +3366,14 @@ async function serveDesignPage(
       : desktopSurface === undefined
         ? canvasDesignPageNetworkBase(url.origin, token)
         : `${CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX}${desktopSurface}/`;
+  const fonts =
+    (grant.block.fonts?.length ?? 0) > 0 &&
+    grant.provenance !== undefined &&
+    dependencies.resolveDesignFonts !== undefined
+      ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
+      : undefined;
   return new Response(
-    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase),
+    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase, fonts),
     {
       status: 200,
       headers: {

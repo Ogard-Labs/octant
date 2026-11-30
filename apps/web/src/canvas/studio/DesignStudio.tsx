@@ -127,6 +127,32 @@ function fontFaceKey(face: CanvasDesignFontFaceResolution): string {
     : `${face.family.toLowerCase()}|unavailable`;
 }
 
+function computePositionDeltaStyles(
+  layer: { readonly styles: Readonly<Record<string, string>> } | undefined,
+  dx: number,
+  dy: number,
+): Record<string, string> {
+  const styles: Record<string, string> = {};
+  const position = layer?.styles.position?.trim().toLowerCase();
+  if (dx !== 0) {
+    const useLeft =
+      position === "relative" ||
+      ((position === "absolute" || position === "fixed") && layer?.styles.left !== undefined);
+    const prop = useLeft ? "left" : "margin-left";
+    const current = Number.parseInt(layer?.styles[prop] ?? "0", 10);
+    styles[prop] = `${String((Number.isFinite(current) ? current : 0) + dx)}px`;
+  }
+  if (dy !== 0) {
+    const useTop =
+      position === "relative" ||
+      ((position === "absolute" || position === "fixed") && layer?.styles.top !== undefined);
+    const prop = useTop ? "top" : "margin-top";
+    const current = Number.parseInt(layer?.styles[prop] ?? "0", 10);
+    styles[prop] = `${String((Number.isFinite(current) ? current : 0) + dy)}px`;
+  }
+  return styles;
+}
+
 function frameStageOffsetX(block: CanvasDesignBlock, targetFrameId: string): number {
   let offset = 0;
   for (const frame of block.frames) {
@@ -363,20 +389,31 @@ export function DesignStudio({
   );
 
   const handleResizeLayer = useCallback(
-    (frameId: string, layerId: string, width: number, height: number) => {
+    (frameId: string, layerId: string, width: number, height: number, dx = 0, dy = 0) => {
+      const targetFrame = block.frames.find((frame) => String(frame.frameId) === frameId);
+      const layer =
+        targetFrame === undefined || (dx === 0 && dy === 0)
+          ? undefined
+          : readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html).find(
+              (entry) => entry.id === layerId,
+            );
       commitFrameOps(
         frameId,
         [
           {
             op: "set-style",
             targetId: layerId,
-            styles: { width: `${String(width)}px`, height: `${String(height)}px` },
+            styles: {
+              width: `${String(width)}px`,
+              height: `${String(height)}px`,
+              ...computePositionDeltaStyles(layer, dx, dy),
+            },
           },
         ],
         `resize:${layerId}`,
       );
     },
-    [commitFrameOps],
+    [block.frames, commitFrameOps],
   );
 
   const handleMoveLayerPosition = useCallback(
@@ -385,20 +422,15 @@ export function DesignStudio({
       if (targetFrame === undefined) return;
       const frameLayers = readDesignFrameLayers(ensureDesignLayerIds(targetFrame.html).html);
       const layer = frameLayers.find((entry) => entry.id === layerId);
-      const currentX = Number.parseInt(layer?.styles["margin-left"] ?? "0", 10);
-      const currentY = Number.parseInt(layer?.styles["margin-top"] ?? "0", 10);
-      const nextX = (Number.isFinite(currentX) ? currentX : 0) + dx;
-      const nextY = (Number.isFinite(currentY) ? currentY : 0) + dy;
+      const positionStyles = computePositionDeltaStyles(layer, dx, dy);
+      if (Object.keys(positionStyles).length === 0) return;
       commitFrameOps(
         frameId,
         [
           {
             op: "set-style",
             targetId: layerId,
-            styles: {
-              "margin-left": `${String(nextX)}px`,
-              "margin-top": `${String(nextY)}px`,
-            },
+            styles: positionStyles,
           },
         ],
         `move:${layerId}`,

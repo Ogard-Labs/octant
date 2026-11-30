@@ -273,4 +273,21 @@ describe("canvasDesignLayerPolicy", () => {
       { tag: "td", depth: 2 },
     ]);
   });
+
+  it("decodes named character references in textContent so set-text does not double-escape them", () => {
+    const html =
+      '<p data-octant-id="note">Copyright &copy; 2026 &mdash; Caf&eacute;&hellip; &#X41;</p>';
+    const layers = readDesignFrameLayers(html);
+    const note = layers.find((layer) => layer.id === "note");
+    expect(note?.textContent).toBe("Copyright © 2026 — Café… A");
+
+    const edited = applyDesignFrameLayerOps({
+      frame: sampleFrame(html),
+      ops: [{ op: "set-text", targetId: "note", text: `${note?.textContent ?? ""}!` }],
+    });
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.frame.html).toContain(">Copyright © 2026 — Café… A!</p>");
+    expect(edited.frame.html).not.toContain("&amp;copy;");
+  });
 });

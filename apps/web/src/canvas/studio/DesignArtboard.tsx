@@ -48,7 +48,14 @@ export interface DesignArtboardProps {
   readonly onSelect: (selection: StudioSelection) => void;
   readonly onHoverLayer: (layerId: string | undefined) => void;
   readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
-  readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onResizeLayer: (
+    frameId: string,
+    layerId: string,
+    width: number,
+    height: number,
+    dx?: number,
+    dy?: number,
+  ) => void;
   readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
   readonly onInsertElementAt: (
     frameId: string,
@@ -337,7 +344,14 @@ function StudioFrameCanvas({
   readonly onSelect: (selection: StudioSelection) => void;
   readonly onHoverLayer: (layerId: string | undefined) => void;
   readonly onCommitInlineText: (frameId: string, layerId: string, text: string) => void;
-  readonly onResizeLayer: (frameId: string, layerId: string, width: number, height: number) => void;
+  readonly onResizeLayer: (
+    frameId: string,
+    layerId: string,
+    width: number,
+    height: number,
+    dx?: number,
+    dy?: number,
+  ) => void;
   readonly onMoveLayerPosition?: (frameId: string, layerId: string, dx: number, dy: number) => void;
   readonly onInsertElementAt: (
     frameId: string,
@@ -371,6 +385,7 @@ function StudioFrameCanvas({
     readonly startX: number;
     readonly startY: number;
     readonly initial: StudioElementRect;
+    latest: StudioElementRect;
     readonly layerId: string;
   } | null>(null);
 
@@ -548,12 +563,15 @@ function StudioFrameCanvas({
     if (selectedLayerId === undefined || selectedRect === undefined) return;
     event.stopPropagation();
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     resizeState.current = {
       handle,
       startX: event.clientX,
       startY: event.clientY,
       initial: selectedRect,
+      latest: selectedRect,
       layerId: selectedLayerId,
     };
     setResizeDraft(selectedRect);
@@ -579,14 +597,18 @@ function StudioFrameCanvas({
       height = Math.max(16, Math.round(active.initial.height - dy));
       top = active.initial.top + (active.initial.height - height);
     }
-    setResizeDraft({ left, top, width, height });
+    const nextRect = { left, top, width, height };
+    active.latest = nextRect;
+    setResizeDraft(nextRect);
   };
 
   const endResize = (event: PointerEvent<HTMLButtonElement>) => {
     const active = resizeState.current;
     if (active === null) return;
     event.stopPropagation();
-    const finalRect = resizeDraft ?? active.initial;
+    const finalRect = active.latest;
+    const dx = Math.round(finalRect.left - active.initial.left);
+    const dy = Math.round(finalRect.top - active.initial.top);
     resizeState.current = null;
     setResizeDraft(undefined);
     onResizeLayer(
@@ -594,6 +616,8 @@ function StudioFrameCanvas({
       active.layerId,
       Math.round(finalRect.width),
       Math.round(finalRect.height),
+      dx,
+      dy,
     );
   };
 

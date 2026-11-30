@@ -5,6 +5,7 @@ import {
   type CanvasDefinition,
   type CanvasDesignAssetResolution,
   type CanvasDesignBlock,
+  type CanvasDesignFontFaceResolution,
   type CanvasId,
   type CanvasProvenance,
   type CanvasVersionId,
@@ -137,6 +138,14 @@ export interface CanvasExportServiceOptions {
     provenance: CanvasProvenance,
     version?: CanvasDesignAssetVersionContext,
   ) => Promise<ReadonlyArray<CanvasDesignAssetResolution>>;
+  /**
+   * Verified WOFF2 font faces declared on a design block, resolved under the
+   * version's provenance so HTML, PNG, and PDF exports match Studio typography.
+   */
+  readonly resolveDesignFonts?: (
+    block: CanvasDesignBlock,
+    provenance: CanvasProvenance,
+  ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
 }
 
 /**
@@ -180,6 +189,7 @@ export class CanvasExportService {
   readonly #renderer: CanvasExportRenderer | undefined;
   readonly #resolveShareImages: CanvasExportServiceOptions["resolveShareImages"];
   readonly #resolveDesignAssets: CanvasExportServiceOptions["resolveDesignAssets"];
+  readonly #resolveDesignFonts: CanvasExportServiceOptions["resolveDesignFonts"];
   readonly #pending = new Map<string, PendingExport>();
   /** Exports a restart cut off, per Canvas, oldest first; see `settleUnconfirmed`. */
   readonly #unconfirmed = new Map<string, CanvasExportRecorded[]>();
@@ -193,6 +203,7 @@ export class CanvasExportService {
     this.#renderer = options.renderer;
     this.#resolveShareImages = options.resolveShareImages;
     this.#resolveDesignAssets = options.resolveDesignAssets;
+    this.#resolveDesignFonts = options.resolveDesignFonts;
   }
 
   offers(canvasId: CanvasId): CanvasExportOfferList | undefined {
@@ -383,6 +394,7 @@ export class CanvasExportService {
             this.#resolveShareImages !== undefined
             ? await this.#resolveShareImages(document.definition)
             : undefined,
+          request.format === "html" ? await this.#resolveDocumentFonts(document) : undefined,
         );
     if (rendered.kind === "refused") return decodeCanvasExportPrepareResult(rendered);
     const approvalId = decodeApprovalId(this.#uuid());
@@ -751,52 +763,84 @@ export class CanvasExportService {
    * none is drawn as the thread draws it. A host with no browser, a build with
    * no renderer, and a drawing that failed are each a refusal the person reads.
    */
+  async #resolveDocumentFonts(
+    document: CanvasExportDocument,
+  ): Promise<ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined> {
+    const resolve = this.#resolveDesignFonts;
+    const provenance = document.definition?.provenance;
+    if (resolve === undefined || provenance === undefined) return undefined;
+    const resolved = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
+    for (const block of document.blocks) {
+      if (block.kind !== "design" || (block.fonts?.length ?? 0) === 0) continue;
+      const faces = await resolve(block, provenance);
+      if (faces.length > 0) resolved.set(String(block.blockId), faces);
+    }
+    return resolved.size === 0 ? undefined : resolved;
+  }
+
   /**
-   * A document picture with the images its image blocks and designs show,
-   * resolved under the version's provenance as the thread resolves them.
+   * A document picture with the images and fonts its image blocks and designs
+   * show, resolved under the version's provenance as the thread resolves them.
    */
   async #withDocumentImages(
     subject: Extract<CanvasExportPictureRequest["subject"], { readonly kind: "document" }>,
     document: Pick<CanvasExportDocument, "canvasId" | "versionId">,
+    designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
   ): Promise<CanvasExportPictureRequest["subject"]> {
     const resolve = this.#resolveDesignAssets;
-    if (resolve === undefined) return subject;
+    if (resolve === undefined && (designFonts === undefined || designFonts.size === 0)) {
+      return subject;
+    }
     const designAssets: Array<{
       readonly blockId: string;
       readonly assets: ReadonlyArray<CanvasDesignAssetResolution>;
+      readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
     }> = [];
     for (const block of subject.definition.blocks) {
+      const id = String(block.blockId);
       const declaring =
         block.kind === "design"
           ? block
           : block.kind === "image"
             ? { blockId: block.blockId, assets: canvasImageBlockAssets(block) }
             : undefined;
-      if (declaring === undefined || (declaring.assets ?? []).length === 0) continue;
+      const faces = block.kind === "design" ? designFonts?.get(id) : undefined;
+      const hasAssets =
+        resolve !== undefined && declaring !== undefined && (declaring.assets ?? []).length > 0;
+      if (!hasAssets && (faces === undefined || faces.length === 0)) continue;
+      const assets = hasAssets
+        ? await resolve(declaring, subject.definition.provenance, {
+            canvasId: document.canvasId,
+            versionId: document.versionId,
+            marks: "labelled",
+          })
+        : [];
       designAssets.push({
-        blockId: String(block.blockId),
-        assets: await resolve(declaring, subject.definition.provenance, {
-          canvasId: document.canvasId,
-          versionId: document.versionId,
-          marks: "labelled",
-        }),
+        blockId: id,
+        assets,
+        ...(faces === undefined || faces.length === 0 ? {} : { resolvedFonts: faces }),
       });
     }
     if (designAssets.length === 0) return subject;
     // A running design is drawn from its own page, so that page is built
-    // again with the images it shows, as the agent's preview builds it.
+    // again with the images and fonts it shows, as the agent's preview builds it.
     const designPages = subject.definition.blocks
       .filter(
         (block): block is CanvasDesignBlock => block.kind === "design" && block.runsScript === true,
       )
-      .map((block) => ({
-        blockId: String(block.blockId),
-        html: renderCanvasDesignPage(
-          block,
-          String(block.frames[0]?.frameId ?? ""),
-          designAssets.find((entry) => entry.blockId === String(block.blockId))?.assets ?? [],
-        ),
-      }));
+      .map((block) => {
+        const id = String(block.blockId);
+        return {
+          blockId: id,
+          html: renderCanvasDesignPage(
+            block,
+            String(block.frames[0]?.frameId ?? ""),
+            designAssets.find((entry) => entry.blockId === id)?.assets ?? [],
+            undefined,
+            designFonts?.get(id),
+          ),
+        };
+      });
     return { ...subject, designAssets, designPages };
   }
 
@@ -812,10 +856,13 @@ export class CanvasExportService {
         "This host has no browser to draw pictures with. Export as HTML or Markdown instead.",
       );
     }
-    const picked = pictureSubject(document, frameTheme);
+    const designFonts = await this.#resolveDocumentFonts(document);
+    const picked = pictureSubject(document, frameTheme, designFonts);
     if (picked.kind === "refused") return picked;
     const subject =
-      picked.kind === "document" ? await this.#withDocumentImages(picked, document) : picked;
+      picked.kind === "document"
+        ? await this.#withDocumentImages(picked, document, designFonts)
+        : picked;
     const drawn = await renderer.renderPictures({
       format,
       theme: frameTheme?.scheme ?? "light",
@@ -911,6 +958,7 @@ function renderText(
   frameTheme: CanvasExportFrameTheme | undefined,
   publishedAt: UtcTimestamp,
   shareImages: CanvasShareResolvedImages | undefined,
+  designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
 ): Rendered | CanvasExportRefusal {
   const share =
     format === "share-document"
@@ -922,6 +970,7 @@ function renderText(
       : renderArtifactDocument(document, format, {
           frames: "as-written",
           ...(frameTheme === undefined ? {} : { frameTheme }),
+          ...(designFonts === undefined ? {} : { designFonts }),
         });
   if (rendered.kind === "refused") return refused("refused", rendered.message);
   if (rendered.kind === "too-large") {
@@ -960,6 +1009,7 @@ function renderText(
 function pictureSubject(
   document: CanvasExportDocument,
   frameTheme: CanvasExportFrameTheme | undefined,
+  designFonts?: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>>,
 ): CanvasExportPictureRequest["subject"] | CanvasExportRefusal {
   // A Canvas that holds a deck presents it: the deck's slides are the
   // subject, one sheet each, so a picture export is one deck page per slide.
@@ -970,7 +1020,14 @@ function pictureSubject(
     const byId = new Map(
       document.blocks.map((block) => [String(block.blockId), block as CanvasBlock]),
     );
-    const slides: Array<{ definition: CanvasDefinition }> = [];
+    const slides: Array<{
+      definition: CanvasDefinition;
+      designAssets?: ReadonlyArray<{
+        readonly blockId: string;
+        readonly assets: ReadonlyArray<CanvasDesignAssetResolution>;
+        readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+      }>;
+    }> = [];
     for (const slide of deck.slides) {
       const placed = byId.get(String(slide.blockId));
       if (placed === undefined) continue;
@@ -993,12 +1050,21 @@ function pictureSubject(
           block = { ...placed, variants: [variant] };
         }
       }
+      const slideFaces =
+        placed.kind === "design" ? designFonts?.get(String(placed.blockId)) : undefined;
       slides.push({
         definition: {
           ...document.definition,
           title: placed.kind === "design" || placed.kind === "mockup" ? placed.title : deck.title,
           blocks: [block],
         },
+        ...(slideFaces === undefined || slideFaces.length === 0
+          ? {}
+          : {
+              designAssets: [
+                { blockId: String(placed.blockId), assets: [], resolvedFonts: slideFaces },
+              ],
+            }),
       });
     }
     if (slides.length > 0) {
@@ -1015,7 +1081,12 @@ function pictureSubject(
         ) {
           continue;
         }
-        const pages = renderCanvasDesignExportFrames(block, frameTheme);
+        const pages = renderCanvasDesignExportFrames(
+          block,
+          frameTheme,
+          undefined,
+          designFonts?.get(String(block.blockId)),
+        );
         if (pages === undefined) {
           return refused(
             "malformed",
@@ -1042,7 +1113,12 @@ function pictureSubject(
   const frames: CanvasExportPictureFrame[] = [];
   for (const block of document.blocks) {
     if (block.kind !== "design" || block.size === "document") continue;
-    const pages = renderCanvasDesignExportFrames(block, frameTheme);
+    const pages = renderCanvasDesignExportFrames(
+      block,
+      frameTheme,
+      undefined,
+      designFonts?.get(String(block.blockId)),
+    );
     if (pages === undefined) {
       return refused(
         "malformed",
@@ -1073,7 +1149,13 @@ function pictureSubject(
       )
       .map((block) => ({
         blockId: String(block.blockId),
-        html: renderCanvasDesignPage(block, String(block.frames[0]?.frameId ?? ""), []),
+        html: renderCanvasDesignPage(
+          block,
+          String(block.frames[0]?.frameId ?? ""),
+          [],
+          undefined,
+          designFonts?.get(String(block.blockId)),
+        ),
       })),
   };
 }

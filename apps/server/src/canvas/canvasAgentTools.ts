@@ -1573,6 +1573,9 @@ function canvasToolSet(options: {
     | undefined;
   readonly resolveTarget: () => Promise<ResolvedCanvasTarget>;
 }): AppManagedToolSet {
+  // One stable turn identifier across all revisions emitted during this turn so
+  // "Restore before this turn" reverts the entire turn atomically.
+  let agentTurnId: string | undefined;
   return {
     definitions: [
       {
@@ -1971,6 +1974,7 @@ function canvasToolSet(options: {
         providerInstanceId: options.providerInstanceId,
         modelId: options.modelId,
         requestedAuthority: documentAuthority(),
+        turnId: (agentTurnId ??= options.port.uuid()),
       };
       const result =
         placed.presentation === undefined

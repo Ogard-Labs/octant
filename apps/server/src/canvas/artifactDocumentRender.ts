@@ -6,6 +6,7 @@ import {
   type CanvasBlock,
   type CanvasDefinition,
   type CanvasDesignAssetResolution,
+  type CanvasDesignFontFaceResolution,
   type CanvasMockupNode,
   type CanvasNumberFormat,
 } from "@octant/contracts/canvas";
@@ -107,6 +108,8 @@ export interface ArtifactDocumentOptions {
    * over by the person's window. Without it such a design reads as its titles.
    */
   readonly frameTheme?: DesignFrameThemeValues;
+  /** Verified WOFF2 font faces per design block id, resolved by the host for export. */
+  readonly designFonts?: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>>;
 }
 
 export function renderArtifactMarkdown(
@@ -450,7 +453,12 @@ function renderDocument(
   // acknowledgement; a design the export cannot draw reads as its titles.
   const read = (block: CanvasBlock): ReadonlyArray<Piece> =>
     block.kind === "design" && format === "html" && options.frames === "as-written"
-      ? (designFramePieces(block, options.frameTheme, options.images) ?? piecesFor(block, palette))
+      ? (designFramePieces(
+          block,
+          options.frameTheme,
+          options.images,
+          options.designFonts?.get(String(block.blockId)),
+        ) ?? piecesFor(block, palette))
       : block.kind === "mockup" && format === "html" && options.pictures !== "reading"
         ? mockupPagePieces(block)
         : block.kind === "image" &&
@@ -611,7 +619,12 @@ function flowSitePieces(
       (authored) => String(authored.frameId) === String(screen.frameId),
     );
     if (index < 0) continue;
-    const frames = renderCanvasDesignExportFrames(design, options.frameTheme, options.images);
+    const frames = renderCanvasDesignExportFrames(
+      design,
+      options.frameTheme,
+      options.images,
+      options.designFonts?.get(String(design.blockId)),
+    );
     const chosen = frames?.[index];
     if (chosen === undefined) continue;
     writesDesignMarkup = true;
@@ -672,8 +685,9 @@ function flowPieces(
   block: Extract<CanvasBlock, { readonly kind: "design" }>,
   theme: DesignFrameThemeValues | undefined,
   images: CanvasExportImages | undefined,
+  fonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
 ): ReadonlyArray<Piece> | undefined {
-  const frames = renderCanvasDesignExportFrames(block, theme, images);
+  const frames = renderCanvasDesignExportFrames(block, theme, images, fonts);
   if (frames === undefined) return undefined;
   // The file says so when an image that resolved was left out for size, so
   // a placeholder in it is not mistaken for a missing image.
