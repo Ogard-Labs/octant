@@ -21,6 +21,7 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskSlot } from "./AskSlot";
 
 /** A Code thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
@@ -143,23 +144,24 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
   return (
     <>
       {approvals.map((request) => (
-        <CodeApprovalCard
-          actsAsHostPerson={props.actsAsHostPerson === true}
-          authenticator={authenticator}
-          key={String(request.answer.approvalId)}
-          onAccepted={(approvalId) => {
-            setSettled((previous) => {
-              const next = new Set(previous);
-              next.add(approvalId);
-              return next;
-            });
-            void resource.reload();
-          }}
-          onSettled={() => void resource.reload()}
-          request={request}
-          transport={props.transport}
-          watchingOnly={props.watchingOnly === true}
-        />
+        <AskSlot key={String(request.answer.approvalId)}>
+          <CodeApprovalCard
+            actsAsHostPerson={props.actsAsHostPerson === true}
+            authenticator={authenticator}
+            onAccepted={(approvalId) => {
+              setSettled((previous) => {
+                const next = new Set(previous);
+                next.add(approvalId);
+                return next;
+              });
+              void resource.reload();
+            }}
+            onSettled={() => void resource.reload()}
+            request={request}
+            transport={props.transport}
+            watchingOnly={props.watchingOnly === true}
+          />
+        </AskSlot>
       ))}
       {resource.error === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>

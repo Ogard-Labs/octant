@@ -27,6 +27,7 @@ import { decideWithConfirmation, type BiometricAuthenticator } from "../security
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { AskSlot } from "./AskSlot";
 
 export function ServiceOfferCard(props: {
   readonly transport: MobileRemoteTransport;
@@ -46,16 +47,18 @@ export function ServiceOfferCard(props: {
   const offer = useMemo(() => firstShownOffer(listed ?? []), [listed]);
   if (offer === undefined) return null;
   return (
-    <OfferCard
-      key={String(offer.offerId)}
-      authenticator={authenticator}
-      client={client}
-      inProject={inProject}
-      offer={offer}
-      profiles={resource.value?.imageProfiles}
-      reload={resource.reload}
-      stale={resource.error !== undefined}
-    />
+    <AskSlot>
+      <OfferCard
+        key={String(offer.offerId)}
+        authenticator={authenticator}
+        client={client}
+        inProject={inProject}
+        offer={offer}
+        profiles={resource.value?.imageProfiles}
+        reload={resource.reload}
+        stale={resource.error !== undefined}
+      />
+    </AskSlot>
   );
 }
 

@@ -23,6 +23,7 @@ import {
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskSlot } from "./AskSlot";
 
 type Card = ThreadSecretRequestCard;
 type CardField = Card["fields"][number];
@@ -68,13 +69,14 @@ export function ThreadSecretCards(props: ThreadSecretCardsProps) {
     <>
       {(resource.value ?? []).map((card) =>
         card.state === "pending" || card.state === "saving" ? (
-          <SecretCard
-            {...props}
-            card={card}
-            key={card.id}
-            onAnswered={() => void resource.reload()}
-            stale={resource.error !== undefined}
-          />
+          <AskSlot key={card.id}>
+            <SecretCard
+              {...props}
+              card={card}
+              onAnswered={() => void resource.reload()}
+              stale={resource.error !== undefined}
+            />
+          </AskSlot>
         ) : (
           <Text
             key={card.id}

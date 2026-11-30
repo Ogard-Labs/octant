@@ -17,6 +17,7 @@ import {
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { OutsideContentNote } from "./OutsideContentNote";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { AskSlot } from "./AskSlot";
 
 const INPUT_LINES = 6;
 
@@ -105,76 +106,78 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
   const clamped = input.split("\n").length > INPUT_LINES || input.length > INPUT_LINES * 40;
 
   return (
-    <View
-      style={[styles.card, { borderColor: colors.border }]}
-      testID="mobile-extension-tool-approval"
-    >
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-        Allow {pending.mcpToolName}?
-      </Text>
-      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-        Server: {pending.serverName}.
-      </Text>
-      <Text
-        numberOfLines={expanded ? undefined : INPUT_LINES}
-        style={[mobileTypography.caption, { color: colors.textSecondary }]}
-        testID="mobile-extension-tool-approval-input"
+    <AskSlot>
+      <View
+        style={[styles.card, { borderColor: colors.border }]}
+        testID="mobile-extension-tool-approval"
       >
-        {input}
-      </Text>
-      {clamped ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={12}
-          onPress={() => setExpanded((open) => !open)}
-          testID="mobile-extension-tool-approval-show-all"
+        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+          Allow {pending.mcpToolName}?
+        </Text>
+        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+          Server: {pending.serverName}.
+        </Text>
+        <Text
+          numberOfLines={expanded ? undefined : INPUT_LINES}
+          style={[mobileTypography.caption, { color: colors.textSecondary }]}
+          testID="mobile-extension-tool-approval-input"
         >
-          <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-            {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
+          {input}
+        </Text>
+        {clamped ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={12}
+            onPress={() => setExpanded((open) => !open)}
+            testID="mobile-extension-tool-approval-show-all"
+          >
+            <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+              {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
+            </Text>
+          </Pressable>
+        ) : null}
+        {pending.outsideContent === undefined ? null : (
+          <OutsideContentNote outsideContent={pending.outsideContent} />
+        )}
+        {covers === "call" ? null : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {covers === "server"
+              ? MOBILE_COPY.toolApprovalServerDetail
+              : MOBILE_COPY.toolApprovalServerOnThreadDetail}
           </Text>
-        </Pressable>
-      ) : null}
-      {pending.outsideContent === undefined ? null : (
-        <OutsideContentNote outsideContent={pending.outsideContent} />
-      )}
-      {covers === "call" ? null : (
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {covers === "server"
-            ? MOBILE_COPY.toolApprovalServerDetail
-            : MOBILE_COPY.toolApprovalServerOnThreadDetail}
-        </Text>
-      )}
-      {props.watchingOnly === true ? null : (
-        <ApprovalDecisionButtons
-          allowLabel={
-            covers === "server"
-              ? MOBILE_COPY.toolApprovalAllowServer
-              : covers === "server-on-thread"
-                ? MOBILE_COPY.toolApprovalAllowServerOnThread
+        )}
+        {props.watchingOnly === true ? null : (
+          <ApprovalDecisionButtons
+            allowLabel={
+              covers === "server"
+                ? MOBILE_COPY.toolApprovalAllowServer
+                : covers === "server-on-thread"
+                  ? MOBILE_COPY.toolApprovalAllowServerOnThread
+                  : undefined
+            }
+            busy={busy}
+            narrower={
+              canNarrow
+                ? {
+                    label: MOBILE_COPY.toolApprovalAllowToolOnly,
+                    onPress: () => void decide("approved", true),
+                  }
                 : undefined
-          }
-          busy={busy}
-          narrower={
-            canNarrow
-              ? {
-                  label: MOBILE_COPY.toolApprovalAllowToolOnly,
-                  onPress: () => void decide("approved", true),
-                }
-              : undefined
-          }
-          onAllow={() => void decide("approved")}
-          onDeny={() => void decide("denied")}
-        />
-      )}
-      {resource.error === undefined ? null : (
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {MOBILE_COPY.approvalReconnecting}
-        </Text>
-      )}
-      {note === undefined ? null : (
-        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
-      )}
-    </View>
+            }
+            onAllow={() => void decide("approved")}
+            onDeny={() => void decide("denied")}
+          />
+        )}
+        {resource.error === undefined ? null : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {MOBILE_COPY.approvalReconnecting}
+          </Text>
+        )}
+        {note === undefined ? null : (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+        )}
+      </View>
+    </AskSlot>
   );
 }
 

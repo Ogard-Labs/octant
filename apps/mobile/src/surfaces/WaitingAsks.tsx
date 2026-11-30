@@ -1,0 +1,84 @@
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { space, typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
+import { IconButton } from "../ui/IconButton";
+import { AskStackContext } from "./AskSlot";
+
+/**
+ * What waits on the person in a thread, one ask at a time with a count. Each
+ * kind of ask reads and answers its own (an approval, a question, a secret, a
+ * proposal), so three at once drew three cards one under the other and the
+ * first could leave the screen before it was read (maintainer request,
+ * 2026-11-30). Every ask stays mounted, so an answer half written is kept
+ * while another is looked at; the oldest shows first, a newer one never takes
+ * its place, and answering one shows the next.
+ */
+export function WaitingAsks(props: { readonly children: ReactNode }) {
+  const { colors } = useTheme();
+  const [ids, setIds] = useState<ReadonlyArray<string>>([]);
+  const [position, setPosition] = useState(0);
+  const enter = useCallback(
+    (id: string) => setIds((held) => (held.includes(id) ? held : [...held, id])),
+    [],
+  );
+  const leave = useCallback((id: string) => setIds((held) => held.filter((one) => one !== id)), []);
+  // An answered ask leaves, and the next one takes its position.
+  const at = Math.min(position, Math.max(0, ids.length - 1));
+  const shown = ids[at];
+  const stack = useMemo(() => ({ enter, leave, shown }), [enter, leave, shown]);
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        pager: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingLeft: space.md,
+          paddingRight: space.sm,
+        },
+        count: {
+          color: colors.textSecondary,
+          fontSize: typography.section.fontSize,
+          fontWeight: typography.section.fontWeight,
+          fontVariant: ["tabular-nums"],
+        },
+        steps: { flexDirection: "row", alignItems: "center" },
+      }),
+    [colors],
+  );
+  return (
+    <AskStackContext.Provider value={stack}>
+      {ids.length < 2 ? null : (
+        <View style={styles.pager} testID="mobile-thread-asks-pager">
+          <Text accessibilityLiveRegion="polite" style={styles.count}>
+            {MOBILE_COPY.asksWaiting(at + 1, ids.length)}
+          </Text>
+          <View style={styles.steps}>
+            <IconButton
+              accessibilityLabel={MOBILE_COPY.asksPrevious}
+              disabled={at === 0}
+              iconSize={18}
+              name="chevron-back"
+              onPress={() => setPosition(at - 1)}
+              size={44}
+              testID="mobile-thread-asks-previous"
+              variant="ghost"
+            />
+            <IconButton
+              accessibilityLabel={MOBILE_COPY.asksNext}
+              disabled={at === ids.length - 1}
+              iconSize={18}
+              name="chevron-forward"
+              onPress={() => setPosition(at + 1)}
+              size={44}
+              testID="mobile-thread-asks-next"
+              variant="ghost"
+            />
+          </View>
+        </View>
+      )}
+      {props.children}
+    </AskStackContext.Provider>
+  );
+}

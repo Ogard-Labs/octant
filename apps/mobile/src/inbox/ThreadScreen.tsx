@@ -93,6 +93,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
 import { JumpToLatest } from "./thread/JumpToLatest";
+import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
 import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
@@ -920,7 +921,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     thread: draftKey,
     position: props.focusTurnId === undefined ? liveReadingPositions.read(draftKey) : undefined,
   }));
-  // While a turn runs, a reader scrolled up is offered the way back to it.
+  // A reader scrolled up is offered the way back to the newest turn.
   const [awayFromEnd, setAwayFromEnd] = useState(false);
   if (restoring.thread !== draftKey) {
     setRestoring({
@@ -1255,6 +1256,32 @@ export function ThreadScreen(props: ThreadScreenProps) {
     offlineDemo || transport === undefined
       ? []
       : [
+          // What a thread is opened for leads, and stands in the bar itself.
+          ...(selected.mode === "code"
+            ? [
+                {
+                  label: MOBILE_COPY.threadChanges,
+                  icon: "git-branch-outline" as const,
+                  onPress: () => openPanes("review"),
+                  testID: "mobile-thread-changes-open",
+                  bar: true,
+                  // Where the panes have no column of their own, Changes is a
+                  // Code thread's everyday one.
+                  prominent: !usesInspectorColumn,
+                },
+              ]
+            : []),
+          ...(selected.mode === "chat"
+            ? []
+            : [
+                {
+                  label: MOBILE_COPY.threadFiles,
+                  icon: "folder-outline" as const,
+                  onPress: () => openPanes("files"),
+                  testID: "mobile-thread-files-open",
+                  bar: true,
+                },
+              ]),
           ...(threadTools.includes("terminal")
             ? [
                 {
@@ -1320,19 +1347,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     });
                   },
                   testID: "mobile-thread-pull-request-open",
-                },
-              ]
-            : []),
-          ...(selected.mode === "code"
-            ? [
-                {
-                  label: MOBILE_COPY.threadChanges,
-                  icon: "git-branch-outline" as const,
-                  onPress: () => openPanes("review"),
-                  testID: "mobile-thread-changes-open",
-                  // Where the panes have no column of their own, Changes is a
-                  // Code thread's everyday one.
-                  prominent: !usesInspectorColumn,
                 },
               ]
             : []),
@@ -1461,98 +1475,101 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     </>
                   ) : null}
-                  {/* What waits on the person comes last, beside the composer. */}
-                  {offlineDemo || transport === undefined ? null : (
-                    <BrowserApprovalCard
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      threadId={selected.threadId}
-                      threadTitle={title}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
-                  {offlineDemo || transport === undefined ? null : (
-                    <ExtensionToolApprovalCard
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      threadId={selected.threadId}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
-                  {offlineDemo ||
-                  transport === undefined ||
-                  !standing.actsAsHostPerson ||
-                  selected.mode === "chat" ? null : (
-                    <ThreadSecretCards
-                      key={`secrets:${selected.hostId}:${selected.threadId}`}
-                      threadId={selected.threadId}
-                      transport={transport}
-                    />
-                  )}
-                  {offlineDemo || transport === undefined ? null : (
-                    <>
-                      <MemoryProposalCard
-                        key={`memory:${selected.hostId}:${selected.threadId}`}
+                  {/* What waits on the person comes last, beside the composer,
+                      one ask at a time. */}
+                  <WaitingAsks>
+                    {offlineDemo || transport === undefined ? null : (
+                      <BrowserApprovalCard
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        threadId={selected.threadId}
+                        threadTitle={title}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo || transport === undefined ? null : (
+                      <ExtensionToolApprovalCard
                         actsAsHostPerson={standing.actsAsHostPerson}
                         threadId={selected.threadId}
                         transport={transport}
+                        watchingOnly={watchingOnly}
                       />
-                      <RoutineProposalCard
-                        key={`routine:${selected.hostId}:${selected.threadId}`}
-                        actsAsHostPerson={standing.actsAsHostPerson}
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    !standing.actsAsHostPerson ||
+                    selected.mode === "chat" ? null : (
+                      <ThreadSecretCards
+                        key={`secrets:${selected.hostId}:${selected.threadId}`}
                         threadId={selected.threadId}
                         transport={transport}
                       />
-                    </>
-                  )}
-                  {offlineDemo || transport === undefined ? null : (
-                    <NativeHarnessSessionPanel
-                      mode={selected.mode}
-                      threadId={selected.threadId}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
-                  {offlineDemo || transport === undefined || !standing.actsAsHostPerson ? null : (
-                    <ServiceOfferCard
-                      key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                      inProject={selected.projectId !== undefined}
-                      threadId={selected.threadId}
-                      threadKind={`${selected.mode}-thread`}
-                      transport={transport}
-                    />
-                  )}
-                  {offlineDemo ||
-                  transport === undefined ||
-                  selected.mode !== "work" ||
-                  work.thread === undefined ? null : (
-                    <WorkRequestCards
-                      projectId={String(work.thread.projectId)}
-                      threadId={String(work.thread.id)}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
-                  {offlineDemo || transport === undefined || selected.mode !== "code" ? null : (
-                    <CodeApprovalCards
-                      actsAsHostPerson={standing.actsAsHostPerson}
-                      key={`approvals:${selected.hostId}:${selected.threadId}`}
-                      threadId={selected.threadId}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
-                  {offlineDemo ||
-                  transport === undefined ||
-                  (selected.mode !== "chat" && selected.mode !== "code") ? null : (
-                    <PendingQuestionCards
-                      key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
-                      mode={selected.mode}
-                      threadId={selected.threadId}
-                      transport={transport}
-                      watchingOnly={watchingOnly}
-                    />
-                  )}
+                    )}
+                    {offlineDemo || transport === undefined ? null : (
+                      <>
+                        <MemoryProposalCard
+                          key={`memory:${selected.hostId}:${selected.threadId}`}
+                          actsAsHostPerson={standing.actsAsHostPerson}
+                          threadId={selected.threadId}
+                          transport={transport}
+                        />
+                        <RoutineProposalCard
+                          key={`routine:${selected.hostId}:${selected.threadId}`}
+                          actsAsHostPerson={standing.actsAsHostPerson}
+                          threadId={selected.threadId}
+                          transport={transport}
+                        />
+                      </>
+                    )}
+                    {offlineDemo || transport === undefined ? null : (
+                      <NativeHarnessSessionPanel
+                        mode={selected.mode}
+                        threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo || transport === undefined || !standing.actsAsHostPerson ? null : (
+                      <ServiceOfferCard
+                        key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        inProject={selected.projectId !== undefined}
+                        threadId={selected.threadId}
+                        threadKind={`${selected.mode}-thread`}
+                        transport={transport}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    selected.mode !== "work" ||
+                    work.thread === undefined ? null : (
+                      <WorkRequestCards
+                        projectId={String(work.thread.projectId)}
+                        threadId={String(work.thread.id)}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo || transport === undefined || selected.mode !== "code" ? null : (
+                      <CodeApprovalCards
+                        actsAsHostPerson={standing.actsAsHostPerson}
+                        key={`approvals:${selected.hostId}:${selected.threadId}`}
+                        threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    (selected.mode !== "chat" && selected.mode !== "code") ? null : (
+                      <PendingQuestionCards
+                        key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        mode={selected.mode}
+                        threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                  </WaitingAsks>
                   {!offlineDemo &&
                   selected.mode === "code" &&
                   transport !== undefined &&
@@ -1614,8 +1631,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             onScroll={noteScroll}
             style={styles.scroll}
           />
-          {turnLive &&
-          awayFromEnd &&
+          {awayFromEnd &&
           !fullView &&
           !(selected.mode === "code" && code.conversation?.hasLater === true) ? (
             <View pointerEvents="box-none" style={styles.jumpPlace}>

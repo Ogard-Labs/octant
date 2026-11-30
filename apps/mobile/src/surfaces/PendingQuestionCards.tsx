@@ -16,6 +16,7 @@ import {
 } from "../approvals/questionnaireDraft";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { QuestionnaireCard, questionCardAnswerText } from "./QuestionnaireCard";
+import { AskSlot } from "./AskSlot";
 
 /** A Chat or Code question the phone can answer in its thread. */
 export type ThreadPendingQuestion = Extract<
@@ -231,33 +232,34 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
       {questions.map((request) => {
         const key = draftKeyOf(props.transport, request);
         return (
-          <QuestionnaireCard
-            ask={
-              request.questionnaire === undefined
-                ? {
-                    kind: "plain",
-                    prompt: request.text,
-                    options: request.options.map((option) => option.label),
-                  }
-                : { kind: "questionnaire", questionnaire: request.questionnaire }
-            }
-            draftKey={key}
-            key={key}
-            onSend={async (answer) => {
-              try {
-                return await answerThreadQuestion(
-                  props.transport,
-                  request,
-                  questionCardAnswerText(answer),
-                );
-              } finally {
-                void resource.reload();
+          <AskSlot key={key}>
+            <QuestionnaireCard
+              ask={
+                request.questionnaire === undefined
+                  ? {
+                      kind: "plain",
+                      prompt: request.text,
+                      options: request.options.map((option) => option.label),
+                    }
+                  : { kind: "questionnaire", questionnaire: request.questionnaire }
               }
-            }}
-            testID={`mobile-${request.mode}-question`}
-            title={request.text}
-            watchingOnly={props.watchingOnly === true}
-          />
+              draftKey={key}
+              onSend={async (answer) => {
+                try {
+                  return await answerThreadQuestion(
+                    props.transport,
+                    request,
+                    questionCardAnswerText(answer),
+                  );
+                } finally {
+                  void resource.reload();
+                }
+              }}
+              testID={`mobile-${request.mode}-question`}
+              title={request.text}
+              watchingOnly={props.watchingOnly === true}
+            />
+          </AskSlot>
         );
       })}
     </>

@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../design-system/theme";
+import { AskSlot } from "./AskSlot";
+import { WaitingAsks } from "./WaitingAsks";
+
+vi.mock("react-native", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../ui/haptics", () => ({ hapticSelection: () => undefined }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+  ...(await import("../../design-system/GlassSurface")),
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
+
+let mounted: { readonly root: ReturnType<typeof createRoot>; readonly host: HTMLElement } | null =
+  null;
+async function draw(children: ReactNode): Promise<HTMLElement> {
+  if (mounted === null) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted = { root: createRoot(host), host };
+  }
+  const { root, host } = mounted;
+  await act(async () => root.render(createElement(ThemeProvider, null, children)));
+  return host;
+}
+afterEach(async () => {
+  const held = mounted;
+  mounted = null;
+  if (held === null) return;
+  await act(async () => held.root.unmount());
+  held.host.remove();
+});
+
+const ask = (name: string) =>
+  createElement(AskSlot, {
+    key: name,
+    children: createElement("p", { "data-ask": name }, name),
+  });
+const shown = (host: HTMLElement) =>
+  [...host.querySelectorAll<HTMLElement>("[data-ask]")]
+    .filter((node) => node.closest('[data-testid="mobile-thread-ask-aside"]') === null)
+    .map((node) => node.dataset.ask);
+const press = async (host: HTMLElement, id: string) => {
+  const button = host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  if (button === null) throw new Error(`No ${id}.`);
+  await act(async () => button.click());
+};
+
+it("shows the oldest of several asks with its place in the count, and steps to the others", async () => {
+  const host = await draw(
+    createElement(WaitingAsks, { children: [ask("approval"), ask("question"), ask("secret")] }),
+  );
+  expect(shown(host)).toEqual(["approval"]);
+  expect(host.textContent).toContain("1 of 3 waiting on you");
+  // The others keep what was typed into them: they are put aside, not removed.
+  expect(host.querySelectorAll("[data-ask]")).toHaveLength(3);
+
+  await press(host, "mobile-thread-asks-next");
+  expect(shown(host)).toEqual(["question"]);
+  expect(host.textContent).toContain("2 of 3 waiting on you");
+});
+
+it("shows the next ask once the one in view is answered, and no count for the last one", async () => {
+  const host = await draw(
+    createElement(WaitingAsks, { children: [ask("approval"), ask("question")] }),
+  );
+  expect(shown(host)).toEqual(["approval"]);
+
+  await draw(createElement(WaitingAsks, { children: [ask("question")] }));
+  expect(shown(host)).toEqual(["question"]);
+  expect(host.querySelector('[data-testid="mobile-thread-asks-pager"]')).toBeNull();
+});
+
+it("keeps the ask in view when a newer one arrives", async () => {
+  const host = await draw(createElement(WaitingAsks, { children: [ask("approval")] }));
+  await draw(createElement(WaitingAsks, { children: [ask("approval"), ask("question")] }));
+  expect(shown(host)).toEqual(["approval"]);
+  expect(host.textContent).toContain("1 of 2 waiting on you");
+});
+
+it("draws an ask used outside a thread's stack as it is", async () => {
+  const host = await draw([ask("approval"), ask("question")]);
+  expect(shown(host)).toEqual(["approval", "question"]);
+});

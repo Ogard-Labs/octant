@@ -20,6 +20,7 @@ import { decideWithConfirmation, type BiometricAuthenticator } from "../security
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { AskSlot } from "./AskSlot";
 
 export interface AgentProposalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -233,27 +234,29 @@ function ProposalFrame(props: {
   const { colors } = useTheme();
   const caption = { ...mobileTypography.caption, color: colors.textSecondary };
   return (
-    <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{props.summary}</Text>
-      {props.children}
-      {props.detail === undefined ? null : <Text style={caption}>{props.detail}</Text>}
-      {props.props.actsAsHostPerson ? (
-        <ApprovalDecisionButtons
-          allowLabel={props.allowLabel}
-          busy={props.answer.busy || props.stale}
-          denyLabel={props.denyLabel}
-          onAllow={() => props.onDecide("confirm")}
-          onDeny={() => props.onDecide("decline")}
-        />
-      ) : (
-        <Text style={caption}>{MOBILE_COPY.proposalAnswerOnComputer}</Text>
-      )}
-      {props.stale || props.answer.note !== undefined ? (
-        <Text accessibilityLiveRegion="polite" style={caption}>
-          {props.stale ? MOBILE_COPY.approvalReconnecting : props.answer.note}
-        </Text>
-      ) : null}
-    </View>
+    <AskSlot>
+      <View style={[styles.card, { borderColor: colors.border }]} testID={props.testID}>
+        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{props.summary}</Text>
+        {props.children}
+        {props.detail === undefined ? null : <Text style={caption}>{props.detail}</Text>}
+        {props.props.actsAsHostPerson ? (
+          <ApprovalDecisionButtons
+            allowLabel={props.allowLabel}
+            busy={props.answer.busy || props.stale}
+            denyLabel={props.denyLabel}
+            onAllow={() => props.onDecide("confirm")}
+            onDeny={() => props.onDecide("decline")}
+          />
+        ) : (
+          <Text style={caption}>{MOBILE_COPY.proposalAnswerOnComputer}</Text>
+        )}
+        {props.stale || props.answer.note !== undefined ? (
+          <Text accessibilityLiveRegion="polite" style={caption}>
+            {props.stale ? MOBILE_COPY.approvalReconnecting : props.answer.note}
+          </Text>
+        ) : null}
+      </View>
+    </AskSlot>
   );
 }
 
