@@ -651,6 +651,7 @@ export function wireWork(deps: WorkDependencies) {
       ...(deps.threadsWaitingSince === undefined
         ? {}
         : { threadsWaitingSince: deps.threadsWaitingSince }),
+      runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
       persistence,
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       projects: projectService,

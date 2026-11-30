@@ -1,4 +1,5 @@
 import type { ThreadLiveStep } from "@octant/contracts";
+import type { SidebarThreadRowEnvironment } from "./SidebarThreadRowContent";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
 
@@ -9,6 +10,23 @@ export interface WorkingRowLine {
 }
 
 const NOT_WORKING: WorkingRowLine = {};
+
+/**
+ * Resolves where a thread executes (remote server alias or local computer),
+ * used when the Environment field is shown on sidebar thread rows.
+ */
+export function useThreadRowEnvironment(
+  projectId: unknown,
+  localLabel = "This computer",
+): SidebarThreadRowEnvironment {
+  const server = useServerCodeProjects();
+  const id = projectId === undefined ? undefined : String(projectId);
+  const remoteHost =
+    serverCodeProjectFor(server.projects, id)?.serverName ??
+    serverCodeProjectFor(server.workProjects, id)?.serverName;
+  if (remoteHost !== undefined) return { label: remoteHost, kind: "remote" };
+  return { label: localLabel, kind: "local" };
+}
 
 /**
  * The plain-words line every Working row carries under its title: the live

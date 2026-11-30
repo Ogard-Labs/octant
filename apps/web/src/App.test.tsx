@@ -3954,11 +3954,8 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-    const branchSwitch = await screen.findByRole("checkbox", {
-      name: "Branch on Projects rows",
-    });
-    expect(branchSwitch).toBeChecked();
-    await user.click(branchSwitch);
+    await user.click(await screen.findByRole("button", { name: "Customize Projects rows" }));
+    await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
     const defaults = settingsPastFirstRun().sidebarRowProperties;
     expect(shellApi.execute).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -3972,6 +3969,7 @@ describe("App", () => {
       }),
     );
 
+    await user.click(screen.getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
     await waitFor(() =>
       expect(
@@ -3981,13 +3979,13 @@ describe("App", () => {
       ).toBeNull(),
     );
 
-    // The saved choice comes back with the page, so the switch is a persisted
+    // The saved choice comes back with the page, so the layout is a persisted
     // setting rather than renderer state that dies with the surface.
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
-    const saved = await screen.findByRole("checkbox", { name: "Branch on Projects rows" });
-    expect(saved).not.toBeChecked();
-    await user.click(saved);
+    await user.click(await screen.findByRole("button", { name: "Customize Projects rows" }));
+    await user.click(await screen.findByRole("button", { name: "Show Branch" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
     await waitFor(() =>
       expect(

@@ -6049,6 +6049,12 @@ function LaunchedShell(
               : { pullRequests: thread.pullRequestSummaries }),
             ...(thread.touchedIssues === undefined ? {} : { touchedIssues: thread.touchedIssues }),
             ...(thread.linkedIssues === undefined ? {} : { linkedIssues: thread.linkedIssues }),
+            ...(thread.runningTerminalCount === undefined
+              ? {}
+              : { runningTerminalCount: thread.runningTerminalCount }),
+            ...(thread.runningSubagentCount === undefined
+              ? {}
+              : { runningSubagentCount: thread.runningSubagentCount }),
             ...(thread.followUp === undefined ? {} : { followUp: thread.followUp }),
             ...(thread.unread === undefined ? {} : { unread: thread.unread }),
             ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),

@@ -1359,6 +1359,10 @@ export const ChatNavigationThread = Schema.Struct({
   ...ThreadLimitedFields,
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
+  /** Running child subagents owned by this thread; omitted when zero. */
+  runningSubagentCount: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
+  ),
 });
 export type ChatNavigationThread = typeof ChatNavigationThread.Type;
 

@@ -1493,6 +1493,25 @@ html[data-octant-native-host="true"] .sidebar__chrome {
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
+  .sidebar-navigation__thread-state[data-display="with-label"] {
+  inline-size: auto;
+  min-inline-size: 50px;
+}
+
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
+  .sidebar-navigation__thread-copy[data-custom-layout="true"]
+  :is(
+    .sidebar-navigation__thread-line:not([data-line="top"])
+      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+    .sidebar-navigation__thread-main
+      > :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state):not(:last-child)
+  ) {
+  inline-size: auto;
+  min-inline-size: 0;
+  justify-content: flex-start;
+}
+
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
   .sidebar-navigation__thread-main:not(
     :has(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state)
   )::after {
@@ -1524,14 +1543,15 @@ html[data-octant-native-host="true"] .sidebar__chrome {
       .sidebar-navigation__thread-context
     ):not(:has(.sidebar-navigation__thread-lineage))
     .sidebar-navigation__thread-context
-    > .sidebar-navigation__thread-provider {
+    > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
     justify-content: flex-end;
     margin-inline-start: 0;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-context
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+      :has(.sidebar-navigation__thread-context),
+      :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
     ):not(:has(.sidebar-navigation__thread-lineage))
     .sidebar-navigation__thread-actions {
     right: var(--oct-nav-inset);
@@ -1546,7 +1566,7 @@ html[data-octant-native-host="true"] .sidebar__chrome {
       :has([data-popup-open])
     )
     .sidebar-navigation__thread-context
-    > .sidebar-navigation__thread-provider {
+    > .sidebar-navigation__thread-provider:last-child {
     opacity: 0;
   }
 }
@@ -1611,13 +1631,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* The Project's mark on a row is 12px, the size of the line's other glyphs, so
    the quiet line reads as one run of small marks and words under the title.
    Its two letters are decoration beside the name that follows them. */
-.sidebar-navigation__thread-context :is(.project-mark, .project-icon) {
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
+  :is(.project-mark, .project-icon) {
   width: 12px;
   height: 12px;
   border-radius: 3px;
 }
 
-.sidebar-navigation__thread-context .project-mark__letters {
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) .project-mark__letters {
   scale: 0.66;
 }
 
@@ -1647,7 +1668,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .sidebar-navigation__thread-project,
-.sidebar-navigation__thread-checkout {
+.sidebar-navigation__thread-checkout,
+.sidebar-navigation__thread-environment {
   display: inline-flex;
   min-width: 0;
   flex: 0 1 auto;
@@ -1658,23 +1680,112 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--thread-line-context);
 }
 
+.sidebar-navigation__thread-project-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-navigation__thread-project-icon + .sidebar-navigation__thread-project {
+  margin-inline-start: calc(var(--oct-space-1) - var(--oct-space-2));
+}
+
 .sidebar-navigation__thread-checkout {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
 }
 
 .sidebar-navigation__thread-project > svg,
-.sidebar-navigation__thread-checkout > svg {
+.sidebar-navigation__thread-checkout > svg,
+.sidebar-navigation__thread-environment > svg {
   flex: none;
   color: var(--oct-muted);
 }
 
 .sidebar-navigation__thread-project-label,
-.sidebar-navigation__thread-checkout-label {
+.sidebar-navigation__thread-checkout-label,
+.sidebar-navigation__thread-environment-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-navigation__thread-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+  /* A spacer sits inside a flex line that already applies gap: var(--oct-space-2)
+     between siblings; pulling its leading edge back by one gap keeps the minimum
+     separation between flanking fields equal to a single gap when text truncates. */
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
+.sidebar-navigation__thread-spacer:first-child {
+  margin-inline-start: 0;
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+}
+
+.sidebar-navigation__thread-live-group {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.sidebar-navigation__thread-pinned-status {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* Custom slot-based row layout: explicit spacers own horizontal alignment so
+   items placed side-by-side stay together and items after a spacer pin right. */
+.sidebar-navigation__thread-copy[data-custom-layout="true"] .sidebar-navigation__thread-title {
+  flex: 0 1 auto;
+}
+
+.sidebar-navigation__thread-copy[data-custom-layout="true"]
+  :is(
+    .sidebar-navigation__thread-state,
+    .sidebar-navigation__thread-when,
+    .sidebar-navigation__thread-provider
+  ) {
+  margin-inline-start: 0;
+}
+
+.sidebar-navigation__thread-copy[data-custom-layout="true"]
+  .sidebar-navigation__thread-main
+  > :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when)
+  + .sidebar-navigation__thread-provider {
+  margin-inline-start: var(--oct-space-1);
+}
+
+.sidebar-navigation__thread-title[data-title-lines="two-lines"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.sidebar-navigation__thread-line[data-title-lines="two-lines"] {
+  align-items: flex-start;
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"] .sidebar-navigation__thread-line {
+  min-height: var(--thread-line-context);
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"]
+  .sidebar-navigation__thread-line[data-title-lines="one-line"] {
+  min-height: var(--thread-line-title);
+}
+
+.sidebar-navigation__thread-copy[data-row-height="uniform"]
+  .sidebar-navigation__thread-line[data-title-lines="two-lines"] {
+  min-height: calc(var(--thread-line-title) * 2);
 }
 
 /* A running turn's step in plain words takes the third line's room and gives
@@ -2007,15 +2118,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 /* The age and the status give their place to the actions, so neither is ever
-   drawn over the other. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):hover
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has([aria-expanded="true"])
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has([data-popup-open])
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
+   drawn over the other. On custom layouts, only the trailing item on the top
+   line shares the hover-action slot so time/status moved left or onto another
+   line stays visible. */
+.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+    :hover,
+    :focus-within,
+    :has([aria-expanded="true"]),
+    :has([data-popup-open])
+  )
+  :is(
+    .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
+      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
+    .sidebar-navigation__thread-copy[data-custom-layout="true"]
+      .sidebar-navigation__thread-main
+      > :is(
+        .sidebar-navigation__thread-when,
+        .sidebar-navigation__thread-state,
+        .sidebar-navigation__thread-pinned-status
+      ):last-child
+  ) {
   opacity: 0;
 }
 
@@ -3906,6 +4028,24 @@ form > .work-composer-adapter__attachments {
 
 .sidebar-navigation__thread-pr-mark:is([data-pr-state="draft"], [data-pr-state="unknown"]) {
   color: var(--oct-pr-draft);
+}
+
+.sidebar-navigation__thread-pr-checks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="passing"] {
+  color: var(--oct-success-fg);
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="failing"] {
+  color: var(--oct-danger-fg);
+}
+
+.sidebar-navigation__thread-pr-checks[data-checks="pending"] {
+  color: var(--oct-warn-fg);
 }
 
 /* A stack's layers and a thread's issues: a muted glyph and a number in the

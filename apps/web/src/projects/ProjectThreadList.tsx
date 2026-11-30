@@ -46,7 +46,8 @@ import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import { threadRowFileDrop } from "./sidebarRowDrop";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { SidebarThreadTabsContext } from "../shell/sidebarThreadTabs";
-import { useSidebarRowProperties } from "../shell/sidebarRowProperties";
+import { useSidebarRowLayout, useSidebarRowProperties } from "../shell/sidebarRowProperties";
+import { sidebarRowLayoutHasField } from "@octant/domain";
 import {
   groupCoordinatorThreads,
   groupThreadsByCheckout,
@@ -59,7 +60,7 @@ import { useMinuteClock } from "./minuteClock";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarThreadRowContent, sidebarThreadRowLabel } from "./SidebarThreadRowContent";
 import { NO_THREAD_ROW_STATE, sidebarThreadStatusIcon, threadRowState } from "./threadRowState";
-import { useWorkingRowLine } from "./useWorkingRowLine";
+import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
   ThreadCoordinatorMenuItems,
@@ -607,6 +608,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     followUpParent !== undefined &&
     props.lineageThreads.some((thread) => thread.threadId === followUpParent);
   const shows = useSidebarRowProperties();
+  const rowLayout = useSidebarRowLayout();
+  const environment = useThreadRowEnvironment(props.thread.projectId);
   const now = useMinuteClock();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
   const projectName = props.projectNameForThread?.(props.thread);
@@ -650,8 +653,31 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
 
   const activity = threadRowActivity(props.thread);
   const unread = activity === "unread" || props.thread.unread === true;
+  const showsTimeAndStatus =
+    rowLayout === undefined
+      ? shows.lastUpdated
+      : sidebarRowLayoutHasField(rowLayout, "time-and-status");
+  const showsStatus = rowLayout === undefined ? shows.status : true;
+  const showsLiveStep =
+    rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "live-step");
+  const showsBranch =
+    rowLayout === undefined ? shows.branch : sidebarRowLayoutHasField(rowLayout, "branch");
+  const showsPullRequest =
+    rowLayout === undefined
+      ? shows.pullRequest
+      : sidebarRowLayoutHasField(rowLayout, "pull-request");
+  const showsIssues =
+    rowLayout === undefined
+      ? shows.pullRequest
+      : sidebarRowLayoutHasField(rowLayout, "linked-issues");
+  const showsEnvironment =
+    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "environment");
+  const showsTerminals =
+    rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
+  const showsSubagents =
+    rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-subagents");
   // Working outranks every other status, so the row's activity alone says it.
-  const workingLine = useWorkingRowLine(props.thread, shows.status && activity === "working");
+  const workingLine = useWorkingRowLine(props.thread, showsLiveStep && activity === "working");
   if (props.isRenaming) {
     return (
       <ThreadRenameField
@@ -661,18 +687,28 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       />
     );
   }
-  const rowPullRequest = shows.pullRequest ? props.thread.pullRequests?.items[0] : undefined;
+  const rowPullRequest = showsPullRequest ? props.thread.pullRequests?.items[0] : undefined;
   const morePullRequests = morePullRequestsThanTheFirst(props.thread.pullRequests);
-  const rowCounts = shows.pullRequest ? threadRowCounts(props.thread) : NO_THREAD_ROW_COUNTS;
+  const rawCounts =
+    showsPullRequest || showsIssues ? threadRowCounts(props.thread) : NO_THREAD_ROW_COUNTS;
+  const rowCounts = {
+    ...(showsPullRequest && rawCounts.stack !== undefined ? { stack: rawCounts.stack } : {}),
+    ...(showsIssues && rawCounts.issueKey !== undefined ? { issueKey: rawCounts.issueKey } : {}),
+    ...(showsIssues && rawCounts.issueCount !== undefined
+      ? { issueCount: rawCounts.issueCount }
+      : {}),
+  };
   const rowCheckout =
-    shows.branch && props.hideCheckoutFact !== true ? props.thread.checkoutChip : undefined;
+    showsBranch && props.hideCheckoutFact !== true ? props.thread.checkoutChip : undefined;
+  const rowTerminalCount = showsTerminals ? props.thread.runningTerminalCount : undefined;
+  const rowSubagentCount = showsSubagents ? props.thread.runningSubagentCount : undefined;
   // A snoozed row says when it comes back, not when it was last touched; a row
   // whose snooze ended says so until it is opened, because it reappears where
   // it was rather than at the top. Hiding Last updated hides the timestamp,
   // never the wake time: a rested thread that never says when it returns reads
   // as one that is simply gone.
-  const rowAge = threadRowAgeFact(props.thread, shows.lastUpdated, now);
-  const rowState = shows.status
+  const rowAge = threadRowAgeFact(props.thread, showsTimeAndStatus, now);
+  const rowState = showsStatus
     ? threadRowState({
         activity,
         unread,
@@ -692,9 +728,12 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       aria-current={props.activeThreadId === rowId ? "page" : undefined}
       aria-label={sidebarThreadRowLabel({
         title: props.thread.title,
+        ...(showsEnvironment ? { environment: environment.label } : {}),
         ...(rowCheckout === undefined ? {} : { branch: rowCheckout.label }),
         ...(rowPullRequest === undefined ? {} : { pullRequest: rowPullRequest, morePullRequests }),
         ...rowCounts,
+        ...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount }),
+        ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
         ...(rowAge === undefined ? {} : { age: rowAge.title ?? rowAge.label }),
@@ -738,6 +777,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       variant="bare"
     >
       <SidebarThreadRowContent
+        {...(rowLayout === undefined ? {} : { layout: rowLayout })}
+        {...(showsEnvironment ? { environment } : {})}
         {...(rowAge === undefined || rowState.state !== undefined ? {} : { age: rowAge })}
         {...(rowCheckout === undefined ? {} : { checkout: rowCheckout })}
         {...(props.thread.coordinator === true ? { coordinator: true } : {})}
@@ -747,6 +788,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(props.thread.provider === undefined ? {} : { provider: props.thread.provider })}
         {...(rowPullRequest === undefined ? {} : { pullRequest: rowPullRequest, morePullRequests })}
         {...rowCounts}
+        {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
+        {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
         threadId={props.thread.threadId}

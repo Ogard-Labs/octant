@@ -2911,4 +2911,31 @@ describe("home card activity preservation", () => {
     const replacement = defaultShellSettings();
     expect(replaceShellSettings(current, replacement).homeCards.activity).toBeUndefined();
   });
+
+  it("keeps saved sidebarRowLayouts when an older client rewrites the settings document", () => {
+    const savedLayouts = {
+      projects: {
+        lines: {
+          top: [{ kind: "field" as const, field: "title" as const, display: "two-lines" as const }],
+          middle: [],
+          bottom: [],
+        },
+        rowHeight: "uniform" as const,
+      },
+      activity: {
+        lines: {
+          top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
+          middle: [],
+          bottom: [],
+        },
+        rowHeight: "fit" as const,
+      },
+    };
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      sidebarRowLayouts: savedLayouts,
+    };
+    const replacement: ShellSettings = defaultShellSettings();
+    expect(replaceShellSettings(current, replacement).sidebarRowLayouts).toEqual(savedLayouts);
+  });
 });

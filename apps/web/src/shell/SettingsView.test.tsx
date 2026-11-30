@@ -1297,69 +1297,33 @@ describe("SettingsView", () => {
     navigateTo("Sidebar");
 
     expect(screen.getByRole("heading", { name: "Thread rows" })).toBeVisible();
-    expect(screen.getByRole("columnheader", { name: "Projects" })).toBeVisible();
-    expect(screen.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Customize Projects rows" }));
+    expect(screen.getByRole("heading", { name: "Sidebar thread rows" })).toBeVisible();
+    // A Projects row sits under its Project, so it offers no Project icon or name.
+    expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show Project name" })).toBeNull();
 
-    // The tree starts with branch, pull request, age, and status; the feed
-    // with the Project name, age, and status.
-    for (const name of [
-      "Branch on Projects rows",
-      "Pull request on Projects rows",
-      "Last updated on Projects rows",
-      "Status on Projects rows",
-      "Project on Activity rows",
-      "Last updated on Activity rows",
-      "Status on Activity rows",
-    ]) {
-      expect(screen.getByRole("checkbox", { name })).toBeChecked();
-    }
-    for (const name of ["Branch on Activity rows", "Pull request on Activity rows"]) {
-      expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
-    }
-    // A Projects row sits under its Project, so it offers no Project detail.
-    expect(screen.queryByRole("checkbox", { name: "Project on Projects rows" })).toBeNull();
+    // Hiding Branch on Projects rows leaves Activity untouched and keeps legacy properties in sync.
+    await user.click(screen.getByRole("button", { name: "Hide Branch" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sidebarRowProperties: expect.objectContaining({
+          projects: expect.objectContaining({ branch: false, pullRequest: true }),
+          activity: expect.objectContaining({ project: true, branch: false }),
+        }),
+      }),
+    );
 
-    // Turning the Projects branch off leaves every Activity value as it was.
-    await user.click(screen.getByRole("checkbox", { name: "Branch on Projects rows" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      sidebarRowProperties: {
-        projects: {
-          project: false,
-          branch: false,
-          pullRequest: true,
-          lastUpdated: true,
-          status: true,
-        },
-        activity: {
-          project: true,
-          branch: false,
-          pullRequest: false,
-          lastUpdated: true,
-          status: true,
-        },
-      },
-    });
-
-    // Turning the Activity age off says nothing about the Projects rows.
-    await user.click(screen.getByRole("checkbox", { name: "Last updated on Activity rows" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      sidebarRowProperties: {
-        projects: {
-          project: false,
-          branch: true,
-          pullRequest: true,
-          lastUpdated: true,
-          status: true,
-        },
-        activity: {
-          project: true,
-          branch: false,
-          pullRequest: false,
-          lastUpdated: false,
-          status: true,
-        },
-      },
-    });
+    // Switching to Activity & Status edits Activity rows independently.
+    await user.click(screen.getByRole("button", { name: "Activity & Status" }));
+    await user.click(screen.getByRole("button", { name: "Hide Time and status" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sidebarRowProperties: expect.objectContaining({
+          activity: expect.objectContaining({ lastUpdated: false }),
+        }),
+      }),
+    );
   });
 
   it("keeps a saved glass level while exposing the generic effective opaque fallback note", () => {
@@ -1718,12 +1682,12 @@ describe("SettingsView", () => {
     ).toHaveFocus();
   });
 
-  it("lands an old Appearance link to one thread-row detail on its checkbox in the Sidebar grid", () => {
+  it("lands an old Appearance link to one thread-row detail on its Customize control in Sidebar settings", () => {
     renderSettings({
       initialDeepLink: { section: "appearance", setting: "sidebar-activity-branch" },
     });
     expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Branch on Activity rows" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Customize Activity & Status rows" })).toHaveFocus();
   });
 
   it("deep-links search results into the theme editor and to Reset appearance", () => {

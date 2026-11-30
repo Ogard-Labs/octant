@@ -395,6 +395,178 @@ export const DEFAULT_SIDEBAR_ROW_PROPERTIES: SidebarRowProperties = {
   activity: { project: true, branch: false, pullRequest: false, lastUpdated: true, status: true },
 };
 
+export const SIDEBAR_ROW_LINE_KEYS = ["top", "middle", "bottom"] as const;
+export const SidebarRowLineKey = Schema.Literals(SIDEBAR_ROW_LINE_KEYS);
+export type SidebarRowLineKey = typeof SidebarRowLineKey.Type;
+
+export const SidebarRowTitleDisplay = Schema.Literals(["one-line", "two-lines"]);
+export type SidebarRowTitleDisplay = typeof SidebarRowTitleDisplay.Type;
+
+export const SidebarRowItemDisplay = Schema.Literals(["icon-and-name", "icon-only", "name-only"]);
+export type SidebarRowItemDisplay = typeof SidebarRowItemDisplay.Type;
+
+export const SidebarRowTimeDisplay = Schema.Literals(["compact", "with-label"]);
+export type SidebarRowTimeDisplay = typeof SidebarRowTimeDisplay.Type;
+
+export const SidebarRowPullRequestDisplay = Schema.Literals([
+  "icon-and-number",
+  "icon-only",
+  "with-checks",
+]);
+export type SidebarRowPullRequestDisplay = typeof SidebarRowPullRequestDisplay.Type;
+
+export const SidebarRowHeightMode = Schema.Literals(["fit", "uniform"]);
+export type SidebarRowHeightMode = typeof SidebarRowHeightMode.Type;
+
+export const SIDEBAR_ROW_FIELD_IDS = [
+  "title",
+  "time-and-status",
+  "project-icon",
+  "project-name",
+  "environment",
+  "branch",
+  "pull-request",
+  "linked-issues",
+  "running-terminals",
+  "running-subagents",
+  "provider",
+  "live-step",
+] as const;
+export const SidebarRowFieldId = Schema.Literals(SIDEBAR_ROW_FIELD_IDS);
+export type SidebarRowFieldId = typeof SidebarRowFieldId.Type;
+
+/**
+ * One token placed on a sidebar thread row line: either a flexible spacer or a
+ * specific thread fact with its display style where applicable.
+ */
+export const SidebarRowSlotItem = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("spacer") }),
+  Schema.Struct({
+    kind: Schema.Literal("field"),
+    field: Schema.Literal("title"),
+    display: SidebarRowTitleDisplay,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("field"),
+    field: Schema.Literals(["environment", "branch"]),
+    display: SidebarRowItemDisplay,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("field"),
+    field: Schema.Literal("time-and-status"),
+    display: Schema.optional(SidebarRowTimeDisplay),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("field"),
+    field: Schema.Literal("pull-request"),
+    display: Schema.optional(SidebarRowPullRequestDisplay),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("field"),
+    field: Schema.Literals([
+      "project-icon",
+      "project-name",
+      "linked-issues",
+      "running-terminals",
+      "running-subagents",
+      "provider",
+      "live-step",
+    ]),
+  }),
+]);
+export type SidebarRowSlotItem = typeof SidebarRowSlotItem.Type;
+
+/** Upper bound per line so a corrupt or hostile store stays bounded. */
+export const MAX_SIDEBAR_ROW_ITEMS_PER_LINE = 16;
+
+export const SidebarRowLines = Schema.Struct({
+  top: Schema.Array(SidebarRowSlotItem).check(Schema.isMaxLength(MAX_SIDEBAR_ROW_ITEMS_PER_LINE)),
+  middle: Schema.Array(SidebarRowSlotItem).check(
+    Schema.isMaxLength(MAX_SIDEBAR_ROW_ITEMS_PER_LINE),
+  ),
+  bottom: Schema.Array(SidebarRowSlotItem).check(
+    Schema.isMaxLength(MAX_SIDEBAR_ROW_ITEMS_PER_LINE),
+  ),
+});
+export type SidebarRowLines = typeof SidebarRowLines.Type;
+
+/**
+ * Where each fact appears on a sidebar thread row, and whether rows size to
+ * their populated lines (`fit`) or share a uniform height (`uniform`).
+ *
+ * `title` is required on one of the three lines so a row cannot become blank,
+ * and no field may appear more than once across the three lines.
+ */
+export const SidebarRowLayout = Schema.Struct({
+  lines: SidebarRowLines,
+  rowHeight: SidebarRowHeightMode,
+}).check(
+  Schema.makeFilter(
+    (layout) => {
+      const seen = new Set<string>();
+      for (const line of [layout.lines.top, layout.lines.middle, layout.lines.bottom]) {
+        for (const item of line) {
+          if (item.kind !== "field") continue;
+          if (seen.has(item.field)) return false;
+          seen.add(item.field);
+        }
+      }
+      return seen.has("title");
+    },
+    { message: "A sidebar row layout includes title once and never repeats a field." },
+  ),
+);
+export type SidebarRowLayout = typeof SidebarRowLayout.Type;
+
+/** Separate row layouts for the Projects tree and flat Activity/Status views. */
+export const SidebarRowLayouts = Schema.Struct({
+  projects: SidebarRowLayout,
+  activity: SidebarRowLayout,
+});
+export type SidebarRowLayouts = typeof SidebarRowLayouts.Type;
+
+export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
+  projects: {
+    lines: {
+      top: [
+        { kind: "field", field: "title", display: "one-line" },
+        { kind: "spacer" },
+        { kind: "field", field: "time-and-status" },
+      ],
+      middle: [
+        { kind: "field", field: "branch", display: "icon-and-name" },
+        { kind: "field", field: "pull-request" },
+        { kind: "field", field: "linked-issues" },
+        { kind: "spacer" },
+        { kind: "field", field: "running-terminals" },
+        { kind: "field", field: "running-subagents" },
+        { kind: "field", field: "provider" },
+      ],
+      bottom: [{ kind: "field", field: "live-step" }],
+    },
+    rowHeight: "fit",
+  },
+  activity: {
+    lines: {
+      top: [
+        { kind: "field", field: "title", display: "one-line" },
+        { kind: "spacer" },
+        { kind: "field", field: "time-and-status" },
+      ],
+      middle: [
+        { kind: "field", field: "project-icon" },
+        { kind: "field", field: "project-name" },
+        { kind: "spacer" },
+        { kind: "field", field: "running-terminals" },
+        { kind: "field", field: "running-subagents" },
+        { kind: "field", field: "provider" },
+      ],
+      bottom: [{ kind: "field", field: "live-step" }],
+    },
+    rowHeight: "fit",
+  },
+};
+
 /** How the Code sidebar offers its saved project views: a dropdown or inline icon buttons. */
 export const ProjectViewSwitcherPresentation = Schema.Literals(["dropdown", "inline"]);
 export type ProjectViewSwitcherPresentation = typeof ProjectViewSwitcherPresentation.Type;
@@ -1314,6 +1486,12 @@ export const ShellSettings = Schema.Struct({
       })),
     ),
   ),
+  /**
+   * Slot-based layout for each sidebar view's thread rows. Absent on stores
+   * saved before the layout customizer shipped; readers derive the effective
+   * layout from `sidebarRowProperties` and `showThreadProviderIcons`.
+   */
+  sidebarRowLayouts: Schema.optional(SidebarRowLayouts),
   // Navigator settings section. A store persisted before Navigator shipped
   // decodes to the empty section — both roles absent — which the snapshot
   // reports as `unconfigured` rather than inventing a default model.

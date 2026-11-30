@@ -781,6 +781,9 @@ export function replaceShellSettings(
     ...(replacement.threadTitles === undefined && current.threadTitles !== undefined
       ? { threadTitles: current.threadTitles }
       : {}),
+    ...(replacement.sidebarRowLayouts === undefined && current.sidebarRowLayouts !== undefined
+      ? { sidebarRowLayouts: current.sidebarRowLayouts }
+      : {}),
     // An older client replacing the whole document writes order and
     // visibility but no activity section; dropping the stored choices would
     // silently reset pins the person made on a newer client.

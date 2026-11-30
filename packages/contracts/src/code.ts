@@ -2307,6 +2307,14 @@ export const CodeNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** Running terminals owned by this thread; omitted when zero so idle rows carry nothing extra. */
+  runningTerminalCount: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
+  ),
+  /** Running child subagents owned by this thread; omitted when zero. */
+  runningSubagentCount: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
+  ),
 });
 export type CodeNavigationRuntime = typeof CodeNavigationRuntime.Type;
 

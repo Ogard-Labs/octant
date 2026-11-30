@@ -9,6 +9,7 @@ const MOVED_SETTINGS: ReadonlyArray<{
   readonly from: SettingsSectionId;
   readonly setting: string;
   readonly to: SettingsSectionId;
+  readonly toSetting?: string;
 }> = [
   { from: "host", setting: "host-automation-notifications", to: "general" },
   // Worktree controls and inventories moved from Code into their own page once
@@ -45,16 +46,46 @@ const MOVED_SETTINGS: ReadonlyArray<{
     "mode-switcher",
     "thread-provider-icons",
     "sidebar-background",
+  ].map((setting) => ({ from: "appearance" as const, setting, to: "sidebar" as const })),
+  ...[
     "sidebar-projects-branch",
     "sidebar-projects-pull-request",
     "sidebar-projects-last-updated",
     "sidebar-projects-status",
+  ].flatMap((setting) => [
+    {
+      from: "appearance" as const,
+      setting,
+      to: "sidebar" as const,
+      toSetting: "sidebar-projects-rows",
+    },
+    {
+      from: "sidebar" as const,
+      setting,
+      to: "sidebar" as const,
+      toSetting: "sidebar-projects-rows",
+    },
+  ]),
+  ...[
     "sidebar-activity-project",
     "sidebar-activity-branch",
     "sidebar-activity-pull-request",
     "sidebar-activity-last-updated",
     "sidebar-activity-status",
-  ].map((setting) => ({ from: "appearance" as const, setting, to: "sidebar" as const })),
+  ].flatMap((setting) => [
+    {
+      from: "appearance" as const,
+      setting,
+      to: "sidebar" as const,
+      toSetting: "sidebar-activity-rows",
+    },
+    {
+      from: "sidebar" as const,
+      setting,
+      to: "sidebar" as const,
+      toSetting: "sidebar-activity-rows",
+    },
+  ]),
   { from: "host", setting: "data-map", to: "data" },
   { from: "host", setting: "thread-retention", to: "data" },
   // Permissions held fifty settings; the counts and waits that bound what an
@@ -159,5 +190,7 @@ export function currentSettingsLink(link: SettingsDeepLink): SettingsDeepLink {
   );
   const section = moved === undefined ? link.section : moved.to;
   const merged = MERGED_PAGES[section] ?? section;
-  return merged === link.section ? link : { ...link, section: merged };
+  const setting = moved?.toSetting ?? link.setting;
+  if (merged === link.section && setting === link.setting) return link;
+  return { ...link, section: merged, ...(setting === undefined ? {} : { setting }) };
 }

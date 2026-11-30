@@ -205,6 +205,12 @@ import {
   SettingsState,
   type SettingsOutlineEntry,
 } from "../settings/primitives";
+import {
+  resolveSidebarRowLayouts,
+  setSidebarRowProviderVisibility,
+  sidebarRowLayoutHasField,
+  sidebarRowPropertiesFromLayouts,
+} from "@octant/domain";
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
 import { WorkSettingsView } from "../work/WorkSettingsView";
 import type { WorkSettingsController } from "../work/useWorkSettings";
@@ -3620,9 +3626,19 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               <OctantSwitch
                 checked={props.settings.showThreadProviderIcons}
                 label="Provider icons in thread list"
-                onCheckedChange={(showThreadProviderIcons) =>
-                  props.onSettingsChange({ showThreadProviderIcons })
-                }
+                onCheckedChange={(showThreadProviderIcons) => {
+                  const nextLayouts =
+                    props.settings.sidebarRowLayouts === undefined
+                      ? undefined
+                      : setSidebarRowProviderVisibility(
+                          props.settings.sidebarRowLayouts,
+                          showThreadProviderIcons,
+                        );
+                  props.onSettingsChange({
+                    showThreadProviderIcons,
+                    ...(nextLayouts === undefined ? {} : { sidebarRowLayouts: nextLayouts }),
+                  });
+                }}
               />
             </SettingRow>
           ) : null}
@@ -3663,14 +3679,26 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
         </div>
       </SettingsSection>
       <SettingsSection
-        description="What each thread row shows. Hidden details leave no gap."
+        description="Choose what each thread row shows, where it sits, and whether rows share one height."
         title="Thread rows"
       >
         <div className="settings-panel__body">
           <SidebarRowDetailsSettings
             focusedSetting={focusedSetting}
-            onChange={(sidebarRowProperties) => props.onSettingsChange({ sidebarRowProperties })}
-            value={props.settings.sidebarRowProperties}
+            onChange={(sidebarRowLayouts) =>
+              props.onSettingsChange({
+                sidebarRowLayouts,
+                sidebarRowProperties: sidebarRowPropertiesFromLayouts(sidebarRowLayouts),
+                showThreadProviderIcons:
+                  sidebarRowLayoutHasField(sidebarRowLayouts.projects, "provider") ||
+                  sidebarRowLayoutHasField(sidebarRowLayouts.activity, "provider"),
+              })
+            }
+            value={resolveSidebarRowLayouts({
+              sidebarRowLayouts: props.settings.sidebarRowLayouts,
+              sidebarRowProperties: props.settings.sidebarRowProperties,
+              showThreadProviderIcons: props.settings.showThreadProviderIcons,
+            })}
           />
         </div>
       </SettingsSection>

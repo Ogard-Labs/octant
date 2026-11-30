@@ -1,6 +1,11 @@
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { DEFAULT_SIDEBAR_ROW_PROPERTIES, type SidebarRowProperties } from "@octant/contracts/shell";
+import {
+  DEFAULT_SIDEBAR_ROW_LAYOUTS,
+  DEFAULT_SIDEBAR_ROW_PROPERTIES,
+  type SidebarRowLayouts,
+  type SidebarRowProperties,
+} from "@octant/contracts/shell";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
@@ -29,6 +34,7 @@ type Arrangement = "Status" | "Project tree" | "Activity feed";
 // findByRole's 1s default timeout on the first menu open.
 beforeAll(async () => {
   await import("./ProjectViewFilterMenuItems");
+  await import("../settings/SidebarRowLayoutDialog");
 });
 
 // The arrangement is the first group of the list's filter menu; with no
@@ -2300,7 +2306,8 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await screen.findByRole("menuitem", { name: "Lifecycle" });
+    const lifecycle = await screen.findByRole("menuitem", { name: "Lifecycle" });
+    await waitFor(() => expect(lifecycle).toHaveFocus());
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await waitFor(() =>
       expect(screen.getByRole("menuitemradio", { name: "Project" })).toHaveFocus(),
@@ -3350,19 +3357,26 @@ describe("ProjectSidebarSection row property visibility", () => {
    * the submenu's own update path can be observed.
    */
   function ControlledSidebar() {
-    const [rowProperties, setRowProperties] = useState(DEFAULT_SIDEBAR_ROW_PROPERTIES);
-    return <ProjectSidebarSection {...sidebarProps(rowProperties, setRowProperties)} />;
+    const [rowLayouts, setRowLayouts] = useState<SidebarRowLayouts>(DEFAULT_SIDEBAR_ROW_LAYOUTS);
+    return (
+      <ProjectSidebarSection
+        {...sidebarProps()}
+        onRowLayoutsChange={setRowLayouts}
+        rowLayouts={rowLayouts}
+      />
+    );
   }
 
   function renderSidebar(rowProperties?: SidebarRowProperties) {
     return render(<ProjectSidebarSection {...sidebarProps(rowProperties)} />);
   }
 
-  async function openPropertyMenu(user: ReturnType<typeof userEvent.setup>) {
+  async function openRowCustomizer(user: ReturnType<typeof userEvent.setup>) {
     const trigger = screen.getByRole("button", { name: /Project view filters/ });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(await screen.findByRole("menuitem", { name: "Property visibility" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Customize thread rows…" }));
+    await screen.findByRole("heading", { name: "Sidebar thread rows" });
   }
 
   it("names an available fork parent in activity thread details", async () => {
@@ -3527,14 +3541,13 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(within(feedRow).getByText("2h")).toBeVisible();
   });
 
-  it("edits only the view the submenu names when the host record changes", async () => {
+  it("edits only the active view's row layout from the sidebar customizer dialog", async () => {
     const user = userEvent.setup();
     render(<ControlledSidebar />);
 
-    await openPropertyMenu(user);
-    expect(await screen.findByText("Shown on Projects rows")).toBeVisible();
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Pull request" }));
-    await user.keyboard("{Escape}{Escape}");
+    await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Hide Pull request" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() =>
       expect(
@@ -3552,11 +3565,10 @@ describe("ProjectSidebarSection row property visibility", () => {
     ).toBeVisible();
     expect(within(screen.getByRole("button", { name: /Planning/ })).queryByText("#12")).toBeNull();
 
-    await openPropertyMenu(user);
-    expect(await screen.findByText("Shown on Activity rows")).toBeVisible();
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Project" }));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Pull request" }));
-    await user.keyboard("{Escape}{Escape}");
+    await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Hide Project name" }));
+    await user.click(screen.getByRole("button", { name: "Show Pull request" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
       const feedRow = screen.getByRole("button", { name: /Planning/ });
@@ -3573,24 +3585,28 @@ describe("ProjectSidebarSection row property visibility", () => {
     ).toBeVisible();
   });
 
-  it("clears and restores every property the view can carry in one action", async () => {
+  it("resets a customized view back to its default row layout", async () => {
     const user = userEvent.setup();
     render(<ControlledSidebar />);
 
-    await openPropertyMenu(user);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Hide all" }));
+    await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Hide Pull request" }));
+    await user.click(screen.getByRole("button", { name: "Hide Branch" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Planning/ })).queryByText("#12"),
       ).toBeNull(),
     );
-    const stripped = screen.getByRole("button", { name: /Planning/ });
-    expect(within(stripped).queryByText("feature/sidebar")).toBeNull();
-    expect(within(stripped).queryByText("2h")).toBeNull();
-    expect(stripped.querySelector(".sidebar-navigation__thread-state")).toBeNull();
+    expect(
+      within(screen.getByRole("button", { name: /Planning/ })).queryByText("feature/sidebar"),
+    ).toBeNull();
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Show all" }));
+    await openRowCustomizer(user);
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Planning/ })).getByText("#12"),

@@ -4643,8 +4643,24 @@ describe("CodeOperationService terminal readers", () => {
     const access = new Promise<void>((resolve) => {
       letThrough = resolve;
     });
+    let finishLaunch: () => void = () => undefined;
+    const launchGate = new Promise<void>((resolve) => {
+      finishLaunch = resolve;
+    });
     const { service, terminals } = readerFixture({}, { access });
+    const baseLaunch = terminals.launch.getMockImplementation();
+    terminals.launch.mockImplementation(async () => {
+      await launchGate;
+      if (baseLaunch !== undefined) return baseLaunch();
+      return {
+        terminalId: ids.terminal,
+        status: "running",
+        canRerun: false,
+        transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
+      };
+    });
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBeUndefined();
     const starting = service.execute(ids.window, {
       kind: "start-terminal",
       operationId: ids.operation,
@@ -4655,10 +4671,16 @@ describe("CodeOperationService terminal readers", () => {
     });
     // Still resolving the thread's access: no owner exists yet.
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(true);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBe(1);
     expect(service.threadTerminalRunning("12121212-1212-4212-8212-121212121212")).toBe(false);
     letThrough();
+    await vi.waitFor(() => expect(terminals.launch).toHaveBeenCalledTimes(1));
+    // Owner is registered while launch is still pending: must still count once, never twice.
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBe(1);
+    finishLaunch();
     await starting;
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(true);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBe(1);
     terminals.attach.mockReturnValue({
       terminalId: ids.terminal,
       status: "exited",
@@ -4666,6 +4688,7 @@ describe("CodeOperationService terminal readers", () => {
       transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
     } as never);
     expect(service.threadTerminalRunning(String(ids.thread))).toBe(false);
+    expect(service.runningTerminalCounts().get(String(ids.thread))).toBeUndefined();
   });
 
   it("keeps sending a terminal's output to the reader that was already following it", async () => {

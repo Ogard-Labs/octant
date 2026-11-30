@@ -176,6 +176,7 @@ export * from "./webSearchPolicy";
 export * from "./providerWebSearchPolicy";
 export * from "./replyDetailPolicy";
 export * from "./shellPolicy";
+export * from "./sidebarRowLayoutPolicy";
 export * from "./sidebarThreadStatusPolicy";
 export * from "./speechPolicy";
 export * from "./imageSourcePolicy";

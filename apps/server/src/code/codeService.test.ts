@@ -904,6 +904,50 @@ describe("CodeService reads", () => {
     expect(approval.runtime[0]).toMatchObject({ awaitingInput: true, awaitingKind: "approval" });
   });
 
+  it("reports running terminal and subagent counts only when positive", async () => {
+    const busy = thread();
+    const idle = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
+    const fixture = serviceFixture({
+      threads: [busy, idle],
+      runningSubagentCounts: () => new Map([[String(busy.id), 2]]),
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) =>
+      threadId === busy.id
+        ? [
+            {
+              work: decodeCodeRuntimeWork({
+                id: testUuid(41),
+                threadId,
+                kind: "terminal",
+                state: "running",
+                updatedAt: now,
+              }),
+              firstSequence: 1,
+            },
+            {
+              work: decodeCodeRuntimeWork({
+                id: testUuid(42),
+                threadId,
+                kind: "terminal",
+                state: "completed",
+                updatedAt: now,
+              }),
+              firstSequence: 2,
+            },
+          ]
+        : [],
+    );
+
+    const { runtime } = await fixture.service.navigation(ids.window);
+    expect(runtime[0]).toMatchObject({
+      threadId: busy.id,
+      runningTerminalCount: 1,
+      runningSubagentCount: 2,
+    });
+    expect(runtime[1]).not.toHaveProperty("runningTerminalCount");
+    expect(runtime[1]).not.toHaveProperty("runningSubagentCount");
+  });
+
   it.each(["waiting", "ambiguous"] as const)(
     "does not say a thread whose last work is %s asks the person anything, so it can stay snoozed",
     async (state) => {
@@ -7348,6 +7392,7 @@ function serviceFixture(
     readonly awaitsHarnessApproval?: CodeServiceOptions["awaitsHarnessApproval"];
     readonly threadsWaitingSince?: CodeServiceOptions["threadsWaitingSince"];
     readonly turnAwaiting?: CodeServiceOptions["turnAwaiting"];
+    readonly runningSubagentCounts?: CodeServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CodeServiceOptions["forkMergeBack"];
     readonly forkConversation?: CodeServiceOptions["forkConversation"];
     readonly recordExternalContentIngestion?: CodeServiceOptions["recordExternalContentIngestion"];
@@ -7501,6 +7546,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.runningSubagentCounts === undefined
+      ? {}
+      : { runningSubagentCounts: options.runningSubagentCounts }),
     ...(options.forkMergeBack === undefined ? {} : { forkMergeBack: options.forkMergeBack }),
     ...(options.isProviderModelAllowed === undefined
       ? {}

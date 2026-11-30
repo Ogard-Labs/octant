@@ -658,6 +658,10 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
    * person, and for a settled or archived thread.
    */
   waitingSince: Schema.optional(UtcTimestamp),
+  /** Running child subagents owned by this thread; omitted when zero. */
+  runningSubagentCount: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
+  ),
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
 

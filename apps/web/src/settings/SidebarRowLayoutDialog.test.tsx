@@ -1,0 +1,123 @@
+import { DEFAULT_SIDEBAR_ROW_LAYOUTS, type SidebarRowLayouts } from "@octant/contracts/shell";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { SidebarRowLayoutDialog, type SidebarRowPreviewThread } from "./SidebarRowLayoutDialog";
+
+function ControlledDialog(props: {
+  readonly initialView?: "activity" | "projects";
+  readonly onClose?: () => void;
+  readonly previewThreads?: ReadonlyArray<SidebarRowPreviewThread>;
+}) {
+  const [layouts, setLayouts] = useState<SidebarRowLayouts>(DEFAULT_SIDEBAR_ROW_LAYOUTS);
+  return (
+    <SidebarRowLayoutDialog
+      {...(props.initialView === undefined ? {} : { initialView: props.initialView })}
+      layouts={layouts}
+      onChange={setLayouts}
+      onClose={props.onClose ?? vi.fn()}
+      open
+      {...(props.previewThreads === undefined ? {} : { previewThreads: props.previewThreads })}
+    />
+  );
+}
+
+describe("SidebarRowLayoutDialog", () => {
+  it("updates the live preview when items move out of Hidden and change display style", async () => {
+    const user = userEvent.setup();
+    render(<ControlledDialog initialView="activity" />);
+
+    const preview = screen.getByRole("region", { name: "Row preview" });
+    expect(within(preview).queryByText("Studio Mac")).toBeNull();
+
+    // Reveal Environment on the row and confirm it appears in the live preview.
+    await user.click(screen.getByRole("button", { name: "Show Environment" }));
+    expect(within(preview).getAllByText("Studio Mac").length).toBeGreaterThan(0);
+
+    // Switch Environment to Icon only and verify the text name disappears from the preview.
+    await user.click(screen.getByRole("combobox", { name: "Environment display" }));
+    await user.click(await screen.findByRole("option", { name: "Icon only" }));
+    expect(within(preview).queryByText("Studio Mac")).toBeNull();
+    expect(within(preview).getAllByRole("img", { name: "Studio Mac" }).length).toBeGreaterThan(0);
+  });
+
+  it("toggles row height mode, adds and removes spacers, and resets the active view", async () => {
+    const user = userEvent.setup();
+    render(<ControlledDialog initialView="activity" />);
+
+    const sameHeight = screen.getByRole("radio", { name: /Same height/ });
+    const fitEach = screen.getByRole("radio", { name: /Fit each thread/ });
+    expect(fitEach).toHaveAttribute("aria-checked", "true");
+    await user.click(sameHeight);
+    expect(sameHeight).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen
+        .getByRole("region", { name: "Row preview" })
+        .querySelector('[data-row-height="uniform"]'),
+    ).not.toBeNull();
+
+    const middleBefore = screen.getAllByRole("button", {
+      name: "Remove spacer from middle line",
+    }).length;
+    await user.click(screen.getByRole("button", { name: "Spacer" }));
+    expect(screen.getAllByRole("button", { name: "Remove spacer from middle line" })).toHaveLength(
+      middleBefore + 1,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(fitEach).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("button", { name: "Remove spacer from middle line" })).toHaveLength(
+      middleBefore,
+    );
+  });
+
+  it("applies presets, edits hidden display before showing, shifts in-line, copies views, and previews live threads", async () => {
+    const user = userEvent.setup();
+    render(
+      <ControlledDialog
+        initialView="activity"
+        previewThreads={[
+          {
+            id: "real-1",
+            title: "My actual sidebar thread",
+            projectName: "real-repo",
+            environment: { label: "This computer", kind: "local" },
+          },
+        ]}
+      />,
+    );
+
+    const preview = screen.getByRole("region", { name: "Row preview" });
+    expect(within(preview).queryByText("My actual sidebar thread")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(within(preview).getByText("My actual sidebar thread")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sample" }));
+
+    // Edit Environment display while it is still hidden, then reveal it and verify Icon only persists.
+    await user.click(screen.getByRole("combobox", { name: "Environment display" }));
+    await user.click(await screen.findByRole("option", { name: "Icon only" }));
+    await user.click(screen.getByRole("button", { name: "Show Environment" }));
+    expect(within(preview).queryByText("Studio Mac")).toBeNull();
+    expect(within(preview).getAllByRole("img", { name: "Studio Mac" }).length).toBeGreaterThan(0);
+
+    // Apply Detailed preset: Time and status renders labels ("Working 4m") and PR shows checks.
+    await user.click(screen.getByRole("button", { name: "Detailed" }));
+    expect(within(preview).getByText("Working 4m")).toBeInTheDocument();
+    expect(preview.querySelector('[data-checks="passing"]')).not.toBeNull();
+
+    // Shift Project name left past Project icon within the middle line.
+    await user.click(screen.getByRole("button", { name: "Move Project name left" }));
+    const middleZone = screen.getByLabelText("Middle line");
+    const middleFields = Array.from(middleZone.querySelectorAll("[data-field]")).map((el) =>
+      el.getAttribute("data-field"),
+    );
+    expect(middleFields.slice(0, 2)).toEqual(["project-name", "project-icon"]);
+
+    // Switch to Projects and copy from Activity & Status: Project fields are stripped cleanly.
+    await user.click(screen.getByRole("button", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Copy from Activity & Status" }));
+    expect(within(preview).getByText("Working 4m")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
+  });
+});

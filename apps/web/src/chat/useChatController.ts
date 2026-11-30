@@ -283,6 +283,9 @@ export function useChatController(options: ChatControllerOptions) {
   const [liveTurnByThread, setLiveTurnByThread] = useState<ReadonlyMap<string, LiveTurnFacts>>(
     new Map(),
   );
+  const [subagentsByThread, setSubagentsByThread] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
   const [sequenceByThread, setSequenceByThread] = useState<ReadonlyMap<string, number>>(new Map());
   const [updatedAtByThread, setUpdatedAtByThread] = useState<ReadonlyMap<string, string>>(
     new Map(),
@@ -446,6 +449,19 @@ export function useChatController(options: ChatControllerOptions) {
         if (sameLiveTurn(current.get(key), live)) continue;
         if (live === undefined) next.delete(key);
         else next.set(key, live);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setSubagentsByThread((current) => {
+      let changed = false;
+      const next = new Map(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const count = thread.runningSubagentCount;
+        if (current.get(key) === count) continue;
+        if (count === undefined || count <= 0) next.delete(key);
+        else next.set(key, count);
         changed = true;
       }
       return changed ? next : current;
@@ -969,6 +985,9 @@ export function useChatController(options: ChatControllerOptions) {
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
           ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+          ...(subagentsByThread.get(String(thread.id)) === undefined
+            ? {}
+            : { runningSubagentCount: subagentsByThread.get(String(thread.id)) }),
         });
       }
     }
@@ -988,6 +1007,7 @@ export function useChatController(options: ChatControllerOptions) {
     liveTurnByThread,
     markedUnreadThreads,
     readCursors,
+    subagentsByThread,
     sequenceByThread,
     updatedAtByThread,
   ]);

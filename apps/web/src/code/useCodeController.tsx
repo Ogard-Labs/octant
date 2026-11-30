@@ -232,6 +232,10 @@ export interface CodeThreadNavigationItem {
   readonly limited?: ThreadUsageLimited;
   /** Between turns the thread waits on a pull request, since this time. */
   readonly waitingSince?: string;
+  /** Running terminals owned by this thread; absent when zero. */
+  readonly runningTerminalCount?: number;
+  /** Running child subagents owned by this thread; absent when zero. */
+  readonly runningSubagentCount?: number;
   readonly executionPolicy: CodeThread["executionPolicy"];
   readonly lifecycle: CodeThread["lifecycle"];
   readonly projectId: CodeThread["projectId"];
@@ -2605,6 +2609,8 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly liveStep?: ThreadLiveStep;
         readonly limited?: ThreadUsageLimited;
         readonly waitingSince?: string;
+        readonly runningTerminalCount?: number;
+        readonly runningSubagentCount?: number;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -2621,6 +2627,12 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
         ...(entry.touchedIssues === undefined ? {} : { touchedIssues: entry.touchedIssues }),
         ...(entry.linkedIssues === undefined ? {} : { linkedIssues: entry.linkedIssues }),
+        ...(entry.runningTerminalCount !== undefined && entry.runningTerminalCount > 0
+          ? { runningTerminalCount: entry.runningTerminalCount }
+          : {}),
+        ...(entry.runningSubagentCount !== undefined && entry.runningSubagentCount > 0
+          ? { runningSubagentCount: entry.runningSubagentCount }
+          : {}),
       });
     }
     return byThread;
@@ -2699,6 +2711,12 @@ export function useCodeController(options: CodeControllerOptions) {
               ? {}
               : { touchedIssues: runtime.touchedIssues }),
             ...(runtime?.linkedIssues === undefined ? {} : { linkedIssues: runtime.linkedIssues }),
+            ...(runtime?.runningTerminalCount === undefined
+              ? {}
+              : { runningTerminalCount: runtime.runningTerminalCount }),
+            ...(runtime?.runningSubagentCount === undefined
+              ? {}
+              : { runningSubagentCount: runtime.runningSubagentCount }),
             ...(thread.pinned === true ? { pinned: true } : {}),
             ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
