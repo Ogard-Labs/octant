@@ -82,23 +82,36 @@ export function useProjectIcon(
   );
   useEffect(() => {
     if (key === undefined || transport === undefined || projectId === undefined) return;
+    const ask = () => {
+      held.set(key, { kind: "asking" });
+      void readMobileProjectIcon(transport, projectId).then((icon) => {
+        const uri = icon.status === "found" ? drawableProjectIcon(icon, Platform.OS) : undefined;
+        held.set(
+          key,
+          icon.status === "unavailable"
+            ? { kind: "unasked", at: Date.now() }
+            : uri === undefined
+              ? { kind: "none" }
+              : { kind: "icon", uri },
+        );
+        changed();
+      });
+    };
     const now = held.get(key);
-    if (now !== undefined && (now.kind !== "unasked" || Date.now() - now.at < RETRY_AFTER_MS))
-      return;
-    held.set(key, { kind: "asking" });
-    void readMobileProjectIcon(transport, projectId).then((icon) => {
-      const uri = icon.status === "found" ? drawableProjectIcon(icon, Platform.OS) : undefined;
-      held.set(
-        key,
-        icon.status === "unavailable"
-          ? { kind: "unasked", at: Date.now() }
-          : uri === undefined
-            ? { kind: "none" }
-            : { kind: "icon", uri },
-      );
-      changed();
-    });
-  }, [key, projectId, transport]);
+    if (now === undefined) return ask();
+    if (now.kind !== "unasked") return;
+    // A computer that could not be asked is asked again when its wait is over.
+    // Nothing else brings the row back here: its transport stays the same one
+    // across a reconnect, so without the timer the letters stayed for good.
+    const timer = setTimeout(
+      () => {
+        if (held.get(key)?.kind === "unasked") ask();
+      },
+      Math.max(0, RETRY_AFTER_MS - (Date.now() - now.at)),
+    );
+    return () => clearTimeout(timer);
+    // `state` is read so the wait starts when the answer arrives.
+  }, [key, projectId, state, transport]);
   return state?.kind === "icon" ? state.uri : undefined;
 }
 
