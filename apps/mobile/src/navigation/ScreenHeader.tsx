@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
@@ -10,6 +10,7 @@ import type {
 } from "@react-navigation/native-stack";
 import type { ParamListBase } from "@react-navigation/native";
 import { MOBILE_COPY } from "../copy";
+import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { ToolbarButton } from "../ui/NativeChrome";
 import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
@@ -53,7 +54,10 @@ export interface ScreenHeaderAction {
  * menu, so a long title keeps its room: at 402 points a Code thread's four
  * buttons left its title ten letters. A place keeps every action as a button,
  * since its short name stands at the leading edge, and two actions stay two
- * buttons, since a menu of one would cost a tap and save no room.
+ * buttons, since a menu of one would cost a tap and save no room. Android and
+ * the browser fold the same way, into a More button that lists the rest in a
+ * sheet: with every action a button, a Code thread's title kept 110 points of
+ * a 390-point bar ("Polish the …").
  */
 export function barActions(
   actions: ReadonlyArray<ScreenHeaderAction>,
@@ -112,7 +116,8 @@ export function ScreenHeader(props: {
   const pad = Platform.OS === "ios" && Platform.isPad;
   const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
   const { buttons, menu } = barActions(actions ?? [], props.place === true);
-  const items = ios ? buttons.length + (menu.length === 0 ? 0 : 1) : (actions?.length ?? 0);
+  const items = buttons.length + (menu.length === 0 ? 0 : 1);
+  const [menuOpen, setMenuOpen] = useState(false);
   // The bar is as wide as the stack it belongs to, which in a split layout is a
   // column and not the window: sized from the window, a title ran past the list
   // column's bar. The stack measures itself; no view is added to the screen,
@@ -252,18 +257,26 @@ export function ScreenHeader(props: {
         ? { unstable_headerRightItems: barItems }
         : {
             headerRight: () =>
-              actions === undefined || actions.length === 0 ? null : (
+              buttons.length === 0 ? null : (
                 <View style={styles.actions}>
-                  {actions.map((action) => (
+                  {buttons.map((action) => (
                     <ToolbarButton
                       accessibilityLabel={action.label}
                       icon={action.icon}
                       key={action.label}
-                      onPress={action.onPress}
+                      onPress={() => run(action.label)}
                       {...(action.disabled === undefined ? {} : { disabled: action.disabled })}
                       {...(action.testID === undefined ? {} : { testID: action.testID })}
                     />
                   ))}
+                  {menu.length === 0 ? null : (
+                    <ToolbarButton
+                      accessibilityLabel={MOBILE_COPY.screenMoreActions}
+                      icon="ellipsis-horizontal"
+                      onPress={() => setMenuOpen(true)}
+                      testID="mobile-header-more"
+                    />
+                  )}
                 </View>
               ),
           }),
@@ -311,5 +324,30 @@ export function ScreenHeader(props: {
     navigation.setOptions(options);
     // `shown` stands for every value the options draw, `buttons` and `menu` included.
   }, [leading, leadingTitles, navigation, shown, styles]);
-  return null;
+  // iOS lists the folded actions in the bar's own menu and draws nothing here:
+  // the system finds the list under its bar only as the screen's first view.
+  if (ios || menu.length === 0) return null;
+  return (
+    <MoreMenuSheet
+      label={MOBILE_COPY.screenMoreActions}
+      onClose={() => setMenuOpen(false)}
+      open={menuOpen}
+      sections={[
+        {
+          id: "page",
+          items: menu.map((action) => ({
+            id: action.testID ?? action.label,
+            label: action.label,
+            icon: action.icon,
+            disabled: action.disabled === true,
+            onPress: () =>
+              handlers.current.actions
+                ?.find((current) => current.label === action.label)
+                ?.onPress(),
+          })),
+        },
+      ]}
+      testID="mobile-header-more"
+    />
+  );
 }

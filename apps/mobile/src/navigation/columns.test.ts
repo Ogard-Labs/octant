@@ -8,6 +8,7 @@ import {
   listColumnWidth,
   showsColumns,
   showsInspectorColumn,
+  sidebarOverlaysStage,
 } from "./columns";
 
 const appSource = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,6 +22,19 @@ describe("list, thread, and inspector columns", () => {
     expect(showsColumns(951)).toBe(true);
     expect(listColumnWidth(951)).toBe(361);
     expect(listColumnWidth(669)).toBe(300);
+  });
+
+  it("keeps the list beside the stage wherever a phone's width is left for the stage", () => {
+    // The trailing controls take 72 points.
+    // An iPad mini upright, a large phone on its side, iPhone Duo's inner screen on its side.
+    expect(sidebarOverlaysStage(744, 72)).toBe(false);
+    expect(sidebarOverlaysStage(844, 72)).toBe(false);
+    expect(sidebarOverlaysStage(951, 72)).toBe(false);
+    // iPhone Duo's inner screen upright and the narrowest window with columns.
+    expect(sidebarOverlaysStage(669, 72)).toBe(true);
+    expect(sidebarOverlaysStage(640, 72)).toBe(true);
+    // An 11-inch iPad upright with the inspector open beside the thread.
+    expect(sidebarOverlaysStage(834, 72 + inspectorColumnWidth(834))).toBe(true);
   });
 
   it("shows an inspector column where width permits and keeps sheets on narrower windows", () => {

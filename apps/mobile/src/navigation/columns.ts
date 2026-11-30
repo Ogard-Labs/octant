@@ -29,9 +29,21 @@ export const SIDEBAR_SEARCH_CLEARANCE = 84;
 
 /**
  * Narrowest the stage may be beside the sidebar; below it the sidebar slides
- * over the stage instead.
+ * over the stage instead. It is a phone's width, which every thread and page
+ * is already drawn for: at 480 an iPad mini upright, a foldable's inner
+ * screen and a large phone on its side each showed one column with a drawer
+ * over it, on a screen that holds the list and the thread together.
  */
-export const STAGE_MIN_WIDTH = 480;
+export const STAGE_MIN_WIDTH = 360;
+
+/**
+ * Whether the sidebar slides over the stage: beside it, with `taken` points
+ * gone to the trailing controls and any inspector, the stage would be
+ * narrower than a phone.
+ */
+export function sidebarOverlaysStage(width: number, taken: number): boolean {
+  return width - listColumnWidth(width) - taken < STAGE_MIN_WIDTH;
+}
 
 /** Narrowest stage that holds two threads side by side. */
 export const BESIDE_MIN_WIDTH = 760;

@@ -383,7 +383,7 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("slides the sidebar over the stage on a narrow iPad window and steps it aside once a thread opens", async () => {
+  it("keeps the list beside the open thread on an iPad mini held upright", async () => {
     const page = document.documentElement;
     const width = page.clientWidth;
     const resize = (value: number) => {
@@ -393,6 +393,32 @@ describe("the phone's navigation", () => {
     resize(744);
     try {
       await render();
+      expect(seen("mobile-sidebar-scrim")).toBeUndefined();
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")?.textContent).toBe("code");
+      expect(seen("mobile-pad-sidebar")).toBeDefined();
+      expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
+  it("opens a narrow window on the overview, slides the sidebar over it when a place is chosen, and steps it aside once a thread opens", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    // A foldable's inner screen held upright.
+    resize(669);
+    try {
+      await render();
+      // The overview is what the app opens on, with no drawer over it.
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("mobile-sidebar-scrim")).toBeUndefined();
+      expect(seen("mobile-pad-sidebar")).toBeUndefined();
+      await press("mobile-tab-threads");
       expect(seen("mobile-sidebar-scrim")).toBeDefined();
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");

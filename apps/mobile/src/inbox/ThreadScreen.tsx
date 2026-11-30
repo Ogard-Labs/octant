@@ -1025,6 +1025,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           maxWidth: 760,
           width: "100%",
           alignSelf: "center",
+          // The browser build's list is not a flex row's child, so it centres
+          // by its margins: without them a wide stage held the transcript at
+          // its leading edge under a centred composer.
+          marginLeft: "auto",
+          marginRight: "auto",
         },
         composerColumn: {
           width: "100%",
