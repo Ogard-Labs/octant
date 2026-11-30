@@ -429,6 +429,36 @@ describe("owner devices administering a spoke", () => {
     ]);
   });
 
+  it("tells an owner device who the owners here are without an unlock, and tells nobody else", async () => {
+    const { network, hub, spoke, phone, authenticator } = await startOwnerWorld();
+    const tablet = await startTablet(network);
+    const read = (device: HubTestHost) =>
+      ownerCall({ device, network, target: spoke, route: HUB_OWNER_ROUTES.owners, method: "GET" });
+
+    // Before this spoke lists the phone, the phone is a member like any other.
+    expect((await read(phone)).json).toEqual({ status: "refused", kind: "not-an-owner" });
+    listAsOwner(spoke, phone, authenticator);
+    spoke.spoke.setOwnerRequiresUnlock(phone.hostId, true, window);
+
+    const listed = await read(phone);
+    expect(listed.status).toBe(200);
+    expect(listed.json).toEqual({
+      owners: [
+        {
+          memberId: phone.hostId,
+          name: phone.name,
+          identityKeyFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+          unlockKeyFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+          requiresUnlock: true,
+        },
+      ],
+    });
+    // Names and fingerprints only: the unlock key itself stays on the host.
+    expect(JSON.stringify(listed.json)).not.toContain("unlockPublicKey");
+    expect((await read(hub)).status).toBe(403);
+    expect((await read(tablet)).status).not.toBe(200);
+  });
+
   it("lets an owner device with a fresh unlock add another owner, and remove one", async () => {
     const { network, hub, spoke, phone, authenticator } = await startOwnerWorld();
     listAsOwner(spoke, phone, authenticator);

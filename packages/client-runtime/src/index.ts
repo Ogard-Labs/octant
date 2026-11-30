@@ -82,6 +82,7 @@ export * from "./pairedBrowserControlClient";
 export * from "./ownerMergeUnlock";
 export * from "./desktopOwnerUnlock";
 export * from "./ownerAlerts";
+export * from "./ownerDevices";
 export * from "./ownerThreadMove";
 export { base64UrlEncode } from "./hubLinkSigning";
 export * from "./remoteListenerTrust";
