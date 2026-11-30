@@ -13,7 +13,9 @@ import {
 } from "@octant/contracts";
 import type { AppleExecutionContext, AppleToolchainService } from "./apple/appleToolchainService";
 import type { SimulatorScreenWatch } from "./apple/desktopSimulatorDevicePort";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import { authenticateRoutePrincipal } from "./principalRouteContext";
+import { eventActorForPrincipal } from "./principalEventActor";
+import type { ClientPrincipal } from "./clientPrincipal";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -98,12 +100,15 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
       return failure("invalid", "Apple toolchain request is invalid.", 400, origin);
     }
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       return failure(
         error instanceof WindowAuthorityError ? "unauthorized" : "invalid",
@@ -144,7 +149,7 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
     }
     let envelope: AppleRpcEnvelope;
     try {
-      envelope = decodeAppleRpcEnvelope(body.value);
+      envelope = actingAs(decodeAppleRpcEnvelope(body.value), principal);
     } catch {
       return failure("invalid", "Apple toolchain request is invalid.", 400, origin);
     }
@@ -238,6 +243,23 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
  * A live view is a read of the destination, authorized like a screenshot:
  * the window must hold the thread and checkout, and no approval is asked.
  */
+/**
+ * A paired device's Simulator action is recorded as that device, whatever
+ * its body says: the pane names the person at a window, and a device must
+ * not be journaled as them. A window's own request keeps the actor it sent.
+ */
+function actingAs(envelope: AppleRpcEnvelope, principal: ClientPrincipal): AppleRpcEnvelope {
+  if (principal.kind !== "remote-device" || envelope.kind !== "apple-action-request") {
+    return envelope;
+  }
+  const request = envelope.request;
+  if (!("requestedBy" in request) || request.requestedBy === undefined) return envelope;
+  return decodeAppleRpcEnvelope({
+    ...envelope,
+    request: { ...request, requestedBy: eventActorForPrincipal(principal) },
+  });
+}
+
 async function handleScreenStreamRequest(input: {
   readonly body: unknown;
   readonly origin: string | null;
