@@ -961,6 +961,12 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));
 }
 
+/* Settings' rail the same way: its content's 8px and its title's 8px, so the
+   name stands over "Settings" and the page icons under it. */
+.settings-view__sidebar > .sidebar__application-identity {
+  padding-inline: calc(var(--oct-space-2) + var(--oct-space-2));
+}
+
 .sidebar__native-leading {
   display: flex;
   min-width: 0;

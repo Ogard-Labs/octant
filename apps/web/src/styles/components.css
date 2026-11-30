@@ -678,6 +678,21 @@ html[data-octant-desktop-window="true"]:not(
   -webkit-backdrop-filter: none;
 }
 
+/* A dialog opened over the Settings sheet is solid too. The window behind a
+   dialog is blurred past reading, which is what lets a dialog be 66% of its
+   fill; the sheet is not one of those layers, so its rows and headings stood
+   sharp behind the dialog and read through every line of it (seen in the
+   desktop app, 2026-11-30: the thread rows editor over Settings › Sidebar). */
+html[data-octant-native-host="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  ):has(.octant-sheet__popup[data-open])
+  .octant-dialog__popup.octant-dialog__popup {
+  background: var(--octant-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* A popup grows out of the point it is anchored to; a dialog has no anchor
    and settles about its own centre. */
 :is(

@@ -191,7 +191,7 @@ describe("window glass", () => {
     expect(Number(alpha)).toBeGreaterThanOrEqual(92);
   });
 
-  it("dims and softens the window behind Settings in every window and behind a dialog in the desktop app, and draws the sheet solid", () => {
+  it("dims and softens the window behind Settings in every window and behind a dialog in the desktop app, and draws the sheet and a dialog over it solid", () => {
     const css = read("styles/components.css");
     // One rule softens the window for both: Settings in every window that
     // shows it as a sheet (the Mac window's mark is absent in full screen, on
@@ -217,9 +217,19 @@ describe("window glass", () => {
     expect(systemReduced).toContain("filter: none;");
     expect(systemReduced).toContain("opacity: 1;");
     // The window is softened the same whichever Settings page is open: the
-    // rule and its system override are the only two that name the open sheet,
-    // and neither names a page or a mark on the sheet.
-    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(2);
+    // rule and its system override name the open sheet, and neither names a
+    // page or a mark on the sheet. The one other rule that names it draws a
+    // dialog over it solid (below).
+    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(3);
+    // The sheet is not one of the layers blurred behind a dialog, so a dialog
+    // opened over it cannot be the thinned fill: Settings' rows read through
+    // every line of the thread rows editor at 66%.
+    const overSheet =
+      /:has\(\.octant-sheet__popup\[data-open\]\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(overSheet).toContain("background: var(--octant-float);");
+    expect(overSheet).toContain("backdrop-filter: none;");
     // The scrim behind Settings is the sheet's own, the one a browser draws:
     // the desktop app no longer thins it to a shade too faint to set Settings
     // apart from the thread behind it.

@@ -20,6 +20,7 @@ import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { SettingsView } from "../shell/SettingsView";
+import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
@@ -595,6 +596,30 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         sidebarVibrancySupported
         themeController={themeController()}
       />
+    ),
+  },
+  {
+    // Settings as the sheet over the app, in a wide window, on the Sidebar
+    // page: the sheet's size, and the thread rows editor on the page itself
+    // with its preview beside it.
+    id: "settings-sheet-sidebar",
+    render: () => (
+      <OctantSheet label="Settings" onClose={noop} open>
+        <SettingsView
+          initialDeepLink={{ section: "sidebar", setting: "sidebar-activity-rows" }}
+          nativeBoundsAvailable
+          onBack={noop}
+          onResetLayout={noop}
+          onResetNativeBounds={noop}
+          onSearchChange={noop}
+          onSettingsChange={noop}
+          presentation="sheet"
+          search=""
+          settings={defaultShellSettings()}
+          sidebarVibrancySupported
+          themeController={themeController()}
+        />
+      </OctantSheet>
     ),
   },
   {

@@ -68,6 +68,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   { id: "settings-appearance" },
+  { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
     open: ".settings-app-background__customize > summary",

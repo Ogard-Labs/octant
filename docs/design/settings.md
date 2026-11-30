@@ -5,8 +5,13 @@ How Settings is organised and what its particular pages hold. The kit every Sett
 ## Settings sheet
 
 Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-at most 1040 by 760px, on the float fill with the pop shadow, over the sheet's
-own scrim. The app behind it stays mounted and live, and returns exactly as it
+that takes the window less its margin, at most 1280 by 1000px (the rail, the
+920px measure and its gutters), on the float fill with the pop shadow, over the
+sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
+a large window (maintainer request, 2026-11-30). Settings opens no second panel
+over itself for an editor: what a page edits is edited on the page. A
+confirmation or a picker may still be a dialog over the sheet, and it is solid
+there, since the sheet behind it is not blurred as the window is. The app behind it stays mounted and live, and returns exactly as it
 was when Settings closes. The window behind is dimmed and blurred while
 Settings is open, the same on every page and in every window that shows the
 sheet, so Settings is the one thing in front
@@ -138,8 +143,10 @@ on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, destinations, sidebar
-background, and live Thread rows preview cards opening the slot-based row
-customizer for Activity & Status and Projects). A page names its scope once, under its title, and a row names
+background, and Thread rows: the slot-based row editor on the page itself, one
+list at a time (Activity & Status, Projects), with Copy from the other list and
+Reset on its first line and a live preview beside the layout at a sidebar's
+width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need
 open: the built-in background pictures sit behind the current one and a
 Change action, and the pattern dials appear only while the pattern is drawn.

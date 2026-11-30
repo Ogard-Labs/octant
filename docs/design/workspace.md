@@ -3417,8 +3417,10 @@ display variants (**One line** / **Two lines** for the title; **Compact** /
 only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
 checks** for Pull request), and whether rows **Fit each thread** or keep **Same
 height** is each view's own layout choice (**Activity & Status** and **Projects**,
-edited in **Settings › Sidebar › Thread rows** or **Customize thread rows…** in
-the sidebar view/filter menu; maintainer decision, 2026-11-29). The customizer
+edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
+thread rows…** in the sidebar view/filter menu, as a dialog over the app;
+maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
+sheet until 2026-11-30). The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping Activity-only Project fields when copying
 into Projects), editable display pickers on hidden chips, half-chip drag

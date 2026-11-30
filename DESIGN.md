@@ -481,7 +481,8 @@ under the fill).
   itself is solid, the float with no blur (maintainer request, 2026-11-15):
   under Glass the window lets the apps behind it through, and no blur in the
   page can reach them. An 80% fill over a 28px backdrop blur, then a 96% fill,
-  both left another app's text readable through Settings. Where a ground is drawn (a picture, pixels or characters) a
+  both left another app's text readable through Settings. A dialog opened over the sheet is solid as well: the sheet is not
+  one of the layers blurred behind a dialog, so at 66% Settings' rows read through every line of it (seen 2026-11-30). Where a ground is drawn (a picture, pixels or characters) a
   modal is the dense float with no blur. The ground stays one layer under the
   sidebar, the stage, the sheet and its scrim, never over any of them. Only
   paint changes: the content stays in place and inert, focus returns to its
@@ -1462,7 +1463,7 @@ is costly to render mounts only while open.
 
 - **Purpose.** A page-sized floating surface with the app live behind it
   (Settings).
-- **Tokens.** At most 1040 by 760px, no padding, the float, no border,
+- **Tokens.** The window less its viewport padding, at most 1280 by 1000px, no padding, the float, no border,
   `--oct-radius-xl`, `--octant-shadow-pop`; a light scrim (`--octant-scrim` at 34%, 20% in a light theme); viewport
   padding 48px above, 32px at the sides and below; at `--oct-z-floating`.
 - **States.** Rises 8px in and out; `inert` while leaving. Glass: dense float.
@@ -2399,7 +2400,8 @@ landed. `Visual check` is a required check: on any other pull request, and in
 the merge queue, it reports passed without drawing, since the pull request's own
 run already compared the change. The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are the start screen, the Code side panel, the
-Appearance and Usage Settings pages, the Agents, Artifacts and Automations
+Appearance and Usage Settings pages, Settings as the sheet on its Sidebar page
+(the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations
 tables, the Where, Project and approval menus open, the icon rail alone
 and beside the sidebar with the account menu open, and a thread's subagent progress (the transcript rows, a finished
 child's result line and the composer's folded card). The surface scenes
