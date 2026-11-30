@@ -30,9 +30,10 @@ const LEAST_TITLE_ROOM = 110;
 // On an iPad the system's tab bar stands in the middle of a wide bar, so a
 // title beside Back has only the room left of it. A title wider than that went
 // into the bar's overflow menu, out of sight: on an iPad mini (iOS 27.2) the
-// tab bar is 302 points wide, the title starts 66 points in, and a title 147
-// points wide was moved while one 141 wide stayed.
-const TOP_TABS_ROOM = 310;
+// tab bar of icons was 302 points wide, the title starts 66 points in, and a
+// title 147 points wide was moved while one 141 wide stayed. Named, as an
+// iPad's bar must be to be spoken, the tab bar is 458 points wide.
+const TOP_TABS_ROOM = 468;
 const TOP_TABS_LEAST_BAR = 640;
 const BESIDE_BACK = 82;
 
@@ -71,7 +72,8 @@ export function barActions(
  */
 export function titleRoom(barWidth: number, items: number, pad: boolean): number {
   if (pad && barWidth >= TOP_TABS_LEAST_BAR) {
-    return Math.max(LEAST_TITLE_ROOM, Math.floor((barWidth - TOP_TABS_ROOM) / 2) - BESIDE_BACK);
+    // No floor: a title wider than the room is moved out of sight.
+    return Math.max(0, Math.floor((barWidth - TOP_TABS_ROOM) / 2) - BESIDE_BACK);
   }
   return Math.max(LEAST_TITLE_ROOM, barWidth - BACK_ROOM - items * ITEM_ROOM);
 }
@@ -222,6 +224,10 @@ export function ScreenHeader(props: {
       title,
       ...(leading
         ? {
+            // The list runs under a place's large name, where the system's soft
+            // edge is faintest: a group's label read through "Threads" (iOS
+            // 27.2). The hard edge sets the list off behind the name.
+            scrollEdgeEffects: { top: "hard" },
             headerTitle: "",
             unstable_headerLeftItems: () => [
               {

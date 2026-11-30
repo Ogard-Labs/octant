@@ -10,12 +10,20 @@ const native = vi.hoisted(() => {
   return {
     host: undefined as undefined | Record<string, (event: object) => void>,
     screens: [] as Array<Readonly<Record<string, unknown>>>,
+    pad: false,
   };
 });
 
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
-  Platform: { OS: "ios", Version: "26.1", select: (choice: { ios?: unknown }) => choice.ios },
+  Platform: {
+    OS: "ios",
+    Version: "26.1",
+    get isPad() {
+      return native.pad;
+    },
+    select: (choice: { ios?: unknown }) => choice.ios,
+  },
 }));
 vi.mock("react-native-screens", () => ({
   Tabs: {
@@ -41,7 +49,11 @@ vi.mock("../../design-system", async () => ({
 }));
 
 let root: Root;
-afterEach(() => act(() => root.unmount()));
+afterEach(() => {
+  act(() => root.unmount());
+  native.screens = [];
+  native.pad = false;
+});
 
 async function render(onSelect: PlaceTabsProps["onSelect"]): Promise<void> {
   const { PlaceTabs } = await import("./PlaceTabs.native");
@@ -62,6 +74,10 @@ async function render(onSelect: PlaceTabsProps["onSelect"]): Promise<void> {
     ),
   );
 }
+/** Each tab as the bar last drew it. */
+const drawnTabs = () => [
+  ...new Map(native.screens.map((screen) => [screen["screenKey"], screen])).values(),
+];
 const selected = (fields: object) =>
   act(async () =>
     native.host?.["onTabSelected"]?.({
@@ -111,6 +127,36 @@ it("captions the New tab New rather than the system's Search caption", async () 
   const newTab = native.screens.find((screen) => screen["screenKey"] === "new");
   expect(newTab?.["title"]).toBe("New");
   expect(newTab?.["tabBarItemAccessibilityLabel"]).toBe("New thread");
+});
+
+it("names every place on an iPad's floating bar, which speaks a tab's title and not its item label", async () => {
+  native.pad = true;
+  await render(vi.fn());
+  const named = drawnTabs().map((screen) => [screen["screenKey"], screen["title"]]);
+  expect(named).toEqual([
+    ["home", "Home"],
+    ["threads", "Threads"],
+    ["prs", "Pull requests"],
+    ["inbox", "Inbox"],
+    ["new", "New"],
+  ]);
+});
+
+it("keeps a phone's bar to icons, each place named only to VoiceOver", async () => {
+  await render(vi.fn());
+  const places = drawnTabs().filter((screen) => screen["screenKey"] !== "new");
+  expect(places.map((screen) => screen["title"])).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(places.map((screen) => screen["tabBarItemAccessibilityLabel"])).toEqual([
+    "Home",
+    "Threads",
+    "Pull requests",
+    "Inbox",
+  ]);
 });
 
 it("sets explicit Android Material tab bar glyph tints in both light and dark schemes", async () => {

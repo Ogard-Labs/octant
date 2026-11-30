@@ -16,6 +16,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ListSection } from "../ui/NativeChrome";
 import { usageResetLabel, usageShareLabel } from "./usagePresentation";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 type ComputerUsage =
   | { readonly status: "loading" }
@@ -197,7 +198,7 @@ export function UsageScreen() {
   );
 
   return (
-    <View style={styles.shell} testID="mobile-usage">
+    <ScreenBody style={styles.shell} testID="mobile-usage">
       <ScreenHeader title={MOBILE_SCREEN_TITLES.usage} />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -243,6 +244,6 @@ export function UsageScreen() {
           })
         )}
       </ScrollView>
-    </View>
+    </ScreenBody>
   );
 }

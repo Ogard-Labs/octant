@@ -20,6 +20,7 @@ import {
   type MobileTodoQuickAddDraft,
   type MobileStartedThread,
 } from "./todosPresentation";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 /** The host's change feed does not reach the phone; it reads while in front. */
 const REREAD_MS = 30_000;
@@ -216,7 +217,7 @@ export function TodosScreen(props: TodosScreenProps) {
   );
 
   return (
-    <View style={styles.shell} testID="mobile-todos">
+    <ScreenBody style={styles.shell} testID="mobile-todos">
       <ScreenHeader subtitle={hostName} title={MOBILE_SCREEN_TITLES.todos} />
       <ScrollView contentContainerStyle={styles.body}>
         <TextInput
@@ -300,6 +301,6 @@ export function TodosScreen(props: TodosScreenProps) {
           </ListSection>
         </View>
       </BottomSheet>
-    </View>
+    </ScreenBody>
   );
 }

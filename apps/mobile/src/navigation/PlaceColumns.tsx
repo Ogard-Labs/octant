@@ -23,6 +23,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
+import { hasLiquidGlass } from "../ui/systemVersion";
 import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
 import { PlaceSplitHost } from "./PlaceSplitHost";
 import { StageEmptyState } from "./StageHeaderBar";
@@ -43,6 +44,14 @@ type Open = {
 // registered for this container" as the place opened on the iPad Simulator.
 const ListColumn = createNativeStackNavigator<{ readonly list: undefined }>();
 const ThreadColumn = createNativeStackNavigator<{ readonly open: undefined }>();
+
+// A column's bar is the place's own (`RootNavigator`): on Liquid Glass it has no
+// fill, so the system fades the list or transcript scrolling under it. Unset,
+// it is the theme's card, which the system draws opaque.
+const COLUMN_OPTIONS = {
+  headerShadowVisible: false,
+  ...(hasLiquidGlass() ? { headerStyle: { backgroundColor: "transparent" } } : {}),
+} as const;
 
 // The thread column ends above the place bar, as a pushed thread does.
 const THREAD_EDGES: ReadonlyArray<Edge> =
@@ -169,7 +178,7 @@ export function PlaceColumns(props: {
 
   const listColumn = (
     <ColumnTree>
-      <ListColumn.Navigator screenOptions={{ headerShadowVisible: false }}>
+      <ListColumn.Navigator screenOptions={COLUMN_OPTIONS}>
         <ListColumn.Screen name="list">{() => props.list(selectThread)}</ListColumn.Screen>
       </ListColumn.Navigator>
     </ColumnTree>
@@ -181,7 +190,7 @@ export function PlaceColumns(props: {
   const threadColumn = (
     <ColumnTree key={open === undefined ? "none" : rowKey(open.row)}>
       <ThreadColumn.Navigator
-        screenOptions={{ headerShadowVisible: false, headerBackButtonDisplayMode: "minimal" }}
+        screenOptions={{ ...COLUMN_OPTIONS, headerBackButtonDisplayMode: "minimal" }}
       >
         <ThreadColumn.Screen name="open" options={open === undefined ? { title: "" } : {}}>
           {() =>

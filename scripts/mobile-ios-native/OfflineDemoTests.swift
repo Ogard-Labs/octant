@@ -24,6 +24,21 @@ final class OfflineDemoTests: XCTestCase {
         control.tap()
     }
 
+    /// A place's button in the system's bar. On iOS 26 and later the bar shrinks
+    /// to the open place while a list scrolls down, and shows every place again
+    /// once the list is back near its top; with large text one swipe back fell
+    /// short and Inbox could not be found.
+    @MainActor
+    private func placeTab(_ name: String) -> XCUIElement {
+        let button = app.tabBars.buttons[name]
+        var tries = 0
+        while !(button.exists && button.isHittable) && tries < 5 {
+            app.swipeDown()
+            tries += 1
+        }
+        return button
+    }
+
     @MainActor
     private func enterDemo() {
         let demo = element("mobile-entry-demo")
@@ -49,7 +64,7 @@ final class OfflineDemoTests: XCTestCase {
             ("Home", "mobile-inbox-home"),
         ] {
             // By the name VoiceOver says: the system bar's items carry no identifier.
-            tap(app.tabBars.buttons[tab])
+            tap(placeTab(tab))
             XCTAssertTrue(element(screen).waitForExistence(timeout: 15))
             let evidence = XCTAttachment(screenshot: app.screenshot())
             evidence.name = "Place \(screen)"
@@ -68,7 +83,7 @@ final class OfflineDemoTests: XCTestCase {
     /// The filter's and a row's own menus, photographed open.
     @MainActor
     private func openMenus() {
-        tap(app.tabBars.buttons["Threads"])
+        tap(placeTab("Threads"))
         let filter = element("mobile-threads-filter-host")
         tap(filter)
         let host = app.buttons["Studio Mac"].firstMatch
@@ -94,7 +109,7 @@ final class OfflineDemoTests: XCTestCase {
         // Outside the menu, the lifted row, and the Dynamic Island, which closes it and changes nothing.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
         XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
-        tap(app.tabBars.buttons["Home"])
+        tap(placeTab("Home"))
     }
 
     @MainActor
@@ -272,7 +287,7 @@ final class OfflineDemoTests: XCTestCase {
                         || element("mobile-place-columns").waitForExistence(timeout: 5)
                 )
             case "tap": _ = control.waitForExistence(timeout: 10); control.tap()
-            case "tab": tap(app.tabBars.buttons[target])
+            case "tab": tap(placeTab(target))
             case "press": _ = control.waitForExistence(timeout: 10); control.press(forDuration: 1.2)
             case "left": control.swipeLeft()
             case "right": control.swipeRight()

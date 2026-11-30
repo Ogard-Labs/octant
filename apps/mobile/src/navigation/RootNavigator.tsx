@@ -494,27 +494,22 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
           </SafeAreaView>
         </ScreenCanvas>
       )}
-      screenOptions={({ route }) => ({
+      screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
         // On Liquid Glass the bar has no fill: the system draws its items on glass
         // and fades what scrolls under them (the scroll edge effect), which the
         // page's colour hid. An unset colour is the theme's card, which the
-        // system bar draws opaque, so the fill is cleared outright. A place's own
-        // list keeps the fill: the system finds the list to fade only as the
-        // screen's first view, and a filter row or a notice comes first there,
-        // so without it the list ran sharp behind the place's name (Threads,
-        // Inbox and Pull requests on iOS 27.2). Older systems and Android keep
-        // the page's colour behind the bar.
-        headerStyle: {
-          backgroundColor:
-            hasLiquidGlass() && route.name !== `${props.place}Root` ? "transparent" : colors.canvas,
-        },
+        // system bar draws opaque, so the fill is cleared outright. The system
+        // fades only a list it finds as the screen's first view, which each
+        // screen's `ScreenBody` keeps it. Older systems and Android keep the
+        // page's colour behind the bar.
+        headerStyle: { backgroundColor: hasLiquidGlass() ? "transparent" : colors.canvas },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textPrimary },
         headerLargeTitleStyle: { color: colors.textPrimary },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
-      })}
+      }}
     >
       {props.place === "home" ? (
         <Stack.Screen component={HomeRoute} name="homeRoot" options={PLACE_OPTIONS} />

@@ -120,6 +120,7 @@ import {
   enteredMobileForeground,
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 // Shown while the host is unreachable, whether the app's connection or the
 // chat event stream noticed first.
@@ -1351,7 +1352,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
-      <View style={styles.shell} testID="mobile-thread-screen">
+      <ScreenBody style={styles.shell} testID="mobile-thread-screen">
         {props.stageBar !== undefined ? (
           <StageHeaderBar
             actions={headerActions}
@@ -1989,7 +1990,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           values={chat.modelOptionValues}
           visible={modelOpen}
         />
-      </View>
+      </ScreenBody>
       {standaloneInspector ? (
         <View
           style={{

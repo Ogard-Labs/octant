@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
@@ -12,6 +12,7 @@ import type { MobileIconName } from "../ui/symbols";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 const COUNTED: Readonly<
   Record<
@@ -56,7 +57,7 @@ export function CountedThreadsScreen(props: {
     [],
   );
   return (
-    <View style={{ flex: 1 }} testID="mobile-counted-threads">
+    <ScreenBody style={{ flex: 1 }} testID="mobile-counted-threads">
       <ScreenHeader title={COUNTED[props.view].title} />
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
         <ThreadListNotices />
@@ -66,6 +67,6 @@ export function CountedThreadsScreen(props: {
           <EmptyPlace icon={COUNTED[props.view].icon} text={COUNTED[props.view].empty} />
         )}
       </ScrollView>
-    </View>
+    </ScreenBody>
   );
 }

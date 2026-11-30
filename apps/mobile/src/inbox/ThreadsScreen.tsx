@@ -30,6 +30,7 @@ import {
   type MobileThreadArrangement,
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
+import { ScreenBody } from "../navigation/ScreenBody";
 
 export const THREAD_MODE_OPTIONS: ReadonlyArray<{
   readonly id: MobileThreadFilter["mode"];
@@ -148,7 +149,7 @@ export function ThreadsScreen(props: {
     heldProject === "all" ? "all" : `${heldProject.hostId}:${heldProject.projectId}`;
 
   return (
-    <View style={{ flex: 1 }} testID="mobile-threads">
+    <ScreenBody style={{ flex: 1 }} testID="mobile-threads">
       {embedded ? null : (
         <ScreenHeader
           search={{
@@ -327,6 +328,6 @@ export function ThreadsScreen(props: {
         </View>
       </ScrollView>
       <ThreadUndo />
-    </View>
+    </ScreenBody>
   );
 }
