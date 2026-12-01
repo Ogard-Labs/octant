@@ -65,7 +65,7 @@ import type { HostOwnerRecord } from "./hubStateStore";
 import type { OwnerCredentialCopyService } from "./ownerCredentialCopy";
 import type { OwnerPostureHost } from "./ownerPostureHost";
 import type { OwnerThreadWakeHost } from "./ownerThreadWakeHost";
-import { ownerEntries } from "./ownerRecords";
+import { ownerEntries, ownerListView } from "./ownerRecords";
 import type { OwnerSessionCheck, OwnerUnlockService, OwnerUnlockVerification } from "./ownerUnlock";
 import type { SignInService } from "./signInService";
 import type { SpokeLinkService } from "./spokeLinkService";
@@ -86,6 +86,8 @@ export const HUB_OWNER_ROUTES = {
   leave: `${HUB_OWNER_ROUTE_PREFIX}/leave`,
   confirmNewMembers: `${HUB_OWNER_ROUTE_PREFIX}/confirm-new-members`,
   confirmMember: `${HUB_OWNER_ROUTE_PREFIX}/confirm-member`,
+  /** This host's owner list, for an owner on it: names and fingerprints, never a key. */
+  owners: `${HUB_OWNER_ROUTE_PREFIX}/owners`,
   ownersAdd: `${HUB_OWNER_ROUTE_PREFIX}/owners/add`,
   ownersRemove: `${HUB_OWNER_ROUTE_PREFIX}/owners/remove`,
   /** Whether one owner device must unlock for each action on this host. */
@@ -123,6 +125,7 @@ const OWNER_ROUTES: ReadonlySet<string> = new Set(Object.values(HUB_OWNER_ROUTES
 const READ_ROUTES: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.alerts,
   HUB_OWNER_ROUTES.heldMembers,
+  HUB_OWNER_ROUTES.owners,
   HUB_OWNER_ROUTES.signInRequests,
   HUB_OWNER_ROUTES.threadMoveConfirmations,
 ]);
@@ -146,6 +149,7 @@ const EITHER: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.approvalRead,
   HUB_OWNER_ROUTES.approvalAnswer,
   HUB_OWNER_ROUTES.session,
+  HUB_OWNER_ROUTES.owners,
   HUB_OWNER_ROUTES.ownersAdd,
   HUB_OWNER_ROUTES.ownersRemove,
   HUB_OWNER_ROUTES.ownersUnlockRequirement,
@@ -573,6 +577,8 @@ export function createHubOwnerRouteHandler(
         }
         return outcome(options.spoke.confirmMemberByOwner(confirmation, principal));
       }
+      case HUB_OWNER_ROUTES.owners:
+        return Response.json({ owners: ownerListView(scope.owners) }, { headers: NO_STORE });
       case HUB_OWNER_ROUTES.ownersAdd: {
         const added = decodeOwnerAdditionRequest(json());
         return outcome(

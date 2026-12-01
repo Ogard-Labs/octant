@@ -635,6 +635,60 @@ describe("owner client unlock session", () => {
     expect(changes[1]?.headers.get(OWNER_UNLOCK_HEADER)).not.toBeNull();
   });
 
+  it("reads a computer's owner devices without an unlock and drops an entry it cannot read", async () => {
+    const unlock = await rawSigner(await p256());
+    const listed = {
+      memberId: OWNER_ID,
+      name: "Pocket",
+      identityKeyFingerprint: "a".repeat(64),
+      unlockKeyFingerprint: "b".repeat(64),
+    };
+    const host = scriptedHost((request) =>
+      request.path === "/api/hub/owner/owners"
+        ? Response.json({
+            owners: [
+              listed,
+              { ...listed, memberId: MEMBER_ID, name: "Tablet", requiresUnlock: true },
+              { name: "No key" },
+            ],
+          })
+        : undefined,
+    );
+    const client = clientFor(host.transport, unlock.signer);
+
+    expect(await client.owners()).toEqual({
+      status: "read",
+      owners: [
+        { ...listed, requiresUnlock: false },
+        { ...listed, memberId: MEMBER_ID, name: "Tablet", requiresUnlock: true },
+      ],
+    });
+    expect(unlock.sessions.opened).toBe(0);
+    expect(host.requests.map((request) => [request.method, request.path])).toEqual([
+      ["GET", "/api/hub/owner/owners"],
+    ]);
+  });
+
+  it("asks its own unlock to change whether an owner device must unlock, even while a session is open", async () => {
+    const unlock = await rawSigner(await p256());
+    const host = scriptedHost((request) =>
+      request.path === "/api/hub/owner/session" ? openedSession(SESSION_ENDS) : undefined,
+    );
+    const client = clientFor(host.transport, unlock.signer);
+    await client.openSession();
+
+    const lifted = await client.setOwnerRequiresUnlock(MEMBER_ID, false);
+
+    expect(lifted.status).toBe("done");
+    expect(unlock.sessions.opened).toBe(2);
+    const change = host.requests.find(
+      (request) => request.path === "/api/hub/owner/owners/unlock-requirement",
+    );
+    expect(JSON.parse(change?.body ?? "")).toEqual({ memberId: MEMBER_ID, required: false });
+    expect(change?.headers.get(OWNER_SESSION_HEADER)).toBeNull();
+    expect(change?.headers.get(OWNER_UNLOCK_HEADER)).not.toBeNull();
+  });
+
   it("reads wake switches under the session but asks its own unlock for every wake change", async () => {
     const unlock = await rawSigner(await p256());
     const host = scriptedHost((request) =>

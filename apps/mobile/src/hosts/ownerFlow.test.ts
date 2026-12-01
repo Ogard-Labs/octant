@@ -17,7 +17,12 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type { GuestHubState } from "./hubGuestFlow";
 import { pollWhileActive, type AppActivity } from "../runtime/pollWhileActive";
-import { ownerSpokesOf, phoneOwnerMergeUnlock, phoneThreadMovesOf } from "./ownerFlow";
+import {
+  ownerComputersOf,
+  ownerSpokesOf,
+  phoneOwnerMergeUnlock,
+  phoneThreadMovesOf,
+} from "./ownerFlow";
 import { createPhoneUnlockKey } from "./ownerUnlockKey";
 
 const id = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, "0")}` as HubMemberId;
@@ -219,6 +224,44 @@ describe("a phone that is an owner of its hub", () => {
       "/api/hub/owner/challenge",
       "/api/hub/owner/alerts/remove",
     ]);
+  });
+
+  it("reaches every computer on the hub for its owner devices, the hub's own computer included", async () => {
+    const w = await world();
+
+    const computers = await ownerComputersOf({ ...w, state: joinedState(true) });
+
+    expect(computers.map((computer) => computer.role)).toEqual(["hub", "spoke", "spoke"]);
+    expect(await ownerSpokesOf({ ...w, state: joinedState(true) })).toHaveLength(2);
+  });
+
+  it("asks for the unlock before it tells a computer whether an owner device must unlock", async () => {
+    const w = await world();
+    const [hub] = await ownerComputersOf({ ...w, state: joinedState(true) });
+    if (hub === undefined) throw new Error("expected an owner client");
+    w.order.length = 0;
+
+    const result = await hub.client.setOwnerRequiresUnlock(String(alert.memberId), false);
+
+    expect(result.status).toBe("done");
+    expect(w.order).toEqual([
+      "unlock-asked",
+      "key-read",
+      "/api/hub/owner/challenge",
+      "/api/hub/owner/owners/unlock-requirement",
+    ]);
+  });
+
+  it("sends no change to an owner device's unlock requirement when the person declines the unlock", async () => {
+    const w = await world({ presence: "denied" });
+    const [hub] = await ownerComputersOf({ ...w, state: joinedState(true) });
+    if (hub === undefined) throw new Error("expected an owner client");
+    w.order.length = 0;
+
+    const result = await hub.client.setOwnerRequiresUnlock(String(alert.memberId), false);
+
+    expect(w.order).toEqual(["unlock-asked"]);
+    expect(result).toEqual({ status: "not-unlocked", reason: "cancelled" });
   });
 
   it("asks the person once to confirm a member, however many signatures the confirmation needs", async () => {

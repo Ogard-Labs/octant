@@ -53,6 +53,8 @@ const OWNER_ROUTES = {
   alertRemove: "/api/hub/owner/alerts/remove",
   confirmNewMembers: "/api/hub/owner/confirm-new-members",
   confirmMember: "/api/hub/owner/confirm-member",
+  owners: "/api/hub/owner/owners",
+  ownersUnlockRequirement: "/api/hub/owner/owners/unlock-requirement",
   session: "/api/hub/owner/session",
   postureRead: "/api/hub/owner/posture/read",
   postureChange: "/api/hub/owner/posture/change",
@@ -150,6 +152,36 @@ export type OwnerHeldMembersResult =
   | { readonly status: "read"; readonly members: ReadonlyArray<HeldMember> }
   | { readonly status: "refused"; readonly kind: string }
   | { readonly status: "unreachable" };
+
+/** An owner device as a computer lists it: its name and key fingerprints, never a key. */
+export interface OwnerDevice {
+  readonly memberId: string;
+  readonly name: string;
+  readonly identityKeyFingerprint: string;
+  readonly unlockKeyFingerprint: string;
+  /** Whether that computer asks this device to unlock for each action; off, it acts there as the person. */
+  readonly requiresUnlock: boolean;
+}
+
+export type OwnerDevicesResult =
+  | { readonly status: "read"; readonly owners: ReadonlyArray<OwnerDevice> }
+  | { readonly status: "refused"; readonly kind: string }
+  | { readonly status: "unreachable" };
+
+/** A computer's owner devices, and the one setting an owner device changes about them. */
+export interface OwnerDevicesClient {
+  /** The devices this computer lists as owners. A read; it asks for no unlock. */
+  readonly owners: () => Promise<OwnerDevicesResult>;
+  /**
+   * Whether one owner device must unlock for each action on this computer.
+   * Always its own fresh unlock: lifting it lets that device act as the person
+   * with no unlock, so a session never covers it.
+   */
+  readonly setOwnerRequiresUnlock: (
+    memberId: string,
+    required: boolean,
+  ) => Promise<OwnerActionResult>;
+}
 
 export interface OwnerClientOptions {
   readonly target: OwnerTarget;
@@ -285,7 +317,7 @@ const stringField = (value: unknown, key: string): string | undefined => {
 
 export function createOwnerClient(
   options: OwnerClientOptions,
-): OwnerClient & OwnerAdministrationClient & OwnerThreadMoveClient {
+): OwnerClient & OwnerAdministrationClient & OwnerThreadMoveClient & OwnerDevicesClient {
   const { target, identity, unlock } = options;
   const now = options.now ?? Date.now;
 
@@ -540,6 +572,19 @@ export function createOwnerClient(
         members: readHeldMembers((answer.json as { members?: unknown } | undefined)?.members),
       };
     },
+    async owners() {
+      const answer = await send({ method: "GET", path: OWNER_ROUTES.owners, body: "" });
+      if (answer === undefined) return { status: "unreachable" };
+      if (!answer.ok) return refusal(answer);
+      return {
+        status: "read",
+        owners: readOwnerDevices((answer.json as { owners?: unknown } | undefined)?.owners),
+      };
+    },
+    setOwnerRequiresUnlock: (memberId, required) =>
+      unlocked((signer) =>
+        act(OWNER_ROUTES.ownersUnlockRequirement, JSON.stringify({ memberId, required }), signer),
+      ),
     dismissAlert: (alertId) =>
       administration(OWNER_ROUTES.alertDismiss, JSON.stringify({ alertId })),
     removeFromAlert: (alertId) =>
@@ -688,6 +733,33 @@ function readAlerts(value: unknown): ReadonlyArray<NewMemberAlert> {
       stringField(entry, "name") !== undefined &&
       stringField(entry, "identityKeyFingerprint") !== undefined
     );
+  });
+}
+
+function readOwnerDevices(value: unknown): ReadonlyArray<OwnerDevice> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): ReadonlyArray<OwnerDevice> => {
+    const memberId = stringField(entry, "memberId");
+    const name = stringField(entry, "name");
+    const identityKeyFingerprint = stringField(entry, "identityKeyFingerprint");
+    const unlockKeyFingerprint = stringField(entry, "unlockKeyFingerprint");
+    if (
+      memberId === undefined ||
+      name === undefined ||
+      identityKeyFingerprint === undefined ||
+      unlockKeyFingerprint === undefined
+    ) {
+      return [];
+    }
+    return [
+      {
+        memberId,
+        name,
+        identityKeyFingerprint,
+        unlockKeyFingerprint,
+        requiresUnlock: (entry as { requiresUnlock?: unknown }).requiresUnlock === true,
+      },
+    ];
   });
 }
 
