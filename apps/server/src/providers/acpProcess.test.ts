@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -7,6 +8,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -46,7 +48,7 @@ import {
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
-import { applyProtectedFilesChoice } from "../process/secretGuard";
+import { applyProtectedFilesChoice, configureSecretGuardLocations } from "../process/secretGuard";
 import { acpProviderProfiles, type AcpProviderProfile } from "./acpProfiles";
 import { addedAcpAgentProfile } from "./addedAcpAgent";
 
@@ -1272,6 +1274,83 @@ describe("ACP child-server profiles", () => {
       }
     },
   );
+
+  it("reopens an agent's managed home under Octant's provider data when the connection check binds it as the root", async () => {
+    // Every launch is denied Octant's provider data but for its own account
+    // home. The check binds the managed home as the root, a bound root never
+    // counted as one, and Mistral Vibe died reading its own working folder.
+    const target = fixture(opencode);
+    // The agent sits two folders down, so the runtime folder it reads stays
+    // clear of the data folder; a read root around the data folder would
+    // count as the agent's own account and lift the denial altogether.
+    const binaryPath = join(target.canonicalRoot, "agent", "bin", "agent-fixture");
+    mkdirSync(dirname(binaryPath), { recursive: true });
+    copyFileSync(target.binaryPath, binaryPath);
+    chmodSync(binaryPath, 0o755);
+    const data = join(target.canonicalRoot, "data");
+    const managedHome = join(data, "providers", "mistral-vibe", "instance-1");
+    mkdirSync(managedHome, { recursive: true });
+    configureSecretGuardLocations({ dataDirectory: data });
+    const launch = await Effect.runPromise(
+      makeAcpConfinementLive({
+        platform: "darwin",
+        sandboxPath: target.sandboxPath,
+        temporaryDirectory: join(target.canonicalRoot, "tmp"),
+        hostAuthenticationPath: join(target.canonicalRoot, "host-auth"),
+      }).prepare({
+        profile: opencode,
+        binaryPath,
+        root: managedHome,
+        managedHome,
+        mode: "code",
+        executionPolicy: "approval-gated",
+        environment: { PATH: "/usr/bin" },
+      }),
+    );
+    const profile = launch.args[1] ?? "";
+    const denial = profile.indexOf(
+      `(deny file-read* file-write* (subpath "${join(data, "providers")}"))`,
+    );
+
+    expect(denial).toBeGreaterThan(-1);
+    expect(profile.lastIndexOf(`(allow file-read* (subpath "${managedHome}"))`)).toBeGreaterThan(
+      denial,
+    );
+  });
+
+  it("lets a script read its interpreter's own install tree, where the interpreter's link leads", async () => {
+    // A uv tool: its entry point runs the virtualenv's `python3`, a link into
+    // uv's managed Python outside the tool, whose standard library it reads.
+    const target = fixture(opencode);
+    const python = join(target.canonicalRoot, "uv-python", "cpython-3.12", "bin");
+    const venvBin = join(target.canonicalRoot, "uv-tools", "vibe", "bin");
+    mkdirSync(python, { recursive: true });
+    mkdirSync(venvBin, { recursive: true });
+    writeFileSync(join(python, "python3.12"), "#!/bin/sh\n", { mode: 0o755 });
+    symlinkSync(join(python, "python3.12"), join(venvBin, "python3"));
+    const binaryPath = join(venvBin, "vibe-acp");
+    writeFileSync(binaryPath, `#!${join(venvBin, "python3")}\n`, { mode: 0o755 });
+    const launch = await Effect.runPromise(
+      makeAcpConfinementLive({
+        platform: "darwin",
+        sandboxPath: target.sandboxPath,
+        temporaryDirectory: join(target.canonicalRoot, "tmp"),
+        hostAuthenticationPath: join(target.canonicalRoot, "host-auth"),
+      }).prepare({
+        profile: opencode,
+        binaryPath,
+        root: target.canonicalRoot,
+        managedHome: join(target.canonicalRoot, "managed-home"),
+        mode: "code",
+        executionPolicy: "approval-gated",
+        environment: { PATH: "/usr/bin" },
+      }),
+    );
+
+    expect(launch.args[1]).toContain(
+      `(allow file-read* (subpath "${join(target.canonicalRoot, "uv-python", "cpython-3.12")}"))`,
+    );
+  });
 
   it("reads the existing user configuration without granting it write access", async () => {
     const target = fixture(opencode);

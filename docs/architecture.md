@@ -18684,7 +18684,10 @@ approval-gated` command that undoes it. The terminal shows no one-time
   private scratch home, and network denial. A version read may exec and fork,
   because launchers start the real program, and the child inherits the
   profile; a computed read root that is the home folder or one of its
-  ancestors is dropped. On Linux, an executable symlink
+  ancestors is dropped. A script's interpreter reads its own install tree,
+  two levels above where its link leads (a uv tool's virtualenv `python3`
+  is a link into uv's managed Python, whose standard library sits there),
+  for a version read and an ACP agent's launch alike. On Linux, an executable symlink
   already exposed by its nearest bind mount needs no redundant bind over the
   link; its canonical target remains granted separately. On macOS that is
   `sandbox-exec` with deny-default Seatbelt profiles; on Linux it is Bubblewrap

@@ -43,7 +43,10 @@ import {
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import { AcpFailure, makeAcpClient, type AcpClient, type AcpInitializeResult } from "./acpProtocol";
 import type { ProviderProcessStartedListener } from "./providerRuntimeRegistry";
-import { prepareConfinedVersionProbe } from "../process/confinedVersionProbe";
+import {
+  interpreterInstallTrees,
+  prepareConfinedVersionProbe,
+} from "../process/confinedVersionProbe";
 import {
   resolveWindowsProviderProgram,
   windowsUnconfinedLaunch,
@@ -883,6 +886,13 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
         }
         const binaryDirectory = dirname(realpathSync(input.binaryPath));
         const binaryRuntimeDirectory = dirname(binaryDirectory);
+        // A script's interpreter installed elsewhere reads its own tree: a
+        // uv tool's Python sits outside the tool's virtualenv.
+        const interpreterTrees = interpreterInstallTrees(
+          realpathSync(input.binaryPath),
+          input.environment.PATH,
+          homedir(),
+        );
         const configuredBinaryDirectory = dirname(input.binaryPath);
         // Connection checks are not Chat threads. They must reach the
         // provider's own control plane to authenticate and discover models,
@@ -986,6 +996,13 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                 profile.process.requiresChildServer === true ||
                 readsLoginKeychain,
               additionalWriteRoots: [managedHome, ...hostAuthentication.writePaths],
+              // The managed home is this agent's account home under Octant's
+              // provider data, which every launch is denied but for its own.
+              // Named here, it is reopened even when it is also the bound root,
+              // as the connection check binds it: Mistral Vibe 3.1.5 otherwise
+              // died reading its own working folder ("PermissionError: [Errno
+              // 1] Operation not permitted").
+              ownAccountPaths: [managedHome],
               ...(platform === "linux" && credentialFiles.length > 0
                 ? { guardedReadFiles: credentialFiles }
                 : {}),
@@ -1004,6 +1021,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                   : []),
                 binaryDirectory,
                 binaryRuntimeDirectory,
+                ...interpreterTrees,
                 configuredBinaryDirectory,
                 temporaryDirectory,
                 ...(input.servers === undefined ? [] : [input.servers.folder]),
@@ -1020,6 +1038,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                   ? awsProfileReadPaths(input.environment)
                   : []),
                 binaryRuntimeDirectory,
+                ...interpreterTrees,
                 configuredBinaryDirectory,
                 ...(input.servers === undefined ? [] : [input.servers.folder]),
                 ...(input.readOnlyFolders ?? []),

@@ -45,6 +45,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 
 import {
+  confinedExecutableExecPaths,
   makeProcessConfinementLive,
   ProcessConfinementError,
   type ProcessConfinementPort,
@@ -141,6 +142,7 @@ export function prepareConfinedVersionProbe(
       executable,
       scratchDirectory,
       input.homeDirectory ?? homedir(),
+      environment.PATH,
     );
     const launch = confinement.prepare({
       executable: input.binaryPath,
@@ -336,6 +338,7 @@ export function versionProbeReadRoots(
   resolved: string,
   scratchDirectory: string,
   homeDirectory: string,
+  searchPath?: string,
 ): ReadonlyArray<string> {
   const home = safeRealpath(homeDirectory);
   const dependencyTree = nodeModulesRoot(resolved);
@@ -347,6 +350,7 @@ export function versionProbeReadRoots(
     // kernel must read before it can resolve to the program.
     dirname(binaryPath),
     ...(dependencyTree === undefined ? [] : [dependencyTree]),
+    ...interpreterInstallTrees(resolved, searchPath, homeDirectory),
   ];
   // Judged in both forms. The builder canonicalises every root it is given, so
   // a lexical directory that is a link into the home — `/tmp/link/tool` with
@@ -358,6 +362,32 @@ export function versionProbeReadRoots(
       candidates.filter((path) =>
         [path, safeRealpath(path)].every((form) => isOwnInstallPath(form, home)),
       ),
+    ),
+  ];
+}
+
+/**
+ * The install trees a script's interpreter reads, for a version read and a
+ * launch alike. A uv tool's virtualenv `python3` links into uv's managed
+ * Python, whose standard library sits there: without it Mistral Vibe died on
+ * "No module named 'encodings'" (uv tool, 2026-12-01). Only the interpreter's
+ * resolved place counts, two levels above its program: the folder of a link
+ * to it (`~/.local/bin`) would open far more than the interpreter. A shared
+ * ancestor (the home, `/usr`) is dropped, as for every other root here.
+ */
+export function interpreterInstallTrees(
+  resolved: string,
+  searchPath: string | undefined,
+  homeDirectory: string,
+): ReadonlyArray<string> {
+  const home = safeRealpath(homeDirectory);
+  return [
+    ...new Set(
+      confinedExecutableExecPaths(resolved, searchPath)
+        .map((path) => safeRealpath(path))
+        .filter((path) => path !== resolved)
+        .map((path) => dirname(dirname(path)))
+        .filter((path) => isOwnInstallPath(path, home)),
     ),
   ];
 }

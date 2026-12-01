@@ -2708,6 +2708,26 @@ which since Pi 0.99 also turns off its built-in extensions (the MCP client,
 codemode, and tool search), and loads Octant's own extension by path. A
 user-level or project-level `mcp.json` therefore starts no server there.
 
+A Pi from its own installer is run through its release's entry point rather
+than the shell launcher in front of it (`piManagedRelease`). That installer
+puts a launcher at `<agent>/bin/pi`, which reads
+`<agent>/install/current-version` and runs that release's
+`node_modules/.bin/pi`, a `#!/usr/bin/env node` script. Confined, only the
+program Octant names and that program's own interpreter may run, so the second
+script's `node` was refused and the version read failed ("env: node: No such
+file or directory", Pi 1.6.0, 2026-12-01). Octant reads the current version
+as the launcher does, runs that entry point with the `PI_MANAGED_INSTALL_ROOT`
+the launcher sets, and lets the launch read that one release folder, whose
+packages sit beside the one Pi runs out of. The rest of the installer's folder
+stays closed.
+
+Pi's home is its account home under Octant's provider data, which every
+confined launch is denied but for its own; the launch names it as its own
+account path, so it is reopened even when it is also the bound root. The
+connection check binds it as the root, and a bound root is never counted as an
+account home, so before this Pi died reading its own working folder
+("EPERM: process.cwd failed", Pi 1.6.0, 2026-12-01) and never passed a check.
+
 Outside Strict, in Work and Code outside Plan, where the launch has no Octant
 sandbox, Pi runs on the person's real home and Pi agent folder with its own
 discovery on (maintainer decision, 2026-11-25; built, `piRunsOnOwnHome`).
@@ -3067,6 +3087,14 @@ is the one home folder Octant's sandbox opens for writing. A profile's own
 variable for the agent's data folder (`GEMINI_CLI_HOME`, `COPILOT_HOME`,
 `VIBE_HOME` and the like) applies on either home, and is what keeps the
 agent's sessions in one place.
+
+The managed home sits under Octant's provider data, which every confined
+launch is denied but for its own account home; the launch names the managed
+home as its own account path, so it is reopened even when it is also the bound
+root. A readiness check binds it as the root, and a bound root is never counted
+as an account home, so before this Mistral Vibe could not start under the
+check ("PermissionError: [Errno 1] Operation not permitted", Vibe 3.1.5,
+2026-12-01) and never passed one.
 
 Rationale for the third condition: one thread alternates between the two
 homes (plan then act, act then plan, a level that adds a sandbox, a thread
