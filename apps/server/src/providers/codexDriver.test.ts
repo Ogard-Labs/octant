@@ -4614,17 +4614,17 @@ describe("Codex execution authority and approvals", () => {
       mediaType: "image/png",
       bytes: new Uint8Array([id]),
     });
-    const own = Array.from({ length: 10 }, (_, index) => image(index));
+    const own = Array.from({ length: 20 }, (_, index) => image(index));
     const held = Array.from({ length: 10 }, (_, index) => image(100 + index));
     const { input, deferred } = withHeldTurnInput(
       { sessionId, prompt: "fix it", attachments: own, tools: [] },
       { context: [], attachments: held },
     );
     // The turn's own attachments all go; held ones fill the room left.
-    expect(input.attachments).toHaveLength(16);
-    expect(input.attachments.slice(6)).toEqual(own);
+    expect(input.attachments).toHaveLength(28);
+    expect(input.attachments.slice(8)).toEqual(own);
     expect(deferred?.attachments.map(({ attachmentId }) => attachmentId)).toEqual(
-      held.slice(6).map(({ attachmentId }) => attachmentId),
+      held.slice(8).map(({ attachmentId }) => attachmentId),
     );
   });
 

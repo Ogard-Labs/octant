@@ -155,7 +155,7 @@ export const CODE_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
 export const CodeAttachmentMediaType = AnyAttachmentMediaType;
 export type CodeAttachmentMediaType = typeof CodeAttachmentMediaType.Type;
 export const MAX_CODE_ATTACHMENT_BYTES = 10_485_760;
-export const MAX_CODE_TURN_ATTACHMENTS = 8;
+export const MAX_CODE_TURN_ATTACHMENTS = 20;
 export const MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
 
 export const CodeRepositoryId = Schema.String.pipe(

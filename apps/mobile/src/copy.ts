@@ -290,7 +290,8 @@ export const MOBILE_COPY = {
   attachLibraryDenied: "Photo library permission is required to attach a photo.",
   attachUnsupported: "This thread cannot take that kind of file.",
   attachFailed: "Could not attach that file.",
-  attachLimit: (limit: number) => `A message can carry at most ${limit} attachments.`,
+  attachLimit: (limit: number) =>
+    `A message carries at most ${limit} attachments. Send the rest in a follow-up message.`,
   attachPending: "Attached",
   attachUnnamed: "File",
   attachRemove: (name: string) => `Remove ${name}`,

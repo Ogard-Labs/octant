@@ -1123,6 +1123,17 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       setSendNotice(undefined);
+      // A picture still being scaled down is waited for, then the same submit
+      // runs again with the files that fit.
+      const scaling = images.whenScaled();
+      if (scaling !== undefined) {
+        setSubmitting(true);
+        void scaling.then(() => {
+          setSubmitting(false);
+          submit(how);
+        });
+        return;
+      }
       const staged = images.filesForSend();
       const stays = startsInBackground && (how === "stay" || fanningOut);
       const sentPrompt = trimmed;

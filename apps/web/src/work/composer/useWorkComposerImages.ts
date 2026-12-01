@@ -1,8 +1,14 @@
 import {
+  MAX_TURN_ATTACHMENT_TOTAL_BYTES,
   MAX_WORK_ATTACHMENT_BYTES,
   MAX_WORK_TURN_ATTACHMENTS,
   WORK_ATTACHMENT_MEDIA_TYPES,
 } from "@octant/contracts";
+import {
+  attachmentCountRefusal,
+  attachmentTotalRefusal,
+  fitAttachmentImage,
+} from "../../composer/attachmentImageFit";
 import { isImageAttachment } from "../../composer/attachmentMediaType";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -60,6 +66,12 @@ export interface WorkComposerImages {
   readonly refuse: (message: string) => void;
   readonly remove: (id: string) => void;
   readonly takeForSend: () => ReadonlyArray<File>;
+  /**
+   * The wait until every attached picture has been scaled down, or undefined
+   * when none is being scaled. A send waits for it before taking the files,
+   * so it sends what fits and later finds the same files to consume.
+   */
+  readonly whenScaled: () => Promise<void> | undefined;
   readonly filesForSend: () => ReadonlyArray<File>;
   readonly clearAfterAccepted: () => void;
   readonly replaceDraftFiles: (files: ReadonlyArray<File>) => void;
@@ -88,6 +100,16 @@ function stagePersistedFiles(files: ReadonlyArray<File>): ReadonlyArray<StagedWo
 }
 
 const NO_IMAGES: ReadonlyArray<File> = [];
+
+/**
+ * Pictures any Work composer is still scaling down, with the wait for each.
+ * A draft's total counts a file once it is settled, and every composer that
+ * shows it (a remount, another pane on the same draft) waits for it before
+ * sending, not only the one that attached it.
+ */
+const scalingFiles = new WeakMap<File, Promise<void>>();
+/** What became of a scaled picture: the copy that is sent, or refused. */
+const scaledAs = new WeakMap<File, File | "refused">();
 const emptySubscribe = () => () => {};
 
 function sameDraftFiles(left: ReadonlyArray<File>, right: ReadonlyArray<File>): boolean {
@@ -101,6 +123,8 @@ export function useWorkComposerImages(): WorkComposerImages {
   const scope = useContext(NewTaskDraftScopeContext);
   const previews = useRef(new Set<string>());
   const current = useRef<ReadonlyArray<StagedWorkImage>>([]);
+  // Chips whose picture is still being scaled down, by id.
+  const fitting = useRef(new Map<string, Promise<void>>());
   const [staged, setStaged] = useState<ReadonlyArray<StagedWorkImage>>([]);
   const [message, setMessage] = useState<string | undefined>(undefined);
   current.current = staged;
@@ -158,13 +182,17 @@ export function useWorkComposerImages(): WorkComposerImages {
     URL.revokeObjectURL(previewUrl);
   }, []);
 
-  useEffect(
-    () => () => {
+  // Whether this composer is still on screen; a scaling that finishes after
+  // it unmounts must not write the list it last held.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       for (const previewUrl of previews.current) URL.revokeObjectURL(previewUrl);
       previews.current.clear();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const attach = useCallback(
     (files: ReadonlyArray<File>): string | undefined => {
@@ -174,33 +202,96 @@ export function useWorkComposerImages(): WorkComposerImages {
       let attached = false;
       let refusal: string | undefined;
       for (const file of files) {
-        if (file.size === 0 || file.size > MAX_WORK_ATTACHMENT_BYTES) {
+        const image = isImageAttachment(file);
+        // A picture is scaled down before it is sent, so its size as chosen
+        // is judged once that is done; any other file is judged now.
+        const tooLarge =
+          file.size > (image ? MAX_TURN_ATTACHMENT_TOTAL_BYTES : MAX_WORK_ATTACHMENT_BYTES);
+        if (file.size === 0 || tooLarge) {
           refusal = `${pastedImageName(file)} is ${file.size === 0 ? "empty" : "too large to attach"}.`;
           setMessage(refusal);
           continue;
         }
         if (current.current.length >= MAX_WORK_TURN_ATTACHMENTS) {
-          refusal = `A turn carries at most ${MAX_WORK_TURN_ATTACHMENTS} attachments.`;
+          refusal = attachmentCountRefusal(MAX_WORK_TURN_ATTACHMENTS);
           setMessage(refusal);
           break;
         }
-        const previewUrl = isImageAttachment(file) ? URL.createObjectURL(file) : "";
+        const previewUrl = image ? URL.createObjectURL(file) : "";
         if (previewUrl !== "") previews.current.add(previewUrl);
-        apply((list) => [
-          ...list,
-          {
-            id: globalThis.crypto.randomUUID(),
-            file,
-            displayName: pastedImageName(file),
-            previewUrl,
-          },
-        ]);
+        const id = globalThis.crypto.randomUUID();
+        apply((list) => [...list, { id, file, displayName: pastedImageName(file), previewUrl }]);
         attached = true;
         setMessage(undefined);
+        // The chip shows at once and the file it holds is swapped for the one
+        // that is sent. A file still too large then, or one that takes the
+        // message past its total, leaves again with the reason.
+        // The total counts only chips already scaled: one still being scaled
+        // is judged when it is done, against every chip done before it, so
+        // the last to finish sees the whole message.
+        // The draft this picture was attached to; the composer may show
+        // another by the time it is scaled.
+        const ownerScope = scope;
+        const scaling = fitAttachmentImage(file).then((fitted) => {
+          fitting.current.delete(id);
+          scalingFiles.delete(file);
+          if (!mounted.current || !current.current.some((candidate) => candidate.id === id)) {
+            // Removed, moved to another draft, or this composer is gone. The
+            // list it holds is not the draft's any more, so the draft it was
+            // attached to takes the verdict on its latest stored files, by the
+            // same rules as a chip on screen: a restored draft judges nothing
+            // again.
+            if (ownerScope === undefined || drafts === undefined) return;
+            const stored = drafts.readImages(ownerScope);
+            if (!stored.includes(file)) return;
+            const others = stored.filter((each) => each !== file);
+            const refused =
+              fitted.size > MAX_WORK_ATTACHMENT_BYTES ||
+              attachmentTotalRefusal(
+                others
+                  .filter((each) => !scalingFiles.has(each))
+                  .reduce((bytes, each) => bytes + each.size, 0),
+                fitted,
+              ) !== undefined;
+            scaledAs.set(file, refused ? "refused" : fitted);
+            drafts.writeImages(
+              ownerScope,
+              refused ? others : stored.map((each) => (each === file ? fitted : each)),
+            );
+            return;
+          }
+          apply((list) => {
+            const entry = list.find((candidate) => candidate.id === id);
+            if (entry === undefined) return list;
+            const others = list.filter((candidate) => candidate.id !== id);
+            const settled =
+              fitted.size > MAX_WORK_ATTACHMENT_BYTES
+                ? `${entry.displayName} is too large to attach.`
+                : attachmentTotalRefusal(
+                    others
+                      .filter((other) => !scalingFiles.has(other.file))
+                      .reduce((bytes, other) => bytes + other.file.size, 0),
+                    { name: entry.displayName, size: fitted.size },
+                  );
+            scaledAs.set(file, settled === undefined ? fitted : "refused");
+            if (settled !== undefined) {
+              forget(entry.previewUrl);
+              setMessage(settled);
+              return others;
+            }
+            return fitted === entry.file
+              ? list
+              : list.map((candidate) =>
+                  candidate.id === id ? { ...entry, file: fitted } : candidate,
+                );
+          });
+        });
+        fitting.current.set(id, scaling);
+        scalingFiles.set(file, scaling);
       }
       return attached ? undefined : refusal;
     },
-    [apply],
+    [apply, drafts, forget, scope],
   );
 
   const restore = useCallback(
@@ -221,8 +312,37 @@ export function useWorkComposerImages(): WorkComposerImages {
     [apply, forget],
   );
 
+  const whenScaled = useCallback((): Promise<void> | undefined => {
+    // This composer's own scalings, and any other composer's of a file shown here.
+    const pending = (): ReadonlyArray<Promise<void>> => [
+      ...fitting.current.values(),
+      ...current.current.flatMap((entry) => {
+        const scaling = scalingFiles.get(entry.file);
+        return scaling === undefined ? [] : [scaling];
+      }),
+    ];
+    if (pending().length === 0) return undefined;
+    // A picture attached while waiting is waited for too, and each only once.
+    const waited = new Set<Promise<void>>();
+    const drain = async (): Promise<void> => {
+      for (;;) {
+        const open = pending().filter((scaling) => !waited.has(scaling));
+        if (open.length === 0) return;
+        for (const scaling of open) waited.add(scaling);
+        await Promise.allSettled(open);
+      }
+    };
+    return drain();
+  }, []);
+
+  // A chip may still hold an original another composer has since scaled or
+  // refused, until the draft's new files reach this one; what is sent is what
+  // the verdict left.
   const filesForSend = useCallback((): ReadonlyArray<File> => {
-    return current.current.map((entry) => entry.file);
+    return current.current.flatMap((entry) => {
+      const settled = scaledAs.get(entry.file);
+      return settled === "refused" ? [] : [settled ?? entry.file];
+    });
   }, []);
 
   const clearAfterAccepted = useCallback(() => {
@@ -254,7 +374,9 @@ export function useWorkComposerImages(): WorkComposerImages {
       if (!clipboardHasImage(clipboard)) return false;
       const selection = collectPastedImages(clipboard, {
         allowedMediaTypes: WORK_ATTACHMENT_MEDIA_TYPES,
-        maxBytes: MAX_WORK_ATTACHMENT_BYTES,
+        // A pasted screenshot is scaled down before it is sent; `attach`
+        // judges what is left.
+        maxBytes: MAX_TURN_ATTACHMENT_TOTAL_BYTES,
       });
       if (selection.files.length === 0 && selection.rejected.length === 0) return false;
       for (const rejection of selection.rejected) {
@@ -274,13 +396,18 @@ export function useWorkComposerImages(): WorkComposerImages {
     refuse: setMessage,
     remove,
     takeForSend,
+    whenScaled,
     filesForSend,
     clearAfterAccepted,
     replaceDraftFiles,
     consume: (files) =>
       apply((list) =>
         list.filter((entry) => {
-          if (!files.includes(entry.file)) return true;
+          const settled = scaledAs.get(entry.file);
+          const sent =
+            files.includes(entry.file) ||
+            (settled !== undefined && settled !== "refused" && files.includes(settled));
+          if (!sent) return true;
           forget(entry.previewUrl);
           return false;
         }),

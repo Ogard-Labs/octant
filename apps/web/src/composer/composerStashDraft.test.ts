@@ -227,6 +227,32 @@ describe("restoring a saved composer draft", () => {
     );
   });
 
+  it("keeps both drafts when their attachments together would take the message past its total", () => {
+    // Files that report 9 MiB each without holding them.
+    const sized = (name: string) => {
+      const file = new File(["x"], name, { type: "image/png" });
+      Object.defineProperty(file, "size", { value: 9 * 1_048_576 });
+      return file;
+    };
+    const current = {
+      ...emptyComposerStashDraft(),
+      files: [sized("a.png"), sized("b.png"), sized("c.png")],
+    };
+    const saved = {
+      ...emptyComposerStashDraft(),
+      files: [sized("d.png"), sized("e.png"), sized("f.png")],
+    };
+    expect(planComposerStashRestore(chat, target, current, saved)).toEqual({
+      kind: "refused",
+      reason:
+        "Together these attachments would take the message past 50 MB. Remove an attachment before restoring.",
+    });
+    expect(
+      planComposerStashRestore(chat, target, current, { ...saved, files: saved.files.slice(0, 2) })
+        .kind,
+    ).toBe("ready");
+  });
+
   it("keeps both drafts when combining their selected context would exceed the turn limits", () => {
     const location = { ...chat, mode: "code" as const, binding: "checkout" };
     const draft = {

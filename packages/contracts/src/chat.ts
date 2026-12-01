@@ -112,7 +112,13 @@ export const CHAT_ATTACHMENT_MEDIA_TYPES = [
 ] as const;
 export const ChatAttachmentMediaType = AnyAttachmentMediaType;
 export type ChatAttachmentMediaType = typeof ChatAttachmentMediaType.Type;
-export const MAX_CHAT_TURN_ATTACHMENTS = 16;
+/**
+ * The most attachments one message carries, in Chat as in Work and Code
+ * (maintainer decision, 2026-11-30). Every inline image stays in the thread's
+ * context for the rest of the conversation, so the bound is on what one
+ * message adds; the rest go in a follow-up message.
+ */
+export const MAX_CHAT_TURN_ATTACHMENTS = 20;
 export const MAX_CHAT_TURN_PREVIEW_SELECTIONS = 16;
 
 export const ChatAttemptOutcome = Schema.Literals([

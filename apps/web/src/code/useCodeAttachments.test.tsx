@@ -81,6 +81,66 @@ describe("Code composer attachment ownership", () => {
     createObjectURL.mockRestore();
   });
 
+  it("counts a file still uploading when another paste is judged against the message's total", async () => {
+    // A file that reports `mebibytes` without holding them.
+    const sized = (name: string, mebibytes: number) => {
+      const file = new File([new Uint8Array([1])], name, { type: "application/pdf" });
+      Object.defineProperty(file, "size", { value: mebibytes * 1_048_576 });
+      return file;
+    };
+    const waiting: Array<() => void> = [];
+    let hold = false;
+    const putAttachment = vi.fn(
+      (input: { displayName: string }) =>
+        new Promise<CodeAttachmentReference>((resolve) => {
+          const answer = () =>
+            resolve({
+              attachmentId: globalThis.crypto.randomUUID() as never,
+              displayName: input.displayName,
+              mediaType: "application/pdf",
+              byteLength: 1,
+              digest: "c".repeat(64) as never,
+            });
+          if (hold) waiting.push(answer);
+          else answer();
+        }),
+    );
+    const { result } = renderHook(() =>
+      useCodeAttachments({
+        client: { putAttachment, discardAttachment: vi.fn(async () => undefined) },
+        threadId,
+      }),
+    );
+    await act(async () => {
+      await result.current.attach(
+        Array.from({ length: 5 }, (_, index) => sized(`held-${String(index)}.pdf`, 9)),
+      );
+    });
+
+    // 45 MiB held: the first 4 MiB still uploading leaves room for no second.
+    hold = true;
+    let first: Promise<string | undefined> = Promise.resolve(undefined);
+    let second: Promise<string | undefined> = Promise.resolve(undefined);
+    await act(async () => {
+      first = result.current.attach([sized("first.pdf", 4)]);
+      second = result.current.attach([sized("second.pdf", 4)]);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await expect(second).resolves.toMatch(/^second\.pdf would take this message past 50 MB/);
+      for (const answer of waiting) answer();
+      await expect(first).resolves.toBeUndefined();
+    });
+    expect(result.current.staged.map((entry) => entry.file.name)).toEqual([
+      "held-0.pdf",
+      "held-1.pdf",
+      "held-2.pdf",
+      "held-3.pdf",
+      "held-4.pdf",
+      "first.pdf",
+    ]);
+  });
+
   it("discards detached host bytes when a refused message has been superseded", async () => {
     const reference: CodeAttachmentReference = {
       attachmentId: "40000000-0000-4000-8000-000000000002" as never,

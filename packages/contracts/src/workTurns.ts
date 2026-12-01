@@ -107,7 +107,7 @@ export const WORK_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
 export const WorkAttachmentMediaType = AnyAttachmentMediaType;
 export type WorkAttachmentMediaType = typeof WorkAttachmentMediaType.Type;
 export const MAX_WORK_ATTACHMENT_BYTES = 10_485_760;
-export const MAX_WORK_TURN_ATTACHMENTS = 8;
+export const MAX_WORK_TURN_ATTACHMENTS = 20;
 export const MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
 const WorkAttachmentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 

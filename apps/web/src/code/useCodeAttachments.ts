@@ -9,6 +9,11 @@ import {
 } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  attachmentCountRefusal,
+  attachmentTotalRefusal,
+  fitAttachmentImage,
+} from "../composer/attachmentImageFit";
 import { attachmentMediaType, isImageAttachment } from "../composer/attachmentMediaType";
 import { prepareComposerStashFiles } from "../composer/prepareComposerStashFiles";
 import type { PreparedComposerStash } from "../composer/useComposerStash";
@@ -93,6 +98,10 @@ export function useCodeAttachments(input: {
   const current = useRef<ReadonlyArray<StagedCodeAttachment>>([]);
   const detached = useRef<ReadonlyArray<DetachedCodeAttachment>>([]);
   const inFlight = useRef(0);
+  // A place and the scaled size of each file still on its way, by attempt. A
+  // paste or drop can start while another is uploading, and each must count
+  // the other's file before either reaches the list.
+  const reserved = useRef(new Map<symbol, number>());
   const queueClaims = useRef(new Set<string>());
   const mounted = useRef(true);
   const activeThread = useRef(threadId);
@@ -171,26 +180,46 @@ export function useCodeAttachments(input: {
       setBusy(true);
       inFlight.current += 1;
       try {
-        for (const file of files) {
-          if (file.size === 0) {
-            refusal = `${file.name || "The file"} is empty.`;
+        for (const chosen of files) {
+          if (chosen.size === 0) {
+            refusal = `${chosen.name || "The file"} is empty.`;
             setMessage(refusal);
             continue;
           }
-          if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
-            refusal = `${file.name || "The file"} is too large to attach.`;
-            setMessage(refusal);
-            continue;
-          }
-          if (current.current.length >= MAX_CODE_TURN_ATTACHMENTS) {
-            refusal = `A turn carries at most ${MAX_CODE_TURN_ATTACHMENTS} attachments.`;
+          if (current.current.length + reserved.current.size >= MAX_CODE_TURN_ATTACHMENTS) {
+            refusal = attachmentCountRefusal(MAX_CODE_TURN_ATTACHMENTS);
             setMessage(refusal);
             break;
           }
-          const entry = await stageFile(file, threadId);
-          apply((list) => [...list, entry]);
-          attached = true;
-          setMessage(undefined);
+          const slot = Symbol(chosen.name);
+          reserved.current.set(slot, 0);
+          try {
+            // A large picture is scaled down first, so the limits below are on
+            // what is sent, not on what the screen happened to capture.
+            const file = await fitAttachmentImage(chosen);
+            if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
+              refusal = `${file.name || "The file"} is too large to attach.`;
+              setMessage(refusal);
+              continue;
+            }
+            const held =
+              current.current.reduce((bytes, entry) => bytes + entry.file.size, 0) +
+              [...reserved.current.values()].reduce((bytes, size) => bytes + size, 0);
+            const past = attachmentTotalRefusal(held, file);
+            if (past !== undefined) {
+              refusal = past;
+              setMessage(refusal);
+              continue;
+            }
+            reserved.current.set(slot, file.size);
+            const entry = await stageFile(file, threadId);
+            apply((list) => [...list, entry]);
+            attached = true;
+            setMessage(undefined);
+          } finally {
+            // The file is in the list by now, or was never added.
+            reserved.current.delete(slot);
+          }
         }
       } catch {
         refusal = "The file could not be attached.";

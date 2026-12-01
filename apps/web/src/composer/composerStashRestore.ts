@@ -1,4 +1,8 @@
-import { MAX_FILE_MENTIONS_PER_TURN, MAX_THREAD_MENTIONS_PER_TURN } from "@octant/contracts";
+import {
+  MAX_FILE_MENTIONS_PER_TURN,
+  MAX_THREAD_MENTIONS_PER_TURN,
+  MAX_TURN_ATTACHMENT_TOTAL_BYTES,
+} from "@octant/contracts";
 import { MAX_CHAT_TURN_CANVAS_SELECTIONS } from "@octant/contracts/canvasContext";
 import { MAX_CHAT_TURN_PREVIEW_SELECTIONS } from "@octant/contracts/chat";
 import { MAX_CODE_REVIEW_CORRECTION_FINDINGS } from "@octant/contracts/code-operations";
@@ -172,6 +176,19 @@ export function planComposerStashRestore(
         reason: `Choose a model that reads images to restore ${file.name}.`,
       };
     }
+  }
+  // A message's attachments weigh at most the same total however they came
+  // to be in it; the composer would otherwise send what attaching refuses.
+  const totalBytes = [...current.files, ...saved.files].reduce(
+    (bytes, file) => bytes + file.size,
+    0,
+  );
+  if (totalBytes > MAX_TURN_ATTACHMENT_TOTAL_BYTES) {
+    const megabytes = Math.round(MAX_TURN_ATTACHMENT_TOTAL_BYTES / 1_048_576);
+    return {
+      kind: "refused",
+      reason: `Together these attachments would take the message past ${megabytes} MB. Remove an attachment before restoring.`,
+    };
   }
 
   const starter = sameTodo && current.text === target.todoSeed ? "" : current.text;

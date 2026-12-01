@@ -167,7 +167,7 @@ describe("work turn contracts", () => {
         prompt: "Match this mockup",
         authority,
         attachmentIds: Array.from(
-          { length: 9 },
+          { length: 21 },
           (_, index) => `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`,
         ),
       }),

@@ -846,7 +846,7 @@ describe("Chat host queue", () => {
     expect(upload).toHaveBeenCalledTimes(MAX_CHAT_TURN_ATTACHMENTS);
     expect(say).toHaveBeenCalledWith(
       expect.stringContaining(
-        `${MAX_CHAT_TURN_ATTACHMENTS}.png was not added. A message can hold ${MAX_CHAT_TURN_ATTACHMENTS} attachments.`,
+        `${MAX_CHAT_TURN_ATTACHMENTS}.png was not added. A message carries at most ${MAX_CHAT_TURN_ATTACHMENTS} attachments. Send the rest in a follow-up message.`,
       ),
     );
   });
@@ -2385,6 +2385,58 @@ describe("ChatWorkspace", () => {
     expect(upload).toHaveBeenLastCalledWith(
       expect.objectContaining({ displayName: "notes.txt", mediaType: "text/plain" }),
     );
+  });
+
+  it("refuses the image of one paste that takes the message past its total while the others upload", async () => {
+    const finishers: Array<() => void> = [];
+    const upload = vi.fn<ChatController["upload"]>(
+      (input) =>
+        new Promise((resolve) => {
+          finishers.push(() =>
+            resolve(
+              decodeChatAttachment({
+                id: input.attachmentId,
+                threadId: input.threadId,
+                displayName: input.displayName,
+                mediaType: input.mediaType,
+                byteLength: input.bytes.byteLength,
+                digest: "a".repeat(64),
+                status: "finalized",
+                createdAt: now,
+              }),
+            ),
+          );
+        }),
+    );
+    render(
+      <ChatWorkspace
+        controller={controllerFixture({ upload })}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    // A file that reports 20 MiB without holding them.
+    const large = (name: string) => {
+      const file = new File(["x"], name, { type: "image/png" });
+      Object.defineProperty(file, "size", { value: 20 * 1_048_576 });
+      return file;
+    };
+
+    pasteImages(screen.getByLabelText("Message"), [
+      large("first.png"),
+      large("second.png"),
+      large("third.png"),
+    ]);
+
+    // The first two were still uploading when the third was judged.
+    await waitFor(() => expect(finishers).toHaveLength(2));
+    for (const finish of finishers) finish();
+    expect(
+      await screen.findByText(/^third\.png would take this message past 50 MB of attachments\./),
+    ).toBeVisible();
+    expect(upload.mock.calls.map(([input]) => input.displayName)).toEqual([
+      "first.png",
+      "second.png",
+    ]);
   });
 
   it("keeps send blocked until every image from one paste has uploaded", async () => {

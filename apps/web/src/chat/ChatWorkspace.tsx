@@ -128,6 +128,11 @@ import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import type { HostId } from "@octant/contracts/host";
 import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
 import { MAX_COMPOSER_ATTACHMENT_BYTES } from "./composerAttachmentCapability";
+import {
+  attachmentCountRefusal,
+  attachmentTotalRefusal,
+  fitAttachmentImage,
+} from "../composer/attachmentImageFit";
 import { prepareComposerStashFiles } from "../composer/prepareComposerStashFiles";
 import {
   composerStashContextValues,
@@ -378,6 +383,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const deferredAttachmentsRef = useRef<ReadonlyArray<PendingAttachment>>([]);
   const cancelledUploadsRef = useRef(new Set<string>());
   const uploadingAttachmentsRef = useRef<ReadonlyArray<PendingAttachment>>([]);
+  // The scaled size of each upload that passed the message's total and is
+  // still on its way. A multi-image paste starts every upload in one tick, so
+  // without these each would be judged against the same finished files.
+  const reservedUploadBytesRef = useRef(new Map<string, number>());
   const pendingExtensionRef = useRef<ReadonlyArray<ChatComposerExtensionSelection>>([]);
   const threadMentionChipsRef = useRef<ReadonlyArray<ChatComposerThreadMentionChip>>([]);
   const pendingCanvasRef = useRef<ReadonlyArray<CanvasContextSelection>>([]);
@@ -710,7 +719,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       pendingAttachmentsRef.current.length + uploadingAttachmentsRef.current.length >=
       MAX_CHAT_TURN_ATTACHMENTS
     ) {
-      const message = `A message can hold ${MAX_CHAT_TURN_ATTACHMENTS} attachments.`;
+      const message = attachmentCountRefusal(MAX_CHAT_TURN_ATTACHMENTS);
       setAttachmentStatus({ kind: "failed", message });
       return Promise.resolve({ status: "refused", reason: message });
     }
@@ -724,24 +733,40 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       { id: attachmentId, displayName, file },
     ];
     setUploadingAttachments((current) => [...current, { id: attachmentId, displayName, file }]);
-    const settleUpload = () =>
+    // An upload that ends without its chip gives back what it reserved; one
+    // that is accepted gives it back as its chip joins the message's files.
+    const settleUpload = () => {
+      reservedUploadBytesRef.current.delete(String(attachmentId));
       setUploadingAttachments((current) => current.filter((upload) => upload.id !== attachmentId));
+    };
     return (async (): Promise<
       { readonly status: "accepted" } | { readonly status: "refused"; readonly reason: string }
     > => {
       try {
-        const buffer = await file.arrayBuffer();
+        // A large picture is scaled down before it is uploaded; the chip
+        // and the message's total then hold the file that is sent.
+        const sent = await fitAttachmentImage(file);
+        const buffer = await sent.arrayBuffer();
         // A file that is not an image goes to the model natively or
         // as text; one that is neither is refused before upload.
-        const refusal = isImageAttachment(file)
-          ? undefined
-          : chatFileRefusal(
-              providerState.observation,
-              view.thread.modelId,
-              { type: mediaType },
-              new Uint8Array(buffer),
-              displayName,
-            );
+        const attachedBytes =
+          pendingAttachmentsRef.current.reduce(
+            (bytes, pending) => bytes + (pending.file?.size ?? 0),
+            0,
+          ) + [...reservedUploadBytesRef.current.values()].reduce((bytes, size) => bytes + size, 0);
+        const refusal =
+          (isImageAttachment(file)
+            ? undefined
+            : chatFileRefusal(
+                providerState.observation,
+                view.thread.modelId,
+                { type: mediaType },
+                new Uint8Array(buffer),
+                displayName,
+              )) ?? attachmentTotalRefusal(attachedBytes, { name: displayName, size: sent.size });
+        // Reserved in the same tick as the check, so the next upload counts it.
+        if (refusal === undefined)
+          reservedUploadBytesRef.current.set(String(attachmentId), sent.size);
         if (refusal !== undefined) {
           cancelledUploadsRef.current.delete(String(attachmentId));
           settleUpload();
@@ -780,8 +805,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             .catch(() => undefined);
           return { status: "refused", reason: "The attachment was cancelled." };
         }
-        appendPendingAttachment({ id: attachmentId, displayName, file });
-        settleUpload();
+        appendPendingAttachment({ id: attachmentId, displayName, file: sent });
+        setUploadingAttachments((current) =>
+          current.filter((upload) => upload.id !== attachmentId),
+        );
         return { status: "accepted" };
       } catch {
         settleUpload();
@@ -1279,6 +1306,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       pendingAttachmentsRef.current = next.filter(
         (candidate) => !deferredIds.has(String(candidate.id)),
       );
+      // Counted from here as a pending file, no longer as a reserved upload.
+      reservedUploadBytesRef.current.delete(String(attachment.id));
       return next;
     });
   }

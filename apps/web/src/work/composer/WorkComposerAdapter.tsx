@@ -286,6 +286,17 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       setProjectRequired(true);
       return;
     }
+    // A picture still being scaled down is waited for, then the same submit
+    // runs again with the files that fit.
+    const scaling = images.whenScaled();
+    if (scaling !== undefined) {
+      setSubmitting(true);
+      void scaling.then(() => {
+        setSubmitting(false);
+        submit();
+      });
+      return;
+    }
     const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
       receipt.selection === undefined ? [] : [receipt.selection],
     );

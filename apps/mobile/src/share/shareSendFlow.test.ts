@@ -203,28 +203,22 @@ describe("Send to… destination list, host eligibility, and mapping", () => {
     });
     expect(tooLarge).toEqual({ status: "refused", reason: SHARE_REFUSAL_MESSAGES.tooLarge });
 
-    const nineFiles = Array.from({ length: 9 }, (_, i) => ({
-      kind: "file" as const,
-      displayName: `f-${i}.pdf`,
-      mediaType: "application/pdf",
-      bytes: PDF_BYTES,
-    }));
-    // Chat takes up to 16; Work and Code take at most 8.
-    expect(
-      mapShareForDestination({ share: makeShare({ attachments: nineFiles }), mode: "chat" }).status,
-    ).toBe("ready");
-    expect(
-      mapShareForDestination({ share: makeShare({ attachments: nineFiles }), mode: "work" }),
-    ).toEqual({
-      status: "refused",
-      reason: MOBILE_COPY.attachLimit(8),
-    });
-    expect(
-      mapShareForDestination({ share: makeShare({ attachments: nineFiles }), mode: "code" }),
-    ).toEqual({
-      status: "refused",
-      reason: MOBILE_COPY.attachLimit(8),
-    });
+    const files = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        kind: "file" as const,
+        displayName: `f-${i}.pdf`,
+        mediaType: "application/pdf",
+        bytes: PDF_BYTES,
+      }));
+    // Every mode takes a message's twenty attachments, and refuses one more.
+    for (const mode of ["chat", "work", "code"] as const) {
+      expect(
+        mapShareForDestination({ share: makeShare({ attachments: files(20) }), mode }).status,
+      ).toBe("ready");
+      expect(
+        mapShareForDestination({ share: makeShare({ attachments: files(21) }), mode }),
+      ).toEqual({ status: "refused", reason: MOBILE_COPY.attachLimit(20) });
+    }
 
     const textOnlyModel: MobileModelOption = {
       id: "p1:text-only",

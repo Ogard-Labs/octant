@@ -701,7 +701,7 @@ added.
   are never fetched; JPEG, PNG, WebP, and GIF become image attachments; HEIC is
   converted to JPEG while staging or else refused; other images are refused
   because the host cannot clean their metadata; any other file becomes a file
-  attachment. Turn limits stand (Chat 16, Work and Code 8).
+  attachment. Turn limits stand (20 in Chat, Work and Code).
 - **Explicit send and provenance.** Choosing a destination populates the
   composer; nothing is sent automatically, shared text is never marked typed by
   the person unless edited by them, and shared items never wait in the offline
