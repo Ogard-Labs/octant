@@ -24,7 +24,7 @@ const waitForCode = async (marker: string, timeoutMs: number) => {
   return [];
 };
 const command = "Get-Item variable:__octant_missing -ErrorAction Continue; cmd.exe /d /c exit 37";
-const cases = ["plain", "baseline", "current", "consecutive-enter", "delayed-enter", "one-line"] as const;
+const cases = ["plain", "baseline", "current", "consecutive-enter", "delayed-enter", "one-line", "tall"] as const;
 try {
   await terminal.receiptReady;
   for (const name of cases) {
@@ -37,8 +37,9 @@ try {
     if (name === "one-line") {
       const [opening, code, capture, closing] = input.split("\r");
       const quote = (line: string) => "'" + line.replaceAll("'", "''") + "'";
-      input = opening.replace(/\{$/u, "[ScriptBlock]::Create(") + quote(code) + " + [char]10 + " + quote(capture) + "); " + closing.replace(/^}; /u, "");
+      input = opening.replace(/\{$/u, "[ScriptBlock]::Create(") + quote(code) + " + [char]10 + " + quote(capture) + "); " + closing.replace(/^\}; /u, "");
     }
+    if (name === "tall") terminal.resize(120, 50);
     if (name === "consecutive-enter" || name === "delayed-enter") {
       terminal.write(input);
       if (name === "delayed-enter") await Bun.sleep(1_000);
