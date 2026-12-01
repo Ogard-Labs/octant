@@ -248,6 +248,9 @@ the page, the workspace, or the person is reached.
     navigation ends outside the approved origins or fails. They were recorded
     until 2026-11-17, and a later `observe-diagnostics` on an approved page
     returned them.
+  - A request callback that arrives after its Browser tab closes is discarded.
+    This keeps a late diagnostic from interrupting Nightly's recovery when a
+    window loses its lease.
   - A typed address is not a click on a download: while it loads, a download
     a page starts is not saved to the person's Downloads folder. Once the
     address has loaded the page is nobody's to move until the person touches
