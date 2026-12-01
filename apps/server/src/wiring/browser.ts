@@ -906,7 +906,9 @@ export function wireBrowser(deps: BrowserDependencies) {
         browserAutomationService.credentialUseTarget(windowId, command, held),
       metadata: async (item) =>
         (await credentialMetadataBroker?.browserMetadata?.(item)) ?? { status: "unavailable" },
-      record: (record) => credentialUseJournal.record(record),
+      candidates: async (origin) =>
+        (await credentialMetadataBroker?.browserCandidates?.(origin)) ?? { status: "unavailable" },
+      record: (record, actor) => credentialUseJournal.record(record, actor),
       now: processAuthorityTime,
       uuid: randomUUID,
     });

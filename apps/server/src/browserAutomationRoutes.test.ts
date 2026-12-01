@@ -8,7 +8,13 @@ import type {
 } from "@octant/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserAutomationRouteHandler } from "./browserAutomationRoutes";
-import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
+import { createBrowserCredentialUseService } from "./browser/browserCredentialUseService";
+import {
+  decodeBrowserCredentialCandidateList,
+  decodeBrowserCredentialMetadata,
+  decodeBrowserCredentialTarget,
+} from "@octant/contracts/browser-credential-use";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -238,7 +244,7 @@ describe("browser automation routes", () => {
     });
   });
 
-  it("keeps login-permission commands local, authenticated and strictly decoded", async () => {
+  it("refuses login-permission commands from an unauthenticated, outside or hub-only caller and decodes them strictly", async () => {
     const execute = vi.fn(async () => ({ kind: "browser-credential-grants" as const, grants: [] }));
     const login = createBrowserAutomationRouteHandler({
       service: {
@@ -1482,11 +1488,16 @@ describe("browser automation routes", () => {
         deviceId: pairedDeviceId,
       });
 
-      // Credential-use remains local-window-only even for a person-paired device.
+      // Login permission answers a person-paired device only for a page it holds.
       const credUse = new Request("http://127.0.0.1/api/browser/credential-use", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "list" }),
+        body: JSON.stringify({
+          kind: "list-browser-credential-grants",
+          contextId,
+          threadId,
+          mode: "work",
+        }),
       });
       bindPrincipalRouteContext(credUse, {
         principal: createRemoteDevicePrincipal({
@@ -1501,16 +1512,20 @@ describe("browser automation routes", () => {
         }),
         scopeId: windowId,
       });
+      const credentialExecute = vi.fn();
       const withCredentials = createBrowserAutomationRouteHandler({
         service: service as any,
         authority: { canAccessWindow: () => true, resolve: () => authority },
-        credentialUse: { execute: vi.fn() } as never,
+        credentialUse: { execute: credentialExecute } as never,
         windowAuthorityStore: store,
         maxRequestBodySize: 64_000,
       });
       const credResponse = await withCredentials(credUse);
-      expect(credResponse?.status).toBe(403);
-      expect(await credResponse?.json()).toMatchObject({ category: "unauthorized" });
+      expect(await credResponse?.json()).toMatchObject({
+        kind: "browser-credential-refused",
+        reason: "hold-required",
+      });
+      expect(credentialExecute).not.toHaveBeenCalled();
       // A profile cannot be named by a caller that decides its own scope or store path.
       expect(
         (await withProfiles(post("profiles", { ...clear, partition: "persist:other" })))?.status,
@@ -2838,5 +2853,233 @@ describe("browser page offer routes", () => {
     } finally {
       flowRuns.close();
     }
+  });
+});
+
+describe("Login permission from a device that acts as the person", () => {
+  const deviceId = "90000000-0000-4000-8000-000000000001";
+  const deviceScope = deviceId as WindowId;
+  const item = {
+    store: "onepassword" as const,
+    accountId: "a".repeat(26),
+    vaultId: "v".repeat(26),
+    itemId: "i".repeat(26),
+  };
+  const page = decodeBrowserCredentialTarget({
+    contextId,
+    threadId,
+    mode: "work",
+    projectId: authority.projectId,
+    profile: { kind: "project", projectId: authority.projectId },
+    topOrigin: "https://login.example:8443",
+    frame: { kind: "top", origin: "https://login.example:8443" },
+  });
+  // The fixture's private fields are what the host keeps; none may reach a device.
+  const saved = decodeBrowserCredentialMetadata({
+    item,
+    title: "Fixture login",
+    version: 1,
+    websiteOrigins: [page.topOrigin, "https://other-site.example"],
+    storeRevision: "link-1",
+  });
+  const candidate = { item, accountName: "Personal", vaultName: "Private", title: "Fixture login" };
+
+  function setup(options: { readonly holds?: boolean } = {}) {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: Date.now() });
+    const record = vi.fn();
+    const candidates = vi.fn(async () => ({
+      status: "listed" as const,
+      ...decodeBrowserCredentialCandidateList({ candidates: [candidate], truncated: false }),
+    }));
+    let sequence = 10;
+    const credentialUse = createBrowserCredentialUseService({
+      currentTarget: async () => ({ kind: "browser-credential-target", target: page }),
+      metadata: async () => ({ status: "described", metadata: saved }),
+      candidates,
+      record,
+      now: () => Date.parse("2026-12-01T10:00:00Z"),
+      uuid: () => `b0000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+    });
+    const execute = vi.spyOn(credentialUse, "execute");
+    const holdsPage = vi.fn(() => options.holds ?? true);
+    const login = createBrowserAutomationRouteHandler({
+      service: {
+        create: async () => snapshot,
+        act: async () => snapshot,
+        cancel: async () => snapshot,
+        stop: async () => snapshot,
+        inspect: () => snapshot,
+        inspectThread: () => snapshot,
+        releaseThread: async () => snapshot,
+      },
+      credentialUse,
+      pairedBrowserControl: { holdsPage } as never,
+      authority: { canAccessWindow: () => true, resolve: () => authority },
+      windowAuthorityStore: store,
+      maxRequestBodySize: 4096,
+    });
+    return { login, record, candidates, execute, holdsPage };
+  }
+
+  const device = (overrides: Partial<Parameters<typeof createRemoteDevicePrincipal>[0]> = {}) =>
+    createRemoteDevicePrincipal({
+      hostId: "local" as never,
+      deviceId: deviceId as never,
+      credentialGeneration: 1,
+      origin: "https://octant.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+      admittedBy: "host-person",
+      ...overrides,
+    });
+  type Principal = ReturnType<typeof device>;
+  const post = (command: object, principal?: Principal) => {
+    const request = new Request("http://127.0.0.1/api/browser/credential-use", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(principal === undefined ? { "x-octant-window-capability": capability } : {}),
+      },
+      body: JSON.stringify({ contextId, threadId, mode: "work", ...command }),
+    });
+    if (principal !== undefined)
+      bindPrincipalRouteContext(request, { principal, scopeId: deviceScope });
+    return request;
+  };
+  async function answer(
+    login: ReturnType<typeof setup>["login"],
+    command: object,
+    principal?: Principal,
+  ) {
+    const response = await login(post(command, principal));
+    const text = (await response?.text()) ?? "";
+    return { status: response?.status, text, body: JSON.parse(text) as Record<string, unknown> };
+  }
+
+  it("reviews one item for the page's exact site, allows it, and records the grant a window records", async () => {
+    const atWindow = setup();
+    const atDevice = setup();
+    const grantOf = async (f: ReturnType<typeof setup>, principal?: Principal) => {
+      const reviewed = await answer(
+        f.login,
+        { kind: "review-browser-credential", item },
+        principal,
+      );
+      expect(reviewed.body).toMatchObject({
+        kind: "browser-credential-review",
+        metadata: { title: "Fixture login" },
+        target: { topOrigin: page.topOrigin, profile: page.profile },
+      });
+      const allowed = await answer(
+        f.login,
+        { kind: "allow-browser-credential", reviewId: reviewed.body.reviewId, scope: "project" },
+        principal,
+      );
+      expect(allowed.status).toBe(200);
+      expect(allowed.body).toMatchObject({ kind: "browser-credential-grants" });
+      return f.record.mock.calls.at(-1);
+    };
+    const windowGrant = await grantOf(atWindow);
+    const deviceGrant = await grantOf(atDevice, device());
+    expect(atDevice.holdsPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceId,
+        sessionId: "a1000000-0000-4000-8000-000000000001",
+        credentialGeneration: 1,
+      }),
+      contextId,
+    );
+    // The same grant, with the device's scope id and the device as the actor.
+    expect(deviceGrant?.[0]).toEqual({ ...windowGrant?.[0], windowId: deviceScope });
+    expect(windowGrant?.[1]).toBeUndefined();
+    expect(deviceGrant?.[1]).toEqual({ kind: "remote-device", actorId: deviceId, deviceId });
+  });
+
+  it("revokes a permission from the device", async () => {
+    const f = setup();
+    const reviewed = await answer(f.login, { kind: "review-browser-credential", item }, device());
+    const allowed = await answer(
+      f.login,
+      { kind: "allow-browser-credential", reviewId: reviewed.body.reviewId, scope: "task" },
+      device(),
+    );
+    const grantId = (allowed.body.grants as ReadonlyArray<{ grantId: string }>)[0]?.grantId;
+    const revoked = await answer(f.login, { kind: "revoke-browser-credential", grantId }, device());
+    expect(revoked.body).toEqual({ kind: "browser-credential-grants", grants: [] });
+    expect(f.record).toHaveBeenLastCalledWith(
+      { name: "browser-credential.revoked", grantId, reason: "revoked", windowId: deviceScope },
+      { kind: "remote-device", actorId: deviceId, deviceId },
+    );
+  });
+
+  it("answers a device with names and ids alone: no value, no store change, and no other site", async () => {
+    const f = setup();
+    const listed = await answer(f.login, { kind: "list-browser-credential-candidates" }, device());
+    expect(listed.body).toEqual({
+      kind: "browser-credential-candidates",
+      topOrigin: page.topOrigin,
+      candidates: [candidate],
+      truncated: false,
+    });
+    expect(f.candidates).toHaveBeenCalledWith(page.topOrigin);
+    const reviewed = await answer(f.login, { kind: "review-browser-credential", item }, device());
+    const allowed = await answer(
+      f.login,
+      { kind: "allow-browser-credential", reviewId: reviewed.body.reviewId, scope: "project" },
+      device(),
+    );
+    const grants = await answer(f.login, { kind: "list-browser-credential-grants" }, device());
+    for (const response of [listed, reviewed, allowed, grants]) {
+      expect(response.status).toBe(200);
+      expect(response.text).not.toContain("other-site.example");
+      expect(response.text).not.toMatch(
+        /"password"|"username"|"reference"|op:\/\/|"value"|"fields"|linkedAt/i,
+      );
+    }
+    expect(reviewed.body).toMatchObject({ metadata: { websiteOrigins: [page.topOrigin] } });
+    // A device's command never names a store to link, unlock or change.
+    for (const command of [
+      { kind: "link-secret-store", store: "onepassword" },
+      { kind: "list-browser-credential-candidates", origin: "https://other-site.example" },
+      { kind: "review-browser-credential", item: { ...item, unlock: true } },
+    ])
+      expect((await f.login(post(command, device())))?.status).toBe(400);
+  });
+
+  it.each([
+    ["a device below Full", device({ accessLevel: "approve-and-steer" })],
+    ["a read-only device", device({ accessLevel: "read-only" })],
+    ["a hub member that is not an owner device", device({ admittedBy: "hub-roster" })],
+    ["an agent grant", device({ origin: AGENT_ACCESS_ORIGIN })],
+  ])("refuses %s before anything runs", async (_name, principal) => {
+    const f = setup();
+    const refused = await answer(
+      f.login,
+      { kind: "list-browser-credential-candidates" },
+      principal,
+    );
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ category: "unauthorized" });
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.candidates).not.toHaveBeenCalled();
+  });
+
+  it("refuses a device that does not hold the page", async () => {
+    const f = setup({ holds: false });
+    for (const command of [
+      { kind: "list-browser-credential-candidates" },
+      { kind: "review-browser-credential", item },
+      { kind: "list-browser-credential-grants" },
+    ]) {
+      const refused = await answer(f.login, command, device());
+      expect(refused.body).toMatchObject({
+        kind: "browser-credential-refused",
+        reason: "hold-required",
+      });
+    }
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.record).not.toHaveBeenCalled();
   });
 });

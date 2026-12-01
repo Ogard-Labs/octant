@@ -13,6 +13,7 @@ import {
 import { createServer, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ensureSshKey, signSshLogin, sshPublicKey } from "./sshKeyBroker";
+import { isExactHttpsOrigin } from "./onePasswordBrowserCandidates";
 import {
   CredentialPurgeFailure,
   CredentialStoreFailure,
@@ -106,6 +107,7 @@ const ROUTES = new Set([
   "/v1/secret-stores/unlink",
   "/v1/secret-stores/check",
   "/v1/secret-stores/browser-metadata",
+  "/v1/secret-stores/browser-candidates",
   "/v1/secret-stores/browser-fill",
   "/v1/secret-stores/point",
   "/v1/secret-stores/reference",
@@ -969,6 +971,39 @@ async function handleSecretStoreRoute(
       websiteOrigins: result.websiteOrigins,
       storeRevision: result.storeRevision,
     });
+  }
+
+  if (operation === "browser-candidates") {
+    if (
+      keys !== "origin,store" ||
+      store !== "onepassword" ||
+      typeof value.origin !== "string" ||
+      !isExactHttpsOrigin(value.origin)
+    )
+      return failure("invalid-request", 400);
+    const result = (await linked.browserCandidates?.(store, value.origin)) ?? {
+      status: "unavailable",
+    };
+    if (result.status !== "listed") return Response.json({ status: result.status });
+    // Named fields only: whatever else an adapter carried stays here.
+    return Response.json(
+      {
+        status: "listed",
+        candidates: result.candidates.map((candidate) => ({
+          item: {
+            store: candidate.item.store,
+            accountId: candidate.item.accountId,
+            vaultId: candidate.item.vaultId,
+            itemId: candidate.item.itemId,
+          },
+          accountName: candidate.accountName,
+          vaultName: candidate.vaultName,
+          title: candidate.title,
+        })),
+        truncated: result.truncated,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
   }
 
   if (operation === "browse") {

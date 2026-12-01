@@ -67,6 +67,31 @@ export const BrowserCredentialMetadata = Schema.Struct({
 });
 export type BrowserCredentialMetadata = typeof BrowserCredentialMetadata.Type;
 
+/** At most this many saved logins answer one page's list; the answer says when more exist. */
+export const MAX_BROWSER_CREDENTIAL_CANDIDATES = 20;
+/** A name 1Password shows: an account's, a vault's, or an item's title. */
+const CandidateName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256));
+/**
+ * One saved login whose saved websites include the page's exact site: its
+ * names and ids alone. No field, value, reference, user name, or other saved
+ * website travels with it, so a device that lists it learns nothing about the
+ * item beyond which one to review.
+ */
+export const BrowserCredentialCandidate = Schema.Struct({
+  item: BrowserCredentialItem,
+  accountName: CandidateName,
+  vaultName: CandidateName,
+  title: CandidateName,
+});
+export type BrowserCredentialCandidate = typeof BrowserCredentialCandidate.Type;
+export const BrowserCredentialCandidateList = Schema.Struct({
+  candidates: Schema.Array(BrowserCredentialCandidate).check(
+    Schema.isMaxLength(MAX_BROWSER_CREDENTIAL_CANDIDATES),
+  ),
+  truncated: Schema.Boolean,
+});
+export type BrowserCredentialCandidateList = typeof BrowserCredentialCandidateList.Type;
+
 export const BrowserCredentialTarget = Schema.Struct({
   contextId: BrowserContextId,
   threadId: BrowserThreadId,
@@ -138,6 +163,7 @@ export const BrowserCredentialCommand = Schema.Union([
     scope: Schema.Literals(["project", "task"]),
   }),
   Schema.Struct({ kind: Schema.Literal("list-browser-credential-grants"), ...Context }),
+  Schema.Struct({ kind: Schema.Literal("list-browser-credential-candidates"), ...Context }),
   Schema.Struct({
     kind: Schema.Literal("revoke-browser-credential"),
     ...Context,
@@ -175,6 +201,11 @@ export const BrowserCredentialResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("browser-credential-grants"),
     grants: Schema.Array(BrowserCredentialGrant).check(Schema.isMaxLength(64)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("browser-credential-candidates"),
+    topOrigin: BrowserCredentialOrigin,
+    ...BrowserCredentialCandidateList.fields,
   }),
   Schema.Struct({
     kind: Schema.Literal("browser-credential-refused"),
@@ -334,6 +365,10 @@ export const decodeBrowserCredentialResult = Schema.decodeUnknownSync(
 );
 export const decodeBrowserCredentialGrant = Schema.decodeUnknownSync(
   BrowserCredentialGrant,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeBrowserCredentialCandidateList = Schema.decodeUnknownSync(
+  BrowserCredentialCandidateList,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeBrowserCredentialMetadata = Schema.decodeUnknownSync(

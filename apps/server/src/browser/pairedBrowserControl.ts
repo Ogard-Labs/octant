@@ -807,6 +807,24 @@ export class PairedBrowserControlService {
     await Promise.allSettled(kept.map((cleanup) => cleanup()));
   }
 
+  /**
+   * Whether this device session holds the live lease on the page: the same
+   * device, session and credential generation that took it over, while the
+   * lease and the thread's authority are current. Login permission answers a
+   * device only for the page it holds.
+   */
+  holdsPage(actor: PairedBrowserActor, contextId: BrowserContextId): boolean {
+    const id = this.#byContext.get(String(contextId));
+    const lease = id === undefined ? undefined : this.#leases.get(String(id));
+    return (
+      lease !== undefined &&
+      String(lease.target.contextId) === String(contextId) &&
+      this.#matchesActor(lease, actor) &&
+      actor.current() &&
+      this.#leaseValid(lease)
+    );
+  }
+
   #matchesActor(lease: ActivePairedLease, actor: PairedBrowserActor): boolean {
     return (
       lease.actor.deviceId === actor.deviceId &&

@@ -45,6 +45,7 @@ import { awsCliEnvironment } from "./awsCliEnvironment";
 import { makeConnectorLinkedSecrets } from "./connectorLinkedSecrets";
 import { makeSecretStoreBrokerClient } from "./secretStoreBrokerClient";
 import { secretStoresJournal } from "./secretStoresJournal";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createSecretStoresRouteHandler } from "./secretStoresRoutes";
 import { createSecretStoresService } from "./secretStoresService";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -203,6 +204,12 @@ async function host(
     JSON.stringify(
       connection.prepare("SELECT payload_json FROM event_journal").all() as ReadonlyArray<unknown>,
     );
+  const journalActors = () =>
+    connection
+      .prepare(
+        "SELECT actor_kind, actor_id FROM event_journal WHERE event_name = 'secret-store.recorded@1' ORDER BY global_sequence",
+      )
+      .all() as ReadonlyArray<{ actor_kind: string; actor_id: string }>;
   const journalNames = () =>
     (
       connection
@@ -243,6 +250,7 @@ async function host(
     resolveKey,
     journalText,
     journalNames,
+    journalActors,
     reprobes,
     connectorServers,
     records: real,
@@ -336,10 +344,23 @@ describe("the AWS command line through a linked store", () => {
       effect: outcome.effect,
     };
     h.records.record(recorded);
+    // A device's grant is the same record, naming the device as its actor.
+    const deviceId = "90000000-0000-4000-8000-000000000001";
+    h.records.record(
+      { name: "browser-credential.granted", grant, windowId: decodeWindowId(deviceId) },
+      { kind: "remote-device", actorId: deviceId as never, deviceId: deviceId as never },
+    );
     expect(h.journalNames()).toEqual([
       "browser-credential.granted",
       "browser-credential.revoked",
       "browser-credential.fill-recorded",
+      "browser-credential.granted",
+    ]);
+    expect(h.journalActors()).toEqual([
+      { actor_kind: "local-user", actor_id: OCTANT_LOCAL_ACTOR_ID },
+      { actor_kind: "local-user", actor_id: OCTANT_LOCAL_ACTOR_ID },
+      { actor_kind: "local-user", actor_id: OCTANT_LOCAL_ACTOR_ID },
+      { actor_kind: "remote-device", actor_id: deviceId },
     ]);
     expect(h.journalText()).toContain(grant.metadata.item.accountId);
 

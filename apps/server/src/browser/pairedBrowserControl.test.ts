@@ -191,6 +191,28 @@ describe("PairedBrowserControlService", () => {
     }
   });
 
+  it("holds a page only for the device session that took it over", async () => {
+    const f = makeFixture();
+    let current = true;
+    const holder = makeActor({ current: () => current });
+    try {
+      expect(f.service.holdsPage(holder, contextOne)).toBe(false);
+      expect(await f.service.takeOver(holder, threadOne)).toMatchObject({ status: "held" });
+      expect(f.service.holdsPage(holder, contextOne)).toBe(true);
+      expect(f.service.holdsPage(makeActor({ sessionId: "session-2" }), contextOne)).toBe(false);
+      expect(f.service.holdsPage(makeActor({ credentialGeneration: 2 }), contextOne)).toBe(false);
+      expect(f.service.holdsPage(makeActor({ deviceId: "device-2" }), contextOne)).toBe(false);
+      expect(
+        f.service.holdsPage(holder, decodeBrowserContextId("22222222-2222-4222-8222-222222222229")),
+      ).toBe(false);
+      // A revoked device's session is no longer current, so it holds nothing.
+      current = false;
+      expect(f.service.holdsPage(holder, contextOne)).toBe(false);
+    } finally {
+      await f.service.close();
+    }
+  });
+
   it("enforces one controller per page, one page per device, strict sequence numbers, and rate limits", async () => {
     const f = makeFixture();
     const threadTwo = decodeBrowserThreadId("11111111-1111-4111-8111-111111111112");

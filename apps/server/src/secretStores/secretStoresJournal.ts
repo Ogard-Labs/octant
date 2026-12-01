@@ -3,7 +3,14 @@ import {
   type CommandCredentialJournalRecord,
 } from "@octant/contracts/command-credentials";
 import { Schema } from "effect";
-import { ActorId, AggregateId, CorrelationId, EventId, LOCAL_HOST_ID } from "@octant/contracts";
+import {
+  ActorId,
+  AggregateId,
+  CorrelationId,
+  EventId,
+  LOCAL_HOST_ID,
+  type EventActor,
+} from "@octant/contracts";
 import {
   decodeSecretStoreJournalRecord,
   SECRET_STORE_AGGREGATE_TYPE,
@@ -20,16 +27,23 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 
+const LOCAL_PERSON: EventActor = {
+  kind: "local-user",
+  actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID),
+};
+
 /** One host-wide aggregate: links and reference changes read as one ordered history. */
 const SECRET_STORES_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-0000000000c8");
 
 export interface SecretStoresJournal {
   /**
    * Appends a record, or several as one append that lands whole or not at all;
-   * throws when it cannot, so the caller can undo its change.
+   * throws when it cannot, so the caller can undo its change. `actor` names a
+   * paired device for its own act; without one the local person is named.
    */
   readonly record: (
     record: SecretStoreJournalRecord | ReadonlyArray<SecretStoreJournalRecord>,
+    actor?: EventActor,
   ) => void;
 }
 
@@ -45,7 +59,7 @@ export function secretStoresJournal(options: {
   readonly now: () => string;
 }): SecretStoresJournal {
   return {
-    record: (input) => {
+    record: (input, actor = LOCAL_PERSON) => {
       const records: ReadonlyArray<SecretStoreJournalRecord> = isRecordList(input)
         ? input
         : [input];
@@ -66,7 +80,7 @@ export function secretStoresJournal(options: {
           eventVersion: 1,
           hostId: LOCAL_HOST_ID,
           correlationId: decodeCorrelationId(options.uuid()),
-          actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+          actor,
           occurredAt: options.now(),
           payload,
         })),

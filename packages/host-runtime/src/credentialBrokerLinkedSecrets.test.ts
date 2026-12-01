@@ -251,6 +251,57 @@ describe("credential broker linked secret stores", { timeout: 30_000 }, () => {
     expect(metadata).toHaveBeenCalledOnce();
   });
 
+  it("lists saved logins for a page's site by names and ids alone, and only while the store is linked", async () => {
+    const item = {
+      store: "onepassword" as const,
+      accountId: "a".repeat(26),
+      vaultId: "v".repeat(26),
+      itemId: "i".repeat(26),
+    };
+    const candidates = vi.fn(async () => ({
+      status: "listed" as const,
+      truncated: false,
+      candidates: [
+        {
+          item: { ...item, reference: "op://private" },
+          accountName: "Personal",
+          vaultName: "Private",
+          title: "Fixture",
+          username: "fixture-private",
+        },
+      ],
+    }));
+    const h = await harness({
+      kind: "onepassword",
+      label: "Fixture",
+      isValidReference: () => true,
+      probe: async () => "ready",
+      read: async () => ({ status: "unavailable" }),
+      browserCandidates: candidates,
+    });
+    const ask = { store: "onepassword", origin: "https://login.example:8443" };
+    expect(JSON.parse((await h.post("/v1/secret-stores/browser-candidates", ask)).text)).toEqual({
+      status: "not-linked",
+    });
+    expect(candidates).not.toHaveBeenCalled();
+    await h.post("/v1/secret-stores/link", { store: "onepassword" });
+    const answer = await h.post("/v1/secret-stores/browser-candidates", ask);
+    expect(JSON.parse(answer.text)).toEqual({
+      status: "listed",
+      truncated: false,
+      candidates: [{ item, accountName: "Personal", vaultName: "Private", title: "Fixture" }],
+    });
+    expect(answer.text).not.toContain("private");
+    expect(candidates).toHaveBeenCalledWith("https://login.example:8443");
+    for (const body of [
+      { ...ask, origin: "https://login.example:8443/path" },
+      { ...ask, origin: "http://login.example" },
+      { ...ask, item },
+    ])
+      expect((await h.post("/v1/secret-stores/browser-candidates", body)).status).toBe(400);
+    expect(candidates).toHaveBeenCalledOnce();
+  });
+
   it("follows a pointer at use and keeps only the pointer in the credential store", async () => {
     const h = await harness();
     expect((await h.post("/v1/secret-stores/link", { store: "onepassword" })).text).toBe(
