@@ -1,6 +1,8 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 if (process.platform !== "win32") throw new Error("This benchmark needs native Windows.");
 const root = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "octant-git-baseline-"));
@@ -9,6 +11,7 @@ mkdirSync(repo);
 const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_CONFIG_GLOBAL: "NUL", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
 const noAuto = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 const outputs = new Map<string, number[]>();
+const execute = promisify(execFile);
 function git(args: string[], options: { allowFailure?: boolean; trace?: string } = {}) {
   const at = performance.now();
   const result = Bun.spawnSync(["git", ...args], {
@@ -40,6 +43,21 @@ const baselineArgs = {
   numstat: ["diff", "--numstat", "-z", "--no-ext-diff", "--no-color", "HEAD", "--"],
   log: ["log", "--topo-order", "--no-decorate", "-z", "--format=%H%x00%P%x00%at%x00%s", "--max-count=51", "HEAD", "--"],
 };
+async function observe(mode: "serial" | "metadata-parallel" | "parallel") {
+  const run = async (args: string[]) => (await execute("git", ["-C", repo, ...args], { cwd: repo, env, maxBuffer: 2 * 1024 * 1024 })).stdout;
+  const top = await run(["rev-parse", "--show-toplevel"]);
+  const readHead = () => run(["rev-parse", "--verify", "HEAD"]);
+  const readBranch = () => run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const [head, branch] = mode === "parallel" ? await Promise.all([readHead(), readBranch()]) : [await readHead(), await readBranch()];
+  const status = await run(baselineArgs.status);
+  const changes = async () => [await run(baselineArgs.diff), await run(baselineArgs.numstat)];
+  const remotes = async () => [await run(["remote"]), await run(["remote", "get-url", "--", "origin"]), await run(["remote", "get-url", "--push", "--", "origin"])];
+  const upstream = async () => [await run(["config", "--get", "branch.main.remote"]), await run(["config", "--get", "branch.main.merge"])];
+  const worktrees = () => run(["worktree", "list", "--porcelain", "-z"]);
+  if (mode === "parallel") return [top, head, branch, status, ...(await Promise.all([changes(), remotes(), upstream(), worktrees()]))];
+  const diff = await changes();
+  return [top, head, branch, status, diff, ...(mode === "serial" ? [await remotes(), await upstream(), await worktrees()] : await Promise.all([remotes(), upstream(), worktrees()]))];
+}
 try {
   console.log(JSON.stringify({ git: git(["--version"]).stdout.trim(), platform: process.platform, commit: process.env.GITHUB_SHA, tracked: 12000, untracked: 1200, changed: 40 }));
   git(["init", "-q", "-b", "main"]);
@@ -102,6 +120,28 @@ try {
   }
   const sameReads = Object.values(baselineArgs).every((args) => git(args).stdout === git([...noAuto, ...args]).stdout);
   if (!sameReads) throw new Error("Candidate changed Git results");
+  const serialObservation = JSON.stringify(await observe("serial"));
+  const modes = ["serial", "metadata-parallel", "parallel"] as const;
+  for (let sample = 0; sample < 9; sample += 1) {
+    for (let index = 0; index < modes.length; index += 1) {
+      const mode = modes[(sample + index) % modes.length] ?? "serial";
+      const start = performance.now();
+      const observed = await observe(mode);
+      const series = outputs.get("observation." + mode) ?? [];
+      series.push(performance.now() - start);
+      outputs.set("observation." + mode, series);
+      if (JSON.stringify(observed) !== serialObservation) throw new Error(mode + " changed observation results");
+    }
+  }
+  for (let sample = 0; sample < 3; sample += 1) {
+    for (let index = 0; index < 3; index += 1) {
+      const workers = [1, 2, 4][(sample + index) % 3] ?? 1;
+      const target = join(root, "workers-" + sample + "-" + workers);
+      note("worktree.workers-" + workers, () => git(["-c", "checkout.workers=" + workers, "worktree", "add", "--detach", target, head]));
+      git(["-C", target, "diff", "--exit-code", "HEAD", "--"]);
+      git(["worktree", "remove", "--force", target]);
+    }
+  }
   console.log(JSON.stringify({ sameReads, measurements: Object.fromEntries([...outputs].map(([name, values]) => [name, report(values)])) }));
 } finally {
   rmSync(root, { recursive: true, force: true });
