@@ -7,7 +7,8 @@ import type {
   ProjectTerminalView,
 } from "@octant/contracts/project-terminals";
 import { MoreHorizontal } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { withoutTerminalQueries } from "../code/terminalQueries";
 import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -19,7 +20,8 @@ export interface ZenProjectTerminalCardProps {
   readonly terminalId: CodeTerminalId;
   /**
    * Whether this card holds one of the space's live slots. Out of a slot it
-   * stops reading the shell and catches up from where it left off on return.
+   * stops reading the shell; on return it attaches again and draws the
+   * shell's recent output.
    */
   readonly live: boolean;
   readonly loadRuntime?: () => Promise<XtermAdapterRuntime>;
@@ -42,6 +44,16 @@ export interface ZenProjectTerminalCardProps {
    * than a shell, as its pinned element records.
    */
   readonly providerProgramName?: string;
+  /**
+   * Set when this view started the shell a moment ago. The card's first
+   * attach then draws the shell's opening output whole, so its questions are
+   * answered: the shell may still be waiting on them (fish waits about two
+   * seconds for the terminal to say which it is). Every other attach draws
+   * past output and answers none of its questions.
+   */
+  readonly startedHere?: boolean;
+  /** Told once the card has drawn the opening of a shell it was told it started. */
+  readonly onStartDrawn?: () => void;
 }
 
 /**
@@ -70,6 +82,16 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const wakeReader = useRef<(() => void) | undefined>(undefined);
   const writes = useRef(Promise.resolve());
   const pending = useRef("");
+  // The shell this card has attached to before. A later attach to it, once
+  // the card is back in its slot, draws output it already drew.
+  const attachedTo = useRef<string | undefined>(undefined);
+  // `startedHere` is read when an attach answers rather than as one of the
+  // reader's inputs, so Zen dropping it once the opening is drawn does not
+  // restart the reader and attach again.
+  const latestProps = useRef(props);
+  useLayoutEffect(() => {
+    latestProps.current = props;
+  });
 
   const send = useCallback(
     (command: ProjectTerminalCommand, signal?: AbortSignal): Promise<ProjectTerminalResult> =>
@@ -78,7 +100,13 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   );
 
   useEffect(() => {
-    if (!live) return;
+    if (!live) {
+      // On return the terminal is drawn again from this text before the
+      // attach answers, so a question answered while live would be answered
+      // twice. Out of its slot the card draws nothing in the meantime.
+      setOutput(withoutTerminalQueries);
+      return;
+    }
     const controller = new AbortController();
     void (async () => {
       let idleDelayMs = 150;
@@ -116,7 +144,18 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         }
         const read = result.output;
         if (first) {
-          setOutput(read?.text ?? "");
+          // An attach draws the shell's recent output from the start. The
+          // questions in it were asked of whoever was watching then, and
+          // answered now they would reach the shell as typed keys; the host
+          // passes on the answers of whoever typed last, which can be this
+          // view. Only the opening of a shell this view just started is drawn
+          // whole, once.
+          const answersStart =
+            latestProps.current.startedHere === true && attachedTo.current !== String(terminalId);
+          attachedTo.current = String(terminalId);
+          const text = read?.text ?? "";
+          setOutput(answersStart ? text : withoutTerminalQueries(text));
+          if (answersStart) latestProps.current.onStartDrawn?.();
           first = false;
         } else if (read !== undefined && read.text.length > 0) {
           setOutput((current) => (read.replace ? read.text : `${current}${read.text}`));

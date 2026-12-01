@@ -48,7 +48,177 @@ function xtermRuntime() {
   };
 }
 
+const CURSOR_QUESTION = "\u001b[6n";
+const CURSOR_ANSWER = "\u001b[24;1R";
+const ATTRIBUTES_QUESTION = "\u001b[c";
+const ATTRIBUTES_ANSWER = "\u001b[?1;2c";
+
+/**
+ * Draws as the terminal engine does where it matters here: each question in
+ * what it draws is answered through onData, as typed input, while the
+ * terminal takes input.
+ */
+function answeringRuntime() {
+  let options: Parameters<XtermAdapterRuntime["mount"]>[1] | undefined;
+  let interactive = false;
+  let drawn = "";
+  let mounts = 0;
+  const draw = (text: string) => {
+    drawn += text;
+    for (const [question, answer] of [
+      [CURSOR_QUESTION, CURSOR_ANSWER],
+      [ATTRIBUTES_QUESTION, ATTRIBUTES_ANSWER],
+    ] as const) {
+      for (let at = text.indexOf(question); at !== -1; at = text.indexOf(question, at + 1)) {
+        if (interactive) options?.onData(answer);
+      }
+    }
+  };
+  const loadRuntime = async (): Promise<XtermAdapterRuntime> => ({
+    mount: (_element, value) => {
+      options = value;
+      interactive = value.interactive;
+      mounts += 1;
+      drawn = "";
+      draw(value.output);
+      return {
+        dispose: () => undefined,
+        focus: () => undefined,
+        readSelection: () => "",
+        setInteractive: (next) => {
+          interactive = next;
+        },
+        setOutput: (next) => {
+          if (next.startsWith(drawn)) draw(next.slice(drawn.length));
+          else {
+            drawn = "";
+            draw(next);
+          }
+        },
+      };
+    },
+  });
+  return {
+    loadRuntime,
+    get drawn() {
+      return drawn;
+    },
+    get mounts() {
+      return mounts;
+    },
+  };
+}
+
+function writesOf(shell: ReturnType<typeof client>): ReadonlyArray<string> {
+  return shell.execute.mock.calls.flatMap(([command]) =>
+    command.kind === "write" ? [command.data] : [],
+  );
+}
+
 describe("ZenProjectTerminalCard", () => {
+  it("draws a picked-up shell's recent output without answering its questions, and answers the ones asked after", async () => {
+    let asks = false;
+    const shell = client((command) => {
+      if (command.kind === "attach") return running(`% ${ATTRIBUTES_QUESTION}ls`);
+      if (command.kind !== "read-output") return running();
+      const question = asks ? CURSOR_QUESTION : "";
+      asks = false;
+      return {
+        kind: "project-terminal",
+        terminal: { projectId, terminalId, state: "running", posture: "approval-gated" },
+        output: {
+          text: question,
+          replace: false,
+          characters: command.afterCharacters + question.length,
+        },
+      };
+    });
+    const runtime = answeringRuntime();
+    render(
+      <ZenProjectTerminalCard
+        client={shell}
+        live
+        loadRuntime={runtime.loadRuntime}
+        projectId={projectId}
+        terminalId={terminalId}
+      />,
+    );
+    await waitFor(() => expect(runtime.drawn).toContain("ls"));
+
+    asks = true;
+    await waitFor(() => expect(writesOf(shell)).toContain(CURSOR_ANSWER), { timeout: 5000 });
+    // The question in the past output went unanswered; the live one, once.
+    expect(writesOf(shell)).toEqual([CURSOR_ANSWER]);
+  });
+
+  it("answers the start-up question of a shell it was told it started", async () => {
+    const shell = client((command) =>
+      command.kind === "attach" ? running(`${ATTRIBUTES_QUESTION}Welcome to fish`) : running(""),
+    );
+    const runtime = answeringRuntime();
+    render(
+      <ZenProjectTerminalCard
+        client={shell}
+        live
+        loadRuntime={runtime.loadRuntime}
+        projectId={projectId}
+        startedHere
+        terminalId={terminalId}
+      />,
+    );
+
+    await waitFor(() => expect(writesOf(shell)).toEqual([ATTRIBUTES_ANSWER]));
+  });
+
+  it("does not answer a shell's start-up question again when it returns to its slot", async () => {
+    let asks = false;
+    const shell = client((command) => {
+      if (command.kind === "attach") return running(`${ATTRIBUTES_QUESTION}Welcome to fish`);
+      if (command.kind !== "read-output") return running();
+      const question = asks ? CURSOR_QUESTION : "";
+      asks = false;
+      return {
+        kind: "project-terminal",
+        terminal: { projectId, terminalId, state: "running", posture: "approval-gated" },
+        output: {
+          text: question,
+          replace: false,
+          characters: command.afterCharacters + question.length,
+        },
+      };
+    });
+    const runtime = answeringRuntime();
+    const card = (live: boolean) => (
+      <ZenProjectTerminalCard
+        client={shell}
+        live={live}
+        loadRuntime={runtime.loadRuntime}
+        projectId={projectId}
+        startedHere
+        terminalId={terminalId}
+      />
+    );
+    const view = render(card(true));
+    await waitFor(() => expect(writesOf(shell)).toEqual([ATTRIBUTES_ANSWER]));
+
+    view.rerender(card(false));
+    expect(await screen.findByText(/paused while this card is out of view/i)).toBeVisible();
+    view.rerender(card(true));
+    await waitFor(() => expect(runtime.mounts).toBe(2));
+    await waitFor(() =>
+      expect(
+        shell.execute.mock.calls.filter(([command]) => command.kind === "attach"),
+      ).toHaveLength(2),
+    );
+    await waitFor(() => expect(runtime.drawn).toContain("Welcome to fish"));
+
+    // A question asked after the return is still answered, and is the only
+    // answer since the first.
+    asks = true;
+    await waitFor(() => expect(writesOf(shell)).toContain(CURSOR_ANSWER), { timeout: 5000 });
+    expect(writesOf(shell)).toEqual([ATTRIBUTES_ANSWER, CURSOR_ANSWER]);
+  });
+
   it("offers Restart when a shell it was following is ended by a host restart, and starts only one replacement", async () => {
     let restarted = false;
     const shell = client((command) =>

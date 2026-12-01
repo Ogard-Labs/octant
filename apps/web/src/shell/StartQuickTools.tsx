@@ -122,7 +122,12 @@ export function StartQuickToolsPlacementProvider(props: {
 }
 
 type OpenTool =
-  | { readonly kind: "terminal"; readonly terminalId: CodeTerminalId }
+  | {
+      readonly kind: "terminal";
+      readonly terminalId: CodeTerminalId;
+      /** This panel started the shell, rather than picking up a running one. */
+      readonly startedHere: boolean;
+    }
   | { readonly kind: "browser" };
 
 /** How often the list asks the host which of the Project's shells are running. */
@@ -261,7 +266,7 @@ export function StartQuickTools(props: {
         return;
       }
       runningTerminal.current = terminalId;
-      setOpen({ kind: "terminal", terminalId });
+      setOpen({ kind: "terminal", terminalId, startedHere: true });
     } catch {
       // The reply was lost, not necessarily the start: stop whatever began.
       setMessage("The Project terminal could not be started.");
@@ -323,7 +328,7 @@ export function StartQuickTools(props: {
               onSelect={() => {
                 // Picked up, not started here: closing the panel leaves it running.
                 setMessage(undefined);
-                setOpen({ kind: "terminal", terminalId: shell.terminalId });
+                setOpen({ kind: "terminal", terminalId: shell.terminalId, startedHere: false });
               }}
             />
           ))}
@@ -371,6 +376,7 @@ export function StartQuickTools(props: {
               client={projectTerminalClient}
               live
               projectId={props.projectId}
+              startedHere={open.startedHere}
               terminalId={open.terminalId}
             />
           ) : (

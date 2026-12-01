@@ -5,12 +5,51 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useContext, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import {
   StartQuickTools,
   StartQuickToolsContext,
   StartQuickToolsPlacementContext,
   StartQuickToolsPlacementProvider,
 } from "./StartQuickTools";
+
+// fish asks which terminal this is as it starts, and waits for the answer.
+const { ATTRIBUTES_ANSWER, ATTRIBUTES_QUESTION, engine } = vi.hoisted(() => ({
+  ATTRIBUTES_QUESTION: "\u001b[c",
+  ATTRIBUTES_ANSWER: "\u001b[?1;2c",
+  engine: { drawn: [] as Array<string> },
+}));
+
+// The terminal engine draws nothing under the test DOM, so a stand-in draws
+// for it: it keeps what each terminal drew and answers the device-attributes
+// question it draws, as typed input, as the engine does.
+vi.mock("../code/xtermRuntime", () => {
+  const mount: XtermAdapterRuntime["mount"] = (_element, options) => {
+    const index = engine.drawn.push("") - 1;
+    let interactive = options.interactive;
+    const draw = (text: string) => {
+      engine.drawn[index] = `${engine.drawn[index] ?? ""}${text}`;
+      if (interactive && text.includes(ATTRIBUTES_QUESTION)) options.onData(ATTRIBUTES_ANSWER);
+    };
+    draw(options.output);
+    return {
+      dispose: () => undefined,
+      focus: () => undefined,
+      setInteractive: (next) => {
+        interactive = next;
+      },
+      setOutput: (next) => {
+        const drawn = engine.drawn[index] ?? "";
+        if (next.startsWith(drawn)) draw(next.slice(drawn.length));
+        else {
+          engine.drawn[index] = "";
+          draw(next);
+        }
+      },
+    };
+  };
+  return { mount };
+});
 
 const projectId = decodeProjectId("30000000-0000-4000-8000-000000000001");
 const otherProjectId = decodeProjectId("30000000-0000-4000-8000-000000000002");
@@ -146,6 +185,60 @@ describe("StartQuickTools", () => {
     expect(await screen.findByRole("button", { name: "Terminal" })).toBeVisible();
     expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "start" }));
     expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "stop" }));
+  });
+
+  it("answers the start-up question of a shell it just opened, and none in the recent output of one it picked up", async () => {
+    const user = userEvent.setup();
+    const pickedUp = "30000000-0000-4000-8000-0000000000b1";
+    engine.drawn.length = 0;
+    const execute = vi.fn(
+      async (command: { readonly kind: string; readonly terminalId?: string }) => {
+        if (command.kind === "list-running") {
+          return {
+            kind: "project-shells-running",
+            projectId,
+            shells: [{ terminalId: pickedUp, openedFrom: { kind: "window" } }],
+          };
+        }
+        const terminal = { projectId, terminalId: command.terminalId, state: "running" };
+        return command.kind === "attach"
+          ? {
+              kind: "project-terminal",
+              terminal,
+              output: {
+                text: `${ATTRIBUTES_QUESTION}Welcome to fish`,
+                replace: false,
+                characters: 18,
+              },
+            }
+          : { kind: "project-terminal", terminal };
+      },
+    );
+    const writesTo = (terminalId: string | undefined) =>
+      execute.mock.calls.flatMap(([command]) =>
+        command.kind === "write" && command.terminalId === terminalId ? [command] : [],
+      );
+    renderTools(execute, undefined, "paired-browser");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Terminal opened at the computer" }),
+    );
+    // The terminal card and its engine load on demand.
+    await waitFor(() => expect(engine.drawn[0]).toContain("Welcome to fish"), {
+      timeout: 10_000,
+    });
+    await user.click(screen.getByRole("button", { name: "Quick tools" }));
+
+    await user.click(await screen.findByRole("button", { name: "Terminal" }));
+    const started = execute.mock.calls.find(([command]) => command.kind === "start")?.[0];
+    await waitFor(
+      () =>
+        expect(writesTo(started?.terminalId)).toEqual([
+          expect.objectContaining({ data: ATTRIBUTES_ANSWER }),
+        ]),
+      { timeout: 10_000 },
+    );
+    expect(writesTo(pickedUp)).toEqual([]);
   });
 
   it("says why the host refused to start the Project terminal", async () => {

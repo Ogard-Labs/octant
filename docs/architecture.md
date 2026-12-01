@@ -20011,7 +20011,13 @@ approval-gated` command that undoes it. The terminal shows no one-time
   cursor is, which terminal this is, a colour, focus). The host sends the
   shell only the answer of whoever typed last and never counts an answer as
   typing, so a program gets one answer and a view that only watches does not
-  take the size by answering. A stop is journaled with whoever
+  take the size by answering. A view that draws a shell's past output
+  (picking it up, or a card back in its slot) answers none of the questions
+  in it: they were asked of whoever watched then, and the view drawing them
+  may be the one that typed last. The one exception is the opening of a
+  shell that view just started, which may still be waiting on its answers
+  (fish waits about two seconds to learn which terminal it has); it is
+  answered once. A stop is journaled with whoever
   stopped the shell as actor, and every other end with whoever opened it.
   Each client lists the running shells in its terminal tool, with no screen
   of their own: under This Project in Zen's Add terminal on the desktop, in

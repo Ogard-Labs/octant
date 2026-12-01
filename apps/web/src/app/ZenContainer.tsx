@@ -1,6 +1,6 @@
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeWorkThreadId, type CodeOperationId, type ProjectId } from "@octant/contracts";
-import { memo, Suspense, useCallback, useMemo, type ReactNode } from "react";
+import { memo, Suspense, useCallback, useMemo, useRef, type ReactNode } from "react";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { useNavigatorAssistant } from "../navigator/useNavigatorAssistant";
 import type { useProjectController } from "../projects/useProjectController";
@@ -118,6 +118,19 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     () => resolveZenProjectTerminalTarget(workspace, allProjects),
     [allProjects, workspace],
   );
+
+  // The shells this window started for a card, until that card has drawn
+  // their opening. Only such a card answers the questions in the output it
+  // draws first; a card pinned from a Running terminal row or restored with a
+  // space draws past output. The id is recorded in the same turn as the pin's
+  // answer is applied, before React next renders, so the card the pin added
+  // already reads it.
+  const startedHere = useRef(new Set<string>());
+  const startProjectTerminal: ShellActions["addZenProjectTerminal"] = async (...start) => {
+    const terminalId = await actions.addZenProjectTerminal(...start);
+    if (terminalId !== undefined) startedHere.current.add(String(terminalId));
+    return terminalId;
+  };
 
   return (
     <ZenRoot
@@ -276,7 +289,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
               {...(zenProjectTerminalTarget === undefined
                 ? {}
                 : { projectTerminalTarget: zenProjectTerminalTarget })}
-              onAddProjectTerminal={(projectId) => void actions.addZenProjectTerminal(projectId)}
+              onAddProjectTerminal={(projectId) => void startProjectTerminal(projectId)}
               onPickUpProjectTerminal={(projectId, terminalId) =>
                 void zen.pinProjectTerminal({ projectId, terminalId })
               }
@@ -297,7 +310,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                       // goes, so a refused start leaves the card as it was. A
                       // provider card asks for its program again, which the
                       // host decides afresh.
-                      const started = await actions.addZenProjectTerminal(
+                      const started = await startProjectTerminal(
                         element.projectId,
                         undefined,
                         element.program,
@@ -307,6 +320,13 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                       return true;
                     }}
                     projectId={element.projectId}
+                    {...(startedHere.current.has(String(element.terminalId))
+                      ? {
+                          startedHere: true,
+                          onStartDrawn: () =>
+                            startedHere.current.delete(String(element.terminalId)),
+                        }
+                      : {})}
                     terminalId={element.terminalId}
                     {...(element.program === "provider"
                       ? {
@@ -323,11 +343,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                           onOpenProviderTerminal: {
                             name: props.workProviderTerminal.name,
                             open: () =>
-                              void actions.addZenProjectTerminal(
-                                element.projectId,
-                                undefined,
-                                "provider",
-                              ),
+                              void startProjectTerminal(element.projectId, undefined, "provider"),
                           },
                         })}
                   />
