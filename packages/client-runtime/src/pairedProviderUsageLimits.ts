@@ -1,6 +1,8 @@
 import { ProviderUsageLimitsSnapshot, decodeHostAnswer } from "@octant/contracts";
 import type { ProviderInstance, ProviderUsageLimitsEntry } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { isEnvironmentSelected, type EnvironmentSelection } from "./environmentSelection";
 import {
   freshnessFromTransportState,
   type FederatedHostReadFreshness,
@@ -28,6 +30,22 @@ export interface PairedProviderLimits {
   readonly hostDisplayName: string;
   readonly freshness: FederatedHostReadFreshness;
   readonly accounts: ReadonlyArray<ProviderLimitAccount>;
+}
+
+/** One view of the selected computers, with accounts still keyed by their owning computer. */
+export function mergeProviderLimitAccounts(
+  local: ReadonlyArray<ProviderLimitAccount>,
+  paired: ReadonlyArray<PairedProviderLimits>,
+  selection: EnvironmentSelection,
+) {
+  const localSelected =
+    paired.length === 0 || isEnvironmentSelected(selection, String(LOCAL_HOST_ID));
+  const shownHosts = paired.filter((host) => isEnvironmentSelected(selection, String(host.hostId)));
+  return {
+    localSelected,
+    shownHosts,
+    accounts: [...(localSelected ? local : []), ...shownHosts.flatMap((host) => host.accounts)],
+  };
 }
 
 /** Instance IDs only identify an account on the computer that reported it. */

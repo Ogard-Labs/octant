@@ -1,10 +1,12 @@
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstance, decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { ALL_ENVIRONMENTS } from "./environmentSelection";
 import type { ClientHostRegistration } from "./hostFederationRegistry";
 import type { FederatedRemoteTransport } from "./hostFederationTransports";
 import {
   createPairedProviderUsageLimits,
+  mergeProviderLimitAccounts,
   providerLimitAccounts,
 } from "./pairedProviderUsageLimits";
 
@@ -72,12 +74,16 @@ describe("paired-computer limits", () => {
     });
 
     const hosts = await read();
-    const accounts = [
-      ...providerLimitAccounts(LOCAL_HOST_ID, snapshot, [instance]),
-      ...hosts.flatMap(({ accounts }) => accounts),
-    ];
+    const local = providerLimitAccounts(LOCAL_HOST_ID, snapshot, [instance]);
+    const { accounts } = mergeProviderLimitAccounts(local, hosts, ALL_ENVIRONMENTS);
     expect(accounts.map(({ displayName }) => displayName)).toEqual(["Personal", "Personal · Mini"]);
     expect(new Set(accounts.map(({ key }) => key)).size).toBe(2);
+    expect(
+      mergeProviderLimitAccounts(local, hosts, {
+        kind: "some",
+        hostIds: new Set([String(paired.hostId)]),
+      }).accounts.map(({ displayName }) => displayName),
+    ).toEqual(["Personal · Mini"]);
     expect(remoteTransportFor).toHaveBeenCalledExactlyOnceWith(paired.hostId);
     expect(fetch.mock.calls.map(([request]) => [request.method, request.path])).toEqual([
       ["GET", "/api/provider-usage-limits"],

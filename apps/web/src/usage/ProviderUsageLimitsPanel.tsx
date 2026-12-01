@@ -6,10 +6,10 @@ import type {
 } from "@octant/client-runtime/provider-usage-limits-client";
 import {
   ALL_ENVIRONMENTS,
-  isEnvironmentSelected,
   type EnvironmentSelection,
 } from "@octant/client-runtime/environment-selection";
 import {
+  mergeProviderLimitAccounts,
   providerLimitAccounts,
   type ProviderLimitAccount,
 } from "@octant/client-runtime/paired-provider-usage-limits";
@@ -91,8 +91,6 @@ export function ProviderUsageLimitsPanel(props: {
   const [captureNotices, setCaptureNotices] = useState<Readonly<Record<string, string>>>({});
   const paired = usePairedProviderLimits(props.compact !== true);
   const [selection, setSelection] = useState<EnvironmentSelection>(ALL_ENVIRONMENTS);
-  const localSelected =
-    paired.hosts.length === 0 || isEnvironmentSelected(selection, String(LOCAL_HOST_ID));
   const stopCapturePoll = useCallback(() => {
     if (pollTimer.current !== undefined) {
       clearInterval(pollTimer.current);
@@ -323,10 +321,11 @@ export function ProviderUsageLimitsPanel(props: {
     props.instances,
     paired.hosts.length === 0 ? undefined : "This computer",
   );
-  const shownHosts = paired.hosts.filter((host) =>
-    isEnvironmentSelected(selection, String(host.hostId)),
-  );
-  const visible = [...(localSelected ? local : []), ...shownHosts.flatMap((host) => host.accounts)];
+  const {
+    localSelected,
+    shownHosts,
+    accounts: visible,
+  } = mergeProviderLimitAccounts(local, paired.hosts, selection);
   const captureFor = (account: ProviderLimitAccount): ProviderLimitsCaptureStatus | undefined =>
     String(account.hostId) === String(LOCAL_HOST_ID)
       ? captures[String(account.entry.providerInstanceId)]
