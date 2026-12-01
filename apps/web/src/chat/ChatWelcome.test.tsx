@@ -5,7 +5,8 @@ import {
 } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fitAttachmentImage } from "../composer/attachmentImageFit";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import {
   createNewTaskDrafts,
@@ -14,7 +15,23 @@ import {
 } from "../composer/useNewTaskPrompt";
 import { ChatWelcome } from "./ChatWelcome";
 
+vi.mock("../composer/attachmentImageFit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../composer/attachmentImageFit")>()),
+  fitAttachmentImage: vi.fn(async (file: File) => file),
+}));
+
+/** A picture that reports `mebibytes` without holding them. */
+function picture(name: string, mebibytes = 1): File {
+  const file = new File([new Uint8Array([1])], name, { type: "image/png" });
+  Object.defineProperty(file, "size", { value: mebibytes * 1_048_576 });
+  return file;
+}
+
 describe("ChatWelcome", () => {
+  afterEach(() => {
+    vi.mocked(fitAttachmentImage).mockImplementation(async (file) => file);
+  });
+
   it("submits the reasoning level chosen before the first message", async () => {
     const user = userEvent.setup();
     const onCreateChat = vi.fn();
@@ -271,6 +288,130 @@ describe("ChatWelcome", () => {
     await user.type(box, "{Enter}");
     expect(onCreateChat).toHaveBeenLastCalledWith("Summarize", undefined, undefined, [file]);
     await vi.waitFor(() => expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull());
+  });
+
+  it("refuses a twenty-first file before the chat exists, with the hint to send it in a follow-up", async () => {
+    const user = userEvent.setup();
+    render(<ChatWelcome onCreateChat={vi.fn()} />);
+    const input = screen.getByLabelText("Choose attachment file");
+
+    for (let index = 1; index <= 21; index += 1) {
+      await user.upload(input, picture(`shot-${String(index)}.png`));
+    }
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Attachments" })).getAllByRole("listitem"),
+      ).toHaveLength(20),
+    );
+    expect(
+      screen.getByText(
+        "A message carries at most 20 attachments. Send the rest in a follow-up message.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sends a large picture scaled down, once, however often Send comes first", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn();
+    render(<ChatWelcome onCreateChat={onCreateChat} />);
+
+    await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    expect(onCreateChat).not.toHaveBeenCalled();
+
+    const scaled = picture("screen.png", 2);
+    finishScaling(scaled);
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(onCreateChat.mock.calls[0]?.[3]?.[0]).toBe(scaled);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onCreateChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the message as it stands once a picture is scaled, with what was typed while waiting", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn();
+    render(<ChatWelcome onCreateChat={onCreateChat} />);
+    const message = screen.getByRole("textbox", { name: "First message" });
+
+    await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
+    await user.type(message, "What is this?{Enter}");
+    await user.type(message, " And the colours?");
+    finishScaling(picture("screen.png", 2));
+
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(onCreateChat.mock.calls[0]?.[0]).toBe("What is this? And the colours?");
+  });
+
+  it("holds the draft in place while a picture is still being scaled down", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<ChatWelcome onCreateChat={vi.fn()} />);
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?");
+    await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+
+    finishScaling(picture("screen.png", 2));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Attachments" })).getAllByRole("listitem"),
+      ).toHaveLength(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("refuses a file too large to attach and the picture that takes the message past its total", async () => {
+    const user = userEvent.setup();
+    render(<ChatWelcome onCreateChat={vi.fn()} />);
+    const input = screen.getByLabelText("Choose attachment file");
+
+    await user.upload(input, picture("huge.png", 26));
+    expect(await screen.findByText("huge.png is too large to attach.")).toBeInTheDocument();
+    await user.upload(input, picture("first.png", 25));
+    await user.upload(input, picture("second.png", 25));
+    await user.upload(input, picture("third.png", 1));
+
+    expect(
+      await screen.findByText(
+        "third.png would take this message past 50 MB of attachments. Send it in a follow-up message.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Attachments" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
   });
 
   it("drops a staged file the person removes before sending", async () => {

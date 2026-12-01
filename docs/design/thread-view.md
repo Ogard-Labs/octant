@@ -1017,7 +1017,8 @@ A message carries at most twenty attachments in Chat, Work and Code
 (maintainer decision, 2026-11-30; eight in Work and Code and sixteen in Chat
 before). The bound is on what one message adds, because every inline image
 stays in the thread's context for the rest of the conversation; a file past it
-is refused where it is attached with "A message carries at most 20
+is refused where it is attached, in a thread's composer and in the one that
+starts a thread, with "A message carries at most 20
 attachments. Send the rest in a follow-up message." A PNG, JPEG or WebP whose
 longest edge passes 2000 px is scaled down to it in the window, in its own
 format, before it is uploaded; a GIF, which may move, any other file, and a
