@@ -210,7 +210,7 @@ const components: Components = {
       readonly className?: string;
       readonly children?: ReactNode;
     };
-    const language = /language-([\w-]+)/.exec(fenceProps.className ?? "")?.[1];
+    const language = /language-([^\s]+)/.exec(fenceProps.className ?? "")?.[1];
     const code = collectText(fenceProps.children).replace(/\n$/, "");
     return <CodeBlock code={code} {...(language === undefined ? {} : { language })} />;
   },
@@ -288,6 +288,11 @@ const components: Components = {
       <Prose>{children}</Prose>
     </del>
   ),
+  table: ({ children }) => (
+    <div className="markdown-table-wrap" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  ),
   td: ({ children }) => (
     <td>
       <Prose>{children}</Prose>
@@ -314,6 +319,7 @@ function MarkdownTaskInput(props: {
   if (onToggle !== undefined) {
     return (
       <OctantCheckbox
+        aria-label="Task item"
         checked={Boolean(props.checked)}
         className={props.className}
         disabled={false}
@@ -323,6 +329,7 @@ function MarkdownTaskInput(props: {
   }
   return (
     <OctantCheckbox
+      aria-label="Task item"
       checked={Boolean(props.checked)}
       className={props.className}
       disabled={props.disabled ?? true}
@@ -420,7 +427,6 @@ function CitedFileButton(props: {
  */
 function MarkdownLink(props: { readonly href: string; readonly children: ReactNode }) {
   const actions = useContext(MarkdownLinkActionsContext);
-  const [open, setOpen] = useState(false);
   const openExternal = () => {
     if (actions?.openExternal !== undefined) {
       actions.openExternal(props.href);
@@ -451,13 +457,8 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
     </a>
   );
   return (
-    <OctantContextMenuRoot onOpenChange={setOpen}>
-      <OctantContextMenuTrigger
-        aria-expanded={open}
-        aria-haspopup="menu"
-        className="window-no-drag"
-        render={anchor}
-      />
+    <OctantContextMenuRoot>
+      <OctantContextMenuTrigger className="window-no-drag" render={anchor} />
       <OctantContextMenuContent>
         <OctantContextMenuItem
           closeOnClick

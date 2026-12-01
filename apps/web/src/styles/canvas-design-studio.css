@@ -109,6 +109,16 @@
   animation: octant-studio-pulse var(--oct-motion-pulse) ease-in-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .design-studio__agent-dot {
+    animation: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
+  animation: none;
+}
+
 @keyframes octant-studio-pulse {
   0%,
   100% {

@@ -1191,6 +1191,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   }, [dialog, shares, versionSettled, sharingHead]);
 
   if (definition === undefined) {
+    if (loading) {
+      return <OctantEmpty eyebrow="Canvas" state="loading" title={props.tab.title} />;
+    }
     return (
       <OctantEmpty
         eyebrow="Canvas unavailable"
@@ -1960,7 +1963,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && activeTool !== "select") setTool("select");
+          if (event.key === "Escape" && activeTool !== "select") {
+            setTool("select");
+            return;
+          }
+          if (!isHeadSelected) return;
+          const target = event.target;
+          const editingText =
+            target instanceof HTMLElement &&
+            (target.tagName === "INPUT" ||
+              target.tagName === "TEXTAREA" ||
+              target.isContentEditable);
+          if (editingText && event.key.toLowerCase() !== "s") return;
+          editSession.handleKeyDown(event);
         }}
       >
         {commentsAvailable ? <CanvasToolRail onToolChange={setTool} tool={activeTool} /> : null}
@@ -2352,125 +2367,134 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           </aside>
         ) : null}
       </div>
-      <OctantDialog
-        label="Refine canvas"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "refine"}
-      >
-        {reviseBase !== null && reviseBase.mode === "chat" ? (
-          <ReviseCanvasDraft
-            expectedSequence={expectedSequence}
-            requestBase={reviseBase}
-            onRevise={handleRevise}
-          />
+      <OctantDialogPresence>
+        {dialog === "refine" ? (
+          <OctantDialog label="Refine canvas" onClose={() => setDialog(undefined)} open>
+            {reviseBase !== null && reviseBase.mode === "chat" ? (
+              <ReviseCanvasDraft
+                expectedSequence={expectedSequence}
+                requestBase={reviseBase}
+                onRevise={handleRevise}
+              />
+            ) : null}
+          </OctantDialog>
         ) : null}
-      </OctantDialog>
-      <OctantDialog
-        label="Canvas network"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "network"}
-      >
-        <CanvasNetworkPanel network={network} />
-      </OctantDialog>
-      <OctantDialog
-        label="Design system"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "design-system"}
-      >
-        {props.client === undefined || definition === undefined ? null : (
-          <CanvasDesignSystemPanel
-            canvasId={props.tab.canvasId}
-            client={props.client}
-            current={definition.designSystem}
-            expectedSequence={expectedSequence}
-            onApplied={async () => {
-              await loadCanvas();
-              await loadHistory();
-              await loadExportOffers();
-            }}
-          />
-        )}
-      </OctantDialog>
-      <OctantDialog
-        label="Refresh canvas"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "refresh"}
-      >
-        {refreshRecipe !== undefined && refreshBase !== undefined ? (
-          <CanvasRefreshPanel
-            recipe={refreshRecipe}
-            requestBase={refreshBase}
-            onRefresh={handleRefresh}
-            skillOptions={refreshSkills}
-            {...(cancelRefresh === undefined ? {} : { onCancel: handleCancelRefresh })}
-          />
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "network" ? (
+          <OctantDialog label="Canvas network" onClose={() => setDialog(undefined)} open>
+            <CanvasNetworkPanel network={network} />
+          </OctantDialog>
         ) : null}
-      </OctantDialog>
-      <OctantDialog
-        className="canvas-workspace-tab__share-dialog"
-        label="Share canvas"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "share"}
-      >
-        {shares !== undefined && selectedVersionId !== undefined ? (
-          <CanvasSharePanel
-            canvasId={props.tab.canvasId}
-            expectedSequence={expectedSequence}
-            holdsDesign={holdsDesign}
-            onOpen={handleOpenShare}
-            onRevoke={handleRevokeShare}
-            onShare={handleShare}
-            overview={shares}
-            versionId={selectedVersionId}
-            {...(props.client?.sharedDesignPageUrl === undefined
-              ? {}
-              : { resolveDesignPage: props.client.sharedDesignPageUrl })}
-          />
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "design-system" ? (
+          <OctantDialog label="Design system" onClose={() => setDialog(undefined)} open>
+            {props.client === undefined || definition === undefined ? null : (
+              <CanvasDesignSystemPanel
+                canvasId={props.tab.canvasId}
+                client={props.client}
+                current={definition.designSystem}
+                expectedSequence={expectedSequence}
+                onApplied={async () => {
+                  await loadCanvas();
+                  await loadHistory();
+                  await loadExportOffers();
+                }}
+              />
+            )}
+          </OctantDialog>
         ) : null}
-        {props.client?.publicShares !== undefined ? (
-          <CanvasPublicLinksSection
-            canvasId={props.tab.canvasId}
-            onList={props.client.publicShares}
-            {...(props.client.revokePublicShare === undefined
-              ? {}
-              : { onRevoke: props.client.revokePublicShare })}
-            {...(props.client.prepareExport === undefined || props.client.decideExport === undefined
-              ? {}
-              : {
-                  onUpdate: () => {
-                    setExportTargetId("public-link");
-                    setDialog("export");
-                  },
-                })}
-            revision={publicLinksRevision}
-          />
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "refresh" ? (
+          <OctantDialog label="Refresh canvas" onClose={() => setDialog(undefined)} open>
+            {refreshRecipe !== undefined && refreshBase !== undefined ? (
+              <CanvasRefreshPanel
+                recipe={refreshRecipe}
+                requestBase={refreshBase}
+                onRefresh={handleRefresh}
+                skillOptions={refreshSkills}
+                {...(cancelRefresh === undefined ? {} : { onCancel: handleCancelRefresh })}
+              />
+            ) : null}
+          </OctantDialog>
         ) : null}
-      </OctantDialog>
-      <OctantDialog
-        className="canvas-workspace-tab__share-dialog"
-        describedBy="canvas-export-description"
-        label="Export canvas"
-        labelledBy="canvas-export-title"
-        onClose={() => setDialog(undefined)}
-        open={dialog === "export"}
-      >
-        {exportOffers !== undefined &&
-        props.client?.prepareExport !== undefined &&
-        props.client.decideExport !== undefined ? (
-          <CanvasExportPanel
-            key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}`}
-            folder={exportFolder}
-            {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
-            offers={exportOffers}
-            onDecide={props.client.decideExport}
-            {...(props.client.dismissExportNotice === undefined
-              ? {}
-              : { onDismissNotice: props.client.dismissExportNotice })}
-            onExportFolderChosen={() => void loadExportOffers()}
-            onPrepare={prepareExportInTheme}
-          />
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "share" ? (
+          <OctantDialog
+            className="canvas-workspace-tab__share-dialog"
+            label="Share canvas"
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            {shares !== undefined && selectedVersionId !== undefined ? (
+              <CanvasSharePanel
+                canvasId={props.tab.canvasId}
+                expectedSequence={expectedSequence}
+                holdsDesign={holdsDesign}
+                onOpen={handleOpenShare}
+                onRevoke={handleRevokeShare}
+                onShare={handleShare}
+                overview={shares}
+                versionId={selectedVersionId}
+                {...(props.client?.sharedDesignPageUrl === undefined
+                  ? {}
+                  : { resolveDesignPage: props.client.sharedDesignPageUrl })}
+              />
+            ) : null}
+            {props.client?.publicShares !== undefined ? (
+              <CanvasPublicLinksSection
+                canvasId={props.tab.canvasId}
+                onList={props.client.publicShares}
+                {...(props.client.revokePublicShare === undefined
+                  ? {}
+                  : { onRevoke: props.client.revokePublicShare })}
+                {...(props.client.prepareExport === undefined ||
+                props.client.decideExport === undefined
+                  ? {}
+                  : {
+                      onUpdate: () => {
+                        setExportTargetId("public-link");
+                        setDialog("export");
+                      },
+                    })}
+                revision={publicLinksRevision}
+              />
+            ) : null}
+          </OctantDialog>
         ) : null}
-      </OctantDialog>
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "export" ? (
+          <OctantDialog
+            className="canvas-workspace-tab__share-dialog"
+            describedBy="canvas-export-description"
+            label="Export canvas"
+            labelledBy="canvas-export-title"
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            {exportOffers !== undefined &&
+            props.client?.prepareExport !== undefined &&
+            props.client.decideExport !== undefined ? (
+              <CanvasExportPanel
+                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}`}
+                folder={exportFolder}
+                {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
+                offers={exportOffers}
+                onDecide={props.client.decideExport}
+                {...(props.client.dismissExportNotice === undefined
+                  ? {}
+                  : { onDismissNotice: props.client.dismissExportNotice })}
+                onExportFolderChosen={() => void loadExportOffers()}
+                onPrepare={prepareExportInTheme}
+              />
+            ) : null}
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {compare !== undefined ? (
           <OctantDialog label="Compare versions" onClose={() => setCompare(undefined)} open>

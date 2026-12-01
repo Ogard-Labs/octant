@@ -1170,11 +1170,15 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
    could not produce: a table, a nested list, and struck text. Without these a
    table arrived with browser default borders, which read as a foreign object
    on a dark ground. */
-.chat-rich-text table {
-  display: block;
-  width: fit-content;
+/* Keep semantic table display intact on <table> while allowing wide tables to
+   scroll horizontally inside a keyboard-focusable wrapper. */
+.chat-rich-text .markdown-table-wrap {
   max-width: 100%;
   overflow-x: auto;
+}
+.chat-rich-text table {
+  display: table;
+  width: 100%;
   border-collapse: collapse;
   font-size: var(--oct-text-sm);
 }

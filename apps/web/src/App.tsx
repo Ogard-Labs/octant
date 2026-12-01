@@ -10667,7 +10667,8 @@ function LaunchedShell(
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen || threadsNeedingYouCount > 0}
+            tourBlocked={controller.settingsOpen}
+            tourOfferBlocked={threadsNeedingYouCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);

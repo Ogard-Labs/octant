@@ -406,6 +406,7 @@ function ProviderCatalogDetail(
     if (event.key !== "Escape" || event.defaultPrevented) return;
     if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
     event.preventDefault();
+    event.stopPropagation();
     props.onBack();
   };
   const status = providerCatalogStatus(state);
