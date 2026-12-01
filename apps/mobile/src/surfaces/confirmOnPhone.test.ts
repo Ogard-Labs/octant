@@ -1,0 +1,77 @@
+import type { CodeOperationApprovalClient } from "@octant/client-runtime";
+import {
+  decodeCodeApprovalId,
+  decodeCodeOperationApprovalChallenge,
+  type AppleActionRequest,
+} from "@octant/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { confirmOnPhone, type PhoneAlert } from "./confirmOnPhone";
+
+const request = { kind: "open-input" } as unknown as AppleActionRequest;
+const challenge = decodeCodeOperationApprovalChallenge({
+  challengeId: "70000000-0000-4000-8000-000000000001",
+  effectDigest: "a".repeat(64),
+  contextDigest: "b".repeat(64),
+  projectId: "80000000-0000-4000-8000-000000000001",
+  threadId: "20000000-0000-4000-8000-000000000001",
+  threadTitle: "Fix login",
+  checkoutId: "30000000-0000-4000-8000-000000000001",
+  repositoryId: `repo_${"c".repeat(64)}`,
+  checkoutHead: { kind: "branch", name: "main", oid: "d".repeat(40) },
+  message: "Allow input on iPhone 17?",
+  detail: "Taps, swipes and typing on this Simulator for this thread.",
+});
+const approvalId = decodeCodeApprovalId("50000000-0000-4000-8000-000000000001");
+
+function client(overrides: Partial<CodeOperationApprovalClient> = {}) {
+  return {
+    ask: vi.fn(async () => ({ status: "asking", challenge }) as const),
+    confirm: vi.fn(async () => approvalId),
+    cancel: vi.fn(async () => undefined),
+    ...overrides,
+  } satisfies CodeOperationApprovalClient;
+}
+
+/** An alert that presses the button with this label, or dismisses. */
+function pressing(label: string | "dismiss") {
+  return vi.fn<PhoneAlert>((_title, _message, buttons, options) => {
+    if (label === "dismiss") options?.onDismiss?.();
+    else buttons?.find((button) => button.text === label)?.onPress?.();
+  });
+}
+
+describe("confirming a Simulator action on the phone", () => {
+  it("asks in the computer's words and mints the approval on Approve once", async () => {
+    const approvals = client();
+    const alert = pressing("Approve once");
+    await expect(confirmOnPhone(approvals, alert)(request)).resolves.toBe(approvalId);
+    expect(approvals.ask).toHaveBeenCalledWith({ effect: { kind: "apple-action", request } });
+    expect(alert).toHaveBeenCalledWith(
+      "Allow input on iPhone 17?",
+      "Taps, swipes and typing on this Simulator for this thread.",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(approvals.confirm).toHaveBeenCalledWith(challenge);
+  });
+
+  it("runs nothing when the person cancels or dismisses, and cancels the question", async () => {
+    for (const answer of ["Cancel", "dismiss"] as const) {
+      const approvals = client();
+      await expect(confirmOnPhone(approvals, pressing(answer))(request)).resolves.toBeUndefined();
+      expect(approvals.cancel).toHaveBeenCalledWith(challenge);
+      expect(approvals.confirm).not.toHaveBeenCalled();
+    }
+  });
+
+  it("says why when the computer will not ask", async () => {
+    const approvals = client({
+      ask: vi.fn(async () => ({ status: "refused" as const, message: "Not on this device." })),
+    });
+    const alert = pressing("OK");
+    await expect(confirmOnPhone(approvals, alert)(request)).resolves.toBeUndefined();
+    expect(alert).toHaveBeenCalledWith("Couldn't confirm this", "Not on this device.", [
+      { text: "OK" },
+    ]);
+  });
+});

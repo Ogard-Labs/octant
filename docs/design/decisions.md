@@ -2517,12 +2517,12 @@ Each thread surface names one action that reads it and a separate action that ac
 - A device that is not the person may click, hover, scroll, press keys in and list the tabs of the host's agent browser, and nothing more. Navigation guards and site approvals apply to every device.
 - A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite. A device the host's own person paired at Full edits and saves checkout files, journaled as that device; every other session reads, and its save is refused before the route (maintainer request, 2026-11-30).
 - The phone opens a Code thread's Simulator (live screen, tap, swipe, typed text, Home; input under the thread's access) and opens the files a Code reply cites through its native preview (maintainer request, 2026-11-30).
-- A paired browser opens a Code thread's Review beside the thread, at the turn a changed-files card names. For a device the host's own person paired at Full it also opens the thread's Simulator (live view and input under the thread's access) and its Browser (the page live, taken over and handed back), in Code and Work threads. The listener's total-bytes cap no longer cuts the host's streamed answers (maintainer request, 2026-11-30).
+- A paired browser opens a Code thread's Review beside the thread, at the turn a changed-files card names. For a device its person paired at Full or at Approve and steer it also opens the thread's Simulator (live view and input under the thread's access, `simulator.operate`), and for a device paired at Full its Browser (the page live, taken over and handed back), in Code and Work threads. The listener's total-bytes cap no longer cuts the host's streamed answers (maintainer request, 2026-11-30).
+- A device its person paired at Full or at Approve and steer confirms on its own screen the actions it asks for where a window confirms natively: staging, unstaging and reversing hunks in Review, and Simulator actions such as Allow input. The host runs the same challenge and mints a one-use approval bound to that device and that exact effect (`code.approve-own-action`); in a Full-access thread nothing asks. Read only, a device only the hub introduced and an agent grant confirm nothing, and raising a thread to Full access keeps its own path (maintainer request, 2026-11-30).
 
 Not built yet:
 
 - Terminal, Canvas and file preview views on the phone: it fills the conversation, the Browser and, in a Code thread, the Simulator (`threadSurfacePresentation.ts`), so it does not offer the others.
-- Confirming a Simulator action from a paired browser or phone where the desktop asks natively: a browser page's script could answer such a prompt, so these devices run input only where the thread's access asks nothing (Full access or a live grant).
 
 Status: Partly built. Detail: [Architecture: Security and authority, Remote clients](../architecture.md#security-and-authority).
 

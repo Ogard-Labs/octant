@@ -16,9 +16,11 @@ import {
 } from "@octant/client-runtime/conversation-input-client";
 import {
   createCodeFileListingClient,
+  createCodeOperationApprovalClient,
   createDefaultDeviceKeyStore,
   createRemoteProductFetch,
   type CodeFileListingClient,
+  type CodeOperationApprovalClient,
   type RemoteSessionBridge,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
@@ -197,9 +199,16 @@ export interface RemoteProductClients {
   readonly codeFileListing?: CodeFileListingClient;
   /**
    * A Code thread's iOS Simulator: its destinations, its live screen and its
-   * input. The host takes it from a device its own person paired at Full.
+   * input. The host takes it from a device its own person paired at Full or
+   * at Approve and steer.
    */
   readonly appleToolchain?: AppleToolchainClient;
+  /**
+   * Confirms on this page an action this device asked for, where a window
+   * would confirm natively. The host takes it from a device its own person
+   * paired at Full or at Approve and steer.
+   */
+  readonly codeOperationApprovals?: CodeOperationApprovalClient;
   readonly project: ProjectClient;
   /** The host's folders, for a new Project there; the host admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
@@ -409,6 +418,7 @@ export function createRemoteProductClients(
     }),
     codeFileListing: createCodeFileListingClient(port),
     appleToolchain: createAppleToolchainClient(port),
+    codeOperationApprovals: createCodeOperationApprovalClient(port),
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),
     folderBrowse: createFolderBrowseClient(port),

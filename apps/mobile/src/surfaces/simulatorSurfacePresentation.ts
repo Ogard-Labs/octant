@@ -136,8 +136,9 @@ export function simulatorInputAccess(input: {
   readonly grantLive: boolean;
   readonly canAskApproval: boolean;
 }): SimulatorInputAccess {
-  // Acting on the Simulator drives the host, which only its own person does.
-  if (!input.actsAsHostPerson || input.accessLevel === "read-only") {
+  // A device its person paired at Full or at Approve and steer drives the
+  // Simulator; Read only and a device only the hub introduced watch.
+  if (!input.actsAsHostPerson && input.accessLevel !== "approve-and-steer") {
     return { kind: "closed", reason: "Watching only. Using this Simulator stays on the Mac." };
   }
   if (input.executionPolicy === "plan") {

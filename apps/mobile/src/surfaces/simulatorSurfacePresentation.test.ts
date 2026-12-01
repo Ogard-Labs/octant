@@ -131,6 +131,27 @@ describe("whether this phone may send input to the Simulator", () => {
     ).toBe("ask");
   });
 
+  it("lets a device its person paired at Approve and steer drive it and ask, and keeps Read only watching", () => {
+    expect(
+      simulatorInputAccess({
+        actsAsHostPerson: false,
+        accessLevel: "approve-and-steer",
+        executionPolicy: "approval-gated",
+        grantLive: false,
+        canAskApproval: true,
+      }).kind,
+    ).toBe("ask");
+    expect(
+      simulatorInputAccess({
+        actsAsHostPerson: false,
+        accessLevel: "read-only",
+        executionPolicy: "full-access",
+        grantLive: true,
+        canAskApproval: true,
+      }).kind,
+    ).toBe("closed");
+  });
+
   it("keeps a device its person did not pair, and a thread that only plans, to watching", () => {
     const watching = simulatorInputAccess({
       actsAsHostPerson: false,

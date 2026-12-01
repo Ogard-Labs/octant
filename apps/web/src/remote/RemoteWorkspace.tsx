@@ -30,6 +30,7 @@ import {
   type RemoteThreadTool,
 } from "./RemoteThreadTools";
 import { useAppleProjects } from "../apple/useAppleProjects";
+import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
@@ -89,6 +90,12 @@ export interface RemoteWorkspaceProps {
    * threads it can open. Absent defaults to `actsAsHostPerson === true`.
    */
   readonly canWatchVideoClips?: boolean;
+  /**
+   * True for a browser its host's person paired at Full or at Approve and
+   * steer: it drives a Code thread's Simulator and confirms its own actions
+   * on the page, where a window confirms natively.
+   */
+  readonly confirmsOwnActions?: boolean;
   readonly readOnly?: boolean;
   /** Shows each thread its waiting tool prompts; absent, none is shown. */
   readonly extensionClient?: ExtensionClient;
@@ -303,6 +310,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
             : { initialThreadRequest: props.initialThreadRequest })}
           connected={props.connected}
           actsAsHostPerson={props.actsAsHostPerson === true}
+          confirmsOwnActions={props.confirmsOwnActions ?? props.actsAsHostPerson === true}
           readOnly={props.readOnly === true}
           extensionClient={props.extensionClient}
           onNavigate={onNavigate}
@@ -369,6 +377,7 @@ interface RemoteSurfaceProps {
   readonly clients: RemoteProductClients;
   /** A browser the host's own person paired starts threads as a window does. */
   readonly actsAsHostPerson: boolean;
+  readonly confirmsOwnActions?: boolean;
   readonly readOnly?: boolean;
   readonly extensionClient: ExtensionClient | undefined;
   readonly connected: boolean;
@@ -658,6 +667,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     /** Absent where the Files panel is not offered (a desktop window's paired computer). */
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
+    readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
   };
   /**
    * False in a desktop window showing a paired computer's threads: the page's
@@ -772,9 +782,16 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     !activeThreadInAct;
   const threadReadOnly = props.readOnly === true || watchingActiveThread;
   const listingClient = props.clients.codeFileListing;
-  const appleClient = props.clients.appleToolchain;
-  // The person's own tools run on the host for them: the Simulator's input
-  // and the Browser's page are theirs to drive, as at a window.
+  // A device its person paired at Full or at Approve and steer drives the
+  // thread's Simulator and confirms its own actions on this page.
+  const confirmsOwnActions =
+    (props.confirmsOwnActions ?? props.actsAsHostPerson) && !threadReadOnly;
+  const appleClient = confirmsOwnActions ? props.clients.appleToolchain : undefined;
+  const deviceApprovals = useDeviceApprovals(
+    confirmsOwnActions ? props.clients.codeOperationApprovals : undefined,
+  );
+  // The Browser's page is the person's to drive, as at a window; its
+  // captures and prompts are the person's on the host.
   const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
   const [tool, setTool] = useState<RemoteThreadTool>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
@@ -793,10 +810,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       chosen?.();
     });
   };
-  // Only the person is offered the Simulator, so only their session reads
-  // the checkout's root for an Xcode project.
+  // Only a device offered the Simulator reads the checkout's root for an
+  // Xcode project.
   const appleProjects = useAppleProjects(
-    listingClient === undefined || appleClient === undefined || !props.actsAsHostPerson
+    listingClient === undefined || appleClient === undefined
       ? {}
       : {
           client: listingClient,
@@ -986,11 +1003,15 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             ) : null}
             {tool === "review" && activeThread !== undefined ? (
               <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Review">
+                {deviceApprovals.prompt}
                 <RemoteCodeReview
                   controller={controller}
                   key={activeThread.id}
                   {...(listingClient === undefined ? {} : { listingClient })}
                   {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}
+                  {...(deviceApprovals.operation === undefined
+                    ? {}
+                    : { requestApproval: deviceApprovals.operation })}
                 />
               </RemoteThreadToolPanel>
             ) : null}
@@ -999,11 +1020,15 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             appleProject !== undefined &&
             activeThread !== undefined ? (
               <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Simulator">
+                {deviceApprovals.prompt}
                 <RemoteCodeSimulator
                   client={appleClient}
                   controller={controller}
                   key={activeThread.id}
                   project={appleProject}
+                  {...(deviceApprovals.apple === undefined
+                    ? {}
+                    : { requestApproval: deviceApprovals.apple })}
                 />
               </RemoteThreadToolPanel>
             ) : null}

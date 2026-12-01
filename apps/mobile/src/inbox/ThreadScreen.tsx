@@ -28,6 +28,7 @@ import {
   type RemoteSessionStanding,
   stopMobileLiveTasks,
   stopMobileSubagent,
+  createMobileCodeOperationApprovalClient,
 } from "@octant/client-runtime";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
 import {
@@ -46,6 +47,7 @@ import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
+import { confirmOnPhone } from "../surfaces/confirmOnPhone";
 import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
@@ -298,6 +300,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
   const standing = useRemoteSessionStanding(transport, offlineDemo, 0, noteAnswered);
   const watchingOnly = standing.accessLevel === "read-only";
+  // A phone its person paired at Full or at Approve and steer confirms its
+  // own Simulator actions here, where a window would confirm natively.
+  const confirmsOwnActions =
+    standing.actsAsHostPerson || standing.accessLevel === "approve-and-steer";
+  const confirmSimulatorAction = useMemo(
+    () =>
+      transport === undefined || !confirmsOwnActions
+        ? undefined
+        : confirmOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
+    [confirmsOwnActions, transport],
+  );
   const surfaces = useMemo(
     () =>
       listMobileThreadSurfaces({
@@ -1698,6 +1711,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       ? {}
                       : { accessLevel: standing.accessLevel })}
                     onTouchingScreen={setTouchingSimulator}
+                    {...(confirmSimulatorAction === undefined
+                      ? {}
+                      : { requestApproval: confirmSimulatorAction })}
                     thread={code.thread}
                     transport={transport}
                   />

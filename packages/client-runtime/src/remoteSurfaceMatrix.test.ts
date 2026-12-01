@@ -195,10 +195,12 @@ describe("what a session that acts as the host's own person reaches", () => {
   it("lets a person-paired device type into a terminal a restricted session only watches", () => {
     expect(
       listRemoteThreadSurfacesByReach("interactive", hostPerson).map((surface) => surface.id),
-    ).toEqual(["chat", "browser", "terminal"]);
+    ).toEqual(["chat", "browser", "terminal", "simulator"]);
+    // The Simulator's input follows the thread's access on the host, so a
+    // session below the person drives it too.
     expect(
       listRemoteThreadSurfacesByReach("interactive", restricted).map((surface) => surface.id),
-    ).toEqual(["chat", "browser"]);
+    ).toEqual(["chat", "browser", "simulator"]);
   });
 
   it("lets a device paired Read only watch every surface and act on none", () => {
@@ -217,7 +219,7 @@ describe("what a session that acts as the host's own person reaches", () => {
     const steer = { actsAsHostPerson: false, accessLevel: "approve-and-steer" as const };
     expect(
       listRemoteThreadSurfacesByReach("interactive", steer).map((surface) => surface.id),
-    ).toEqual(["chat", "browser"]);
+    ).toEqual(["chat", "browser", "simulator"]);
     expect(listRemoteShellSurfacesByAvailability("remote", steer)).toEqual(
       listRemoteShellSurfacesByAvailability("remote", restricted),
     );

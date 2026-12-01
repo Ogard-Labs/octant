@@ -27,14 +27,16 @@ describe("the surfaces a thread offers on the phone", () => {
     expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
       id: "simulator",
       label: "Simulator",
-      // Watching is what the catalog grants; whether input may be sent is the
-      // thread's own rule, decided in the view.
-      reach: "read-only",
+      // The catalog lets the person drive it; whether this input may be sent
+      // now is the thread's own access, decided in the view.
+      reach: "interactive",
     });
     const watching = { session: { actsAsHostPerson: false, accessLevel: "read-only" as const } };
-    expect(
-      listMobileThreadSurfaces({ mode: "code", ...watching }).map((surface) => surface.id),
-    ).toContain("simulator");
+    expect(listMobileThreadSurfaces({ mode: "code", ...watching })).toContainEqual({
+      id: "simulator",
+      label: "Simulator",
+      reach: "read-only",
+    });
     for (const mode of ["chat", "work"] as const) {
       expect(
         listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),

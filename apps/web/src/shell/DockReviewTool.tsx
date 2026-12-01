@@ -15,6 +15,7 @@ import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
+  CodeApprovalId,
   CodeBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
@@ -36,6 +37,10 @@ import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreferenc
 import { useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
 import type { OctantHostBridge } from "./hostBridge";
 
+type CodeGitApprovalRequest = (
+  command: Parameters<CodeClient["executeOperation"]>[0],
+) => Promise<CodeApprovalId | undefined>;
+
 export interface DockReviewToolProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   /** The thread's Code client; without one the tool only says it is loading. */
@@ -47,6 +52,11 @@ export interface DockReviewToolProps {
   readonly threadId: CodeThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly hostBridge?: OctantHostBridge;
+  /**
+   * A paired device's own confirmation of a hunk action, in place of the
+   * desktop's native one, which a device does not have.
+   */
+  readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
@@ -161,6 +171,7 @@ export function DockReviewTool(props: DockReviewToolProps) {
       repositories={repositories}
       onSelectRepository={setSelectedCheckoutId}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+      {...(props.requestApproval === undefined ? {} : { requestApproval: props.requestApproval })}
       {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
       {...(props.windowCapability === undefined
@@ -196,6 +207,7 @@ function BoundReview(props: {
   readonly threadId: CodeThreadId;
   readonly view: CodeThreadView;
   readonly hostBridge?: OctantHostBridge;
+  readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
@@ -260,7 +272,8 @@ function BoundReview(props: {
     [observe, props.client],
   );
 
-  const approvals = nativeCodeWorkspaceApprovals(props.hostBridge, props.view);
+  const requestApproval =
+    props.requestApproval ?? nativeCodeWorkspaceApprovals(props.hostBridge, props.view)?.git;
 
   const unreadable = projection.state === "unavailable";
   return (
@@ -317,7 +330,7 @@ function BoundReview(props: {
         {...(props.onOpenFile === undefined
           ? {}
           : { onOpenFile: (path) => props.onOpenFile?.(path as CodeRelativePath) })}
-        {...(approvals?.git === undefined ? {} : { requestApproval: approvals.git })}
+        {...(requestApproval === undefined ? {} : { requestApproval })}
         {...(stale
           ? {
               staleNotice: {

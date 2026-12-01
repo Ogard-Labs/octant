@@ -92,7 +92,10 @@ import {
   isCodeExternalEditorTargetCurrent,
   resolveConfinedDesktopFilePath,
 } from "../codeExternalEditorRoutes";
-import { createCodeOperationApprovalRouteHandler } from "../codeOperationApprovalRoutes";
+import {
+  createCodeOperationApprovalRouteHandler,
+  createDeviceCodeOperationApprovalRouteHandler,
+} from "../codeOperationApprovalRoutes";
 import { suggestProjectActions } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -1434,16 +1437,33 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       grants: remoteServerGrants,
       windowAuthorityStore,
     });
-    const codeOperationApprovalRoutes = createCodeOperationApprovalRouteHandler({
+    const approvalSteps = {
+      prepare: async (
+        windowId: WindowId,
+        request: Parameters<NonNullable<typeof codeOperationRuntime>["prepareApproval"]>[1],
+      ) => await codeOperationRuntime?.prepareApproval(windowId, request),
+      confirm: async (
+        windowId: WindowId,
+        confirmation: Parameters<NonNullable<typeof codeOperationRuntime>["confirmApproval"]>[1],
+      ) => await codeOperationRuntime?.confirmApproval(windowId, confirmation),
+      cancel: (
+        windowId: WindowId,
+        confirmation: Parameters<NonNullable<typeof codeOperationRuntime>["confirmApproval"]>[1],
+      ) => codeOperationRuntime?.cancelApproval?.(windowId, confirmation),
+    };
+    const desktopCodeOperationApprovalRoutes = createCodeOperationApprovalRouteHandler({
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,
-      prepare: async (windowId, request) =>
-        await codeOperationRuntime?.prepareApproval(windowId, request),
-      confirm: async (windowId, confirmation) =>
-        await codeOperationRuntime?.confirmApproval(windowId, confirmation),
-      cancel: (windowId, confirmation) =>
-        codeOperationRuntime?.cancelApproval?.(windowId, confirmation),
+      ...approvalSteps,
     });
+    // A paired browser or phone confirms its own action on its own screen.
+    const deviceCodeOperationApprovalRoutes = createDeviceCodeOperationApprovalRouteHandler({
+      windowAuthorityStore,
+      ...approvalSteps,
+    });
+    const codeOperationApprovalRoutes = async (request: Request) =>
+      (await desktopCodeOperationApprovalRoutes(request)) ??
+      (await deviceCodeOperationApprovalRoutes(request));
     const codeExternalEditorRoutes = createCodeExternalEditorRouteHandler({
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,

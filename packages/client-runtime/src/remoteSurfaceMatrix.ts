@@ -381,8 +381,10 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   {
     id: "simulator",
     label: "Simulator",
-    description: "The most recent simulator screenshot the host recorded.",
+    description:
+      "A Code thread's Simulator: its live screen, and its input under the thread's access.",
     observeAction: "simulator.observe",
+    interactAction: "simulator.operate",
   },
   {
     id: "canvas",
