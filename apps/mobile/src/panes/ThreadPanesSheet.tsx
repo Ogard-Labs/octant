@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { LegendList } from "@legendapp/list/react-native";
 import {

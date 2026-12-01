@@ -5,12 +5,11 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   useWindowDimensions,
   View,
   type GestureResponderEvent,
 } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import {
   AppleToolchainClientFailure,
   createMobileAppleToolchainClient,
@@ -25,7 +24,7 @@ import type {
 } from "@octant/contracts/apple-toolchain";
 import { APPLE_INPUT_GRANT_MS, appleInputGrantIsLive } from "@octant/domain";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import {
   MAX_SIMULATOR_TEXT_LENGTH,
   SIMULATOR_INPUT_NOTE,
@@ -415,7 +414,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         simulatorName: { ...mobileTypography.caption, color: colors.textPrimary },
         simulatorChosen: { ...mobileTypography.caption, color: colors.accent },
         stage: {
-          borderRadius: 12,
+          borderRadius: radii.md,
           borderWidth: 1,
           borderColor: colors.border,
           overflow: "hidden",
@@ -436,7 +435,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           flex: 1,
           borderWidth: 1,
           borderColor: colors.border,
-          borderRadius: 8,
+          borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
