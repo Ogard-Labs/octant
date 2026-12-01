@@ -895,6 +895,32 @@ describe("CodeProjectPullRequestService", () => {
     ]);
   });
 
+  it("drops a reader's mark as soon as the thread writes to the pull request, before the next refresh", async () => {
+    const readerId = "20000000-0000-4000-8000-0000000000ee";
+    const reader = (
+      pullRequestNumbers: NonNullable<CodeProjectLinkedThreadFact["pullRequestNumbers"]>,
+    ): CodeProjectLinkedThreadFact => ({
+      threadId: readerId,
+      projectId: String(projectA),
+      title: "Assess the open pull requests",
+      repository: { owner: "octant", name: "octant" },
+      deliveryBranch: "feature/assess",
+      pullRequestNumbers,
+    });
+    const { service, listThreads } = serviceFixture({
+      threads: [reader([{ number: 12, observedAt: "2026-08-22T06:00:00Z", viewedOnly: true }])],
+    });
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+
+    // The thread then comments on it; the cached row still holds the refresh's mark.
+    listThreads.mockResolvedValue([reader([{ number: 12, observedAt: "2026-08-22T07:00:00Z" }])]);
+    const board = await service.boardSnapshot(windowId);
+
+    expect(board.rows.find((row) => row.number === 12)?.linkedThreads).toEqual([
+      { threadId: readerId, title: "Assess the open pull requests" },
+    ]);
+  });
+
   it("tells the host which of a thread's own pull requests a refresh recovered as merged outside Octant, and nothing once GitHub access is revoked", async () => {
     // A merge made on GitHub leaves the open list; the refresh recovers it by
     // the thread's journal-known number, which is how the put-away pass sees it.

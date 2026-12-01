@@ -468,23 +468,33 @@ export class CodeProjectPullRequestService {
     threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
   ): BoardSnapshot {
     const cachedRows = this.#authorizedRows(projects);
-    // Cached rows carry the linked threads of their last refresh; a person's
-    // unlink since then holds at once, not only after the next refresh.
+    // Cached rows carry the linked threads of their last refresh. The journal
+    // decides what holds now: a person's unlink since then holds at once, and
+    // a thread that wrote to the pull request since then no longer only read
+    // it, without waiting for the next refresh.
     const factById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
     const rows = this.#boundRows(
       this.#mergeRows(cachedRows, this.#knownRows(projects, threads)),
     ).map((row) => {
-      const linkedThreads = row.linkedThreads.filter((linked) => {
+      const pullRequest = {
+        repository: { owner: row.repositoryOwner, name: row.repositoryName },
+        number: row.number,
+        headBranch: row.headBranch,
+      };
+      const linkedThreads = row.linkedThreads.flatMap((linked) => {
         const fact = factById.get(String(linked.threadId));
-        return (
-          fact === undefined ||
-          !this.#unlinkedFrom(fact, row.projectId, {
-            repository: { owner: row.repositoryOwner, name: row.repositoryName },
-            number: row.number,
-          })
-        );
+        if (fact === undefined) return [linked];
+        if (this.#unlinkedFrom(fact, row.projectId, pullRequest)) return [];
+        return [this.#linkedThread(fact, row.projectId, pullRequest)];
       });
-      return linkedThreads.length === row.linkedThreads.length ? row : { ...row, linkedThreads };
+      const unchanged =
+        linkedThreads.length === row.linkedThreads.length &&
+        linkedThreads.every(
+          (linked, index) =>
+            linked.viewedOnly === row.linkedThreads[index]?.viewedOnly &&
+            linked.title === row.linkedThreads[index]?.title,
+        );
+      return unchanged ? row : { ...row, linkedThreads };
     });
     const freshness = this.#queryFreshness();
     const boardFreshness =
