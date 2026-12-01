@@ -18,7 +18,10 @@ import {
   type RemoteRequestProofService,
   type RemoteServerProxySessionFacts,
 } from "../remoteRequestProofService";
-import { HUB_ACT_WITHDRAWN_REASON } from "../remoteCredentialLifecycleService";
+import {
+  HUB_ACT_WITHDRAWN_REASON,
+  HUB_OWNER_STANDING_ENDED_REASON,
+} from "../remoteCredentialLifecycleService";
 
 /**
  * The cookie a proxy session travels in. It is scoped to the proxy route's path
@@ -445,9 +448,11 @@ export function proxySessionEndReasonForCredentialChange(
       return "device-credential-expired";
     case "listener-disabled":
       return "listener-disabled";
-    // The member's hub grant no longer ticks Act: the device keeps its
-    // standing, and only what it had open ends.
+    // The member's hub grant no longer ticks Act, or the host stopped honoring
+    // an owner device as its person: the device stays paired, and only what
+    // it had open ends.
     case HUB_ACT_WITHDRAWN_REASON:
+    case HUB_OWNER_STANDING_ENDED_REASON:
       return "proxy-session-ended";
     // A self-revoke, a local revoke of one device or all, and a host key
     // recovery (which revokes every device the old key paired) all end the

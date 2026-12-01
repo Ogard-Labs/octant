@@ -40,6 +40,7 @@ import {
   decodeOwnerPostureChangeRequest,
   decodeOwnerPostureReadRequest,
   decodeOwnerRemovalRequest,
+  decodeOwnerUnlockRequirementRequest,
   decodeOwnerThreadWakeChangeRequest,
   decodeOwnerThreadWakeReadRequest,
   decodeOwnerUnlockProof,
@@ -87,6 +88,8 @@ export const HUB_OWNER_ROUTES = {
   confirmMember: `${HUB_OWNER_ROUTE_PREFIX}/confirm-member`,
   ownersAdd: `${HUB_OWNER_ROUTE_PREFIX}/owners/add`,
   ownersRemove: `${HUB_OWNER_ROUTE_PREFIX}/owners/remove`,
+  /** Whether one owner device must unlock for each action on this host. */
+  ownersUnlockRequirement: `${HUB_OWNER_ROUTE_PREFIX}/owners/unlock-requirement`,
   hubRole: `${HUB_OWNER_ROUTE_PREFIX}/hub-role`,
   joinCode: `${HUB_OWNER_ROUTE_PREFIX}/join-codes`,
   removeMember: `${HUB_OWNER_ROUTE_PREFIX}/members/remove`,
@@ -145,6 +148,7 @@ const EITHER: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.session,
   HUB_OWNER_ROUTES.ownersAdd,
   HUB_OWNER_ROUTES.ownersRemove,
+  HUB_OWNER_ROUTES.ownersUnlockRequirement,
   HUB_OWNER_ROUTES.threadMoveTicket,
   ...CODE_OWNER_UNLOCKED_MERGE_PATHS,
 ]);
@@ -166,6 +170,9 @@ const OWN_UNLOCK_ROUTES: ReadonlySet<string> = new Set([
   HUB_OWNER_ROUTES.session,
   HUB_OWNER_ROUTES.ownersAdd,
   HUB_OWNER_ROUTES.ownersRemove,
+  // Lifting it gives a device a window's powers with no unlock, so it is a
+  // change to who may act as the person and never rides an open session.
+  HUB_OWNER_ROUTES.ownersUnlockRequirement,
   HUB_OWNER_ROUTES.confirmMember,
   HUB_OWNER_ROUTES.leave,
   HUB_OWNER_ROUTES.credentialReceive,
@@ -580,6 +587,15 @@ export function createHubOwnerRouteHandler(
           scope.host === "hub"
             ? options.hub.removeOwner(memberId, principal)
             : options.spoke.removeOwner(memberId, principal),
+        );
+      }
+      case HUB_OWNER_ROUTES.ownersUnlockRequirement: {
+        const requirement = decodeOwnerUnlockRequirementRequest(json());
+        const memberId = String(requirement.memberId);
+        return outcome(
+          scope.host === "hub"
+            ? options.hub.setOwnerRequiresUnlock(memberId, requirement.required, principal)
+            : options.spoke.setOwnerRequiresUnlock(memberId, requirement.required, principal),
         );
       }
       case HUB_OWNER_ROUTES.hubRole:

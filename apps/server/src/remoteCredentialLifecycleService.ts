@@ -38,6 +38,14 @@ const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;
  */
 export const HUB_ACT_WITHDRAWN_REASON = "hub-act-withdrawn";
 
+/**
+ * Why an owner device's open sessions ended: the host stopped honoring it as
+ * its person (removed from the owner list, Owners unticked, or an unlock now
+ * required of it). The device stays registered and signs in again under the
+ * rules it has now.
+ */
+export const HUB_OWNER_STANDING_ENDED_REASON = "hub-owner-standing-ended";
+
 export type RemoteCredentialLifecycleErrorCategory = "invalid" | "not-found" | "conflict";
 
 export class RemoteCredentialLifecycleError extends Error {

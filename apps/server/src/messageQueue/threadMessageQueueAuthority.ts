@@ -16,8 +16,14 @@ export interface ThreadMessageQueueAuthorityDependencies {
   ) => boolean;
   readonly projectType: (projectId: ProjectId) => OctantMode | undefined;
   readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
-  /** Whether a paired device is one the host's own person did not pair, so the Act item holds it. */
-  readonly isRestrictedDevice?: (scopeId: WindowId) => boolean;
+  /**
+   * Whether a paired device is the host's own person's (`PersonDevices`): one
+   * the person paired here, or an owner device this host honors. The Act
+   * item holds every other device. The queue asks the same rule as every
+   * other area, so an owner device is not the person on a send and a guest
+   * on its own queue.
+   */
+  readonly isPersonDevice: (deviceId: string) => boolean;
   /** The member's Act item, read at each check; undefined while this host is in no hub. */
   readonly hubActScope?: () => HubActScopePort | undefined;
 }
@@ -56,7 +62,7 @@ export function createThreadMessageQueueAuthority(
       // hub-introduced device's turn into a Project the item does not name.
       return mode === "code"
         ? deps.hasActiveCodeProject(projectId) &&
-            (deps.isRestrictedDevice?.(scopeId) !== true ||
+            (deps.isPersonDevice(String(scopeId)) ||
               hubActRefusal(deps.hubActScope?.(), String(projectId), "turn") === undefined)
         : deps.projectType(projectId) === "work";
     },

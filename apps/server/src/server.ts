@@ -276,6 +276,7 @@ export function startOctantServer(
       hostMemoryGuard,
       readResourceMemory,
       isProjectPolicyTargetAllowed,
+      personDevices,
       providerRuntimeRegistry,
       selectCodeConversation,
       workArtifactProjection,
@@ -350,6 +351,7 @@ export function startOctantServer(
       unsubscribeThreadArchivals,
       windowAuthorityStore,
     } = wireAuthority({
+      personDevices,
       workThreadProjection,
       browserAuthority,
       resolveThreadStrict,
@@ -708,6 +710,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      personDevices,
       hubActScopeSlot,
       toolEffectLedger,
       resolveThreadStrict,
@@ -1108,6 +1111,7 @@ export function startOctantServer(
       resolveFeedbackThread,
       windowHoldsProject,
     } = yield* wireBrowser({
+      personDevices,
       browserAuthority,
       providerRuntimeRegistry,
       resolveProjectStrict,
@@ -1529,6 +1533,7 @@ export function startOctantServer(
       codeProjectAccess,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
+      personDevices,
       threadMoveHolds,
       conversationInputTransfer,
       codeBoardEventStore,
@@ -1914,6 +1919,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      personDevices,
       options,
       rememberedThreadSecrets,
       integrationEventSources: integrationEventSources([
@@ -2580,6 +2586,7 @@ export function startOctantServer(
       remoteHost,
       threadRetention,
     } = wireRemote({
+      personDevices,
       providerUsageLimitsService,
       hostDrain,
       shieldServerStore,

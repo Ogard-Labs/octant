@@ -319,21 +319,20 @@ The design rests on a small set of invariants that every package obeys:
   the person: a device the host's own person paired may do on the host what a
   local window may, on every route the private listener forwards, with no
   owner-device requirement and no extra unlock (maintainer decision,
-  2026-11-12). Agents, routines, and peer hosts never gain that, and a device
-  the host knows only through the hub's roster uses a local window's powers
-  only as an owner device, after a fresh unlock on that device
+  2026-11-12). So is an owner device: one the host's person confirmed onto
+  that host's own owner list acts there as the person, with no unlock, unless
+  the person requires an unlock of that device (maintainer decision,
+  2026-11-30). Agents, routines, and peer hosts never gain that, and any other
+  device the host knows only through the hub's roster keeps the hub grant
   ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
-- **Owner Browser control is a separate person capability.** An enrolled owner
-  may unlock one already-open visible native Code Private page for at most
-  60 seconds. Signed target/frame/sequence checks preserve the original local
-  window and task authority. Credential-bearing frames use a volatile human
-  response, never an agent observation or artifact. Stop, disconnect and expiry
-  leave the existing person hold; explicit Hand back requires the agent to read
-  again. A device the host's own person paired navigates and types in the
-  Browser as a local window does, so this unlock gates nothing for it; other
-  resources and hub-introduced callers remain refused. Not built yet: no paired
-  device takes the page over from the agent or hands it back. The owning
-  rules are [Owner control of an open Code page](design/browser-agent-tool.md#owner-control-of-an-open-code-page).
+- **Browser control belongs to the person's own device.** A device the
+  host's own person paired, or an owner device the host honors as its person,
+  navigates and types in the Browser as a local window does. There is no
+  separate owner unlock for a Browser page: the former 60-second owner control
+  path was removed when the paired-device hold shipped, and a device held to
+  the hub grant is refused. Not built yet: no paired device takes the page
+  over from the agent or hands it back. The owning rules are
+  [A paired device holds the page](design/browser-agent-tool.md#a-paired-device-holds-the-page).
 - **Privacy is about third parties.** Preserve local-first and
   privacy-preserving defaults. Add telemetry, external calls, credential
   exposure, or cloud dependencies only when the request authorizes them and the
@@ -1909,9 +1908,13 @@ is refused, never resized, and no other operation sends screen images.
 
 On an approval-gated thread, **Allow input** is the confirmation that opens
 that destination; clicks, typing, Home, and Lock never raise it. It opens the
-destination for fifteen minutes for that window, thread, and destination, and
-only a delivered input renews it. The grant lives in host memory, ends with the
-window's authority, a shutdown, or the destination no longer booted, and never
+destination for fifteen minutes for that thread and destination, and
+only a delivered input renews it. The grant is the person's: allowed from one
+of their windows or devices, it holds on the others (maintainer decision,
+2026-11-30). A device held to less than the person (Approve and steer, or one
+only the hub introduced) holds a grant of its own, which no other client rides
+and which ends with that device's authority. The grant lives in host memory,
+ends with a shutdown or the destination no longer booted, and never
 covers boot, shutdown, Open URL, or Rotate.
 The agent's `octant_apple` and `octant_android` tools follow the thread's
 turn posture per operation, not a Full-access gate on the whole tool:
@@ -1928,7 +1931,7 @@ approval mints the host's one-use, five-minute approval bound to exactly that
 request and its checkout context — the same receipt a workbench confirmation
 yields, validated by the same Apple or Android policy. A denial, expiry, or
 thread that went stale or into Plan while waiting refuses the call. Input to a
-destination the turn's window already holds open under Allow input rides that
+destination the turn's window, or its person, already holds open under Allow input rides that
 grant without asking; an approved agent input opens or renews it as a pane
 input does. `octant_terminal` follows the thread's level: Plan refuses it,
 Full access runs it, and below Full access each command the agent types into
@@ -4610,9 +4613,11 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   authenticated device is the person, and the reviewed-head confirmation and
   the required-checks gate are the whole of the check (maintainer decision,
   2026-11-12). Built: a device the host's own person paired merges as a local
-  window does, with no unlock. Not built yet: the host switch below still
-  exists, and while it is on a host asks the merge of a paired client the
-  hub's roster introduced for a fresh unlock on one of its owner devices first
+  window does, with no unlock, and so does an owner device the host honors as
+  its person (maintainer decision, 2026-11-30). Not built yet: the host switch
+  below still exists, and while it is on a host asks the merge of any other
+  paired client the hub's roster introduced for a fresh unlock on one of its
+  owner devices first
   ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
   **Owner unlock before a phone or browser merges** is a host switch, off by
   default and set only from a window on that host
@@ -6337,7 +6342,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   that turn only.
 - **Waking an idle recipient.** Every Code thread has a **Wake when a message
   arrives** switch in its header menu and its row's context menu. It is off by
-  default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; a device the host knows only through the hub's roster sets it only as an owner device, through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
+  default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; an owner device the host honors as its person sets it as a paired device does (maintainer decision, 2026-11-30), and one the person requires an unlock of sets it through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
   and each change is journaled as the thread's own `code.thread-updated@1`
   (command `set-code-thread-message-wake`). When a
   message is admitted for a thread with the switch on and the thread is idle,
@@ -16692,8 +16697,11 @@ mechanisms are:
   (the local client context under [Process topology](#process-topology) has
   the flow). The hub-and-spoke design adds one more way, built: an owner
   device the person marked holds window authority on a host that put it
-  on its own owner list, for a request signed by a key its platform uses after
-  the person proves presence, or for a short administration window after one
+  on its own owner list. On the product routes it acts as the person with no
+  unlock (maintainer decision, 2026-11-30); on the owner routes, and
+  everywhere while the person requires an unlock of it, it does so for a
+  request signed by a key its platform uses after the person proves presence,
+  or for a short administration window after one
   ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
   A paired remote client keeps its own device-session path (device key,
   pinned host identity, session) and never holds the bridge secret; an
@@ -16869,9 +16877,10 @@ mechanisms are:
     mode, the Project default, and the default for new threads, with the
     one-time warning (once per host on the phone). A device the host knows
     only through the hub's roster, and a device whose approval the host's
-    journal does not prove, are still refused; a roster member that is an
-    owner device raises a level only through the owner route with its own
-    unlock
+    journal does not prove, are still refused, except an owner device the
+    host honors as its person (maintainer decision, 2026-11-30); an owner
+    device the person requires an unlock of raises a level only through the
+    owner route with its own unlock
     ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
 
     Rationale: the same agent already holds an unwrapped shell and an open
@@ -16886,9 +16895,11 @@ mechanisms are:
     sessions, the journal recording every action with the device as its
     actor, and revocation, which ends the device's reach at once. Not built
     yet: the rules this replaces still ask today. A device the hub's roster
-    introduced is refused Full access, an owner device included: it has no
-    unlock of its own for the choice (maintainer decision, 2026-11-13) and
-    reaches Full access only through the hub's owner posture recovery
+    introduced is refused Full access unless the host honors it as an owner
+    device acting as its person (maintainer decision, 2026-11-30). One the
+    person requires an unlock of has no unlock of its own for the choice on
+    these routes (maintainer decision, 2026-11-13) and reaches Full access
+    only through the hub's owner posture recovery
     ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
     Each owning section marks its own.
 
@@ -18284,8 +18295,10 @@ access` agree); a thread's own change is journaled as
   session-only Full access is gone, and a session grant left from before is
   revoked on the thread's next mode change. A device the host's own person
   paired raises a thread to Full access and starts one there as a local window
-  does ([the Full access rule](#security-and-authority)). A device the host
-  knows only through the hub's roster, an owner device included, may lower a
+  does ([the Full access rule](#security-and-authority)), and so does an owner
+  device the host honors as its person (maintainer decision, 2026-11-30). Any
+  other device the host knows only through the hub's roster, an owner device
+  the person requires an unlock of included, may lower a
   thread but cannot raise one to Full access or start one at Full access (the
   per-command owner unlock these routes took was removed, maintainer decision,
   2026-11-13); the host refuses those at the route with "Full
@@ -20477,10 +20490,14 @@ approval-gated` command that undoes it. The terminal shows no one-time
     approved the pairing at a local window, or when a device that already acts
     as that person approved it, and `hub-introduced` when the hub's roster
     brought it. The gateway reads that record on each request and marks the
-    principal; `authorizePrincipalAction` judges a device so marked as
+    principal. For a device the roster brought it also asks, at each request,
+    whether the host honors it as an owner device acting as its person: on the
+    host's own owner list with the key the host registered, still in the
+    roster, Owners ticked on a spoke, and no unlock required of it (maintainer
+    decision, 2026-11-30). `authorizePrincipalAction` judges a device so marked as
     `person-paired-device`, which passes the local-host-required actions, and
-    the product dispatch hands it every forwarded route. A roster member (a
-    guest and an owner device included), a principal built without that mark,
+    the product dispatch hands it every forwarded route. Any other roster member
+    (a guest, and an owner device the person requires an unlock of), a principal built without that mark,
     and an agent grant's session stay `remote-device`, held to the remote
     action catalogue, and each opened route refuses them itself. No device
     becomes a local window or mints a native or local receipt. The host tells
@@ -20775,10 +20792,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
   back; that hold is the person's at a window of this computer, checked by the
   route
   ([Person and agent together](design/browser-agent-tool.md#person-and-agent-together)).
-  An owner device the person marked at a local window, on a host that knows
-  it only through the roster, has no per-action unlock on the product routes
-  (removed by maintainer decision, 2026-11-13) and is held there as a roster
-  member. It keeps meaning on the hub's own owner routes, where it raises a
+  An owner device on a host's own owner list acts on the product routes as the
+  person, with no unlock (maintainer decision, 2026-11-30). While the person
+  requires an unlock of it, it is held there as a roster member, with no
+  per-action unlock on the product routes (removed by maintainer decision,
+  2026-11-13), and acts through the hub's own owner routes, where it raises a
   thread's or Project's level and its runtime approval answers ride the
   five-minute unlock session by default, an unlock for each answer being a
   setting

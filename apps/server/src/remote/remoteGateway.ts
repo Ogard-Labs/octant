@@ -154,6 +154,11 @@ export interface RemoteGatewayServices {
     | undefined;
   readonly connection: SqliteConnection;
   readonly journal: Journal;
+  /**
+   * Whether a device the pairing record does not prove is an owner device this
+   * host honors as its person. Asked at each request; absent, none is.
+   */
+  readonly ownerDeviceActsAsPerson?: (deviceId: string) => boolean;
   /** How long a device paired now stays paired; the host setting, 30 days when absent. */
   readonly registrationLifetime?: () => PairedDeviceLifetime;
   /** Told once when a person approves a device pairing directly, so every connected device hears of it. */
@@ -762,16 +767,21 @@ function assembleServices(
   // A device's approval record is written once, with its registration, and
   // never changes, so the answer is kept: the audit table has no device index
   // and this is asked on every product request.
-  const admissions = new Map<string, "host-person" | "hub-roster">();
-  const deviceAdmittedBy = (deviceId: string): "host-person" | "hub-roster" => {
-    const known = admissions.get(deviceId);
+  const approvals = new Map<string, boolean>();
+  const approvedByPerson = (deviceId: string): boolean => {
+    const known = approvals.get(deviceId);
     if (known !== undefined) return known;
-    const admittedBy = readDeviceApprovedByPerson(options.connection, deviceId)
+    const approved = readDeviceApprovedByPerson(options.connection, deviceId);
+    approvals.set(deviceId, approved);
+    return approved;
+  };
+  // An owner device this host honors is its person too. That standing is the
+  // host's answer now, never a kept one: removing the owner, unticking Owners
+  // or requiring an unlock of it ends it at the next request.
+  const deviceAdmittedBy = (deviceId: string): "host-person" | "hub-roster" =>
+    approvedByPerson(deviceId) || options.ownerDeviceActsAsPerson?.(deviceId) === true
       ? "host-person"
       : "hub-roster";
-    admissions.set(deviceId, admittedBy);
-    return admittedBy;
-  };
   // A device's level and the pause are read on every request too, and change
   // only through this generation's administration port below, which writes
   // the journal first and then this answer, so the next request sees it.
@@ -817,8 +827,10 @@ function assembleServices(
   const localDeviceAdministration: LocalDeviceAdministrationPort = {
     createPairingTicket: (input) => lifecycle.createTicket(input),
     listPendingPairings: () => lifecycle.listPendingClaims(),
+    // A level belongs to a device the person paired here. An owner device has
+    // none to show or set: it acts as the person or under the hub's rules.
     deviceAccessLevel: (deviceId) =>
-      deviceAdmittedBy(deviceId) === "host-person" ? deviceAccessLevel(deviceId) : undefined,
+      approvedByPerson(deviceId) ? deviceAccessLevel(deviceId) : undefined,
     setDeviceAccessLevel: (input) => {
       const changed = lifecycle.setAccessLevel({
         deviceId: input.deviceId,

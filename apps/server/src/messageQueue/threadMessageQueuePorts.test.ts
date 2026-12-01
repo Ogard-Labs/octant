@@ -123,6 +123,7 @@ describe("queued turn admission", () => {
       localWindowCanAccess: () => false,
       projectType: () => undefined,
       hasActiveCodeProject: () => false,
+      isPersonDevice: () => true,
     };
     const port = createThreadMessageQueuePort({
       ...deps,

@@ -732,6 +732,55 @@ describe("HubSettingsSection owner devices", () => {
     expect(owners).toHaveTextContent("4".repeat(64));
   });
 
+  it("says an owner acts as the person with no unlock, and requires an unlock of one device from its own switch", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: {
+        status: 200,
+        body: linkedStatus({
+          owners: [
+            {
+              memberId: "m-2",
+              name: "Henrik's iPhone",
+              identityKeyFingerprint: "2".repeat(64),
+              unlockKeyFingerprint: "4".repeat(64),
+            },
+            {
+              memberId: "m-4",
+              name: "Old iPad",
+              identityKeyFingerprint: "5".repeat(64),
+              unlockKeyFingerprint: "6".repeat(64),
+              requiresUnlock: true,
+            },
+          ],
+        }),
+      },
+      "owners-unlock-requirement": { status: 200, body: { status: "changed", owners: [] } },
+    });
+
+    const owners = await screen.findByRole("list", { name: "Owner devices" });
+    expect(owners).toHaveTextContent(
+      "Henrik's iPhone acts as you on this computer, with no unlock.",
+    );
+    expect(owners).toHaveTextContent("Old iPad unlocks for each action here");
+    const phone = within(owners).getByRole("switch", {
+      name: "Require an unlock on Henrik's iPhone",
+    });
+    expect(phone).not.toBeChecked();
+    expect(
+      within(owners).getByRole("switch", { name: "Require an unlock on Old iPad" }),
+    ).toBeChecked();
+
+    await user.click(phone);
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "owners-unlock-requirement")?.body).toEqual({
+        memberId: "m-2",
+        required: true,
+      }),
+    );
+  });
+
   it("adds an owner device the roster lists a key for only after the person confirms its name and both fingerprints, with no key to paste", async () => {
     const user = userEvent.setup();
     const { calls } = renderHub({

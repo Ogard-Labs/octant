@@ -143,6 +143,11 @@ describe("hub administration controls", () => {
     const sent: ReadonlyArray<readonly [string, unknown, string]> = [
       ["owners-add", added, "/api/desktop/hub/owners/add"],
       ["owners-remove", { memberId: MEMBER_ID }, "/api/desktop/hub/owners/remove"],
+      [
+        "owners-unlock-requirement",
+        { memberId: MEMBER_ID, required: true },
+        "/api/desktop/hub/owners/unlock-requirement",
+      ],
       ["confirm-new-members", { enabled: true }, "/api/desktop/hub/confirm-new-members"],
       ["paired-merge-unlock", { enabled: true }, "/api/desktop/hub/paired-merge-unlock"],
       [
@@ -547,6 +552,8 @@ describe("hub administration controls", () => {
       ["owners-add", undefined],
       ["owners-remove", { memberId: "not-a-uuid" }],
       ["owners-remove", { memberId: MEMBER_ID, force: true }],
+      ["owners-unlock-requirement", { memberId: MEMBER_ID }],
+      ["owners-unlock-requirement", { memberId: MEMBER_ID, required: "yes" }],
       ["confirm-new-members", { enabled: "yes" }],
       ["confirm-new-members", {}],
       ["paired-merge-unlock", { enabled: "on" }],

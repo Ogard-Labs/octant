@@ -102,8 +102,24 @@ export const OwnerListEntry = Schema.Struct({
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   identityKeyFingerprint: digest,
   unlockKeyFingerprint: digest,
+  /** Present when this host requires an unlock of the device; absent, it acts here as the person. */
+  requiresUnlock: Schema.optional(Schema.Literal(true)),
 });
 export type OwnerListEntry = typeof OwnerListEntry.Type;
+
+/**
+ * Whether one owner device must unlock for each action on this host. A window
+ * on the host sets it, or an owner on its list with a fresh unlock.
+ */
+export const OwnerUnlockRequirementRequest = Schema.Struct({
+  memberId: HubMemberId,
+  required: Schema.Boolean,
+});
+export type OwnerUnlockRequirementRequest = typeof OwnerUnlockRequirementRequest.Type;
+export const decodeOwnerUnlockRequirementRequest = Schema.decodeUnknownSync(
+  OwnerUnlockRequirementRequest,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const ConfirmNewMembersRequest = Schema.Struct({ enabled: Schema.Boolean });
 export type ConfirmNewMembersRequest = typeof ConfirmNewMembersRequest.Type;

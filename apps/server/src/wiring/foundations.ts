@@ -25,9 +25,9 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createHostPersonScopes } from "../hostPersonScope";
 import {
   readDeviceAccessLevel,
-  readDeviceApprovedByPerson,
   readDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
+import { createPersonDevices } from "../remote/personDevices";
 import { HostMemoryGuard } from "../hostMemoryGuard";
 import { readSystemMemory, type SystemMemorySample } from "../hostMemorySignal";
 import { readHostMemoryLimits } from "../persistence/hostMemoryLimitsProjection";
@@ -180,10 +180,12 @@ export function wireFoundations(deps: FoundationsDependencies) {
     },
   });
 
+  // The one answer to "is this device the person's own here", for every area.
+  const personDevices = createPersonDevices(persistence.connection);
   const hostPersonDeviceScopes = createHostPersonScopes({
     localWindows: () => [],
     devices: () => readDeviceRegistrations(persistence.connection),
-    approvedByPerson: (deviceId) => readDeviceApprovedByPerson(persistence.connection, deviceId),
+    approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
   const browserAuthority = new ServerBrowserAuthorityResolver({
@@ -302,6 +304,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     hostMemoryGuard,
     readResourceMemory,
     isProjectPolicyTargetAllowed,
+    personDevices,
     providerRuntimeRegistry,
     selectCodeConversation,
     workArtifactProjection,

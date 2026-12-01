@@ -52,6 +52,7 @@ import {
   decodeOwnerAlertRequest,
   decodeOwnerMemberRequest,
   decodeOwnerRemovalRequest,
+  decodeOwnerUnlockRequirementRequest,
   decodePairedMergeUnlockRequest,
   decodeOwnerApprovalAnswerUnlockRequest,
   decodeHandoverContinueRequest,
@@ -142,6 +143,11 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/owners/remove",
     decodeBody: decodeOwnerRemovalRequest,
+  },
+  "owners-unlock-requirement": {
+    method: "POST",
+    path: "/api/desktop/hub/owners/unlock-requirement",
+    decodeBody: decodeOwnerUnlockRequirementRequest,
   },
   "confirm-new-members": {
     method: "POST",

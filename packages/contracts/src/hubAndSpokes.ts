@@ -261,6 +261,12 @@ export const HostOwnerEntry = Schema.Struct({
   memberId: HubMemberId,
   identityKeyFingerprint: digest,
   unlockKeyFingerprint: digest,
+  /**
+   * Present when this host's person requires an unlock of this device: it then
+   * acts here only through the owner routes, one fresh unlock per action.
+   * Absent, the default, the device acts here as the person.
+   */
+  requiresUnlock: Schema.optional(Schema.Literal(true)),
 });
 export type HostOwnerEntry = typeof HostOwnerEntry.Type;
 

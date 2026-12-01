@@ -39,7 +39,6 @@ import { Effect } from "effect";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
 import {
   readDeviceAccessLevel,
-  readDeviceApprovedByPerson,
   readDeviceRegistration,
   readDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
@@ -138,6 +137,7 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
     FoundationsWiring,
     | "browserAuthority"
     | "codeEvidence"
+    | "personDevices"
     | "providerRuntimeRegistry"
     | "resolveProjectStrict"
     | "resolveThreadStrict"
@@ -177,7 +177,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     const hostPersonScopes = createHostPersonScopes({
       localWindows: () => windowAuthorityStore.listWindowIds(),
       devices: () => readDeviceRegistrations(persistence.connection),
-      approvedByPerson: (deviceId) => readDeviceApprovedByPerson(persistence.connection, deviceId),
+      approvedByPerson: deps.personDevices.isPersonDevice,
       hasFullAccess: (deviceId) =>
         readDeviceAccessLevel(persistence.connection, deviceId) === "full",
     });

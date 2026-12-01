@@ -61,6 +61,69 @@ describe("Simulator input grants", () => {
     expect(grants.isOpen(scope(iphone, thread, browserWindow))).toBe(true);
   });
 
+  describe("when the host says its person's windows and devices share one holder", () => {
+    const phone = "6b1f0c9e-2a44-4f5e-9d0e-3f2f8f1b7c10";
+    const steeringTablet = "f3a9d2b4-7c61-4e8a-b0d5-9e1c2a3b4d5e";
+    const PERSON = "the-person";
+    const personShares = (windowId: string) => (windowId === steeringTablet ? windowId : PERSON);
+
+    it("lets Allow input on one of the person's devices hold on their others, for the same fifteen minutes", () => {
+      let now = 0;
+      const grants = new SimulatorInputGrants(
+        () => now,
+        () => now,
+        personShares,
+      );
+      grants.open(scope(iphone, thread, phone));
+
+      expect(grants.isOpen(scope(iphone, thread, desktopWindow))).toBe(true);
+      expect(grants.list(browserWindow, thread).map((grant) => grant.simulatorId)).toEqual([
+        iphone,
+      ]);
+      // A tap from another of their devices keeps the one grant open.
+      now = minutes(14);
+      grants.renew(scope(iphone, thread, desktopWindow));
+      now = minutes(28);
+      expect(grants.isOpen(scope(iphone, thread, phone))).toBe(true);
+      now = minutes(14) + minutes(15);
+      expect(grants.isOpen(scope(iphone, thread, phone))).toBe(false);
+    });
+
+    it("keeps a device held to less than the person on its own grant", () => {
+      const grants = new SimulatorInputGrants(
+        () => 0,
+        () => 0,
+        personShares,
+      );
+      grants.open(scope(iphone, thread, phone));
+      expect(grants.isOpen(scope(iphone, thread, steeringTablet))).toBe(false);
+
+      grants.open(scope(ipad, thread, steeringTablet));
+      expect(grants.isOpen(scope(ipad, thread, phone))).toBe(false);
+      grants.revokeWindow(steeringTablet);
+      expect(grants.isOpen(scope(ipad, thread, steeringTablet))).toBe(false);
+    });
+
+    it("keeps the person's grant when the window or device that opened it goes, and still closes it on shutdown", () => {
+      const grants = new SimulatorInputGrants(
+        () => 0,
+        () => 0,
+        personShares,
+      );
+      grants.open(scope(iphone, thread, phone));
+
+      grants.revokeWindow(phone);
+      expect(grants.isOpen(scope(iphone, thread, desktopWindow))).toBe(true);
+
+      grants.afterAction(
+        who(thread, desktopWindow),
+        { kind: "shutdown", simulatorId: iphone },
+        "succeeded",
+      );
+      expect(grants.isOpen(scope(iphone, thread, desktopWindow))).toBe(false);
+    });
+  });
+
   it("keeps a grant open for an input the grant admitted that finished just after it ran out", () => {
     let now = 0;
     const grants = new SimulatorInputGrants(() => now);

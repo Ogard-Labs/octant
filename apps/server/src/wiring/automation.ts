@@ -114,7 +114,6 @@ import type { RememberedThreadSecrets } from "../threadSecrets/rememberedThreadS
 import { createHubStateStore } from "../hub/hubStateStore";
 import {
   readDeviceAccessLevel,
-  readDeviceApprovedByPerson,
   readDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
 import { createHostPersonScopes } from "../hostPersonScope";
@@ -184,6 +183,7 @@ export type AutomationDependencies = {
     | "workTurnProjection"
     | "codeEvidence"
     | "codeBoardEventStore"
+    | "personDevices"
     | "resolveThreadStrict"
   >;
 
@@ -918,7 +918,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       );
       if (matching === undefined) return false;
       return (
-        readDeviceApprovedByPerson(persistence.connection, matching.device_id) &&
+        deps.personDevices.isPersonDevice(matching.device_id) &&
         readDeviceAccessLevel(persistence.connection, matching.device_id) === "full"
       );
     },
@@ -1207,8 +1207,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createHostPersonScopes({
         localWindows: () => windowAuthorityStore.listWindowIds(),
         devices: () => readDeviceRegistrations(persistence.connection),
-        approvedByPerson: (deviceId) =>
-          readDeviceApprovedByPerson(persistence.connection, deviceId),
+        approvedByPerson: deps.personDevices.isPersonDevice,
         hasFullAccess: (deviceId) =>
           readDeviceAccessLevel(persistence.connection, deviceId) === "full",
       }).deviceActor(scopeId) !== undefined,
@@ -1630,8 +1629,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createHostPersonScopes({
         localWindows: () => [],
         devices: () => readDeviceRegistrations(persistence.connection),
-        approvedByPerson: (deviceId) =>
-          readDeviceApprovedByPerson(persistence.connection, deviceId),
+        approvedByPerson: deps.personDevices.isPersonDevice,
         hasFullAccess: (deviceId) =>
           readDeviceAccessLevel(persistence.connection, deviceId) === "full",
       }).actsAsHostPerson(scopeId),

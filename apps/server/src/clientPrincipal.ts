@@ -44,9 +44,10 @@ export function principalActsAsHostPerson(principal: ClientPrincipal): boolean {
 }
 
 /**
- * Whether the principal is a device the host's own person paired directly, at
- * any access level (Full, Approve and steer, or Read only). Hub-introduced
- * devices and agent grants return false.
+ * Whether the principal is a device the host's own person admitted: one they
+ * paired directly, at any access level (Full, Approve and steer, or Read
+ * only), or an owner device the host honors as its person. Any other
+ * hub-introduced device and an agent grant return false.
  */
 export function principalIsDirectlyPaired(principal: ClientPrincipal): boolean {
   return (
@@ -150,6 +151,11 @@ export interface CreateRemoteDevicePrincipalInput {
   readonly protocolVersion: number;
   readonly capabilityDigest: string;
   readonly sessionId: RemoteSessionId;
+  /**
+   * `host-person` for a device the host's own person paired, and for an owner
+   * device the host honors as its person at this request; `hub-roster` for any
+   * other device the hub's roster introduced.
+   */
   readonly admittedBy?: "host-person" | "hub-roster";
   /** A device the person paired below Full; ignored for any other admission. */
   readonly accessLevel?: DeviceAccessLevel;

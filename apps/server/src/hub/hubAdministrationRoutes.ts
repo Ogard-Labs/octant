@@ -52,6 +52,7 @@ import {
   decodeOwnerAlertRequest,
   decodeOwnerMemberRequest,
   decodeOwnerRemovalRequest,
+  decodeOwnerUnlockRequirementRequest,
   decodePairedMergeUnlockRequest,
   decodeOwnerApprovalAnswerUnlockRequest,
   type AuditActingPrincipal,
@@ -106,6 +107,8 @@ export const HUB_ADMINISTRATION_ROUTES = {
   /** A window adds owner devices to this host's owner list: the hub's, or a spoke's after the person confirmed them by name and fingerprint. */
   ownersAdd: "/api/desktop/hub/owners/add",
   ownersRemove: "/api/desktop/hub/owners/remove",
+  /** A window sets whether one owner device must unlock for each action on this host. */
+  ownersUnlockRequirement: "/api/desktop/hub/owners/unlock-requirement",
   confirmNewMembers: "/api/desktop/hub/confirm-new-members",
   /** Whether this member takes delegated work from other members: a window turns it on or off. */
   delegationAccepting: "/api/desktop/hub/delegation-accepting",
@@ -384,6 +387,19 @@ export function createHubAdministrationRouteHandler(
             options.hub.status().enabled
               ? options.hub.removeOwner(memberId, WINDOW_PRINCIPAL)
               : options.spoke.removeOwner(memberId, WINDOW_PRINCIPAL),
+          );
+        }
+        case HUB_ADMINISTRATION_ROUTES.ownersUnlockRequirement: {
+          const requirement = decodeOwnerUnlockRequirementRequest(parseJson(request, body.text));
+          const memberId = String(requirement.memberId);
+          return outcome(
+            options.hub.status().enabled
+              ? options.hub.setOwnerRequiresUnlock(memberId, requirement.required, WINDOW_PRINCIPAL)
+              : options.spoke.setOwnerRequiresUnlock(
+                  memberId,
+                  requirement.required,
+                  WINDOW_PRINCIPAL,
+                ),
           );
         }
         case HUB_ADMINISTRATION_ROUTES.pairedMergeUnlock: {

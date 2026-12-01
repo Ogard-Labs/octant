@@ -31,6 +31,7 @@ import {
   decideStandInHandback,
   mergeStandInMembership,
   orderStandbys,
+  ownerDeviceActsAsPerson,
 } from "@octant/domain";
 import { Schema } from "effect";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
@@ -42,8 +43,10 @@ import type { HostOwnerRecord, HubMemberRecord, HubSideState, HubStatePort } fro
 import {
   addOwnerRecords,
   isUnlockPublicKey,
+  ownerEntries,
   ownerListView,
   readRosterOwners,
+  withOwnerUnlockRequirement,
   withoutOwner,
   type OwnerCandidateView,
   type OwnerChange,
@@ -93,6 +96,8 @@ export interface HubPairingPort {
   readonly deviceLifecycle: (deviceId: string, now: number) => SpokeDeviceLifecycle;
   /** The listener origin a device was registered at; it signs in only there. */
   readonly deviceOrigin: (deviceId: string) => string | undefined;
+  /** Ends these devices' open sessions because they stopped acting as the person here; each stays registered. */
+  readonly endOwnerSessions: (deviceIds: ReadonlyArray<string>) => void;
 }
 
 export interface HubServiceOptions {
@@ -626,6 +631,78 @@ export class HubService {
   }
 
   /**
+   * Whether a device this hub made for a roster member acts here as the hub's
+   * own person: an owner on this hub's list, with the key the registration
+   * holds, of whom no unlock is required. A member's desktop window is the
+   * device this decides; a phone that joined with the hub's code is already
+   * the person here by its pairing. Read from the held state at each asking.
+   */
+  ownerDeviceActsAsPerson(deviceId: string): boolean {
+    const hub = this.#options.state.load().hub;
+    return hub !== undefined && this.#actsAsPerson(hub, deviceId);
+  }
+
+  #actsAsPerson(hub: HubSideState, deviceId: string): boolean {
+    // A hub whose role is off keeps its owner list, which then holds no powers.
+    if (!hub.enabled || hub.roster === undefined) return false;
+    const member = hub.members.find(
+      (record) => record.deviceId === deviceId || record.windowDeviceId === deviceId,
+    );
+    if (member === undefined) return false;
+    const identityKeyFingerprint = this.#options.pairing()?.deviceKeyFingerprint(deviceId);
+    if (identityKeyFingerprint === undefined) return false;
+    return ownerDeviceActsAsPerson({
+      host: "hub",
+      grant: undefined,
+      owners: ownerEntries(hub.owners ?? []),
+      roster: hub.roster.roster,
+      memberId: member.memberId,
+      identityKeyFingerprint,
+    });
+  }
+
+  /** Ends what a device had open as the person once a change here took that standing away. */
+  #endLostOwnerStanding(before: HubSideState): void {
+    const after = this.#options.state.load().hub;
+    const lost = before.members
+      .flatMap((record) => [record.deviceId, record.windowDeviceId])
+      .filter((deviceId): deviceId is string => deviceId !== undefined)
+      .filter(
+        (deviceId) =>
+          this.#actsAsPerson(before, deviceId) &&
+          (after === undefined || !this.#actsAsPerson(after, deviceId)),
+      );
+    if (lost.length > 0) this.#options.pairing()?.endOwnerSessions(lost);
+  }
+
+  /**
+   * Sets whether one owner device must unlock for each action on this hub; the
+   * caller has checked who may ask. Off, the default, it acts as the person.
+   */
+  setOwnerRequiresUnlock(
+    memberId: string,
+    required: boolean,
+    principal: AuditActingPrincipal,
+  ): OwnerChange {
+    const current = this.#options.state.load();
+    const hub = current.hub;
+    if (hub === undefined) return { status: "refused", kind: "hub-role-off" };
+    const owners = withOwnerUnlockRequirement(hub.owners ?? [], memberId, required);
+    const target = owners?.find((owner) => String(owner.memberId) === memberId);
+    if (owners === undefined || target === undefined) {
+      return { status: "refused", kind: "not-an-owner", memberId };
+    }
+    this.#options.state.save({ ...current, hub: { ...hub, owners } });
+    this.#options.record({
+      change: required ? "owner-unlock-required-on" : "owner-unlock-required-off",
+      actingPrincipal: principal,
+      memberId: target.memberId,
+    });
+    this.#endLostOwnerStanding(hub);
+    return { status: "changed", owners: ownerListView(owners) };
+  }
+
+  /**
    * Adds devices to this hub's owner list. Only a window on this host, or an
    * owner already on the list with a fresh unlock, reaches this; the caller
    * has checked which.
@@ -671,6 +748,7 @@ export class HubService {
       actingPrincipal: principal,
       memberId: target.memberId,
     });
+    this.#endLostOwnerStanding(hub);
     return { status: "changed", owners: ownerListView(remaining) };
   }
 

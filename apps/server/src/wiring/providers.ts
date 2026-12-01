@@ -173,10 +173,7 @@ import {
   createThreadProviderMentionsAccess,
   readThreadProviderMentions,
 } from "../providers/threadProviderMentions";
-import {
-  readDeviceApprovedByPerson,
-  readDeviceRegistrations,
-} from "../persistence/remoteAccessProjection";
+import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
 import { createProviderFromDiscoveryCandidate } from "../providers/discoveryProviderCreate";
 import { makeDiscoveryService } from "../providers/discoveryService";
@@ -808,7 +805,11 @@ export type ProvidersDependencies = Pick<
   Pick<WorkspaceWiring, "spendCeilingService"> &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict" | "resolveHostStrict"
+    | "personDevices"
+    | "providerRuntimeRegistry"
+    | "workThreadProjection"
+    | "resolveThreadStrict"
+    | "resolveHostStrict"
   > & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
@@ -2563,7 +2564,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       readWorkspace: (windowId) => persistence.readWindowWorkspace(windowId)?.workspace,
       readProject: (projectId) => persistence.readProject(projectId),
       readDevices: () => readDeviceRegistrations(persistence.connection),
-      approvedByPerson: (deviceId) => readDeviceApprovedByPerson(persistence.connection, deviceId),
+      approvedByPerson: deps.personDevices.isPersonDevice,
       isRestrictedDeviceScope,
     });
     const providerRoutes = createProviderRouteHandler({

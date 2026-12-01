@@ -969,3 +969,27 @@ export function authorizeOwnerRequest(input: {
   }
   return { status: "allowed", entry: honored.entry };
 }
+
+/**
+ * Whether a device this host knows only through the hub's roster acts here as
+ * the host's own person, with no unlock. It does when it passes every check an
+ * owner request meets short of the unlock (not the hub or a standby, Owners
+ * ticked on a spoke, on this host's own list with the key it holds, still in
+ * the roster), unless the person requires an unlock of that device. All of a
+ * person's devices are their own, so the ones they confirmed on a host hold a
+ * window's powers there as a device they paired with it does (maintainer
+ * decision, 2026-11-30). `identityKeyFingerprint` is the key of the device
+ * registration this host made, never the roster's current entry: a hub that
+ * swaps a member's key gets a device this host's list does not name.
+ */
+export function ownerDeviceActsAsPerson(input: {
+  readonly host: "hub" | "spoke";
+  readonly grant: HubGrant | undefined;
+  readonly owners: ReadonlyArray<HostOwnerEntry>;
+  readonly roster: HubRoster;
+  readonly memberId: HubMemberId;
+  readonly identityKeyFingerprint: string;
+}): boolean {
+  const honored = authorizeOwnerRequest({ ...input, unlock: "not-needed" });
+  return honored.status === "allowed" && honored.entry.requiresUnlock !== true;
+}

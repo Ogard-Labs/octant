@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { SettingRow, SettingsFactList, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -11,6 +11,8 @@ export interface OwnerRow {
   readonly name: string;
   readonly identityKeyFingerprint: string;
   readonly unlockKeyFingerprint: string;
+  /** Whether this computer asks the device to unlock for each action; off, it acts here as you. */
+  readonly requiresUnlock: boolean;
 }
 
 /** A roster member that lists an unlock key and is not on this host's owner list yet. */
@@ -53,7 +55,9 @@ const fingerprint = (value: string) => <code className="oct-meta--mono">{value}<
  * window: the signed roster lists the device's unlock key, and the person
  * compares the device's name and both fingerprints with the ones on the device,
  * then confirms. The roster alone adds nobody, and a key that changed after the
- * person confirmed is only shown, never applied.
+ * person confirmed is only shown, never applied. An owner acts here as the
+ * person; Require an unlock puts one device back under the unlock for each
+ * action, for a phone that could be picked up by someone else.
  */
 export function OwnerDevices(props: {
   readonly owners: ReadonlyArray<OwnerRow>;
@@ -62,6 +66,7 @@ export function OwnerDevices(props: {
   readonly busy: boolean;
   readonly onAdd: (candidate: OwnerCandidateRow) => Promise<void>;
   readonly onRemove: (owner: OwnerRow) => Promise<void>;
+  readonly onRequireUnlock: (owner: OwnerRow, required: boolean) => void;
 }) {
   const [reviewing, setReviewing] = useState<OwnerCandidateRow>();
   const [removing, setRemoving] = useState<OwnerRow>();
@@ -75,26 +80,44 @@ export function OwnerDevices(props: {
       ) : (
         <ul aria-label="Owner devices" className="setgroup">
           {props.owners.map((owner) => (
-            <li className="setrow" key={owner.memberId}>
-              <span className="setrow-label">{owner.name}</span>
-              <p className="setrow-hint">
-                Device key {fingerprint(owner.identityKeyFingerprint)} · unlock key{" "}
-                {fingerprint(owner.unlockKeyFingerprint)}
-              </p>
-              <div className="setrow-control">
-                <OctantButton
-                  aria-label={`Remove ${owner.name} as an owner`}
-                  disabled={props.busy}
-                  onClick={() => setRemoving(owner)}
-                  ref={removing?.memberId === owner.memberId ? removeOpener : undefined}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Remove…
-                </OctantButton>
-              </div>
-            </li>
+            <Fragment key={owner.memberId}>
+              <li className="setrow">
+                <span className="setrow-label">{owner.name}</span>
+                <p className="setrow-hint">
+                  Device key {fingerprint(owner.identityKeyFingerprint)} · unlock key{" "}
+                  {fingerprint(owner.unlockKeyFingerprint)}
+                </p>
+                <div className="setrow-control">
+                  <OctantButton
+                    aria-label={`Remove ${owner.name} as an owner`}
+                    disabled={props.busy}
+                    onClick={() => setRemoving(owner)}
+                    ref={removing?.memberId === owner.memberId ? removeOpener : undefined}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Remove…
+                  </OctantButton>
+                </div>
+              </li>
+              <li className="setrow">
+                <span className="setrow-label">Require an unlock on {owner.name}</span>
+                <p className="setrow-hint">
+                  {owner.requiresUnlock
+                    ? `${owner.name} unlocks for each action here, and works only where the hub grant allows.`
+                    : `${owner.name} acts as you on this computer, with no unlock. Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.`}
+                </p>
+                <div className="setrow-control">
+                  <OctantSwitch
+                    checked={owner.requiresUnlock}
+                    disabled={props.busy}
+                    label={`Require an unlock on ${owner.name}`}
+                    onCheckedChange={(required) => props.onRequireUnlock(owner, required)}
+                  />
+                </div>
+              </li>
+            </Fragment>
           ))}
         </ul>
       )}

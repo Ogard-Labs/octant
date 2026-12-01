@@ -636,6 +636,12 @@ describe("who may administer the hub role", () => {
     const removed = await handle(
       post(HUB_ADMINISTRATION_ROUTES.ownersRemove, { memberId: candidate.memberId }),
     );
+    const unlockOfNobody = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.ownersUnlockRequirement, {
+        memberId: candidate.memberId,
+        required: true,
+      }),
+    );
     const unauthenticated = await handle(
       post(
         HUB_ADMINISTRATION_ROUTES.ownersAdd,
@@ -648,6 +654,8 @@ describe("who may administer the hub role", () => {
     expect(await unknown?.json()).toMatchObject({ status: "refused", kind: "not-in-roster" });
     expect(removed?.status).toBe(409);
     expect(await removed?.json()).toMatchObject({ status: "refused", kind: "not-an-owner" });
+    expect(unlockOfNobody?.status).toBe(409);
+    expect(await unlockOfNobody?.json()).toMatchObject({ status: "refused", kind: "not-an-owner" });
     expect(unauthenticated?.status).toBe(401);
     expect(host.hub.listOwners()).toEqual([]);
   });

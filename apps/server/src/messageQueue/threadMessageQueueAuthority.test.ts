@@ -25,6 +25,7 @@ function setup(overrides: { readonly paired?: () => boolean } = {}) {
             ? "code"
             : undefined,
     hasActiveCodeProject: (id) => id === codeProject,
+    isPersonDevice: () => true,
   });
 }
 
@@ -38,7 +39,7 @@ describe("who a queued message may wait for", () => {
       localWindowCanAccess: () => false,
       projectType: () => "code",
       hasActiveCodeProject: () => true,
-      isRestrictedDevice: (id) => String(id) === String(deviceId),
+      isPersonDevice: () => false,
       hubActScope: () =>
         hubActScopeFromSpokeLink({
           status: () =>
@@ -50,6 +51,36 @@ describe("who a queued message may wait for", () => {
     });
     // Asked at enqueue and again before each dispatch.
     expect(authority.canAccess(deviceId, "code", named, "dispatch")).toBe(true);
+    expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(false);
+  });
+
+  it("lets an owner device the host honors read and queue a Code thread's messages outside the Act item, until its standing ends", () => {
+    let honored = true;
+    const authority = createThreadMessageQueueAuthority({
+      isLocalWindowLive: () => false,
+      isPairedDevice: (id) => String(id) === String(deviceId),
+      // Introduced through the hub, so it has no level of its own here.
+      deviceAccessLevel: () => undefined,
+      localWindowCanAccess: () => false,
+      projectType: () => "code",
+      hasActiveCodeProject: () => true,
+      isPersonDevice: (id) => honored && id === String(deviceId),
+      // Owners ticked, Act not: the member's Act item names no Project.
+      hubActScope: () =>
+        hubActScopeFromSpokeLink({
+          status: () =>
+            ({
+              membership: "member",
+              grant: { items: ["roster", "introduce", "owners"] },
+            }) as never,
+        }),
+    });
+    expect(authority.canAccess(deviceId, "code", codeProject, "read")).toBe(true);
+    expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(true);
+
+    // The person unticks Owners: the device is the hub's again, held to Act.
+    honored = false;
+    expect(authority.canAccess(deviceId, "code", codeProject, "read")).toBe(false);
     expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(false);
   });
 

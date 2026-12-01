@@ -104,6 +104,8 @@ export const HostOwnerRecord = Schema.Struct({
   identityKeyFingerprint: digest,
   unlockKeyFingerprint: digest,
   unlockPublicKey: key,
+  /** Present when the person requires an unlock of this device; absent, it acts here as the person. */
+  requiresUnlock: Schema.optional(Schema.Literal(true)),
 });
 export type HostOwnerRecord = typeof HostOwnerRecord.Type;
 
