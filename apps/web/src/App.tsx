@@ -690,6 +690,7 @@ import {
 import { NeedsYouProvider, OctantCommandProvider } from "./palette/CommandRegistry";
 import {
   buildOctantCommands,
+  commandsInZen,
   type CommandProject,
   type CommandThread,
 } from "./palette/buildOctantCommands";
@@ -2267,6 +2268,9 @@ function LaunchedShell(
   // list each time it opens, and only where the host lists it at all.
   const pendingRequests = usePendingRequests(pendingRequestClient);
   const openCommandThread = (thread: CommandThread): void => {
+    // Zen covers the workspace, so showing a thread from its desk leaves it,
+    // as Navigator showing one does.
+    if (zen.active) zen.exitZen();
     // Picking a waiting thread means "show me this thread", the same as a
     // sidebar row: a Board or Inbox that was open would otherwise keep the
     // pane and hide the thread the person just chose.
@@ -11121,7 +11125,13 @@ function LaunchedShell(
                         settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                       >
                         <TodoListHostSettingsContext.Provider value={todoListHostSettings}>
-                          <OctantCommandProvider commands={octantCommands}>
+                          <OctantCommandProvider
+                            commands={
+                              zen.active
+                                ? commandsInZen(octantCommands, zen.exitZen)
+                                : octantCommands
+                            }
+                          >
                             <OctantDialogPresence>
                               {remoteTodo === undefined ? null : (
                                 <OctantDialog

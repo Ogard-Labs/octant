@@ -3275,7 +3275,7 @@ Navigator is one host-owned conversation, shown with the Chat thread workspace i
 - Navigator's composer takes `#thread` mentions under the composer's ordinary reach.
 - Navigator, the first bot, leads the icon rail; its icon opens and closes it, and its round face says, in the [Bots](#bots) status words and in its accessible name, the count of asks waiting on the person, a reply on its way, a reply that failed, or a reply that ended while it was closed (maintainer request, 2026-12-01). It shows only what this window saw.
 - In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
-- The command palette's Open Navigator opens it and the Navigator chord opens and closes it; inside Zen both open Zen's Navigator panel on the same conversation.
+- The command palette's Open Navigator opens it and the Navigator chord opens and closes it; inside Zen both open Zen's Navigator panel on the same conversation. The palette opens on Zen's desk too, and a command that acts on the workspace leaves Zen first (maintainer request, 2026-12-01).
 - Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Context and usage](workspace.md#context-and-usage).

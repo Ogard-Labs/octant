@@ -3151,6 +3151,9 @@ own turn, a fixed request for a report on them; **Clear** forgets the list,
 which a host restart also forgets. Navigator takes no turn of its own to
 report (maintainer decision, 2026-12-01: a following list and a report the
 person asks for).
+The command palette opens on Zen's desk as it does in the workspace; a
+command that acts on the workspace, such as opening a thread or a page, leaves
+Zen first, as Navigator showing a thread does (maintainer request, 2026-12-01).
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in
