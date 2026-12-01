@@ -646,6 +646,36 @@ describe("GitService", () => {
       }),
     ).resolves.toEqual({ status: "applied", oid: "b".repeat(40), branch: "feature" });
   });
+
+  it("releases the temporary undo checkpoint anchor without the caller signal when restore throws", async () => {
+    const controller = new AbortController();
+    const mutation = mutationPort();
+    mutation.restoreWorkingTree.mockImplementationOnce(async () => {
+      controller.abort();
+      throw new Error("restore-boom");
+    });
+    const service = new GitService({ observe: vi.fn(async () => readyObservation()) }, mutation);
+
+    await expect(
+      service.restoreCheckpoint(
+        {
+          checkoutId: "checkout-1",
+          checkoutRoot: "/repo",
+          snapshot: { worktree: "1".repeat(40), index: "2".repeat(40), head: headOid },
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow("restore-boom");
+
+    expect(mutation.releaseCheckpoint).toHaveBeenCalledWith(
+      {
+        checkoutId: "checkout-1",
+        checkoutRoot: "/repo",
+        anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
+      },
+      undefined,
+    );
+  });
 });
 
 const headOid = "a".repeat(40);

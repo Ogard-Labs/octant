@@ -584,16 +584,18 @@ export class GitService {
           capture: { from: input.from, to: now.snapshot.worktree, diff: patch.diff },
         };
       } finally {
-        await this.#mutation.releaseCheckpoint(
-          {
-            checkoutRoot: input.checkoutRoot,
-            checkoutId: input.checkoutId,
-            anchorId: now.anchorId,
-            ...mutationPolicy(executionPolicy),
-          },
-          // An aborted preview must still release its temporary anchor.
-          input.includeDiff === true ? undefined : signal,
-        );
+        await this.#mutation
+          .releaseCheckpoint(
+            {
+              checkoutRoot: input.checkoutRoot,
+              checkoutId: input.checkoutId,
+              anchorId: now.anchorId,
+              ...mutationPolicy(executionPolicy),
+            },
+            // An aborted preview must still release its temporary anchor.
+            undefined,
+          )
+          .catch(() => undefined);
       }
     });
   }
@@ -627,32 +629,43 @@ export class GitService {
         signal,
       );
       if (undo.status !== "captured") return { status: "unavailable" };
-      const restored = await this.#mutation.restoreWorkingTree(
-        {
-          checkoutRoot: current.checkoutRoot,
-          snapshot: input.snapshot,
-          ...mutationPolicy(input.executionPolicy),
-        },
-        signal,
-      );
-      // A rejection is refused before the checkout is touched, so it alone
-      // carries no undo point. Every other outcome — including a command the
-      // timeout killed part-way through `read-tree -u` — may have already moved
-      // files, and withholding the pre-restore checkpoint there would strand
-      // the only way back.
-      if (restored.status !== "rejected") return { ...restored, undo: undo.snapshot };
-      // Nobody will ever be handed this capture, so its anchor is released
-      // rather than left pinning a tree for the life of the checkout.
-      await this.#mutation.releaseCheckpoint(
-        {
-          checkoutRoot: current.checkoutRoot,
-          checkoutId: input.checkoutId,
-          anchorId: undo.anchorId,
-          ...mutationPolicy(input.executionPolicy),
-        },
-        signal,
-      );
-      return restored;
+      let keepUndo = false;
+      try {
+        const restored = await this.#mutation.restoreWorkingTree(
+          {
+            checkoutRoot: current.checkoutRoot,
+            snapshot: input.snapshot,
+            ...mutationPolicy(input.executionPolicy),
+          },
+          signal,
+        );
+        // A rejection is refused before the checkout is touched, so it alone
+        // carries no undo point. Every other outcome — including a command the
+        // timeout killed part-way through `read-tree -u` — may have already moved
+        // files, and withholding the pre-restore checkpoint there would strand
+        // the only way back.
+        if (restored.status !== "rejected") {
+          keepUndo = true;
+          return { ...restored, undo: undo.snapshot };
+        }
+        return restored;
+      } finally {
+        if (!keepUndo) {
+          // Nobody will ever be handed this capture, so its anchor is released
+          // without the caller's signal so an aborted signal never leaks it.
+          await this.#mutation
+            .releaseCheckpoint(
+              {
+                checkoutRoot: current.checkoutRoot,
+                checkoutId: input.checkoutId,
+                anchorId: undo.anchorId,
+                ...mutationPolicy(input.executionPolicy),
+              },
+              undefined,
+            )
+            .catch(() => undefined);
+        }
+      }
     });
   }
 

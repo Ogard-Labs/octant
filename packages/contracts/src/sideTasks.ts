@@ -18,6 +18,7 @@ import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./sche
 import { AgentRunResultDeliveryMark } from "./agentRun";
 import { FollowUpSuggestedBy } from "./followUpSuggestions";
 import { UtcTimestamp } from "./events";
+import { personDecides } from "./hostAnswer";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 
@@ -100,7 +101,7 @@ export const SideTaskOffer = Schema.Struct({
    */
   turnId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
   offeredAt: UtcTimestamp,
-});
+}).annotate(personDecides);
 export type SideTaskOffer = typeof SideTaskOffer.Type;
 
 /**

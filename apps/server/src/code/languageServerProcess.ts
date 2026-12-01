@@ -181,9 +181,9 @@ export class LanguageServerProcessPort {
       if (started.status !== "listening") return { status: "failed" };
       network = started;
     }
-    const closeNetwork = async () => {
-      await network?.close().catch(() => undefined);
-    };
+    let networkClosed: Promise<void> | undefined;
+    const closeNetwork = (): Promise<void> =>
+      (networkClosed ??= network?.close().catch(() => undefined) ?? Promise.resolve());
     const shared = {
       executable: input.executable,
       args: input.args,
@@ -288,25 +288,28 @@ export class LanguageServerProcessPort {
     // with it (`--die-with-parent`), so the leader's exit is the group's. A
     // `repo-tooling` server may leave children in its group, so the group is
     // ended before its receipt goes; its proxy then closes and records the
-    // launch's summary.
-    void exited.then(async () => {
-      if (tooling) killGroup(pid, "SIGKILL");
-      await receipt.remove();
-      await closeNetwork();
-    });
+    // launch's summary. Deduplicated so exit and kill() never double-clean.
+    let cleanupPromise: Promise<void> | undefined;
+    const cleanup = (): Promise<void> =>
+      (cleanupPromise ??= (async () => {
+        if (tooling) killGroup(pid, "SIGKILL");
+        await receipt.remove().catch(() => undefined);
+        await closeNetwork();
+      })());
+    void exited.then(cleanup);
 
+    let killing: Promise<void> | undefined;
     return {
       status: "launched",
       process: {
         stdin,
         stdout,
         exited,
-        kill: async () => {
-          await stopGroup(pid, exited);
-          if (tooling) killGroup(pid, "SIGKILL");
-          await receipt.remove();
-          await closeNetwork();
-        },
+        kill: () =>
+          (killing ??= (async () => {
+            await stopGroup(pid, exited);
+            await cleanup();
+          })()),
       },
     };
   }

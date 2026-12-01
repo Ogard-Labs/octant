@@ -293,6 +293,9 @@ interface SessionRecord extends DebugTarget {
   /** Whether the person answered the agent's ask for this session in the thread. */
   readonly answeredInThread: boolean;
   process: DebugAdapterProcess | undefined;
+  launchInFlight: Promise<void> | undefined;
+  removeSandboxCleanup: (() => void) | undefined;
+  startedRecorded: boolean;
   readonly output: OutputRing;
   /** Requests the adapter made of the host, each refused, by command. */
   readonly refusedRequests: Map<string, number>;
@@ -332,6 +335,7 @@ export class CodeDebugService {
   readonly #requestDeadlineMs: number;
   readonly #disconnectGraceMs: number;
   readonly #sessions = new Map<string, SessionRecord>();
+  readonly #ending = new Set<Promise<void>>();
   /** Starts that have begun and not yet ended, by thread; see `start`. */
   readonly #launching = new Map<string, number>();
   /** The last session each thread ended, so its window can read why. */
@@ -389,7 +393,7 @@ export class CodeDebugService {
   }
 
   startSweeping(intervalMs = SWEEP_INTERVAL_MS): void {
-    if (this.#sweepTimer !== undefined) return;
+    if (this.#closed || this.#sweepTimer !== undefined) return;
     this.#sweepTimer = setInterval(() => void this.sweep().catch(() => undefined), intervalMs);
     this.#sweepTimer.unref?.();
   }
@@ -630,16 +634,28 @@ export class CodeDebugService {
     // Held from here, so a second Start on the thread is busy while this one
     // is still launching.
     this.#sessions.set(String(sessionId), record);
-    if (sandbox !== undefined)
-      registerSandboxCleanup(sandbox, () => this.#end(record, "thread-inactive"));
+    if (sandbox !== undefined) {
+      record.removeSandboxCleanup = registerSandboxCleanup(sandbox, () =>
+        this.#end(record, "thread-inactive"),
+      );
+    }
     const executable = await adapter.executable().catch(() => undefined);
     if (executable === undefined) {
+      record.removeSandboxCleanup?.();
+      record.removeSandboxCleanup = undefined;
+      if (record.ending !== undefined) await record.ending;
       this.#sessions.delete(String(sessionId));
       return { status: "failed", reason: "adapter-unverified" };
     }
     // Ended while the binary was verified (the thread moved to Plan, the host
     // is stopping): nothing is journaled as started and nothing launches.
-    if (record.ending !== undefined) return { status: "failed", reason: "launch-failed" };
+    if (record.ending !== undefined || this.#closed) {
+      record.removeSandboxCleanup?.();
+      record.removeSandboxCleanup = undefined;
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return { status: "failed", reason: "launch-failed" };
+    }
     const started = this.#records.started(
       {
         sessionId,
@@ -652,9 +668,13 @@ export class CodeDebugService {
       agentOf(caller, thread),
     );
     if (started !== "recorded") {
+      record.removeSandboxCleanup?.();
+      record.removeSandboxCleanup = undefined;
+      if (record.ending !== undefined) await record.ending;
       this.#sessions.delete(String(sessionId));
       return { status: "failed", reason: "launch-failed" };
     }
+    record.startedRecorded = true;
     const ports = await this.#chooseSessionPorts(
       adapter.declaration.debugPorts === 1 ? 1 : 0,
       adapter.declaration.childSessions === 1 ? 2 : 0,
@@ -670,15 +690,15 @@ export class CodeDebugService {
         ? undefined
         : { child: childPort, childServer: childServerPort };
     for (const file of request.breakpoints) rememberBreakpoints(record, file);
-    if (record.ending !== undefined) {
-      await record.ending;
+    if (record.ending !== undefined || this.#closed) {
+      await this.#end(record, "host-shutdown");
       return { status: "failed", reason: "launch-failed" };
     }
     if (sandbox !== undefined && activeSandboxPolicy(String(thread.id)) !== sandbox) {
       await this.#end(record, "thread-inactive");
       return { status: "failed", reason: "launch-failed" };
     }
-    const outcome = await this.#processes.launch({
+    const launchPromise = this.#processes.launch({
       ...(sandbox === undefined ? {} : { sandboxPolicy: sandbox }),
       sessionId: String(sessionId),
       ...(this.#platform === "windows" ? { unconfined: true as const } : {}),
@@ -704,24 +724,36 @@ export class CodeDebugService {
       ...(debugPort === undefined ? {} : { debugPort }),
       ...(childPorts === undefined ? {} : { childPorts }),
     });
+    record.launchInFlight = launchPromise.then(
+      (result) => {
+        if (result.status === "launched") record.process = result.process;
+      },
+      () => undefined,
+    );
+    let outcome: DebugAdapterLaunchOutcome;
+    try {
+      outcome = await launchPromise;
+    } finally {
+      await record.launchInFlight;
+      record.launchInFlight = undefined;
+    }
     if (outcome.status !== "launched") {
       await this.#end(record, "start-failed");
       return outcome.status === "confinement-unavailable"
         ? refused("confinement-unavailable")
         : { status: "failed", reason: "launch-failed" };
     }
-    record.process = outcome.process;
     record.childPort = childPorts?.child;
-    if (record.ending !== undefined) {
+    if (record.ending !== undefined || this.#closed) {
       // Ended while it launched (the thread moved to Plan, the host is
-      // stopping); the capsule goes with it.
-      await outcome.process.kill();
+      // stopping); `#end` awaits `launchInFlight` and kills `record.process`.
+      await this.#end(record, "host-shutdown");
       return { status: "failed", reason: "launch-failed" };
     }
     const connection = this.#connect(record, outcome.process);
     const ready = await this.#handshake(record, connection, request, paths, debugPort);
-    if (!ready) {
-      await this.#end(record, "start-failed");
+    if (!ready || record.ending !== undefined || this.#closed) {
+      await this.#end(record, this.#closed ? "host-shutdown" : "start-failed");
       return { status: "failed", reason: "adapter-refused" };
     }
     return { status: "started", sessionId };
@@ -920,8 +952,11 @@ export class CodeDebugService {
    */
   endOnAuthorityChanges(journal: Pick<Journal, "subscribeCommitted">): () => void {
     return journal.subscribeCommitted((append) => {
+      if (this.#closed) return;
       if (!append.events.some((event) => AUTHORITY_AGGREGATES.has(event.aggregateType))) return;
-      setImmediate(() => void this.sweep().catch(() => undefined)).unref?.();
+      setImmediate(() => {
+        if (!this.#closed) void this.sweep().catch(() => undefined);
+      }).unref?.();
     });
   }
 
@@ -939,9 +974,15 @@ export class CodeDebugService {
     this.#closed = true;
     if (this.#sweepTimer !== undefined) clearInterval(this.#sweepTimer);
     this.#sweepTimer = undefined;
-    await Promise.all(
-      [...this.#sessions.values()].map((record) => this.#end(record, "host-shutdown")),
-    );
+    for (;;) {
+      const sessions = [...this.#sessions.values()];
+      const ending = [...this.#ending];
+      if (sessions.length === 0 && ending.length === 0) break;
+      await Promise.all([
+        ...sessions.map((record) => this.#end(record, "host-shutdown")),
+        ...ending.map((pending) => pending.catch(() => undefined)),
+      ]);
+    }
   }
 
   #authorize(
@@ -1687,16 +1728,22 @@ export class CodeDebugService {
    * values (output, variables, breakpoints) go with it.
    */
   #end(record: SessionRecord, reason: CodeDebugSessionEndReason): Promise<void> {
-    record.ending ??= (async () => {
+    if (record.ending !== undefined) return record.ending;
+    const ending = (async () => {
       record.state = {
         status: "ended",
         endReason: reason,
         ...(record.exitCode === undefined ? {} : { exitCode: record.exitCode }),
       };
       record.initialized.resolve();
+      record.removeSandboxCleanup?.();
+      record.removeSandboxCleanup = undefined;
       await Promise.all(
         [...record.children.values()].map((child) => this.#endChild(record, child, reason)),
       );
+      if (record.launchInFlight !== undefined) {
+        await record.launchInFlight.catch(() => undefined);
+      }
       const connection = record.connection;
       const process = record.process;
       if (connection !== undefined && !connection.closed && process !== undefined) {
@@ -1705,32 +1752,41 @@ export class CodeDebugService {
       }
       connection?.close();
       await process?.kill().catch(() => undefined);
-      this.#records.ended(
-        {
-          sessionId: record.sessionId,
-          projectId: record.projectId,
-          threadId: record.threadId,
-          configurationDigest: record.configurationDigest,
-          endReason: reason,
-          ...(record.childPort === undefined ? {} : { childSessions: record.childrenAttached }),
-        },
-        reason === "stopped" ? record.stoppedBy : undefined,
-      );
+      if (record.startedRecorded) {
+        this.#records.ended(
+          {
+            sessionId: record.sessionId,
+            projectId: record.projectId,
+            threadId: record.threadId,
+            configurationDigest: record.configurationDigest,
+            endReason: reason,
+            ...(record.childPort === undefined ? {} : { childSessions: record.childrenAttached }),
+          },
+          reason === "stopped" ? record.stoppedBy : undefined,
+        );
+      }
       record.output.entries.length = 0;
       this.#sessions.delete(String(record.sessionId));
-      this.#endings.delete(String(record.threadId));
-      this.#endings.set(String(record.threadId), {
-        sessionId: record.sessionId,
-        endReason: reason,
-        exitCode: record.exitCode,
-      });
-      while (this.#endings.size > MAX_REMEMBERED_ENDINGS) {
-        const oldest = this.#endings.keys().next().value;
-        if (oldest === undefined) break;
-        this.#endings.delete(oldest);
+      if (record.startedRecorded) {
+        this.#endings.delete(String(record.threadId));
+        this.#endings.set(String(record.threadId), {
+          sessionId: record.sessionId,
+          endReason: reason,
+          exitCode: record.exitCode,
+        });
+        while (this.#endings.size > MAX_REMEMBERED_ENDINGS) {
+          const oldest = this.#endings.keys().next().value;
+          if (oldest === undefined) break;
+          this.#endings.delete(oldest);
+        }
       }
     })();
-    return record.ending;
+    record.ending = ending;
+    this.#ending.add(ending);
+    void ending.finally(() => {
+      this.#ending.delete(ending);
+    });
+    return ending;
   }
 }
 
@@ -1771,6 +1827,9 @@ function newRecord(input: {
     ...input,
     ...newTarget(),
     process: undefined,
+    launchInFlight: undefined,
+    removeSandboxCleanup: undefined,
+    startedRecorded: false,
     output: { entries: [], bytes: 0, nextSequence: 1 },
     refusedRequests: new Map(),
     breakpoints: new Map(),

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { holdSecretValue } from "../process/secretRedaction";
 import {
   MAX_RETAINED_ENDED_TERMINALS,
   MAX_TERMINAL_TRANSCRIPT_BYTES,
@@ -939,6 +940,107 @@ describe("TerminalService", () => {
     expect(second.close).toHaveBeenCalledOnce();
     expect(service.attach("terminal-1").status).toBe("interrupted");
     expect(service.attach("terminal-2").status).toBe("interrupted");
+  });
+
+  it("serializes concurrent launches for the same terminal id so only one PTY starts", async () => {
+    let releaseResolve: ((value: string) => void) | undefined;
+    const first = fakeProcess();
+    const second = fakeProcess();
+    const port = { start: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second) };
+    const service = new TerminalService({
+      port,
+      inheritedEnvironment: {},
+      credentials: {
+        resolve: () =>
+          new Promise<string>((resolve) => {
+            releaseResolve = resolve;
+          }),
+      },
+    });
+    const request = {
+      terminalId: "terminal-race",
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      columns: 80,
+      rows: 24,
+      credentialReferences: [{ environmentName: "TOKEN", reference: "cred-1" }],
+    } as const;
+
+    const firstLaunch = service.launch(request);
+    const secondLaunch = service.launch(request);
+    await Promise.resolve();
+    releaseResolve?.("secret-value");
+
+    await expect(firstLaunch).resolves.toMatchObject({ status: "running" });
+    await expect(secondLaunch).rejects.toThrow("already in use");
+    expect(port.start).toHaveBeenCalledOnce();
+  });
+
+  it("runs protection cleanup once when PTY exit races with terminate", async () => {
+    const process = fakeProcess();
+    let releaseCleanup: (() => void) | undefined;
+    const onClosed = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseCleanup = resolve;
+        }),
+    );
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    await service.launch({
+      terminalId: "terminal-cleanup-race",
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      columns: 80,
+      rows: 24,
+      credentialReferences: [],
+      onClosed,
+    });
+
+    process.emitExit({ exitCode: 0 });
+    const terminating = service.terminate("terminal-cleanup-race");
+    await Promise.resolve();
+    expect(onClosed).toHaveBeenCalledOnce();
+    releaseCleanup?.();
+    await terminating;
+    expect(onClosed).toHaveBeenCalledOnce();
+  });
+
+  it("redacts host-known secrets across PTY chunks even without launch credential references", async () => {
+    const process = fakeProcess();
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    const release = holdSecretValue("octant-held-secret-9876543210");
+    try {
+      await service.launch({
+        terminalId: "terminal-host-secrets",
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      });
+      process.emitData("held=octant-held-");
+      process.emitData("secret-9876543210\n");
+      process.emitData("gh=ghp_1234567890abcdef");
+      process.emitData("1234567890abcdef1234\n");
+
+      const transcript = service.attach("terminal-host-secrets").transcript.chunks.join("");
+      expect(transcript).not.toContain("octant-held-secret-9876543210");
+      expect(transcript).not.toContain("ghp_1234567890abcdef1234567890abcdef1234");
+      expect(transcript).toContain("[redacted secret]");
+    } finally {
+      release();
+    }
   });
 });
 

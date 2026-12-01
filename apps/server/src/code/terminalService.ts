@@ -1,4 +1,5 @@
 import { delimiter, win32 } from "node:path";
+import { redactHostSecrets } from "../process/secretRedaction";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import type { TerminalLaunchInput, TerminalProcessHandle } from "./terminalProcessPort";
 import { startServerTerminal, type ServerTerminalLogin } from "../serverProjects/serverTerminal";
@@ -18,6 +19,8 @@ export const MAX_RETAINED_ENDED_TERMINALS = 16;
 
 const TRUNCATION_MARKER = "[Octant terminal output truncated]\n";
 const MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS = 64 * 1024;
+/** Trailing window re-checked so host secrets split across PTY callbacks are redacted. */
+const HOST_SECRET_OVERLAP = 256;
 // Every emission the record path (the journal observer) receives is written
 // synchronously to the evidence store and the journal, and the store holds at
 // most 100,000 entries before it refuses a write and the live shell is closed.
@@ -154,6 +157,7 @@ interface TerminalServiceOptions {
 
 interface TerminalRecord {
   protectionCleanup?: () => Promise<void>;
+  protectionCleanupInFlight?: Promise<void>;
   readonly terminalId: string;
   /** The shell it was launched with; a restored record has none. */
   readonly shell?: string;
@@ -218,6 +222,8 @@ interface OutputObserver {
 export class TerminalService {
   readonly #options: TerminalServiceOptions;
   readonly #terminals = new Map<string, TerminalRecord>();
+  /** Per-id launch queue so concurrent launches for one terminal id never spawn duplicates. */
+  readonly #launching = new Map<string, Promise<void>>();
   /** Ended terminals, oldest end first, so the oldest unobserved one is forgotten first. */
   readonly #ended = new Set<string>();
 
@@ -244,9 +250,28 @@ export class TerminalService {
   }
 
   async launch(request: TerminalLaunchRequest): Promise<TerminalSnapshot> {
+    validateTerminalId(request.terminalId);
+    const prior = this.#launching.get(request.terminalId) ?? Promise.resolve();
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const queued = prior.then(() => gate);
+    this.#launching.set(request.terminalId, queued);
+    await prior;
+    try {
+      return await this.#launchSerialized(request);
+    } finally {
+      release?.();
+      if (this.#launching.get(request.terminalId) === queued) {
+        this.#launching.delete(request.terminalId);
+      }
+    }
+  }
+
+  async #launchSerialized(request: TerminalLaunchRequest): Promise<TerminalSnapshot> {
     const previous = this.#terminals.get(request.terminalId);
     if (previous?.status === "running") throw new Error("Terminal identifier is already in use.");
-    validateTerminalId(request.terminalId);
     if (previous?.protectionCleanup !== undefined) await this.#finishProtection(previous);
 
     const environment = {
@@ -522,11 +547,23 @@ export class TerminalService {
     this.#forgetOldestEnded();
   }
   async #finishProtection(record: TerminalRecord): Promise<void> {
+    if (record.protectionCleanupInFlight !== undefined) {
+      return record.protectionCleanupInFlight;
+    }
     const cleanup = record.protectionCleanup;
     if (cleanup === undefined) return;
-    await cleanup();
-    if (record.protectionCleanup === cleanup) delete record.protectionCleanup;
-    this.#markEnded(record);
+    let running: Promise<void> | undefined;
+    running = (async () => {
+      try {
+        await cleanup();
+        if (record.protectionCleanup === cleanup) delete record.protectionCleanup;
+        this.#markEnded(record);
+      } finally {
+        if (record.protectionCleanupInFlight === running) delete record.protectionCleanupInFlight;
+      }
+    })();
+    record.protectionCleanupInFlight = running;
+    return running;
   }
 
   /** Forgets the oldest ended terminals nobody observes past the retention bound. */
@@ -713,11 +750,8 @@ class TranscriptBuffer {
    * on every PTY read. The unredacted text is never stored.
    */
   append(value: string, secrets: readonly string[] = [], overlap = 0): void {
-    if (secrets.length === 0) {
-      this.#appendRaw(value);
-      return;
-    }
-    let from = Math.max(this.characters() - overlap, this.#firstOutputOffset());
+    const windowOverlap = Math.max(overlap, HOST_SECRET_OVERLAP);
+    let from = Math.max(this.characters() - windowOverlap, this.#firstOutputOffset());
     // Never start the window inside a surrogate pair: re-encoding its lone
     // second half would store a replacement character.
     const first = this.textBetween(from, from + 1).charCodeAt(0);
@@ -860,7 +894,7 @@ function validateEnvironmentName(name: string): void {
 function redact(value: string, secrets: readonly string[]): string {
   let redacted = value;
   for (const secret of secrets) redacted = redacted.replaceAll(secret, "[REDACTED]");
-  return redacted;
+  return redactHostSecrets(redacted);
 }
 
 function splitUtf8(value: string, maximumBytes: number): string[] {

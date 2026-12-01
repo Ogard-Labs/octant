@@ -11,6 +11,7 @@ import { DesignSystemChoice } from "./designSystems";
 import { DesktopRecipe, DesktopRecipeKeyChange } from "./desktopLease";
 import { ActorId, AggregateVersion, EventActor, EventActorDeviceId, UtcTimestamp } from "./events";
 import { HostId } from "./host";
+import { personDecides } from "./hostAnswer";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { OctantMode } from "./modes";
 import {
@@ -1274,7 +1275,7 @@ export const ProjectMemoryProposal = Schema.Struct({
   /** Present when the thread has read outside content, naming what it read. */
   outsideContent: Schema.optional(ApprovalOutsideContent),
   requestedAt: UtcTimestamp,
-});
+}).annotate(personDecides);
 export type ProjectMemoryProposal = typeof ProjectMemoryProposal.Type;
 
 export const ProjectMemoryProposalList = Schema.Struct({

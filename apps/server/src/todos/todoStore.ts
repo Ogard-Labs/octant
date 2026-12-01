@@ -42,6 +42,7 @@ import {
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
+import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 
 const decodeCreated = Schema.decodeUnknownSync(TodoCreated);
@@ -125,11 +126,25 @@ export class TodoStore {
   constructor(dependencies: TodoStoreDependencies) {
     this.#dependencies = dependencies;
     this.#defaultListHost = dependencies.defaultListHost;
-    for (const envelope of replayAggregateTypesInOrder(dependencies.journal, [
+    this.reload();
+  }
+
+  /** Clears all in-memory state so a projection reset or rebuild starts clean. */
+  reset(): void {
+    this.#todos.clear();
+    this.#deleted.clear();
+    this.#listHost = { choice: { kind: "this-host" }, version: 0 };
+  }
+
+  /** Resets in-memory state and replays the to-do and list-host streams from the journal. */
+  reload(): void {
+    this.reset();
+    for (const envelope of replayAggregateTypesInOrder(this.#dependencies.journal, [
       TODO_AGGREGATE_TYPE,
       TODO_LIST_HOST_AGGREGATE_TYPE,
     ])) {
       if (envelope.eventName === TODO_LIST_HOST_CHOSEN) {
+        if (envelope.aggregateVersion <= this.#listHost.version) continue;
         this.#listHost = {
           choice: decodeListHostChosen(envelope.payload).choice,
           version: envelope.aggregateVersion,
@@ -175,7 +190,20 @@ export class TodoStore {
     if (this.#listHost.version !== 0 || this.#todos.size > 0) return this.#listHost.choice;
     const choice = this.#defaultListHost?.();
     if (choice === undefined) return this.#listHost.choice;
-    this.chooseListHost({ kind: "choose-todo-list-host", choice }, this.#dependencies.defaultActor);
+    try {
+      this.chooseListHost(
+        { kind: "choose-todo-list-host", choice },
+        this.#dependencies.defaultActor,
+      );
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        // Another writer committed the list-host choice concurrently; reload
+        // from the journal rather than failing an authorized read.
+        this.reload();
+        return this.#listHost.choice;
+      }
+      throw error;
+    }
     return this.#listHost.choice;
   }
 

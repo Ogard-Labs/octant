@@ -43,7 +43,7 @@ import { ProjectTerminalService } from "./projectTerminalService";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
-import { TerminalService } from "./terminalService";
+import { MAX_RETAINED_ENDED_TERMINALS, TerminalService } from "./terminalService";
 import { TerminalProcessPort } from "./terminalProcessPort";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { vi } from "vitest";
@@ -2939,4 +2939,37 @@ describe("Work task provider terminal", () => {
       f.connection.close();
     }
   });
+});
+
+it("evicts the oldest exited terminal owners beyond the retention limit", async () => {
+  const f = harness();
+  try {
+    const total = MAX_RETAINED_ENDED_TERMINALS + 2;
+    const idsList: string[] = [];
+    for (let index = 0; index < total; index += 1) {
+      const id = `95000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      idsList.push(id);
+      const started = await f.service.execute(windowId, "local-window", start({ terminalId: id }));
+      expect(started.kind).toBe("project-terminal");
+      f.terminals.exit(id, 0);
+    }
+    const oldestId = decodeCodeTerminalId(idsList[0] ?? "");
+    const newestId = decodeCodeTerminalId(idsList[idsList.length - 1] ?? "");
+    expect(
+      await f.service.execute(windowId, "local-window", {
+        kind: "attach",
+        projectId,
+        terminalId: oldestId,
+      }),
+    ).toMatchObject({ kind: "project-terminal-refused", reason: "unavailable" });
+    expect(
+      await f.service.execute(windowId, "local-window", {
+        kind: "attach",
+        projectId,
+        terminalId: newestId,
+      }),
+    ).toMatchObject({ kind: "project-terminal", terminal: { state: "exited" } });
+  } finally {
+    f.connection.close();
+  }
 });

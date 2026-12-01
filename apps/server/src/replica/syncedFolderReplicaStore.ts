@@ -341,13 +341,18 @@ async function readConfinedFile(
   destination: string,
   readFileFlags: (absolutePath: string) => Promise<number>,
 ): Promise<ReplicaStoreGetResult> {
+  // Inspect lstat and the platform dataless bit BEFORE open(): opening a
+  // dataless cloud placeholder on macOS triggers materialization/download.
+  const preStat = await lstat(destination);
+  if (preStat.isSymbolicLink()) return { status: "refused", reason: "key-refused" };
+  if (!preStat.isFile()) return { status: "missing" };
+  if (isDataless(await flagsOf(destination, readFileFlags))) {
+    return { status: "refused", reason: "not-downloaded" };
+  }
   const handle = await open(destination, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const metadata = await handle.stat();
     if (!metadata.isFile()) return { status: "missing" };
-    if (isDataless(await flagsOf(destination, readFileFlags))) {
-      return { status: "refused", reason: "not-downloaded" };
-    }
     const bytes = await handle.readFile();
     return { status: "ready", bytes: new Uint8Array(bytes) };
   } finally {

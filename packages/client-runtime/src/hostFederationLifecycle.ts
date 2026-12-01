@@ -165,6 +165,8 @@ export interface HostFederationLifecycle {
    */
   readonly toFederatedHostStates: () => ReadonlyArray<FederatedHostState>;
   readonly subscribe: (listener: () => void) => () => void;
+  /** Release transport subscriptions and listeners held by this lifecycle. */
+  readonly dispose?: () => void;
 }
 
 export function federatedLifecycleStateFromTransport(
@@ -330,13 +332,15 @@ function snapshotFrom(input: {
 
 export function createHostFederationLifecycle(
   options: HostFederationLifecycleOptions,
-): HostFederationLifecycle {
+): HostFederationLifecycle & { readonly dispose: () => void } {
   const listeners = new Set<() => void>();
   let snapshots: FederatedHostLifecycleSnapshot[] = [];
   let registrations = new Map<string, ClientHostRegistration>();
   let transportUnsubscribe: (() => void) | undefined;
+  let disposed = false;
 
   const emit = () => {
+    if (disposed) return;
     for (const listener of listeners) listener();
   };
 
@@ -405,8 +409,9 @@ export function createHostFederationLifecycle(
   };
 
   const ensureTransportSubscription = () => {
-    if (transportUnsubscribe !== undefined) return;
+    if (disposed || transportUnsubscribe !== undefined) return;
     transportUnsubscribe = options.transports.subscribe(() => {
+      if (disposed) return;
       rebuildFromTransports();
     });
   };
@@ -445,9 +450,12 @@ export function createHostFederationLifecycle(
 
   return {
     async sync() {
+      if (disposed) return;
       const listed = await options.registry.list();
+      if (disposed) return;
       registrations = new Map(listed.map((entry) => [entry.hostId as string, entry]));
       await options.transports.syncEnabledHosts();
+      if (disposed) return;
       ensureTransportSubscription();
       rebuildFromTransports();
     },
@@ -607,10 +615,18 @@ export function createHostFederationLifecycle(
     },
 
     subscribe(listener) {
+      if (disposed) return () => undefined;
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
+    },
+
+    dispose() {
+      disposed = true;
+      transportUnsubscribe?.();
+      transportUnsubscribe = undefined;
+      listeners.clear();
     },
   };
 }

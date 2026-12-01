@@ -341,6 +341,20 @@ export class ReplicaMembershipService {
   }
 
   /**
+   * Finish any locally signed membership entry whose earlier publish stopped
+   * part-way, without waiting for another membership command or artifact
+   * publish to arrive.
+   */
+  flushPending(): Promise<void> {
+    return this.#serially(async () => {
+      const selection = this.#ports.store();
+      if (selection.status !== "selected") return;
+      if (this.#ports.state().pending === undefined) return;
+      await this.#finishPending(selection.store, "pull");
+    });
+  }
+
+  /**
    * Finish the cleanup of every identity this computer left: turn sync off
    * and delete the device key, journaling each step once it happened. The
    * host calls it on start; every command calls it first, so a key a locked
@@ -1224,6 +1238,12 @@ export class ReplicaMembershipService {
     if (read.status === "unavailable") {
       return this.#refuse("pull", "store-unavailable", "The replica store cannot be read.");
     }
+    // Finish any locally signed membership entry whose earlier publish stopped
+    // part-way, AFTER reading the store so a revocation learned in this pull
+    // drops a finished identity's pending entry instead of publishing it.
+    if (this.#ports.state().pending !== undefined) {
+      await this.#finishPending(store, "pull");
+    }
     const reconciled = this.#ports.artifacts?.reconcile({
       reads: read.artifacts,
       listed: read.listed,
@@ -1724,7 +1744,13 @@ export class ReplicaMembershipService {
 }
 
 /** A command that publishes under this host's established identity. */
-type LocalCommand = "approve-join" | "confirm-join" | "revoke" | "leave" | "publish-artifact";
+type LocalCommand =
+  | "approve-join"
+  | "confirm-join"
+  | "revoke"
+  | "leave"
+  | "pull"
+  | "publish-artifact";
 
 const SQUATTED_SLOTS_MESSAGE =
   "The replica store holds files this computer did not write in its next slots. Remove them with the storage provider's tools, rotate the store credentials, or move to a new store.";

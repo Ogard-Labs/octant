@@ -1712,4 +1712,115 @@ describe("Code language service against a hostile server", () => {
       }
     });
   });
+
+  it("refuses launches after close, awaits an in-flight start on close, and disposes sandbox cleanup on retire", async () => {
+    const paths = workspace();
+    const log = join(paths.root, "close.log");
+    const selection = decodeSandboxPolicySelection({
+      policy: {
+        schemaVersion: 1,
+        revision: 1,
+        filesystem: { readOnlyRoots: [], readWriteRoots: [], protectedPaths: [] },
+        credentials: "existing-policy",
+        network: "existing-policy",
+        hostServices: "blocked",
+      },
+      context: {
+        root: paths.checkout,
+        hostId: "host",
+        projectId: codeThread().projectId,
+        threadId: codeThread().id,
+        checkoutId: codeThread().checkoutId,
+        sessionId: "language-close-cleanup",
+        provider: "codex",
+      },
+    });
+    let cleanupDisposed = 0;
+    configureSandboxRestrictionsAuthority({
+      validateSelection: () => true,
+      active: () => selection,
+      beginTurn: () => ({ status: "refused", message: "unused" }),
+      storageDirectory: () => undefined,
+      deny: () => undefined,
+      registerCleanup: () => () => {
+        cleanupDisposed += 1;
+      },
+    });
+    let releaseStart: (() => void) | undefined;
+    let startedResolve: (() => void) | undefined;
+    const launchEntered = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const base = fakeComponent("normal", log);
+    const delayedComponent: CodeLanguageServerComponent = {
+      ...base,
+      executable: async (serverRoot) => {
+        startedResolve?.();
+        await new Promise<void>((resolve) => {
+          releaseStart = resolve;
+        });
+        return base.executable(serverRoot);
+      },
+    };
+    const test = harness({
+      ...paths,
+      receipts: paths.receipts,
+      component: delayedComponent,
+      confinement: passthrough,
+    });
+    const opening = test.open("b.ts");
+    await launchEntered;
+    let closeFinished = false;
+    const closing = test.service.close().then(() => {
+      closeFinished = true;
+    });
+    await Promise.resolve();
+    expect(closeFinished).toBe(false);
+    releaseStart?.();
+    await closing;
+    expect(closeFinished).toBe(true);
+    expect(await opening).toEqual({ status: "unavailable", reason: "crashed" });
+    expect(await test.open("a.ts")).toEqual({ status: "unavailable", reason: "crashed" });
+    expect(cleanupDisposed).toBe(1);
+    expect(existsSync(paths.receipts) ? readdirSync(paths.receipts) : []).toEqual([]);
+  });
+
+  it("closes language-server egress once across natural exit and explicit kill", async () => {
+    const paths = workspace();
+    let egressCloseCalls = 0;
+    const processes = new LanguageServerProcessPort({
+      confinement: passthrough,
+      egress: {
+        start: async () => ({
+          status: "listening",
+          endpoint: { kind: "loopback", port: 9 },
+          token: "egress-token",
+          close: async () => {
+            egressCloseCalls += 1;
+          },
+        }),
+      },
+    });
+    const outcome = await processes.launch({
+      ownerId: "egress-once",
+      launchClass: "repo-tooling",
+      executable: process.execPath,
+      args: ["-e", "process.exit(0)"],
+      installRoot: dirname(process.execPath),
+      checkoutRoot: paths.checkout,
+      cacheDirectory: join(paths.cacheRoot, "egress-once"),
+      cacheRoot: paths.cacheRoot,
+      egress: {
+        projectId: codeThread().projectId,
+        threadId: codeThread().id,
+        checkoutTainted: () => false,
+      },
+    });
+    expect(outcome.status).toBe("launched");
+    if (outcome.status !== "launched") return;
+    await outcome.process.exited;
+    await outcome.process.kill();
+    await outcome.process.kill();
+    expect(egressCloseCalls).toBe(1);
+  });
 });

@@ -1898,4 +1898,21 @@ describe("leaving a replica", () => {
     expect(replayed.state().founder).toBeUndefined();
     expect(replayed.state().records).toEqual([]);
   });
+
+  it("finishes a stopped pending publish during pull without waiting for another mutation", async () => {
+    const store = memoryStore();
+    const { north, south } = await joinedPair(store);
+    store.failNextPut = `${north.id()}/3.json`;
+    expect((await north.service.execute({ kind: "revoke", subject: south.id() })).kind).toBe(
+      "store-failed",
+    );
+    expect(north.projection.state().pending?.origin.sequence).toBe(3);
+    expect(store.files.has(`${north.id()}/3.json`)).toBe(false);
+
+    expectKind(await north.service.execute({ kind: "pull" }), "pulled");
+    const northKey = north.projection.state().local?.publicKey ?? "";
+    expect(north.projection.state().pending).toBeUndefined();
+    expect(verifiesAt(store, `${north.id()}/3`, northKey)).toBe(true);
+    expect(cutOf(north, south.id())).toBe(2);
+  });
 });

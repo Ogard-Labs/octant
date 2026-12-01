@@ -44,7 +44,7 @@ import {
 } from "../work/workThreadProjection";
 import {
   hydrateWorkTurnProjectionFromJournal,
-  journalWorkTurnRestartSettlements,
+  settleWorkTurnsCutOffByRestart,
   WorkTurnProjection,
 } from "../work/workTurnProjection";
 import type { ServerStart } from "./serverShape";
@@ -99,10 +99,11 @@ export function wireFoundations(deps: FoundationsDependencies) {
     "Work turn",
   );
   const settledAt = new Date().toISOString();
-  const workTurnsCutOffByRestart = workTurnProjection.markInterruptedOnRestart(settledAt);
-  // Journaled, so the next start reads these turns as settled and only the
-  // turns a restart really cut off are ever continued after one.
-  journalWorkTurnRestartSettlements(persistence.journal, workTurnsCutOffByRestart, {
+  // Journal each restart settlement before advancing memory so a failed write
+  // never leaves the projection ahead of the stream.
+  const workTurnsCutOffByRestart = settleWorkTurnsCutOffByRestart({
+    projection: workTurnProjection,
+    journal: persistence.journal,
     settledAt,
     uuid: randomUUID,
     actorId: OCTANT_LOCAL_ACTOR_ID,

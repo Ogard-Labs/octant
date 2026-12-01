@@ -48,6 +48,7 @@ export interface ArchivedWorktreesDependencies {
       memberReceiptIds: ReadonlyArray<string>;
       confirmedByLocalUser: boolean;
       onArchive?: true;
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
     }>,
     signal: AbortSignal,
     stillIdle?: () => boolean,
@@ -245,6 +246,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
       }
       const setLoaded = await ownedSet(thread);
       if (setLoaded?.set.state === "ready" && dependencies.cleanupSet !== undefined) {
+        const ignoredFiles = dependencies.ignoredFiles?.(thread.projectId);
         await dependencies
           .cleanupSet(
             {
@@ -252,6 +254,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
               memberReceiptIds: setLoaded.set.memberReceiptIds,
               confirmedByLocalUser: false,
               onArchive: true,
+              ...(ignoredFiles === undefined ? {} : { ignoredFiles }),
             },
             new AbortController().signal,
             () =>

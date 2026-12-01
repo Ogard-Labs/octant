@@ -396,11 +396,11 @@ export async function refreshAllHostsReadModels(input: {
   });
 
   const results: HostReadRefreshResult[] = fanOut.map((result) => {
-    if (result.status === "fulfilled") {
+    if (result.status === "fulfilled" && result.value !== undefined) {
       return {
         hostId: result.hostId,
         status: "fulfilled" as const,
-        contribution: result.value!,
+        contribution: result.value,
       };
     }
     const reason = result.reason;

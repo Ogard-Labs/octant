@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createAgentTerminal } from "../code/agentTerminal";
 import {
   createWorkTerminalTools,
   watchWorkTerminalsLeftBehind,
@@ -431,5 +432,32 @@ describe("a Work thread's terminal", () => {
       "Get-Location",
       "y",
     ]);
+  });
+
+  it("returns an exited snapshot instead of throwing when interrupting a dead terminal", async () => {
+    const service = terminals();
+    service.write.mockImplementation(() => {
+      throw new Error("Terminal is not running.");
+    });
+    service.attach.mockImplementation(() => {
+      throw new Error("Terminal does not exist.");
+    });
+    const agent = createAgentTerminal({
+      terminalId: "dead-terminal",
+      terminals: service as never,
+      launch: async () => ({
+        shell: "/bin/sh",
+        cwd: "/work",
+        stateScope: "work:test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      }),
+    });
+    expect(agent.port.interrupt).toBeTypeOf("function");
+    await expect(agent.port.interrupt?.()).resolves.toMatchObject({
+      terminalId: "dead-terminal",
+      status: "exited",
+    });
   });
 });

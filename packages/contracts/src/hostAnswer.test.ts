@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import * as contracts from "./index";
 import { CodeRuntimeWork, decodeCodeRuntimeWork } from "./code";
 import { CodeOperationStreamFrame } from "./codeOperations";
+import {
+  RoutineAgentRequest,
+  RoutineChangeRequest,
+  RoutineFinishWaitProposal,
+  RoutineProposal,
+  RoutineProposalList,
+} from "./automation";
+import { ProjectMemoryProposal, ProjectMemoryProposalList } from "./projects";
+import { SideTaskOffer } from "./sideTasks";
 import { decodeHostAnswer } from "./hostAnswer";
 
 interface Folder {
@@ -98,6 +107,103 @@ describe("decodeHostAnswer", () => {
 
   it("has no contract union whose earlier member would swallow a later member's fields", () => {
     expect(unionsThatDropFieldsWhenLenient()).toEqual([]);
+  });
+
+  it("refuses unknown fields on routine, memory, and side-task proposals a person decides on", () => {
+    const id = "89000000-0000-4000-8000-000000000001";
+    const now = "2026-10-14T10:00:00.000Z";
+    const routineProposal = {
+      proposalId: id,
+      threadId: id,
+      mode: "work",
+      projectId: id,
+      displayName: "Daily check",
+      taskPrompt: "Summarize updates",
+      trigger: { kind: "interval", anchorAt: now, intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+      firstRunAt: now,
+      requestedAt: now,
+    };
+    const routineChange = {
+      kind: "routine-change-request",
+      proposalId: id,
+      threadId: id,
+      mode: "work",
+      projectId: id,
+      automationId: id,
+      change: "pause",
+      displayName: "Daily check",
+      expectedVersion: 1,
+      requestedAt: now,
+    };
+    const routineFinishWait = {
+      kind: "routine-finish-wait-proposal",
+      proposalId: id,
+      threadId: id,
+      mode: "work",
+      projectId: id,
+      action: "same-thread",
+      displayName: "Follow up",
+      taskPrompt: "Check result",
+      targetThreadId: id,
+      targetMode: "work",
+      targetProjectId: id,
+      condition: "completed",
+      expiresAt: now,
+      requestedAt: now,
+    };
+    const memoryProposal = {
+      proposalId: id,
+      projectId: id,
+      mode: "code",
+      threadId: id,
+      change: { kind: "add", text: "Use bun run test." },
+      expectedVersion: 1,
+      requestedAt: now,
+    };
+    const sideTaskOffer = {
+      id,
+      threadId: id,
+      mode: "code",
+      suggestedBy: "agent",
+      title: "Fix lint warning",
+      reason: "Unrelated file has a lint warning.",
+      prompt: "Fix the lint warning in foo.ts.",
+      target: { mode: "code", projectId: id },
+      offeredAt: now,
+    };
+
+    expect(decodeHostAnswer(RoutineProposal)(routineProposal)).toEqual(routineProposal);
+    expect(() =>
+      decodeHostAnswer(RoutineProposal)({ ...routineProposal, unknownGuard: true }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(RoutineChangeRequest)({ ...routineChange, unknownGuard: true }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(RoutineFinishWaitProposal)({ ...routineFinishWait, unknownGuard: true }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(RoutineAgentRequest)({ ...routineProposal, unknownGuard: true }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(RoutineProposalList)({
+        kind: "routine-proposal-list",
+        proposals: [{ ...routineChange, unknownGuard: true }],
+      }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(ProjectMemoryProposal)({ ...memoryProposal, unknownGuard: true }),
+    ).toThrow(/Expected no excess property/);
+    expect(() =>
+      decodeHostAnswer(ProjectMemoryProposalList)({
+        kind: "project-memory-proposal-list",
+        proposals: [{ ...memoryProposal, unknownGuard: true }],
+      }),
+    ).toThrow(/Expected no excess property/);
+    expect(() => decodeHostAnswer(SideTaskOffer)({ ...sideTaskOffer, unknownGuard: true })).toThrow(
+      /Expected no excess property/,
+    );
   });
 });
 

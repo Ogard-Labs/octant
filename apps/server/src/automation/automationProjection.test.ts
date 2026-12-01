@@ -18,7 +18,7 @@ import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjectio
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
-import { ProjectionRegistry } from "../persistence/projection";
+import { ProjectionRegistry, catchUpProjection } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
   AUTOMATION_BLOCKED,
@@ -1035,5 +1035,37 @@ describe("automation projection occurrence ledger", () => {
     for (const envelope of replay.events) rebuilt.applyEnvelope(envelope);
     for (const envelope of replay.events) rebuilt.applyEnvelope(envelope);
     expect(rebuilt.getRun(run.id)).toEqual(projected);
+  });
+
+  it("rehydrates definitions and runs on restart when catch-up runs against an up-to-date checkpoint", () => {
+    const { connection, store } = createHarness();
+    const definition = automationDefinitionFixture({ id: automationId("1199") as never });
+    store.appendDefinitionCreated({ automation: definition });
+    const run = automationRunForDefinition(definition, { id: runId("2199") });
+    store.appendRunCreated({ run });
+
+    // Simulate a fresh host start where the SQLite checkpoint is already at the
+    // journal head, so only projections declaring in-memory state are replayed.
+    const restartedProjection = new AutomationProjection();
+    expect(restartedProjection.holdsStateInMemory).toBe(true);
+    const restartedRegistry = registerAutomationEvents(new EventRegistry());
+    const restartedProjections = new ProjectionRegistry()
+      .register(new AggregateHeadsProjection())
+      .register(restartedProjection);
+    const restartedJournal = new Journal({
+      connection,
+      registry: restartedRegistry,
+      projections: restartedProjections,
+      clock: () => now,
+    });
+    catchUpProjection({
+      connection,
+      journal: restartedJournal,
+      projection: restartedProjection,
+      clock: () => now,
+    });
+
+    expect(restartedProjection.getDefinition(definition.id)).toEqual(definition);
+    expect(restartedProjection.getRun(run.id)).toEqual(run);
   });
 });

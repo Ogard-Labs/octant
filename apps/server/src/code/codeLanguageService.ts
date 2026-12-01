@@ -439,6 +439,8 @@ interface ServerRecord {
   state: ServerState;
   generation: number;
   starting: Promise<StartOutcome> | undefined;
+  retiring: Promise<void> | undefined;
+  removeSandboxCleanup: (() => void) | undefined;
   process: LanguageServerProcess | undefined;
   connection: LanguageServerConnection | undefined;
   pullsDiagnostics: boolean;
@@ -504,6 +506,7 @@ export class CodeLanguageService {
   readonly #crashWindowMs: number;
   readonly #stopGraceMs: number;
   readonly #servers = new Map<string, ServerRecord>();
+  readonly #retiring = new Set<Promise<void>>();
   readonly #documents = new Map<string, DocumentReference>();
   readonly #logs: LanguageServerDiagnosticLogEntry[] = [];
   readonly #refusals = new Map<CodeLanguageRefusalReasonType, number>();
@@ -511,6 +514,7 @@ export class CodeLanguageService {
   #crashes = 0;
   #cacheIndexOp: Promise<void> = Promise.resolve();
   #sweepTimer: ReturnType<typeof setInterval> | undefined;
+  #closed = false;
 
   constructor(options: CodeLanguageServiceOptions) {
     this.#authority = options.authority;
@@ -535,7 +539,7 @@ export class CodeLanguageService {
 
   /** Runs {@link sweep} on a timer until {@link close}. */
   startSweeping(intervalMs = SWEEP_INTERVAL_MS): void {
-    if (this.#sweepTimer !== undefined) return;
+    if (this.#closed || this.#sweepTimer !== undefined) return;
     this.#sweepTimer = setInterval(() => void this.sweep().catch(() => undefined), intervalMs);
     this.#sweepTimer.unref?.();
   }
@@ -1756,9 +1760,18 @@ export class CodeLanguageService {
 
   /** Stops every server, for host shutdown. */
   async close(): Promise<void> {
+    this.#closed = true;
     if (this.#sweepTimer !== undefined) clearInterval(this.#sweepTimer);
     this.#sweepTimer = undefined;
-    await Promise.all([...this.#servers.values()].map((record) => this.#retire(record)));
+    for (;;) {
+      const servers = [...this.#servers.values()];
+      const retiring = [...this.#retiring];
+      if (servers.length === 0 && retiring.length === 0) break;
+      await Promise.all([
+        ...servers.map((record) => this.#retire(record)),
+        ...retiring.map((pending) => pending.catch(() => undefined)),
+      ]);
+    }
   }
 
   #authorize(
@@ -1905,6 +1918,7 @@ export class CodeLanguageService {
     resolved?: CodeFolderRootResolution,
     wait?: { readonly deadline?: number; readonly signal?: AbortSignal },
   ): Promise<Served> {
+    if (this.#closed) return { status: "unavailable", reason: "crashed" };
     const rootPath = resolved?.rootPath;
     const extraFolder = resolved?.relativePath !== undefined;
     const chosen = this.#componentFor(path, authorized.thread.projectId);
@@ -1974,6 +1988,7 @@ export class CodeLanguageService {
       await this.#retire(record);
       record = undefined;
     }
+    if (this.#closed) return { status: "unavailable", reason: "crashed" };
     if (record === undefined) {
       if (rootPath === undefined || resolved === undefined)
         return { status: "refused", reason: "file-outside-thread" };
@@ -1990,6 +2005,8 @@ export class CodeLanguageService {
         state: "stopped",
         generation: 0,
         starting: undefined,
+        retiring: undefined,
+        removeSandboxCleanup: undefined,
         process: undefined,
         connection: undefined,
         pullsDiagnostics: false,
@@ -2008,7 +2025,7 @@ export class CodeLanguageService {
       this.#servers.set(key, record);
       if (sandbox !== undefined) {
         const owned = record;
-        registerSandboxCleanup(sandbox, () => this.#retire(owned));
+        owned.removeSandboxCleanup = registerSandboxCleanup(sandbox, () => this.#retire(owned));
       }
     }
     if (
@@ -2222,6 +2239,10 @@ export class CodeLanguageService {
   }
 
   async #start(record: ServerRecord): Promise<StartOutcome> {
+    if (this.#closed || record.retiring !== undefined) {
+      record.state = "stopped";
+      return "crashed";
+    }
     const generation = ++record.generation;
     record.state = "starting";
     // A crash restart has no caller whose request was decided, and the
@@ -2239,7 +2260,7 @@ export class CodeLanguageService {
       return "confinement-unavailable";
     }
     const executable = await record.component.executable(record.rootPath).catch(() => undefined);
-    if (record.generation !== generation) return "crashed";
+    if (this.#closed || record.generation !== generation) return "crashed";
     if (executable === undefined) return this.#crash(record, generation);
     if (
       record.sandboxPolicy !== undefined &&
@@ -2268,8 +2289,8 @@ export class CodeLanguageService {
       cacheDirectory: join(this.#cacheRoot, record.key),
       cacheRoot: this.#cacheRoot,
     });
-    if (record.generation !== generation) {
-      if (outcome.status === "launched") await outcome.process.kill();
+    if (this.#closed || record.generation !== generation) {
+      if (outcome.status === "launched") await outcome.process.kill().catch(() => undefined);
       return "crashed";
     }
     if (outcome.status === "confinement-unavailable") {
@@ -2350,6 +2371,7 @@ export class CodeLanguageService {
    */
   #crash(record: ServerRecord, generation: number): Promise<StartOutcome> {
     if (
+      this.#closed ||
       record.generation !== generation ||
       record.state === "stopped" ||
       this.#servers.get(record.key) !== record
@@ -2389,33 +2411,62 @@ export class CodeLanguageService {
   }
 
   /** Stops a server on purpose and forgets it and its documents. */
-  async #retire(record: ServerRecord): Promise<void> {
-    if (this.#servers.get(record.key) === record) this.#servers.delete(record.key);
-    for (const [fileKey, reference] of this.#documents) {
-      if (reference.serverKey === record.key) this.#documents.delete(fileKey);
-    }
-    record.documents.clear();
-    record.generation += 1;
-    record.state = "stopped";
-    wakeAllPushedWaiters(record);
-    record.watch?.abort();
-    record.watch = undefined;
-    const connection = record.connection;
-    const child = record.process;
+  #retire(record: ServerRecord): Promise<void> {
+    if (record.retiring !== undefined) return record.retiring;
+    const retiring = (async () => {
+      if (this.#servers.get(record.key) === record) this.#servers.delete(record.key);
+      for (const [fileKey, reference] of this.#documents) {
+        if (reference.serverKey === record.key) this.#documents.delete(fileKey);
+      }
+      record.documents.clear();
+      record.generation += 1;
+      record.state = "stopped";
+      wakeAllPushedWaiters(record);
+      record.watch?.abort();
+      record.watch = undefined;
+      record.removeSandboxCleanup?.();
+      record.removeSandboxCleanup = undefined;
+      const starting = record.starting;
+      const connection = record.connection;
+      const child = record.process;
+      record.connection = undefined;
+      record.process = undefined;
+      if (child !== undefined) {
+        if (connection !== undefined && !connection.closed) {
+          // Drain, then stop: a server that honours shutdown exits on its own.
+          await connection.request("shutdown", undefined, this.#stopGraceMs);
+          connection.notify("exit");
+          await Promise.race([
+            child.exited,
+            new Promise((resolve) => setTimeout(resolve, this.#stopGraceMs).unref?.()),
+          ]);
+          connection.close();
+        }
+        await child.kill().catch(() => undefined);
+      }
+      if (starting !== undefined) {
+        await starting.catch(() => undefined);
+        const { connection: lateConnection, process: lateChild } = this.#takeRuntime(record);
+        lateConnection?.close();
+        await lateChild?.kill().catch(() => undefined);
+      }
+    })();
+    record.retiring = retiring;
+    this.#retiring.add(retiring);
+    void retiring.finally(() => {
+      this.#retiring.delete(retiring);
+    });
+    return retiring;
+  }
+
+  #takeRuntime(record: ServerRecord): {
+    readonly connection: ServerRecord["connection"];
+    readonly process: ServerRecord["process"];
+  } {
+    const taken = { connection: record.connection, process: record.process };
     record.connection = undefined;
     record.process = undefined;
-    if (child === undefined) return;
-    if (connection !== undefined && !connection.closed) {
-      // Drain, then stop: a server that honours shutdown exits on its own.
-      await connection.request("shutdown", undefined, this.#stopGraceMs);
-      connection.notify("exit");
-      await Promise.race([
-        child.exited,
-        new Promise((resolve) => setTimeout(resolve, this.#stopGraceMs).unref?.()),
-      ]);
-      connection.close();
-    }
-    await child.kill().catch(() => undefined);
+    return taken;
   }
 
   /** `at` is when the server was last used for this document. */

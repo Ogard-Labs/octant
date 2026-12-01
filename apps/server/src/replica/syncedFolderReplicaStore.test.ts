@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -372,5 +373,28 @@ describe("synced folder replica store", () => {
       entries: [{ key: "b/1.json" }],
       reports: [],
     });
+  });
+
+  it("refuses a dataless placeholder before opening the file", async () => {
+    const folder = temporaryDirectory(homedir());
+    const instance = "11111111-1111-4111-8111-111111111111";
+    const sync = join(folder, SYNCED_FOLDER_REPLICA_DIRECTORY, instance);
+    mkdirSync(sync, { recursive: true });
+    const dataless = join(sync, "1.json");
+    writeFileSync(dataless, "placeholder");
+    // Removing read permission ensures open() would fail with EACCES (-> key-refused)
+    // if get() opened the file before checking the dataless flag.
+    chmodSync(dataless, 0o000);
+    try {
+      const store = await offeredStore(folder, {
+        readFileFlags: async (path) => (path === dataless ? DATALESS_FLAG : 0),
+      });
+      expect(await store.get(`${instance}/1.json`)).toEqual({
+        status: "refused",
+        reason: "not-downloaded",
+      });
+    } finally {
+      chmodSync(dataless, 0o600);
+    }
   });
 });

@@ -18,7 +18,11 @@ import {
   type WorkTurnUpdated,
   type ProjectId,
 } from "@octant/contracts";
-import { WORK_TURN_CAPABILITIES, decodeAgentResultSteered } from "@octant/contracts";
+import {
+  WORK_TURN_CAPABILITIES,
+  decodeAgentResultSteered,
+  decodeThreadMessageSteered,
+} from "@octant/contracts";
 import type { AgentResultSteered, ThreadMessageSteered } from "@octant/contracts";
 import {
   AGENT_RESULT_STEERED,
@@ -26,8 +30,8 @@ import {
   withAgentResultSteered,
 } from "../agentRun/agentResultSteeredRecord";
 import {
+  THREAD_MESSAGE_STEERED,
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
-  threadMessageSteeredFrom,
   withThreadMessageSteered,
 } from "../messageQueue/threadMessageSteeredRecord";
 import { hydrateJournalProjection } from "../persistence/journalHydration";
@@ -59,6 +63,13 @@ export class WorkTurnProjection {
    */
   readonly #rewoundSinceLatest = new Set<string>();
 
+  clear(): void {
+    this.#byRequest.clear();
+    this.#byThread.clear();
+    this.#rewinds.clear();
+    this.#rewoundSinceLatest.clear();
+  }
+
   apply(
     event:
       | WorkTurnAccepted
@@ -67,7 +78,9 @@ export class WorkTurnProjection {
       | WorkTurnLoopStopped
       | WorkTurnStallNoticed
       | WorkThreadRewound,
+    options?: { readonly aggregateVersion?: number | undefined },
   ): void {
+    const aggregateVersion = options?.aggregateVersion;
     if (event.kind === "turn-loop-noticed" || event.kind === "turn-loop-stopped") {
       const recorded =
         event.kind === "turn-loop-noticed"
@@ -81,6 +94,16 @@ export class WorkTurnProjection {
       ) {
         return;
       }
+      if (aggregateVersion !== undefined && current.version >= aggregateVersion) return;
+      if (
+        aggregateVersion === undefined &&
+        current.loopNotice?.kind === recorded.kind &&
+        current.loopNotice.toolName === recorded.toolName &&
+        current.loopNotice.count === recorded.count &&
+        current.loopNotice.occurredAt === recorded.occurredAt
+      ) {
+        return;
+      }
       this.#byRequest.set(
         recorded.requestId,
         decodeWorkTurnState({
@@ -91,7 +114,7 @@ export class WorkTurnProjection {
             count: recorded.count,
             occurredAt: recorded.occurredAt,
           },
-          version: current.version + 1,
+          version: aggregateVersion ?? current.version + 1,
           updatedAt: recorded.occurredAt,
         }),
       );
@@ -107,6 +130,14 @@ export class WorkTurnProjection {
       ) {
         return;
       }
+      if (aggregateVersion !== undefined && current.version >= aggregateVersion) return;
+      if (
+        aggregateVersion === undefined &&
+        current.stallNotice?.idleMs === recorded.idleMs &&
+        current.stallNotice.occurredAt === recorded.occurredAt
+      ) {
+        return;
+      }
       this.#byRequest.set(
         recorded.requestId,
         decodeWorkTurnState({
@@ -116,7 +147,7 @@ export class WorkTurnProjection {
             idleMs: recorded.idleMs,
             occurredAt: recorded.occurredAt,
           },
-          version: current.version + 1,
+          version: aggregateVersion ?? current.version + 1,
           updatedAt: recorded.occurredAt,
         }),
       );
@@ -142,7 +173,8 @@ export class WorkTurnProjection {
     if (event.kind === "turn-accepted") {
       const accepted = decodeWorkTurnAccepted(event);
       const existing = this.#byRequest.get(accepted.requestId);
-      if (existing !== undefined && existing.version >= 1) return;
+      const acceptedVersion = aggregateVersion ?? 1;
+      if (existing !== undefined && existing.version >= acceptedVersion) return;
       const turn = decodeWorkTurnState({
         ...(accepted.toolCatalogHandoff === undefined
           ? {}
@@ -181,7 +213,7 @@ export class WorkTurnProjection {
           : { extensionSelections: accepted.extensionSelections }),
         capabilities: accepted.capabilities,
         ...(accepted.delivery === undefined ? {} : { delivery: accepted.delivery }),
-        version: 1,
+        version: acceptedVersion,
         acceptedAt: accepted.acceptedAt,
         updatedAt: accepted.acceptedAt,
       });
@@ -204,6 +236,7 @@ export class WorkTurnProjection {
     ) {
       return;
     }
+    if (aggregateVersion !== undefined && current.version >= aggregateVersion) return;
     const transcript =
       updated.transcript ??
       ([
@@ -236,7 +269,7 @@ export class WorkTurnProjection {
         ? {}
         : { childObservations: updated.childObservations }),
       ...(updated.failure === undefined ? { failure: undefined } : { failure: updated.failure }),
-      version: current.version + 1,
+      version: aggregateVersion ?? current.version + 1,
       updatedAt: updated.updatedAt,
     });
     this.#byRequest.set(updated.requestId, next);
@@ -321,7 +354,12 @@ export class WorkTurnProjection {
    * journal: once journaled, a later start reads the turn as settled and does
    * not count it as cut off again.
    */
-  markInterruptedOnRestart(updatedAt: string): ReadonlyArray<WorkTurnCutOffByRestart> {
+  /**
+   * Computes the restart settlements for every turn the journal still reads as
+   * running without mutating in-memory state, so callers can journal each
+   * settlement before advancing memory.
+   */
+  pendingRestartSettlements(updatedAt: string): ReadonlyArray<WorkTurnCutOffByRestart> {
     const cutOff: WorkTurnCutOffByRestart[] = [];
     for (const [requestId, turn] of this.#byRequest) {
       if (turn.status !== "accepted" && turn.status !== "running" && turn.status !== "waiting") {
@@ -333,18 +371,6 @@ export class WorkTurnProjection {
         { role: "user" as const, text: turn.prompt },
         { role: "assistant" as const, text: turn.response ?? "", status: "interrupted" as const },
       ];
-      this.#byRequest.set(
-        requestId,
-        decodeWorkTurnState({
-          ...turn,
-          status: "failed",
-          failure,
-          transcript,
-          version: turn.version + 1,
-          updatedAt,
-          capabilities: turn.capabilities ?? WORK_TURN_CAPABILITIES,
-        }),
-      );
       cutOff.push({
         threadId: turn.threadId,
         requestId,
@@ -364,6 +390,27 @@ export class WorkTurnProjection {
     }
     return cutOff;
   }
+
+  markInterruptedOnRestart(updatedAt: string): ReadonlyArray<WorkTurnCutOffByRestart> {
+    const cutOff = this.pendingRestartSettlements(updatedAt);
+    for (const item of cutOff) {
+      const turn = this.#byRequest.get(item.requestId);
+      if (turn === undefined) continue;
+      this.#byRequest.set(
+        item.requestId,
+        decodeWorkTurnState({
+          ...turn,
+          status: "failed",
+          failure: item.settlement.failure,
+          transcript: item.settlement.transcript ?? turn.transcript,
+          version: item.journaledVersion + 1,
+          updatedAt,
+          capabilities: turn.capabilities ?? WORK_TURN_CAPABILITIES,
+        }),
+      );
+    }
+    return cutOff;
+  }
 }
 
 /**
@@ -378,6 +425,47 @@ export interface WorkTurnCutOffByRestart {
   /** The turn's aggregate version before the settlement. */
   readonly journaledVersion: number;
   readonly settlement: WorkTurnUpdated;
+}
+
+/**
+ * Journals each restart settlement before applying it to the in-memory
+ * projection, so a failed or conflicted append never leaves memory ahead of
+ * the journal stream. Returns only the turns whose settlement committed.
+ */
+export function settleWorkTurnsCutOffByRestart(input: {
+  readonly projection: WorkTurnProjection;
+  readonly journal: { readonly append: (request: unknown) => unknown };
+  readonly settledAt: string;
+  readonly uuid: () => string;
+  readonly actorId: string;
+}): ReadonlyArray<WorkTurnCutOffByRestart> {
+  const candidates = input.projection.pendingRestartSettlements(input.settledAt);
+  const settled: WorkTurnCutOffByRestart[] = [];
+  for (const turn of candidates) {
+    try {
+      input.journal.append({
+        aggregate: { aggregateType: "work-turn", aggregateId: String(turn.requestId) },
+        expectedVersion: turn.journaledVersion,
+        events: [
+          {
+            eventId: input.uuid(),
+            eventName: "work.turn-updated@1",
+            eventVersion: 1,
+            correlationId: input.uuid(),
+            actor: { kind: "system", actorId: input.actorId },
+            occurredAt: input.settledAt,
+            payload: turn.settlement,
+          },
+        ],
+      });
+      input.projection.apply(turn.settlement, { aggregateVersion: turn.journaledVersion + 1 });
+      settled.push(turn);
+    } catch {
+      // Left unjournaled, memory stays at the journaled state so the stream
+      // version never diverges and a later start can settle it cleanly.
+    }
+  }
+  return settled;
 }
 
 /**
@@ -425,6 +513,7 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
   }) => ReadonlyArray<{
     readonly globalSequence: number;
     readonly aggregateType?: string;
+    readonly aggregateVersion?: number;
     readonly eventName: string;
     readonly eventVersion: number;
     readonly payload: unknown;
@@ -432,69 +521,89 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
   readonly projection: WorkTurnProjection;
   readonly maxScan?: number;
 }): "ok" | "snapshot-required" {
-  const turns = hydrateJournalProjection({
-    replay: input.replay,
-    aggregateType: "work-turn",
-    ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-    apply: (event) => {
-      if (
-        (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
-        event.eventVersion !== 1
-      ) {
-        return;
-      }
-      if (event.eventName === "work.turn-accepted@1") {
-        input.projection.apply(event.payload as WorkTurnAccepted);
-      } else if (event.eventName === "work.turn-updated@1") {
-        input.projection.apply(event.payload as WorkTurnUpdated);
-      } else if (event.eventName === "work.turn-loop-noticed@1") {
-        input.projection.apply(event.payload as WorkTurnLoopNoticed);
-      } else if (event.eventName === "work.turn-loop-stopped@1") {
-        input.projection.apply(event.payload as WorkTurnLoopStopped);
-      } else if (event.eventName === "work.turn-stall-noticed@1") {
-        input.projection.apply(event.payload as WorkTurnStallNoticed);
-      } else if (event.eventName === "work.thread-rewound@1") {
-        input.projection.apply(event.payload as WorkThreadRewound);
-      }
-    },
-  });
-  if (turns !== "ok") return turns;
-  // Steered messages and results name turns the first pass already rebuilt.
-  const messages = hydrateJournalProjection({
-    replay: input.replay,
-    aggregateType: THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
-    ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-    apply: (event) => {
-      if (
-        event.aggregateType !== undefined &&
-        event.aggregateType !== THREAD_MESSAGE_STEERING_AGGREGATE_TYPE
-      )
-        return;
-      const record = threadMessageSteeredFrom(event);
-      if (record?.mode === "work") input.projection.applySteeredMessage(record);
-    },
-  });
-  if (messages !== "ok") return messages;
-  return hydrateJournalProjection({
-    replay: input.replay,
-    aggregateType: AGENT_RESULT_STEERING_AGGREGATE_TYPE,
-    ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-    apply: (event) => {
-      if (
-        (event.aggregateType !== undefined &&
-          event.aggregateType !== AGENT_RESULT_STEERING_AGGREGATE_TYPE) ||
-        event.eventName !== AGENT_RESULT_STEERED ||
-        event.eventVersion !== 1
-      ) {
-        return;
-      }
-      let record: AgentResultSteered;
-      try {
-        record = decodeAgentResultSteered(event.payload);
-      } catch {
-        return;
-      }
-      input.projection.applySteered(record);
-    },
-  });
+  input.projection.clear();
+  try {
+    const turns = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: "work-turn",
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (event) => {
+        if (
+          (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
+          event.eventVersion !== 1
+        ) {
+          return;
+        }
+        const aggregateVersion =
+          "aggregateVersion" in event && typeof event.aggregateVersion === "number"
+            ? event.aggregateVersion
+            : undefined;
+        const applyOptions = aggregateVersion === undefined ? undefined : { aggregateVersion };
+        if (event.eventName === "work.turn-accepted@1") {
+          input.projection.apply(event.payload as WorkTurnAccepted, applyOptions);
+        } else if (event.eventName === "work.turn-updated@1") {
+          input.projection.apply(event.payload as WorkTurnUpdated, applyOptions);
+        } else if (event.eventName === "work.turn-loop-noticed@1") {
+          input.projection.apply(event.payload as WorkTurnLoopNoticed, applyOptions);
+        } else if (event.eventName === "work.turn-loop-stopped@1") {
+          input.projection.apply(event.payload as WorkTurnLoopStopped, applyOptions);
+        } else if (event.eventName === "work.turn-stall-noticed@1") {
+          input.projection.apply(event.payload as WorkTurnStallNoticed, applyOptions);
+        } else if (event.eventName === "work.thread-rewound@1") {
+          input.projection.apply(event.payload as WorkThreadRewound, applyOptions);
+        }
+      },
+    });
+    if (turns !== "ok") {
+      input.projection.clear();
+      return turns;
+    }
+    // Steered messages and results name turns the first pass already rebuilt.
+    const messages = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (event) => {
+        if (
+          (event.aggregateType !== undefined &&
+            event.aggregateType !== THREAD_MESSAGE_STEERING_AGGREGATE_TYPE) ||
+          event.eventName !== THREAD_MESSAGE_STEERED ||
+          event.eventVersion !== 1
+        ) {
+          return;
+        }
+        const record = decodeThreadMessageSteered(event.payload);
+        if (record.mode === "work") input.projection.applySteeredMessage(record);
+      },
+    });
+    if (messages !== "ok") {
+      input.projection.clear();
+      return messages;
+    }
+    const steeredResults = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: AGENT_RESULT_STEERING_AGGREGATE_TYPE,
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (event) => {
+        if (
+          (event.aggregateType !== undefined &&
+            event.aggregateType !== AGENT_RESULT_STEERING_AGGREGATE_TYPE) ||
+          event.eventName !== AGENT_RESULT_STEERED ||
+          event.eventVersion !== 1
+        ) {
+          return;
+        }
+        const record = decodeAgentResultSteered(event.payload);
+        input.projection.applySteered(record);
+      },
+    });
+    if (steeredResults !== "ok") {
+      input.projection.clear();
+      return steeredResults;
+    }
+    return "ok";
+  } catch (error) {
+    input.projection.clear();
+    throw error;
+  }
 }

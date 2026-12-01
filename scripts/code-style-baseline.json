@@ -95,8 +95,6 @@
     "apps/web/src/zen/widgets/ZenChecklist.tsx": 3,
     "packages/cli/src/agentTui.ts": 1,
     "packages/client-runtime/src/expoSecureDeviceKeyStore.ts": 1,
-    "packages/client-runtime/src/hostFederationMergedReads.ts": 1,
-    "packages/client-runtime/src/hostFederationRegistry.ts": 5,
     "packages/contracts/src/agentRun.ts": 1,
     "packages/contracts/src/extensions.ts": 7,
     "packages/contracts/src/multiModelPool.ts": 2,

@@ -63,6 +63,7 @@ export interface S3TransportRequest {
   readonly method: "GET" | "HEAD" | "PUT";
   readonly headers: Readonly<Record<string, string>>;
   readonly body?: Uint8Array;
+  readonly signal?: AbortSignal;
 }
 
 export interface S3TransportResponse {
@@ -119,6 +120,7 @@ export const S3_PROBE_KEY_PREFIX = ".octant-probe/";
 const S3_LIST_PAGE_SIZE = 1_000;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_BASE_BACKOFF_MS = 100;
+const DEFAULT_S3_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_KEY_LENGTH = 1_024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -383,15 +385,65 @@ export function createS3ReplicaStore(input: OpenS3ReplicaStoreInput): S3ReplicaS
  * The production transport: the global `fetch`, with redirects turned into
  * errors so a redirect can never carry the signed request to another host.
  */
-export function createFetchS3Transport(fetchImpl: typeof fetch = fetch): S3Transport {
+export function createFetchS3Transport(
+  fetchImpl: (input: string | URL | Request, init?: RequestInit) => Promise<Response> = fetch,
+  options?: { readonly timeoutMs?: number },
+): S3Transport {
+  const timeoutMs =
+    options?.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DEFAULT_S3_REQUEST_TIMEOUT_MS;
   return async (request) => {
-    const response = await fetchImpl(request.url, {
-      method: request.method,
-      headers: { ...request.headers },
-      redirect: "error",
-      ...(request.body === undefined ? {} : { body: Buffer.from(request.body) }),
+    const controller = new AbortController();
+    const callerSignal = request.signal;
+    const onCallerAbort = (): void => {
+      controller.abort(callerSignal?.reason ?? new Error("S3 request aborted."));
+    };
+    if (callerSignal !== undefined) {
+      if (callerSignal.aborted) {
+        throw callerSignal.reason instanceof Error
+          ? callerSignal.reason
+          : new Error("S3 request aborted.");
+      }
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    let onAbortPromise: (() => void) | undefined;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      onAbortPromise = () => {
+        reject(
+          controller.signal.reason instanceof Error
+            ? controller.signal.reason
+            : new Error("S3 request timed out."),
+        );
+      };
+      controller.signal.addEventListener("abort", onAbortPromise, { once: true });
     });
-    return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+    const timer = setTimeout(() => {
+      controller.abort(new Error("S3 request timed out."));
+    }, timeoutMs);
+    timer.unref?.();
+    try {
+      const response = await Promise.race([
+        fetchImpl(request.url, {
+          method: request.method,
+          headers: { ...request.headers },
+          redirect: "error",
+          signal: controller.signal,
+          ...(request.body === undefined ? {} : { body: Buffer.from(request.body) }),
+        }),
+        abortPromise,
+      ]);
+      const body = await Promise.race([response.arrayBuffer(), abortPromise]);
+      return { status: response.status, body: new Uint8Array(body) };
+    } finally {
+      clearTimeout(timer);
+      if (callerSignal !== undefined) {
+        callerSignal.removeEventListener("abort", onCallerAbort);
+      }
+      if (onAbortPromise !== undefined) {
+        controller.signal.removeEventListener("abort", onAbortPromise);
+      }
+    }
   };
 }
 

@@ -28,6 +28,7 @@ export * from "./automationThreadFinished";
 import { Schema } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AgentRunAuthority } from "./agentRun";
+import { personDecides } from "./hostAnswer";
 import { CodeCheckoutId, CodeRepositoryId, WorktreeReceiptId } from "./code";
 import { ActorId, AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
@@ -1609,7 +1610,7 @@ export const RoutineProposal = Schema.Struct({
   /** The first time it would run, resolved by the host when it was proposed. */
   firstRunAt: UtcTimestamp,
   requestedAt: UtcTimestamp,
-});
+}).annotate(personDecides);
 export type RoutineProposal = typeof RoutineProposal.Type;
 
 /**
@@ -1633,7 +1634,7 @@ export const RoutineChangeRequest = Schema.Struct({
   /** Why the agent asks, in its own words. */
   reason: Schema.optional(boundedText(500)),
   requestedAt: UtcTimestamp,
-});
+}).annotate(personDecides);
 export type RoutineChangeRequest = typeof RoutineChangeRequest.Type;
 
 /**
@@ -1659,14 +1660,14 @@ export const RoutineFinishWaitProposal = Schema.Struct({
   expiresAt: UtcTimestamp,
   requestedAt: UtcTimestamp,
 })
-
   .check(
     Schema.makeFilter((proposal) =>
       proposal.action === "run-routine"
         ? proposal.targetRoutineId !== undefined && proposal.taskPrompt === undefined
         : proposal.taskPrompt !== undefined && proposal.targetRoutineId === undefined,
     ),
-  );
+  )
+  .annotate(personDecides);
 export type RoutineFinishWaitProposal = typeof RoutineFinishWaitProposal.Type;
 
 /** What a thread's agent is waiting on the person for: a new routine, a finish wait, or a change to one. */
@@ -1674,7 +1675,7 @@ export const RoutineAgentRequest = Schema.Union([
   RoutineProposal,
   RoutineChangeRequest,
   RoutineFinishWaitProposal,
-]);
+]).annotate(personDecides);
 export type RoutineAgentRequest = typeof RoutineAgentRequest.Type;
 
 export const RoutineProposalList = Schema.Struct({

@@ -13,10 +13,11 @@ export function openNodeSqlite(
     if (admission !== undefined) {
       if (admission.databasePath !== path || admission.initialize(database).status !== "ready")
         throw new Error("The SQLite native admission was refused.");
-    } else {
+    } else if (path !== ":memory:") {
       chmodSync(path, 0o600);
     }
     database.exec(`
+      PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
       -- NORMAL in WAL mode keeps every commit across a process crash and syncs only at checkpoints, so an OS crash or power loss may drop commits since the last checkpoint (see docs/architecture.md#persistence). FULL fsynced each append and stalled the control plane on macOS.
@@ -25,7 +26,6 @@ export function openNodeSqlite(
       PRAGMA mmap_size = 268435456;
       PRAGMA cache_size = -64000;
       PRAGMA temp_store = MEMORY;
-      PRAGMA busy_timeout = 5000;
     `);
   } catch (error) {
     database.close();

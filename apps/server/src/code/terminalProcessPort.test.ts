@@ -19,6 +19,7 @@ import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
   ensureNodePtySpawnHelperExecutable,
   shellStateEnvironment,
+  spawnHostPty,
   TerminalProcessPort,
 } from "./terminalProcessPort";
 
@@ -919,6 +920,102 @@ describe("TerminalProcessPort", () => {
       expect(await readdir(receiptDirectory)).toHaveLength(1);
     } finally {
       await rm(receiptDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("does not wait for PTY exit twice when escalating to KILL after the shell already exited on TERM", async () => {
+    const pty = fakePty();
+    const signals: Array<[number, NodeJS.Signals]> = [];
+    let groupAlive = true;
+    const waitForExit = vi.fn(async () => true);
+    const port = new TerminalProcessPort(
+      confinedOptions({
+        spawn: () => pty,
+        processGroupExists: () => groupAlive,
+        killProcessGroup: vi.fn((pid, signal) => {
+          signals.push([pid, signal]);
+          if (signal === "SIGKILL") groupAlive = false;
+        }),
+        waitForExit,
+        gracefulTimeoutMs: 5,
+      }),
+    );
+    const handle = port.start({
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      environment: {},
+      columns: 80,
+      rows: 24,
+    });
+
+    await expect(handle.close()).resolves.toBeUndefined();
+    expect(signals).toEqual([
+      [-4321, "SIGTERM"],
+      [-4321, "SIGKILL"],
+    ]);
+    expect(waitForExit).toHaveBeenCalledOnce();
+  });
+
+  it("caps paused Bun PTY output and clears foreground process reporting once exited", () => {
+    let terminalData: ((terminal: unknown, data: Uint8Array) => void) | undefined;
+    let onExitCallback:
+      | ((subprocess: unknown, exitCode: number | null, signalCode: string | null) => void)
+      | undefined;
+    const originalBun = (globalThis as { Bun?: unknown }).Bun;
+    (globalThis as { Bun?: unknown }).Bun = {
+      Terminal: function FakeBunTerminal() {},
+      spawn: (
+        _cmd: string[],
+        opts: {
+          terminal: { data: (terminal: unknown, data: Uint8Array) => void };
+          onExit: (subprocess: unknown, exitCode: number | null, signalCode: string | null) => void;
+        },
+      ) => {
+        terminalData = opts.terminal.data;
+        onExitCallback = opts.onExit;
+        return {
+          pid: process.pid,
+          terminal: {
+            write: vi.fn(),
+            resize: vi.fn(),
+            close: vi.fn(),
+          },
+          kill: vi.fn(),
+        };
+      },
+    };
+    try {
+      const pty = spawnHostPty("/bin/sh", [], {
+        name: "xterm-256color",
+        cwd: "/tmp",
+        env: {},
+        cols: 80,
+        rows: 24,
+      });
+      pty.pause();
+      const encoder = new TextEncoder();
+      const chunk = encoder.encode(`${"a".repeat(256 * 1024)}`);
+      for (let i = 0; i < 6; i += 1) {
+        terminalData?.(undefined, chunk);
+      }
+      terminalData?.(undefined, encoder.encode("TAIL-MARKER"));
+
+      const received: string[] = [];
+      pty.onData((data) => received.push(data));
+      pty.resume();
+      const combined = received.join("");
+      expect(Buffer.byteLength(combined, "utf8")).toBeLessThanOrEqual(1024 * 1024);
+      expect(combined.endsWith("TAIL-MARKER")).toBe(true);
+
+      onExitCallback?.(undefined, 0, null);
+      expect(pty.process).toBeUndefined();
+    } finally {
+      if (originalBun === undefined) {
+        delete (globalThis as { Bun?: unknown }).Bun;
+      } else {
+        (globalThis as { Bun?: unknown }).Bun = originalBun;
+      }
     }
   });
 });

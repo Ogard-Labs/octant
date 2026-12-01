@@ -220,4 +220,30 @@ describe("ConnectionSupervisor", () => {
     expect(fake.bridge.resume).toHaveBeenCalledWith("https://host.example");
     expect(fake.bridge.reconnect).not.toHaveBeenCalled();
   });
+
+  it("honors a host retry-after hint when it is longer than the retry ladder delay", () => {
+    const fake = createBridge();
+    fake.setConnection(fake.scheduledConnection);
+    const clock = createSchedule();
+    const supervisor = createConnectionSupervisor({
+      bridge: fake.bridge,
+      origin: "https://host.example",
+      schedule: clock.schedule,
+      online: () => true,
+      observeNetworkStatus: () => () => undefined,
+      observeWake: () => () => undefined,
+    });
+    supervisor.start();
+    fake.emit({
+      kind: "unavailable",
+      reason: "Too many requests.",
+      retryAfterMs: 42_000,
+    });
+
+    expect(supervisor.status()).toMatchObject({
+      kind: "waiting-to-retry",
+      retryDelayMs: 42_000,
+    });
+    expect(clock.runs.at(-1)?.delayMs).toBe(42_000);
+  });
 });

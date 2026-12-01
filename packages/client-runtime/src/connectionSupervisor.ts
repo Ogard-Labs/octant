@@ -1,3 +1,4 @@
+import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge, RemoteSessionBridgeState } from "./remoteSessionBridge";
 
 export type ConnectionStatusKind =
@@ -170,14 +171,19 @@ export function createConnectionSupervisor(
     reason: string,
     facts: Pick<ConnectionStatus, "hostId" | "displayName"> = {},
     stale = false,
+    retryAfterMs?: number,
   ): void => {
     if (!online()) {
       emitOffline();
       return;
     }
     attempts += 1;
-    const retryDelayMs = retryDelays[Math.min(attempts - 1, retryDelays.length - 1)];
-    if (retryDelayMs === undefined) return;
+    const backoffDelayMs = retryDelays[Math.min(attempts - 1, retryDelays.length - 1)];
+    if (backoffDelayMs === undefined) return;
+    const retryDelayMs =
+      retryAfterMs !== undefined && Number.isFinite(retryAfterMs) && retryAfterMs > 0
+        ? Math.max(backoffDelayMs, retryAfterMs)
+        : backoffDelayMs;
     const currentStateFacts = {
       ...currentFacts(),
       ...facts,
@@ -211,7 +217,7 @@ export function createConnectionSupervisor(
         transientFailure("The remote session is stale.", stateFacts(state), true);
         return;
       case "unavailable":
-        transientFailure(state.reason, stateFacts(state));
+        transientFailure(state.reason, stateFacts(state), false, state.retryAfterMs);
         return;
       case "unauthorized":
       case "incompatible":
@@ -239,7 +245,14 @@ export function createConnectionSupervisor(
       }
       void connection.renewIfSpent().catch((error: unknown) => {
         if (current.kind !== "connected") return;
-        transientFailure(error instanceof Error ? error.message : "Remote session renewal failed.");
+        const retryAfterMs =
+          error instanceof RemoteConnectionError ? error.retryAfterMs : undefined;
+        transientFailure(
+          error instanceof Error ? error.message : "Remote session renewal failed.",
+          {},
+          false,
+          retryAfterMs,
+        );
       });
       return;
     }

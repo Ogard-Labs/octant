@@ -61,6 +61,7 @@ export interface RemoteSessionBridgeOptions {
   readonly fetch?: typeof globalThis.fetch;
   readonly webBuildVersion?: string;
   readonly deviceKeyStore?: RemoteDeviceKeyStore;
+  readonly requestTimeoutMs?: number;
 }
 
 /**
@@ -117,6 +118,7 @@ const KEY_ALGORITHM: EcKeyGenParams = { name: "ECDSA", namedCurve: "P-256" };
 const KEY_USAGES: KeyUsage[] = ["sign", "verify"];
 
 const DEFAULT_WEB_BUILD_VERSION = "0.1.0";
+const DEFAULT_HELLO_TIMEOUT_MS = 15_000;
 
 export function createRemoteSessionBridge(
   options: RemoteSessionBridgeOptions = {},
@@ -124,10 +126,19 @@ export function createRemoteSessionBridge(
   const fetch = bindFetchPort(options.fetch ?? globalThis.fetch);
   const webBuildVersion = options.webBuildVersion ?? DEFAULT_WEB_BUILD_VERSION;
   const deviceKeyStore = options.deviceKeyStore ?? createDefaultDeviceKeyStore();
+  const requestTimeoutMs =
+    options.requestTimeoutMs !== undefined &&
+    Number.isFinite(options.requestTimeoutMs) &&
+    options.requestTimeoutMs > 0
+      ? options.requestTimeoutMs
+      : DEFAULT_HELLO_TIMEOUT_MS;
 
   let state: RemoteSessionBridgeState = { kind: "idle" };
   let activeConnection: RemoteConnection | undefined;
+  let unsubscribeActiveConnection: (() => void) | undefined;
   let activeDeviceKeyId: string | undefined;
+  let bridgeGeneration = 0;
+  let pendingHelloController: AbortController | undefined;
   // Origin-scoped facts a staged rotation must reuse verbatim: a replacement
   // key belongs to the same origin, host, and device or it is a different
   // registration entirely.
@@ -242,11 +253,51 @@ export function createRemoteSessionBridge(
     return { kind: "unavailable", reason: "Remote host is unavailable.", ...partial };
   };
 
-  const establishConnection = async (approval: RemotePairingApproval): Promise<void> => {
+  const beginOperation = (): number => {
+    bridgeGeneration += 1;
+    pendingHelloController?.abort();
+    pendingHelloController = undefined;
+    return bridgeGeneration;
+  };
+
+  const detachActiveConnection = (): void => {
+    unsubscribeActiveConnection?.();
+    unsubscribeActiveConnection = undefined;
+    if (activeConnection !== undefined) {
+      const prior = activeConnection;
+      activeConnection = undefined;
+      prior.disconnect();
+    }
+  };
+
+  const establishConnection = async (
+    approval: RemotePairingApproval,
+    operation: number,
+  ): Promise<void> => {
     const clientNonce = createHelloClientNonce();
-    const helloResponse = await fetch(hostHelloUrl(approval.origin, clientNonce), {
-      method: "GET",
-    });
+    const helloController = new AbortController();
+    pendingHelloController = helloController;
+    let timedOut = false;
+    const helloTimer = globalThis.setTimeout(() => {
+      timedOut = true;
+      helloController.abort();
+    }, requestTimeoutMs);
+    let helloResponse: Response;
+    try {
+      helloResponse = await fetch(hostHelloUrl(approval.origin, clientNonce), {
+        method: "GET",
+        signal: helloController.signal,
+      });
+    } catch (error) {
+      if (timedOut) {
+        throw new RemoteConnectionError("unavailable", "Remote host hello timed out.");
+      }
+      throw error;
+    } finally {
+      globalThis.clearTimeout(helloTimer);
+      if (pendingHelloController === helloController) pendingHelloController = undefined;
+    }
+    if (operation !== bridgeGeneration) return;
     if (helloResponse.status === HOST_HELLO_OUTDATED_STATUS) {
       throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE);
     }
@@ -257,6 +308,7 @@ export function createRemoteSessionBridge(
       throw new RemoteConnectionError("unavailable", "Remote host hello failed.");
     }
     const hello = decodeHostAnswer(HostHelloV1)(await helloResponse.json());
+    if (operation !== bridgeGeneration) return;
     // The display name shown while connecting comes from this hello, so it is
     // checked against the key recorded at pairing before anything is shown.
     // The connection below checks every hello it fetches again.
@@ -266,15 +318,20 @@ export function createRemoteSessionBridge(
       Date.now(),
       clientNonce,
     );
+    if (operation !== bridgeGeneration) return;
     const facts = factsFromHello(hello);
     hostFacts = facts;
 
+    detachActiveConnection();
     const deviceKey = createPairingDeviceKeyAdapter(deviceKeyStore, approval.deviceKeyId);
     const connection = createRemoteConnection({
       origin: approval.origin,
       webBuildVersion,
       fetch,
       deviceKey,
+      ...(options.requestTimeoutMs === undefined
+        ? {}
+        : { requestTimeoutMs: options.requestTimeoutMs }),
       knownDevice: {
         hostId: facts.hostId,
         deviceId: approval.deviceId,
@@ -283,14 +340,16 @@ export function createRemoteSessionBridge(
       },
     });
 
-    connection.onStateChange((connectionState) => {
+    activeConnection = connection;
+    unsubscribeActiveConnection = connection.onStateChange((connectionState) => {
+      if (activeConnection !== connection) return;
       if (connectionState === "disconnected") return;
       emit(mapConnectionState(connectionState, facts));
     });
 
-    activeConnection = connection;
     emit(mapConnectionState(connection.state(), facts));
     await connection.connect();
+    if (operation !== bridgeGeneration || activeConnection !== connection) return;
     emit(mapConnectionState(connection.state(), facts));
   };
 
@@ -303,6 +362,9 @@ export function createRemoteSessionBridge(
       };
     },
     connect: (approval) => {
+      const operation = beginOperation();
+      detachActiveConnection();
+      hostFacts = undefined;
       activeDeviceKeyId = approval.deviceKeyId;
       activeRegistration = {
         origin: approval.origin,
@@ -315,23 +377,29 @@ export function createRemoteSessionBridge(
         hostId: approval.hostId,
         displayName: UNKNOWN_REMOTE_HOST_DISPLAY_NAME,
       });
-      void establishConnection(approval).catch((error) => {
-        activeConnection = undefined;
+      void establishConnection(approval, operation).catch((error) => {
+        if (operation !== bridgeGeneration) return;
+        detachActiveConnection();
         emit(failFromError(error, hostFacts));
       });
     },
     resume: (origin) => {
+      const operation = beginOperation();
+      detachActiveConnection();
+      hostFacts = undefined;
       void (async () => {
         let metadata: Awaited<ReturnType<RemoteDeviceKeyStore["findByOrigin"]>>;
         try {
           metadata = await deviceKeyStore.findByOrigin(origin);
         } catch {
+          if (operation !== bridgeGeneration) return;
           emit({
             kind: "unavailable",
             reason: "Remote device storage is temporarily unavailable.",
           });
           return;
         }
+        if (operation !== bridgeGeneration) return;
         if (metadata === undefined) {
           emit({ kind: "idle" });
           return;
@@ -340,6 +408,7 @@ export function createRemoteSessionBridge(
         try {
           keyPair = await deviceKeyStore.get(metadata.keyId);
         } catch {
+          if (operation !== bridgeGeneration) return;
           emit({
             kind: "unavailable",
             reason: "Remote device storage is temporarily unavailable.",
@@ -347,8 +416,10 @@ export function createRemoteSessionBridge(
           });
           return;
         }
+        if (operation !== bridgeGeneration) return;
         if (keyPair === undefined) {
           await deviceKeyStore.remove(metadata.keyId).catch(() => undefined);
+          if (operation !== bridgeGeneration) return;
           emit({
             kind: "unauthorized",
             reason: "This browser lost its device key; pair this browser again.",
@@ -369,18 +440,22 @@ export function createRemoteSessionBridge(
           hostId: metadata.hostId,
           displayName: UNKNOWN_REMOTE_HOST_DISPLAY_NAME,
         });
-        await establishConnection({
-          ticketId: "00000000-0000-4000-8000-000000000000",
-          hostId: metadata.hostId,
-          deviceId: metadata.deviceId,
-          credentialGeneration: metadata.credentialGeneration,
-          deviceKeyId: metadata.keyId,
-          origin: metadata.origin,
-          hostKeyFingerprint: metadata.hostKeyFingerprint,
-          listenerTrust: metadata.listenerTrust,
-        });
+        await establishConnection(
+          {
+            ticketId: "00000000-0000-4000-8000-000000000000",
+            hostId: metadata.hostId,
+            deviceId: metadata.deviceId,
+            credentialGeneration: metadata.credentialGeneration,
+            deviceKeyId: metadata.keyId,
+            origin: metadata.origin,
+            hostKeyFingerprint: metadata.hostKeyFingerprint,
+            listenerTrust: metadata.listenerTrust,
+          },
+          operation,
+        );
       })().catch((error) => {
-        activeConnection = undefined;
+        if (operation !== bridgeGeneration) return;
+        detachActiveConnection();
         emit(failFromError(error, hostFacts));
       });
     },
@@ -394,11 +469,16 @@ export function createRemoteSessionBridge(
         });
         return;
       }
+      const operation = beginOperation();
       emit({ kind: "reconnecting", ...facts });
       void connection.reconnect().then(
-        () => emit(mapConnectionState(connection.state(), facts)),
+        () => {
+          if (operation !== bridgeGeneration || activeConnection !== connection) return;
+          emit(mapConnectionState(connection.state(), facts));
+        },
         (error) => {
-          activeConnection = undefined;
+          if (operation !== bridgeGeneration || activeConnection !== connection) return;
+          detachActiveConnection();
           emit(failFromError(error, facts));
         },
       );
@@ -459,10 +539,8 @@ export function createRemoteSessionBridge(
       };
     },
     disconnect: () => {
-      if (activeConnection !== undefined) {
-        activeConnection.disconnect();
-        activeConnection = undefined;
-      }
+      beginOperation();
+      detachActiveConnection();
       hostFacts = undefined;
       activeRegistration = undefined;
       emit({ kind: "idle" });
