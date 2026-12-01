@@ -520,12 +520,15 @@ function ghInvocation({
     if (argument.startsWith("-") && argument.includes("=") && !argument.startsWith("--repo=")) {
       continue;
     }
+    // `-R acme/app`, `--repo=acme/app`, or the value attached: `-Racme/app`.
     const repoValue =
       argument === "--repo" || argument === "-R"
         ? rest[index + 1]
         : argument.startsWith("--repo=")
           ? argument.slice("--repo=".length)
-          : undefined;
+          : /^-R[^=]/.test(argument)
+            ? argument.slice(2)
+            : undefined;
     if (repoValue !== undefined) {
       repositoryValue = repoValue;
       continue;

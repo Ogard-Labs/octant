@@ -553,6 +553,8 @@ describe("forgeReferencesFromToolCall", () => {
       number: 12,
     };
     expect(call("GH_REPO=acme/app gh pr view 12")).toEqual([viewed]);
+    expect(call("gh pr view 12 -Racme/app")).toEqual([viewed]);
+    expect(call("gh pr diff 12 -Rghe.example.com/acme/app")).toBeUndefined();
     expect(call("GH_HOST=github.com gh pr view 12 -R github.com/acme/app")).toEqual([viewed]);
   });
 
