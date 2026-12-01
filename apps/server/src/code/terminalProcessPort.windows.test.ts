@@ -375,7 +375,7 @@ describe("a Code terminal on a Windows host", () => {
       try {
         await handle.receiptReady;
         const startup = terminalCompletion(shell, "octant-live-startup");
-        handle.write('[Console]::WriteLine("octant=octant-live-startup;exit=$([int]0)")\r');
+        handle.write('[Console]::WriteLine("octant=octant-live-startup;exit=$([int]0);end")\r');
         await vi.waitFor(() => expect([...transcript.matchAll(startup.pattern)]).toHaveLength(1), {
           timeout: 15_000,
         });

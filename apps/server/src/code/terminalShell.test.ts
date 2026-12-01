@@ -114,11 +114,13 @@ describe("how a terminal command says it finished", () => {
       // A later command still reads what the last program left.
       expect(script).not.toMatch(/\$(global:)?LASTEXITCODE\s*=[^=]/);
       // Plain text ending its line: a Windows 10 console host may drop an OSC sequence.
-      expect(script).toContain(`[Console]::WriteLine("octant=${marker};exit=$octantExit")`);
+      expect(script).toContain(`[Console]::WriteLine("octant=${marker};exit=$octantExit;end")`);
       const echoed = colouredEcho(typed);
       expect(codes(echoed, pattern)).toEqual([]);
-      expect(codes(`${echoed}octant=${marker};exit=7\r\nPS C:\\work> `, pattern)).toEqual(["7"]);
-      expect(codes(`${echoed}octant=${marker};exit=-1\r\n`, pattern)).toEqual(["-1"]);
+      expect(
+        codes(`${echoed}octant=${marker};exit=7;end\u001b[24;1HPS C:\\work> `, pattern),
+      ).toEqual(["7"]);
+      expect(codes(`${echoed}octant=${marker};exit=-1;end\r\n`, pattern)).toEqual(["-1"]);
     },
   );
 
@@ -164,12 +166,12 @@ describe("how a terminal command says it finished", () => {
   it.each([
     [
       powershell,
-      "shell=5.1.26100.33822\r\noctant=octant-shell-probe;exit=37\r\nlastNative=37\r\n",
+      "shell=5.1.26100.33822\r\noctant=octant-shell-probe;exit=37;end\r\nlastNative=37\r\n",
       "37",
     ],
     [
       pwsh,
-      "shell=7.6.10\r\noctant-return\r\noctant=octant-shell-probe;exit=0\r\nlastNative=\r\n",
+      "shell=7.6.10\r\noctant-return\r\noctant=octant-shell-probe;exit=0;end\r\nlastNative=\r\n",
       "0",
     ],
   ])("reads the recorded PowerShell completion frame from %s", (shell, transcript, expected) => {

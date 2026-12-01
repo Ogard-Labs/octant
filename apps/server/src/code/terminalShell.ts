@@ -79,8 +79,9 @@ export function windowsShellArguments(
  * Windows PowerShell has no POSIX `printf` and its `$?` is a Boolean, and
  * Command Prompt cannot print an escape character, so both print a plain-text
  * marker ending its line; PowerShell does too because a Windows 10 console
- * host may drop an OSC sequence. The pattern needs the marker's whole frame
- * (the closing BEL, or the line end), so a read that stops inside `exit=127`
+ * host may drop an OSC sequence. ConPTY can redraw the prompt with a cursor
+ * move instead of a newline, so PowerShell uses a printable closing delimiter.
+ * The pattern needs the marker's whole frame, so a read that stops inside `exit=127`
  * is not taken as exit code 1, and takes a signed code, as Windows reports.
  * The shell's echo of the typed input never matches: there the exit code is
  * still a variable, not digits.
@@ -98,7 +99,7 @@ export function terminalCompletion(
     case "pwsh.exe":
       return {
         wrap: (command) => powerShellCompletion(command, marker),
-        pattern: plain,
+        pattern: new RegExp(`octant=${marker};exit=(-?\\d+);end`, "g"),
       };
     case "cmd.exe":
       // A successful built-in leaves ERRORLEVEL as it was, so `(call )` sets
@@ -157,7 +158,7 @@ function powerShellCompletion(command: string, marker: string): string {
     "  }",
     "}",
     "return 1",
-    `}; $octantCommand = $null; [Console]::WriteLine("octant=${marker};exit=$octantExit")`,
+    `}; $octantCommand = $null; [Console]::WriteLine("octant=${marker};exit=$octantExit;end")`,
   ].join("\r\n");
   // ConPTY and PSReadLine can leave a pasted block of physical lines at the
   // continuation prompt even after Enter. Submit one line and restore the
