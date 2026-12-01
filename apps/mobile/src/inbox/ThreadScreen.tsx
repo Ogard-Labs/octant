@@ -45,6 +45,10 @@ import { presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
+import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
+import { openCachedNativePreview } from "../surfaces/presentFilePreview";
+import { useCitedFiles } from "../surfaces/useCitedFiles";
+import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
@@ -312,6 +316,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setSurface(next);
   };
   const browserReach = surfaces.find((entry) => entry.id === "browser")?.reach ?? "unavailable";
+  // While a finger is on the Simulator's screen the list holds still, so a
+  // swipe reaches the device instead of scrolling the view away.
+  const [touchingSimulator, setTouchingSimulator] = useState(false);
 
   const mode = selected?.mode;
   const threadId = selected?.threadId;
@@ -845,6 +852,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
+  // A file a Code reply cites opens where the host places it; the host is
+  // asked only once the thread, and so its checkout, is known.
+  const citedFiles = useCitedFiles({
+    transport: offlineDemo ? undefined : transport,
+    threadId: selected?.mode === "code" ? selected.threadId : undefined,
+    checkoutId: code.thread === undefined ? undefined : String(code.thread.checkoutId),
+  });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
@@ -859,6 +873,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || selected?.mode !== "code"
       ? {}
       : { onOpenReview: () => openPanes("review") }),
+    ...(offlineDemo ||
+    transport === undefined ||
+    selected?.mode !== "code" ||
+    code.thread === undefined
+      ? {}
+      : { onOpenCitedFile: (path: string) => void citedFiles.open(path) }),
     replyDetail,
     turnActionsFor: turnActions.actionsFor,
     workTurns: work.turns,
@@ -1433,16 +1453,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
             <Text numberOfLines={1} style={styles.viewName}>
               {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
             </Text>
-            <Pressable
-              accessibilityLabel="Keep it small over the conversation"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => setViewFloating(true)}
-              style={({ pressed }) => [styles.viewFloat, pressed ? { opacity: 0.6 } : null]}
-              testID="mobile-thread-view-float"
-            >
-              <Icon color={colors.accent} name="contract-outline" size={17} />
-            </Pressable>
+            {/* Only the Browser has a small form; a live device is too
+              small to use in one. */}
+            {activeSurface === "browser" ? (
+              <Pressable
+                accessibilityLabel="Keep it small over the conversation"
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => setViewFloating(true)}
+                style={({ pressed }) => [styles.viewFloat, pressed ? { opacity: 0.6 } : null]}
+                testID="mobile-thread-view-float"
+              >
+                <Icon color={colors.accent} name="contract-outline" size={17} />
+              </Pressable>
+            ) : null}
           </View>
         )}
 
@@ -1457,6 +1481,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             // until the person scrolls up to read or a search names a turn.
             initialScrollAtEnd={props.focusTurnId === undefined && restoreTo === undefined}
             keyboardOffset={insets.bottom}
+            scrollEnabled={!touchingSimulator}
             ListFooterComponent={
               fullView ? null : (
                 <View style={styles.listEnds}>
@@ -1656,6 +1681,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     mode={selected.mode}
                     reach={browserReach}
                     threadId={selected.threadId}
+                    transport={transport}
+                  />
+                ) : null}
+                {!offlineDemo &&
+                fullView &&
+                activeSurface === "simulator" &&
+                selected.mode === "code" &&
+                code.thread !== undefined &&
+                transport !== undefined ? (
+                  <SimulatorSurfacePanel
+                    // A grant remembered, or a Simulator chosen, belongs to one thread.
+                    key={`${selected.hostId}:${selected.threadId}`}
+                    actsAsHostPerson={standing.actsAsHostPerson}
+                    {...(standing.accessLevel === undefined
+                      ? {}
+                      : { accessLevel: standing.accessLevel })}
+                    onTouchingScreen={setTouchingSimulator}
+                    thread={code.thread}
                     transport={transport}
                   />
                 ) : null}
@@ -2040,6 +2083,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </>
         )}
         <RewindSheet {...turnActions.sheet} />
+        <ImagePreviewModal
+          onClose={citedFiles.closeImage}
+          onOpenNativeViewer={
+            citedFiles.image === undefined
+              ? undefined
+              : () => {
+                  const image = citedFiles.image;
+                  if (image === undefined) return;
+                  void openCachedNativePreview(image, (message) =>
+                    Alert.alert(image.title, message),
+                  );
+                }
+          }
+          title={citedFiles.image?.title ?? ""}
+          uri={citedFiles.image?.uri}
+          visible={citedFiles.image !== undefined}
+        />
         <AttachSourceSheet
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}

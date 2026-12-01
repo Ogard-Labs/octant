@@ -6,7 +6,9 @@ import type { ToolActionAuthority } from "@octant/contracts";
 import type { BrowserViewportPoint } from "@octant/contracts/browser-automation";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { PairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
+import { createAppleToolchainClient, type AppleToolchainClient } from "./appleToolchainClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 import {
   createPairedBrowserControlClient,
   type PairedBrowserControlClient,
@@ -271,5 +273,20 @@ export function createMobilePairedBrowserControlClient(
         ...(init.signal == null ? {} : { signal: init.signal }),
       });
     },
+  });
+}
+
+/**
+ * The Apple toolchain client over a phone's paired session: a thread's
+ * Simulators, its runtime state and input grants, the actions on a Simulator,
+ * and the live screen as a stream of frames. No window capability is sent.
+ */
+export function createMobileAppleToolchainClient(
+  transport: MobileRemoteTransport,
+): AppleToolchainClient {
+  return createAppleToolchainClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    windowCapability: "",
+    fetch: createMobileProductFetch(transport),
   });
 }

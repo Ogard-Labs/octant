@@ -1,6 +1,9 @@
 import {
   CodeFileOpenResultEnvelope,
+  decodeCodeCheckoutId,
+  decodeCodeThreadId,
   ImageGenerationJobsResponse,
+  type CodeCitedFileResult,
   MAX_GENERATED_IMAGE_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   decodeHostAnswer,
@@ -14,7 +17,9 @@ import {
   type PreviewSourceVersion,
   type PreviewTarget,
 } from "@octant/contracts/previews";
+import { CodeClientFailure, createCodeClient } from "./codeClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
+import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 
 export type MobileFilePreviewRead =
   | {
@@ -157,6 +162,80 @@ export async function loadMobileCodeFilePreview(input: {
   } catch {
     return { status: "unavailable", message: "The file could not be read from this computer." };
   }
+}
+
+/**
+ * Opens a file a Code reply cited, as the reply wrote the path: relative to
+ * the checkout, under `~/`, or absolute. Only the host can place it, so the
+ * host answers what it is: a checkout file, opened as the Files pane opens
+ * one; a readable file elsewhere on the host, read through the content the
+ * host named; a file it shows only on the computer; or a refusal in its own
+ * words.
+ */
+export async function loadMobileCitedFilePreview(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly checkoutId: string;
+  readonly path: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<MobileFilePreviewRead> {
+  const code = createCodeClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    fetch: createMobileProductFetch(input.transport),
+    windowCapability: "",
+  });
+  let result: CodeCitedFileResult | undefined;
+  try {
+    result = await code.openCitedFile?.(
+      decodeCodeThreadId(input.threadId),
+      decodeCodeCheckoutId(input.checkoutId),
+      input.path,
+    );
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+  if (result === undefined) {
+    return { status: "unavailable", message: "This file could not be opened." };
+  }
+  if (result.status === "refused") return { status: "refused", message: result.message };
+  if (result.status === "host-read-only") {
+    return {
+      status: "unavailable",
+      message:
+        result.reason === "binary"
+          ? "This file is not text, so it opens only on the computer."
+          : "This file is too large to preview on this phone.",
+    };
+  }
+  if (result.status === "checkout") {
+    return loadMobileCodeFilePreview({
+      transport: input.transport,
+      threadId: input.threadId,
+      checkoutId: input.checkoutId,
+      path: String(result.relativePath),
+      signal: input.signal,
+    });
+  }
+  try {
+    return {
+      status: "ready-bytes",
+      fileName: basenameOf(result.path),
+      mediaType: guessMediaTypeForPath(result.path),
+      bytes: await code.content(result.content.contentId),
+    };
+  } catch (cause) {
+    return citedFileFailure(cause);
+  }
+}
+
+function citedFileFailure(cause: unknown): MobileFilePreviewRead {
+  if (cause instanceof CodeClientFailure && cause.category === "unauthorized") {
+    return {
+      status: "refused",
+      message: "This computer does not share this file with this phone.",
+    };
+  }
+  return { status: "unavailable", message: "The file could not be read from this computer." };
 }
 
 /**

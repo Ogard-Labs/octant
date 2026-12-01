@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replySegments } from "./replyMarkdown";
+import { citedFilePathFromReplyLink, replySegments } from "./replyMarkdown";
 
 describe("a reply's Markdown", () => {
   it("keeps code apart from prose, with its language", () => {
@@ -102,6 +102,64 @@ describe("a reply's Markdown", () => {
     replySegments("](".repeat(100_000));
     replySegments(`](${" ".repeat(200_000)}`);
     replySegments("<a".repeat(100_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("the files a Code reply cites", () => {
+  const prose = (text: string) => {
+    const [segment] = replySegments(text, { citedFiles: true });
+    return segment?.kind === "prose" ? segment.markdown : "";
+  };
+  const linkTargets = (markdown: string) =>
+    [...markdown.matchAll(/\]\((#octant-file-[0-9a-f]+)\)/g)].map((match) =>
+      citedFilePathFromReplyLink(match[1] ?? ""),
+    );
+
+  it("turns a linked path and a path in inline code into links that open the file", () => {
+    const markdown = prose(
+      "See [the route](apps/server/src/codeRoutes.ts:42), `src/app.ts:7` and [notes](</Users/me/My Project/plan.md>).",
+    );
+    expect(linkTargets(markdown)).toEqual([
+      "apps/server/src/codeRoutes.ts",
+      "src/app.ts",
+      "/Users/me/My Project/plan.md",
+    ]);
+    // The words stay as the reply wrote them.
+    expect(markdown).toContain("[the route](#octant-file-");
+    expect(markdown).toContain("[`src/app.ts:7`](#octant-file-");
+  });
+
+  it("leaves web links, bare names, identifiers, pictures and code blocks as they were", () => {
+    for (const written of [
+      "[page](https://example.com/a.ts)",
+      "`index.ts` and `props.onOpenFile` and `bun run test`",
+      "[a](tel:123)",
+    ]) {
+      expect(prose(written)).not.toContain("#octant-file-");
+    }
+    expect(prose("![chart](src/chart.png)")).not.toContain("#octant-file-");
+    expect(replySegments("```\nsrc/app.ts:7\n```", { citedFiles: true })).toEqual([
+      { kind: "code", code: "src/app.ts:7" },
+    ]);
+  });
+
+  it("makes no file link where the reply's view cannot open one", () => {
+    expect(replySegments("`src/app.ts:7`")).toEqual([
+      { kind: "prose", markdown: "`src/app.ts:7`" },
+    ]);
+  });
+
+  it("reads only the links it made", () => {
+    expect(citedFilePathFromReplyLink("https://example.com")).toBeUndefined();
+    expect(citedFilePathFromReplyLink("#octant-file-zz")).toBeUndefined();
+  });
+
+  it("reads a long reply quickly with file links on", () => {
+    const started = performance.now();
+    replySegments("[a](".repeat(20_000) + "x".repeat(200_000), { citedFiles: true });
+    replySegments("`".repeat(100_000), { citedFiles: true });
+    replySegments("[`a/b.ts`](".repeat(20_000), { citedFiles: true });
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

@@ -12,7 +12,19 @@ import {
  * the phone has no view for is not offered: an empty tab reads as a broken
  * feature, not as an honest boundary.
  */
-const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = ["chat", "browser"];
+const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
+  "chat",
+  "browser",
+  "simulator",
+];
+
+/**
+ * Surfaces only one mode has. The Simulator belongs to a Code thread's
+ * checkout; a Chat or Work thread has none to show.
+ */
+const SURFACE_MODES: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileInboxMode>>> = {
+  simulator: "code",
+};
 
 export interface MobileThreadSurfaceOption {
   readonly id: RemoteThreadSurfaceKind;
@@ -35,6 +47,7 @@ export function listMobileThreadSurfaces(input: {
 }): ReadonlyArray<MobileThreadSurfaceOption> {
   return listRemoteThreadSurfaces()
     .filter((surface) => RENDERABLE_SURFACES.includes(surface.id))
+    .filter((surface) => (SURFACE_MODES[surface.id] ?? input.mode) === input.mode)
     .map((surface) => ({
       id: surface.id,
       label: surface.id === "chat" ? conversationLabel(input.mode) : surface.label,

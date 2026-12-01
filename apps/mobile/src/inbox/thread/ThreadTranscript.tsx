@@ -48,6 +48,8 @@ export interface ThreadTranscriptProps {
   readonly chat: ChatThread;
   /** Opens a Code thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
+  /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
+  readonly onOpenCitedFile?: ((path: string) => void) | undefined;
   readonly allowProductMutations: boolean;
   /** Fork from here and Rewind to here for one message; empty where none can run. */
   readonly turnActionsFor: (
@@ -428,6 +430,9 @@ export function useThreadTranscriptRows(
               replyDetail={props.replyDetail}
               body={part}
               key={`${turn.operationId}-${index}`}
+              {...(props.onOpenCitedFile === undefined
+                ? {}
+                : { onOpenCitedFile: props.onOpenCitedFile })}
               role="assistant"
               testID={`mobile-code-reply-${turn.operationId}-${index}`}
               {...(index === turn.assistant.length - 1

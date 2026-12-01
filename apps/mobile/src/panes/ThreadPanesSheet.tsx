@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { LegendList } from "@legendapp/list/react-native";
 import {
@@ -32,12 +25,12 @@ import type { CodeThread } from "@octant/contracts";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
+import { isPreviewImage } from "../surfaces/filePreviewCache";
 import {
-  bytesFromImageDataUrl,
-  imageDataUriFromBytes,
-  isPreviewImage,
-  writeFilePreviewCache,
-} from "../surfaces/filePreviewCache";
+  handleFilePreviewRead,
+  openCachedNativePreview,
+  type ImagePreviewModalState,
+} from "../surfaces/presentFilePreview";
 import { threadStats, threadStatsInputOf } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -45,7 +38,6 @@ import { BottomSheet } from "../ui/BottomSheet";
 import type { MobileIconName } from "../ui/IconButton";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { presentNativeFilePreview } from "../ui/octantNativeUi";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import {
@@ -94,8 +86,9 @@ export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
 
 export type ThreadTool = "terminal" | "page" | "import-html";
 
-const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, "globe-outline">>> = {
+const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconName>>> = {
   browser: "globe-outline",
+  simulator: "phone-portrait-outline",
 };
 
 const TOOL_ROWS: Readonly<
@@ -825,68 +818,6 @@ function CodeAgentsPane(props: {
         )}
       </ListSection>
     </View>
-  );
-}
-
-interface ImagePreviewModalState {
-  readonly title: string;
-  readonly uri: string;
-  readonly mediaType: string;
-  readonly bytes: Uint8Array;
-}
-
-async function openCachedNativePreview(
-  input: {
-    readonly title: string;
-    readonly mediaType: string;
-    readonly bytes: Uint8Array;
-  },
-  onError: (message: string) => void,
-): Promise<void> {
-  const cached = writeFilePreviewCache({ fileName: input.title, bytes: input.bytes });
-  const outcome = await presentNativeFilePreview({
-    fileUri: cached.uri,
-    title: input.title,
-    mimeType: input.mediaType,
-  });
-  if (Platform.OS === "ios") cached.cleanup();
-  if (outcome === "unsupported") onError(MOBILE_COPY.filePreviewUnsupported);
-  else if (outcome !== "presented") onError(MOBILE_COPY.filePreviewUnavailable);
-}
-
-async function handleFilePreviewRead(
-  read: MobileFilePreviewRead,
-  callbacks: {
-    readonly onImage: (image: ImagePreviewModalState) => void;
-    readonly onError: (message: string) => void;
-  },
-): Promise<void> {
-  if (read.status === "refused" || read.status === "unavailable") {
-    callbacks.onError(read.message);
-    return;
-  }
-  if (read.status === "ready-image-data-url") {
-    const bytes = bytesFromImageDataUrl(read.dataUrl);
-    callbacks.onImage({
-      title: read.fileName,
-      uri: read.dataUrl,
-      mediaType: read.mediaType,
-      bytes: bytes ?? new Uint8Array(),
-    });
-    return;
-  }
-  if (isPreviewImage(read.fileName, read.mediaType)) {
-    callbacks.onImage({
-      title: read.fileName,
-      uri: imageDataUriFromBytes(read.bytes, read.mediaType),
-      mediaType: read.mediaType,
-      bytes: read.bytes,
-    });
-    return;
-  }
-  await openCachedNativePreview(
-    { title: read.fileName, mediaType: read.mediaType, bytes: read.bytes },
-    callbacks.onError,
   );
 }
 

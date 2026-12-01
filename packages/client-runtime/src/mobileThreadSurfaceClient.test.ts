@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { decodeAppleScreenStreamRequest } from "@octant/contracts/apple-toolchain-rpc";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import {
+  createMobileAppleToolchainClient,
   loadMobileBrowserSurface,
   tapMobileBrowserSurface,
   type MobileBrowserActionHandle,
@@ -225,5 +227,60 @@ describe("landing a tap in the page the host is showing", () => {
         point: { x: 0.5, y: 0.5 },
       }),
     ).rejects.toBeInstanceOf(MobileInboxFailure);
+  });
+});
+
+describe("a thread's Simulator over a phone's paired session", () => {
+  const streamRequest = decodeAppleScreenStreamRequest({
+    kind: "apple-screen-stream-request",
+    authority,
+    threadId: ids.thread,
+    checkoutId: "a0000000-0000-4000-8000-000000000001",
+    simulatorId: "90000000-0000-4000-8000-000000000001",
+  });
+
+  it("sends no window capability and reads the live screen's frames as the host sends them", async () => {
+    const calls: Array<Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]> = [];
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    const framed = new Uint8Array(4 + jpeg.length);
+    new DataView(framed.buffer).setUint32(0, jpeg.length);
+    framed.set(jpeg, 4);
+    const remote: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async (input) => {
+        calls.push(input);
+        // Network chunks fall anywhere, so the frame arrives split in two.
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(framed.slice(0, 3));
+            controller.enqueue(framed.slice(3));
+            controller.close();
+          },
+        });
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": "application/octet-stream",
+            "x-octant-simulator-screen": "1179x2556",
+          },
+        });
+      },
+    };
+
+    const watch = await createMobileAppleToolchainClient(remote).watchScreen(streamRequest);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/api/apple/screen-stream",
+      contentType: "application/json",
+    });
+    expect(calls[0]?.headers?.["x-octant-window-capability"]).toBeUndefined();
+    expect(JSON.parse(String(calls[0]?.body))).toEqual(streamRequest);
+    if (watch.status !== "watching") throw new Error("expected a live view");
+    expect(watch.screen).toEqual({ width: 1179, height: 2556 });
+    const frames: Uint8Array[] = [];
+    for await (const frame of watch.frames) frames.push(frame);
+    expect(frames).toEqual([jpeg]);
   });
 });

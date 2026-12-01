@@ -1,3 +1,7 @@
+// The parser alone: the package's root pulls in every client, which made a
+// reply's first draw import seconds of modules it never uses.
+import { citedFileFromCode, citedFileFromHref } from "@octant/client-runtime/cited-file";
+
 export type ReplySegment =
   | { readonly kind: "prose"; readonly markdown: string }
   | { readonly kind: "code"; readonly language?: string; readonly code: string };
@@ -7,15 +11,23 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 /**
  * A reply as prose for the system's text and code for its own block. A fence
  * still being written is code already, so a streaming reply does not jump.
+ * With `citedFiles`, a file the reply links or names in inline code becomes a
+ * link that opens it (see `citedFilePathFromReplyLink`).
  */
-export function replySegments(text: string): ReadonlyArray<ReplySegment> {
+export function replySegments(
+  text: string,
+  options?: { readonly citedFiles?: boolean },
+): ReadonlyArray<ReplySegment> {
   const segments: ReplySegment[] = [];
   let prose: string[] = [];
   let code: string[] | undefined;
   let fence = "";
   let language = "";
   const endProse = () => {
-    const markdown = withoutRemoteMedia(prose.join("\n").replace(/^\n+|\s+$/g, ""));
+    const written = prose.join("\n").replace(/^\n+|\s+$/g, "");
+    const markdown = withoutRemoteMedia(
+      options?.citedFiles === true ? withCitedFileLinks(written) : written,
+    );
     if (markdown.length > 0) segments.push({ kind: "prose", markdown });
     prose = [];
   };
@@ -101,4 +113,65 @@ function withoutOtherSchemes(markdown: string): string {
       // Written bare, these become links too.
       .replace(/\b(mailto|ftp):(?=\S)/gi, `$1${APART}:`)
   );
+}
+
+/**
+ * A file link's target as this view writes it: a fragment naming the path in
+ * hexadecimal. A path's own target would not survive what comes after: a line
+ * suffix's colon or a percent-encoded space reads as a scheme there, and the
+ * link is taken away.
+ */
+const CITED_FILE_LINK = "#octant-file-";
+
+// A link or a picture with its target, or a code span; whichever starts first.
+const LINK_OR_CODE = /(!?)\[([^[\]\n]{0,300})\]\(([^()\n]{1,4100})\)|(`+)([^`\n]{1,4100}?)\4(?!`)/g;
+
+/**
+ * Turns the files a reply cites into links to them: a link whose target is a
+ * path, and inline code that reads as one with a folder (`src/app.ts:42`).
+ * What the reply wrote stays as its words; only the target changes.
+ */
+function withCitedFileLinks(markdown: string): string {
+  return markdown.replace(
+    LINK_OR_CODE,
+    (
+      whole: string,
+      bang: string | undefined,
+      words: string | undefined,
+      target: string | undefined,
+      ticks: string | undefined,
+      code: string | undefined,
+    ) => {
+      if (ticks !== undefined) {
+        const file = code === undefined ? undefined : citedFileFromCode(code);
+        return file === undefined ? whole : `[${whole}](${citedFileLink(file.path)})`;
+      }
+      if (bang === "!" || words === undefined || target === undefined) return whole;
+      const written = target.trim();
+      const href = written.startsWith("<")
+        ? written.slice(1, written.indexOf(">") < 0 ? undefined : written.indexOf(">"))
+        : (written.split(/\s+/u)[0] ?? "");
+      const file = citedFileFromHref(href);
+      return file === undefined ? whole : `[${words}](${citedFileLink(file.path)})`;
+    },
+  );
+}
+
+function citedFileLink(path: string): string {
+  const hex = Array.from(new TextEncoder().encode(path), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${CITED_FILE_LINK}${hex}`;
+}
+
+/** The path a file link this view made opens, or nothing for any other link. */
+export function citedFilePathFromReplyLink(url: string): string | undefined {
+  if (!url.startsWith(CITED_FILE_LINK)) return undefined;
+  const hex = url.slice(CITED_FILE_LINK.length);
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/u.test(hex)) return undefined;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return new TextDecoder().decode(bytes);
 }

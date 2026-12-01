@@ -13,6 +13,7 @@ export type TranscriptListProps = Pick<
   | "ListHeaderComponent"
   | "maintainScrollAtEnd"
   | "onScroll"
+  | "scrollEnabled"
   | "style"
 > & {
   /** What the screen already leaves at its foot, which the keyboard covers. */

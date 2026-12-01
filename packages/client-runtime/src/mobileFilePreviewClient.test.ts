@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
+  loadMobileCitedFilePreview,
   loadMobileCodeFilePreview,
   loadMobileThreadImageArtifactBytes,
 } from "./mobileFilePreviewClient";
@@ -110,5 +111,126 @@ describe("mobile file preview client", () => {
     if (result.status !== "ready") throw new Error("Expected ready image");
     expect(result.mediaType).toBe("image/png");
     expect(Array.from(result.bytes)).toEqual(Array.from(payload));
+  });
+});
+
+describe("opening a file a Code reply cites", () => {
+  const cited = (result: unknown) =>
+    new Response(JSON.stringify({ kind: "code-cited-file-result", result }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+
+  it("asks the host to place the path as the reply wrote it, then opens a checkout file the usual way", async () => {
+    const fileBytes = new TextEncoder().encode("export const app = 1;\n");
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (req) => {
+      if (req.path === "/api/code/files/cited") {
+        return cited({ status: "checkout", relativePath: "src/app.ts" });
+      }
+      if (req.path === "/api/code/files/open") {
+        return Response.json({
+          kind: "code-file-open-result",
+          result: {
+            status: "editable",
+            fileId: FILE_ID,
+            metadata: {
+              identity: { device: "1", inode: "42" },
+              byteLength: fileBytes.byteLength,
+              modifiedNanoseconds: "1700000000000000000",
+              digest: DIGEST,
+            },
+            content: { contentId: CONTENT_ID, byteLength: fileBytes.byteLength, digest: DIGEST },
+          },
+        });
+      }
+      if (req.path === `/api/code/content/${CONTENT_ID}`) return new Response(fileBytes);
+      return new Response("not found", { status: 404 });
+    });
+
+    const result = await loadMobileCitedFilePreview({
+      transport: { hostId: "h1", authenticatedFetch },
+      threadId: CODE_THREAD_ID,
+      checkoutId: CHECKOUT_ID,
+      path: "/Users/me/project/src/app.ts",
+    });
+
+    const citedCall = authenticatedFetch.mock.calls[0]?.[0];
+    expect(citedCall?.path).toBe("/api/code/files/cited");
+    expect(new URLSearchParams(citedCall?.query).get("path")).toBe("/Users/me/project/src/app.ts");
+    expect(citedCall?.headers?.["x-octant-window-capability"]).toBeUndefined();
+    expect(new URLSearchParams(authenticatedFetch.mock.calls[1]?.[0].query).get("path")).toBe(
+      "src/app.ts",
+    );
+    expect(result).toMatchObject({ status: "ready-bytes", fileName: "app.ts" });
+  });
+
+  it("reads a file elsewhere on the host through the content the host named", async () => {
+    const fileBytes = new TextEncoder().encode("<h1>Report</h1>");
+    const digest = Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", fileBytes)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (req) => {
+      if (req.path === "/api/code/files/cited") {
+        return cited({
+          status: "host-file",
+          path: "/private/tmp/report.html",
+          content: { contentId: CONTENT_ID, byteLength: fileBytes.byteLength, digest },
+        });
+      }
+      if (req.path === `/api/code/content/${CONTENT_ID}`) {
+        // The bytes are checked against the length and digest the host names.
+        return new Response(fileBytes, {
+          headers: {
+            "content-type": "application/octet-stream",
+            "x-octant-content-length": String(fileBytes.byteLength),
+            "x-octant-content-digest": digest,
+          },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const result = await loadMobileCitedFilePreview({
+      transport: { hostId: "h1", authenticatedFetch },
+      threadId: CODE_THREAD_ID,
+      checkoutId: CHECKOUT_ID,
+      path: "/private/tmp/report.html",
+    });
+
+    expect(result).toMatchObject({
+      status: "ready-bytes",
+      fileName: "report.html",
+      mediaType: "text/html",
+    });
+  });
+
+  it("shows the host's own words when it refuses, and says why a file opens only on the computer", async () => {
+    const answer = (result: unknown) =>
+      loadMobileCitedFilePreview({
+        transport: { hostId: "h1", authenticatedFetch: async () => cited(result) },
+        threadId: CODE_THREAD_ID,
+        checkoutId: CHECKOUT_ID,
+        path: "~/.ssh/id_ed25519",
+      });
+
+    expect(
+      await answer({
+        status: "refused",
+        reason: "protected",
+        message: "This file holds credentials, so it stays on the computer.",
+      }),
+    ).toEqual({
+      status: "refused",
+      message: "This file holds credentials, so it stays on the computer.",
+    });
+    expect(
+      await answer({
+        status: "host-read-only",
+        path: "/tmp/build.zip",
+        byteLength: 10,
+        reason: "binary",
+      }),
+    ).toMatchObject({ status: "unavailable", message: expect.stringContaining("computer") });
   });
 });
