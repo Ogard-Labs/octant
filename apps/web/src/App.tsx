@@ -4794,6 +4794,12 @@ function LaunchedShell(
     else if (open.mode === "code") selectCodeThread(open.threadId);
     else selectWorkThread(open.threadId);
   });
+  // One object per change, so the memoised sidebar does not commit on every
+  // streamed event the window renders for.
+  const navigatorRail = useMemo(
+    () => ({ open: navigatorOpen, asks: navigatorAsks }),
+    [navigatorAsks, navigatorOpen],
+  );
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {
@@ -10085,7 +10091,7 @@ function LaunchedShell(
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
                   navigatorAvailable={navigatorAvailable}
-                  navigatorRail={{ open: navigatorOpen, asks: navigatorAsks }}
+                  navigatorRail={navigatorRail}
                   {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
                   {...(projectController.errorMessage === undefined
                     ? {}
