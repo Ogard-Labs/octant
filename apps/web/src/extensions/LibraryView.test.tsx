@@ -74,6 +74,52 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryVie
 }
 
 describe("the library view", () => {
+  it("removes legacy Asana only on request and offers the v2 setup in the same detail", async () => {
+    const user = userEvent.setup();
+    const available = buildLibrary({ snapshot: undefined }).find(
+      (item) => item.connectorId === "asana",
+    );
+    if (available === undefined) throw new Error("Expected catalog Asana");
+    const legacy: LibraryItem = {
+      ...available,
+      id: "package:old-asana",
+      packageRef: { extensionId: "old-asana", stateVersion: 1, trusted: true, desired: true },
+      mcpComponentId: "asana",
+      connection: {
+        state: "blocked",
+        catalogSetupChanged: true,
+        reason: "Asana v2 requires a new app and account consent.",
+      },
+    };
+    const onRemoveOldConnection = vi.fn(async () => true);
+    const mcpServerSignIn = vi.fn();
+    const props = {
+      initialDetailId: legacy.id,
+      connectClient: { addUserMcpServer, mcpServerSignIn } as never,
+      localHost: true,
+      disabled: false,
+      marketplaceFetchesEnabled: false,
+      onOpen: vi.fn(),
+      onTrust: vi.fn(),
+      onPluginDesired: vi.fn(),
+      onRemoveOldConnection,
+    };
+    const { rerender } = render(<LibraryView {...props} items={[legacy]} />);
+    const detail = within(screen.getByRole("dialog", { name: "Asana" }));
+    expect(detail.getByText(/Asana v2 requires/)).toBeVisible();
+    expect(mcpServerSignIn).not.toHaveBeenCalled();
+    expect(onRemoveOldConnection).not.toHaveBeenCalled();
+    await user.click(detail.getByRole("button", { name: "Remove old connection" }));
+    expect(onRemoveOldConnection).toHaveBeenCalledWith(legacy);
+    rerender(<LibraryView {...props} items={[available]} />);
+    expect(
+      within(screen.getByRole("dialog", { name: "Asana" })).getByRole("button", {
+        name: "Connect",
+      }),
+    ).toBeEnabled();
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+  });
+
   it("adds Paper through the local package route and keeps Desktop/file readiness unclaimed", async () => {
     const user = userEvent.setup();
     const addUserMcpServer = vi.fn(async () => ({ kind: "extension-state-updated", snapshot }));

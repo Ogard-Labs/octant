@@ -1224,6 +1224,24 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
             setDiscoveredRevision((revision) => revision + 1);
             void reload();
           }}
+          onRemoveOldConnection={async (item) => {
+            if (item.connection?.catalogSetupChanged !== true) return false;
+            const pkg = libraryPackage(item);
+            if (pkg === undefined) return false;
+            setLibraryBusyId(String(pkg.extensionId));
+            try {
+              return await runLifecycle(
+                {
+                  kind: "uninstall-package",
+                  extensionId: pkg.extensionId,
+                  packageId: pkg.packageId,
+                },
+                `${pkg.extensionId}:${pkg.packageId}`,
+              );
+            } finally {
+              setLibraryBusyId(undefined);
+            }
+          }}
           onInspect={(item) => void inspectLibraryItem(item)}
           onInstall={(item, steps) => void installLibraryItem(item, steps)}
           loading={status === "loading" && snapshot.packages.length === 0}

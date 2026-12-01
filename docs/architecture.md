@@ -15684,7 +15684,9 @@ approvals limit where data can go and what is deleted or published.
 **Asana setup.** The catalog uses Asana’s `https://mcp.asana.com/v2/mcp`
 endpoint. The person creates an MCP app in Asana, registers Octant’s callback
 and links its client secret in Client setup. The connected account's access
-determines which tasks and projects the server can reach. See
+determines which tasks and projects the server can reach. A saved catalog
+connection at the older address is marked blocked and offers removal in
+the same detail before setup for v2. See
 [Asana’s setup guide](https://developers.asana.com/docs/integrating-with-asanas-mcp-server).
 
 **Atlassian and Airtable setup.** Both non-featured entries use the existing

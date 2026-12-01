@@ -499,6 +499,8 @@ export const McpServerConnection = Schema.Struct({
   serverName: boundedText(256),
   transport: Schema.Literals(["stdio", "streamable-http", "unknown"]),
   state: McpServerConnectionState,
+  /** The host owns the catalog package and its saved address needs replacement. */
+  catalogSetupChanged: Schema.optional(Schema.Literal(true)),
   /** One plain sentence on why the server is not connected; absent when nothing is wrong. */
   reason: Schema.optional(boundedText(512)),
   /** When the host last saw a connection open or fail. */

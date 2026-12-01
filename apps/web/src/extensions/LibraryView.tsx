@@ -97,6 +97,7 @@ export interface LibraryViewProps {
   readonly items: ReadonlyArray<LibraryItem>;
   readonly initialDetailId?: string;
   readonly onCloseDetail?: () => void;
+  readonly onRemoveOldConnection?: (item: LibraryItem) => Promise<boolean>;
   /** Set while the installed set has not been read yet. */
   readonly loading?: boolean;
   /** The local scan of Claude Code and Codex failed or has not answered. */
@@ -491,6 +492,14 @@ export function LibraryView(props: LibraryViewProps) {
               setFresh({});
             }}
             onConnectionChanged={() => props.onConnected?.()}
+            onRemoveOldConnection={async () => {
+              if (open.connectorId === undefined || props.onRemoveOldConnection === undefined)
+                return;
+              if (await props.onRemoveOldConnection(open)) {
+                setFresh({});
+                setOpenId(`connector:${open.connectorId}`);
+              }
+            }}
             onClose={closeDetail}
             onConnect={(secret) => connect(open, secret)}
             onInspect={() => props.onInspect?.(open)}
@@ -773,6 +782,7 @@ interface LibraryDetailProps {
   readonly options: ReadonlyArray<LibraryItem>;
   readonly onSelectOption: (item: LibraryItem) => void;
   readonly onConnectionChanged: () => void;
+  readonly onRemoveOldConnection: () => Promise<void>;
   readonly busy: boolean;
   readonly disabled: boolean;
   readonly canConnect: boolean;
@@ -1015,6 +1025,7 @@ function LibraryDetail(props: LibraryDetailProps) {
         <OctantAlert tone="warning">{props.connectFailure.message}</OctantAlert>
       )}
       {item.connectorAuth?.kind === "sign-in" &&
+      item.connection?.catalogSetupChanged !== true &&
       props.connectClient !== undefined &&
       signInComponent !== undefined &&
       signInExtension !== undefined ? (
@@ -1098,6 +1109,16 @@ function LibraryDetail(props: LibraryDetailProps) {
         <p className="oct-meta">{item.connectorAuth.permissionNotice}</p>
       ) : null}
       <footer className="library-detail__actions">
+        {item.connection?.catalogSetupChanged === true && props.canConnect ? (
+          <OctantButton
+            disabled={locked}
+            onClick={() => void props.onRemoveOldConnection()}
+            type="button"
+            variant="outline"
+          >
+            Remove old connection
+          </OctantButton>
+        ) : null}
         {localSetup && available ? (
           <OctantButton
             disabled={!props.canConnect || props.connecting}
