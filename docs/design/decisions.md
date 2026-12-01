@@ -2731,6 +2731,7 @@ An agent in a Code or Work thread can ask the person for a secret in a private c
 - Strict offers neither 24 hours nor Remember, and an account password never offers Remember.
 - A handle is used once by a registered consumer (Computer use on this Mac for `type-secret` into verified password fields; maintainer decisions, 2026-11-24 and 2026-11-28), never by a command. `run-with-secret` runs under the thread's level, Shield and sandbox; Plan refuses it.
 - Every confined launch is denied the secrets folder by a rule the person cannot remove. Nothing is usable before its journal record, which holds no value.
+- A device that acts as the person (the phone app, a paired browser, or the desktop app viewing another computer) answers a card with a typed, pasted or remembered typed value. A linked store stays at the computer, so a 1Password value is copied in the device's own 1Password and pasted, and the agent is told to ask this way rather than run a password manager's command line, as guidance only (maintainer decision, 2026-12-01).
 
 Status: Built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](../architecture.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
 

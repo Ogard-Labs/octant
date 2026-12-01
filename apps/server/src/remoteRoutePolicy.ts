@@ -1416,7 +1416,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES,
   },
-  // A thread secret's card on a phone: eight fields of the largest value.
+  // A thread secret's card on a device that acts as the person: eight fields of the largest value.
   {
     kind: "exact" as const,
     path: PAIRED_THREAD_SECRETS_PATH,

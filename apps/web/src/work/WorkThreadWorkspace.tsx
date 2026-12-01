@@ -84,6 +84,7 @@ import {
 } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import {
   WorkTurnClientFailure,
@@ -678,6 +679,8 @@ export interface WorkThreadWorkspaceProps {
   readonly hostId?: HostId;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** The session's port to the host this device acts as the person on, for its secret cards. */
+  readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
   readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
@@ -3465,6 +3468,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   threadId={String(props.threadId)}
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
+                  paired={props.pairedThreadSecrets}
                 />
                 {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
                 props.browserAutomationClient === undefined ? null : (

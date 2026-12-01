@@ -825,6 +825,122 @@ describe("RemoteWorkspace", () => {
     );
   });
 
+  it("shows an agent's secret request on a paired browser and sends a pasted answer to the host", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const card = {
+      id: "00000000-0000-4000-8000-000000000301",
+      threadId: String(coordinator.id),
+      name: "DEPLOY_TOKEN",
+      label: "Deploy token",
+      kind: "token",
+      reason: "Publish the preview build.",
+      delivery: "file",
+      fields: [{ name: "DEPLOY_TOKEN", label: "Deploy token", secret: true }],
+      lifetimes: ["this-turn", "24-hours"],
+      defaultLifetime: "24-hours",
+      sources: ["pasted"],
+      remembered: [],
+      state: "pending",
+    };
+    // The session's fetch: it owns the destination, so the base URL only shapes the path.
+    const sessionPort = () => {
+      const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+        String(init?.body).includes('"list"')
+          ? Response.json({ requests: [card], active: [] })
+          : Response.json({ status: "accepted" }),
+      );
+      return { baseUrl: "http://127.0.0.1", fetch, windowCapability: "" };
+    };
+    const threadSecrets = sessionPort();
+    const sent = () =>
+      threadSecrets.fetch.mock.calls.map(([url, init]) => [
+        String(url),
+        JSON.parse(String(init?.body)),
+      ]);
+    // The agent asks during a turn, so the thread has one running.
+    const operationId = "71000000-0000-4000-8000-000000000301";
+    const promptId = "72000000-0000-4000-8000-000000000301";
+    const replyId = "72000000-0000-4000-8000-000000000302";
+    const code = {
+      ...clients.code,
+      conversation: vi.fn(async () => ({
+        version: 3,
+        threadId: coordinator.id,
+        turns: [
+          {
+            operationId,
+            providerInstanceId: coordinator.providerInstanceId,
+            modelId: coordinator.modelId,
+            sessionId: "73000000-0000-4000-8000-000000000301",
+            prompt: { contentId: promptId, digest: "a".repeat(64), byteLength: 19 },
+            assistant: [{ contentId: replyId, digest: "b".repeat(64), byteLength: 18 }],
+            status: "running",
+            startedAt: now,
+            updatedAt: now,
+          },
+        ],
+        nextCursor: 0,
+        hasMore: false,
+      })),
+      operationContents: vi.fn(async () => ({
+        threadId: coordinator.id,
+        items: [
+          { operationId, contentId: promptId, text: "Publish the preview" },
+          { operationId, contentId: replyId, text: "I need the token." },
+        ],
+      })),
+    } as unknown as CodeClient;
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, code, threadSecrets }}
+        connected
+        mode="code"
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const input = await screen.findByLabelText("Deploy token", { selector: "input" });
+    // Copied from a password manager on this device and pasted into the card.
+    await user.click(input);
+    await user.paste("pasted-from-this-device");
+    await user.click(screen.getByRole("button", { name: "Save securely" }));
+    await waitFor(() =>
+      expect(sent()).toContainEqual([
+        "http://127.0.0.1/api/thread-secrets/paired",
+        {
+          kind: "answer",
+          threadId: String(coordinator.id),
+          answer: {
+            id: card.id,
+            action: "save",
+            lifetime: "24-hours",
+            fields: [{ name: "DEPLOY_TOKEN", source: "pasted", value: "pasted-from-this-device" }],
+          },
+        },
+      ]),
+    );
+    expect(sent()).toContainEqual([
+      "http://127.0.0.1/api/thread-secrets/paired",
+      { kind: "list", threadId: String(coordinator.id) },
+    ]);
+    unmount();
+
+    // A session the host does not take as its person is not asked for cards.
+    const watching = sessionPort();
+    render(
+      <RemoteWorkspace
+        clients={{ ...clients, code, threadSecrets: watching }}
+        connected
+        mode="code"
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(watching.fetch).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Deploy token", { selector: "input" })).toBeNull();
+  });
+
   it("opens the thread a desktop window chose from its list of another computer's threads", async () => {
     const { clients, coordinator } = coordinatorFixture();
     render(

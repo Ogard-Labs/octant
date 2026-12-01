@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { decodeWindowId } from "@octant/contracts";
+import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import { ThreadSecretRequestInput } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { classifyProductAction } from "../authenticatedProductRoutes";
-import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { RememberedThreadSecrets } from "./rememberedThreadSecrets";
@@ -119,6 +120,7 @@ function setup(
     body: unknown,
     admittedBy: "host-person" | "hub-roster" | undefined = "host-person",
     init: RequestInit = {},
+    session: { readonly origin?: string; readonly accessLevel?: DeviceAccessLevel } = {},
   ) => {
     const request = new Request("http://127.0.0.1/api/thread-secrets/paired", {
       method: "POST",
@@ -131,11 +133,12 @@ function setup(
         hostId: "73000000-0000-4000-8000-000000000059" as never,
         deviceId: DEVICE as never,
         credentialGeneration: 1,
-        origin: "https://octant.invalid",
+        origin: session.origin ?? "https://octant.invalid",
         protocolVersion: 1,
         capabilityDigest: "b".repeat(64),
         sessionId: "73000000-0000-4000-8000-000000000061" as never,
         ...(admittedBy === undefined ? {} : { admittedBy }),
+        ...(session.accessLevel === undefined ? {} : { accessLevel: session.accessLevel }),
       }),
       scopeId: DEVICE as never,
     });
@@ -378,6 +381,38 @@ describe("a thread secret's card on a phone", () => {
     const gone = setup({ ...anywhere, sessionCurrent: () => false });
     expect((await gone.fromDevice(gone.answer()))?.status).toBe(401);
     expect(gone.service.active(THREAD)).toEqual([]);
+  });
+
+  it("answers an owner device the host honors, and refuses an agent grant, a device below Full and a hub member that is not an owner", async () => {
+    // The gateway hands an owner device the host honors the same principal as
+    // a device the person paired here, and the session check asks the host's
+    // one rule for both, read again at each use.
+    let honored = true;
+    const records: unknown[] = [];
+    const h = setup({ ...anywhere, records, sessionCurrent: () => honored });
+    const refused = [
+      { admittedBy: "host-person", session: { origin: AGENT_ACCESS_ORIGIN } },
+      { admittedBy: "host-person", session: { accessLevel: "approve-and-steer" } },
+      { admittedBy: "host-person", session: { accessLevel: "read-only" } },
+      { admittedBy: "hub-roster", session: {} },
+    ] as const;
+    for (const { admittedBy, session } of refused)
+      for (const body of [{ kind: "list", threadId: THREAD }, h.answer()])
+        expect((await h.fromDevice(body, admittedBy, {}, session))?.status).toBe(403);
+    expect(h.service.active(THREAD)).toEqual([]);
+
+    const answered = await h.fromDevice(h.answer());
+    expect(await answered?.json()).toEqual({ status: "accepted" });
+    expect(await h.asked).toMatchObject({ status: "saved" });
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        actor: { kind: "remote-device", actorId: DEVICE, deviceId: DEVICE },
+      }),
+    );
+
+    // Taken off the owner list, it is no longer the person here.
+    honored = false;
+    expect((await h.fromDevice({ kind: "list", threadId: THREAD }))?.status).toBe(401);
   });
 
   it("shows a thread's cards nowhere else unless the host admits that reader", async () => {

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
 import { BROWSER_TOOL_HOST_LINE } from "@octant/plugin-host/browser-use";
 import { describe, expect, it } from "vitest";
@@ -157,15 +158,20 @@ describe("appToolHostLines", () => {
 
   it("keeps every line short and the widest guide near a thousand tokens", () => {
     const lines = appToolHostLines([
-      ...offered(...BROADEST.filter((name) => name !== "octant_threads")),
+      ...offered(
+        ...BROADEST.filter((name) => name !== "octant_threads" && name !== "octant_credential"),
+      ),
       threadsTool(["list", "read", "wait", "send", "start", "help"]),
+      OCTANT_CREDENTIAL_TOOL,
     ]);
     for (const line of lines) expect(line.text.length).toBeLessThanOrEqual(240);
     const characters = lines.reduce((total, line) => total + line.text.length + 1, 0);
     // Raised from 1,000 to 1,050 when adding octant_create_video and
-    // octant_linear on top of the expanded Canvas routing line, and to 1,075
-    // when adding octant_remember_person.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_075);
+    // octant_linear on top of the expanded Canvas routing line, to 1,075
+    // when adding octant_remember_person, and to 1,095 when the widest guide
+    // was measured with octant_credential's thread-secrets line, which tells
+    // the agent to ask for a password manager's value in Octant's card.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_095);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {

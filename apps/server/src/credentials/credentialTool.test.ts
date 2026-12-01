@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { appToolHostLines } from "../providers/appToolHostLines";
 import type { ThreadSecretOperations } from "../threadSecrets/threadSecretTools";
 import { createCredentialTool, type CredentialToolSource } from "./credentialTool";
 
@@ -83,6 +84,32 @@ describe("the credential tool with thread secrets", () => {
     });
     await set.close?.();
     expect(own.close).toHaveBeenCalledOnce();
+  });
+
+  it("tells the agent to ask for a password manager's value instead of running its command line", async () => {
+    const set = createCredentialTool({ registered, secrets: secrets() });
+    const help = await set.execute(call({ operation: "help" }));
+    const told = [
+      appToolHostLines(set.definitions)[0]?.text ?? "",
+      set.definitions[0]?.description ?? "",
+      JSON.stringify(help.result),
+    ];
+    for (const text of told) {
+      expect(text).toMatch(/password manager/);
+      expect(text).toContain("op read");
+      expect(text).toContain("request-secret");
+      expect(text).toContain("run-with-secret");
+    }
+    // Why, so the agent can say it: only this computer's screen shows that approval.
+    expect(told[1]).toMatch(/only on this computer's screen/);
+    // Guidance only: a command that runs the password manager is still run as asked.
+    const own = secrets();
+    const run = { operation: "run-with-secret", command: "op run -- ./deploy", secrets: ["TOKEN"] };
+    await createCredentialTool({ secrets: own }).execute(call(run));
+    expect(own.runWithSecret).toHaveBeenCalledWith(run, undefined);
+    // A caller with nothing to ask with is told nothing of it.
+    const without = createCredentialTool({ registered });
+    expect(appToolHostLines(without.definitions)[0]?.text).not.toMatch(/password manager/);
   });
 
   it("does not mention them to a caller without them", async () => {

@@ -4,6 +4,7 @@ import {
   answerMobileThreadSecretCard,
   listMobileThreadSecretCards,
 } from "./mobileThreadSecretsClient";
+import { createPairedThreadSecretsClient } from "./pairedThreadSecretsClient";
 
 const threadId = "66000000-0000-4000-8000-000000000001";
 const answer = {
@@ -51,5 +52,46 @@ describe("secret cards on a paired device", () => {
     await expect(
       answerMobileThreadSecretCard({ transport: broken.transport, threadId, answer }),
     ).rejects.toThrow();
+  });
+
+  it("reads and answers a paired browser's cards over its session on the same path, with no window capability", async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      String(init?.body).includes('"list"')
+        ? Response.json({ requests: [], active: [] })
+        : Response.json({ status: "accepted" }),
+    );
+    const client = createPairedThreadSecretsClient({ baseUrl: "http://127.0.0.1", fetch });
+    const { signal } = new AbortController();
+    expect(await client.read(threadId, signal)).toEqual({ requests: [], active: [] });
+    expect(await client.answer(threadId, answer)).toEqual({ status: "accepted" });
+    expect(
+      fetch.mock.calls.map(([url, init]) => [
+        String(url),
+        init?.method,
+        JSON.parse(String(init?.body)),
+        new Headers(init?.headers).has("x-octant-window-capability"),
+      ]),
+    ).toEqual([
+      ["http://127.0.0.1/api/thread-secrets/paired", "POST", { kind: "list", threadId }, false],
+      [
+        "http://127.0.0.1/api/thread-secrets/paired",
+        "POST",
+        { kind: "answer", threadId, answer },
+        false,
+      ],
+    ]);
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBe(signal);
+
+    const refused = createPairedThreadSecretsClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: async () => Response.json({ status: "refused" }, { status: 403 }),
+    });
+    expect(await refused.answer(threadId, answer)).toEqual({ status: "not-taken" });
+    await expect(refused.read(threadId)).rejects.toThrow();
+    const broken = createPairedThreadSecretsClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: async () => new Response(null, { status: 502 }),
+    });
+    await expect(broken.answer(threadId, answer)).rejects.toThrow();
   });
 });

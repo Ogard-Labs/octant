@@ -597,6 +597,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
               turnClient={props.clients.workTurn}
               mutationClient={props.clients.workMutation}
               requestClient={props.clients.workRequest}
+              pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
               providerGroups={props.providerGroups}
               {...(props.extensionClient === undefined
                 ? {}
@@ -668,6 +669,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
+    readonly threadSecrets?: RemoteProductClients["threadSecrets"];
   };
   /**
    * False in a desktop window showing a paired computer's threads: the page's
@@ -975,6 +977,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 ? {}
                 : { extensionClient: props.extensionClient })}
               pairedDevice
+              pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
               {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
               {...(listingClient === undefined
                 ? {}

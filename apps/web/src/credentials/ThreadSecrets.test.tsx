@@ -66,6 +66,39 @@ describe("secret requests in a thread", () => {
     });
   });
 
+  it("offers no 1Password source on a paired browser's secret card", async () => {
+    const user = userEvent.setup();
+    const fetch = host(() => ({ requests: [card], active: [] }));
+    // What the host sends a device: a linked store's sources and names are left off.
+    const remembered = { id: "00000000-0000-4000-8000-000000000002", name: "DEPLOY_TOKEN" };
+    const session = vi.fn(async () =>
+      Response.json({
+        requests: [
+          {
+            ...card,
+            sources: ["pasted", "remembered"],
+            remembered: [{ ...remembered, source: "pasted" }],
+          },
+        ],
+        active: [],
+      }),
+    );
+    render(
+      <ThreadSecrets threadId="thread" paired={{ baseUrl: "http://127.0.0.1", fetch: session }} />,
+    );
+    await user.click(await screen.findByRole("combobox", { name: "Source for Deploy token" }));
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["Value", "Remembered"]);
+    await user.click(screen.getByRole("option", { name: "Value" }));
+    expect(screen.queryByRole("button", { name: /Pick a 1Password item/ })).toBeNull();
+    // Only the device's own path is asked, never this window's host.
+    expect(fetch).not.toHaveBeenCalled();
+    expect(session).toHaveBeenCalledWith(
+      "http://127.0.0.1/api/thread-secrets/paired",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it.each(["https://evil.test", "http://evil.test", undefined])(
     "asks no other computer (%s)",
     async (serverUrl) => {

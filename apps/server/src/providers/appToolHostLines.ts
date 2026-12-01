@@ -88,12 +88,22 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
 };
 
 /**
- * A coordinator's `octant_threads` also starts worker threads. It is the one
- * line with a variant, chosen by whether the offered schema's operations
- * include `start`, so the text changes only when the role does.
+ * Two lines have a variant, each chosen by an operation the offered schema
+ * lists, so the text changes only when the tool's definition does. A
+ * coordinator's `octant_threads` also starts worker threads.
  */
 const COORDINATOR_THREADS_LINE =
   "As this Project's coordinator, start worker threads with octant_threads, and see and message the Project's other threads with it.";
+
+/**
+ * Where `octant_credential` takes thread secrets, a password manager's value is
+ * asked for in Octant's card rather than read with the manager's own command
+ * line: that command line's approval appears only on this computer's screen,
+ * and the person may be at a paired device (maintainer decision, 2026-12-01).
+ * Guidance only: nothing refuses or rewrites such a command.
+ */
+const THREAD_SECRETS_CREDENTIAL_LINE =
+  "Use octant_credential for a credential the person holds; for a password manager's value (op read, op run), ask with request-secret and run with run-with-secret, not the manager's command line, whose approval shows only on this computer.";
 
 function offersOperation(tool: OfferedAppTool, operation: string): boolean {
   const schema = tool.inputSchema;
@@ -109,6 +119,8 @@ function offersOperation(tool: OfferedAppTool, operation: string): boolean {
 function lineFor(tool: OfferedAppTool): string | undefined {
   if (tool.name === "octant_threads" && offersOperation(tool, "start"))
     return COORDINATOR_THREADS_LINE;
+  if (tool.name === "octant_credential" && offersOperation(tool, "request-secret"))
+    return THREAD_SECRETS_CREDENTIAL_LINE;
   return GUIDE_LINES[tool.name];
 }
 

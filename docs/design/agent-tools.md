@@ -32,7 +32,8 @@ tools from plugins or MCP servers the person added are not listed.
   the tools they are offered. A line says when, not how, and promises no
   approval that differs by access level; it is sent only while its tool is
   offered, its text does not change with the tool's operations (a
-  coordinator's `octant_threads` has its own line), and lines are sorted by
+  coordinator's `octant_threads`, and an `octant_credential` that takes thread
+  secrets, each have their own line), and lines are sorted by
   tool name so the cached prefix survives. Octant Harness describes each tool
   once: its guide (`nativeHarnessToolGuide`) adds only the lines a turn did not
   already carry, and its own `diagnostics` and `skill`. The Canvas delivery

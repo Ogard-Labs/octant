@@ -1,5 +1,9 @@
 import { useCallback, useSyncExternalStore } from "react";
 import {
+  createPairedThreadSecretsClient,
+  type PairedThreadSecretsPort,
+} from "@octant/client-runtime/paired-thread-secrets-client";
+import {
   createThreadSecretsClient,
   type ThreadSecretAction,
   type ThreadSecretReply,
@@ -13,6 +17,8 @@ import type { ThreadSecretsView } from "@octant/contracts/thread-secrets";
 import { waitUntilDocumentVisible } from "../polling/documentVisibility";
 
 const REFRESH_MS = 1_000;
+/** As often as the phone reads them: each read is a request over the device's session. */
+const PAIRED_REFRESH_MS = 2_000;
 const LONGEST_RETRY_MS = 15_000;
 
 export interface ThreadSecretsState {
@@ -23,19 +29,29 @@ export interface ThreadSecretsState {
 
 const NOTHING: ThreadSecretsState = { view: { requests: [], active: [] }, unavailable: false };
 
+/** Where a thread's secrets are read and answered: this window's own host, or a host this device acts as the person on. */
+interface ThreadSecretsSource {
+  readonly read: ThreadSecretsClient["read"];
+  readonly execute: ThreadSecretsClient["execute"];
+  /** Absent on a device: a linked store's names stay with its computer. */
+  readonly browse: ThreadSecretsClient["browse"] | undefined;
+  readonly refreshMs: number;
+}
+
 /** One thread's secrets, read once for every surface that shows them. */
 class ThreadSecretsFeed {
-  readonly #client: ThreadSecretsClient;
+  readonly #client: ThreadSecretsSource;
   readonly #threadId: string;
   readonly #listeners = new Set<() => void>();
   #state = NOTHING;
   #abort: AbortController | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #wait = REFRESH_MS;
+  #wait: number;
 
-  constructor(client: ThreadSecretsClient, threadId: string) {
+  constructor(client: ThreadSecretsSource, threadId: string) {
     this.#client = client;
     this.#threadId = threadId;
+    this.#wait = client.refreshMs;
   }
 
   get state(): ThreadSecretsState {
@@ -62,12 +78,15 @@ class ThreadSecretsFeed {
     }
   }
 
-  browse(
+  async browse(
     requestId: string,
     step: SecretStoreBrowseStep,
     signal: AbortSignal,
   ): Promise<SecretStoreBrowseResult> {
-    return this.#client.browse({ threadId: this.#threadId, requestId, step }, signal);
+    const browse = this.#client.browse;
+    return browse === undefined
+      ? { status: "unavailable" }
+      : browse({ threadId: this.#threadId, requestId, step }, signal);
   }
 
   #stop(): void {
@@ -91,7 +110,7 @@ class ThreadSecretsFeed {
     try {
       const view = await this.#client.read(this.#threadId, signal);
       if (signal.aborted) return;
-      this.#wait = REFRESH_MS;
+      this.#wait = this.#client.refreshMs;
       this.#set({ view, unavailable: false });
     } catch {
       if (signal.aborted) return;
@@ -110,24 +129,30 @@ const feeds = new Map<string, ThreadSecretsFeed>();
 
 export interface ThreadSecretsPort extends ThreadSecretsState {
   readonly send: (command: ThreadSecretAction) => Promise<ThreadSecretReply>;
-  /** Names in the store linked on this computer, for one waiting card. */
-  readonly browse: (
-    requestId: string,
-    step: SecretStoreBrowseStep,
-    signal: AbortSignal,
-  ) => Promise<SecretStoreBrowseResult>;
+  /** Names in the store linked on this computer, for one waiting card; absent on a device. */
+  readonly browse:
+    | ((
+        requestId: string,
+        step: SecretStoreBrowseStep,
+        signal: AbortSignal,
+      ) => Promise<SecretStoreBrowseResult>)
+    | undefined;
 }
 
-/** One thread's secret cards and active secrets, from this window's own host. */
-export function useThreadSecrets(input: {
+export interface ThreadSecretsInput {
   readonly threadId: string;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
-}): ThreadSecretsPort {
-  const { threadId, serverUrl, windowCapability } = input;
+  /** A host this device acts as the person on: its cards are read and answered there instead. */
+  readonly paired?: PairedThreadSecretsPort | undefined;
+}
+
+/** One thread's secret cards and active secrets, from this window's own host or a paired one. */
+export function useThreadSecrets(input: ThreadSecretsInput): ThreadSecretsPort {
+  const { threadId, serverUrl, windowCapability, paired } = input;
   const subscribe = useCallback(
     (listener: () => void) => {
-      const feed = feedOf(threadId, serverUrl, windowCapability);
+      const feed = feedOf({ threadId, serverUrl, windowCapability, paired });
       if (feed === undefined) return () => undefined;
       const { key, value } = feed;
       feeds.set(key, value);
@@ -136,50 +161,81 @@ export function useThreadSecrets(input: {
         if (leave()) feeds.delete(key);
       };
     },
-    [threadId, serverUrl, windowCapability],
+    [threadId, serverUrl, windowCapability, paired],
   );
   const state = useSyncExternalStore(
     subscribe,
-    () => feeds.get(keyOf(threadId, serverUrl, windowCapability))?.state ?? NOTHING,
+    () => feeds.get(keyOf({ threadId, serverUrl, windowCapability, paired }))?.state ?? NOTHING,
   );
+  const current = () => feedOf({ threadId, serverUrl, windowCapability, paired });
   const send = async (command: ThreadSecretAction): Promise<ThreadSecretReply> => {
-    const feed = feedOf(threadId, serverUrl, windowCapability);
+    const feed = current();
     return feed === undefined ? { status: "gone" } : feed.value.execute(command);
   };
-  const browse: ThreadSecretsPort["browse"] = async (requestId, step, signal) => {
-    const feed = feedOf(threadId, serverUrl, windowCapability);
-    return feed === undefined
-      ? { status: "unavailable" }
-      : feed.value.browse(requestId, step, signal);
-  };
+  const browse: ThreadSecretsPort["browse"] =
+    paired !== undefined
+      ? undefined
+      : async (requestId, step, signal) => {
+          const feed = current();
+          return feed === undefined
+            ? { status: "unavailable" }
+            : feed.value.browse(requestId, step, signal);
+        };
   return { ...state, send, browse };
 }
 
-function keyOf(
-  threadId: string,
-  serverUrl: string | undefined,
-  windowCapability: string | undefined,
-): string {
-  return JSON.stringify([threadId, serverUrl, windowCapability]);
+// A session's port has no address to key by, so each is told apart by itself.
+const pairedKeys = new WeakMap<PairedThreadSecretsPort, number>();
+let pairedPorts = 0;
+
+function keyOf({ threadId, serverUrl, windowCapability, paired }: ThreadSecretsInput): string {
+  if (paired === undefined) return JSON.stringify([threadId, serverUrl, windowCapability]);
+  let key = pairedKeys.get(paired);
+  if (key === undefined) {
+    pairedPorts += 1;
+    key = pairedPorts;
+    pairedKeys.set(paired, key);
+  }
+  return JSON.stringify([threadId, "paired", key]);
 }
 
 function feedOf(
-  threadId: string,
-  serverUrl: string | undefined,
-  windowCapability: string | undefined,
+  input: ThreadSecretsInput,
 ): { readonly key: string; readonly value: ThreadSecretsFeed } | undefined {
-  if (serverUrl === undefined || windowCapability === undefined) return undefined;
-  const key = keyOf(threadId, serverUrl, windowCapability);
+  const { threadId, serverUrl, windowCapability, paired } = input;
+  const key = keyOf(input);
   const value = feeds.get(key);
   if (value !== undefined) return { key, value };
+  if (paired !== undefined)
+    return { key, value: new ThreadSecretsFeed(pairedSource(paired), threadId) };
+  if (serverUrl === undefined || windowCapability === undefined) return undefined;
   try {
     const client = createThreadSecretsClient({
       baseUrl: serverUrl,
       windowCapability,
       fetch: (...request) => globalThis.fetch(...request),
     });
-    return { key, value: new ThreadSecretsFeed(client, threadId) };
+    return { key, value: new ThreadSecretsFeed({ ...client, refreshMs: REFRESH_MS }, threadId) };
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A device answers a card and does nothing else here: revoking and forgetting
+ * stay with the host's own window, and the host's path for a device takes
+ * neither. Built here rather than with the session's other clients, so a first
+ * load carries none of it.
+ */
+function pairedSource(port: PairedThreadSecretsPort): ThreadSecretsSource {
+  const client = createPairedThreadSecretsClient(port);
+  return {
+    read: client.read,
+    execute: async (command) =>
+      command.kind === "answer"
+        ? client.answer(command.threadId, command.answer)
+        : { status: "not-taken" },
+    browse: undefined,
+    refreshMs: PAIRED_REFRESH_MS,
+  };
 }
