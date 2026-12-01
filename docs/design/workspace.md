@@ -3113,9 +3113,12 @@ ordinary Chat turn
 on that thread. Navigator changes nothing by itself; it asks. Told to nudge a
 thread, stop one, or change how the app looks or behaves, it raises a card
 above its composer, labelled **Navigator asks**, with the thread and the exact
-message, or the setting with its value now and the value asked for. **Send**,
-**Stop thread** or **Change setting** does it as the person; **Decline** ends
-the ask (maintainer decision, 2026-12-01). The settings it may ask about are
+message, or the setting with its value now and the value asked for. Asked to
+start work, the card names the Project, the new thread's title and its first
+message, and the thread starts on the model and access level a new thread in
+that Project gets. **Send**, **Stop thread**, **Start thread** or **Change
+setting** does it as the person; **Decline** ends the ask (maintainer
+decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no

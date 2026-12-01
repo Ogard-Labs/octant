@@ -3263,7 +3263,8 @@ Navigator is one host-owned conversation, opened as an app-wide popover that sho
 - Navigator steers and changes settings only by asking: `octant_navigator` raises a card for a message into a thread, a stop, or a change to an app setting, and only the person's confirm acts, as their window, through the thread's own send or Stop or the shell's settings command (maintainer decision, 2026-12-01).
 - The settings Navigator may read and ask to change are a closed list for appearance and thread behaviour; access levels, limits on agents, grants, provider launch settings, updates, modes, the profile and its own model stay with the person in Settings.
 - Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01).
-- Starting a thread from Navigator, and acting without a card under an access level, are the [Bots](#bots) decision and are not built.
+- Navigator starts a thread only by asking: the card names the Project, the title and the first message, and a confirm starts one thread on the mode's default model at the level a new thread in that Project gets; Navigator names no model and no level (maintainer request, 2026-12-01).
+- Starting several threads from one ask, following up after a turn ends, and acting without a card under an access level are the [Bots](#bots) decision and are not built.
 - The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
 - The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads, drawn by the window.
 - Navigator's composer takes `#thread` mentions under the composer's ordinary reach.

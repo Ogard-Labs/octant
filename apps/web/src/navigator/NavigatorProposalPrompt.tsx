@@ -102,9 +102,11 @@ export function NavigatorProposalPrompt(props: {
   const where =
     action.kind === "change-setting"
       ? undefined
-      : action.projectTitle === undefined
-        ? action.threadTitle
-        : `${action.threadTitle} · ${action.projectTitle}`;
+      : action.kind === "start-thread"
+        ? `${action.title} · ${action.projectTitle}`
+        : action.projectTitle === undefined
+          ? action.threadTitle
+          : `${action.threadTitle} · ${action.projectTitle}`;
   return (
     <OctantApprovalCard
       actions={
@@ -140,7 +142,7 @@ export function NavigatorProposalPrompt(props: {
       summary={summary(action)}
     >
       {where === undefined ? null : <p className="approval-row__code">{where}</p>}
-      {action.kind === "message-thread" ? (
+      {action.kind === "message-thread" || action.kind === "start-thread" ? (
         <p className="approval-row__code">{action.message}</p>
       ) : null}
       {action.kind === "change-setting" ? (
@@ -159,6 +161,8 @@ function summary(action: NavigatorProposal["action"]): string {
       return "Send this message to a thread?";
     case "stop-thread":
       return "Stop this thread?";
+    case "start-thread":
+      return "Start a thread in this Project?";
     case "change-setting":
       return `Change the setting ${action.setting}?`;
   }
@@ -170,6 +174,8 @@ function detail(action: NavigatorProposal["action"]): string {
       return "It is sent as your own message and starts a turn there, at that thread's own level.";
     case "stop-thread":
       return "Its running turn stops, with the agents it started.";
+    case "start-thread":
+      return "It starts with the model and access level a new thread in this Project gets, and this is its first message.";
     case "change-setting":
       return "It changes for the whole app. You can change it back in Settings.";
   }
@@ -181,6 +187,8 @@ function confirmLabel(action: NavigatorProposal["action"]): string {
       return "Send";
     case "stop-thread":
       return "Stop thread";
+    case "start-thread":
+      return "Start thread";
     case "change-setting":
       return "Change setting";
   }

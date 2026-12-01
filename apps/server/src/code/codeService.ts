@@ -2372,6 +2372,99 @@ export class CodeService {
     return next;
   }
 
+  /**
+   * The command that creates a thread on a Code Project's current checkout as
+   * New thread does there: at the Project's own access level, falling back to
+   * Settings, never a level a caller names.
+   */
+  async #projectThreadCommand(
+    authenticatedWindowId: WindowId,
+    input: {
+      readonly project: Extract<Project, { readonly type: "code" }>;
+      readonly title: string;
+      readonly model: NonNullable<CodeSettings["defaultModel"]>;
+      readonly settings: CodeSettings;
+    },
+  ): Promise<{ readonly kind: "create-code-thread"; readonly thread: CodeThread }> {
+    const { project, settings } = input;
+    const prepared = await this.execute(authenticatedWindowId, {
+      kind: "prepare-code-project-checkout",
+      projectId: project.id,
+    });
+    if (prepared.kind !== "checkout-prepared")
+      throw this.#failure("unavailable", "The Project checkout is unavailable.");
+    const head = prepared.checkout.head;
+    const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
+    const timestamp = this.#clock();
+    const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
+    return {
+      kind: "create-code-thread",
+      thread: decodeCodeThread({
+        id: this.#uuid(),
+        projectId: project.id,
+        title: input.title,
+        ...input.model,
+        bindingRevisionId: prepared.bindingRevisionId,
+        repositoryId: prepared.checkout.repositoryId,
+        checkoutId: prepared.checkout.id,
+        lifecycle: "active",
+        executionPolicy: posture.executionPolicy,
+        ...(posture.autoApprove ? { autoApprove: true } : {}),
+        permissionPersistence: settings.defaultPermissionPersistence,
+        deliveryTarget: {
+          branchIntent: head.kind === "detached" ? "HEAD" : base,
+          proposedBaseBranch: base,
+          remoteName: "origin",
+          proposedBaseRepository: `local/${project.name}`,
+          outcomeKind: "local-implementation",
+          confirmedAt: timestamp,
+        },
+        version: 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }),
+    };
+  }
+
+  /**
+   * Starts a thread in a Code Project for a caller that names only the
+   * Project and a title: it gets the default Code model and the level a new
+   * thread there gets, on the Project's current checkout. Refused for a window
+   * that cannot open the Project and when no default Code model is set.
+   */
+  async startProjectThread(
+    authenticatedWindowId: WindowId,
+    input: { readonly projectId: ProjectId; readonly title: string },
+  ): Promise<CodeThread> {
+    if (
+      isRoutineHostScope(authenticatedWindowId) ||
+      !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
+    ) {
+      throw this.#failure("unauthorized", "This window cannot start a thread in that Project.");
+    }
+    const project = this.#persistence.readProject?.(input.projectId);
+    if (project?.type !== "code" || project.lifecycle !== "active") {
+      throw this.#failure("unavailable", "The Code Project is unavailable.");
+    }
+    const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
+    if (settings.defaultModel === undefined) {
+      throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
+    }
+    const created = await this.execute(
+      authenticatedWindowId,
+      await this.#projectThreadCommand(authenticatedWindowId, {
+        project,
+        title: input.title,
+        model: settings.defaultModel,
+        settings,
+      }),
+    );
+    if (created.kind !== "thread-created") {
+      throw this.#failure("unavailable", "The thread could not be started.");
+    }
+    return created.thread;
+  }
+
   async execute(
     authenticatedWindowId: WindowId,
     input: unknown,
@@ -2484,44 +2577,12 @@ export class CodeService {
             "unavailable",
             "No ready Code model was selected for this Project. Check its provider access and configured models.",
           );
-        const prepared = await this.execute(authenticatedWindowId, {
-          kind: "prepare-code-project-checkout",
-          projectId,
+        command = await this.#projectThreadCommand(authenticatedWindowId, {
+          project,
+          title: project.name,
+          model,
+          settings,
         });
-        if (prepared.kind !== "checkout-prepared")
-          throw this.#failure("unavailable", "The Project checkout is unavailable.");
-        const head = prepared.checkout.head;
-        const base =
-          head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
-        const timestamp = this.#clock();
-        const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
-        command = {
-          kind: "create-code-thread",
-          thread: decodeCodeThread({
-            id: this.#uuid(),
-            projectId,
-            title: project.name,
-            ...model,
-            bindingRevisionId: prepared.bindingRevisionId,
-            repositoryId: prepared.checkout.repositoryId,
-            checkoutId: prepared.checkout.id,
-            lifecycle: "active",
-            executionPolicy: posture.executionPolicy,
-            ...(posture.autoApprove ? { autoApprove: true } : {}),
-            permissionPersistence: settings.defaultPermissionPersistence,
-            deliveryTarget: {
-              branchIntent: head.kind === "detached" ? "HEAD" : base,
-              proposedBaseBranch: base,
-              remoteName: "origin",
-              proposedBaseRepository: `local/${project.name}`,
-              outcomeKind: "local-implementation",
-              confirmedAt: timestamp,
-            },
-            version: 1,
-            createdAt: timestamp,
-            updatedAt: timestamp,
-          }),
-        };
       }
       if (command.kind === "create-managed-code-thread") {
         if (this.#managedThreadCreation === undefined) {

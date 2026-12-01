@@ -6528,9 +6528,10 @@ it creates a worker thread, under the rules in
   thread, Navigator's included, is ever listed or read.
 - **Navigator asks before it steers (maintainer decision, 2026-12-01).**
   Navigator's own tool, `octant_navigator`, is offered on the same turns. Its
-  operations ask and never act: `message-thread` and `stop-thread` name a
-  thread by a reference `list` returned, and `change-setting` names an app
-  setting and its new value. Each shows the person a card above Navigator's
+  asking operations never act by themselves: `message-thread` and
+  `stop-thread` name a thread by a reference `list` returned, `start-thread`
+  names a Project, and `change-setting` names an app setting and its new
+  value. Each shows the person a card above Navigator's
   composer with what the host resolved (the thread's title and Project and
   the exact message, or the setting with its value now and the value asked
   for), and the tool call waits. Only a confirm acts, and it acts as the
@@ -6548,6 +6549,15 @@ it creates a worker thread, under the rules in
   reads threads in every Project, so text planted in one could ask it to
   steer another; with the person reading the exact words before they are
   sent, that text reaches no thread on Navigator's word.
+  `start-thread` names a Work or Code Project the window reaches
+  (`list-projects` returns them), the thread's first message, and optionally a
+  title; the card shows all three. A confirm starts one thread there as the
+  window that confirmed, on the default model of that mode and at the access
+  level a new thread in that Project gets, on the Project's current checkout
+  for Code, and sends the message as its first turn. Navigator names no model
+  and no level, so it cannot start a thread above what the person would get
+  by pressing New thread. With no default model set for that mode, nothing
+  starts and the answer says so. The tool is told the new thread's reference.
   `open-thread` and `open-settings` ask for nothing, because showing changes
   nothing: the host holds the request for the window that sent the turn, that
   window takes it once and opens the thread or the Settings page through its

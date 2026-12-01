@@ -156,6 +156,8 @@ export const NAVIGATOR_TOOL_NAME = "octant_navigator";
 
 /** The longest message Navigator may ask to send into a thread. */
 export const MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH = 8_000;
+/** The longest title Navigator may give a thread it asks to start. */
+export const MAX_NAVIGATOR_THREAD_TITLE_LENGTH = 120;
 /** How much of a setting's value a card shows; the host holds the whole value. */
 export const MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH = 2_000;
 /** How many Navigator proposals may wait on the person at once, host-wide. */
@@ -184,6 +186,16 @@ export const NavigatorProposalAction = Schema.Union([
     message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
   }),
   Schema.Struct({ kind: Schema.Literal("stop-thread"), ...NavigatorProposalThread }),
+  Schema.Struct({
+    kind: Schema.Literal("start-thread"),
+    /** The Work or Code Project the thread would start in, as the host resolved it. */
+    projectId: GuidString,
+    projectTitle: NonEmptyTrimmedString,
+    mode: Schema.Literals(["work", "code"]),
+    title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
+    /** The thread's first message. */
+    message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
+  }),
   Schema.Struct({
     kind: Schema.Literal("change-setting"),
     /** The setting's key in the app's settings. */

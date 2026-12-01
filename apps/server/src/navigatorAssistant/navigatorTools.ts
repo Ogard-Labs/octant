@@ -1,6 +1,7 @@
 import {
   MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH,
   MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH,
+  MAX_NAVIGATOR_THREAD_TITLE_LENGTH,
   NAVIGATOR_TOOL_NAME,
   SettingsSectionId,
   decodeSettingsDeepLink,
@@ -47,6 +48,13 @@ export interface NavigatorThreadTarget {
   readonly projectTitle?: string;
 }
 
+/** A Project a new thread could start in. */
+export interface NavigatorProjectTarget {
+  readonly projectId: string;
+  readonly title: string;
+  readonly mode: "work" | "code";
+}
+
 export interface NavigatorToolsInput {
   readonly windowId: WindowId;
   /** Navigator's own conversation, where the card is shown. */
@@ -80,6 +88,21 @@ export interface NavigatorToolsInput {
   }) => void;
   /** What Navigator's conversation has read from outside, for the card to say. */
   readonly outsideContent: () => ApprovalOutsideContent | undefined;
+  /** The Work and Code Projects the window that sent this turn can reach now. */
+  readonly listProjects: () => ReadonlyArray<NavigatorProjectTarget>;
+  /**
+   * Starts a thread in a Project as the window that confirmed, on the model
+   * and access level a new thread there gets, and sends its first message.
+   */
+  readonly startThread: (input: {
+    readonly windowId: WindowId;
+    readonly projectId: string;
+    readonly title: string;
+    readonly prompt: string;
+  }) => Promise<
+    | { readonly status: "started"; readonly threadId: string; readonly messageSent: boolean }
+    | { readonly status: "not-started"; readonly message: string }
+  >;
   /**
    * Asks the window that sent this turn to show a thread or a Settings page.
    * False when that window already has too many unshown requests.
@@ -94,6 +117,8 @@ const OPERATIONS = [
   "change-setting",
   "open-thread",
   "open-settings",
+  "list-projects",
+  "start-thread",
 ] as const;
 
 const NOT_SHOWN_YET = "Their window has not shown what you already asked it to open.";
@@ -104,6 +129,7 @@ const HELP = [
   "stop-thread takes reference and, once confirmed, stops that thread's running turn and the helpers it started.",
   "read-settings returns the app settings you may ask to change, each with its value now.",
   "change-setting takes setting (a key read-settings returned) and value (the whole new value as JSON); the answer says when the value does not fit the setting.",
+  `list-projects returns the Projects a thread can start in. start-thread takes project (an id list-projects returned), message (the thread's first message) and optionally title (at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters); once confirmed, one thread starts there on the model and access level a new thread in that Project gets, and the answer gives its reference for octant_threads. One call starts one thread.`,
   "open-thread takes reference and shows that thread in the person's window; open-settings takes section and shows that Settings page. Neither asks, since showing changes nothing; use them when the person asks to see something.",
   "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; open the page with open-settings instead of asking.",
 ].join(" ");
@@ -112,7 +138,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
   name: NAVIGATOR_TOOL_NAME,
   // The detail is in `help`, so the turn's standing prompt carries only this.
   description:
-    "Act for the person in Octant. message-thread and stop-thread (reference from octant_threads list) and change-setting (a key read-settings returned) show them a card and wait; nothing happens unless they confirm, and a decline is final. open-thread and open-settings show a thread or a Settings page in their window at once. Call help first.",
+    "Act for the person in Octant. message-thread and stop-thread (reference from octant_threads list), start-thread (a project list-projects returned) and change-setting (a key read-settings returned) show them a card and wait; nothing happens unless they confirm, and a decline is final. open-thread and open-settings show a thread or a Settings page in their window at once. Call help first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -126,13 +152,20 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
       message: {
         type: "string",
         maxLength: MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH,
-        description: "For message-thread: the message, in the words the thread should read.",
+        description:
+          "For message-thread and start-thread: the message, in the words the thread should read.",
       },
       setting: {
         type: "string",
         description: "For change-setting: the setting's key.",
       },
       value: { description: "For change-setting: the new value." },
+      project: { type: "string", description: "For start-thread: a Project id." },
+      title: {
+        type: "string",
+        maxLength: MAX_NAVIGATOR_THREAD_TITLE_LENGTH,
+        description: "For start-thread: the new thread's title.",
+      },
       section: {
         type: "string",
         enum: [...SettingsSectionId.literals],
@@ -229,6 +262,92 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
         return refused("The tool input is invalid.");
       }
       const { operation, reference, message, setting, section } = fields;
+
+      if (operation === "list-projects") {
+        return {
+          result: {
+            status: "ok",
+            projects: input
+              .listProjects()
+              .map(({ projectId, title, mode }) => ({ project: projectId, title, mode })),
+          },
+        };
+      }
+
+      if (operation === "start-thread") {
+        const project = input
+          .listProjects()
+          .find((candidate) => candidate.projectId === fields.project);
+        if (project === undefined) {
+          return refused(
+            "That Project cannot be reached. Call list-projects for the ones that can.",
+          );
+        }
+        if (
+          typeof message !== "string" ||
+          message.trim().length === 0 ||
+          message.length > MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH
+        ) {
+          return refused(
+            `message is required, at most ${String(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)} characters.`,
+          );
+        }
+        const prompt = message.trim();
+        const named = typeof fields.title === "string" ? fields.title.trim() : "";
+        if (named.length > MAX_NAVIGATOR_THREAD_TITLE_LENGTH) {
+          return refused(
+            `title is at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters.`,
+          );
+        }
+        // Untitled, a thread is named by how its first message begins, as one
+        // a person starts is.
+        const title =
+          named.length > 0 ? named : prompt.length <= 60 ? prompt : `${prompt.slice(0, 57)}…`;
+        let started: { readonly threadId: string; readonly messageSent: boolean } | undefined;
+        const outcome = await propose(
+          {
+            kind: "start-thread",
+            projectId: project.projectId,
+            projectTitle:
+              project.title.trim().length === 0 ? "Untitled Project" : project.title.trim(),
+            mode: project.mode,
+            title,
+            message: prompt,
+          },
+          async (windowId) => {
+            const still = input
+              .listProjects()
+              .some((candidate) => candidate.projectId === project.projectId);
+            if (!still) {
+              return { status: "not-applied", message: "That Project can no longer be reached." };
+            }
+            const result = await input.startThread({
+              windowId,
+              projectId: project.projectId,
+              title,
+              prompt,
+            });
+            if (result.status === "not-started") {
+              return { status: "not-applied", message: result.message };
+            }
+            started = result;
+            return { status: "applied" };
+          },
+          signal,
+        );
+        if (outcome.status === "confirmed" && started !== undefined) {
+          return {
+            result: {
+              status: "confirmed",
+              reference: `${started.threadId}@${project.projectId}`,
+              message: started.messageSent
+                ? "The person confirmed. The thread started with your message; wait on it or read it with octant_threads."
+                : "The person confirmed and the thread exists, but its first message was not sent. Ask to send it with message-thread.",
+            },
+          };
+        }
+        return answer(outcome, "The thread started.");
+      }
 
       if (operation === "open-settings") {
         let target: SettingsDeepLink;

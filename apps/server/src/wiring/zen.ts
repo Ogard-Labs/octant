@@ -69,7 +69,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
   Pick<ChatWiring, "chatService" | "contributeChatTools" | "navigatorAssistantBindings"> &
-  Pick<WorkWiring, "workTurnService" | "sendThreadTurn"> &
+  Pick<WorkWiring, "workTurnService" | "sendThreadTurn" | "startProjectThread"> &
   Pick<
     FoundationsWiring,
     "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict"
@@ -98,6 +98,7 @@ export function wireZen(deps: ZenDependencies) {
     navigatorStopSlot,
     onWindowRevoked,
     sendThreadTurn,
+    startProjectThread,
     isPairedDeviceScope,
     isRestrictedDeviceScope,
     resolveThreadStrict,
@@ -439,6 +440,21 @@ export function wireZen(deps: ZenDependencies) {
         },
         outsideContent: () => readApprovalOutsideContent(persistence.connection, String(thread.id)),
         requestOpen: (target) => navigatorOpens.request(windowId, target),
+        listProjects: () => {
+          const host = hostSiblingThreadsSlot.currentHost();
+          if (host === undefined) return [];
+          return persistence
+            .readProjects()
+            .flatMap((project) =>
+              project.type !== "chat" &&
+              project.lifecycle === "active" &&
+              host.windowCanReachProject(windowId, project)
+                ? [{ projectId: String(project.id), title: project.name, mode: project.type }]
+                : [],
+            );
+        },
+        startThread: ({ windowId: confirming, projectId, title, prompt }) =>
+          startProjectThread({ windowId: String(confirming), projectId, title, prompt }),
       });
     },
     { results: "host-answers" },

@@ -37,6 +37,7 @@ import {
   decodeProviderSessionId,
   decodeThreadMessageQueueScope,
   decodeThreadWorkingDirectory,
+  decodeProjectId,
   decodeWindowId,
   decodeWorkThreadId,
   decodeWorkTurnId,
@@ -2191,6 +2192,97 @@ export function wireWork(deps: WorkDependencies) {
         (result.state === "running" || result.state === "waiting")
       );
     };
+    /**
+     * Starts a thread in a Work or Code Project as the window that asked and
+     * sends it its first message. The caller names the Project, a title and
+     * the message; the model and the access level are what New thread gives
+     * in that Project, so nothing a caller says can start a thread above it.
+     */
+    const startProjectThread = async (input: {
+      readonly windowId: string;
+      readonly projectId: string;
+      readonly title: string;
+      readonly prompt: string;
+    }): Promise<
+      | {
+          readonly status: "started";
+          readonly mode: "work" | "code";
+          readonly threadId: string;
+          /** False when the thread exists and its first message did not go. */
+          readonly messageSent: boolean;
+        }
+      | { readonly status: "not-started"; readonly message: string }
+    > => {
+      const notStarted = (message: string) => ({ status: "not-started" as const, message });
+      try {
+        const window = decodeWindowId(input.windowId);
+        const project = persistence.readProject(decodeProjectId(input.projectId));
+        if (project === undefined || project.lifecycle !== "active" || project.type === "chat") {
+          return notStarted("That Project is unavailable.");
+        }
+        if (project.type === "code") {
+          if (codeService.startProjectThread === undefined) {
+            return notStarted("Starting a Code thread is unavailable.");
+          }
+          const thread = await codeService.startProjectThread(window, {
+            projectId: project.id,
+            title: input.title,
+          });
+          return {
+            status: "started",
+            mode: "code",
+            threadId: String(thread.id),
+            messageSent: await sendSideTaskTurn({
+              windowId: input.windowId,
+              mode: "code",
+              threadId: String(thread.id),
+              prompt: input.prompt,
+            }),
+          };
+        }
+        const settings = workThreadProjection.settings();
+        if (
+          settings?.defaultProviderInstanceId === undefined ||
+          settings.defaultModelId === undefined
+        ) {
+          return notStarted("Choose a default Work model in Settings first.");
+        }
+        const binding = project.bindingHistory.at(-1);
+        if (binding === undefined) return notStarted("That Project has no folder yet.");
+        const threadId = randomUUID();
+        // No level is named, so the thread takes the Project's own.
+        const created = await workThreadServiceWithWorkflows.execute(window, {
+          kind: "create-work-thread",
+          threadId,
+          projectId: project.id,
+          title: input.title,
+          providerInstanceId: settings.defaultProviderInstanceId,
+          modelId: settings.defaultModelId,
+          hostId: LOCAL_HOST_ID,
+          bindingRevisionId: binding.revisionId,
+        });
+        if (!("kind" in created) || created.kind !== "thread-created") {
+          return notStarted("The thread could not be started.");
+        }
+        return {
+          status: "started",
+          mode: "work",
+          threadId,
+          messageSent: await sendSideTaskTurn({
+            windowId: input.windowId,
+            mode: "work",
+            threadId,
+            prompt: input.prompt,
+          }),
+        };
+      } catch (error) {
+        return notStarted(
+          error instanceof Error && error.message.trim().length > 0
+            ? error.message
+            : "The thread could not be started.",
+        );
+      }
+    };
     followUpCreation.current = {
       chat: chatService,
       work: workThreadServiceWithWorkflows,
@@ -2842,6 +2934,7 @@ export function wireWork(deps: WorkDependencies) {
     });
     return {
       sendThreadTurn: sendSideTaskTurn,
+      startProjectThread,
       canOpenWorkOrCodeThread,
       fileMentionRoutes,
       fileMentionService,

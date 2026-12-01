@@ -24,6 +24,13 @@ const target: NavigatorThreadTarget = {
   projectTitle: "Octant",
 };
 
+const project = {
+  projectId: "a0000000-0000-4000-8000-000000000001",
+  title: "Octant",
+  mode: "code",
+} as const;
+const newThread = "c0000000-0000-4000-8000-000000000009";
+
 function harness() {
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
   const state = {
@@ -31,10 +38,12 @@ function harness() {
     settings: { ...defaultShellSettings(), streamReplies: true } as ShellSettings,
     version: 3,
     takesTurn: true,
+    starts: true,
   };
   const sent: Array<{ windowId: string; threadId: string; prompt: string }> = [];
   const stopped: string[] = [];
   const opened: NavigatorOpenTarget[] = [];
+  const startedThreads: Array<Record<string, string>> = [];
   const tools = createNavigatorTools({
     windowId,
     threadId: navigatorThread,
@@ -64,6 +73,13 @@ function harness() {
       state.version += 1;
     },
     outsideContent: () => undefined,
+    listProjects: () => (state.reachable ? [project] : []),
+    startThread: async (start) => {
+      startedThreads.push({ ...start, windowId: String(start.windowId) });
+      return state.starts
+        ? { status: "started", threadId: newThread, messageSent: true }
+        : { status: "not-started", message: "Choose a default Code model in Settings first." };
+    },
     requestOpen: (open) => {
       if (opened.length >= 2) return false;
       opened.push(open);
@@ -79,7 +95,7 @@ function harness() {
     if (proposal === undefined) throw new Error("No proposal is waiting.");
     return proposal;
   };
-  return { call, proposals, state, sent, stopped, opened, waiting };
+  return { call, proposals, state, sent, stopped, opened, startedThreads, waiting };
 }
 
 describe("Navigator's tool", () => {
@@ -232,6 +248,77 @@ describe("Navigator's tool", () => {
       await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" }),
     ).toMatchObject({ kind: "navigator-proposal-not-applied" });
     expect(state.version).toBe(3);
+    expect((await asked).result).toMatchObject({ status: "not-applied" });
+  });
+
+  it("starts one thread in a Project only after the person confirms, and hands back its reference", async () => {
+    const { call, proposals, startedThreads, waiting } = harness();
+
+    expect((await call({ operation: "list-projects" })).result).toEqual({
+      status: "ok",
+      projects: [{ project: project.projectId, title: "Octant", mode: "code" }],
+    });
+    const prompt =
+      `Find out why the upload test is flaky. ${"Look at every retry. ".repeat(4)}`.trim();
+    const asked = call({ operation: "start-thread", project: project.projectId, message: prompt });
+    const proposal = await waiting();
+
+    expect(startedThreads).toEqual([]);
+    expect(proposal.action).toMatchObject({
+      kind: "start-thread",
+      projectId: project.projectId,
+      projectTitle: "Octant",
+      mode: "code",
+      title: `${prompt.slice(0, 57)}…`,
+      message: prompt,
+    });
+    await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" });
+
+    // The host is given the Project, a title and the message: no model, no level.
+    expect(startedThreads).toEqual([
+      {
+        windowId: String(windowId),
+        projectId: project.projectId,
+        title: `${prompt.slice(0, 57)}…`,
+        prompt,
+      },
+    ]);
+    expect((await asked).result).toMatchObject({
+      status: "confirmed",
+      reference: `${newThread}@${project.projectId}`,
+    });
+  });
+
+  it("starts nothing in a Project the window cannot reach, and says why when the host cannot start one", async () => {
+    const unreachable = harness();
+    unreachable.state.reachable = false;
+    expect(
+      await unreachable.call({
+        operation: "start-thread",
+        project: project.projectId,
+        message: "Go.",
+      }),
+    ).toMatchObject({ result: { status: "refused" }, isError: true });
+    expect(unreachable.proposals.list(windowId)).toEqual([]);
+
+    const noModel = harness();
+    noModel.state.starts = false;
+    const asked = noModel.call({
+      operation: "start-thread",
+      project: project.projectId,
+      message: "Go.",
+      title: "Flaky upload",
+    });
+    const proposal = await noModel.waiting();
+    expect(
+      await noModel.proposals.decide(windowId, {
+        proposalId: proposal.proposalId,
+        decision: "confirm",
+      }),
+    ).toEqual({
+      kind: "navigator-proposal-not-applied",
+      message: "Choose a default Code model in Settings first.",
+    });
     expect((await asked).result).toMatchObject({ status: "not-applied" });
   });
 

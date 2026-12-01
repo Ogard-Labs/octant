@@ -1518,6 +1518,7 @@ export function startOctantServer(
       workTurnService,
       workflowService,
       sendThreadTurn,
+      startProjectThread,
     } = yield* wireWork({
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -1799,6 +1800,7 @@ export function startOctantServer(
         resolveThreadStrict,
         sendThreadTurn,
         siblingThreadsService,
+        startProjectThread,
         contributeChatTools,
         chatService,
         githubExtensionSnapshot,

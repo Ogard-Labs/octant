@@ -117,6 +117,25 @@ describe("what Navigator asks to do", () => {
     expect(await screen.findByText("The thread could not be stopped.")).toBeInTheDocument();
   });
 
+  it("shows the Project, the title and the first message of a thread Navigator asks to start", async () => {
+    const navigator = client([
+      proposal({
+        kind: "start-thread",
+        projectId: "cc000000-0000-4000-8000-000000000003",
+        projectTitle: "Octant",
+        mode: "code",
+        title: "Flaky upload test",
+        message: "Find out why the upload test is flaky.",
+      }),
+    ]);
+    prompt(navigator);
+
+    expect(await screen.findByText("Start a thread in this Project?")).toBeInTheDocument();
+    expect(screen.getByText("Flaky upload test · Octant")).toBeInTheDocument();
+    expect(screen.getByText("Find out why the upload test is flaky.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start thread" })).toBeInTheDocument();
+  });
+
   it("shows nothing for an ask raised in another conversation", async () => {
     const navigator = client([
       proposal(message, { threadId: "cc000000-0000-4000-8000-000000000099" }),
