@@ -13,7 +13,7 @@ import {
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
 
@@ -35,6 +35,45 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("overlaps independent Windows reads and preserves the observed checkout state", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "edited.txt"), "worktree change\n");
+    git(repository, "add", "--", "edited.txt");
+    const previous = await new GitObservationPort(confinedOptions()).observe(repository);
+    expect(previous.status).toBe("ready");
+
+    const requests: Array<readonly string[]> = [];
+    const head = Promise.withResolvers<void>();
+    const patch = Promise.withResolvers<void>();
+    const windows = recordingPort(
+      (args) => requests.push(args),
+      async (args) => {
+        if (args.includes("--verify")) await head.promise;
+        if (args.includes("diff") && !args.includes("--numstat")) await patch.promise;
+        return undefined;
+      },
+      "win32",
+    ).observe(repository);
+    try {
+      await vi.waitFor(() => {
+        expect(requests.some((args) => args.includes("--verify"))).toBe(true);
+        expect(requests.some((args) => args.includes("status"))).toBe(true);
+      });
+      head.resolve();
+      await vi.waitFor(() => {
+        expect(requests.some((args) => args.includes("diff") && !args.includes("--numstat"))).toBe(
+          true,
+        );
+        expect(requests.some((args) => args.includes("--numstat"))).toBe(true);
+      });
+    } finally {
+      head.resolve();
+      patch.resolve();
+      await windows;
+    }
+    expect(await windows).toEqual(previous);
+  });
+
   it("observes exact checkout state without mutating the repository", async () => {
     const root = temporaryDirectory();
     const repository = join(root, "repository");
@@ -840,38 +879,47 @@ function observationPortWithNumstat(stdout: string): GitObservationPort {
  */
 function recordingPort(
   onCall: (args: readonly string[]) => void,
-  override: (args: readonly string[]) => { exitCode: number; stdout: string } | undefined = () =>
-    undefined,
+  override: (
+    args: readonly string[],
+  ) =>
+    | { exitCode: number; stdout: string }
+    | undefined
+    | Promise<{ exitCode: number; stdout: string } | undefined> = () => undefined,
+  platform?: NodeJS.Platform,
 ): GitObservationPort {
-  return new GitObservationPort(confinedOptions(), {
-    realpath,
-    execFile: (file, args, environment, signal) =>
-      new Promise((resolve) => {
+  return new GitObservationPort(
+    {
+      ...confinedOptions(),
+      ...(platform === undefined ? {} : { platform }),
+    },
+    {
+      realpath,
+      execFile: async (file, args, environment, signal) => {
         onCall(args);
-        const replaced = override(args);
-        if (replaced !== undefined) {
-          resolve(replaced);
-          return;
-        }
-        nodeExecFile(
-          file,
-          [...args],
-          {
-            encoding: "buffer",
-            env: environment,
-            shell: false,
-            signal,
-            maxBuffer: 2 * 1024 * 1024,
-          },
-          (error, stdoutBytes) => {
-            resolve({
-              exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
-              stdout: stdoutBytes.toString("utf8"),
-            });
-          },
-        );
-      }),
-  });
+        const replaced = await override(args);
+        if (replaced !== undefined) return replaced;
+        return new Promise((resolve) => {
+          nodeExecFile(
+            file,
+            [...args],
+            {
+              encoding: "buffer",
+              env: environment,
+              shell: false,
+              signal,
+              maxBuffer: 2 * 1024 * 1024,
+            },
+            (error, stdoutBytes) => {
+              resolve({
+                exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
+                stdout: stdoutBytes.toString("utf8"),
+              });
+            },
+          );
+        });
+      },
+    },
+  );
 }
 
 /**

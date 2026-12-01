@@ -234,6 +234,7 @@ export class GitObservationPort {
       return { status: "unavailable" };
     }
     const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
+    const overlapReads = this.#confinement.platform === "win32";
     try {
       const top = await run(["rev-parse", "--show-toplevel"]);
       if (
@@ -241,14 +242,29 @@ export class GitObservationPort {
         (await this.#dependencies.realpath(top.stdout.trim())) !== checkoutRoot
       )
         return { status: "unavailable" };
-      const headResult = await run(["rev-parse", "--verify", "HEAD"]);
+      const readHead = () => run(["rev-parse", "--verify", "HEAD"]);
+      const readBranch = () => run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      const readStatus = () =>
+        run([
+          "status",
+          "--porcelain=v1",
+          "-z",
+          `--untracked-files=${options.untrackedFiles ?? "normal"}`,
+        ]);
+      // The checkout is verified above. These read-only queries can overlap
+      // on Windows, where starting a Git process accounts for much of their
+      // latency. Git already runs with optional locks disabled.
+      const initial = overlapReads
+        ? await Promise.all([readHead(), readBranch(), readStatus()])
+        : undefined;
+      const headResult = initial?.[0] ?? (await readHead());
       const resolvedOid =
         headResult.exitCode === 0 &&
         /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(headResult.stdout.trim())
           ? headResult.stdout.trim()
           : undefined;
       if (headResult.exitCode === 0 && resolvedOid === undefined) return { status: "failed" };
-      const symbolic = await run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      const symbolic = initial?.[1] ?? (await readBranch());
       const branchName =
         symbolic.exitCode === 0 && symbolic.stdout.trim() ? symbolic.stdout.trim() : undefined;
       if (branchName === undefined && symbolic.exitCode !== 1) return { status: "failed" };
@@ -265,12 +281,7 @@ export class GitObservationPort {
       } else {
         head = { kind: "branch", name: branchName, oid: resolvedOid };
       }
-      const statusResult = await run([
-        "status",
-        "--porcelain=v1",
-        "-z",
-        `--untracked-files=${options.untrackedFiles ?? "normal"}`,
-      ]);
+      const statusResult = initial?.[2] ?? (await readStatus());
       if (statusResult.exitCode !== 0) return { status: "failed" };
       const statusEntries = parseStatus(statusResult.stdout);
       if (!statusEntries) return { status: "failed" };
@@ -288,28 +299,25 @@ export class GitObservationPort {
           return { status: "failed" };
         baseline = emptyTree;
       }
-      const diffResult = await run([
-        "diff",
-        "--no-ext-diff",
-        "--no-color",
-        ...whitespaceArguments(options),
-        baseline,
-        "--",
-      ]);
+      const readDiff = () =>
+        run([
+          "diff",
+          "--no-ext-diff",
+          "--no-color",
+          ...whitespaceArguments(options),
+          baseline,
+          "--",
+        ]);
+      const readNumstat = () =>
+        run(["diff", "--numstat", "-z", "--no-ext-diff", "--no-color", baseline, "--"]);
+      const differences = overlapReads ? await Promise.all([readDiff(), readNumstat()]) : undefined;
+      const diffResult = differences?.[0] ?? (await readDiff());
       if (diffResult.exitCode !== 0) return { status: "failed" };
       const diff = boundUtf8(diffResult.stdout, this.#maxDiffBytes);
       // Numstat is the same baseline as the unified diff, in the same
       // observation: path counts come from porcelain, line totals from this
       // compact listing, so a truncated patch cannot undercount the summary.
-      const numstatResult = await run([
-        "diff",
-        "--numstat",
-        "-z",
-        "--no-ext-diff",
-        "--no-color",
-        baseline,
-        "--",
-      ]);
+      const numstatResult = differences?.[1] ?? (await readNumstat());
       if (numstatResult.exitCode !== 0) return { status: "failed" };
       const lineCounts = parseNumstat(numstatResult.stdout);
       if (!lineCounts) return { status: "failed" };
