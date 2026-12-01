@@ -1,4 +1,5 @@
 import { PassThrough, Writable } from "node:stream";
+import { MAX_PROVIDER_ATTACHMENT_BASE64_BYTES } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   AcpFailure,
@@ -521,6 +522,49 @@ describe("ACP protocol boundary", () => {
       expect(failure.kind).toBe("protocol");
       expect(failure.message).not.toContain("prompt");
     }
+  });
+
+  it("reads an agent's replay of the largest attachment Octant sends, however the line is split", async () => {
+    const { client, stdout } = transport();
+    let transportFailure: unknown;
+    void client.exited.catch((error: unknown) => (transportFailure = error));
+    const replayed: AcpServerNotification[] = [];
+    client.onNotification((message) => replayed.push(message));
+    // An agent repeats a prompt's image back in one `user_message_chunk` line,
+    // in the turn that sent it and again when the session is loaded.
+    const data = "A".repeat(MAX_PROVIDER_ATTACHMENT_BASE64_BYTES);
+    const line = Buffer.from(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "session-1",
+          update: {
+            sessionUpdate: "user_message_chunk",
+            content: { type: "image", mimeType: "image/png", data },
+          },
+        },
+      })}\n`,
+    );
+    for (let offset = 0; offset < line.length; offset += 65_536) {
+      stdout.write(line.subarray(offset, offset + 65_536));
+    }
+    await vi.waitFor(() => expect(replayed).toHaveLength(1));
+
+    expect(transportFailure).toBeUndefined();
+    await client.close();
+  });
+
+  it("fails a line longer than the largest attachment Octant sends could make it", async () => {
+    const { client, stdout } = transport();
+    const exited = client.exited;
+    const chunk = Buffer.alloc(1_048_576, "A");
+    const chunks = Math.ceil(MAX_PROVIDER_ATTACHMENT_BASE64_BYTES / chunk.length) + 2;
+    for (let sent = 0; sent < chunks; sent += 1) stdout.write(chunk);
+
+    const failure = await failureOf(exited);
+    expect(failure.kind).toBe("protocol");
+    expect(failure.message).toBe("ACP message exceeded the line limit.");
   });
 
   it("keeps the transport open past a repeated response and a session update it cannot read", async () => {

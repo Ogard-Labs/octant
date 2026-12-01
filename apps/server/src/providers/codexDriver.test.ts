@@ -2164,6 +2164,7 @@ describe("Codex thread and turn lifecycle", () => {
     expect(f.calls.find(({ method }) => method === "thread/resume")?.input).toEqual({
       threadId: "thread-existing",
       config: workOff,
+      excludeTurns: true,
     });
     // Work shares Code's shell at the thread's level, so nothing switches it off.
     expect(f.calls.find(({ method }) => method === "thread/start")?.input).not.toHaveProperty([
@@ -2231,6 +2232,7 @@ describe("Codex thread and turn lifecycle", () => {
     expect(f.calls.find(({ method }) => method === "thread/resume")?.input).toEqual({
       threadId: "thread-existing",
       config: chatOff,
+      excludeTurns: true,
     });
     expect(f.calls.find(({ method }) => method === "turn/start")?.input).toMatchObject({
       environments: [],
@@ -2346,6 +2348,11 @@ describe("Codex thread and turn lifecycle", () => {
           "skills",
         ]);
       }
+      // Not measured on a release this old, so it is not asked to leave turns out.
+      expect(
+        f.calls.find((call) => call.method === "thread/resume")?.input,
+        mode,
+      ).not.toHaveProperty("excludeTurns");
       await acquired.close();
     }
 
@@ -2421,9 +2428,12 @@ describe("Codex thread and turn lifecycle", () => {
       }),
     );
     expect(valid.resumeCursor).toEqual({ driverKind: "codex", value: "thread-existing" });
+    // Octant reads none of a resumed thread's stored turns, and one holding a
+    // screenshot answers past the transport's line bound.
     expect(f.calls.find(({ method }) => method === "thread/resume")?.input).toEqual({
       threadId: "thread-existing",
       config: { web_search: "disabled", skills: { config: [] } },
+      excludeTurns: true,
     });
     for (const resumeCursor of [
       { driverKind: "opencode" as const, value: "thread-existing" },

@@ -1236,6 +1236,154 @@ describe("a turn parked on a usage limit after the thread moved to another accou
   });
 });
 
+describe("a Code turn parked because its saved session could not be resumed", () => {
+  const now = thread.createdAt;
+  const projectId = "92000000-0000-4000-8000-000000000030";
+  const bindingRevisionId = "92000000-0000-4000-8000-000000000031";
+  const checkoutId = "92000000-0000-4000-8000-000000000032";
+  const operationId = "92000000-0000-4000-8000-000000000033";
+  const repositoryId = `repo_${"c".repeat(64)}`;
+  const binding = { canonicalRoot: "/workspace/project" };
+  const scope = { mode: "code", threadId } as const;
+  const frame = (sequence: number, event: object) =>
+    Schema.decodeUnknownSync(EventEnvelope)({
+      eventId: randomUUID(),
+      globalSequence: sequence,
+      aggregateType: "code-operation",
+      aggregateId: operationId,
+      aggregateVersion: sequence,
+      eventName: "code.operation-event-recorded@1",
+      eventVersion: 1,
+      hostId: "local",
+      correlationId: operationId,
+      actor: { kind: "local-user", actorId: windowId },
+      occurredAt: now,
+      payload: { threadId, operationId, cursor: sequence, occurredAt: now, event },
+    });
+  const started = frame(1, {
+    kind: "conversation-turn-started",
+    providerInstanceId: thread.providerInstanceId,
+    modelId: thread.modelId,
+    sessionId: operationId,
+    prompt: { contentId: checkoutId, digest: "a".repeat(64), byteLength: 8 },
+  });
+  const parked = (category?: string) =>
+    frame(2, {
+      kind: "operation-state",
+      state: "waiting",
+      ...(category === undefined
+        ? {}
+        : { failure: { category, message: "Codex thread is no longer available for resume." } }),
+    });
+  const portWith = (frames: ReadonlyArray<ReturnType<typeof frame>>) =>
+    createThreadMessageQueuePort({
+      ...setup().deps,
+      journal: { replayAggregate: () => frames },
+      persistence: {
+        ...setup().deps.persistence,
+        readProject: () =>
+          decodeProject({
+            id: projectId,
+            name: "Project",
+            type: "code",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            binding,
+            bindingHistory: [
+              {
+                revisionId: bindingRevisionId,
+                revision: 1,
+                currentBinding: binding,
+                actor: { kind: "local-user", actorId: windowId },
+                changedAt: now,
+              },
+            ],
+            codeAccessPersistence: "current-session",
+          }),
+        readCodeThread: () =>
+          decodeCodeThread({
+            id: threadId,
+            projectId,
+            bindingRevisionId,
+            title: "Parked work",
+            lifecycle: "active",
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            checkoutId,
+            repositoryId,
+            executionPolicy: "approval-gated",
+            permissionPersistence: "current-session",
+            deliveryTarget: {
+              branchIntent: "feature/parked-work",
+              remoteName: "origin",
+              proposedBaseRepository: "octant/octant",
+              proposedBaseBranch: "main",
+              outcomeKind: "local-implementation",
+              confirmedAt: now,
+            },
+          }),
+        readCodeRuntimeWorks: () => [
+          {
+            work: decodeCodeRuntimeWork({
+              id: operationId,
+              threadId,
+              kind: "provider-turn",
+              state: "waiting",
+              updatedAt: now,
+            }),
+            firstSequence: 1,
+          },
+        ],
+        readCodeCheckout: () =>
+          decodeCodeCheckoutIdentity({
+            id: checkoutId,
+            repositoryId,
+            kind: "plain-folder",
+            availability: "available",
+            head: { kind: "none" },
+            observedAt: now,
+          }),
+      },
+    });
+  const inspection = { scope, windowId, intent: "dispatch" } as const;
+  const settlement = {
+    scope,
+    messageId: decodeThreadQueueMessageId(operationId),
+    codeOperationId: decodeCodeOperationId(operationId),
+  };
+
+  it.each(["stale", "tools-changed"])(
+    "reads the turn as ended and failed, so the queue is held for review and not stuck behind it (%s)",
+    async (category) => {
+      const port = portWith([started, parked(category)]);
+
+      const inspected = await port.inspect(inspection);
+      expect(inspected).toMatchObject({
+        status: "ready",
+        tail: { id: operationId, status: "failed" },
+      });
+      // Sending the next message would be refused the same way, so the queue
+      // does not pass this failure by itself.
+      expect(inspected).not.toHaveProperty(["tail", "ordinaryFailure"]);
+      expect(await port.reconcile(settlement)).toEqual({ status: "failed" });
+    },
+  );
+
+  it("still reads a turn waiting on the person as running", async () => {
+    const port = portWith([started, parked()]);
+
+    expect(await port.inspect(inspection)).toMatchObject({ status: "busy" });
+    expect(await port.reconcile(settlement)).toEqual({ status: "accepted" });
+  });
+});
+
 describe("a Chat attempt parked on a usage limit after the thread moved to another account", () => {
   it("lets the next Chat message dispatch once the hand-off released the parked attempt", async () => {
     const { deps } = setup();

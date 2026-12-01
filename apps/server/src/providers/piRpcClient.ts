@@ -98,7 +98,18 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   const requestTimeoutMs = options.limits?.requestTimeoutMs ?? 30_000;
   const pending = new Map<string, Pending>();
   const listeners = new Set<(event: PiRpcEvent) => void>();
-  let input = Buffer.alloc(0);
+  // The unfinished line's pieces, joined once at its newline: joining on
+  // every chunk copied a long line again for each piece that arrived.
+  let unfinishedLine: Buffer[] = [];
+  let unfinishedLineBytes = 0;
+  /**
+   * The largest message this host wrote. A line may run that much past
+   * `lineBytes`, because Pi repeats a prompt back in `message_start`,
+   * `message_end` and `agent_end`: Pi 1.6.0 answered a prompt with a 1.5 MB
+   * image in three lines of about 2 MB, which a flat bound read as a broken
+   * stream and ended the session.
+   */
+  let largestSentBytes = 0;
   let sequence = 0;
   let terminal = false;
   let writeQueue = Promise.resolve();
@@ -135,7 +146,8 @@ export function makePiRpcClient(options: Options): PiRpcClient {
     }
     pending.clear();
     listeners.clear();
-    input = Buffer.alloc(0);
+    unfinishedLine = [];
+    unfinishedLineBytes = 0;
     if (failure === undefined) resolveExited();
     else rejectExited(failure);
   };
@@ -151,7 +163,7 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   }
 
   function onEnd(): void {
-    if (input.length > 0) protocol();
+    if (unfinishedLineBytes > 0) protocol();
     else finish();
   }
 
@@ -199,17 +211,27 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   }
 
   function onData(chunk: Buffer | string): void {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    input = Buffer.concat([input, bytes]);
+    let rest = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     while (!terminal) {
-      const newline = input.indexOf(0x0a);
+      const lineLimit = lineBytes + largestSentBytes;
+      const newline = rest.indexOf(0x0a);
       if (newline === -1) {
-        if (input.length > lineBytes) protocol();
+        if (rest.length > 0) {
+          unfinishedLine.push(rest);
+          unfinishedLineBytes += rest.length;
+        }
+        if (unfinishedLineBytes > lineLimit) protocol();
         return;
       }
-      let line = input.subarray(0, newline);
-      input = input.subarray(newline + 1);
-      if (line.length > lineBytes) return protocol();
+      const end = rest.subarray(0, newline);
+      let line =
+        unfinishedLineBytes === 0
+          ? end
+          : Buffer.concat([...unfinishedLine, end], unfinishedLineBytes + end.length);
+      unfinishedLine = [];
+      unfinishedLineBytes = 0;
+      rest = rest.subarray(newline + 1);
+      if (line.length > lineLimit) return protocol();
       if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
       if (line.length === 0) return protocol();
       try {
@@ -223,6 +245,7 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   const write = (message: unknown): Promise<void> => {
     if (terminal) return Promise.reject(new PiRpcFailure("closed", "Pi RPC transport closed."));
     const serialized = `${JSON.stringify(message)}\n`;
+    largestSentBytes = Math.max(largestSentBytes, Buffer.byteLength(serialized));
     writeQueue = writeQueue.then(
       () =>
         new Promise<void>((resolve, reject) => {

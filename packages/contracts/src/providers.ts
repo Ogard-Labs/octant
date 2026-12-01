@@ -274,6 +274,13 @@ const ProviderAttachmentBytes = Schema.declare(
     input.byteLength > 0 &&
     input.byteLength <= MAX_PROVIDER_ATTACHMENT_BYTES,
 );
+/**
+ * The largest single attachment a turn hands a provider, as the base64 text a
+ * provider's protocol carries it in. A transport that bounds a message leaves
+ * this much room for one attachment.
+ */
+export const MAX_PROVIDER_ATTACHMENT_BASE64_BYTES =
+  Math.ceil(MAX_PROVIDER_ATTACHMENT_BYTES / 3) * 4;
 function isBoundedProviderJsonValue(value: unknown, depth: number, active: Set<object>): boolean {
   if (value === null || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);

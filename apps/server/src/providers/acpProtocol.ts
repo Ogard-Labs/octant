@@ -1,3 +1,4 @@
+import { MAX_PROVIDER_ATTACHMENT_BASE64_BYTES } from "@octant/contracts";
 import { Schema, SchemaTransformation } from "effect";
 import type { Readable, Writable } from "node:stream";
 const decode = <A, I>(schema: Schema.Codec<A, I>) => Schema.decodeUnknownSync(schema);
@@ -489,7 +490,13 @@ export interface AcpClient {
 }
 
 const DEFAULT_LIMITS: AcpLimits = {
-  lineBytes: 1_048_576,
+  // 1 MiB for what an agent says of its own, and room for one attachment of
+  // the largest size Octant sends, in base64. An agent repeats a prompt's
+  // image back as one `user_message_chunk` line: Mistral Vibe 3.1.5 does in
+  // the turn that sent it, and it and OpenCode 2.4.2 do again on
+  // `session/load`, in a new process that was sent nothing. At a flat 1 MiB a
+  // 6 MB screenshot ended the transport, and with it the turn or the resume.
+  lineBytes: 1_048_576 + MAX_PROVIDER_ATTACHMENT_BASE64_BYTES,
   pendingRequests: 64,
   queuedMessages: 256,
   requestTimeoutMs: 15_000,
@@ -585,7 +592,10 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
   const answered = (id: RpcId) => {
     if (awaitingClient.delete(id)) rearmIdle();
   };
-  let input = Buffer.alloc(0);
+  // The line being received is kept as the chunks it arrived in and joined
+  // once: joining on every chunk copies a 35 MB line hundreds of times over.
+  let unfinishedLine: Buffer[] = [];
+  let unfinishedLineBytes = 0;
   let nextId = 1;
   let terminal = false;
   let dispatchScheduled = false;
@@ -649,7 +659,8 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
     }
     deliverStderr();
     removeListeners();
-    input = Buffer.alloc(0);
+    unfinishedLine = [];
+    unfinishedLineBytes = 0;
     queue.length = 0;
     dispatchScheduled = false;
     notificationListeners.clear();
@@ -670,7 +681,7 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
   const failProtocol = (message: string) => finish(new AcpFailure("protocol", message));
 
   function onStdoutEnd() {
-    if (input.length > 0) {
+    if (unfinishedLineBytes > 0) {
       failProtocol("ACP sent an incomplete JSON-RPC line.");
       return;
     }
@@ -970,21 +981,31 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
 
   function onStdoutData(chunk: Buffer | string) {
     if (terminal) return;
-    input = Buffer.concat([input, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
+    let rest = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     while (!terminal) {
-      const newline = input.indexOf(10);
+      const newline = rest.indexOf(10);
       if (newline < 0) {
-        if (input.length - (input.at(-1) === 13 ? 1 : 0) > limits.lineBytes) {
+        if (rest.length === 0) return;
+        unfinishedLine.push(rest);
+        unfinishedLineBytes += rest.length;
+        // A carriage return ending the chunk may be the line's own ending.
+        if (unfinishedLineBytes - (rest.at(-1) === 13 ? 1 : 0) > limits.lineBytes) {
           failProtocol("ACP message exceeded the line limit.");
         }
         return;
       }
-      if (newline - (newline > 0 && input.at(newline - 1) === 13 ? 1 : 0) > limits.lineBytes) {
+      const end = rest.subarray(0, newline);
+      const line =
+        unfinishedLineBytes === 0
+          ? end
+          : Buffer.concat([...unfinishedLine, end], unfinishedLineBytes + end.length);
+      unfinishedLine = [];
+      unfinishedLineBytes = 0;
+      rest = rest.subarray(newline + 1);
+      if (line.length - (line.at(-1) === 13 ? 1 : 0) > limits.lineBytes) {
         failProtocol("ACP message exceeded the line limit.");
         return;
       }
-      const line = input.subarray(0, newline);
-      input = input.subarray(newline + 1);
       processLine(line);
     }
   }

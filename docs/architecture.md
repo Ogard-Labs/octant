@@ -8552,7 +8552,16 @@ ls-remote` against the thread's remote and the GitHub reads they already
   runtime work whose state is `failed`. A turn that was interrupted, stopped,
   cancelled or cut off by a restart, one whose end is unconfirmed, and a
   message whose delivery is unknown are not ordinary failures and hold the
-  queue. A clean restart is one that cut nothing of the queue: every message
+  queue. A Code turn parked because the provider refused to resume the
+  thread's saved session (its journaled failure category is `stale` or
+  `tools-changed`) has ended although its runtime work stays `waiting` for
+  the person's choice: the queue reads it as a failed turn that is not an
+  ordinary failure, so a message it dispatched leaves the queue with that
+  turn and the queue holds for review, where the next message would be
+  refused the same way. Read as a running turn, as every other `waiting`
+  turn is, it kept the queue behind it for good while the composer, which
+  already read it as ended, queued each new message (observed 2026-11-30
+  after a Codex resume was refused). A clean restart is one that cut nothing of the queue: every message
   was still queued, none dispatching or accepted, and the queue was not
   paused, held, or already past its one continuation. Its hold stays visible
   and lifts by itself once the window or paired device each message waits

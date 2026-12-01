@@ -8,6 +8,13 @@ import {
 } from "./codexProtocol";
 
 export const CODEX_RPC_LIMITS = {
+  /**
+   * The longest line Codex may send of its own. A line may also run as long
+   * as the largest message this host sent on top of that, because Codex
+   * repeats a turn's input back in `item/started` and `item/completed`: with
+   * codex-cli 0.172.0 a 1.5 MB screenshot came back as two 2 MB lines, which a
+   * flat bound read as a broken stream and ended every thread on the process.
+   */
   lineBytes: 1_048_576,
   pendingRequests: 64,
   queuedNotifications: 256,
@@ -120,7 +127,11 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
   const notificationListeners = new Set<(message: CodexServerNotification) => void>();
   const requestListeners = new Set<(message: CodexServerRequest) => void>();
   const dispatchQueue: QueuedMessage[] = [];
-  let input = Buffer.alloc(0);
+  // The pieces of a line whose end has not arrived. They are joined once, at
+  // the newline: joining on every piece copied a long line over and over.
+  let unfinishedLine: Buffer[] = [];
+  let unfinishedLineBytes = 0;
+  let largestSentBytes = 0;
   let nextRequestId = 1;
   let writeQueue = Promise.resolve();
   let dispatchScheduled = false;
@@ -169,7 +180,8 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
     terminal = true;
     deliverStderr();
     removeListeners();
-    input = Buffer.alloc(0);
+    unfinishedLine = [];
+    unfinishedLineBytes = 0;
     dispatchQueue.length = 0;
     dispatchScheduled = false;
     notificationListeners.clear();
@@ -209,7 +221,7 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
   }
 
   function onStdoutEnd(): void {
-    if (input.length > 0) {
+    if (unfinishedLineBytes > 0) {
       failProtocol("Codex sent an incomplete JSON-RPC line.");
       return;
     }
@@ -345,25 +357,35 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
 
   function onStdoutData(chunk: Buffer | string): void {
     if (terminal) return;
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    input = Buffer.concat([input, bytes]);
+    let rest = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 
     while (!terminal) {
-      const newline = input.indexOf(10);
+      const lineLimit = limits.lineBytes + largestSentBytes;
+      const newline = rest.indexOf(10);
       if (newline < 0) {
-        const trailingCarriageReturn = input.at(-1) === 13 ? 1 : 0;
-        if (input.length - trailingCarriageReturn > limits.lineBytes) {
+        if (rest.length > 0) {
+          unfinishedLine.push(rest);
+          unfinishedLineBytes += rest.length;
+        }
+        const trailingCarriageReturn = unfinishedLine.at(-1)?.at(-1) === 13 ? 1 : 0;
+        if (unfinishedLineBytes - trailingCarriageReturn > lineLimit) {
           failProtocol("Codex message exceeded the line limit.");
         }
         return;
       }
-      const framingCarriageReturn = newline > 0 && input.at(newline - 1) === 13 ? 1 : 0;
-      if (newline - framingCarriageReturn > limits.lineBytes) {
+      const end = rest.subarray(0, newline);
+      const line =
+        unfinishedLineBytes === 0
+          ? end
+          : Buffer.concat([...unfinishedLine, end], unfinishedLineBytes + end.length);
+      unfinishedLine = [];
+      unfinishedLineBytes = 0;
+      rest = rest.subarray(newline + 1);
+      const framingCarriageReturn = line.at(-1) === 13 ? 1 : 0;
+      if (line.length - framingCarriageReturn > lineLimit) {
         failProtocol("Codex message exceeded the line limit.");
         return;
       }
-      const line = input.subarray(0, newline);
-      input = input.subarray(newline + 1);
       processLine(line);
     }
   }
@@ -381,6 +403,7 @@ export function makeCodexRpcClient(options: CodexRpcClientOptions): CodexRpcClie
         reject(new CodexRpcClientFailure("protocol", "Codex request could not be encoded."));
         return;
       }
+      largestSentBytes = Math.max(largestSentBytes, Buffer.byteLength(serialized));
       options.stdin.write(serialized, (error) => {
         if (error === null || error === undefined) resolve();
         else reject(new CodexRpcClientFailure("closed", "Codex transport write failed."));
