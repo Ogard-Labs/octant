@@ -92,6 +92,32 @@ describe("NavigatorPanel", () => {
     expect(navigator.commands).toEqual([{ kind: "open-conversation" }]);
   });
 
+  it("offers no composer on an existing conversation until opening has put it on the configured model", async () => {
+    const requested: string[] = [];
+    let finishOpening: () => void = () => {};
+    const navigator = {
+      ...client({}),
+      execute: () =>
+        new Promise<{ kind: "conversation-opened"; snapshot: NavigatorAssistantSnapshot }>(
+          (resolve) => {
+            finishOpening = () =>
+              resolve({ kind: "conversation-opened", snapshot: navigatorSnapshot() });
+          },
+        ),
+    };
+
+    render(<Harness client={navigator} conversation={navigatorConversation(requested)} />);
+
+    // The host already holds a conversation, but a turn sent now could still
+    // run on the model it had before this open changes it.
+    expect(await screen.findByText("Opening Navigator…")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+
+    await act(async () => finishOpening());
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+  });
+
   it("opens nothing and offers no composer until a model is chosen", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();

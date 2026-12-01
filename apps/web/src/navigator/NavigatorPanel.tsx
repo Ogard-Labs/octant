@@ -115,10 +115,25 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
     configured === null
       ? undefined
       : `${String(configured.providerInstanceId)}/${String(configured.modelId)}`;
-  const open = navigator.open;
+  // Opened once per configured model, not again whenever the controller is
+  // rebuilt, so the open below can finish.
+  const openNow = useRef(navigator.open);
+  openNow.current = navigator.open;
+  // The model this panel last finished opening the conversation on. A
+  // conversation the host already holds may still be on the model it had
+  // before, so its composer waits for this open: a turn sent sooner would run
+  // on the old model under a head naming the new one.
+  const [openedFor, setOpenedFor] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (configuredKey !== undefined) void open();
-  }, [configuredKey, open]);
+    if (configuredKey === undefined) return;
+    let current = true;
+    void openNow.current().then(() => {
+      if (current) setOpenedFor(configuredKey);
+    });
+    return () => {
+      current = false;
+    };
+  }, [configuredKey]);
 
   const refresh = navigator.refresh;
   const onTurnSettled = props.onTurnSettled;
@@ -277,7 +292,10 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         <p className="navigator-panel__notice" role="status">
           This window cannot show Navigator's conversation.
         </p>
-      ) : props.opening === true || state.snapshot.threadId === null ? (
+      ) : props.opening === true ||
+        state.snapshot.threadId === null ||
+        navigator.busy ||
+        openedFor !== configuredKey ? (
         <p className="navigator-panel__notice" role="status">
           Opening Navigator…
         </p>
