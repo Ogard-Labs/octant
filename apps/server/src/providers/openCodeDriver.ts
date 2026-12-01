@@ -1469,6 +1469,30 @@ function adaptListedSession(
   };
 }
 
+/**
+ * The event stream's fetch: the subscription's abort cancels the request only
+ * while the stream is opening. Once it is open the SDK cancels its own reader
+ * on abort, and that cancel must find the body still readable. Bun's fetch
+ * errors a body whose request's signal aborts, so the cancel rejected with
+ * the abort error, outside anything that could catch it (SDK 1.18.0), and the
+ * host ended on the unhandled rejection as each OpenCode turn released its
+ * session.
+ */
+function eventStreamFetch(signal: AbortSignal): typeof fetch {
+  const open = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const opening = new AbortController();
+    const stop = () => opening.abort(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    try {
+      return await fetch(new Request(input, { ...init, signal: opening.signal }));
+    } finally {
+      signal.removeEventListener("abort", stop);
+    }
+  };
+  return Object.assign(open, { preconnect: fetch.preconnect });
+}
+
 export function makeOfficialOpenCodeClient(
   server: OpenCodeServerConnection,
   projectRoot: string,
@@ -1522,7 +1546,15 @@ export function makeOfficialOpenCodeClient(
     },
     subscribe: async (signal) =>
       adaptEventStream(
-        (await (await client()).v2.event.subscribe({ throwOnError: true, signal })).stream,
+        (
+          await (
+            await client()
+          ).v2.event.subscribe({
+            throwOnError: true,
+            signal,
+            fetch: eventStreamFetch(signal),
+          })
+        ).stream,
       ),
     createSession: async ({ model }) =>
       adaptSession(
