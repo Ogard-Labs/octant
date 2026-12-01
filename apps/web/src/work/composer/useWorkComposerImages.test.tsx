@@ -298,6 +298,83 @@ describe("useWorkComposerImages", () => {
     expectSameFiles(drafts.readImages("work-overview:a"), [kept]);
   });
 
+  it("holds a draft left mid-scale to its total, counting its settled files", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      (file) => new Promise((resolve) => finish.set(file.name, resolve)),
+    );
+    const drafts = createNewTaskDrafts();
+    let scope = "work-overview:a";
+    const { result, rerender } = renderHook(() => useWorkComposerImages(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            {children}
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      ),
+    });
+    const settled = Array.from({ length: 5 }, (_, index) =>
+      sized(`settled-${String(index)}.png`, 10 * MIB),
+    );
+    act(() => {
+      result.current.attach(settled);
+    });
+    await act(async () => {
+      for (const file of settled) finish.get(file.name)?.(file);
+      await result.current.whenScaled();
+    });
+    act(() => {
+      result.current.attach([sized("screenshot.png", 25 * MIB)]);
+    });
+    scope = "work-overview:b";
+    rerender();
+
+    await act(async () => {
+      finish.get("screenshot.png")?.(sized("screenshot.png", MIB));
+      await result.current.whenScaled();
+    });
+
+    // 50 MiB settled leaves no room for one more.
+    expectSameFiles(drafts.readImages("work-overview:a"), settled);
+  });
+
+  it("leaves a draft as another composer changed it when the one that attached a picture closed mid-scale", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation((file) =>
+      file.name === "screenshot.png"
+        ? new Promise((resolve) => finish.set(file.name, resolve))
+        : Promise.resolve(file),
+    );
+    const drafts = createNewTaskDrafts();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="work-overview:a">
+          {children}
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = renderHook(() => useWorkComposerImages(), { wrapper });
+    act(() => {
+      first.result.current.attach([sized("screenshot.png", 25 * MIB)]);
+    });
+    first.unmount();
+
+    const second = renderHook(() => useWorkComposerImages(), { wrapper });
+    const notes = sized("notes.png", MIB);
+    act(() => {
+      const [restored] = second.result.current.staged;
+      if (restored !== undefined) second.result.current.remove(restored.id);
+      second.result.current.attach([notes]);
+    });
+    await act(async () => {
+      finish.get("screenshot.png")?.(sized("screenshot.png", MIB));
+      await Promise.resolve();
+    });
+
+    expectSameFiles(drafts.readImages("work-overview:a"), [notes]);
+  });
+
   it("does not keep attachments after the draft scope changes", () => {
     const drafts = createNewTaskDrafts();
     drafts.writeImages("work-overview:a", [

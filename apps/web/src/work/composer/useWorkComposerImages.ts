@@ -100,6 +100,12 @@ function stagePersistedFiles(files: ReadonlyArray<File>): ReadonlyArray<StagedWo
 }
 
 const NO_IMAGES: ReadonlyArray<File> = [];
+
+/**
+ * Pictures any Work composer is still scaling down. A draft's total counts a
+ * file once it is settled; one still being scaled is judged when it is done.
+ */
+const scalingFiles = new WeakSet<File>();
 const emptySubscribe = () => () => {};
 
 function sameDraftFiles(left: ReadonlyArray<File>, right: ReadonlyArray<File>): boolean {
@@ -172,13 +178,17 @@ export function useWorkComposerImages(): WorkComposerImages {
     URL.revokeObjectURL(previewUrl);
   }, []);
 
-  useEffect(
-    () => () => {
+  // Whether this composer is still on screen; a scaling that finishes after
+  // it unmounts must not write the list it last held.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       for (const previewUrl of previews.current) URL.revokeObjectURL(previewUrl);
       previews.current.clear();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const attach = useCallback(
     (files: ReadonlyArray<File>): string | undefined => {
@@ -218,25 +228,32 @@ export function useWorkComposerImages(): WorkComposerImages {
         // The draft this picture was attached to; the composer may show
         // another by the time it is scaled.
         const ownerScope = scope;
+        scalingFiles.add(file);
         const scaling = fitAttachmentImage(file).then((fitted) => {
           fitting.current.delete(id);
-          if (!current.current.some((candidate) => candidate.id === id)) {
-            // Removed, or the composer moved to another draft. Only the draft
-            // it was attached to may change, and it takes the verdict here:
-            // its stored copy becomes the scaled one, or leaves when still too
-            // large, since a restored draft judges nothing again. Writing the
-            // list shown now would hand that draft another draft's files.
-            if (ownerScope !== undefined && drafts !== undefined) {
-              const stored = drafts.readImages(ownerScope);
-              if (stored.includes(file)) {
-                drafts.writeImages(
-                  ownerScope,
-                  fitted.size > MAX_WORK_ATTACHMENT_BYTES
-                    ? stored.filter((each) => each !== file)
-                    : stored.map((each) => (each === file ? fitted : each)),
-                );
-              }
-            }
+          scalingFiles.delete(file);
+          if (!mounted.current || !current.current.some((candidate) => candidate.id === id)) {
+            // Removed, moved to another draft, or this composer is gone. The
+            // list it holds is not the draft's any more, so the draft it was
+            // attached to takes the verdict on its latest stored files, by the
+            // same rules as a chip on screen: a restored draft judges nothing
+            // again.
+            if (ownerScope === undefined || drafts === undefined) return;
+            const stored = drafts.readImages(ownerScope);
+            if (!stored.includes(file)) return;
+            const others = stored.filter((each) => each !== file);
+            const refused =
+              fitted.size > MAX_WORK_ATTACHMENT_BYTES ||
+              attachmentTotalRefusal(
+                others
+                  .filter((each) => !scalingFiles.has(each))
+                  .reduce((bytes, each) => bytes + each.size, 0),
+                fitted,
+              ) !== undefined;
+            drafts.writeImages(
+              ownerScope,
+              refused ? others : stored.map((each) => (each === file ? fitted : each)),
+            );
             return;
           }
           apply((list) => {
