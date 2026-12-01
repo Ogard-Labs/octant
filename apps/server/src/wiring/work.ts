@@ -2214,6 +2214,22 @@ export function wireWork(deps: WorkDependencies) {
       | { readonly status: "not-started"; readonly message: string }
     > => {
       const notStarted = (message: string) => ({ status: "not-started" as const, message });
+      // Once the thread exists, a first send that throws (the host draining,
+      // say) is the thread's missing message, not a start that failed:
+      // reporting nothing started would leave Navigator without the thread's
+      // reference, and a retry would create a second one.
+      const sendFirstMessage = async (mode: "work" | "code", threadId: string) => {
+        try {
+          return await sendSideTaskTurn({
+            windowId: input.windowId,
+            mode,
+            threadId,
+            prompt: input.prompt,
+          });
+        } catch {
+          return false;
+        }
+      };
       try {
         const window = decodeWindowId(input.windowId);
         const project = persistence.readProject(decodeProjectId(input.projectId));
@@ -2232,12 +2248,7 @@ export function wireWork(deps: WorkDependencies) {
             status: "started",
             mode: "code",
             threadId: String(thread.id),
-            messageSent: await sendSideTaskTurn({
-              windowId: input.windowId,
-              mode: "code",
-              threadId: String(thread.id),
-              prompt: input.prompt,
-            }),
+            messageSent: await sendFirstMessage("code", String(thread.id)),
           };
         }
         const settings = workThreadProjection.settings();
@@ -2268,12 +2279,7 @@ export function wireWork(deps: WorkDependencies) {
           status: "started",
           mode: "work",
           threadId,
-          messageSent: await sendSideTaskTurn({
-            windowId: input.windowId,
-            mode: "work",
-            threadId,
-            prompt: input.prompt,
-          }),
+          messageSent: await sendFirstMessage("work", threadId),
         };
       } catch (error) {
         return notStarted(
