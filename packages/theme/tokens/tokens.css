@@ -304,7 +304,10 @@
   --oct-glass-chrome: color-mix(in srgb, var(--octant-floating) 48%, transparent);
   --oct-glass-floor: color-mix(in srgb, var(--octant-workspace) 66%, transparent);
   --oct-glass-highlight: rgba(255, 255, 255, 0.1);
+  --oct-glass-pane: rgba(40, 39, 36, 0.67);
+  --oct-glass-pane-clear: rgba(40, 39, 36, 0.56);
   --oct-glass-regular: rgba(27, 27, 27, 0.4);
+  --oct-glass-specular: rgba(255, 255, 255, 0.55);
   --oct-glass-stroke: rgba(240, 240, 240, 0.14);
   --oct-glass-stroke-strong: rgba(240, 240, 240, 0.22);
   --oct-glass-thick: color-mix(in srgb, var(--octant-floating) 56%, transparent);
@@ -447,7 +450,10 @@
   --octant-shadow-pop:
     var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
   --oct-glass-highlight: rgba(255, 255, 255, 0.85);
+  --oct-glass-pane: rgba(244, 244, 244, 0.6);
+  --oct-glass-pane-clear: rgba(244, 244, 244, 0.54);
   --oct-glass-regular: rgba(255, 255, 255, 0.42);
+  --oct-glass-specular: rgba(255, 255, 255, 0.92);
   --oct-glass-stroke: rgba(27, 27, 27, 0.1);
   --oct-glass-stroke-strong: rgba(27, 27, 27, 0.16);
   --oct-glass-thin: rgba(255, 255, 255, 0.28);
@@ -535,7 +541,10 @@
     --octant-shadow-pop:
       var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
     --oct-glass-highlight: rgba(255, 255, 255, 0.85);
+    --oct-glass-pane: rgba(244, 244, 244, 0.6);
+    --oct-glass-pane-clear: rgba(244, 244, 244, 0.54);
     --oct-glass-regular: rgba(255, 255, 255, 0.42);
+    --oct-glass-specular: rgba(255, 255, 255, 0.92);
     --oct-glass-stroke: rgba(27, 27, 27, 0.1);
     --oct-glass-stroke-strong: rgba(27, 27, 27, 0.16);
     --oct-glass-thin: rgba(255, 255, 255, 0.28);
