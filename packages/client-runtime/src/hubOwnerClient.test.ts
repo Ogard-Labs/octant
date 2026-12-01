@@ -649,6 +649,7 @@ describe("owner client unlock session", () => {
             owners: [
               listed,
               { ...listed, memberId: MEMBER_ID, name: "Tablet", requiresUnlock: true },
+              { ...listed, memberId: MEMBER_ID, name: "Laptop", windowActsAsPerson: true },
               { name: "No key" },
             ],
           })
@@ -659,8 +660,21 @@ describe("owner client unlock session", () => {
     expect(await client.owners()).toEqual({
       status: "read",
       owners: [
-        { ...listed, requiresUnlock: false },
-        { ...listed, memberId: MEMBER_ID, name: "Tablet", requiresUnlock: true },
+        { ...listed, requiresUnlock: false, windowActsAsPerson: false },
+        {
+          ...listed,
+          memberId: MEMBER_ID,
+          name: "Tablet",
+          requiresUnlock: true,
+          windowActsAsPerson: false,
+        },
+        {
+          ...listed,
+          memberId: MEMBER_ID,
+          name: "Laptop",
+          requiresUnlock: false,
+          windowActsAsPerson: true,
+        },
       ],
     });
     expect(unlock.sessions.opened).toBe(0);

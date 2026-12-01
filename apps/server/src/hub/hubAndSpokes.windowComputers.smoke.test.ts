@@ -9,16 +9,23 @@
 // Member B and the hub serve the real Code route behind the real authenticated
 // product dispatch, B's Act item read from B's real spoke link and the hub's
 // Act list from the hub's real state; only each Code service is a stand-in
-// that keeps the threads it was asked to create.
+// that keeps the threads it was asked to create. Each ask carries the note the
+// window's own host signs, as the desktop window does: where that host is an
+// owner the member lists, the window reaches the member as its person.
 
+import { randomUUID } from "node:crypto";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   decodeCodeThread,
   decodeHubWindowComputers,
+  decodeHubWindowNoteAnswer,
   decodeWindowId,
+  HubMemberId,
   type HubGrant,
   type HubWindowGuestRequest,
 } from "@octant/contracts";
+import { hubRosterSigningPayload } from "@octant/domain";
 import {
   createClientHostRegistry,
   createHostFederationLifecycle,
@@ -27,9 +34,13 @@ import {
   createHubWindowIdentityStore,
   createInMemoryClientHostRegistryStorage,
   createInMemoryDeviceKeyStore,
+  admitGuestOnSpoke,
+  createGuestSigner,
   syncHubWindowComputers,
+  type GuestSigner,
   type PinnedListenerTransportPort,
 } from "@octant/client-runtime";
+import { principalActsAsHostPerson } from "../clientPrincipal";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createCodeRouteHandler } from "../codeRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -37,7 +48,10 @@ import { hubActScopeFromHost } from "./hubActScope";
 import { createHubAdministrationRouteHandler } from "./hubAdministrationRoutes";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { publicKeyFingerprint } from "./hubCrypto";
+import { softwareAuthenticator } from "./hubOwner.test-support";
+import { signHubWindowNote } from "./hubWindowNote";
 import { createPinnedHubTransport } from "./pinnedHubTransport";
+import { createRosterSigningKeyStore } from "./rosterSigningKey";
 import {
   TailscaleCertificateService,
   createTailscaleCertificateSetting,
@@ -81,15 +95,18 @@ const thread = decodeCodeThread({
   updatedAt: now,
 });
 
-async function joinSpoke(hub: HubTestHost, spoke: HubTestHost) {
-  const minted = hub.hub.mintJoinCode({ owner: false });
+async function joinSpoke(hub: HubTestHost, spoke: HubTestHost, unlockPublicKey?: string) {
+  const minted = hub.hub.mintJoinCode({ owner: unlockPublicKey !== undefined });
   if (minted.status !== "minted") throw new Error(minted.status);
   const started = await spoke.spoke.startJoin({ code: minted.code });
   if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
   const [pending] = hub.administration.listPendingPairings();
   if (pending === undefined) throw new Error("The hub shows no pairing to approve.");
   hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await spoke.spoke.finishJoin(window);
+  const finished = await spoke.spoke.finishJoin(
+    window,
+    unlockPublicKey === undefined ? {} : { unlockPublicKey },
+  );
   if (finished.status !== "joined") throw new Error(JSON.stringify(finished));
 }
 
@@ -173,30 +190,56 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
   const lifecycle = createHostFederationLifecycle({ registry, transports, deviceKeyStore });
   const introductions: HubWindowGuestRequest[] = [];
   const dismissals = createHubWindowDismissalStore(storage);
+  const introduce = async (request: HubWindowGuestRequest) => {
+    introductions.push(request);
+    const response = await administration(
+      new Request("http://127.0.0.1/api/desktop/hub/window-guest", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-desktop-secret": secret,
+          "x-octant-window-capability": capability,
+        },
+        body: JSON.stringify(request),
+      }),
+    );
+    if (response === undefined) throw new Error("No hub administration route answered.");
+    const answer = decodeHubWindowComputers(await response.json());
+    // Main keeps a pin only for the members the host itself named.
+    pins.clear();
+    if (answer.membership === "member") {
+      for (const member of answer.members) pins.set(member.origin, member.pin);
+    }
+    return answer;
+  };
+  /** What this host answers its window's ask for a note, as the window reads it. */
+  const askNote = async (request: {
+    readonly memberId: string;
+    readonly devicePublicKey: string;
+  }) => {
+    const response = await administration(
+      new Request("http://127.0.0.1/api/desktop/hub/window-note", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-desktop-secret": secret,
+          "x-octant-window-capability": capability,
+        },
+        body: JSON.stringify(request),
+      }),
+    );
+    if (response === undefined) throw new Error("No hub administration route answered.");
+    return decodeHubWindowNoteAnswer(await response.json());
+  };
+  const note = async (request: { readonly memberId: string; readonly devicePublicKey: string }) => {
+    const answer = await askNote(request);
+    return answer.status === "signed" ? answer.note : undefined;
+  };
   const sync = async () => {
     const outcome = await syncHubWindowComputers({
-      introduce: async (request) => {
-        introductions.push(request);
-        const response = await administration(
-          new Request("http://127.0.0.1/api/desktop/hub/window-guest", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-octant-desktop-secret": secret,
-              "x-octant-window-capability": capability,
-            },
-            body: JSON.stringify(request),
-          }),
-        );
-        if (response === undefined) throw new Error("No hub administration route answered.");
-        const answer = decodeHubWindowComputers(await response.json());
-        // Main keeps a pin only for the members the host itself named.
-        pins.clear();
-        if (answer.membership === "member") {
-          for (const member of answer.members) pins.set(member.origin, member.pin);
-        }
-        return answer;
-      },
+      introduce,
+      // As the desktop window does: a fresh note from this host before each ask.
+      windowNote: note,
       transport,
       registry,
       deviceKeyStore,
@@ -213,7 +256,18 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
     await lifecycle.sync();
     return outcome;
   };
-  return { sync, registry, transports, lifecycle, introductions, dismissals };
+  return {
+    sync,
+    registry,
+    transports,
+    lifecycle,
+    introductions,
+    dismissals,
+    introduce,
+    askNote,
+    note,
+    transport,
+  };
 }
 
 /** A host's Code route as production builds it, over a Code service that keeps the threads it starts. */
@@ -955,4 +1009,453 @@ describe("a desktop window on a hub member", () => {
     ).toBe(false);
     expect(windowDevices(b, fingerprint).every((device) => device.state === "revoked")).toBe(true);
   }, 60_000);
+});
+
+type ProductDispatch = NonNullable<Parameters<typeof startHubTestHost>[0]["productDispatch"]>;
+const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
+
+/** A product surface that records, for each request, which device asked and whether it was the person. */
+function personRecorder() {
+  const handed: Array<{ readonly deviceId: string; readonly asPerson: boolean }> = [];
+  const productDispatch: ProductDispatch = async (handoff) => {
+    handed.push({
+      deviceId: String(handoff.principal.deviceId),
+      asPerson: principalActsAsHostPerson(handoff.principal),
+    });
+    return Response.json({});
+  };
+  return { handed, productDispatch };
+}
+
+/**
+ * A hub, the laptop whose desktop window this is, and Studio. The laptop joins
+ * with an owner code and an unlock key when `laptopIsOwner`, so the hub lists
+ * it as its first owner and Studio's person can confirm it too.
+ */
+async function startOwnerWindowWorld(input: { readonly laptopIsOwner: boolean }) {
+  const network = new HubTestNetwork();
+  const onHub = personRecorder();
+  const onStudio = personRecorder();
+  const hub = await startHubTestHost({
+    name: "Mac mini",
+    address: "100.101.102.103",
+    network,
+    cleanups,
+    productDispatch: onHub.productDispatch,
+  });
+  const a = await startHubTestHost({
+    name: "Laptop",
+    address: "100.101.102.104",
+    network,
+    cleanups,
+  });
+  const b = await startHubTestHost({
+    name: "Studio",
+    address: "100.101.102.105",
+    network,
+    cleanups,
+    productDispatch: onStudio.productDispatch,
+  });
+  hub.hub.enable(window);
+  const authenticator = softwareAuthenticator();
+  await joinSpoke(hub, a, input.laptopIsOwner ? authenticator.publicKey : undefined);
+  await joinSpoke(hub, b);
+  /** Studio's person confirms the laptop as an owner, by name and both fingerprints. */
+  const listLaptop = () =>
+    b.spoke.addOwners(
+      [
+        {
+          memberId: decodeMemberId(a.hostId),
+          identityKeyFingerprint: publicKeyFingerprint(a.hostPublicKey),
+          unlockKeyFingerprint: authenticator.fingerprint,
+        },
+      ],
+      window,
+    );
+  return { network, hub, a, b, onHub, onStudio, listLaptop };
+}
+
+function windowOf(desktop: ReturnType<typeof desktopWindow>) {
+  const [asked] = desktop.introductions;
+  if (asked === undefined) throw new Error("The window asked for no introduction.");
+  return {
+    memberId: String(asked.memberId),
+    fingerprint: publicKeyFingerprint(asked.devicePublicKey),
+  };
+}
+
+function deviceOf(member: HubTestHost, fingerprint: string): string {
+  const [device] = windowDevices(member, fingerprint);
+  if (device === undefined) throw new Error(`${member.name} holds no device for the window.`);
+  return device.deviceId;
+}
+
+/** A member as a window reaches it: at its listener, held to its pin. */
+function targetOf(member: HubTestHost) {
+  const pin = member.listener.tlsPin;
+  if (pin === null) throw new Error(`${member.name} has no pinned certificate.`);
+  return {
+    memberId: member.hostId,
+    name: member.name,
+    role: "spoke" as const,
+    origin: member.origin,
+    pin,
+  };
+}
+
+type OwnerWindowWorld = Awaited<ReturnType<typeof startOwnerWindowWorld>>;
+
+function grantWithOwners(member: HubTestHost): HubGrant {
+  const status = member.spoke.status();
+  if (status.membership === "none") throw new Error(`${member.name} is in no hub.`);
+  return {
+    ...status.grant,
+    items: [...status.grant.items.filter((item) => item !== "owners"), "owners"],
+  };
+}
+
+function grantWithoutOwners(member: HubTestHost): HubGrant {
+  const granted = grantWithOwners(member);
+  return { ...granted, items: granted.items.filter((item) => item !== "owners") };
+}
+
+const projects = { method: "GET", path: "/api/projects" } as const;
+const ownDevice = { method: "GET", path: "/api/remote/auth/device" } as const;
+
+describe("an owner computer's desktop window", () => {
+  it("reaches a member that lists its computer as an owner as the person, from a signed-in session with no unlock, and the hub likewise", async () => {
+    const { network, hub, a, b, onHub, onStudio, listLaptop } = await startOwnerWindowWorld({
+      laptopIsOwner: true,
+    });
+    expect(listLaptop().status).toBe("changed");
+    // The hub listed the laptop as its first owner when it joined with an owner code.
+    expect(hub.hub.listOwners().map((owner) => String(owner.memberId))).toEqual([a.hostId]);
+    const desktop = desktopWindow(a, network);
+
+    expect(await desktop.sync()).toMatchObject({ status: "synced", refused: [], unreachable: [] });
+
+    const asked = windowOf(desktop);
+    const studio = await readySession(desktop, b);
+    await studio.authenticatedFetch(projects);
+    expect(onStudio.handed).toEqual([{ deviceId: deviceOf(b, asked.fingerprint), asPerson: true }]);
+    const onTheHub = await readySession(desktop, hub);
+    await onTheHub.authenticatedFetch(projects);
+    expect(onHub.handed).toEqual([{ deviceId: deviceOf(hub, asked.fingerprint), asPerson: true }]);
+    // Each host journals that it took the laptop's note, as the laptop's act.
+    for (const host of [b, hub]) {
+      expect(
+        host.records
+          .filter((record) => record.change === "owner-window-accepted")
+          .map((record) => [record.actingPrincipal, String(record.memberId)]),
+      ).toEqual([[{ kind: "peer", memberId: a.hostId }, asked.memberId]]);
+    }
+    // Each owner list says the laptop's window acts as the person there.
+    const held = b.spoke.status();
+    if (held.membership !== "member") throw new Error("Studio is in no hub.");
+    expect(held.owners).toEqual([
+      expect.objectContaining({ name: "Laptop", windowActsAsPerson: true }),
+    ]);
+    expect(hub.hub.listOwners()).toEqual([
+      expect.objectContaining({ name: "Laptop", windowActsAsPerson: true }),
+    ]);
+    // A later read with a fresh note changes nothing and journals nothing new.
+    expect(await desktop.sync()).toMatchObject({ status: "synced", replaced: [] });
+    expect(b.records.filter((record) => record.change === "owner-window-accepted")).toHaveLength(1);
+  }, 60_000);
+
+  it("is admitted as a guest when its note is missing, expired, signed by another key, or names another window key or another hub", async () => {
+    const { network, hub, a, b, listLaptop } = await startOwnerWindowWorld({ laptopIsOwner: true });
+    expect(listLaptop().status).toBe("changed");
+    const desktop = desktopWindow(a, network);
+    // The laptop's window, listed through the laptop's own loopback route as the window lists itself.
+    const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const signer: GuestSigner = await createGuestSigner({ memberId: randomUUID(), keyPair });
+    const introduced = await desktop.introduce({
+      memberId: decodeMemberId(signer.memberId),
+      devicePublicKey: signer.publicKey,
+      deviceLabel: "Laptop window",
+    });
+    expect(introduced).toMatchObject({ membership: "member", introduction: "introduced" });
+    const knock = async (member: HubTestHost, windowNote: string | undefined) => {
+      const admitted = await admitGuestOnSpoke({
+        target: targetOf(member),
+        signer,
+        deviceLabel: "Laptop window",
+        transport: desktop.transport,
+        ...(windowNote === undefined ? {} : { windowNote }),
+      });
+      if (admitted.status !== "admitted") throw new Error(JSON.stringify(admitted));
+      return admitted.deviceId;
+    };
+    const actsAsPerson = (member: HubTestHost, deviceId: string) =>
+      member === hub
+        ? hub.hub.ownerDeviceActsAsPerson(deviceId)
+        : member.spoke.ownerDeviceActsAsPerson(deviceId);
+    const stranger = softwareAuthenticator();
+    const laptopNote = (overrides: Partial<Parameters<typeof signHubWindowNote>[0]> = {}) =>
+      signHubWindowNote({
+        hubMemberId: decodeMemberId(hub.hostId),
+        computerMemberId: decodeMemberId(a.hostId),
+        windowMemberId: decodeMemberId(signer.memberId),
+        windowKeyFingerprint: signer.fingerprint,
+        computerPublicKey: a.hostPublicKey,
+        sign: a.signHostPayload,
+        now: Date.now(),
+        ...overrides,
+      });
+    const refusedNotes: ReadonlyArray<readonly [string, string | undefined]> = [
+      ["missing", undefined],
+      ["expired", laptopNote({ now: Date.now() - 7 * 60_000 })],
+      [
+        "signed by another key",
+        laptopNote({ computerPublicKey: stranger.publicKey, sign: stranger.sign }),
+      ],
+      ["carrying the laptop's key but signed by another", laptopNote({ sign: stranger.sign })],
+      ["naming another window key", laptopNote({ windowKeyFingerprint: "f".repeat(64) })],
+      ["naming another hub", laptopNote({ hubMemberId: decodeMemberId(b.hostId) })],
+    ];
+
+    for (const member of [b, hub]) {
+      for (const [said, note] of refusedNotes) {
+        expect([said, actsAsPerson(member, await knock(member, note))]).toEqual([said, false]);
+      }
+      // The note the laptop signs now makes the same window the person there.
+      const signed = await desktop.note({
+        memberId: signer.memberId,
+        devicePublicKey: signer.publicKey,
+      });
+      expect(actsAsPerson(member, await knock(member, signed))).toBe(true);
+      // Asking again without one makes it the guest it is from then on.
+      expect(actsAsPerson(member, await knock(member, undefined))).toBe(false);
+      expect(
+        member.records.filter((record) => record.change === "owner-window-accepted"),
+      ).toHaveLength(1);
+    }
+  }, 60_000);
+
+  it("is never made of the hub's own guest, whatever roster or note the hub presents", async () => {
+    const { network, hub, a, b, listLaptop } = await startOwnerWindowWorld({ laptopIsOwner: true });
+    expect(listLaptop().status).toBe("changed");
+    const desktop = desktopWindow(a, network);
+    await desktop.sync();
+    // A note the hub saw when the laptop's real window asked it for a device.
+    const real = desktop.introductions[0];
+    if (real === undefined) throw new Error("The window asked for no introduction.");
+    const replayed = await desktop.note({
+      memberId: String(real.memberId),
+      devicePublicKey: real.devicePublicKey,
+    });
+    if (replayed === undefined) throw new Error("The laptop signed no note.");
+    // The hub's own guest, under a key the hub holds, listed by the hub itself.
+    const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const guest = await createGuestSigner({ memberId: randomUUID(), keyPair });
+    expect(
+      (
+        await hub.hub.introduceWindowGuest(
+          {
+            memberId: decodeMemberId(guest.memberId),
+            devicePublicKey: guest.publicKey,
+            introducedBy: hub.hostId,
+          },
+          window,
+        )
+      ).status,
+    ).toBe("introduced");
+    const hubKey = softwareAuthenticator();
+    const signedByTheHub = signHubWindowNote({
+      hubMemberId: decodeMemberId(hub.hostId),
+      computerMemberId: decodeMemberId(a.hostId),
+      windowMemberId: decodeMemberId(guest.memberId),
+      windowKeyFingerprint: guest.fingerprint,
+      computerPublicKey: hubKey.publicKey,
+      sign: hubKey.sign,
+      now: Date.now(),
+    });
+    const knock = async (windowNote: string) => {
+      const admitted = await admitGuestOnSpoke({
+        target: targetOf(b),
+        signer: guest,
+        deviceLabel: "Laptop window",
+        transport: desktop.transport,
+        windowNote,
+      });
+      if (admitted.status !== "admitted") throw new Error(JSON.stringify(admitted));
+      return b.spoke.ownerDeviceActsAsPerson(admitted.deviceId);
+    };
+
+    expect(await knock(replayed)).toBe(false);
+    expect(await knock(signedByTheHub)).toBe(false);
+
+    // A roster the hub signs again, naming the laptop with the hub's key.
+    const held = b.spoke.status();
+    if (held.membership !== "member") throw new Error("Studio is in no hub.");
+    const roster = {
+      ...held.roster.roster,
+      sequence: held.roster.roster.sequence + 1,
+      members: held.roster.roster.members.map((member) =>
+        String(member.memberId) === a.hostId
+          ? { ...member, identityKeyFingerprint: hubKey.fingerprint }
+          : member,
+      ),
+    };
+    expect(
+      b.spoke.receiveRoster({
+        roster,
+        signedBy: { kind: "hub", memberId: decodeMemberId(hub.hostId) },
+        signature: createRosterSigningKeyStore(hub.directory)
+          .signer()
+          .sign(hubRosterSigningPayload(roster)),
+      }).status,
+    ).toBe("accepted");
+
+    expect(await knock(signedByTheHub)).toBe(false);
+    expect(
+      b.records
+        .filter((record) => record.change === "owner-window-accepted")
+        .map((record) => String(record.memberId)),
+    ).toEqual([String(real.memberId)]);
+  }, 60_000);
+
+  it.each([
+    {
+      change: "its computer is removed as an owner",
+      take: (world: OwnerWindowWorld) => world.b.spoke.removeOwner(world.a.hostId, window),
+      restore: (world: OwnerWindowWorld) => world.listLaptop(),
+    },
+    {
+      change: "Owners is unticked",
+      take: (world: OwnerWindowWorld) =>
+        world.b.spoke.setGrant(grantWithoutOwners(world.b), window),
+      restore: (world: OwnerWindowWorld) =>
+        world.b.spoke.setGrant(grantWithOwners(world.b), window),
+    },
+    {
+      change: "an unlock is required of its computer",
+      take: (world: OwnerWindowWorld) =>
+        world.b.spoke.setOwnerRequiresUnlock(world.a.hostId, true, window),
+      restore: (world: OwnerWindowWorld) =>
+        world.b.spoke.setOwnerRequiresUnlock(world.a.hostId, false, window),
+    },
+  ])(
+    "loses its standing at its next request once $change, and its open session ends",
+    async ({ take, restore }) => {
+      const world = await startOwnerWindowWorld({ laptopIsOwner: true });
+      const { network, a, b, onStudio, listLaptop } = world;
+      expect(listLaptop().status).toBe("changed");
+      const desktop = desktopWindow(a, network);
+      await desktop.sync();
+      const deviceId = deviceOf(b, windowOf(desktop).fingerprint);
+      const asks = async (session: Awaited<ReturnType<typeof readySession>>) => {
+        await session.authenticatedFetch(projects);
+        return onStudio.handed.at(-1)?.asPerson;
+      };
+      const opened = await readySession(desktop, b);
+      expect(await asks(opened)).toBe(true);
+
+      expect(take(world)).toMatchObject({ status: "changed" });
+
+      // What the window had open as the person ended with that standing.
+      expect((await opened.authenticatedFetch(ownDevice)).status).toBe(401);
+      expect(b.spoke.ownerDeviceActsAsPerson(deviceId)).toBe(false);
+      await desktop.transports.disconnectHost(b.hostId);
+      await desktop.lifecycle.sync();
+      const again = await readySession(desktop, b);
+      expect(await asks(again)).toBe(false);
+      // Judged at each request: the same session is the person again once restored.
+      expect(restore(world)).toMatchObject({ status: "changed" });
+      expect(await asks(again)).toBe(true);
+    },
+    60_000,
+  );
+
+  it("signs a note only for the window the hub confirmed this computer introduced, never for another guest on the roster", async () => {
+    const { network, hub, a, listLaptop } = await startOwnerWindowWorld({ laptopIsOwner: true });
+    expect(listLaptop().status).toBe("changed");
+    const desktop = desktopWindow(a, network);
+    await desktop.sync();
+    const own = desktop.introductions[0];
+    if (own === undefined) throw new Error("The window asked for no introduction.");
+    // Another guest the laptop's roster lists, under a key that is not its window's.
+    const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const other = await createGuestSigner({ memberId: randomUUID(), keyPair });
+    expect(
+      (
+        await hub.hub.introduceWindowGuest(
+          {
+            memberId: decodeMemberId(other.memberId),
+            devicePublicKey: other.publicKey,
+            introducedBy: hub.hostId,
+          },
+          window,
+        )
+      ).status,
+    ).toBe("introduced");
+    const held = a.spoke.status();
+    if (held.membership !== "member") throw new Error("The laptop is in no hub.");
+    expect(
+      held.roster.roster.members.some((member) => String(member.memberId) === other.memberId),
+    ).toBe(true);
+
+    expect(
+      await desktop.askNote({ memberId: other.memberId, devicePublicKey: other.publicKey }),
+    ).toEqual({ status: "refused", kind: "not-own-window" });
+    expect(
+      await desktop.askNote({
+        memberId: String(own.memberId),
+        devicePublicKey: other.publicKey,
+      }),
+    ).toEqual({ status: "refused", kind: "not-in-roster" });
+    expect(
+      (
+        await desktop.askNote({
+          memberId: String(own.memberId),
+          devicePublicKey: own.devicePublicKey,
+        })
+      ).status,
+    ).toBe("signed");
+  }, 90_000);
+
+  it("gains nothing where its computer is not an owner, and the hub's own window presents no note", async () => {
+    const owner = await startOwnerWindowWorld({ laptopIsOwner: true });
+    // The laptop is the hub's owner but Studio's person never confirmed it.
+    const desktop = desktopWindow(owner.a, owner.network);
+    await desktop.sync();
+    const studio = await readySession(desktop, owner.b);
+    await studio.authenticatedFetch(projects);
+    const onTheHub = await readySession(desktop, owner.hub);
+    await onTheHub.authenticatedFetch(projects);
+    expect(owner.onStudio.handed.map((entry) => entry.asPerson)).toEqual([false]);
+    expect(owner.onHub.handed.map((entry) => entry.asPerson)).toEqual([true]);
+    expect(owner.b.records.some((record) => record.change === "owner-window-accepted")).toBe(false);
+    const asked = desktop.introductions[0];
+    if (asked === undefined) throw new Error("The window asked for no introduction.");
+    expect(
+      await desktopWindow(owner.hub, owner.network).askNote({
+        memberId: String(asked.memberId),
+        devicePublicKey: asked.devicePublicKey,
+      }),
+    ).toEqual({ status: "refused", kind: "hub-window" });
+
+    // A laptop that joined with no unlock key can be no host's owner, so its window stays a guest everywhere.
+    const plain = await startOwnerWindowWorld({ laptopIsOwner: false });
+    expect(plain.listLaptop()).toMatchObject({ status: "refused", kind: "no-unlock-key-listed" });
+    const plainWindow = desktopWindow(plain.a, plain.network);
+    await plainWindow.sync();
+    await (await readySession(plainWindow, plain.b)).authenticatedFetch(projects);
+    await (await readySession(plainWindow, plain.hub)).authenticatedFetch(projects);
+    expect(plain.onStudio.handed.map((entry) => entry.asPerson)).toEqual([false]);
+    expect(plain.onHub.handed.map((entry) => entry.asPerson)).toEqual([false]);
+    for (const host of [plain.b, plain.hub]) {
+      expect(host.records.some((record) => record.change === "owner-window-accepted")).toBe(false);
+    }
+  }, 90_000);
 });

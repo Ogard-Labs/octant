@@ -2883,6 +2883,7 @@ function readOwners(rows: unknown): OwnerRow[] {
         identityKeyFingerprint: identity,
         unlockKeyFingerprint: unlock,
         requiresUnlock: field(entry, "requiresUnlock") === true,
+        windowActsAsPerson: field(entry, "windowActsAsPerson") === true,
       });
     }
   }

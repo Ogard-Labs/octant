@@ -9,6 +9,7 @@
 // pairing does; a browser supplies the origin that served its page instead.
 
 import {
+  HUB_WINDOW_NOTE_HEADER,
   NO_LISTENER_PIN,
   decodeHubGuestAdmissionResponse,
   decodeHubGuestRosterResponse,
@@ -519,6 +520,12 @@ export async function admitGuestOnSpoke(input: {
    * Tailscale name is unreachable that way.
    */
   readonly via?: "pinned-listener" | "web-origin";
+  /**
+   * A desktop window's note from its own computer, forwarded unread. A member
+   * that lists that computer as an owner judges the window as the person; any
+   * other member, and one that predates notes, admits it as a guest.
+   */
+  readonly windowNote?: string;
   readonly now?: () => number;
 }): Promise<GuestSpokeAdmission> {
   const origin = input.via === "web-origin" ? input.target.webOrigin : input.target.origin;
@@ -552,6 +559,7 @@ export async function admitGuestOnSpoke(input: {
           body,
           now: (input.now ?? Date.now)(),
         }),
+        ...(input.windowNote === undefined ? {} : { [HUB_WINDOW_NOTE_HEADER]: input.windowNote }),
       },
       body,
     });

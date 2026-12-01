@@ -8,6 +8,7 @@ const pocket: OwnerDevice = {
   identityKeyFingerprint: "a".repeat(64),
   unlockKeyFingerprint: "b".repeat(64),
   requiresUnlock: true,
+  windowActsAsPerson: false,
 };
 
 const host = (name: string, answer: OwnerDevicesResult): OwnerDevicesHost => ({

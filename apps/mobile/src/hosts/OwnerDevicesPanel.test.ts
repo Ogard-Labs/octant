@@ -22,12 +22,19 @@ afterEach(() => {
 
 const PHONE_ID = "00000000-0000-4000-8000-000000000009";
 const TABLET_ID = "00000000-0000-4000-8000-000000000008";
-const device = (memberId: string, name: string, requiresUnlock: boolean): OwnerDevice => ({
+const LAPTOP_ID = "00000000-0000-4000-8000-000000000007";
+const device = (
+  memberId: string,
+  name: string,
+  requiresUnlock: boolean,
+  windowActsAsPerson = false,
+): OwnerDevice => ({
   memberId,
   name,
   identityKeyFingerprint: "a".repeat(64),
   unlockKeyFingerprint: "b".repeat(64),
   requiresUnlock,
+  windowActsAsPerson,
 });
 
 function computer(
@@ -87,6 +94,19 @@ describe("a phone's list of each computer's owner devices", () => {
     expect(view.textContent).toContain(
       "Laptop: This computer does not list this device as an owner.",
     );
+  });
+
+  it("says an owner computer's desktop window acts as you there too while that computer honors it", async () => {
+    const studio = computer("Studio", () => ({
+      status: "read",
+      owners: [device(LAPTOP_ID, "Laptop", false, true), device(TABLET_ID, "Tablet", false)],
+    }));
+    const view = await mount([studio.host]);
+
+    expect(view.textContent).toContain(
+      "Acts as you here, with no unlock. So does its desktop window.",
+    );
+    expect(view.textContent?.match(/desktop window/g)).toHaveLength(1);
   });
 
   it("sends the change to that computer and shows the state it then reads", async () => {

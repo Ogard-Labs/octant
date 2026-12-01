@@ -8,6 +8,7 @@ import type {
   HubMemberId,
   HubRoster,
   NewMemberConfirmation,
+  OwnerWindowAcceptance,
   PeerDelegationMode,
   PeerDelegationPosture,
   PeerGrant,
@@ -981,6 +982,14 @@ export function authorizeOwnerRequest(input: {
  * decision, 2026-11-30). `identityKeyFingerprint` is the key of the device
  * registration this host made, never the roster's current entry: a hub that
  * swaps a member's key gets a device this host's list does not name.
+ *
+ * A desktop window that presented its owner computer's signed note at
+ * admission (`window`) is judged by the same checks for the computer that
+ * signed, with that computer's key, and acts as the person only while its
+ * device still holds the key the note named and the roster still lists it
+ * (maintainer decision, 2026-12-01). The member and key differ; the rule does
+ * not, so removing the computer, unticking Owners or requiring an unlock of
+ * the computer ends its window's standing too.
  */
 export function ownerDeviceActsAsPerson(input: {
   readonly host: "hub" | "spoke";
@@ -989,7 +998,131 @@ export function ownerDeviceActsAsPerson(input: {
   readonly roster: HubRoster;
   readonly memberId: HubMemberId;
   readonly identityKeyFingerprint: string;
+  readonly window?: OwnerWindowAcceptance;
 }): boolean {
-  const honored = authorizeOwnerRequest({ ...input, unlock: "not-needed" });
+  const { window, ...device } = input;
+  if (window !== undefined) {
+    if (device.identityKeyFingerprint !== window.windowKeyFingerprint) return false;
+    const listed = device.roster.members.some(
+      (member) => sameId(member.memberId, device.memberId) && member.role === "guest",
+    );
+    if (!listed) return false;
+  }
+  const honored = authorizeOwnerRequest({
+    ...device,
+    ...(window === undefined
+      ? {}
+      : {
+          memberId: window.computerMemberId,
+          identityKeyFingerprint: window.computerKeyFingerprint,
+        }),
+    unlock: "not-needed",
+  });
   return honored.status === "allowed" && honored.entry.requiresUnlock !== true;
+}
+
+/** How long a desktop window's note holds after its computer signed it. */
+export const HUB_WINDOW_NOTE_LIFETIME_MS = 5 * 60_000;
+
+/** How far a host lets the signing computer's clock differ from its own, either way. */
+export const HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS = 60_000;
+
+/** The fields of a window's note its computer signs; the key it carries is checked, not signed. */
+export interface HubWindowNoteFields {
+  readonly hubMemberId: HubMemberId;
+  readonly computerMemberId: HubMemberId;
+  readonly windowMemberId: HubMemberId;
+  readonly windowKeyFingerprint: string;
+  readonly signedAt: number;
+  readonly expiresAt: number;
+}
+
+/** The text an owner computer's identity key signs for its own desktop window. */
+export function hubWindowNoteSigningPayload(note: HubWindowNoteFields): string {
+  return [
+    "octant-hub-window-v1",
+    note.hubMemberId,
+    note.computerMemberId,
+    note.windowMemberId,
+    note.windowKeyFingerprint,
+    String(note.signedAt),
+    String(note.expiresAt),
+  ].join("\n");
+}
+
+export type HubWindowNoteReading =
+  | { readonly status: "accepted"; readonly acceptance: OwnerWindowAcceptance }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "other-hub"
+        | "other-window"
+        | "other-window-key"
+        | "lifetime-too-long"
+        | "expired"
+        | "not-yet-valid"
+        | "not-an-owner"
+        | "identity-mismatch"
+        | "signature-invalid";
+    };
+
+/**
+ * Whether a host accepts the note a desktop window presented with its
+ * admission. It must name this hub, the window asking, and the key that
+ * signed the admission; be within its five minutes, a minute allowed for
+ * clocks; come from a computer on this host's own owner list, whose pinned
+ * identity fingerprint is the key the note carries; and that key's signature
+ * must verify (the caller checked it). A note never names an owner the list
+ * does not, so a hub that rewrites the roster cannot make its own guest an
+ * owner's window. The person rule is judged at each request from what this
+ * returns, never from the note again.
+ */
+export function acceptHubWindowNote(input: {
+  readonly note: HubWindowNoteFields;
+  /** SHA-256 of the identity public key the note carries. */
+  readonly computerKeyFingerprint: string;
+  readonly signatureVerified: boolean;
+  readonly owners: ReadonlyArray<HostOwnerEntry>;
+  readonly hubMemberId: HubMemberId | string;
+  readonly windowMemberId: HubMemberId | string;
+  /** SHA-256 of the key the window signed its admission with. */
+  readonly windowKeyFingerprint: string;
+  readonly now: number;
+}): HubWindowNoteReading {
+  const { note } = input;
+  if (String(note.hubMemberId) !== String(input.hubMemberId)) {
+    return { status: "refused", kind: "other-hub" };
+  }
+  if (String(note.windowMemberId) !== String(input.windowMemberId)) {
+    return { status: "refused", kind: "other-window" };
+  }
+  if (note.windowKeyFingerprint !== input.windowKeyFingerprint) {
+    return { status: "refused", kind: "other-window-key" };
+  }
+  if (
+    note.expiresAt < note.signedAt ||
+    note.expiresAt - note.signedAt > HUB_WINDOW_NOTE_LIFETIME_MS
+  ) {
+    return { status: "refused", kind: "lifetime-too-long" };
+  }
+  if (input.now > note.expiresAt + HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS) {
+    return { status: "refused", kind: "expired" };
+  }
+  if (input.now < note.signedAt - HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS) {
+    return { status: "refused", kind: "not-yet-valid" };
+  }
+  const owner = input.owners.find((entry) => sameId(entry.memberId, note.computerMemberId));
+  if (owner === undefined) return { status: "refused", kind: "not-an-owner" };
+  if (owner.identityKeyFingerprint !== input.computerKeyFingerprint) {
+    return { status: "refused", kind: "identity-mismatch" };
+  }
+  if (!input.signatureVerified) return { status: "refused", kind: "signature-invalid" };
+  return {
+    status: "accepted",
+    acceptance: {
+      computerMemberId: note.computerMemberId,
+      computerKeyFingerprint: input.computerKeyFingerprint,
+      windowKeyFingerprint: note.windowKeyFingerprint,
+    },
+  };
 }

@@ -103,6 +103,7 @@ export function useHostFederationLifecycle(
     | "forgetPairedComputer"
     | "requestPairedComputer"
     | "introduceWindowToHub"
+    | "hubAdministrationRequest"
     | "answerPairedComputerRelaySigning"
   >,
 ): HostFederationStack | undefined {
@@ -117,6 +118,8 @@ export function useHostFederationLifecycle(
   requestComputer.current = hostBridge?.requestPairedComputer;
   const introduceToHub = useRef(hostBridge?.introduceWindowToHub);
   introduceToHub.current = hostBridge?.introduceWindowToHub;
+  const hubAdministration = useRef(hostBridge?.hubAdministrationRequest);
+  hubAdministration.current = hostBridge?.hubAdministrationRequest;
 
   const built = useMemo(() => {
     if (typeof window === "undefined") return undefined;
@@ -186,8 +189,13 @@ export function useHostFederationLifecycle(
       const introduce = introduceToHub.current;
       const request = requestComputer.current;
       if (introduce === undefined || request === undefined) return;
+      const administration = hubAdministration.current;
       const outcome = await syncHubComputersInWindow({
-        bridge: { introduceWindowToHub: introduce, requestPairedComputer: request },
+        bridge: {
+          introduceWindowToHub: introduce,
+          requestPairedComputer: request,
+          ...(administration === undefined ? {} : { hubAdministrationRequest: administration }),
+        },
         stack: stackOnly,
         storage,
         removeHost: (hostId) => rosterLifecycle.removeLocal(hostId),

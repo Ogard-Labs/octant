@@ -41,7 +41,7 @@ import type {
   RelayAdmissionSignature,
 } from "@octant/client-runtime/relay-tunnel";
 import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
-import { MAX_WORK_ATTACHMENT_BYTES } from "@octant/contracts";
+import { HUB_WINDOW_NOTE_HEADER, MAX_WORK_ATTACHMENT_BYTES } from "@octant/contracts";
 import {
   LISTENER_TRUST_REFUSAL_COPY,
   ListenerTrustRefused,
@@ -221,6 +221,8 @@ const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "x-octant-command-id",
   "x-octant-code-thread-id",
   "x-octant-hub-link",
+  // A note this computer signed for the window, which only a hub member reads.
+  HUB_WINDOW_NOTE_HEADER,
 ]);
 
 /** Octant's own session cookies for a paired computer, and nothing else. */

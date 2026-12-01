@@ -253,6 +253,8 @@ export interface OwnerScope {
   readonly grant: HubGrant | undefined;
   readonly inactiveDeviceMemberIds: ReadonlyArray<string>;
   readonly ownerListRevision: number;
+  /** Owner computers whose desktop window acts here as the person now, which the owner list shows. */
+  readonly windowsActingAsPerson: ReadonlyArray<string>;
 }
 
 type Refusal = { readonly status: number; readonly kind: string };
@@ -276,6 +278,7 @@ export function ownerScopeFor(
           grant: undefined,
           inactiveDeviceMemberIds: hub.inactiveDeviceMemberIds,
           ownerListRevision: hub.ownerListRevision,
+          windowsActingAsPerson: hub.windowsActingAsPerson,
         };
   const spokeScope: OwnerScope | undefined =
     spoke === undefined
@@ -287,6 +290,7 @@ export function ownerScopeFor(
           grant: spoke.grant,
           inactiveDeviceMemberIds: spoke.inactiveDeviceMemberIds,
           ownerListRevision: spoke.ownerListRevision,
+          windowsActingAsPerson: spoke.windowsActingAsPerson,
         };
   if (HUB_ONLY.has(route)) {
     return hubScope ?? { status: 403, kind: "hub-role-off" };
@@ -578,7 +582,10 @@ export function createHubOwnerRouteHandler(
         return outcome(options.spoke.confirmMemberByOwner(confirmation, principal));
       }
       case HUB_OWNER_ROUTES.owners:
-        return Response.json({ owners: ownerListView(scope.owners) }, { headers: NO_STORE });
+        return Response.json(
+          { owners: ownerListView(scope.owners, scope.windowsActingAsPerson) },
+          { headers: NO_STORE },
+        );
       case HUB_OWNER_ROUTES.ownersAdd: {
         const added = decodeOwnerAdditionRequest(json());
         return outcome(

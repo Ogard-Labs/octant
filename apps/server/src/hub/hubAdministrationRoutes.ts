@@ -19,7 +19,9 @@ import {
   HubMemberId,
   decodeHubGrant,
   decodeHubWindowGuestRequest,
+  decodeHubWindowNoteRequest,
   type HubWindowComputers,
+  type HubWindowNoteAnswer,
   decodeHubMemberReference,
   decodeHubPromoteRequest,
   decodeHubAutoApplyRequest,
@@ -103,6 +105,12 @@ export const HUB_ADMINISTRATION_ROUTES = {
    * it may then reach directly.
    */
   windowGuest: "/api/desktop/hub/window-guest",
+  /**
+   * This host's desktop window asks for a fresh note, signed with this
+   * computer's identity key, to present with its next admission on a member.
+   * Like every route here it answers only a window on this host.
+   */
+  windowNote: "/api/desktop/hub/window-note",
   leave: "/api/desktop/hub/leave",
   /** A window adds owner devices to this host's owner list: the hub's, or a spoke's after the person confirmed them by name and fingerprint. */
   ownersAdd: "/api/desktop/hub/owners/add",
@@ -463,6 +471,15 @@ export function createHubAdministrationRouteHandler(
                 ? []
                 : windowComputersFrom({ roster, selfMemberId: hubMemberId }),
           };
+          return Response.json(answer, { headers: { "cache-control": "no-store" } });
+        }
+        case HUB_ADMINISTRATION_ROUTES.windowNote: {
+          const asked = decodeHubWindowNoteRequest(parseJson(request, body.text));
+          // The hub is never an owner on any host's list, so its own window
+          // presents no note and stays the guest it is everywhere.
+          const answer: HubWindowNoteAnswer = options.hub.status().enabled
+            ? { status: "refused", kind: "hub-window" }
+            : options.spoke.signWindowNote(asked);
           return Response.json(answer, { headers: { "cache-control": "no-store" } });
         }
         case HUB_ADMINISTRATION_ROUTES.leave: {

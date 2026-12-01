@@ -87,7 +87,7 @@ export function BrowserOwnerDevicesSection(props: BrowserOwnerDevicesSectionProp
                 <p className="setrow-hint">
                   {owner.requiresUnlock
                     ? `${owner.name} unlocks for each action on ${computer.name}, and works only where the hub grant allows.`
-                    : `${owner.name} acts as you on ${computer.name}, with no unlock. Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.`}
+                    : `${owner.name} acts as you on ${computer.name}, with no unlock.${owner.windowActsAsPerson ? " So does its desktop window." : ""} Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.`}
                 </p>
                 <div className="setrow-control">
                   <OctantSwitch

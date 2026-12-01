@@ -763,6 +763,7 @@ describe("HubSettingsSection owner devices", () => {
       "Henrik's iPhone acts as you on this computer, with no unlock.",
     );
     expect(owners).toHaveTextContent("Old iPad unlocks for each action here");
+    expect(owners).not.toHaveTextContent("desktop window");
     const phone = within(owners).getByRole("switch", {
       name: "Require an unlock on Henrik's iPhone",
     });
@@ -778,6 +779,30 @@ describe("HubSettingsSection owner devices", () => {
         memberId: "m-2",
         required: true,
       }),
+    );
+  });
+
+  it("says an owner computer's desktop window acts as you here too while this computer honors its note", async () => {
+    renderHub({
+      status: {
+        status: 200,
+        body: linkedStatus({
+          owners: [
+            {
+              memberId: "m-3",
+              name: "Studio",
+              identityKeyFingerprint: "7".repeat(64),
+              unlockKeyFingerprint: "8".repeat(64),
+              windowActsAsPerson: true,
+            },
+          ],
+        }),
+      },
+    });
+
+    const owners = await screen.findByRole("list", { name: "Owner devices" });
+    expect(owners).toHaveTextContent(
+      "Studio acts as you on this computer, with no unlock. So does its desktop window.",
     );
   });
 
