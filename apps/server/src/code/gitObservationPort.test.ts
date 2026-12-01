@@ -35,43 +35,42 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
-  it("overlaps independent Windows reads and preserves the observed checkout state", async () => {
+  it("reads the Windows patch and totals together and preserves the observed checkout state", async () => {
     const repository = createRepository();
+    git(repository, "mv", "README.md", "Renamed note.md");
     writeFileSync(join(repository, "edited.txt"), "worktree change\n");
     git(repository, "add", "--", "edited.txt");
-    const previous = await new GitObservationPort(confinedOptions()).observe(repository);
-    expect(previous.status).toBe("ready");
+    const serial = await new GitObservationPort(confinedOptions()).observe(repository);
+    expect(serial.status).toBe("ready");
 
-    const requests: Array<readonly string[]> = [];
-    const head = Promise.withResolvers<void>();
-    const patch = Promise.withResolvers<void>();
+    const calls: Array<readonly string[]> = [];
+    const windows = recordingPort((args) => calls.push(args), undefined, "win32");
+    expect(await windows.observe(repository)).toEqual(serial);
+    expect(calls.filter((args) => args.includes("diff"))).toEqual([
+      expect.arrayContaining(["--numstat", "--patch", "-z"]),
+    ]);
+  });
+
+  it("uses separate Windows reads when combined output cannot fit the command buffer", async () => {
+    const repository = createRepository();
+    writeFileSync(join(repository, "README.md"), "worktree change\n");
+    const expected = await new GitObservationPort(confinedOptions()).observe(repository);
+    expect(expected.status).toBe("ready");
+    const calls: Array<readonly string[]> = [];
     const windows = recordingPort(
-      (args) => requests.push(args),
-      async (args) => {
-        if (args.includes("--verify")) await head.promise;
-        if (args.includes("diff") && !args.includes("--numstat")) await patch.promise;
-        return undefined;
-      },
+      (args) => calls.push(args),
+      (args) =>
+        args.includes("--numstat") && args.includes("--patch")
+          ? { exitCode: 1, stdout: "" }
+          : undefined,
       "win32",
-    ).observe(repository);
-    try {
-      await vi.waitFor(() => {
-        expect(requests.some((args) => args.includes("--verify"))).toBe(true);
-        expect(requests.some((args) => args.includes("status"))).toBe(true);
-      });
-      head.resolve();
-      await vi.waitFor(() => {
-        expect(requests.some((args) => args.includes("diff") && !args.includes("--numstat"))).toBe(
-          true,
-        );
-        expect(requests.some((args) => args.includes("--numstat"))).toBe(true);
-      });
-    } finally {
-      head.resolve();
-      patch.resolve();
-      await windows;
-    }
-    expect(await windows).toEqual(previous);
+    );
+    expect(await windows.observe(repository)).toEqual(expected);
+    expect(calls.filter((args) => args.includes("diff"))).toEqual([
+      expect.arrayContaining(["--numstat", "--patch"]),
+      expect.not.arrayContaining(["--numstat"]),
+      expect.arrayContaining(["--numstat"]),
+    ]);
   });
 
   it("observes exact checkout state without mutating the repository", async () => {
