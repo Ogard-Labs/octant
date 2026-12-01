@@ -38,7 +38,13 @@ export function prepareConfinedReadinessProbe(input: {
     const directory = scratch;
     const release = () => rmSync(directory, { recursive: true, force: true });
     const executable = canonical(input.binaryPath);
-    const installRoots = versionProbeReadRoots(input.binaryPath, executable, directory, home);
+    const installRoots = versionProbeReadRoots(
+      input.binaryPath,
+      executable,
+      directory,
+      home,
+      input.environment.PATH,
+    );
     const accountFiles =
       input.family === "codex"
         ? [join(configured, "auth.json"), join(configured, "config.toml")]

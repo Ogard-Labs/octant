@@ -7,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -1272,6 +1273,40 @@ describe("ACP child-server profiles", () => {
       }
     },
   );
+
+  it("lets a script read its interpreter's own install tree, where the interpreter's link leads", async () => {
+    // A uv tool: its entry point runs the virtualenv's `python3`, a link into
+    // uv's managed Python outside the tool, whose standard library it reads.
+    const target = fixture(opencode);
+    const python = join(target.canonicalRoot, "uv-python", "cpython-3.12", "bin");
+    const venvBin = join(target.canonicalRoot, "uv-tools", "vibe", "bin");
+    mkdirSync(python, { recursive: true });
+    mkdirSync(venvBin, { recursive: true });
+    writeFileSync(join(python, "python3.12"), "#!/bin/sh\n", { mode: 0o755 });
+    symlinkSync(join(python, "python3.12"), join(venvBin, "python3"));
+    const binaryPath = join(venvBin, "vibe-acp");
+    writeFileSync(binaryPath, `#!${join(venvBin, "python3")}\n`, { mode: 0o755 });
+    const launch = await Effect.runPromise(
+      makeAcpConfinementLive({
+        platform: "darwin",
+        sandboxPath: target.sandboxPath,
+        temporaryDirectory: join(target.canonicalRoot, "tmp"),
+        hostAuthenticationPath: join(target.canonicalRoot, "host-auth"),
+      }).prepare({
+        profile: opencode,
+        binaryPath,
+        root: target.canonicalRoot,
+        managedHome: join(target.canonicalRoot, "managed-home"),
+        mode: "code",
+        executionPolicy: "approval-gated",
+        environment: { PATH: "/usr/bin" },
+      }),
+    );
+
+    expect(launch.args[1]).toContain(
+      `(allow file-read* (subpath "${join(target.canonicalRoot, "uv-python", "cpython-3.12")}"))`,
+    );
+  });
 
   it("reads the existing user configuration without granting it write access", async () => {
     const target = fixture(opencode);

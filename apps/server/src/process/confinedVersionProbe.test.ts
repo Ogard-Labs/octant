@@ -167,6 +167,34 @@ describe("confined version probe", () => {
     launch.release();
   });
 
+  it("opens the install tree of a script's interpreter, found where its link leads", () => {
+    // A uv tool: its entry point runs the virtualenv's `python3`, a link into
+    // uv's managed Python, whose standard library the interpreter reads.
+    const target = host();
+    const python = join(target.home, ".local", "share", "uv", "python", "cpython-3.12", "bin");
+    mkdirSync(python, { recursive: true });
+    writeFileSync(join(python, "python3.12"), "#!/bin/sh\n", { mode: 0o755 });
+    const venvBin = join(target.home, ".local", "share", "uv", "tools", "vibe", "bin");
+    mkdirSync(venvBin, { recursive: true });
+    symlinkSync(join(python, "python3.12"), join(venvBin, "python3"));
+    const binaryPath = join(venvBin, "vibe-acp");
+    writeFileSync(binaryPath, `#!${join(venvBin, "python3")}\nprint("1.2.3")\n`, {
+      mode: 0o755,
+    });
+    const launch = prepared(target, binaryPath);
+
+    expect(launch.args[1]).toContain(
+      seatbeltAllowRule(
+        "file-read*",
+        join(target.home, ".local", "share", "uv", "python", "cpython-3.12"),
+      ),
+    );
+    expect(launch.args[1]).toContain(
+      `(deny file-read* (subpath "${join(target.home, "credentials")}"))`,
+    );
+    launch.release();
+  });
+
   it("keeps the home out of the read roots when the program sits directly in it", () => {
     const target = host();
     const binaryPath = join(target.home, "example");
