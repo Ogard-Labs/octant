@@ -111,6 +111,7 @@
     "./paired-device-administration-client": "./src/pairedDeviceAdministrationClient.ts",
     "./provider-credential-client": "./src/providerCredentialClient.ts",
     "./provider-usage-limits-client": "./src/providerUsageLimitsClient.ts",
+    "./paired-provider-usage-limits": "./src/pairedProviderUsageLimits.ts",
     "./provider-usage-history-client": "./src/providerUsageHistoryClient.ts",
     "./terminal-session-client": "./src/terminalSessionClient.ts",
     "./spend-ceiling-client": "./src/spendCeilingClient.ts",
