@@ -720,7 +720,7 @@ Status: Built. Detail: [Architecture: Process topology](../architecture.md#proce
 
 The phone app is a remote-control client under the host's authority. Threads are host-owned; the phone stores only device keys, a host registry and session material.
 
-- The phone creates threads and sends turns under each thread's authority. A Code thread's approvals, folder binding and file edits stay host-only; Work is as [Paired devices act as the person](#paired-devices-act-as-the-person) says.
+- The phone creates threads and sends turns under each thread's authority. A Code thread's approvals, folder binding and file edits stay host-only on the phone, which has no editor; a paired browser edits files as [Remote reach into thread surfaces](#remote-reach-into-thread-surfaces) says. Work is as [Paired devices act as the person](#paired-devices-act-as-the-person) says.
 - Side panes are read-only on the phone; per-run subagent detail stays with a local window (maintainer request, 2026-11-14).
 - EAS Submit distributes processed iOS uploads to Octant Internal automatically. Internal beta distribution grants no authority; public store distribution needs a separate maintainer action.
 
@@ -2515,6 +2515,7 @@ Each thread surface names one action that reads it and a separate action that ac
 - A Full device raises a thread to Full access or starts one there, and answers every approval of a thread it can open, with no owner-device requirement; the first answer settles it (maintainer decision, 2026-11-12). Approve and steer answers only its own turn's prompt; Read only answers none.
 - An owner device known only through the hub's roster is not the person: no per-action unlock (maintainer decision, 2026-11-13), its answers ride the five-minute unlock session, and a thread's level rises only through owner posture recovery. See [Hub failover and owner devices](#hub-failover-and-owner-devices).
 - A device that is not the person may click, hover, scroll, press keys in and list the tabs of the host's agent browser, and nothing more. Navigation guards and site approvals apply to every device.
+- A paired browser opens a Code thread's Files beside the thread: the folder's tree, its files, and the files its replies cite. A device the host's own person paired at Full edits and saves checkout files, journaled as that device; every other session reads, and its save is refused before the route (maintainer request, 2026-11-30).
 
 Not built yet:
 
@@ -3106,12 +3107,15 @@ The dock is contextual: it follows the active pane's thread and Project, and nev
 - A saved layout never starts a new shell, and Git History stays read-only at every level, Plan included.
 - Code Review stages, unstages and reverses only exact selected hunks; reversal confirms under the root writer guard, and a stale view never becomes a whole-file change. Review findings become an unsent draft, and only the person resolves a finding.
 - Hand off is authorized exactly as export is. The Files tool opens files by host-minted reference, never a path.
+- A file a Code thread's reply cites (a Markdown link to a path, or a path in inline code) opens in that thread's Files. The host places the path: inside the checkout it opens in the editor at the cited line; elsewhere on the host it opens read-only for a local window or a device the host's person paired at Full, any other caller is refused, and the person's protected-files list refuses it for everyone (maintainer request, 2026-11-30).
 - Vitals reads only what the host reports, never zero; a server Project's server is read for a local window or a device [Paired devices act as the person](#paired-devices-act-as-the-person) admits (maintainer decision, 2026-11-12).
 - Artifacts lists the thread's Project's artifacts, scoped by the host (maintainer request, 2026-11-13).
 
 Not built yet:
 
 - Vitals of a server Project in a paired device's interface: the server answers the paired device; the paired client's view is a follow-up.
+- Opening a file a Work or Chat reply cites: a cited path there stays its text.
+- A rendered preview (HTML, Markdown, an image) of a cited file: Files shows its text, and a binary or oversized file as a notice.
 
 Status: Partly built. Detail: [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel), [Tool lifecycles](workspace.md#tool-lifecycles), [Tool tiles](workspace.md#tool-tiles), [Minimised tools](workspace.md#minimised-tools) and [Environment tool](workspace.md#environment-tool).
 

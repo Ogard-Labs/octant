@@ -24,6 +24,7 @@ const editorSave = vi.fn(async () => true);
 const editorDiscard = vi.fn();
 
 vi.mock("./useCodeEditorFile", () => ({
+  editorLanguageFor: () => "plaintext",
   useCodeEditorFile: (options: {
     readonly relativePath?: string;
     readonly threadId?: CodeThreadId;
@@ -47,8 +48,12 @@ vi.mock("./MonacoEditorPane", () => ({
     readonly onAddSelectionToChat?: (prompt: string) => void;
     readonly onOpenInMainArea?: () => void;
     readonly onOpenInDefaultApp?: () => Promise<void>;
+    readonly readOnly?: boolean;
+    readonly revealAt?: { readonly line: number };
   }) => (
     <section aria-label={`Code editor for ${props.file.path}`}>
+      {props.readOnly === true ? <p>Read only on this device</p> : null}
+      {props.revealAt === undefined ? null : <p>Showing line {props.revealAt.line}</p>}
       <button
         onClick={() => {
           props.onDirtyChange?.(true);
@@ -69,6 +74,18 @@ vi.mock("./MonacoEditorPane", () => ({
         </button>
       )}
     </section>
+  ),
+}));
+
+vi.mock("./MonacoEditorAdapter", () => ({
+  MonacoEditorAdapter: (props: {
+    readonly ariaLabel: string;
+    readonly readOnly: boolean;
+    readonly value: string;
+  }) => (
+    <pre aria-label={props.ariaLabel} data-read-only={String(props.readOnly)}>
+      {props.value}
+    </pre>
   ),
 }));
 
@@ -145,6 +162,10 @@ function mount(
     readonly hostBridge?: CodeFilesViewerProps["hostBridge"];
     readonly checkoutKind?: "worktree" | "remote-root";
     readonly pendingDraft?: string;
+    readonly openCitedFile?: (...args: ReadonlyArray<unknown>) => Promise<unknown>;
+    readonly content?: (contentId: string) => Promise<Uint8Array>;
+    readonly requestedFile?: CodeFilesViewerProps["requestedFile"];
+    readonly readOnly?: boolean;
   } = {},
 ) {
   const onOpenInMainArea = vi.fn();
@@ -168,7 +189,13 @@ function mount(
       <CodeFilesViewer
         controller={
           {
-            client: { executeOperation },
+            client: {
+              executeOperation,
+              ...(options.openCitedFile === undefined
+                ? {}
+                : { openCitedFile: options.openCitedFile }),
+              ...(options.content === undefined ? {} : { content: options.content }),
+            },
             conversation: [],
             editorDrafts: undefined,
             pendingDraft: options.pendingDraft ?? "",
@@ -189,6 +216,8 @@ function mount(
         {...(options.hostBridge === undefined ? {} : { hostBridge: options.hostBridge })}
         filesCloseScope={scope}
         onOpenInMainArea={onOpenInMainArea}
+        {...(options.readOnly === true ? { readOnly: true } : {})}
+        {...(options.requestedFile === undefined ? {} : { requestedFile: options.requestedFile })}
         view={view}
       />
       <FilesClosePrompt />
@@ -200,6 +229,68 @@ function mount(
 const tabNames = () => screen.queryAllByRole("tab").map((tab) => tab.textContent);
 
 describe("CodeFilesViewer", () => {
+  it("opens a cited file in the checkout as an editor tab at the line the reply named", async () => {
+    const openCitedFile = vi.fn(async () => ({ status: "checkout", relativePath: "b.ts" }));
+    mount({ openCitedFile, requestedFile: { file: { path: "/work/repo/b.ts", line: 12 } } });
+
+    const editor = await screen.findByRole("region", { name: "Code editor for b.ts" });
+    expect(within(editor).getByText("Showing line 12")).toBeVisible();
+    expect(openCitedFile).toHaveBeenCalledWith(threadId, checkoutId, "/work/repo/b.ts");
+    expect(tabNames()).toEqual(["b.ts"]);
+  });
+
+  it("shows a cited file from outside the checkout read-only, by its full path, in a tab of its own", async () => {
+    const contentId = "00000000-0000-4000-8000-000000000999";
+    const openCitedFile = vi.fn(async () => ({
+      status: "host-file",
+      path: "/private/tmp/scratch/concepts.html",
+      content: { contentId, digest: "a".repeat(64), byteLength: 18 },
+    }));
+    const content = vi.fn(async () => new TextEncoder().encode("<h1>Concepts</h1>\n"));
+    mount({
+      openCitedFile,
+      content,
+      requestedFile: { file: { path: "/private/tmp/scratch/concepts.html" } },
+    });
+
+    const view = await screen.findByLabelText(
+      "Editor for /private/tmp/scratch/concepts.html, read only",
+    );
+    expect(view).toHaveTextContent("<h1>Concepts</h1>");
+    expect(view).toHaveAttribute("data-read-only", "true");
+    expect(content).toHaveBeenCalledWith(contentId);
+    expect(screen.getByText("Outside this checkout · read only")).toBeVisible();
+    expect(tabNames()).toEqual(["concepts.html"]);
+
+    // Choosing a checkout file shows it, and the host file's tab stays.
+    await userEvent.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+    expect(await screen.findByRole("region", { name: "Code editor for a.ts" })).toBeVisible();
+    expect(tabNames()).toEqual(["a.ts, preview", "concepts.html"]);
+  });
+
+  it("says why a cited file did not open", async () => {
+    const openCitedFile = vi.fn(async () => ({
+      status: "refused",
+      reason: "person-only",
+      message: "Only this computer's own person can open a file outside the thread's folder.",
+    }));
+    mount({ openCitedFile, requestedFile: { file: { path: "~/notes/plan.md" } } });
+
+    expect(
+      await screen.findByText(
+        "~/notes/plan.md: Only this computer's own person can open a file outside the thread's folder.",
+      ),
+    ).toBeVisible();
+    expect(tabNames()).toEqual([]);
+  });
+
+  it("opens every file read-only where the host keeps edits to its own windows", async () => {
+    mount({ readOnly: true });
+    await userEvent.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+    const editor = await screen.findByRole("region", { name: "Code editor for a.ts" });
+    expect(within(editor).getByText("Read only on this device")).toBeVisible();
+  });
+
   it("opens a clicked file beside the thread and never in the main area", async () => {
     const { onOpenInMainArea } = mount();
     await userEvent.click(await screen.findByRole("treeitem", { name: "a.ts" }));

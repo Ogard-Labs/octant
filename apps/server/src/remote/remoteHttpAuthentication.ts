@@ -1567,11 +1567,11 @@ async function authenticateRequest(
     commandId = commandIdHeader;
   }
 
-  // A relay and an attachment upload carry their own route's budget; every
-  // other product body keeps the default one.
+  // A relay, an attachment upload and a Files save carry their own route's
+  // budget; every other product body keeps the default one.
   const bodyBudget = relay
     ? (route?.maxBodyBytes ?? 0)
-    : route?.uploadsAttachment === true
+    : route?.uploadsAttachment === true || route?.savesFile === true
       ? (route.maxBodyBytes ?? MAX_AUTHENTICATED_BODY_BYTES)
       : MAX_AUTHENTICATED_BODY_BYTES;
   const body = await readBoundedBody(request, safe ? 0 : bodyBudget, safe ? 400 : 413);

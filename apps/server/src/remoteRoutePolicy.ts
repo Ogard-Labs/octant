@@ -34,6 +34,7 @@ import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCre
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
 import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
@@ -1350,6 +1351,29 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
   },
+  // Saving a Code file from the Files panel, for a device the host's own
+  // person paired at Full (maintainer request, 2026-11-30): that device is the
+  // person, and a file they edit at a window they may edit there. Every other
+  // device session is held to the catalogue, which names no write here, so it
+  // is refused before the route. The body is the file's text, as large as the
+  // editor opens.
+  {
+    kind: "exact" as const,
+    path: "/api/code/files/content",
+    methods: ["PUT"] as const,
+    allowedRequestHeaders: [
+      ...REMOTE_REQUEST_HEADERS,
+      "x-octant-code-thread-id",
+      "x-octant-code-checkout-id",
+      "x-octant-code-relative-path",
+      "x-octant-code-file-device",
+      "x-octant-code-file-inode",
+      "x-octant-code-expected-digest",
+    ] as const,
+    allowedContentTypes: ["text/plain"] as const,
+    maxBodyBytes: MAX_EDITABLE_CODE_FILE_BYTES,
+    savesFile: true as const,
+  },
   {
     kind: "exact" as const,
     path: "/api/code/evidence",
@@ -2050,6 +2074,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       ? { maxResponseBytes: match.maxResponseBytes }
       : {}),
     ...("uploadsAttachment" in match ? { uploadsAttachment: match.uploadsAttachment } : {}),
+    ...("savesFile" in match ? { savesFile: match.savesFile } : {}),
     ...("acceptsAnyAttachmentType" in match
       ? { acceptsAnyAttachmentType: match.acceptsAnyAttachmentType }
       : {}),
@@ -2116,6 +2141,11 @@ export interface RemoteRouteDefinition {
    * still the route's own.
    */
   readonly uploadsAttachment?: true;
+  /**
+   * Set only on the Files save route. A file's text may exceed the listener's
+   * default body, so the route carries its own budget, as an upload does.
+   */
+  readonly savesFile?: true;
   /**
    * An attachment upload whose body may be a file of any media type, named as
    * `type/subtype`; `allowedContentTypes` then lists only the images the mode
@@ -2580,7 +2610,9 @@ function inspectRequest(
   if (route === undefined || !routeAllowsQuery(route, url)) return reject(404, facts);
   if (!route.methods.includes(method as RemoteHttpMethod)) return reject(405, facts);
   const bodyLimit =
-    (route.relaysDevServer === true || route.uploadsAttachment === true) &&
+    (route.relaysDevServer === true ||
+      route.uploadsAttachment === true ||
+      route.savesFile === true) &&
     route.maxBodyBytes !== undefined
       ? route.maxBodyBytes
       : Math.min(route.maxBodyBytes ?? defaultMaxBodyBytes, defaultMaxBodyBytes);
@@ -2672,7 +2704,7 @@ function validateRoutes(
       (surface === "server-proxy") !== pathMatchesPrefix(route.match.path, SERVER_PROXY_PREFIX) ||
       (route.relaysDevServer === true &&
         (surface !== "server-proxy" || route.maxBodyBytes === undefined)) ||
-      (route.uploadsAttachment === true &&
+      ((route.uploadsAttachment === true || route.savesFile === true) &&
         (surface !== "authenticated-product" || route.maxBodyBytes === undefined)) ||
       isLocalOnlyMatch(route.match)
     ) {

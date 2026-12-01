@@ -286,6 +286,9 @@ export function withCodeOperationRuntime(
         }),
     saveFile: (windowId, input, actor) => service.saveFile(windowId, input, actor),
     openFile: (windowId, input) => service.openFile(windowId, input),
+    ...(service.openCitedFile === undefined
+      ? {}
+      : { openCitedFile: service.openCitedFile.bind(service) }),
     ...(service.resolveDesktopFileTarget === undefined
       ? {}
       : { resolveDesktopFileTarget: service.resolveDesktopFileTarget.bind(service) }),
@@ -340,6 +343,9 @@ export function withCodeBoard(
     readContent: (windowId, contentId) => service.readContent(windowId, contentId),
     saveFile: (windowId, input, actor) => service.saveFile(windowId, input, actor),
     openFile: (windowId, input) => service.openFile(windowId, input),
+    ...(service.openCitedFile === undefined
+      ? {}
+      : { openCitedFile: service.openCitedFile.bind(service) }),
     ...(service.resolveDesktopFileTarget === undefined
       ? {}
       : { resolveDesktopFileTarget: service.resolveDesktopFileTarget.bind(service) }),

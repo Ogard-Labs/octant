@@ -15,6 +15,7 @@ import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryPropo
 import { workspaceContentStorageKey } from "./workspaceContentPersistence";
 import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
@@ -474,6 +475,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
+  readonly onOpenCitedFile?: (threadId: CodeThreadId, file: CitedFile) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -1912,6 +1914,11 @@ function renderCodeTab(
           : {
               onOpenReview: (request?: CodeReviewFileRequest) =>
                 props.onOpenReview?.(tab.threadId, request),
+            })}
+        {...(props.onOpenCitedFile === undefined
+          ? {}
+          : {
+              onOpenCitedFile: (file: CitedFile) => props.onOpenCitedFile?.(tab.threadId, file),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined

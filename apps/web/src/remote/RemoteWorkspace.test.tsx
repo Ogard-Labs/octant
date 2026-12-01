@@ -338,6 +338,57 @@ describe("RemoteWorkspace", () => {
     );
   });
 
+  it("opens a Code thread's files beside it in a paired browser, read over the session", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const list = vi.fn(async () => ({
+      status: "listed",
+      listing: {
+        kind: "code-file-listing",
+        threadId: coordinator.id,
+        checkoutId: coordinator.checkoutId,
+        entries: [
+          {
+            kind: "file",
+            fileId: "00000000-0000-4000-8000-000000000931",
+            path: "README.md",
+            byteLength: 4,
+            availability: { status: "available" },
+          },
+        ],
+        truncated: false,
+        observedAt: now,
+      },
+    }));
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{
+          ...clients,
+          codeFileListing: {
+            list,
+            watch: vi.fn(async function* () {}),
+            search: vi.fn(),
+          } as unknown as NonNullable<RemoteProductClients["codeFileListing"]>,
+        }}
+        connected
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+    const files = await screen.findByRole("region", { name: "Files" });
+    expect(await within(files).findByRole("treeitem", { name: "README.md" })).toBeVisible();
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: coordinator.id, checkoutId: coordinator.checkoutId }),
+      expect.anything(),
+    );
+    // Closing asks about unsaved edits first; with none it closes.
+    fireEvent.click(within(files).getByRole("button", { name: "Close Files" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Files" })).toBeNull());
+  });
+
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {
     const { clients, code, executeOperation, getWorkerId } = coordinatorFixture();
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);

@@ -434,6 +434,12 @@
   flex: 1 1 0;
 }
 
+/* Why a cited file did not open, above the editor until another file does. */
+.code-files-viewer__notice {
+  flex: none;
+  margin: var(--oct-space-2) var(--oct-space-3) 0;
+}
+
 .code-files-viewer__main {
   display: flex;
   min-width: 0;

@@ -419,6 +419,31 @@
   text-underline-offset: 2px;
 }
 
+/* A file the reply cites: it reads as the link or code it was written as,
+   and opens the file in Files beside the thread. The button's recipe is a
+   block-level control (inline-flex, no wrapping, its own type size), so a
+   long path in a sentence would have pushed the line apart. A cited path in
+   code keeps its chip; the underline under it is what says it opens. */
+.markdown-cited-file {
+  display: inline;
+  border: 0;
+  font: inherit;
+  white-space: normal;
+  user-select: text;
+  cursor: pointer;
+}
+
+.markdown-cited-file,
+.markdown-cited-file > code {
+  text-decoration: underline var(--oct-border);
+  text-underline-offset: 2px;
+}
+
+.markdown-cited-file:hover,
+.markdown-cited-file:hover > code {
+  text-decoration-color: currentColor;
+}
+
 /* A fenced block: a header strip naming the language, with a ghost copy
    control at its end, then the code at the detail size on a surface set into
    the page. Chat, Work, and Code render the same object. */

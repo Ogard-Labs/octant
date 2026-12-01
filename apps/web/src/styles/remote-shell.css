@@ -69,6 +69,63 @@
   overflow: hidden;
 }
 
+/* The thread and, when it is open, its Files panel. Side by side where both
+   keep a readable width, the panel under the thread where they would not. */
+.remote-code-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (width >= 1200px) {
+  .remote-code-thread[data-files="open"] {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
+  }
+}
+
+.remote-code-files__toggle {
+  justify-self: end;
+  margin: var(--oct-space-2) var(--oct-space-3) 0;
+}
+
+.remote-code-files {
+  display: flex;
+  min-width: 0;
+  height: 72dvh;
+  min-height: 420px;
+  flex-direction: column;
+  border-top: 1px solid var(--oct-border);
+  background: var(--octant-pane-fill, var(--oct-bg));
+}
+
+/* Beside the thread the panel takes the thread's whole height, so the
+   editor does not end partway down a long conversation's frame. */
+@media (width >= 1200px) {
+  .remote-code-thread[data-files="open"] > .remote-code-files {
+    height: auto;
+    align-self: stretch;
+    border-top: 0;
+    border-left: 1px solid var(--oct-border);
+  }
+}
+
+.remote-code-files__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.remote-code-files__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
 /* A coordinator's proposed workers sit above the thread in its frame. Left to
    the frame, a short thread let the grid stretch their row and spread each
    card's lines apart, the first card met the frame's top edge, and in dark a

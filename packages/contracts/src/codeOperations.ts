@@ -179,6 +179,52 @@ export const CodeFileOpenResultEnvelope = Schema.Struct({
 });
 export type CodeFileOpenResultEnvelope = typeof CodeFileOpenResultEnvelope.Type;
 
+/** The longest path, in characters, a cited-file open carries as the reply wrote it. */
+export const MAX_CODE_CITED_FILE_PATH_LENGTH = 4_096;
+
+/**
+ * Answer to opening a path a reply cited. A path inside the thread's checkout
+ * comes back checkout-relative, for the ordinary confined open and its editor;
+ * a file elsewhere on the host comes back read-only, by its resolved absolute
+ * path, with its text staged behind a content reference.
+ */
+export const CodeCitedFileResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("checkout"),
+    relativePath: CodeRelativePath,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-file"),
+    path: Schema.String,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-read-only"),
+    path: Schema.String,
+    byteLength: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    reason: Schema.Literals(["binary", "oversized"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals([
+      "not-found",
+      "not-a-file",
+      "protected",
+      "person-only",
+      "on-server",
+      "unreadable",
+    ]),
+    message: Schema.String,
+  }),
+]);
+export type CodeCitedFileResult = typeof CodeCitedFileResult.Type;
+
+export const CodeCitedFileResultEnvelope = Schema.Struct({
+  kind: Schema.Literal("code-cited-file-result"),
+  result: CodeCitedFileResult,
+});
+export type CodeCitedFileResultEnvelope = typeof CodeCitedFileResultEnvelope.Type;
+
 const OperationScope = {
   operationId: CodeOperationId,
   threadId: CodeThreadId,
@@ -3634,6 +3680,10 @@ export const decodeCodeEvidenceReference = Schema.decodeUnknownSync(
 );
 export const decodeCodeFileOpenResultEnvelope = Schema.decodeUnknownSync(
   CodeFileOpenResultEnvelope,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeCitedFileResultEnvelope = Schema.decodeUnknownSync(
+  CodeCitedFileResultEnvelope,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeOperationCommand = Schema.decodeUnknownSync(
