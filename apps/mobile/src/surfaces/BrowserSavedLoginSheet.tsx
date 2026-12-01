@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   manageMobileBrowserCredentialUse,
   MobileInboxFailure,
@@ -60,7 +60,10 @@ const sameItem = (left: BrowserCredentialItem, right: BrowserCredentialItem) =>
  */
 export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
   const { colors } = useTheme();
-  const { transport, page } = props;
+  const { transport } = props;
+  // The panel builds the page anew with every streamed frame; keyed on its ids,
+  // a frame never restarts the listing or clears a review the person is reading.
+  const { contextId, threadId, mode } = props.page;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [candidates, setCandidates] = useState<Candidates>();
@@ -77,7 +80,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
       try {
         const result = await manageMobileBrowserCredentialUse({
           transport,
-          command: decodeBrowserCredentialCommand({ ...page, ...command }),
+          command: decodeBrowserCredentialCommand({ contextId, threadId, mode, ...command }),
         });
         if (result.kind === "browser-credential-refused") setMessage(result.message);
         return result;
@@ -90,7 +93,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         setBusy(false);
       }
     },
-    [page, transport],
+    [contextId, threadId, mode, transport],
   );
 
   const load = useCallback(async () => {
@@ -114,7 +117,9 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
       void manageMobileBrowserCredentialUse({
         transport,
         command: decodeBrowserCredentialCommand({
-          ...page,
+          contextId,
+          threadId,
+          mode,
           kind: "cancel-browser-credential-fill",
           planId,
         }),
@@ -335,11 +340,12 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
       title="Sign in with a saved login"
       visible={props.visible}
     >
-      <View style={styles.body}>
+      {/* Twenty logins and their permissions outgrow a phone, more so at large text. */}
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {busy ? <ActivityIndicator color={colors.accent} /> : null}
         {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
         {content}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

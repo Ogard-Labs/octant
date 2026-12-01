@@ -221,6 +221,40 @@ describe("signing in with a saved login from the phone", () => {
     ]);
   });
 
+  it("keeps the review when a new frame hands it the same page again", async () => {
+    const { transport, commands } = host();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    // The panel builds the page anew on every streamed frame, with the same ids.
+    const sheet = () =>
+      createElement(ThemeProvider, {
+        preference: "light",
+        surfaceStyle: "flat",
+        children: createElement(BrowserSavedLoginSheet, {
+          visible: true,
+          onClose: () => undefined,
+          transport,
+          page: { ...page },
+        }),
+      });
+    await act(async () => root.render(sheet()));
+    await vi.waitFor(() => expect(text()).toContain(`Saved logins for ${site}`));
+    await press("mobile-saved-login-candidate-0");
+    await vi.waitFor(() => expect(text()).toContain("Item: Fixture login"));
+
+    await act(async () => root.render(sheet()));
+    await act(async () => root.render(sheet()));
+
+    expect(text()).toContain("Item: Fixture login");
+    expect(commands.map((command) => command.kind)).toEqual([
+      "list-browser-credential-grants",
+      "list-browser-credential-candidates",
+      "review-browser-credential",
+    ]);
+  });
+
   it("revokes a permission it allowed earlier", async () => {
     const allowedEarlier = host();
     const commands = allowedEarlier.commands;
