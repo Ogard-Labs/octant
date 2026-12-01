@@ -1246,6 +1246,13 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
                 ...(input.servers === undefined ? [] : [input.servers.folder]),
                 ...(input.readOnlyFolders ?? []),
               ],
+              // Pi's home is its account home under Octant's provider data,
+              // which every launch is denied but for its own. Named here, it
+              // is reopened even when it is also the bound root: the
+              // connection check binds it, a bound root is never counted as
+              // an account home, and Pi died reading its own working folder
+              // ("EPERM: process.cwd failed", Pi 1.6.0).
+              ownAccountPaths: [piHome],
               ...(platform === "darwin" && (bridgeRule !== undefined || input.servers !== undefined)
                 ? {
                     extraRules: [

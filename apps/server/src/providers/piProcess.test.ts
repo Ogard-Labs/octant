@@ -37,6 +37,7 @@ import {
   seatbeltDenyRule,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
+import { configureSecretGuardLocations } from "../process/secretGuard";
 
 /**
  * These cases assert credential wiring and lifecycle, not the profile. The live
@@ -631,6 +632,44 @@ describe("Pi process boundary", () => {
     );
     const refused = await Effect.runPromise(Effect.result(confinement.prepare(input)));
     expect(refused).toMatchObject({ _tag: "Failure", failure: { category: "stale-resume" } });
+  });
+
+  it("reopens Pi's own home under Octant's provider data when the connection check binds it as the root", async () => {
+    // Every launch is denied Octant's provider data but for its own account
+    // home. The check binds that home as the root, and a bound root never
+    // counted as one, so Pi could not read its own working folder.
+    const f = fixture();
+    const data = join(f.base, "data");
+    const piHome = join(data, "providers", "pi", "instance-1");
+    mkdirSync(piHome, { recursive: true });
+    configureSecretGuardLocations({ dataDirectory: data });
+    const confinement = makePiConfinementLive({
+      platform: "darwin",
+      sandboxPath: f.sandbox,
+      credentialPath: f.auth,
+      modelsPath: f.models,
+      temporaryDirectory: f.base,
+    });
+    const profile =
+      (
+        await Effect.runPromise(
+          confinement.prepare({
+            binaryPath: f.binary,
+            root: piHome,
+            piHome,
+            sessionDirectory: join(piHome, "sessions"),
+            sessionId: "probe-1",
+            mode: "chat",
+            executionPolicy: "approval-gated",
+            environment: {},
+          }),
+        )
+      ).args[1] ?? "";
+    const denial = profile.indexOf(
+      `(deny file-read* file-write* (subpath "${join(data, "providers")}"))`,
+    );
+    expect(denial).toBeGreaterThan(-1);
+    expect(profile.lastIndexOf(seatbeltAllowRule("file-read*", piHome))).toBeGreaterThan(denial);
   });
 
   it("grants a Project's extra folder the root's writes, and none to a Chat launch", async () => {

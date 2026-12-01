@@ -2712,6 +2712,13 @@ the launcher sets, and lets the launch read that one release folder, whose
 packages sit beside the one Pi runs out of. The rest of the installer's folder
 stays closed.
 
+Pi's home is its account home under Octant's provider data, which every
+confined launch is denied but for its own; the launch names it as its own
+account path, so it is reopened even when it is also the bound root. The
+connection check binds it as the root, and a bound root is never counted as an
+account home, so before this Pi died reading its own working folder
+("EPERM: process.cwd failed", Pi 1.6.0, 2026-12-01) and never passed a check.
+
 Outside Strict, in Work and Code outside Plan, where the launch has no Octant
 sandbox, Pi runs on the person's real home and Pi agent folder with its own
 discovery on (maintainer decision, 2026-11-25; built, `piRunsOnOwnHome`).
