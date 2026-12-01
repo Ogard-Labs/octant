@@ -3,6 +3,7 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
+import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { MIN_ZEN_RESEARCH_DOCK_WIDTH } from "@octant/contracts/zen";
 import { ArrowLeft, Globe, SquareTerminal, type IconComponent } from "../ui/icons";
 import {
@@ -18,6 +19,7 @@ import {
 } from "react";
 import { ZenProjectResearchDock, ZenProjectTerminalCard } from "./deferredSurfaces";
 import type { OctantHostBridge } from "./hostBridge";
+import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -36,6 +38,8 @@ export interface StartQuickToolsServices {
   readonly hostBridge?: OctantHostBridge;
   /** The Project's extra folders, so a terminal can start in one; main otherwise. */
   readonly extraFolders?: (projectId: ProjectId) => ReadonlyArray<string>;
+  /** Where the list is drawn, for the words beside a running shell; a window unless said. */
+  readonly shownOn?: "window" | "paired-browser";
 }
 
 export const StartQuickToolsContext = createContext<StartQuickToolsServices | undefined>(undefined);
@@ -118,15 +122,25 @@ export function StartQuickToolsPlacementProvider(props: {
 }
 
 type OpenTool =
-  | { readonly kind: "terminal"; readonly terminalId: CodeTerminalId }
+  | {
+      readonly kind: "terminal";
+      readonly terminalId: CodeTerminalId;
+      /** This panel started the shell, rather than picking up a running one. */
+      readonly startedHere: boolean;
+    }
   | { readonly kind: "browser" };
 
+/** How often the list asks the host which of the Project's shells are running. */
+const RUNNING_SHELLS_REFRESH_MS = 5_000;
+
 /**
- * The quick tools in the right dock for a new Code task: the chosen Project's
- * terminal and browser, opened in the dock without starting a thread. A Project
- * terminal has nothing else to reopen it from, so closing the panel (or
- * leaving the start screen) stops the shell rather than leave it running
- * unseen.
+ * The quick tools for a Project: its terminal and browser, opened without
+ * starting a thread, and the Project's running shells to pick up, each with
+ * where it was opened. At a window, closing the panel (or leaving it) stops a
+ * shell this panel started, as it always has. On a paired browser the shell
+ * is left running, so a command outlives the page that started it. A shell
+ * picked up keeps running either way. The terminal's own Stop terminal action
+ * ends any of them.
  */
 export function StartQuickTools(props: {
   readonly projectId: ProjectId;
@@ -137,6 +151,7 @@ export function StartQuickTools(props: {
   const [open, setOpen] = useState<OpenTool>();
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [runningShells, setRunningShells] = useState<ReadonlyArray<RunningProjectShell>>([]);
   const runningTerminal = useRef<CodeTerminalId | undefined>(undefined);
   // One start at a time, whoever asks: the list's row is disabled while a
   // shell starts, but a header button's request is not a press on that row,
@@ -155,7 +170,8 @@ export function StartQuickTools(props: {
   const onServer =
     serverCodeProjectFor(useServerCodeProjects().projects, props.projectId) !== undefined;
 
-  // A shell opened here stops when the panel goes or the Project changes.
+  const stopsOnClose = (services?.shownOn ?? "window") === "window";
+  // At a window, a shell opened here stops when the panel goes or the Project changes.
   useEffect(() => {
     const client = services?.projectTerminalClient;
     const projectId = props.projectId;
@@ -163,12 +179,37 @@ export function StartQuickTools(props: {
       generation.current += 1;
       const terminalId = runningTerminal.current;
       runningTerminal.current = undefined;
-      if (client !== undefined && terminalId !== undefined) {
+      if (stopsOnClose && client !== undefined && terminalId !== undefined) {
         void client.execute({ kind: "stop", projectId, terminalId }).catch(() => undefined);
       }
       setOpen(undefined);
     };
-  }, [props.projectId, services?.projectTerminalClient]);
+  }, [props.projectId, services?.projectTerminalClient, stopsOnClose]);
+
+  // While the list shows, it names the shells the host says this window or
+  // device may pick up. A refusal or a lost answer names none.
+  const listShown = open === undefined;
+  useEffect(() => {
+    const client = services?.projectTerminalClient;
+    if (!listShown || client === undefined) return;
+    let current = true;
+    const read = () =>
+      void client
+        .execute({ kind: "list-running", projectId: props.projectId })
+        .then((answer) => {
+          if (current)
+            setRunningShells(answer.kind === "project-shells-running" ? answer.shells : []);
+        })
+        .catch(() => {
+          if (current) setRunningShells([]);
+        });
+    read();
+    const timer = globalThis.setInterval(read, RUNNING_SHELLS_REFRESH_MS);
+    return () => {
+      current = false;
+      globalThis.clearInterval(timer);
+    };
+  }, [listShown, props.projectId, services?.projectTerminalClient]);
 
   useEffect(() => {
     reportOpen?.(open?.kind);
@@ -225,7 +266,7 @@ export function StartQuickTools(props: {
         return;
       }
       runningTerminal.current = terminalId;
-      setOpen({ kind: "terminal", terminalId });
+      setOpen({ kind: "terminal", terminalId, startedHere: true });
     } catch {
       // The reply was lost, not necessarily the start: stop whatever began.
       setMessage("The Project terminal could not be started.");
@@ -250,7 +291,7 @@ export function StartQuickTools(props: {
   function close(): void {
     const terminalId = runningTerminal.current;
     runningTerminal.current = undefined;
-    if (terminalId !== undefined) {
+    if (stopsOnClose && terminalId !== undefined) {
       void projectTerminalClient
         .execute({ kind: "stop", projectId: props.projectId, terminalId })
         .catch(() => undefined);
@@ -276,6 +317,19 @@ export function StartQuickTools(props: {
               key={folder}
               label={`Terminal in ${folder.split("/").filter(Boolean).at(-1) ?? folder}`}
               onSelect={() => void openTerminal(folder)}
+            />
+          ))}
+          {runningShells.map((shell) => (
+            <QuickToolRow
+              disabled={starting}
+              icon={SquareTerminal}
+              key={String(shell.terminalId)}
+              label={`Terminal opened ${projectShellOpenedWhere(shell.openedFrom, services.shownOn ?? "window")}`}
+              onSelect={() => {
+                // Picked up, not started here: closing the panel leaves it running.
+                setMessage(undefined);
+                setOpen({ kind: "terminal", terminalId: shell.terminalId, startedHere: false });
+              }}
             />
           ))}
           {onServer ? null : (
@@ -322,6 +376,7 @@ export function StartQuickTools(props: {
               client={projectTerminalClient}
               live
               projectId={props.projectId}
+              startedHere={open.startedHere}
               terminalId={open.terminalId}
             />
           ) : (

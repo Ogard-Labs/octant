@@ -56,7 +56,10 @@ import {
   getZenBuiltinBackground,
 } from "@octant/contracts/zen";
 import type { SettingsDeepLink } from "@octant/contracts";
+import type { CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
+import type { RunningProjectShell } from "@octant/contracts/project-terminals";
+import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import {
   UNSUPPORTED_NAVIGATOR_ASSISTANT,
   type NavigatorAssistantController,
@@ -117,6 +120,15 @@ export interface ZenSurfaceProps {
   readonly projectTerminalTarget?: { readonly projectId: ProjectId; readonly name: string };
   /** Starts a terminal at that Project's root and pins its card. */
   readonly onAddProjectTerminal?: (projectId: ProjectId) => void;
+  /**
+   * Reads that Project's running shells this window may pick up, each with
+   * where it was opened, asked each time the Add terminal list opens.
+   */
+  readonly readProjectShells?: (
+    projectId: ProjectId,
+  ) => Promise<ReadonlyArray<RunningProjectShell>>;
+  /** Pins a card onto a shell another window or device of the person opened. */
+  readonly onPickUpProjectTerminal?: (projectId: ProjectId, terminalId: CodeTerminalId) => void;
   /**
    * The Work or Code Project this window holds, offered as "This Project" for
    * a browser with no thread. Absent when the window holds neither.
@@ -381,6 +393,39 @@ export function ZenSurface(props: ZenSurfaceProps) {
     props.onAddProjectTerminal === undefined ? undefined : props.projectTerminalTarget;
   const projectBrowser =
     props.onAddProjectBrowser === undefined ? undefined : props.projectBrowserTarget;
+  // The Project's running shells, offered under "This Project" unless this
+  // space already shows them.
+  const [projectShells, setProjectShells] = useState<ReadonlyArray<RunningProjectShell>>([]);
+  const { readProjectShells } = props;
+  const projectShellsFor = projectTerminal?.projectId;
+  const listingProjectShells = toolTarget === "terminal" && manualPanel === "add";
+  useEffect(() => {
+    if (!listingProjectShells || projectShellsFor === undefined || readProjectShells === undefined)
+      return;
+    let current = true;
+    void readProjectShells(projectShellsFor)
+      .then((shells) => {
+        if (current) setProjectShells(shells);
+      })
+      .catch(() => {
+        if (current) setProjectShells([]);
+      });
+    return () => {
+      current = false;
+      setProjectShells([]);
+    };
+  }, [listingProjectShells, projectShellsFor, readProjectShells]);
+  const projectShellsToPickUp =
+    props.onPickUpProjectTerminal === undefined
+      ? []
+      : projectShells.filter(
+          (shell) =>
+            !props.space.elements.some(
+              (element) =>
+                element.kind === "project-terminal" &&
+                String(element.terminalId) === String(shell.terminalId),
+            ),
+        );
   // The threads a terminal or browser can open in, the focused card's first.
   const toolCandidates = (props.threadEntries ?? [])
     .filter((entry) =>
@@ -1104,6 +1149,33 @@ export function ZenSurface(props: ZenSurfaceProps) {
                         </span>
                       </OctantButton>
                     ) : null}
+                    {toolTarget === "terminal" && projectTerminal !== undefined
+                      ? projectShellsToPickUp.map((shell) => {
+                          const where = projectShellOpenedWhere(shell.openedFrom, "window");
+                          return (
+                            <OctantButton
+                              aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
+                              className="zen-add-target"
+                              key={String(shell.terminalId)}
+                              onClick={() => {
+                                props.onPickUpProjectTerminal?.(
+                                  projectTerminal.projectId,
+                                  shell.terminalId,
+                                );
+                                setToolTarget(null);
+                                setManualPanel(null);
+                              }}
+                              type="button"
+                              variant="ghost"
+                            >
+                              <span className="zen-add-target__title">Running terminal</span>
+                              <span className="zen-add-target__detail">
+                                {projectTerminal.name} · opened {where}
+                              </span>
+                            </OctantButton>
+                          );
+                        })
+                      : null}
                     {toolTarget === "browser" && projectBrowser !== undefined ? (
                       <OctantButton
                         aria-label={`Add browser for this Project, ${projectBrowser.name}`}

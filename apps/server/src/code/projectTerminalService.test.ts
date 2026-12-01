@@ -170,7 +170,10 @@ class FakeTerminals {
     this.writes.push(data);
     this.#output += data;
   }
-  resize() {}
+  readonly resizes: Array<readonly [number, number]> = [];
+  resize(_terminalId: string, columns: number, rows: number) {
+    this.resizes.push([columns, rows]);
+  }
   async terminate(terminalId: string): Promise<TerminalSnapshot> {
     this.terminated.push(terminalId);
     if (this.#status === "running") this.#status = "interrupted";
@@ -224,7 +227,7 @@ function harness(
     readonly isPersonPairedDeviceCurrent?: ConstructorParameters<
       typeof ProjectTerminalService
     >[0]["isPersonPairedDeviceCurrent"];
-    readonly deviceQuietMs?: number;
+    readonly deviceName?: (deviceId: string) => string | undefined;
     readonly strict?: boolean;
     readonly shell?: string;
     readonly launchThrows?: boolean;
@@ -288,7 +291,7 @@ function harness(
     ...(options.isPersonPairedDeviceCurrent === undefined
       ? {}
       : { isPersonPairedDeviceCurrent: options.isPersonPairedDeviceCurrent }),
-    ...(options.deviceQuietMs === undefined ? {} : { deviceQuietMs: options.deviceQuietMs }),
+    ...(options.deviceName === undefined ? {} : { deviceName: options.deviceName }),
     ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
     ...(options.shell === undefined ? {} : { shell: () => options.shell ?? "" }),
     ...(options.providerTerminal === undefined
@@ -921,6 +924,11 @@ describe("Project terminals", () => {
         .replay(decodeReplayCursor({ afterSequence: 0, limit: 100 }))
         .filter((event) => event.aggregateType === "project-terminal")
         .map((event) => ({ name: event.eventName, actor: event.actor }));
+    const journaled = (journal: Journal) =>
+      journal
+        .replay(decodeReplayCursor({ afterSequence: 0, limit: 100 }))
+        .filter((event) => event.aggregateType === "project-terminal")
+        .map((event) => ({ name: event.eventName, payload: event.payload }));
 
     it("opens the person's shell in a Project the device reaches, owned by and journaled as that device", async () => {
       const { service, terminals, journal } = harness({
@@ -983,7 +991,7 @@ describe("Project terminals", () => {
       expect(terminals.launches).toEqual([]);
     });
 
-    it("opens a server Project terminal owned by the device and ends it on revoke or quiet without affecting local windows", async () => {
+    it("opens a server Project terminal owned by the device and ends it on revoke without affecting local windows", async () => {
       let deviceLive = true;
       const login = { command: "ssh", args: ["web"], environment: {} };
       const { service, terminals, journal } = harness({
@@ -996,7 +1004,6 @@ describe("Project terminals", () => {
         }),
         personPairedDevice: (scope) => scope === deviceId,
         isPersonPairedDeviceCurrent: () => deviceLive,
-        deviceQuietMs: 60_000,
       });
       const binding = { deviceId, sessionId: "sess-1", credentialGeneration: 2 };
       const started = await service.execute(
@@ -1019,35 +1026,114 @@ describe("Project terminals", () => {
       ]);
     });
 
-    it("ends the device's shell when the device goes quiet, and when it stops acting as the person", async () => {
-      let paired = true;
-      const quiet = harness({
-        access: () => true,
-        personPairedDevice: (scope) => scope === deviceId,
-        deviceQuietMs: 40,
-      });
-      await quiet.service.execute(deviceScope, "local-window", start(), deviceActor);
-      await vi.waitFor(() => expect(quiet.terminals.terminated).toEqual([ids.terminal]));
-      expect(actors(quiet.journal).at(-1)).toEqual({
-        name: "code.project-terminal-ended@1",
-        actor: deviceActor,
-      });
+    it("keeps a device's shell running after the device goes quiet", async () => {
+      vi.useFakeTimers();
+      try {
+        const { service, terminals, events } = harness({
+          access: () => true,
+          personPairedDevice: (scope) => scope === deviceId,
+        });
+        await service.execute(deviceScope, "local-window", start(), deviceActor);
 
-      const revoked = harness({
-        access: () => true,
-        personPairedDevice: (scope) => paired && scope === deviceId,
-        deviceQuietMs: 60_000,
-      });
-      await revoked.service.execute(deviceScope, "local-window", start(), deviceActor);
-      paired = false;
-      const after = await revoked.service.execute(deviceScope, "local-window", {
-        kind: "read-output",
-        projectId,
-        terminalId,
-        afterCharacters: 0,
-      });
-      expect(refusal(after)).toBe("authority-revoked");
-      expect(revoked.terminals.terminated).toEqual([ids.terminal]);
+        // A locked phone sends nothing; an hour of that once ended its shell.
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+        expect(terminals.terminated).toEqual([]);
+        expect(events().map((event) => event.name)).toEqual(["code.project-terminal-started@1"]);
+        expect(
+          await service.execute(deviceScope, "local-window", {
+            kind: "read-output",
+            projectId,
+            terminalId,
+            afterCharacters: 0,
+          }),
+        ).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("ends a saved action's run once the device that started it goes quiet, because nobody else can reach it", async () => {
+      vi.useFakeTimers();
+      try {
+        const actionId = "92000000-0000-4000-8000-000000000002";
+        const { service, terminals, journal } = harness({
+          projects: new Map([
+            [
+              ids.project,
+              project({
+                actions: [{ id: actionId, name: "Test", command: "bun test", directory: "." }],
+              }),
+            ],
+          ]),
+          access: () => true,
+          personPairedDevice: (scope) => scope === deviceId,
+          strict: false,
+        });
+        const started = await service.execute(
+          deviceScope,
+          "local-window",
+          {
+            kind: "start-action",
+            projectId,
+            terminalId,
+            actionId: actionId as never,
+            columns: 100,
+            rows: 30,
+          },
+          deviceActor,
+        );
+        expect(started).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
+
+        // The device still reads the run's output, so it stays.
+        await vi.advanceTimersByTimeAsync(45_000);
+        await service.execute(deviceScope, "local-window", {
+          kind: "read-output",
+          projectId,
+          terminalId,
+          afterCharacters: 0,
+        });
+        await vi.advanceTimersByTimeAsync(45_000);
+        expect(terminals.terminated).toEqual([]);
+
+        // A run is named to no other window or device, so a minute of nothing
+        // from the one that started it would leave it running out of reach.
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(terminals.terminated).toEqual([ids.terminal]);
+        expect(journaled(journal).at(-1)).toMatchObject({
+          name: "code.project-terminal-ended@1",
+          payload: { reason: "transport-lost" },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("ends the device's shell once the device stops acting as the person, with no command from anyone", async () => {
+      vi.useFakeTimers();
+      try {
+        let paired = true;
+        const { service, terminals, journal } = harness({
+          access: () => true,
+          personPairedDevice: (scope) => paired && scope === deviceId,
+        });
+        await service.execute(deviceScope, "local-window", start(), deviceActor);
+
+        paired = false;
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(terminals.terminated).toEqual([ids.terminal]);
+        expect(journaled(journal).at(-1)).toMatchObject({
+          name: "code.project-terminal-ended@1",
+          payload: { reason: "authority-revoked" },
+        });
+        expect(actors(journal).at(-1)).toEqual({
+          name: "code.project-terminal-ended@1",
+          actor: deviceActor,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("refuses to launch a server saved action when the device session ends while SSH placement is pending", async () => {
@@ -1338,14 +1424,16 @@ describe("Project terminals", () => {
       expect(terminals.launches).toHaveLength(1);
     });
 
-    it("refuses another active session of the same paired device from reading, typing into, resizing, or stopping the first session's terminal", async () => {
+    it("refuses a session of a paired device that is no longer current from reading, typing into, resizing, or stopping a shell, and lets a current one pick it up", async () => {
       const { service, terminals } = harness({
         access: () => true,
         personPairedDevice: (scope) => scope === deviceId,
-        isPersonPairedDeviceCurrent: () => true,
+        isPersonPairedDeviceCurrent: (_device, generation, session) =>
+          generation === 2 && (session === "sess-a" || session === "sess-b"),
       });
       const sessionA = { deviceId, sessionId: "sess-a", credentialGeneration: 2 };
       const sessionB = { deviceId, sessionId: "sess-b", credentialGeneration: 2 };
+      const signedOut = { deviceId, sessionId: "sess-c", credentialGeneration: 2 };
       const rotatedA = { deviceId, sessionId: "sess-a", credentialGeneration: 3 };
 
       const started = await service.execute(
@@ -1357,80 +1445,44 @@ describe("Project terminals", () => {
       );
       expect(started).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
 
-      for (const other of [sessionB, rotatedA, undefined]) {
-        expect(
-          refusal(
-            await service.execute(
-              deviceScope,
-              "local-window",
-              { kind: "attach", projectId, terminalId },
-              deviceActor,
-              other,
+      const commands = [
+        { kind: "attach", projectId, terminalId },
+        { kind: "read-output", projectId, terminalId, afterCharacters: 0 },
+        { kind: "write", projectId, terminalId, data: "evil\r" },
+        { kind: "resize", projectId, terminalId, columns: 80, rows: 24 },
+        { kind: "stop", projectId, terminalId },
+      ] satisfies ReadonlyArray<ProjectTerminalCommand>;
+      // A session that names no binding proves nothing about itself.
+      for (const other of [signedOut, rotatedA, undefined]) {
+        for (const command of commands) {
+          expect(
+            refusal(
+              await service.execute(deviceScope, "local-window", command, deviceActor, other),
             ),
-          ),
-        ).toBe("unauthorized");
-        expect(
-          refusal(
-            await service.execute(
-              deviceScope,
-              "local-window",
-              { kind: "read-output", projectId, terminalId, afterCharacters: 0 },
-              deviceActor,
-              other,
-            ),
-          ),
-        ).toBe("unauthorized");
-        expect(
-          refusal(
-            await service.execute(
-              deviceScope,
-              "local-window",
-              { kind: "write", projectId, terminalId, data: "evil\r" },
-              deviceActor,
-              other,
-            ),
-          ),
-        ).toBe("unauthorized");
-        expect(
-          refusal(
-            await service.execute(
-              deviceScope,
-              "local-window",
-              { kind: "resize", projectId, terminalId, columns: 80, rows: 24 },
-              deviceActor,
-              other,
-            ),
-          ),
-        ).toBe("unauthorized");
-        expect(
-          refusal(
-            await service.execute(
-              deviceScope,
-              "local-window",
-              { kind: "stop", projectId, terminalId },
-              deviceActor,
-              other,
-            ),
-          ),
-        ).toBe("unauthorized");
+          ).toBe("unauthorized");
+        }
       }
       expect(terminals.writes).toEqual([]);
       expect(terminals.terminated).toEqual([]);
 
-      // Session A still owns and controls its terminal.
-      expect(
-        await service.execute(
-          deviceScope,
-          "local-window",
-          { kind: "write", projectId, terminalId, data: "ok\r" },
-          deviceActor,
-          sessionA,
-        ),
-      ).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
-      expect(terminals.writes).toEqual(["ok\r"]);
+      // The session that opened it, and another current session of the device.
+      for (const [session, data] of [
+        [sessionA, "ok\r"],
+        [sessionB, "also\r"],
+      ] as const) {
+        expect(
+          await service.execute(
+            deviceScope,
+            "local-window",
+            { kind: "write", projectId, terminalId, data },
+            deviceActor,
+            session,
+          ),
+        ).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
+      }
+      expect(terminals.writes).toEqual(["ok\r", "also\r"]);
     });
   });
-
   it("outside Strict opens the person's own terminal unconfined, in a Code or a Work Project", async () => {
     for (const type of ["code", "work"] as const) {
       const { service, terminals, events } = harness({
@@ -1557,9 +1609,18 @@ describe("Project terminals", () => {
     ]);
   });
 
-  it("lets only the window that opened the shell attach to it or type into it", async () => {
-    const { service, terminals } = harness({ access: () => true });
+  it("lets another window that holds the Project pick up the shell, and refuses one that does not", async () => {
+    const stranger = decodeWindowId("90000000-0000-4000-8000-0000000000a1");
+    const { service, terminals } = harness({
+      access: (window) => window === ids.window || window === ids.otherWindow,
+    });
     await service.execute(windowId, "local-window", start());
+    await service.execute(windowId, "local-window", {
+      kind: "write",
+      projectId,
+      terminalId,
+      data: "pwd\r",
+    });
 
     const attached = await service.execute(otherWindowId, "local-window", {
       kind: "attach",
@@ -1572,17 +1633,27 @@ describe("Project terminals", () => {
       terminalId,
       data: "ls\r",
     });
-    const own = await service.execute(windowId, "local-window", {
+    const refusedAttach = await service.execute(stranger, "local-window", {
+      kind: "attach",
+      projectId,
+      terminalId,
+    });
+    const refusedWrite = await service.execute(stranger, "local-window", {
       kind: "write",
       projectId,
       terminalId,
-      data: "pwd\r",
+      data: "whoami\r",
     });
 
-    expect(refusal(attached)).toBe("unauthorized");
-    expect(refusal(typed)).toBe("unauthorized");
-    expect(own.kind).toBe("project-terminal");
-    expect(terminals.writes).toEqual(["pwd\r"]);
+    expect(attached).toMatchObject({ kind: "project-terminal", output: { text: "pwd\r" } });
+    expect(typed.kind).toBe("project-terminal");
+    expect(refusal(refusedAttach)).toBe("unauthorized");
+    expect(refusal(refusedWrite)).toBe("unauthorized");
+    expect(terminals.writes).toEqual(["pwd\r", "ls\r"]);
+    // A Zen card asks the same question before it is written.
+    expect(service.reaches(windowId, projectId, terminalId)).toBe(true);
+    expect(service.reaches(otherWindowId, projectId, terminalId)).toBe(true);
+    expect(service.reaches(stranger, projectId, terminalId)).toBe(false);
   });
 
   it("hands back what the shell printed after the reader's offset", async () => {
@@ -1773,6 +1844,359 @@ describe("Project terminals", () => {
         ),
       ),
     ).toBe("unauthorized");
+  });
+});
+
+describe("a Project's running shells across the person's windows and devices", () => {
+  const phoneId = "90000000-0000-4000-8000-0000000000d1";
+  const browserId = "90000000-0000-4000-8000-0000000000d2";
+  const phone = decodeWindowId(phoneId);
+  const browser = decodeWindowId(browserId);
+  const phoneActor = decodeEventActor({
+    kind: "remote-device",
+    actorId: phoneId,
+    deviceId: phoneId,
+  });
+  const browserActor = decodeEventActor({
+    kind: "remote-device",
+    actorId: browserId,
+    deviceId: browserId,
+  });
+  const names = new Map([
+    [phoneId, "Pocket phone"],
+    [browserId, "Kitchen laptop"],
+  ]);
+  const listRunning = { kind: "list-running", projectId } satisfies ProjectTerminalCommand;
+  const people = (
+    options: {
+      readonly revoked?: () => ReadonlySet<string>;
+      readonly access?: (scope: string, project: string) => boolean;
+      readonly projects?: Map<string, Project>;
+    } = {},
+  ) => {
+    const actsAsPerson = (scope: string) =>
+      names.has(scope) && options.revoked?.().has(scope) !== true;
+    return harness({
+      ...(options.projects === undefined ? {} : { projects: options.projects }),
+      // As the host wires it: a window reaches the Project its workspace
+      // holds, and a device reaches it only while it acts as the person.
+      access:
+        options.access ??
+        ((scope, id) => id === ids.project && (scope === ids.window || actsAsPerson(scope))),
+      personPairedDevice: actsAsPerson,
+      deviceName: (id) => names.get(id),
+    });
+  };
+
+  it("tells a device that acts as the person which shells a Project is running and where each was opened", async () => {
+    const { service } = people();
+    await service.execute(windowId, "local-window", start());
+    await service.execute(
+      phone,
+      "local-window",
+      start({ terminalId: ids.secondTerminal }),
+      phoneActor,
+    );
+
+    const atBrowser = await service.execute(browser, "local-window", listRunning, browserActor);
+    const atPhone = await service.execute(phone, "local-window", listRunning, phoneActor);
+    const atWindow = await service.execute(windowId, "local-window", listRunning);
+
+    expect(atBrowser).toEqual({
+      kind: "project-shells-running",
+      projectId,
+      shells: [
+        { terminalId, openedFrom: { kind: "window" } },
+        { terminalId: ids.secondTerminal, openedFrom: { kind: "device", name: "Pocket phone" } },
+      ],
+    });
+    expect(atPhone).toMatchObject({
+      shells: [{ openedFrom: { kind: "window" } }, { openedFrom: { kind: "here" } }],
+    });
+    expect(atWindow).toMatchObject({
+      shells: [
+        { openedFrom: { kind: "here" } },
+        { openedFrom: { kind: "device", name: "Pocket phone" } },
+      ],
+    });
+  });
+
+  it("names no shell that has ended, and none of a Project the asker cannot open", async () => {
+    const { service } = people({
+      access: (scope, id) => id === ids.project && (scope === ids.window || scope === phoneId),
+    });
+    await service.execute(windowId, "local-window", start());
+    await service.execute(windowId, "local-window", start({ terminalId: ids.secondTerminal }));
+    await service.execute(windowId, "local-window", {
+      kind: "stop",
+      projectId,
+      terminalId: decodeCodeTerminalId(ids.secondTerminal),
+    });
+
+    const reaching = await service.execute(phone, "local-window", listRunning, phoneActor);
+    const notReaching = await service.execute(browser, "local-window", listRunning, browserActor);
+    const pickedUp = await service.execute(
+      browser,
+      "local-window",
+      { kind: "attach", projectId, terminalId },
+      browserActor,
+    );
+
+    expect(reaching).toMatchObject({ shells: [{ terminalId }] });
+    expect(refusal(notReaching)).toBe("unauthorized");
+    expect(refusal(pickedUp)).toBe("unauthorized");
+  });
+
+  it("lets that device attach to a shell another device opened, read recent output and type", async () => {
+    const { service, terminals, journal } = people();
+    await service.execute(phone, "local-window", start(), phoneActor);
+    await service.execute(
+      phone,
+      "local-window",
+      { kind: "write", projectId, terminalId, data: "bun run build\r" },
+      phoneActor,
+    );
+
+    const attached = await service.execute(
+      browser,
+      "local-window",
+      { kind: "attach", projectId, terminalId },
+      browserActor,
+    );
+    const typed = await service.execute(
+      browser,
+      "local-window",
+      { kind: "write", projectId, terminalId, data: "q" },
+      browserActor,
+    );
+    const read = await service.execute(
+      phone,
+      "local-window",
+      { kind: "read-output", projectId, terminalId, afterCharacters: 14 },
+      phoneActor,
+    );
+    const stopped = await service.execute(
+      browser,
+      "local-window",
+      { kind: "stop", projectId, terminalId },
+      browserActor,
+    );
+
+    expect(attached).toMatchObject({
+      kind: "project-terminal",
+      terminal: { state: "running" },
+      output: { text: "bun run build\r", replace: false },
+    });
+    expect(typed.kind).toBe("project-terminal");
+    expect(read).toMatchObject({ output: { text: "q" } });
+    expect(terminals.writes).toEqual(["bun run build\r", "q"]);
+    expect(stopped).toMatchObject({ terminal: { state: "interrupted" } });
+    // The journal names who opened the shell and who stopped it.
+    expect(
+      journal
+        .replay(decodeReplayCursor({ afterSequence: 0, limit: 100 }))
+        .filter((event) => event.aggregateType === "project-terminal")
+        .map((event) => event.actor),
+    ).toEqual([phoneActor, browserActor]);
+  });
+
+  it("ends a shell when the device that opened it is revoked, while another device is attached", async () => {
+    const revoked = new Set<string>();
+    const { service, terminals, events } = people({ revoked: () => revoked });
+    await service.execute(phone, "local-window", start(), phoneActor);
+    await service.execute(
+      browser,
+      "local-window",
+      { kind: "attach", projectId, terminalId },
+      browserActor,
+    );
+
+    revoked.add(phoneId);
+    const watching = await service.execute(
+      browser,
+      "local-window",
+      { kind: "read-output", projectId, terminalId, afterCharacters: 0 },
+      browserActor,
+    );
+
+    expect(refusal(watching)).toBe("authority-revoked");
+    expect(terminals.terminated).toEqual([ids.terminal]);
+    expect(events().at(-1)).toMatchObject({
+      name: "code.project-terminal-ended@1",
+      payload: { reason: "authority-revoked" },
+    });
+    expect(await service.execute(browser, "local-window", listRunning, browserActor)).toMatchObject(
+      { shells: [] },
+    );
+  });
+
+  it("keeps a shell running when a device that only picked it up is revoked", async () => {
+    const revoked = new Set<string>();
+    const { service, terminals } = people({ revoked: () => revoked });
+    await service.execute(windowId, "local-window", start());
+    await service.execute(
+      browser,
+      "local-window",
+      { kind: "attach", projectId, terminalId },
+      browserActor,
+    );
+
+    revoked.add(browserId);
+    await service.settleAuthorities();
+    const after = await service.execute(
+      browser,
+      "local-window",
+      { kind: "write", projectId, terminalId, data: "rm -rf .\r" },
+      browserActor,
+    );
+
+    expect(refusal(after)).toBe("unauthorized");
+    expect(terminals.writes).toEqual([]);
+    expect(terminals.terminated).toEqual([]);
+  });
+
+  it("refuses a device below Full, a hub member and an agent grant", async () => {
+    // The route resolves each of these as a remote device, never as the
+    // person; the scope it holds is one no person-paired rule answers for.
+    const guest = decodeWindowId("90000000-0000-4000-8000-0000000000d9");
+    const { service, terminals } = people({ access: () => true });
+    await service.execute(windowId, "local-window", start());
+
+    for (const command of [
+      listRunning,
+      { kind: "attach", projectId, terminalId },
+      { kind: "read-output", projectId, terminalId, afterCharacters: 0 },
+      { kind: "write", projectId, terminalId, data: "id\r" },
+      { kind: "resize", projectId, terminalId, columns: 80, rows: 24 },
+      { kind: "stop", projectId, terminalId },
+    ] satisfies ReadonlyArray<ProjectTerminalCommand>) {
+      expect(refusal(await service.execute(guest, "remote-device", command))).toBe("unauthorized");
+    }
+    expect(terminals.writes).toEqual([]);
+    expect(terminals.resizes).toEqual([]);
+    expect(terminals.terminated).toEqual([]);
+  });
+
+  it("sizes a shared shell to the one that typed last", async () => {
+    const { service, terminals } = people();
+    await service.execute(windowId, "local-window", start());
+    const resize = (scope: WindowId, columns: number, rows: number) =>
+      service.execute(scope, "local-window", {
+        kind: "resize",
+        projectId,
+        terminalId,
+        columns,
+        rows,
+      });
+    const type = (scope: WindowId, data: string) =>
+      service.execute(scope, "local-window", { kind: "write", projectId, terminalId, data });
+
+    // The window opened it, so its size holds; a phone that only watches does
+    // not resize it.
+    await resize(windowId, 120, 40);
+    expect((await resize(phone, 48, 30)).kind).toBe("project-terminal");
+    expect(terminals.resizes).toEqual([[120, 40]]);
+
+    // Typing from the phone makes the shell the phone's size.
+    await type(phone, "l");
+    expect(terminals.resizes).toEqual([
+      [120, 40],
+      [48, 30],
+    ]);
+
+    // The window's later size waits until the window types again.
+    await resize(windowId, 100, 30);
+    await resize(phone, 50, 28);
+    expect(terminals.resizes.at(-1)).toEqual([50, 28]);
+    await type(windowId, "s");
+    expect(terminals.resizes.at(-1)).toEqual([100, 30]);
+  });
+
+  it("sends the shell only the answer of whoever typed last when a program questions the terminal, and never counts an answer as typing", async () => {
+    const { service, terminals } = people();
+    await service.execute(windowId, "local-window", start());
+    const send = (scope: WindowId, data: string) =>
+      service.execute(scope, "local-window", { kind: "write", projectId, terminalId, data });
+    await service.execute(phone, "local-window", {
+      kind: "resize",
+      projectId,
+      terminalId,
+      columns: 48,
+      rows: 30,
+    });
+    const before = terminals.writes.length;
+
+    // A program asks where the cursor is and what the terminal is. The
+    // window's view and the phone's each answer for themselves.
+    const answers = "\u001b[12;1R\u001b[?62;4c";
+    expect((await send(phone, answers)).kind).toBe("project-terminal");
+    await send(windowId, answers);
+
+    expect(terminals.writes.slice(before)).toEqual([answers]);
+    expect(terminals.resizes).toEqual([]);
+
+    // A key the phone really pressed (Shift+F3 ends as a cursor report does)
+    // is typing: it reaches the shell and the shell takes the phone's size.
+    await send(phone, "\u001b[1;2R");
+    expect(terminals.writes.at(-1)).toBe("\u001b[1;2R");
+    expect(terminals.resizes).toEqual([[48, 30]]);
+  });
+
+  it("keeps a saved action's run and a server Project's shell with the window that opened them", async () => {
+    const actionId = "93000000-0000-4000-8000-0000000000a2";
+    const local = people({
+      projects: new Map([
+        [
+          ids.project,
+          project({
+            actions: [{ id: actionId, name: "Dev", command: "bun run dev", directory: "." }],
+          }),
+        ],
+      ]),
+    });
+    const run = await local.service.execute(
+      windowId,
+      "local-window",
+      decodeProjectTerminalCommand({ ...start(), kind: "start-action", actionId }),
+    );
+    expect(run.kind).toBe("project-terminal");
+
+    const onServer = harness({
+      projects: new Map(),
+      access: () => true,
+      serverProject: () => ({
+        mode: "code",
+        bindingRevisionId: decodeBindingRevisionId("00000000-0000-4000-8000-000000000077"),
+        login: () => ({ command: "ssh", args: ["web"], environment: {} }),
+      }),
+      personPairedDevice: (scope) => names.has(scope),
+    });
+    await onServer.service.execute(windowId, "local-window", start());
+
+    for (const f of [local, onServer]) {
+      expect(await f.service.execute(phone, "local-window", listRunning, phoneActor)).toMatchObject(
+        { kind: "project-shells-running", shells: [] },
+      );
+      expect(
+        refusal(
+          await f.service.execute(
+            phone,
+            "local-window",
+            { kind: "attach", projectId, terminalId },
+            phoneActor,
+          ),
+        ),
+      ).toBe("unauthorized");
+      expect(
+        (
+          await f.service.execute(windowId, "local-window", {
+            kind: "attach",
+            projectId,
+            terminalId,
+          })
+        ).kind,
+      ).toBe("project-terminal");
+    }
   });
 });
 
@@ -2039,7 +2463,7 @@ describe("a person's terminal in a server Work Project", () => {
       state[authority] = false;
       await service.settleAuthorities();
       expect(terminals.terminated).toEqual([ids.terminal]);
-      expect(service.owns(windowId, projectId, terminalId)).toBe(false);
+      expect(service.reaches(windowId, projectId, terminalId)).toBe(false);
       expect(
         await service.execute(windowId, "local-window", {
           kind: "write",
@@ -2312,6 +2736,32 @@ describe("Work task provider terminal", () => {
       });
       // Under Strict it stays confined as the task's terminals are.
       expect(f.terminals.launches[0]).not.toHaveProperty("strict", false);
+    } finally {
+      f.connection.close();
+    }
+  });
+
+  it("keeps the provider program's terminal with the window that opened it, and names it to no other", async () => {
+    const f = providerHarness();
+    try {
+      await f.service.execute(windowId, "local-window", providerStart());
+
+      expect(
+        await f.service.execute(otherWindowId, "local-window", { kind: "list-running", projectId }),
+      ).toMatchObject({ kind: "project-shells-running", shells: [] });
+      expect(
+        refusal(
+          await f.service.execute(otherWindowId, "local-window", {
+            kind: "write",
+            projectId,
+            terminalId,
+            data: "hello\r",
+          }),
+        ),
+      ).toBe("unauthorized");
+      expect(f.terminals.writes).toEqual([]);
+      expect(f.service.reaches(windowId, projectId, terminalId)).toBe(true);
+      expect(f.service.reaches(otherWindowId, projectId, terminalId)).toBe(false);
     } finally {
       f.connection.close();
     }

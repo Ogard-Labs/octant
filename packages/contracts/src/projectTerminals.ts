@@ -65,8 +65,9 @@ export type ProjectTerminalPosture = typeof ProjectTerminalPosture.Type;
  * to a thread.
  *
  * The command names the Project and the terminal and nothing else: the host
- * resolves the root, the posture, and the owning window itself, so a caller
- * cannot describe its way to a folder, a credential, or someone else's shell.
+ * resolves the root, the posture, and who may reach the shell itself, so a
+ * caller cannot describe its way to a folder, a credential, or someone else's
+ * shell.
  */
 const ActionThread = Schema.Struct({
   threadId: CodeThreadId,
@@ -216,6 +217,14 @@ export const ProjectTerminalCommand = Schema.Union([
     ...Target,
     afterCharacters: NonNegativeInt,
   }),
+  /**
+   * Asks which of the Project's shells are running, so a window or device of
+   * the person can pick one up that another of theirs opened.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("list-running"),
+    projectId: ProjectId,
+  }),
 ]);
 export type ProjectTerminalCommand = typeof ProjectTerminalCommand.Type;
 
@@ -230,6 +239,29 @@ export const ProjectTerminalView = Schema.Struct({
   ),
 });
 export type ProjectTerminalView = typeof ProjectTerminalView.Type;
+
+/**
+ * Where a running shell was opened, as the asker sees it: `here` is the asking
+ * window or device itself, `window` is a window on the computer (another one,
+ * when a window asks), and `device` is a paired device, by the name the host
+ * holds for it.
+ */
+export const ProjectShellOpenedFrom = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("here") }),
+  Schema.Struct({ kind: Schema.Literal("window") }),
+  Schema.Struct({
+    kind: Schema.Literal("device"),
+    name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+  }),
+]);
+export type ProjectShellOpenedFrom = typeof ProjectShellOpenedFrom.Type;
+
+/** A running shell of the Project that the asker may pick up. */
+export const RunningProjectShell = Schema.Struct({
+  terminalId: CodeTerminalId,
+  openedFrom: ProjectShellOpenedFrom,
+});
+export type RunningProjectShell = typeof RunningProjectShell.Type;
 
 /**
  * Output since the reader's offset. `replace` means the offset is no longer in
@@ -298,6 +330,11 @@ export const ProjectTerminalResult = Schema.Union([
     kind: Schema.Literal("project-action-suggestions"),
     projectId: ProjectId,
     suggestions: Schema.Array(ProjectActionSuggestion).check(Schema.isMaxLength(24)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-shells-running"),
+    projectId: ProjectId,
+    shells: Schema.Array(RunningProjectShell),
   }),
   Schema.Struct({
     kind: Schema.Literal("project-terminal-refused"),

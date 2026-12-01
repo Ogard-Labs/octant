@@ -17930,8 +17930,10 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   thread's wake-ups ([wake-ups](#modes-chat-work-and-code)); Safe networks and
   Network limits; local work resource limits; growing an MCP grant by
   answering any prompt whose thread still stands in its Project; a Project
-  terminal, the device's own shell, ended when the device is revoked or goes
-  quiet; a Private Project browser page; saving a Code file from a paired
+  terminal, which such a device opens and picks up as a window does and
+  which ends when the device that opened it is revoked, not when it goes
+  quiet ([Project terminals](#security-and-authority)); a Private Project
+  browser page; saving a Code file from a paired
   browser's Files, and a file a Code thread's reply cites from outside the
   thread's folder, opened read-only in Files and refused by the person's
   protected-files list (maintainer request, 2026-11-30);
@@ -17961,7 +17963,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   host-speaker read-aloud, native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
-  Project's own tools, and **Import HTML…** alone in a Chat thread's Canvas
+  Project's own tools with the Project's running terminals to pick up, and
+  **Import HTML…** alone in a Chat thread's Canvas
   tools; paired web/phone UI screens for the remaining newly admitted surfaces
   are UI follow-ups. The phone offers the same three from a thread's Views and
   panes (the terminal as plain lines of output and a line to run), and answers
@@ -19964,21 +19967,74 @@ approval-gated` command that undoes it. The terminal shows no one-time
   user-initiated terminal the Code policy already lets a local person open in
   an approval-gated thread without a prompt, so it asks for none and reaches no
   further than that thread's terminal. A paired device uses it as the local
-  person does (maintainer decision, 2026-11-12). Built: a device the host's
-  own person paired starts, attaches to, types into, resizes, reads and stops
-  its own shell in a local Work or Code Project it reaches; the shell belongs
-  to the device's scope as a window's belongs to its window, its start and
-  end are journaled with the device as actor, and the host ends it as
-  `authority-revoked` once the device is revoked or expires and as
-  `transport-lost` after a minute with no command from it (a paired client
-  reads a shown shell's output every few seconds). Saved actions, worktree
-  setup and a server Project's shell stay at a window. A device the hub's
+  person does (maintainer decision, 2026-11-12). Built: a device that acts as
+  the person ([Paired devices act as the person](#security-and-authority))
+  starts, attaches to, types into, resizes, reads and stops a shell in a
+  local Work or Code Project it reaches. Its start is journaled with the
+  device as actor, and the host ends it as `authority-revoked` once the
+  device that opened it is revoked, signed out or expired, whoever else is
+  showing it: when the revoke commits to the journal, at the next command on
+  the shell, or at a check every 15 seconds. A device going quiet does not
+  end its shell, so a command started from a phone keeps running after the
+  phone locks (maintainer decision, 2026-11-30). _Rationale:_ this replaces
+  the rule that ended a device's shell as `transport-lost` after a minute
+  with no command from it. Ending it a minute after the last attached device
+  went quiet was considered and rejected, because a command started from the
+  phone would still end when the phone locks. A shell left running is never
+  out of reach: the person picks it up or stops it from any of their windows
+  and devices. Worktree setup stays at a window. The host answers a
+  device's saved-action run and its shell in a server Project as it answers a
+  window's, and no phone or paired-browser screen offers either yet. A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
-  and a Project terminal has no thread to hold that approval. The shell runs under the posture a new thread
+  and a Project terminal has no thread to hold that approval.
+  **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
+  shell the person opened in a local Project can be continued from another
+  of their windows or devices. The `list-running` command tells a local
+  window that holds the Project, or a device that acts as the person, the
+  Project's running shells, each with where it was opened: the asker itself,
+  a window on the computer, or a paired device by the name the host holds
+  for it. Either may then attach to one, read its bounded recent output,
+  type into it, resize it and stop it. Nobody else is told of a shell or
+  reaches one: a device below Full, a hub member that is not an owner
+  device, and an agent grant are refused as before, and no window or device
+  learns of or reaches a shell of a Project it cannot open. A device session
+  that is no longer current picks nothing up. A saved action's run, a
+  provider program's terminal and a login on a server (a server Project's
+  shell) stay with the window or device that opened them and are named to
+  no other. One of those that a device opened still ends as `transport-lost`
+  after a minute with no command from that device: only the session that
+  opened it reaches it, so without that rule it would run on with nobody
+  able to read it or stop it. A shell shown in several places is the size of
+  whoever typed into it last: a `resize` from a window or device that is
+  only watching is remembered and applied when it types. Every view of a
+  shell answers a program's questions to the terminal by itself (where the
+  cursor is, which terminal this is, a colour, focus). The host sends the
+  shell only the answer of whoever typed last and never counts an answer as
+  typing, so a program gets one answer and a view that only watches does not
+  take the size by answering. A view that draws a shell's past output
+  (picking it up, or a card back in its slot) answers none of the questions
+  in it: they were asked of whoever watched then, and the view drawing them
+  may be the one that typed last. The one exception is the opening of a
+  shell that view just started, which may still be waiting on its answers
+  (fish waits about two seconds to learn which terminal it has); it is
+  answered once. A stop is journaled with whoever
+  stopped the shell as actor, and every other end with whoever opened it.
+  Each client lists the running shells in its terminal tool, with no screen
+  of their own: under This Project in Zen's Add terminal on the desktop, in
+  the paired browser's Project tools, and in the phone's terminal sheet.
+  Closing the phone's sheet or the paired browser's panel stops no shell,
+  one it opened included, so a command started there outlives the view;
+  every view of a shell has Stop terminal, and the shell stays in the list
+  to pick up or stop (maintainer decision, 2026-12-01). A start whose shell
+  opened only after the sheet or panel had gone is still stopped, because
+  the person never saw it. A window's Quick tools panel still stops a shell
+  it started when the panel closes, and a Zen card never stops its shell on
+  close. The shell runs under the posture a new thread
   in the Project starts with, approval-gated or Full access where a Code
-  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](#security-and-authority)). The owning
-  window, Project, and binding revision are checked before every command, and
-  another window cannot attach. Its lifecycle is journaled on its own
+  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](#security-and-authority)). Who is
+  asking, the Project, and the binding revision are checked before every
+  command, and a shell that cannot be picked up answers only the window or
+  device session that opened it. Its lifecycle is journaled on its own
   `project-terminal` aggregate (`code.project-terminal-started@1`,
   `code.project-terminal-ended@1`); its output stays in the host's bounded
   in-memory transcript and is never journaled, because it belongs to no
@@ -20470,12 +20526,15 @@ approval-gated` command that undoes it. The terminal shows no one-time
     design-system switch; a thread's Browser captures and prompts, answered
     with no live pane; each Project's switches beside its default mode (no
     default-branch push switch, as in a window). Work and Code's **Project
-    tools** lists the device's terminal and Private page (a profile choice
-    there is refused with the host's sentence); a Chat thread's Canvas tools
+    tools** lists a terminal, the Project's running terminals to pick up
+    (each with where it was opened) and the device's Private page (a profile
+    choice there is refused with the host's sentence); a Chat thread's Canvas tools
     hold **Import HTML…** alone, since a device's plain create is not built.
     The phone offers the same Project tools in Views and panes (a
-    **Terminal** of plain output lines, a line to run and Control-C, ended
-    when the sheet closes; a **Private page** with address, picture, title,
+    **Terminal** that lists the Project's running terminals first when there
+    are any, beside **New terminal**; a terminal keeps running when the sheet
+    closes, opened there or picked up, and has **Stop terminal**; a
+    **Private page** with address, picture, title,
     Refresh and Close page), **Import HTML…** in Chat, and every Work request
     a window answers (the Plan block, **Provider approval**, questions,
     questionnaires with **Dismiss**), each answered with the version read; a

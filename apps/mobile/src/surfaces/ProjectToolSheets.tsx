@@ -12,6 +12,7 @@ import {
   type CodeTerminalId,
   type ProjectBrowserView,
   type ProjectTerminalView,
+  type RunningProjectShell,
 } from "@octant/contracts";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -41,6 +42,8 @@ export interface ProjectTerminalSheetProps {
 
 type TerminalState =
   | { readonly kind: "idle" }
+  /** The Project has running shells: the person picks one up or opens a new one. */
+  | { readonly kind: "choosing"; readonly shells: ReadonlyArray<RunningProjectShell> }
   | { readonly kind: "starting" }
   | {
       readonly kind: "open";
@@ -51,13 +54,20 @@ type TerminalState =
     }
   | { readonly kind: "refused"; readonly message: string };
 
+/** The shell the sheet shows: a new one, or one the person picked up. */
+type ShellChoice =
+  | { readonly kind: "new" }
+  | { readonly kind: "pick-up"; readonly terminalId: CodeTerminalId };
+
 /**
- * The device's own shell in this Project's folder, as the paired browser's
- * Project tools open it: the shell's screen drawn from the raw output read
- * from the host (`TerminalView`), sized to the cells that fit, with the
- * keyboard and a row of the keys it lacks. The host decides the folder, the posture and that the
- * shell is this device's alone; it ends when the sheet closes, or when this
- * phone is revoked or goes quiet.
+ * A shell in this Project's folder, as the paired browser's Project tools
+ * open it: the shell's screen drawn from the raw output read from the host
+ * (`TerminalView`), sized to the cells that fit, with the keyboard and a row
+ * of the keys it lacks. When the Project already has running shells the sheet
+ * lists them first, each with where it was opened, beside New terminal. The
+ * host decides the folder, the posture and which shells this phone may pick
+ * up. Closing the sheet leaves the shell running, opened here or picked up:
+ * Stop terminal ends it, and so does revoking the phone that opened it.
  */
 export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   const { colors } = useTheme();
@@ -68,23 +78,58 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   const sender = useRef<TerminalSender | undefined>(undefined);
   const size = useRef({ columns: PHONE_TERMINAL_COLUMNS, rows: PHONE_TERMINAL_ROWS });
   // Which open of the sheet a start belongs to: a shell that finishes starting
-  // after the sheet closed is stopped, not adopted.
+  // after the sheet closed was never shown, so it is stopped, not adopted.
   const generation = useRef(0);
   const running = useRef<CodeTerminalId | undefined>(undefined);
   const offset = useRef(0);
+  // A picked-up shell's recent output is drawn first. A question a program
+  // asked in it was answered long ago, so the screen's replies are dropped
+  // until that output is drawn; sent, they would be typed into the shell.
+  const drawingRecentOutput = useRef(false);
+  const [choice, setChoice] = useState<ShellChoice>();
   const { transport, projectId, visible } = props;
 
+  // Each time the sheet opens it asks which of the Project's shells are
+  // running. With none to pick up (or no answer) it opens a new one at once.
   useEffect(() => {
     if (!visible) return;
+    let current = true;
+    void sendMobileProjectTerminal(transport, {
+      kind: "list-running",
+      projectId: decodeProjectId(projectId),
+    })
+      .then((answer) => (answer.kind === "project-shells-running" ? answer.shells : []))
+      .catch((): ReadonlyArray<RunningProjectShell> => [])
+      .then((shells) => {
+        if (!current) return;
+        if (shells.length === 0) setChoice({ kind: "new" });
+        else setState({ kind: "choosing", shells });
+      });
+    return () => {
+      current = false;
+      setChoice(undefined);
+    };
+  }, [visible, transport, projectId]);
+
+  useEffect(() => {
+    if (!visible || choice === undefined) return;
     const startedFor = ++generation.current;
     const project = decodeProjectId(projectId);
-    const terminalId = decodeCodeTerminalId(globalThis.crypto.randomUUID());
-    const stop = () =>
+    const pickedUp = choice.kind === "pick-up";
+    const terminalId =
+      choice.kind === "pick-up"
+        ? choice.terminalId
+        : decodeCodeTerminalId(globalThis.crypto.randomUUID());
+    // A start the person never saw open is undone. A shell that did open is
+    // left running when the sheet closes, so a command outlives the sheet.
+    const stop = () => {
+      if (pickedUp) return;
       void sendMobileProjectTerminal(transport, {
         kind: "stop",
         projectId: project,
         terminalId,
       }).catch(() => undefined);
+    };
     const opening = createTerminalSender(async (item) => {
       try {
         const answer = await sendMobileProjectTerminal(
@@ -111,8 +156,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     sender.current = opening;
     // A program's questions (where is the cursor, what terminal is this) go
     // back to the shell as typed input, as a terminal's answers do.
+    drawingRecentOutput.current = pickedUp;
     const opened = new TerminalScreen(size.current.columns, size.current.rows, (reply) => {
-      if (running.current === terminalId) opening.write(reply);
+      if (running.current === terminalId && !drawingRecentOutput.current) opening.write(reply);
     });
     screen.current = opened;
     setSnapshot(opened.snapshot());
@@ -122,13 +168,18 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     void (async () => {
       try {
         const startSize = size.current;
-        const started = await sendMobileProjectTerminal(transport, {
-          kind: "start",
-          projectId: project,
-          terminalId,
-          columns: startSize.columns,
-          rows: startSize.rows,
-        });
+        const started = await sendMobileProjectTerminal(
+          transport,
+          pickedUp
+            ? { kind: "attach", projectId: project, terminalId }
+            : {
+                kind: "start",
+                projectId: project,
+                terminalId,
+                columns: startSize.columns,
+                rows: startSize.rows,
+              },
+        );
         if (startedFor !== generation.current) {
           stop();
           return;
@@ -138,13 +189,21 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           return;
         }
         if (started.kind !== "project-terminal" || started.terminal.state !== "running") {
-          setState({ kind: "refused", message: MOBILE_COPY.projectTerminalDidNotStart });
+          setState({
+            kind: "refused",
+            message: pickedUp
+              ? MOBILE_COPY.projectTerminalGone
+              : MOBILE_COPY.projectTerminalDidNotStart,
+          });
           return;
         }
         running.current = terminalId;
         setState({ kind: "open", terminalId, view: started.terminal, sender: opening });
-        // The view measured while the shell was starting.
-        if (size.current !== startSize) opening.resize(size.current.columns, size.current.rows);
+        // The view measured while the shell was starting. A shell picked up
+        // is told this phone's size too; the host applies it once the phone
+        // types, since the shell follows whoever typed last.
+        if (pickedUp || size.current !== startSize)
+          opening.resize(size.current.columns, size.current.rows);
       } catch {
         // The reply was lost, not necessarily the start: stop whatever began.
         stop();
@@ -157,10 +216,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       generation.current += 1;
       running.current = undefined;
       opening.close();
-      stop();
       setState({ kind: "idle" });
     };
-  }, [visible, transport, projectId]);
+  }, [visible, transport, projectId, choice]);
 
   const openTerminal = state.kind === "open" ? state.terminalId : undefined;
   const shellSender = state.kind === "open" ? state.sender : undefined;
@@ -193,6 +251,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           // screen over from the tail it sent.
           if (received.replace) drawn.reset();
           drawn.write(received.text);
+          drawingRecentOutput.current = false;
           setSnapshot(drawn.snapshot());
         }
         setState((current) =>
@@ -238,6 +297,30 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           {MOBILE_COPY.projectToolsLifetime}
         </Text>
         {state.kind === "starting" ? <ActivityIndicator color={colors.accent} /> : null}
+        {state.kind === "choosing" ? (
+          <View style={styles.choices}>
+            {state.shells.map((shell) => (
+              <ToolButton
+                key={String(shell.terminalId)}
+                label={
+                  shell.openedFrom.kind === "here"
+                    ? MOBILE_COPY.projectTerminalRunningHere
+                    : shell.openedFrom.kind === "window"
+                      ? MOBILE_COPY.projectTerminalRunningAtComputer
+                      : MOBILE_COPY.projectTerminalRunningOn(shell.openedFrom.name)
+                }
+                onPress={() => setChoice({ kind: "pick-up", terminalId: shell.terminalId })}
+                testID={`mobile-project-terminal-running-${String(shell.terminalId)}`}
+              />
+            ))}
+            <ToolButton
+              label={MOBILE_COPY.projectTerminalNew}
+              onPress={() => setChoice({ kind: "new" })}
+              primary
+              testID="mobile-project-terminal-new"
+            />
+          </View>
+        ) : null}
         {state.kind === "refused" ? (
           <Text
             style={[mobileTypography.body, { color: colors.textPrimary }]}
@@ -247,7 +330,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           </Text>
         ) : null}
         {/* Drawn while the shell starts too, so it starts at the size that fits. */}
-        {state.kind === "refused" || snapshot === undefined ? null : (
+        {state.kind === "refused" || state.kind === "choosing" || snapshot === undefined ? null : (
           <TerminalView
             accepting={shellRunning}
             // Bound to the shell drawn now: a paste whose clipboard read
@@ -265,6 +348,31 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
             {MOBILE_COPY.projectTerminalEnded}
           </Text>
+        ) : null}
+        {/* Closing the sheet leaves the shell running, so the sheet has its own Stop. */}
+        {state.kind === "open" && shellRunning ? (
+          <ToolButton
+            label={MOBILE_COPY.projectTerminalStop}
+            onPress={() => {
+              const picked = state.terminalId;
+              void sendMobileProjectTerminal(transport, {
+                kind: "stop",
+                projectId: decodeProjectId(projectId),
+                terminalId: picked,
+              })
+                .then((answer) => {
+                  if (answer.kind === "project-terminal-refused") setNote(answer.message);
+                  else if (answer.kind === "project-terminal")
+                    setState((current) =>
+                      current.kind === "open" && current.terminalId === picked
+                        ? { ...current, view: answer.terminal }
+                        : current,
+                    );
+                })
+                .catch(() => setNote(MOBILE_COPY.approvalSendFailed));
+            }}
+            testID="mobile-project-terminal-stop"
+          />
         ) : null}
         {note === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
@@ -487,6 +595,7 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.sm,
   },
   row: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.xs },
+  choices: { gap: mobileSpacing.sm },
   input: {
     flex: 1,
     minHeight: 44,

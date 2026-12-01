@@ -112,7 +112,7 @@ async function type(id: string, value: string) {
 }
 
 describe("the phone's Project terminal", () => {
-  it("starts the device's shell, draws its screen, sends typing and keys, and stops it on close", async () => {
+  it("starts the device's shell, draws its screen, sends typing and keys, and leaves it running when the sheet closes", async () => {
     let terminalId = "";
     const { transport, calls } = host((_path, body) => {
       terminalId = String(body.terminalId);
@@ -142,10 +142,14 @@ describe("the phone's Project terminal", () => {
       await Promise.resolve();
     });
 
-    expect(calls[0]).toMatchObject({
-      path: "/api/code/project-terminals",
-      body: { kind: "start", projectId, columns: 60, rows: 30 },
-    });
+    // It asks what is running first; with nothing to pick up it opens a shell.
+    expect(calls.slice(0, 2)).toMatchObject([
+      { path: "/api/code/project-terminals", body: { kind: "list-running", projectId } },
+      {
+        path: "/api/code/project-terminals",
+        body: { kind: "start", projectId, columns: 60, rows: 30 },
+      },
+    ]);
     // The colour escape is drawn, not printed.
     expect(byTestId("mobile-terminal-rows").textContent).toContain("ready$");
 
@@ -163,6 +167,8 @@ describe("the phone's Project terminal", () => {
       { kind: "write", projectId, terminalId, data: "\u0003" },
       { kind: "write", projectId, terminalId, data: "echo one\recho two" },
     ]);
+    // Only Stop terminal ends the shell, so the shell it opened has one too.
+    expect(byTestId("mobile-project-terminal-stop").textContent).toBe("Stop terminal");
 
     await act(async () => {
       root.render(
@@ -179,7 +185,7 @@ describe("the phone's Project terminal", () => {
         }),
       );
     });
-    expect(calls.at(-1)?.body).toEqual({ kind: "stop", projectId, terminalId });
+    expect(calls.map((call) => call.body.kind)).not.toContain("stop");
   });
 
   it("drops a paste whose clipboard answered only after the shell was closed and another opened", async () => {
@@ -238,6 +244,101 @@ describe("the phone's Project terminal", () => {
     } finally {
       clipboard.read = () => Promise.resolve("echo one\necho two");
     }
+  });
+
+  it("lists the Project's running shells with where each was opened, picks one up without starting another, and leaves it running on close", async () => {
+    const atComputer = "50000000-0000-4000-8000-000000000001";
+    const { transport, calls } = host((_path, body) => {
+      if (body.kind === "list-running") {
+        return {
+          kind: "project-shells-running",
+          projectId,
+          shells: [
+            { terminalId: atComputer, openedFrom: { kind: "window" } },
+            {
+              terminalId: "50000000-0000-4000-8000-000000000002",
+              openedFrom: { kind: "device", name: "Kitchen laptop" },
+            },
+            { terminalId: "50000000-0000-4000-8000-000000000003", openedFrom: { kind: "here" } },
+          ],
+        };
+      }
+      const terminal = {
+        projectId,
+        terminalId: String(body.terminalId),
+        state: body.kind === "stop" ? "interrupted" : "running",
+        posture: "approval-gated",
+      };
+      return body.kind === "read-output"
+        ? {
+            kind: "project-terminal",
+            terminal,
+            output:
+              body.afterCharacters === 0
+                ? // A program asked where the cursor was, back when it ran.
+                  { text: "building\r\n\u001b[6n", replace: false, characters: 14 }
+                : { text: "", replace: false, characters: 14 },
+          }
+        : { kind: "project-terminal", terminal };
+    });
+    const sheet = (visible: boolean) =>
+      createElement(ThemeProvider, {
+        preference: "light",
+        surfaceStyle: "flat",
+        children: createElement(ProjectTerminalSheet, {
+          visible,
+          onClose: () => undefined,
+          transport,
+          projectId,
+          pollIntervalMs: 60_000,
+        }),
+      });
+    const root = await render(sheet(true));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const rows = [
+      ...document.querySelectorAll('[data-testid^="mobile-project-terminal-running-"]'),
+    ];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Terminal opened at the computer",
+      "Terminal opened on Kitchen laptop",
+      "Terminal opened on this phone",
+    ]);
+    expect(byTestId("mobile-project-terminal-new").textContent).toBe("New terminal");
+    expect(calls.map((call) => call.body.kind)).toEqual(["list-running"]);
+
+    await press(`mobile-project-terminal-running-${atComputer}`);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // The shell's recent output is drawn without answering the old question
+    // in it, and typing goes to that shell.
+    expect(byTestId("mobile-terminal-rows").textContent).toContain("building");
+    await type("mobile-terminal-input", "q");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(calls.map((call) => call.body.kind)).not.toContain("start");
+    expect(calls.filter((call) => call.body.kind === "write").map((call) => call.body)).toEqual([
+      { kind: "write", projectId, terminalId: atComputer, data: "q" },
+    ]);
+
+    await act(async () => root.render(sheet(false)));
+    expect(calls.map((call) => call.body.kind)).not.toContain("stop");
+
+    // Picked up again, the person can still stop it from the phone.
+    await act(async () => root.render(sheet(true)));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await press(`mobile-project-terminal-running-${atComputer}`);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await press("mobile-project-terminal-stop");
+    expect(calls.at(-1)?.body).toEqual({ kind: "stop", projectId, terminalId: atComputer });
   });
 
   it("says why the host refused the shell", async () => {

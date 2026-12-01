@@ -131,6 +131,8 @@ export function ServerWorkProjectTerminal(props: {
                   terminalId={terminalId}
                   live
                   serverConnection
+                  // This panel shows only the session its own Open terminal started.
+                  startedHere
                 />
               </div>
             </div>
