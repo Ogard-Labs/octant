@@ -3265,6 +3265,7 @@ Navigator is one host-owned conversation, opened as an app-wide popover that sho
 - Starting a thread from Navigator, and acting without a card under an access level, are the [Bots](#bots) decision and are not built.
 - The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
 - The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads, drawn by the window.
+- Navigator's composer takes `#thread` mentions under the composer's ordinary reach.
 - Navigator, the first bot, leads the icon rail; its icon opens it and carries the count of asks waiting on the person (maintainer request, 2026-12-01).
 - In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
 - The command palette's Open Navigator and the Navigator chord open it; inside Zen they open Zen's Navigator panel on the same conversation.

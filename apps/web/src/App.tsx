@@ -97,6 +97,7 @@ import {
   createLocalServerClient,
   createPairingDeviceKeyAdapter,
   createRemoteProductFetch,
+  createThreadMentionClient,
   isRemotePairingOrigin,
   localHostDisplayName,
   readPairingFragment,
@@ -4742,6 +4743,18 @@ function LaunchedShell(
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.
+  const navigatorMentionClient = useMemo(() => {
+    if (props.projectWindowCapability === undefined) return undefined;
+    try {
+      return createThreadMentionClient({
+        baseUrl: props.launch.serverUrl,
+        fetch: globalThis.fetch,
+        windowCapability: props.projectWindowCapability,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [props.launch.serverUrl, props.projectWindowCapability]);
   const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
     () =>
       chatClient === undefined
@@ -4756,12 +4769,16 @@ function LaunchedShell(
             ...(navigatorAssistantClient === undefined
               ? {}
               : { proposalClient: navigatorAssistantClient }),
+            ...(navigatorMentionClient === undefined
+              ? {}
+              : { threadMentionClient: navigatorMentionClient }),
           },
     [
       chatClient,
       chatProviderGroups,
       chatReadCursorStore,
       navigatorAssistantClient,
+      navigatorMentionClient,
       providerController.snapshot,
     ],
   );

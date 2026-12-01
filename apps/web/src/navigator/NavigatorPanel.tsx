@@ -1,4 +1,5 @@
 import "../styles/navigator.css";
+import type { ThreadMentionClient } from "@octant/client-runtime";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
@@ -39,6 +40,13 @@ export interface NavigatorConversationClients {
   readonly providerSnapshot?: ProviderRegistrySnapshot;
   /** Lists and answers what Navigator asked to do; absent, no card is shown. */
   readonly proposalClient?: NavigatorProposalClient;
+  /**
+   * Lets a person hand Navigator a thread with `#` in the composer, under the
+   * host's own rule for which threads this window's composer reaches. Only
+   * this is lent, not the window's server address: that would also switch on
+   * checkpoints and review flows a hosted conversation has no room for.
+   */
+  readonly threadMentionClient?: ThreadMentionClient;
 }
 
 export interface NavigatorPanelProps {
@@ -402,6 +410,9 @@ function NavigatorConversation(props: {
           )}
           narrow
           providerGroups={ownModelGroups}
+          {...(props.clients.threadMentionClient === undefined
+            ? {}
+            : { threadMentionClient: props.clients.threadMentionClient })}
           {...(props.clients.providerSnapshot === undefined
             ? {}
             : { providerSnapshot: props.clients.providerSnapshot })}

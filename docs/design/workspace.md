@@ -3100,7 +3100,9 @@ and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
-Navigator's model looks for itself: its turns carry the read operations of
+A person hands Navigator a thread by typing `#` in its composer, which offers
+the threads any composer in this window reaches. Navigator's model also looks
+for itself: its turns carry the read operations of
 `octant_threads`, so asked what is running, waiting or stuck it lists the open
 Work and Code threads the window reaches, in every Project, and reads one
 (maintainer decision, 2026-11-30: following and steering every agent is what
