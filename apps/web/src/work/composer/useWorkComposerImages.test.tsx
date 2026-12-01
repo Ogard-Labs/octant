@@ -1,12 +1,27 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { StrictMode, useRef } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import {
   createNewTaskDrafts,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
 } from "../../composer/useNewTaskPrompt";
 import { useWorkComposerImages } from "./useWorkComposerImages";
+
+vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../composer/attachmentImageFit")>()),
+  fitAttachmentImage: vi.fn(async (file: File) => file),
+}));
+
+const MIB = 1_048_576;
+
+/** A file that reports `bytes` without holding them. */
+function sized(name: string, bytes: number): File {
+  const file = new File([new Uint8Array([1])], name, { type: "image/png" });
+  Object.defineProperty(file, "size", { value: bytes });
+  return file;
+}
 
 function Harness() {
   const images = useWorkComposerImages();
@@ -53,6 +68,68 @@ function Harness() {
 }
 
 describe("useWorkComposerImages", () => {
+  afterEach(() => {
+    vi.mocked(fitAttachmentImage).mockImplementation(async (file) => file);
+  });
+
+  it("keeps large screenshots that each scale small, whichever finishes scaling first, and sends the scaled files", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      (file) => new Promise((resolve) => finish.set(file.name, resolve)),
+    );
+    const { result } = renderHook(() => useWorkComposerImages());
+    // Together the originals pass the message's total; scaled, they fit.
+    act(() => {
+      result.current.attach([sized("a.png", 25 * MIB), sized("b.png", 25 * MIB)]);
+      result.current.attach([sized("c.png", 25 * MIB)]);
+    });
+    const scaled = { a: sized("a.png", MIB), b: sized("b.png", MIB), c: sized("c.png", MIB) };
+    const scaling = result.current.whenScaled();
+    expect(scaling).toBeDefined();
+    await act(async () => {
+      finish.get("b.png")?.(scaled.b);
+      finish.get("a.png")?.(scaled.a);
+      finish.get("c.png")?.(scaled.c);
+      await scaling;
+    });
+
+    expect(result.current.message).toBeUndefined();
+    expect(result.current.filesForSend()).toEqual([scaled.a, scaled.b, scaled.c]);
+    expect(result.current.whenScaled()).toBeUndefined();
+  });
+
+  it("still refuses the screenshot that takes the scaled message past its total", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      (file) => new Promise((resolve) => finish.set(file.name, resolve)),
+    );
+    const { result } = renderHook(() => useWorkComposerImages());
+    act(() => {
+      result.current.attach([sized("a.png", 30 * MIB), sized("b.png", 30 * MIB)]);
+    });
+    await act(async () => {
+      finish.get("b.png")?.(sized("b.png", 9 * MIB));
+      finish.get("a.png")?.(sized("a.png", 9 * MIB));
+      await result.current.whenScaled();
+    });
+    expect(result.current.staged.map((image) => image.displayName)).toEqual(["a.png", "b.png"]);
+
+    act(() => {
+      for (let index = 0; index < 4; index += 1) {
+        result.current.attach([sized(`more-${String(index)}.png`, 9 * MIB)]);
+      }
+    });
+    await act(async () => {
+      for (const [name, resolve] of finish)
+        if (name.startsWith("more-")) resolve(sized(name, 9 * MIB));
+      await result.current.whenScaled();
+    });
+
+    // 2 + 3 pictures of 9 MiB fit in 50 MiB; the sixth does not.
+    expect(result.current.staged).toHaveLength(5);
+    expect(result.current.message).toMatch(/^more-3\.png would take this message past 50 MB/);
+  });
+
   it("detaches a steered image without taking a later image with it", () => {
     render(<Harness />);
 

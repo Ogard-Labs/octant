@@ -66,6 +66,12 @@ export interface WorkComposerImages {
   readonly refuse: (message: string) => void;
   readonly remove: (id: string) => void;
   readonly takeForSend: () => ReadonlyArray<File>;
+  /**
+   * The wait until every attached picture has been scaled down, or undefined
+   * when none is being scaled. A send waits for it before taking the files,
+   * so it sends what fits and later finds the same files to consume.
+   */
+  readonly whenScaled: () => Promise<void> | undefined;
   readonly filesForSend: () => ReadonlyArray<File>;
   readonly clearAfterAccepted: () => void;
   readonly replaceDraftFiles: (files: ReadonlyArray<File>) => void;
@@ -107,6 +113,8 @@ export function useWorkComposerImages(): WorkComposerImages {
   const scope = useContext(NewTaskDraftScopeContext);
   const previews = useRef(new Set<string>());
   const current = useRef<ReadonlyArray<StagedWorkImage>>([]);
+  // Chips whose picture is still being scaled down, by id.
+  const fitting = useRef(new Map<string, Promise<void>>());
   const [staged, setStaged] = useState<ReadonlyArray<StagedWorkImage>>([]);
   const [message, setMessage] = useState<string | undefined>(undefined);
   current.current = staged;
@@ -204,7 +212,11 @@ export function useWorkComposerImages(): WorkComposerImages {
         // The chip shows at once and the file it holds is swapped for the one
         // that is sent. A file still too large then, or one that takes the
         // message past its total, leaves again with the reason.
-        void fitAttachmentImage(file).then((fitted) =>
+        // The total counts only chips already scaled: one still being scaled
+        // is judged when it is done, against every chip done before it, so
+        // the last to finish sees the whole message.
+        const scaling = fitAttachmentImage(file).then((fitted) => {
+          fitting.current.delete(id);
           apply((list) => {
             const entry = list.find((candidate) => candidate.id === id);
             if (entry === undefined) return list;
@@ -213,7 +225,9 @@ export function useWorkComposerImages(): WorkComposerImages {
               fitted.size > MAX_WORK_ATTACHMENT_BYTES
                 ? `${entry.displayName} is too large to attach.`
                 : attachmentTotalRefusal(
-                    others.reduce((bytes, other) => bytes + other.file.size, 0),
+                    others
+                      .filter((other) => !fitting.current.has(other.id))
+                      .reduce((bytes, other) => bytes + other.file.size, 0),
                     { name: entry.displayName, size: fitted.size },
                   );
             if (settled !== undefined) {
@@ -226,8 +240,9 @@ export function useWorkComposerImages(): WorkComposerImages {
               : list.map((candidate) =>
                   candidate.id === id ? { ...entry, file: fitted } : candidate,
                 );
-          }),
-        );
+          });
+        });
+        fitting.current.set(id, scaling);
       }
       return attached ? undefined : refusal;
     },
@@ -251,6 +266,21 @@ export function useWorkComposerImages(): WorkComposerImages {
     },
     [apply, forget],
   );
+
+  const whenScaled = useCallback((): Promise<void> | undefined => {
+    if (fitting.current.size === 0) return undefined;
+    // A picture attached while waiting is waited for too, and each only once.
+    const waited = new Set<Promise<void>>();
+    const drain = async (): Promise<void> => {
+      for (;;) {
+        const open = [...fitting.current.values()].filter((scaling) => !waited.has(scaling));
+        if (open.length === 0) return;
+        for (const scaling of open) waited.add(scaling);
+        await Promise.allSettled(open);
+      }
+    };
+    return drain();
+  }, []);
 
   const filesForSend = useCallback((): ReadonlyArray<File> => {
     return current.current.map((entry) => entry.file);
@@ -307,6 +337,7 @@ export function useWorkComposerImages(): WorkComposerImages {
     refuse: setMessage,
     remove,
     takeForSend,
+    whenScaled,
     filesForSend,
     clearAfterAccepted,
     replaceDraftFiles,

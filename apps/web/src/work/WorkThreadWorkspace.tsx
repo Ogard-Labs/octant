@@ -2422,6 +2422,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       setStatus(undefined);
       try {
         if (String(props.threadId) !== sendingThreadId) return false;
+        await images.whenScaled();
         const staged = images.filesForSend();
         const fileMentionPaths = [...fileMentions.selectedPaths];
         const threadMentionIds = await threadMentions.resolveForSend();

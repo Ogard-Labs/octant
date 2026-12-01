@@ -172,6 +172,7 @@ export function WorkOverview(props: WorkOverviewProps) {
     const normalized = draft.trim();
     if (!createAvailable || submitting || normalized === "") return;
     setSubmitting(true);
+    await images.whenScaled();
     const staged = images.filesForSend();
     const retireStashRecovery = stashSubmission.current?.();
     if (retireStashRecovery === undefined) {

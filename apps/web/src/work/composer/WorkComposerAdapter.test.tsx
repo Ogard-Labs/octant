@@ -3,8 +3,9 @@ import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import { WorkComposerAdapter } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
@@ -14,6 +15,11 @@ import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
 } from "../../composer/useNewTaskPrompt";
+
+vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../composer/attachmentImageFit")>()),
+  fitAttachmentImage: vi.fn(async (file: File) => file),
+}));
 
 const twoHosts = [
   {
@@ -38,6 +44,10 @@ const baseProps = {
 };
 
 describe("WorkComposerAdapter", () => {
+  afterEach(() => {
+    vi.mocked(fitAttachmentImage).mockImplementation(async (file) => file);
+  });
+
   it("shows Set up a provider on the Work start composer until a provider is ready", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
@@ -333,6 +343,45 @@ describe("WorkComposerAdapter interactions", () => {
       [expect.objectContaining({ name: "diagram.png", type: "image/png" })],
       [],
     );
+  });
+
+  it("waits for an image still being scaled down and sends the scaled file", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    render(
+      <WorkComposerAdapter
+        providerGroups={[visionProviderGroup()]}
+        selectedProviderInstanceId={"80000000-0000-4000-8000-0000000000a1" as never}
+        selectedModelId={"model-one" as never}
+        onSelectProvider={() => {}}
+        onCreateThread={onCreateThread}
+        onCancel={() => {}}
+        projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+        projectName="My Docs"
+        projectRoot="/home/user/docs"
+      />,
+    );
+
+    await user.upload(
+      screen.getByLabelText("Choose attachment file"),
+      new File([new Uint8Array([137, 80, 78])], "screenshot.png", { type: "image/png" }),
+    );
+    await user.type(screen.getByLabelText("First message"), "What is wrong here?");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).not.toHaveBeenCalled();
+
+    const scaled = new File([new Uint8Array([137, 80])], "screenshot.png", { type: "image/png" });
+    finishScaling(scaled);
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[1]).toEqual([scaled]);
+    expect(onCreateThread.mock.calls[0]?.[1]?.[0]).toBe(scaled);
   });
 
   it("says a text-only model cannot take the image instead of attaching it", async () => {

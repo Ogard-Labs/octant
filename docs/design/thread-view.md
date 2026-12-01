@@ -1033,7 +1033,11 @@ is sent, so a larger screenshot attaches when its scaled copy fits, up to a
 50 MiB source; Chat keeps its 25 MiB limit on the file as chosen.
 A message's attachments weigh at most 50 MiB together
 as sent, a composer's rule: the file that would pass it is refused by name
-with the same follow-up hint. The original picture is not kept. The host
+with the same follow-up hint. A picture is judged once it is scaled, against
+the files already scaled or uploading, so the order in which a batch finishes
+never refuses one that fits; Send pressed while a picture is still being
+scaled waits for it and sends the scaled file. The original picture is not
+kept. The host
 allows a provider turn twenty-eight attachments, the message's twenty and the
 eight it has always kept for what it adds beside them.
 
