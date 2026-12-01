@@ -909,6 +909,11 @@ export async function createMobileChatWithFirstTurn(input: {
    * turn that then fails to start still leaves a thread the caller can name.
    */
   readonly onCreated?: (row: MobileInboxRow) => void;
+  /**
+   * Uploads what the first message carries once the thread exists, since an
+   * attachment is held under its thread's authority, and answers their ids.
+   */
+  readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
 }): Promise<MobileInboxRow> {
   const trimmed = input.prompt.trim();
   if (trimmed.length === 0) {
@@ -937,12 +942,21 @@ export async function createMobileChatWithFirstTurn(input: {
         : { modelOptionValues: input.modelOptionValues }),
     });
   }
+  const attachmentIds = input.attach === undefined ? [] : await input.attach(String(thread.id));
+  // Each upload is an event on the thread, so the version the thread was made
+  // with is behind once a file has gone up, and the host refuses a turn sent
+  // against it.
+  const expectedVersion =
+    attachmentIds.length === 0
+      ? thread.version
+      : (await loadMobileChatThread(input.transport, thread.id)).thread.version;
   await sendMobileChatTurn({
     transport: input.transport,
     threadId: thread.id,
-    expectedVersion: thread.version,
+    expectedVersion,
     prompt: trimmed,
     ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
+    ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
   });
   const view = await loadMobileChatThread(input.transport, thread.id);
   return chatRow(input.transport.hostId, view.thread);

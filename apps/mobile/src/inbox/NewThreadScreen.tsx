@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -12,7 +13,7 @@ import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import type { MobileCreateMode } from "./createModePresentation";
-import { useNewThreadPage } from "./NewThreadContext";
+import { useNewThreadPage, type NewCodeOutcome } from "./NewThreadContext";
 
 const MOBILE_CREATE_MODES: ReadonlyArray<{
   readonly id: MobileCreateMode;
@@ -21,6 +22,24 @@ const MOBILE_CREATE_MODES: ReadonlyArray<{
   { id: "chat", label: "No folder" },
   { id: "work", label: "In a folder" },
   { id: "code", label: "Code" },
+];
+
+const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
+  { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
+  { id: "current-checkout", label: MOBILE_COPY.newCodeCheckout },
+];
+
+const OUTCOMES: ReadonlyArray<{ readonly id: NewCodeOutcome; readonly label: string }> = [
+  { id: "from-message", label: MOBILE_COPY.newCodeOutcomeFromMessage },
+  { id: "investigation-result", label: MOBILE_COPY.newCodeOutcomes["investigation-result"] },
+  { id: "local-implementation", label: MOBILE_COPY.newCodeOutcomes["local-implementation"] },
+  { id: "opened-pr", label: MOBILE_COPY.newCodeOutcomes["opened-pr"] },
+  { id: "merged-pr", label: MOBILE_COPY.newCodeOutcomes["merged-pr"] },
+];
+
+const CHECKS: ReadonlyArray<{ readonly id: "start" | "check"; readonly label: string }> = [
+  { id: "start", label: MOBILE_COPY.newCodeStartNow },
+  { id: "check", label: MOBILE_COPY.newCodeCheckFirst },
 ];
 
 // The question is large already, and shares what the keyboard leaves with the
@@ -86,6 +105,20 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         // As wide as a phone at most: across a tablet's stage three short
         // words stood a hand's width apart.
         modes: { width: "100%", maxWidth: 360 },
+        // A pill's glass casts past the strip, which would cut it off.
+        deliveryRow: { flexGrow: 0, overflow: "visible" },
+        delivery: { gap: space.sm },
+        files: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+        file: {
+          maxWidth: "100%",
+          minHeight: 30,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 10,
+          borderRadius: radii.pill,
+          backgroundColor: colors.control,
+        },
         notice: { gap: 4 },
         source: { flexDirection: "row", alignItems: "center", gap: 6 },
         placementReason: {
@@ -200,6 +233,61 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 selected={page.mode}
               />
             </View>
+            {page.delivery === undefined ? null : (
+              <ScrollView
+                contentContainerStyle={styles.delivery}
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                showsHorizontalScrollIndicator={false}
+                style={styles.deliveryRow}
+                testID="mobile-new-thread-delivery"
+              >
+                <ChoicePill
+                  onSelect={page.delivery.onSelectWorkspace}
+                  options={WORKSPACES}
+                  selected={page.delivery.workspace}
+                  testID="mobile-new-thread-workspace"
+                  title={MOBILE_COPY.newCodeWhere}
+                />
+                <ChoicePill
+                  neutral="from-message"
+                  onSelect={page.delivery.onSelectOutcome}
+                  options={OUTCOMES}
+                  selected={page.delivery.outcome}
+                  testID="mobile-new-thread-outcome"
+                  title={MOBILE_COPY.newCodeOutcome}
+                />
+                <ChoicePill
+                  neutral="start"
+                  onSelect={(id) => page.delivery?.onSelectChecked(id === "check")}
+                  options={CHECKS}
+                  selected={page.delivery.checked ? "check" : "start"}
+                  testID="mobile-new-thread-check"
+                  title={MOBILE_COPY.newCodeCheck}
+                />
+              </ScrollView>
+            )}
+            {page.attachments.held.length === 0 ? null : (
+              <View style={styles.files} testID="mobile-new-thread-attachments">
+                {page.attachments.held.map((file) => (
+                  <View key={file.id} style={styles.file}>
+                    <Icon color={colors.textTertiary} name="document-attach-outline" size={15} />
+                    <Text numberOfLines={1} style={styles.contextText}>
+                      {file.displayName}
+                    </Text>
+                    <Pressable
+                      accessibilityLabel={MOBILE_COPY.attachRemove(file.displayName)}
+                      accessibilityRole="button"
+                      hitSlop={12}
+                      onPress={() => page.attachments.onRemove(file.id)}
+                      testID={`mobile-new-thread-attachment-remove-${file.id}`}
+                    >
+                      <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
             {page.sourceLabel === undefined ? null : (
               <View style={styles.source} testID="mobile-home-composer-source">
                 <Icon color={colors.textTertiary} name="checkmark-circle-outline" size={16} />
@@ -246,6 +334,9 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             modelDriverKind={page.modelDriverKind}
             modelLabel={page.modelLabel}
             onChangeText={page.onChangePrompt}
+            {...(page.attachments.onPressAttach === undefined
+              ? {}
+              : { onPressAttach: page.attachments.onPressAttach })}
             onPressModel={page.onPressModel}
             onSubmit={page.onSubmit}
             placeholder={placeholderFor(page.mode)}

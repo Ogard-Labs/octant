@@ -3234,8 +3234,9 @@ and never the base branch (a prefix that is not one is ignored). A branch or tag
 named like the prefix, or like a part of it, blocks every name below it, so the
 prefix's slashes then become dashes (`feature/` with a `feature` branch gives
 `feature-abc123`). The phone's start, which shows the
-name in its delivery target sheet, and the starts that show none (a paired
-browser, a worker) read the taken names too when the person chose a prefix; a
+name in its delivery target sheet when the person asks to check the branch
+first, and the starts that show none (a paired browser, a worker) read the
+taken names too when the person chose a prefix; a
 host that cannot say leaves the name to its own check.
 
 A name is numbered (`-2`, `-3`) when a branch of that name, or one above or below

@@ -756,6 +756,60 @@ describe("mobileInboxClient", () => {
     });
   });
 
+  it("sends a first turn with files against the version the thread has after they went up", async () => {
+    const thread = { ...chatThread, title: "Read this error", version: 1 };
+    const view = (version: number) =>
+      decodeChatThreadView({
+        thread: { ...thread, version },
+        turns: [],
+        lastSequence: version,
+        contents: [],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        workListVersion: 1,
+        followUpVersion: 1,
+      });
+    // The host counts each upload as an event on the thread.
+    let version = 1;
+    const sent: Array<{ kind?: string }> = [];
+    const fetch = vi.fn(
+      async ({ method, path, body }: { method: string; path: string; body?: string }) => {
+        if (method === "POST" && path === "/api/chat/commands") {
+          const payload = JSON.parse(body ?? "{}") as { kind?: string };
+          if (payload.kind === "create-chat-thread")
+            return Response.json({ kind: "thread-created", thread });
+          if (payload.kind === "send-chat-turn") {
+            sent.push(payload);
+            return new Response(null, { status: 200 });
+          }
+        }
+        if (method === "GET" && path.includes("/api/chat/threads/"))
+          return Response.json(view(version));
+        return new Response("missing", { status: 404 });
+      },
+    );
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    await createMobileChatWithFirstTurn({
+      transport,
+      prompt: "Read this error",
+      attach: async () => {
+        version = 3;
+        return ["attachment-1", "attachment-2"];
+      },
+    });
+    expect(sent).toEqual([
+      expect.objectContaining({
+        expectedVersion: 3,
+        attachmentIds: ["attachment-1", "attachment-2"],
+      }),
+    ]);
+  });
+
   it("applies change-chat-provider before the first turn when a model is selected", async () => {
     const created = {
       kind: "thread-created",

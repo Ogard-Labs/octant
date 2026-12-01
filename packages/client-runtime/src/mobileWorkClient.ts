@@ -315,6 +315,11 @@ export async function createMobileWorkFromPrompt(input: {
    * turn that then fails to start still leaves a thread the caller can name.
    */
   readonly onCreated?: (row: MobileInboxRow) => void;
+  /**
+   * Uploads what the first message carries once the thread exists, since an
+   * attachment is held under its thread's authority, and answers their ids.
+   */
+  readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
 }): Promise<MobileInboxRow> {
   const trimmed = input.prompt.trim();
   if (trimmed.length === 0) {
@@ -335,6 +340,7 @@ export async function createMobileWorkFromPrompt(input: {
   const row = workRow(input.transport.hostId, thread);
   input.onCreated?.(row);
   try {
+    const attachmentIds = input.attach === undefined ? [] : await input.attach(String(thread.id));
     await sendMobileWorkTurn({
       transport: input.transport,
       // The create command named the binding; a host that omits it from the
@@ -346,6 +352,7 @@ export async function createMobileWorkFromPrompt(input: {
       },
       prompt: trimmed,
       ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
+      ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
     });
   } catch (cause) {
     throw new MobileInboxFailure(

@@ -10,11 +10,13 @@ import { MobileThreadsProvider } from "./MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "./NewThreadContext";
 import { NewThreadScreen } from "./NewThreadScreen";
 
-const { listInbox, createChat, createWork, createCode } = vi.hoisted(() => ({
+const { listInbox, createChat, createWork, createCode, codeProjects, models } = vi.hoisted(() => ({
   listInbox: vi.fn(),
   createChat: vi.fn(),
   createWork: vi.fn(),
   createCode: vi.fn(),
+  codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
+  models: { options: [] as ReadonlyArray<unknown> },
 }));
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
@@ -24,7 +26,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
   fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => [],
+  fetchMobileCodeProjects: codeProjects,
   createMobileChatWithFirstTurn: createChat,
   createMobileWorkFromPrompt: createWork,
   createMobileCodeFromPrompt: createCode,
@@ -49,9 +51,15 @@ vi.mock("../../design-system", async () => ({
 }));
 vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => session }));
 vi.mock("../session/usePlacementHostModels", () => ({
-  usePlacementHostModels: () => ({ options: [] }),
+  usePlacementHostModels: () => models,
 }));
 vi.mock("../voice/useVoiceDictation", () => ({ useVoiceDictation: () => undefined }));
+// The pickers are the system's own; nothing here picks a file.
+vi.mock("./thread/pickAttachment", () => ({
+  pickAttachment: async () => ({ status: "canceled" }),
+  pasteClipboardImage: async () => ({ status: "empty" }),
+  discardPickedCopy: () => undefined,
+}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 
@@ -249,5 +257,98 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
     act(() => root.unmount());
     session.placementHostId = hostA;
     session.hosts = hosts;
+  }
+});
+
+it("starts a Code thread from what the page shows, with no sheet between Send and the thread", async () => {
+  const opened = vi.fn();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const element = (testId: string) =>
+    container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const made: MobileInboxRow = { ...existing, hostId: hostA, mode: "code", title: "Fix search" };
+  models.options = [
+    {
+      id: "option",
+      providerInstanceId: "55555555-5555-4555-8555-555555555555",
+      modelId: "model",
+      label: "Model",
+      detail: "Account",
+      attachmentModalities: [],
+    },
+  ];
+  codeProjects.mockResolvedValue([
+    {
+      projectId: "66666666-6666-4666-8666-666666666666",
+      name: "Octant",
+      root: "/repos/octant",
+      newThreadWorkspace: "managed-worktree",
+    },
+  ]);
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  createCode.mockResolvedValue(made);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(MobileThreadsProvider, {
+            children: createElement(Opens, {
+              onOpenThread: opened,
+              children: createElement(NewButton, { key: "new" }),
+            }),
+          }),
+        }),
+      ),
+    );
+    await act(async () => element("new")?.click());
+    await act(async () => element("mobile-home-composer-mode-code")?.click());
+    // Where it starts and what it works toward stand on the page, before Send.
+    expect(element("mobile-new-thread-workspace")?.textContent).toContain("New worktree");
+    expect(element("mobile-new-thread-outcome")?.textContent).toContain("Outcome from message");
+
+    const input = element("mobile-composer-input") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        input,
+        "Fix search",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => element("mobile-composer-send")?.click());
+
+    expect(createCode).toHaveBeenCalledTimes(1);
+    const sent = createCode.mock.calls[0]?.[0] as {
+      readonly workspace?: string;
+      readonly outcomeKind?: string;
+      readonly confirmDeliveryTarget: (proposal: object) => Promise<object | undefined>;
+    };
+    // The Project's own habit and an outcome read from the message stand
+    // until the person chooses otherwise.
+    expect(sent.workspace).toBeUndefined();
+    expect(sent.outcomeKind).toBeUndefined();
+    await expect(
+      sent.confirmDeliveryTarget({
+        branchIntent: "mobile-60000000",
+        remoteName: "origin",
+        proposedBaseRepository: "octocat/octant",
+        proposedBaseBranch: "main",
+        suggestedOutcomeKind: "local-implementation",
+        workspace: "managed-worktree",
+        boundRoot: "/repos/octant",
+      }),
+    ).resolves.toMatchObject({
+      branchIntent: "mobile-60000000",
+      proposedBaseRepository: "octocat/octant",
+      outcomeKind: "local-implementation",
+    });
+    expect(element("mobile-code-delivery-confirm")).toBeNull();
+    expect(opened).toHaveBeenCalledWith(made);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    models.options = [];
+    codeProjects.mockResolvedValue([]);
   }
 });

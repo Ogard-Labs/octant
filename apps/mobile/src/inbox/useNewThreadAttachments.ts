@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  MobileInboxFailure,
+  type MobileAttachmentMode,
+  type MobileAttachmentOffer,
+  type MobileAttachmentSource,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import { MOBILE_COPY } from "../copy";
+import { readUriBytes } from "./thread/imageBytes";
+import { discardPickedCopy, pasteClipboardImage, pickAttachment } from "./thread/pickAttachment";
+import {
+  TURN_ATTACHMENT_LIMITS,
+  uploadStagedThreadAttachments,
+} from "./thread/uploadThreadAttachment";
+
+/** A file the person chose for a thread that does not exist yet. */
+export interface HeldAttachment {
+  readonly id: string;
+  readonly displayName: string;
+  readonly mediaType: string;
+  /** The picker's copy in the app's cache; a pasted image is held as bytes. */
+  readonly uri?: string;
+  readonly bytes?: Uint8Array;
+}
+
+/**
+ * What the New thread page's first message carries. A computer holds an
+ * attachment under its thread's authority, and there is no thread until Send,
+ * so the files wait on the phone while the page is open and go up between the
+ * thread being made and its first turn. Nothing waits past the page: a file
+ * taken off the message, sent, or left when the provider goes away is deleted
+ * from the cache.
+ */
+export function useNewThreadAttachments(input: {
+  readonly mode: MobileAttachmentMode;
+  readonly offer: MobileAttachmentOffer;
+  readonly onError: (message: string) => void;
+}) {
+  const { mode, offer, onError } = input;
+  const [held, setHeld] = useState<ReadonlyArray<HeldAttachment>>([]);
+  const latest = useRef(held);
+  latest.current = held;
+  // The files the send in flight took up. One added while it runs was never
+  // uploaded, so it is not part of what that send clears.
+  const taken = useRef<ReadonlySet<string>>(new Set());
+  useEffect(
+    () => () => {
+      for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
+    },
+    [],
+  );
+
+  const full = () => {
+    if (latest.current.length < TURN_ATTACHMENT_LIMITS[mode]) return false;
+    onError(MOBILE_COPY.attachLimit(TURN_ATTACHMENT_LIMITS[mode]));
+    return true;
+  };
+
+  const pick = async (source: MobileAttachmentSource) => {
+    if (!offer.sources.includes(source) || full()) return;
+    let picked;
+    try {
+      picked = await pickAttachment(source, offer.mediaTypes);
+    } catch {
+      onError(MOBILE_COPY.attachFailed);
+      return;
+    }
+    if (picked.status === "denied") {
+      onError(
+        picked.source === "camera"
+          ? MOBILE_COPY.attachCameraDenied
+          : MOBILE_COPY.attachLibraryDenied,
+      );
+      return;
+    }
+    if (picked.status === "unsupported") {
+      onError(MOBILE_COPY.attachUnsupported);
+      return;
+    }
+    if (picked.status !== "picked") return;
+    const id = globalThis.crypto.randomUUID();
+    setHeld((current) => [
+      ...current,
+      {
+        id,
+        displayName: picked.fileName ?? MOBILE_COPY.attachUnnamed,
+        mediaType: picked.mediaType,
+        uri: picked.uri,
+      },
+    ]);
+  };
+
+  const pasteImage = async () => {
+    if (!offer.sources.includes("library") || full()) return;
+    const image = await pasteClipboardImage();
+    if (image.status === "empty") {
+      onError(MOBILE_COPY.attachClipboardEmpty);
+      return;
+    }
+    setHeld((current) => [
+      ...current,
+      {
+        id: globalThis.crypto.randomUUID(),
+        displayName: image.displayName,
+        mediaType: image.mediaType,
+        bytes: image.bytes,
+      },
+    ]);
+  };
+
+  const remove = useCallback((id: string) => {
+    setHeld((current) => {
+      const gone = current.find((one) => one.id === id);
+      if (gone?.uri !== undefined) discardPickedCopy(gone.uri);
+      return current.filter((one) => one.id !== id);
+    });
+  }, []);
+
+  /**
+   * Sends the held files to the thread just made and answers their ids. A
+   * file that cannot be read or that the computer refuses fails the send with
+   * the reason, and the files stay held for the next try.
+   */
+  const upload = async (
+    transport: MobileRemoteTransport,
+    threadId: string,
+  ): Promise<ReadonlyArray<string>> => {
+    const items = [];
+    const sending = latest.current;
+    taken.current = new Set(sending.map((one) => one.id));
+    for (const one of sending) {
+      const read =
+        one.bytes !== undefined
+          ? ({ status: "ok", bytes: one.bytes } as const)
+          : one.uri === undefined
+            ? ({ status: "unreadable" } as const)
+            : await readUriBytes(one.uri);
+      if (read.status === "unreadable")
+        throw new MobileInboxFailure("unavailable", MOBILE_COPY.attachFailed);
+      // The picker's own name is sent; the stand-in is for the person's eyes.
+      const named = one.displayName === MOBILE_COPY.attachUnnamed ? "" : one.displayName;
+      items.push({ displayName: named, mediaType: one.mediaType, bytes: read.bytes });
+    }
+    const result = await uploadStagedThreadAttachments({ mode, transport, threadId, items });
+    if (result.status === "failed")
+      throw new MobileInboxFailure(result.rejected ? "rejected" : "unavailable", result.message);
+    return result.uploaded.map((attachment) => attachment.id);
+  };
+
+  /** The first message went with them; the phone keeps no copy of those. */
+  const sent = useCallback(() => {
+    const went = taken.current;
+    taken.current = new Set();
+    for (const one of latest.current)
+      if (went.has(one.id) && one.uri !== undefined) discardPickedCopy(one.uri);
+    setHeld((current) => current.filter((one) => !went.has(one.id)));
+  }, []);
+
+  return { held, pick, pasteImage, remove, upload, sent };
+}

@@ -135,6 +135,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
       prompt: string,
       onCreated?: (row: MobileInboxRow) => void,
       typedByPerson?: true,
+      attach?: (threadId: string) => Promise<ReadonlyArray<string>>,
     ): Promise<MobileInboxRow> => {
       if (placementTransport === undefined) {
         throw new Error("createChat requires a placement host.");
@@ -146,6 +147,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
         prompt,
         ...(typedByPerson === true ? { typedByPerson } : {}),
         ...(onCreated === undefined ? {} : { onCreated }),
+        ...(attach === undefined ? {} : { attach }),
         ...(decoded === undefined
           ? {}
           : { providerInstanceId: decoded.providerInstanceId, modelId: decoded.modelId }),

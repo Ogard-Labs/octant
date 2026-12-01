@@ -13,6 +13,8 @@ import {
   createMobileWorkFromPrompt,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
+  mobileAttachmentOffer,
+  mobileCodeProjectWorkspace,
   MobileCodeCreationFailure,
   MobileInboxFailure,
   type MobileCodeCreationRetry,
@@ -23,7 +25,13 @@ import {
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import type { CodeDeliveryTarget, ProviderSlashCommand } from "@octant/contracts";
+import {
+  decodeCodeDeliveryTarget,
+  type CodeDeliveryOutcomeKind,
+  type CodeDeliveryTarget,
+  type CodeNewThreadWorkspace,
+  type ProviderSlashCommand,
+} from "@octant/contracts";
 import type { Todo } from "@octant/contracts/todos";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -33,15 +41,18 @@ import {
   mobileTodoStartDraft,
   type MobileStartedThread,
 } from "../todos/todosPresentation";
+import { AttachSourceSheet } from "../ui/AttachSourceSheet";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
+import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
 import type { MobileCreateMode } from "./createModePresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { createRequestGuard } from "./requestGuard";
 import { selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
+import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
 
 /** Context passed when starting a Code thread from a pull request. */
 export interface PullRequestCodeThreadSource {
@@ -65,6 +76,25 @@ export interface NewThread {
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
   readonly staleReason: string | undefined;
+}
+
+/** The outcome a new Code thread works toward: one the person names, or one read from the message. */
+export type NewCodeOutcome = CodeDeliveryOutcomeKind | "from-message";
+
+/**
+ * A new Code thread's delivery, chosen on the page before Send. It was asked
+ * after Send in a sheet of five fields, one of them empty, so every Code
+ * start from a phone meant typing a repository's owner and name (maintainer
+ * request, 2026-11-30).
+ */
+export interface NewCodeDelivery {
+  readonly workspace: CodeNewThreadWorkspace;
+  readonly outcome: NewCodeOutcome;
+  /** The branch and remote are shown for a check before the thread is made. */
+  readonly checked: boolean;
+  readonly onSelectWorkspace: (workspace: CodeNewThreadWorkspace) => void;
+  readonly onSelectOutcome: (outcome: NewCodeOutcome) => void;
+  readonly onSelectChecked: (checked: boolean) => void;
 }
 
 /**
@@ -107,6 +137,15 @@ export interface NewThreadPage {
   readonly onSelectProject: (projectId: string) => void;
   readonly onRefreshHost: () => void;
   readonly onSubmit: () => void;
+  /** The files the first message carries, and the way to add one where this mode takes them. */
+  readonly attachments: {
+    readonly held: ReadonlyArray<HeldAttachment>;
+    readonly onRemove: (id: string) => void;
+    /** Absent where the mode or the model takes none before the thread exists. */
+    readonly onPressAttach: (() => void) | undefined;
+  };
+  /** What a new Code thread delivers and where it starts; absent in the other modes. */
+  readonly delivery: NewCodeDelivery | undefined;
   /**
    * Whether the page being shown was just asked for, and so takes the
    * keyboard; asking once answers it. A page the navigation brings back after
@@ -195,6 +234,11 @@ export function NewThreadProvider(props: {
   const startedProjectId = useRef<string | undefined>(undefined);
   startedProjectId.current = todoSource?.projectId ?? pullRequestSource?.projectId;
   const [codeRetry, setCodeRetry] = useState<MobileCodeCreationRetry | undefined>();
+  // The person's choices for the next Code thread; a Project's own habit
+  // stands until they choose where it starts.
+  const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
+  const [codeOutcome, setCodeOutcome] = useState<NewCodeOutcome>("from-message");
+  const [codeChecked, setCodeChecked] = useState(false);
   const [deliveryTargetProposal, setDeliveryTargetProposal] = useState<
     MobileCodeDeliveryTargetProposal | undefined
   >();
@@ -219,6 +263,19 @@ export function NewThreadProvider(props: {
     modelLabel,
     createChat,
   } = usePlacement({ fallbackToFirstHost: false });
+  // A Code thread's first turn starts inside its creation, with no moment to
+  // hand it a file, so only Chat and Work offer one here.
+  const attachmentMode = composerMode === "work" ? "work" : "chat";
+  const attachmentOffer = useMemo(
+    () => mobileAttachmentOffer(attachmentMode, selectedModel),
+    [attachmentMode, selectedModel],
+  );
+  const [attachOpen, setAttachOpen] = useState(false);
+  const firstFiles = useNewThreadAttachments({
+    mode: attachmentMode,
+    offer: attachmentOffer,
+    onError: setComposerError,
+  });
   const requestDeliveryTarget = useCallback((proposal: MobileCodeDeliveryTargetProposal) => {
     return new Promise<CodeDeliveryTarget | undefined>((resolve) => {
       deliveryTargetResolver.current?.(undefined);
@@ -226,6 +283,32 @@ export function NewThreadProvider(props: {
       setDeliveryTargetProposal(proposal);
     });
   }, []);
+
+  // A start that asks nothing more takes the host's own branch, remote and
+  // repository. Names the phone would refuse to send are the person's to
+  // correct, so those still open the sheet.
+  const confirmDeliveryAsShown = useCallback(
+    async (proposal: MobileCodeDeliveryTargetProposal) => {
+      const fields = {
+        branchIntent: proposal.branchIntent,
+        remoteName: proposal.remoteName,
+        proposedBaseRepository: proposal.proposedBaseRepository,
+        proposedBaseBranch: proposal.proposedBaseBranch,
+      };
+      if (validateCodeDeliveryTargetFields(fields) !== undefined)
+        return requestDeliveryTarget(proposal);
+      try {
+        return decodeCodeDeliveryTarget({
+          ...fields,
+          outcomeKind: proposal.suggestedOutcomeKind,
+          confirmedAt: new Date().toISOString(),
+        });
+      } catch {
+        return requestDeliveryTarget(proposal);
+      }
+    },
+    [requestDeliveryTarget],
+  );
 
   const finishDeliveryTarget = useCallback((target: CodeDeliveryTarget | undefined) => {
     const resolve = deliveryTargetResolver.current;
@@ -388,6 +471,14 @@ export function NewThreadProvider(props: {
       setComposerError(placementAccessReason);
       return;
     }
+    if (mode === "code" && firstFiles.held.length > 0) {
+      setComposerError(MOBILE_COPY.newThreadCodeNoFiles);
+      return;
+    }
+    const attach =
+      firstFiles.held.length === 0
+        ? undefined
+        : (threadId: string) => firstFiles.upload(placementTransport, threadId);
     setCreating(true);
     setComposerError(undefined);
     try {
@@ -408,7 +499,11 @@ export function NewThreadProvider(props: {
           providerInstanceId: selectedModel.providerInstanceId,
           modelId: selectedModel.modelId,
           ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
-          confirmDeliveryTarget: requestDeliveryTarget,
+          ...(codeWorkspace === undefined ? {} : { workspace: codeWorkspace }),
+          ...(codeOutcome === "from-message" ? {} : { outcomeKind: codeOutcome }),
+          // What the page already shows is the person's confirmation; the
+          // sheet is for one who asked to check the branch first.
+          confirmDeliveryTarget: codeChecked ? requestDeliveryTarget : confirmDeliveryAsShown,
           onCreated: started,
           ...(codeRetry === undefined ? {} : { retry: codeRetry }),
         });
@@ -438,13 +533,16 @@ export function NewThreadProvider(props: {
           ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
           bindingRevisionId: selectedWorkProject.bindingRevisionId,
           onCreated: started,
+          ...(attach === undefined ? {} : { attach }),
         });
+        firstFiles.sent();
         setPrompt("");
         void refresh();
         onOpenThread(row);
         return;
       }
-      const row = await createChat(prompt, started, typedClaim.typedByPerson);
+      const row = await createChat(prompt, started, typedClaim.typedByPerson, attach);
+      firstFiles.sent();
       setPrompt("");
       void refresh();
       onOpenThread(row);
@@ -566,6 +664,34 @@ export function NewThreadProvider(props: {
       setPrompt(next);
       setCodeRetry(undefined);
     },
+    attachments: {
+      held: firstFiles.held,
+      onRemove: firstFiles.remove,
+      onPressAttach:
+        composerMode === "code" ||
+        attachmentOffer.sources.length === 0 ||
+        placementTransport === undefined ||
+        !staleGate.allowProductMutations
+          ? undefined
+          : () => setAttachOpen(true),
+    },
+    delivery:
+      composerMode !== "code" || selectedCodeProject === undefined
+        ? undefined
+        : {
+            workspace: codeWorkspace ?? mobileCodeProjectWorkspace(selectedCodeProject),
+            outcome: codeOutcome,
+            checked: codeChecked,
+            onSelectWorkspace: (workspace) => {
+              setCodeWorkspace(workspace);
+              setCodeRetry(undefined);
+            },
+            onSelectOutcome: (outcome) => {
+              setCodeOutcome(outcome);
+              setCodeRetry(undefined);
+            },
+            onSelectChecked: setCodeChecked,
+          },
     onPressModel: () => setModelOpen(true),
     onSelectMode: (mode) => {
       setComposerMode(mode);
@@ -574,8 +700,11 @@ export function NewThreadProvider(props: {
     },
     onSelectHost: setPlacementHostId,
     onSelectProject: (projectId) => {
-      if (composerMode === "code") setCodeProjectId(projectId);
-      else setWorkProjectId(projectId);
+      if (composerMode === "code") {
+        setCodeProjectId(projectId);
+        // Another Project starts where it is used to.
+        setCodeWorkspace(undefined);
+      } else setWorkProjectId(projectId);
       setCodeRetry(undefined);
     },
     onRefreshHost: refreshPlacement,
@@ -586,6 +715,19 @@ export function NewThreadProvider(props: {
   return (
     <Context.Provider value={value}>
       <PageContext.Provider value={page}>{props.children}</PageContext.Provider>
+      <AttachSourceSheet
+        onClose={() => setAttachOpen(false)}
+        onPasteImage={() => {
+          setAttachOpen(false);
+          void firstFiles.pasteImage();
+        }}
+        onSelect={(source) => {
+          setAttachOpen(false);
+          void firstFiles.pick(source);
+        }}
+        sources={attachmentOffer.sources}
+        visible={attachOpen}
+      />
       <ModelPickerSheet
         onClose={() => setModelOpen(false)}
         onChangeValue={setModelOptionValue}
