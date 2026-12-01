@@ -1477,8 +1477,14 @@ async function packageWindowsDesktop(
   await mkdir(outRoot, { recursive: true });
   await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity);
   await rm(packagerRoot, { recursive: true, force: true });
+  // The installed dependency's checksum table, as the macOS and Linux
+  // packages use. Without it the packager fetched Electron's checksum file
+  // from its release page on every Windows package, and that one fetch
+  // failed three hosted runs on 30 November 2026 ("jwt:expired" from the
+  // release host) with the Electron archive itself already in the cache.
+  const download = electronDownloadForTarget(repositoryRoot, target);
   const directories = await packager(
-    createPackagerOptions(stageRoot, packagerRoot, version, target, identity),
+    createPackagerOptions(stageRoot, packagerRoot, version, target, identity, download),
   );
   const directory = directories[0];
   if (directories.length !== 1 || directory === undefined) {
