@@ -76,7 +76,7 @@ const fixture = (args: readonly string[]) =>
     encoding: "utf8",
     env: environment,
     windowsHide: true,
-    timeout: 30_000,
+    timeout: 180_000,
   }).trim();
 function execute(
   file: string,
@@ -152,7 +152,7 @@ try {
   fixture(["config", "branch.main.merge", "refs/heads/main"]);
   mkdirSync(join(repo, "data"));
   for (let index = 0; index < tracked; index += 1)
-    writeFileSync(join(repo, "data", `file-${index}.txt`), `fixture ${index}\n`);
+    writeFileSync(join(repo, "data", `file-${index}.txt`), `fixture\n`);
   fixture(["add", "--", "data"]);
   fixture(["commit", "-qm", "initial"]);
   const head = fixture(["rev-parse", "HEAD"]);
