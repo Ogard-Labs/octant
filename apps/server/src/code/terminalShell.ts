@@ -126,31 +126,31 @@ function powerShellCompletion(command: string, marker: string): string {
     "}; . $octantCommand; $octantBlockOk = $?; $octantExit = & {",
     // The inner status covers the last statement, including recovery. A bare
     // return skips it, so a clean return uses the status of the dot invocation.
-    "$newError = $Error.Count -gt 0 -and -not [object]::ReferenceEquals($Error[0], $octantLastError)",
-    "if ($octantOk -or ($null -eq $octantOk -and $octantBlockOk -and -not $newError)) { return 0 }",
+    "$octantNewError = $Error.Count -gt 0 -and -not [object]::ReferenceEquals($Error[0], $octantLastError)",
+    "if ($octantOk -or ($null -eq $octantOk -and $octantBlockOk -and -not $octantNewError)) { return 0 }",
     // Native invocation replaces the boxed value even when the number repeats.
     // Reading it without assignment keeps the last exit visible to later input.
     "if ($null -eq $octantOk -or -not $LASTEXITCODE -or [object]::ReferenceEquals($global:LASTEXITCODE, $octantLastExit)) { return 1 }",
-    "if (-not $newError -or $Error[0].Exception.GetType().Name -eq 'NativeCommandExitException') { return $LASTEXITCODE }",
+    "if (-not $octantNewError -or $Error[0].Exception.GetType().Name -eq 'NativeCommandExitException') { return $LASTEXITCODE }",
     // Older PowerShell and the default native error policy can leave an
     // earlier cmdlet's error as the newest record. Attribute a newer native
     // exit to the final pipeline only when the record comes from before it
     // and the pipeline names an application. Look up names without importing
     // modules or running any part of the submitted command again.
-    "$failure = $Error[0].InvocationInfo",
-    "$pipeline = $octantCommand.Ast.EndBlock.Statements[-2]",
-    "if ($pipeline -is [System.Management.Automation.Language.PipelineAst] -and $null -ne $failure -and $failure.ScriptLineNumber -gt 0 -and [string]$failure.ScriptName -eq [string]$octantCommand.File) {",
-    "  $start = $pipeline.Extent",
-    "  if ($failure.ScriptLineNumber -lt $start.StartLineNumber -or ($failure.ScriptLineNumber -eq $start.StartLineNumber -and $failure.OffsetInLine -lt $start.StartColumnNumber)) {",
-    "    foreach ($element in $pipeline.PipelineElements) {",
-    "      if ($element -isnot [System.Management.Automation.Language.CommandAst]) { continue }",
-    "      $name = $element.GetCommandName()",
-    "      if (-not $name -and $element.CommandElements[0] -is [System.Management.Automation.Language.VariableExpressionAst]) {",
-    "        $name = $ExecutionContext.SessionState.PSVariable.GetValue($element.CommandElements[0].VariablePath.UserPath)",
+    "$octantFailure = $Error[0].InvocationInfo",
+    "$octantPipeline = $octantCommand.Ast.EndBlock.Statements[-2]",
+    "if ($octantPipeline -is [System.Management.Automation.Language.PipelineAst] -and $null -ne $octantFailure -and $octantFailure.ScriptLineNumber -gt 0 -and [string]$octantFailure.ScriptName -eq [string]$octantCommand.File) {",
+    "  $octantStart = $octantPipeline.Extent",
+    "  if ($octantFailure.ScriptLineNumber -lt $octantStart.StartLineNumber -or ($octantFailure.ScriptLineNumber -eq $octantStart.StartLineNumber -and $octantFailure.OffsetInLine -lt $octantStart.StartColumnNumber)) {",
+    "    foreach ($octantElement in $octantPipeline.PipelineElements) {",
+    "      if ($octantElement -isnot [System.Management.Automation.Language.CommandAst]) { continue }",
+    "      $octantProgram = $octantElement.GetCommandName()",
+    "      if (-not $octantProgram -and $octantElement.CommandElements[0] -is [System.Management.Automation.Language.VariableExpressionAst]) {",
+    "        $octantProgram = $ExecutionContext.SessionState.PSVariable.GetValue($octantElement.CommandElements[0].VariablePath.UserPath)",
     "      }",
-    "      if ($name -isnot [string] -or -not $name) { continue }",
-    "      foreach ($resolved in $ExecutionContext.InvokeCommand.GetCommands($name, [System.Management.Automation.CommandTypes]::All, $false)) {",
-    "        if ($resolved -is [System.Management.Automation.ApplicationInfo]) { return $LASTEXITCODE }",
+    "      if ($octantProgram -isnot [string] -or -not $octantProgram) { continue }",
+    "      foreach ($octantResolved in $ExecutionContext.InvokeCommand.GetCommands($octantProgram, [System.Management.Automation.CommandTypes]::All, $false)) {",
+    "        if ($octantResolved -is [System.Management.Automation.ApplicationInfo]) { return $LASTEXITCODE }",
     "        break",
     "      }",
     "    }",

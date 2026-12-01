@@ -187,7 +187,7 @@ describe("how a terminal command says it finished", () => {
     ],
     [
       "reports a native code when a variable names the program",
-      `$program = 'cmd.exe'; ${cmdletFailure}; & $program /d /c exit 37`,
+      `$name = 'cmd.exe'; ${cmdletFailure}; & $name /d /c exit 37`,
       "37",
       "37",
     ],
@@ -236,25 +236,27 @@ describe("how a terminal command says it finished", () => {
   for (const kind of ["powershell", "pwsh"] as const) {
     const windowsShell = terminalShellFor({ platform: "win32", windowsShell: kind });
     describe.runIf(process.platform === "win32" && existsSync(windowsShell))(kind, () => {
-      it.each(windowsCases)(
-        "%s",
-        (_label, command, expected, nativeCode, seed) => {
-          const { wrap, pattern } = terminalCompletion(windowsShell, marker);
-          const input = [seed, wrap(command), '[Console]::WriteLine("native=$LASTEXITCODE");']
-            .filter(Boolean)
-            .join("\r\n");
-          const encoded = Buffer.from(input, "utf16le").toString("base64");
-          const result = spawnSync(
-            windowsShell,
-            ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-            { encoding: "utf8", windowsHide: true, timeout: 8_000 },
-          );
-          expect(result.error).toBeUndefined();
-          expect(codes(result.stdout, pattern), result.stderr).toEqual([expected]);
-          expect(result.stdout.split(/\r?\n/u)).toContain(`native=${nativeCode}`);
-        },
-        10_000,
-      );
+      for (const [label, command, expected, nativeCode, seed] of windowsCases) {
+        it(
+          label,
+          () => {
+            const { wrap, pattern } = terminalCompletion(windowsShell, marker);
+            const input = [seed, wrap(command), '[Console]::WriteLine("native=$LASTEXITCODE");']
+              .filter(Boolean)
+              .join("\r\n");
+            const encoded = Buffer.from(input, "utf16le").toString("base64");
+            const result = spawnSync(
+              windowsShell,
+              ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+              { encoding: "utf8", windowsHide: true, timeout: 8_000 },
+            );
+            expect(result.error).toBeUndefined();
+            expect(codes(result.stdout, pattern), result.stderr).toEqual([expected]);
+            expect(result.stdout.split(/\r?\n/u)).toContain(`native=${nativeCode}`);
+          },
+          10_000,
+        );
+      }
     });
   }
 });

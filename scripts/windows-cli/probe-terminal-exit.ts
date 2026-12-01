@@ -20,7 +20,7 @@ const cases = [
   { name: "new native code before a bare return", command: "cmd.exe /d /c exit 37; return", expected: 0 },
   { name: "terminating cmdlet before capture", command: "Get-Item variable:__octant_missing -ErrorAction Stop", expected: 1, observational: true },
   { name: "suppressed final cmdlet error after earlier failures", command: "Get-Item variable:__octant_missing -ErrorAction Continue; cmd.exe /d /c exit 37; Write-Error ignored -ErrorAction Ignore", expected: 1 },
-  { name: "dynamic native invocation", command: "$program = 'cmd.exe'; Get-Item variable:__octant_missing -ErrorAction Continue; & $program /d /c exit 37", expected: 37 },
+  { name: "dynamic native invocation", command: "$name = 'cmd.exe'; Get-Item variable:__octant_missing -ErrorAction Continue; & $name /d /c exit 37", expected: 37 },
   { name: "native failure inside a pipeline", command: "Get-Item variable:__octant_missing -ErrorAction Continue; cmd.exe /d /c exit 37 | Out-Null", expected: 37 },
 ] as const;
 
