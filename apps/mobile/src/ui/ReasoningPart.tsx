@@ -48,7 +48,7 @@ function useThinkingStyles() {
           borderLeftWidth: 2,
           borderLeftColor: colors.hairline,
           color: colors.textSecondary,
-          fontSize: typography.detail.fontSize + 1,
+          fontSize: typography.detail.fontSize,
           lineHeight: 20,
         },
         wrap: { marginBottom: space.xs },

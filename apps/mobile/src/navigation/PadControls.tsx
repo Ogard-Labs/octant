@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { radii, useTheme, withAlpha } from "../../design-system";
+import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
@@ -111,7 +111,7 @@ export function PadControls(props: PadControlsProps) {
         },
         badgeText: {
           color: colors.sendLabel,
-          fontSize: 10,
+          fontSize: typography.micro.fontSize,
           fontWeight: "700",
           fontVariant: ["tabular-nums"],
         },

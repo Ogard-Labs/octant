@@ -173,7 +173,7 @@ export function TodosScreen(props: TodosScreenProps) {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           color: colors.textPrimary,
-          fontSize: 17,
+          fontSize: mobileTypography.pageTitle.fontSize,
         },
         actions: { paddingBottom: mobileSpacing.lg },
         note: {

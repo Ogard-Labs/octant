@@ -318,63 +318,100 @@ export const fonts = {
 } as const;
 
 /**
- * The product's type roles (DESIGN.md › Scale) at phone sizes. Hierarchy is
- * size first, then weight on the one ladder: 400 reading, 500 names and
- * controls, 600 emphasis and section labels, 700 only for the large title.
+ * The phone's type roles: nine sizes, each with its line height, on the one
+ * weight ladder (400 reading, 500 names and controls, 600 emphasis, 700 the
+ * large titles and group headings). Reading text is 16 on 23 and a row's
+ * second line 14 on 19, the sizes a phone held at arm's length reads easily;
+ * at the desktop's 15 and 13 a transcript read as fine print beside the
+ * system's own apps (maintainer request, 2026-11-30). Before this scale the
+ * app also drew 10, 15, 17, 19, 20, 24, 27, 28 and 34. Every size follows the
+ * system text size.
  */
 export const typography = {
   /** A page about one thing, such as a pairing step. */
   hero: {
-    fontSize: 28,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: "700" as const,
     letterSpacing: -0.7,
   },
+  /** A place's name, a count, the question a page asks. */
+  large: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: "700" as const,
+    letterSpacing: -0.4,
+  },
+  /** A heading inside a page or a reply. */
+  heading: {
+    fontSize: 21,
+    lineHeight: 28,
+    fontWeight: "600" as const,
+    letterSpacing: -0.3,
+  },
   /** The title on a screen's toolbar row. */
   pageTitle: {
-    fontSize: 17,
+    fontSize: 18,
+    lineHeight: 23,
     fontWeight: "600" as const,
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
   brand: {
-    fontSize: 17,
+    fontSize: 18,
+    lineHeight: 23,
     fontWeight: "600" as const,
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
-  /** A card or panel title: the system's headline step, not a page heading. */
+  /** A card or panel title. */
   title: {
     fontSize: 18,
+    lineHeight: 23,
     fontWeight: "600" as const,
     letterSpacing: -0.3,
   },
   /** A list row's name or a setting's label. */
   rowLabel: {
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: "500" as const,
   },
   /** Reading text: the transcript and interface prose. */
   body: {
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 23,
     fontWeight: "400" as const,
   },
-  /** A row's description or detail line, in the secondary ink. */
+  /** A row's description or second line, in the secondary ink. */
   detail: {
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 19,
     fontWeight: "400" as const,
   },
+  /** A label beside a control, a note under a field. */
   caption: {
     fontSize: 13,
+    lineHeight: 17,
     fontWeight: "400" as const,
   },
   /** Timestamps, counts, and hints, in the muted ink. */
   meta: {
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "400" as const,
   },
-  /** A sentence-case group heading over a list, in the secondary ink. */
+  /** A count on a badge, a line number. */
+  micro: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "400" as const,
+  },
+  /** A group heading over a list: small capitals, spaced, in the secondary ink. */
   section: {
-    fontSize: 13,
-    fontWeight: "600" as const,
-    letterSpacing: -0.1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700" as const,
+    letterSpacing: 0.9,
+    textTransform: "uppercase" as const,
   },
   mono: {
     fontSize: 13,

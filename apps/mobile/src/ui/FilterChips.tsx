@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
-import { radii, space, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
 
 export interface FilterChipsProps<Id extends string> {
@@ -33,9 +33,17 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           backgroundColor: colors.control,
         },
         selected: { backgroundColor: colors.controlPressed },
-        label: { color: colors.textSecondary, fontSize: 14, fontWeight: "500" },
+        label: {
+          color: colors.textSecondary,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "500",
+        },
         labelSelected: { color: colors.textPrimary },
-        count: { color: colors.textTertiary, fontSize: 13, fontVariant: ["tabular-nums"] },
+        count: {
+          color: colors.textTertiary,
+          fontSize: typography.caption.fontSize,
+          fontVariant: ["tabular-nums"],
+        },
       }),
     [colors],
   );

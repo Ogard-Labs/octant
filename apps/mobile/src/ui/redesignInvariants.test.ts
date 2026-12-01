@@ -43,3 +43,18 @@ describe("the phone's one radius scale", () => {
     expect(written).toEqual([]);
   });
 });
+
+describe("the phone's one type scale", () => {
+  it("takes every text size from the scale, a mark's own letters aside", () => {
+    const written = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+      .flatMap((file) =>
+        readFileSync(resolve(root, file), "utf8")
+          .split("\n")
+          .filter((line) => /fontSize: \d/.test(line))
+          .map((line) => `${file}: ${line.trim()}`),
+      );
+    // A letter drawn inside a 15-point mark is part of the mark.
+    expect(written).toEqual(["ui/TranscriptHandoffDivider.tsx: fontSize: 8,"]);
+  });
+});

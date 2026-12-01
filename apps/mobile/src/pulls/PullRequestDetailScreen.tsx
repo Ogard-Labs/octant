@@ -919,7 +919,7 @@ export function PullRequestDetailScreen(props: {
           backgroundColor: colors.control,
           color: colors.textPrimary,
           fontFamily: fonts.mono,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           overflow: "hidden",
         },
         meta: { color: colors.textSecondary, fontSize: typography.detail.fontSize },

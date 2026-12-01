@@ -113,7 +113,11 @@ function Dial(props: DialProps) {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
         },
-        dialButtonLabel: { color: colors.textPrimary, fontSize: 20, fontWeight: "400" },
+        dialButtonLabel: {
+          color: colors.textPrimary,
+          fontSize: typography.title.fontSize,
+          fontWeight: "400",
+        },
         dialValue: {
           minWidth: 32,
           textAlign: "center",

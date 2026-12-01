@@ -80,7 +80,14 @@ export function WelcomeReturnLink(props: { readonly testID: string }) {
       ]}
       testID={props.testID}
     >
-      <Text style={{ color: colors.accent, fontSize: 17, fontWeight: "600", textAlign: "center" }}>
+      <Text
+        style={{
+          color: colors.accent,
+          fontSize: typography.body.fontSize,
+          fontWeight: "600",
+          textAlign: "center",
+        }}
+      >
         {MOBILE_COPY.welcomeReturn}
       </Text>
     </Pressable>
@@ -156,7 +163,7 @@ export function MobileEntryGate(props: {
         },
         title: {
           color: colors.textPrimary,
-          fontSize: 34,
+          fontSize: typography.hero.fontSize,
           fontWeight: "700",
           letterSpacing: -0.9,
           lineHeight: 40,
@@ -164,7 +171,7 @@ export function MobileEntryGate(props: {
         },
         body: {
           color: colors.textSecondary,
-          fontSize: 17,
+          fontSize: typography.body.fontSize,
           lineHeight: 24,
           textAlign: wide ? "center" : "left",
         },
@@ -181,7 +188,12 @@ export function MobileEntryGate(props: {
         buttonFill: {
           width: "100%",
         },
-        label: { color: colors.sendLabel, fontSize: 17, fontWeight: "600", textAlign: "center" },
+        label: {
+          color: colors.sendLabel,
+          fontSize: typography.body.fontSize,
+          fontWeight: "600",
+          textAlign: "center",
+        },
         secondaryLabel: { color: colors.accent },
         note: {
           color: colors.textTertiary,

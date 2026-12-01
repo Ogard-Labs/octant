@@ -33,7 +33,7 @@ import type { ProviderSlashCommand } from "@octant/contracts";
 // The chip shares one line with the message, so its name stops growing before
 // it takes the message's room. The message itself follows the system size.
 const CONTROL_TEXT_SCALE = 1.3;
-const INPUT_LINE_HEIGHT = 21;
+const INPUT_LINE_HEIGHT = 22;
 
 export interface FloatingComposerProps {
   readonly placeholder: string;
@@ -157,7 +157,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           marginTop: space.sm,
           textAlign: "center",
           color: colors.textTertiary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
       }),

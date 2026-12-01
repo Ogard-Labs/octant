@@ -70,7 +70,7 @@ export function ThreadWorkShelf(props: {
         },
         itemMeta: {
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           marginTop: 2,
         },
         itemPad: { paddingVertical: space.sm, paddingHorizontal: space.md, gap: space.xs },
@@ -86,7 +86,7 @@ export function ThreadWorkShelf(props: {
         },
         actionLabel: {
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: typography.meta.fontSize,
           fontWeight: "500",
         },
       }),

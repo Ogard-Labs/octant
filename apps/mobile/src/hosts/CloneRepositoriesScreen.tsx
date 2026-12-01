@@ -1157,7 +1157,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           paddingHorizontal: space.md,
         },
         primaryButtonDisabled: { opacity: 0.45 },
-        primaryButtonLabel: { color: colors.sendLabel, fontSize: 16, fontWeight: "600" },
+        primaryButtonLabel: {
+          color: colors.sendLabel,
+          fontSize: typography.body.fontSize,
+          fontWeight: "600",
+        },
         secondaryButton: {
           minHeight: 44,
           borderRadius: radii.md,
@@ -1167,7 +1171,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           justifyContent: "center",
           paddingHorizontal: space.md,
         },
-        secondaryButtonLabel: { color: colors.accent, fontSize: 15, fontWeight: "500" },
+        secondaryButtonLabel: {
+          color: colors.accent,
+          fontSize: typography.body.fontSize,
+          fontWeight: "500",
+        },
         centerState: { alignItems: "center", padding: space.lg, gap: space.sm },
       }),
     [colors],

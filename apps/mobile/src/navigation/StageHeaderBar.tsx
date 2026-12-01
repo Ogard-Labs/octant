@@ -132,7 +132,7 @@ export function StageHeaderBar(props: {
         titles: { flex: 1, minWidth: 0, gap: 1 },
         title: {
           color: colors.textPrimary,
-          fontSize: 19,
+          fontSize: typography.title.fontSize,
           fontWeight: "700",
           letterSpacing: -0.3,
         },
@@ -207,14 +207,14 @@ export function StageEmptyState(props: {
         },
         title: {
           color: colors.textPrimary,
-          fontSize: 20,
+          fontSize: typography.title.fontSize,
           fontWeight: "600",
           letterSpacing: -0.3,
           textAlign: "center",
         },
         body: {
           color: colors.textSecondary,
-          fontSize: typography.detail.fontSize + 1,
+          fontSize: typography.detail.fontSize,
           lineHeight: 20,
           textAlign: "center",
           maxWidth: 320,
@@ -234,7 +234,7 @@ export function StageEmptyState(props: {
         ctaDisabled: { opacity: 0.4 },
         ctaLabel: {
           color: colors.canvas,
-          fontSize: 15,
+          fontSize: typography.body.fontSize,
           fontWeight: "600",
         },
       }),

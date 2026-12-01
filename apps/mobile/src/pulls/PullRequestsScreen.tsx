@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -57,6 +56,7 @@ import {
   type SavedPullRequestView,
 } from "./savedPullRequestViews";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
   { id: "status", label: MOBILE_COPY.pullRequestsGroupStatus },
@@ -428,7 +428,7 @@ export function PullRequestsScreen(props: {
         disclosureLabel: {
           flex: 1,
           color: colors.warning,
-          fontSize: typography.detail.fontSize + 1,
+          fontSize: typography.detail.fontSize,
           lineHeight: 20,
         },
         pillButton: {
@@ -672,7 +672,7 @@ export function PullRequestsScreen(props: {
             ))}
           </ListSection>
         )}
-        {firstRead ? <ActivityIndicator color={colors.accent} /> : null}
+        {firstRead ? <SkeletonRows plain /> : null}
         {groups.map((group) => (
           <PullRequestGroup
             hasOpenableThread={

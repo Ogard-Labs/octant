@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, Text } from "react-native";
-import { useTheme } from "../../design-system";
+import { typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { IconButton } from "./IconButton";
 
@@ -17,7 +17,7 @@ export function ComposerVoiceButton(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        state: { fontSize: 12, fontWeight: "600", marginRight: 4 },
+        state: { fontSize: typography.meta.fontSize, fontWeight: "600", marginRight: 4 },
       }),
     [],
   );

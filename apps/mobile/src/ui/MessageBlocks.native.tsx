@@ -38,10 +38,10 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
   // A heading inside a reply is a label, not a page's title.
   const label = { ...body, fontWeight: "600", marginTop: 10, marginBottom: 4 } as const;
   return {
-    paragraph: { ...body, lineHeight: 23, marginTop: 0, marginBottom: 10 },
-    h1: { ...label, fontSize: 19 },
-    h2: { ...label, fontSize: 18 },
-    h3: { ...label, fontSize: 17 },
+    paragraph: { ...body, lineHeight: typography.body.lineHeight, marginTop: 0, marginBottom: 10 },
+    h1: { ...label, fontSize: typography.title.fontSize },
+    h2: label,
+    h3: label,
     h4: label,
     h5: label,
     h6: label,
@@ -57,7 +57,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     link: { color: colors.accent, underline: false },
     code: {
       fontFamily: fonts.mono,
-      fontSize: typography.body.fontSize - 1,
+      fontSize: typography.detail.fontSize,
       color: colors.textSecondary,
       backgroundColor: "transparent",
       borderColor: "transparent",
@@ -78,7 +78,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
       marginBottom: 16,
     },
     table: {
-      fontSize: typography.detail.fontSize + 1,
+      fontSize: typography.detail.fontSize,
       color: colors.textPrimary,
       headerTextColor: colors.textPrimary,
       headerBackgroundColor: colors.control,

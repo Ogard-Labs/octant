@@ -130,6 +130,7 @@ export * from "./mobilePushTokenClient";
 export * from "./mobileProviderClient";
 export * from "./mobileWorkClient";
 export * from "./mobileProjectToolsClient";
+export * from "./mobileProjectIconClient";
 export * from "./mobileExtensionToolApprovalClient";
 export * from "./mobileBrowserApprovalClient";
 export * from "./mobileThreadSecretsClient";

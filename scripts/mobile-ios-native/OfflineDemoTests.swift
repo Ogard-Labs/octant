@@ -292,6 +292,13 @@ final class OfflineDemoTests: XCTestCase {
             case "tab": tap(placeTab(target))
             case "press": _ = control.waitForExistence(timeout: 10); control.press(forDuration: 1.2)
             case "left": control.swipeLeft()
+            case "drag":
+                // A slow drag across most of the row, as a full swipe is made:
+                // a flick only opens the row's actions.
+                _ = control.waitForExistence(timeout: 10)
+                let from = control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+                let to = control.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
             case "right": control.swipeRight()
             case "up": app.swipeUp()
             case "down": app.swipeDown()

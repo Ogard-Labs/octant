@@ -101,7 +101,7 @@ export function PairingPanel(props: PairingPanelProps) {
         panel: { gap: mobileSpacing.md },
         headline: {
           color: colors.textPrimary,
-          fontSize: 28,
+          fontSize: mobileTypography.large.fontSize,
           fontWeight: "500",
           letterSpacing: -0.3,
         },

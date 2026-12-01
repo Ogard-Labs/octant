@@ -13,7 +13,7 @@ import {
   type LayoutChangeEvent,
   type TextInputInstance,
 } from "react-native";
-import { fonts, radii, space, useTheme } from "../../design-system";
+import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { terminalRunColours } from "./terminalColours";
 import { controlCharacter, pastedText, terminalKeyData, type TerminalKey } from "./terminalInput";
@@ -382,5 +382,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  keyLabel: { fontFamily: fonts.mono, fontSize: 14 },
+  keyLabel: { fontFamily: fonts.mono, fontSize: typography.detail.fontSize },
 });

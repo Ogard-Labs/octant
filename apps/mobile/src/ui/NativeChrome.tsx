@@ -80,6 +80,8 @@ export function ListSection(props: ListSectionProps) {
           color: colors.textSecondary,
           fontSize: typography.section.fontSize,
           fontWeight: typography.section.fontWeight,
+          letterSpacing: typography.section.letterSpacing,
+          textTransform: typography.section.textTransform,
         },
         action: { color: colors.accent, fontSize: typography.detail.fontSize, fontWeight: "500" },
         group: {
@@ -315,7 +317,7 @@ export function ListNote(props: {
 
 const noteStyles = StyleSheet.create({
   note: { marginLeft: space.md, paddingRight: space.md, paddingVertical: 12 },
-  text: { fontSize: typography.detail.fontSize + 1, lineHeight: 20 },
+  text: { fontSize: typography.detail.fontSize, lineHeight: 20 },
 });
 
 const styles = StyleSheet.create({

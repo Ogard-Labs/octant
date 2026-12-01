@@ -1,13 +1,5 @@
 import { useCallback, useMemo } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -28,6 +20,7 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SkeletonRows } from "../ui/SkeletonRows";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -135,10 +128,9 @@ export function HomeScreen(props: HomeScreenProps) {
         firstRunButtonLabel: {
           color: colors.sendLabel,
           fontWeight: "600",
-          fontSize: 17,
+          fontSize: typography.pageTitle.fontSize,
           textAlign: "center",
         },
-        loader: { marginVertical: space.md },
         computer: {
           minHeight: 60,
           flexDirection: "row",
@@ -156,11 +148,19 @@ export function HomeScreen(props: HomeScreenProps) {
           backgroundColor: colors.control,
         },
         computerBody: { flex: 1, gap: 2 },
-        computerName: { color: colors.textPrimary, fontSize: 16, fontWeight: "500" },
+        computerName: {
+          color: colors.textPrimary,
+          fontSize: typography.body.fontSize,
+          fontWeight: "500",
+        },
         computerState: { flexDirection: "row", alignItems: "center", gap: 6 },
-        computerDetail: { flex: 1, color: colors.textTertiary, fontSize: 13 },
+        computerDetail: {
+          flex: 1,
+          color: colors.textTertiary,
+          fontSize: typography.caption.fontSize,
+        },
         dot: { width: 7, height: 7, borderRadius: radii.pill },
-        add: { color: colors.accent, fontSize: 16, fontWeight: "500" },
+        add: { color: colors.accent, fontSize: typography.body.fontSize, fontWeight: "500" },
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
@@ -267,7 +267,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 </View>
               ) : null}
 
-              {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
+              {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
               <GroupHeading label={MOBILE_COPY.workspaces} />
               <View style={embedded ? styles.stageCard : undefined}>
                 {hosts.map((host) => {

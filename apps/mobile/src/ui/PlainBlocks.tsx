@@ -29,7 +29,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
         paragraph: {
           color: textColor,
           fontSize: typography.body.fontSize,
-          lineHeight: 22,
+          lineHeight: typography.body.lineHeight,
         },
         heading: {
           color: textColor,
@@ -40,7 +40,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
         listItem: {
           color: textColor,
           fontSize: typography.body.fontSize,
-          lineHeight: 22,
+          lineHeight: typography.body.lineHeight,
         },
         codeWrap: {
           borderRadius: radii.sm,
@@ -61,7 +61,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
         codeLang: {
           flex: 1,
           color: muted,
-          fontSize: 13,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
           fontFamily: fonts.mono,
           textTransform: "lowercase",
@@ -69,13 +69,13 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
         codeBody: {
           color: textColor,
           fontFamily: fonts.mono,
-          fontSize: 13,
-          lineHeight: 22,
+          fontSize: typography.caption.fontSize,
+          lineHeight: typography.body.lineHeight,
           padding: space.sm,
         },
         inlineCode: {
           fontFamily: fonts.mono,
-          fontSize: typography.mono.fontSize + 1,
+          fontSize: typography.detail.fontSize,
           color: textColor,
           backgroundColor: user ? colors.onBubbleFill : colors.primarySoft,
           borderRadius: radii.xs,
@@ -154,7 +154,9 @@ function BlockView(props: {
           style={[
             styles.heading,
             // Headings inside a reply are labels, not page titles (docs/design/thread-view.md › Transcript).
-            { fontSize: block.level === 1 ? 17 : 15 },
+            {
+              fontSize: block.level === 1 ? typography.title.fontSize : typography.body.fontSize,
+            },
           ]}
         >
           {block.text}
