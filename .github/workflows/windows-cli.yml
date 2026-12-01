@@ -2,6 +2,11 @@ name: Windows CLI service lifecycle
 
 on:
   workflow_dispatch:
+    inputs:
+      launcher_only:
+        description: Build the x64 test launcher for the Windows 11 fixture
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -9,6 +14,7 @@ permissions:
 jobs:
   git-ports:
     name: Measure Octant Git on Windows
+    if: ${{ !inputs.launcher_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,3 +39,24 @@ jobs:
           bun scripts/windows-cli/measure-git-port-observation.ts "$env:RUNNER_TEMP/confine-build/Release/octant-windows-confine.exe"
       - if: matrix.runner == 'windows-2025'
         run: bun scripts/windows-cli/measure-git-port-observation.ts
+
+  fixture-launcher:
+    if: inputs.launcher_only
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the native launcher for the scratch fixture
+        shell: pwsh
+        run: |
+          cmake -S apps/desktop/native/windows-confine -B "$env:RUNNER_TEMP/octant-fixture-launcher" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/octant-fixture-launcher" --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octant-fixture-launcher-x64
+          path: ${{ runner.temp }}/octant-fixture-launcher/Release/octant-windows-confine.exe
+          if-no-files-found: error
+          retention-days: 1
