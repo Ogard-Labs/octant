@@ -2598,6 +2598,7 @@ export function startOctantServer(
       publicEntrance,
       secretStoresRoutes,
       remoteHost,
+      stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
       personDevices,
@@ -3015,6 +3016,7 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
+          stopRemoteBackgroundTimers();
           completedThreadArchiveSweep.stop();
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();

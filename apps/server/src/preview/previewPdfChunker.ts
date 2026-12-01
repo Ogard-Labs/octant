@@ -30,6 +30,8 @@ export interface ProducePdfChunksInput {
   readonly chunkId: PreviewChunkId;
   readonly sourceVersion: PreviewSourceVersion;
   readonly budget: PdfChunkBudget;
+  /** Pre-verified parsed document from a caller that already checked `sourceVersion`. */
+  readonly parsed?: ParsedPdf;
 }
 
 export interface ParsedPdf {
@@ -438,21 +440,24 @@ export function computePdfBounds(bytes: Uint8Array): PreviewContentBounds {
  * chunks.
  */
 export function* producePdfChunks(input: ProducePdfChunksInput): Generator<PreviewChunk> {
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(input.filePath);
-  } catch {
-    return;
+  let parsed: ParsedPdf | undefined = input.parsed;
+  if (parsed === undefined) {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(input.filePath);
+    } catch {
+      return;
+    }
+
+    const current = computePreviewSourceVersionFromBytes(bytes);
+    if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
+
+    parsed = parsePdf(bytes, {
+      maxPages: input.budget.maxPages,
+      maxPageTextBytes: input.budget.maxPageTextBytes,
+    });
+    if (parsed === undefined) return;
   }
-
-  const current = computePreviewSourceVersionFromBytes(bytes);
-  if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
-
-  const parsed = parsePdf(bytes, {
-    maxPages: input.budget.maxPages,
-    maxPageTextBytes: input.budget.maxPageTextBytes,
-  });
-  if (parsed === undefined) return;
 
   const renderCap = input.budget.maxRenderBytes;
   let renderedBytes = 0;

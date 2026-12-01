@@ -1,7 +1,7 @@
 import { editPreviewText } from "./previewTextEditor";
 import type { PreviewTextRequest, PreviewTextReply } from "@octant/contracts/previews";
 import { randomUUID } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { Schema } from "effect";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { CodeThreadId } from "@octant/contracts/code";
@@ -39,23 +39,37 @@ import { sniffPreviewKind } from "./previewSniffer";
 import { resolveConfinedPath } from "./previewTargetRegistry";
 import { produceTextChunksFromBytes } from "./previewTextChunker";
 import { produceImageChunkFromBytes } from "./previewImageChunker";
-import { DEFAULT_PDF_BUDGET, parsePdf, producePdfChunks } from "./previewPdfChunker";
+import {
+  DEFAULT_PDF_BUDGET,
+  parsePdf,
+  producePdfChunks,
+  type ParsedPdf,
+} from "./previewPdfChunker";
 import {
   DEFAULT_TABLE_BUDGET,
   inferTableDelimiter,
+  parseTable,
   produceTableChunks,
+  type ParsedTable,
 } from "./previewTableChunker";
 import {
   DEFAULT_WORKBOOK_BUDGET,
   parseWorkbook,
   produceWorkbookChunks,
+  type ParsedWorkbook,
 } from "./previewWorkbookChunker";
 import {
   DEFAULT_DOCUMENT_BUDGET,
   parseDocument,
   produceDocumentChunks,
+  type ParsedDocument,
 } from "./previewDocumentChunker";
-import { DEFAULT_SLIDES_BUDGET, parseSlides, produceSlidesChunks } from "./previewSlidesChunker";
+import {
+  DEFAULT_SLIDES_BUDGET,
+  parseSlides,
+  produceSlidesChunks,
+  type ParsedSlides,
+} from "./previewSlidesChunker";
 import {
   computePreviewSourceVersionFromBytes,
   samePreviewSourceVersion,
@@ -181,6 +195,19 @@ export interface PreviewServiceOptions {
  * type, or raw path. Cancellation aborts in-flight stream state and surfaces
  * `interrupted` for the aborted read.
  */
+const MAX_CACHED_PARSED_PREVIEWS = 8;
+
+type CachedParsedPreview =
+  | { readonly kind: "pdf"; readonly parsed: ParsedPdf }
+  | {
+      readonly kind: "table";
+      readonly parsed: ParsedTable;
+      readonly delimiter: "," | "\t" | ";" | "|";
+    }
+  | { readonly kind: "workbook"; readonly parsed: ParsedWorkbook }
+  | { readonly kind: "document"; readonly parsed: ParsedDocument }
+  | { readonly kind: "slides"; readonly parsed: ParsedSlides };
+
 export class PreviewService {
   readonly #targetResolver: PreviewTargetResolver;
   readonly #projectRootResolver: PreviewProjectRootResolver;
@@ -189,6 +216,7 @@ export class PreviewService {
   readonly #textBudget: PreviewServiceOptions["textBudget"];
   readonly #uuid: () => string;
   readonly #inFlight = new Map<PreviewTargetId, AbortController>();
+  readonly #parsedCache = new Map<string, CachedParsedPreview>();
 
   constructor(options: PreviewServiceOptions) {
     this.#targetResolver = options.targetResolver;
@@ -536,7 +564,7 @@ export class PreviewService {
   }): Promise<PreviewChunksReply> {
     let size: number;
     try {
-      size = statSync(input.absolutePath).size;
+      size = (await stat(input.absolutePath)).size;
     } catch {
       return this.#unavailableChunks(input.target);
     }
@@ -550,7 +578,7 @@ export class PreviewService {
     }
     let bytes: Buffer;
     try {
-      bytes = readFileSync(input.absolutePath);
+      bytes = await readFile(input.absolutePath);
     } catch {
       return this.#unavailableChunks(input.target);
     }
@@ -665,6 +693,28 @@ export class PreviewService {
     return decodePreviewChunksReply({ kind: "chunks", chunks: collected });
   }
 
+  #readCachedParse<K extends CachedParsedPreview["kind"]>(
+    key: string,
+    kind: K,
+  ): Extract<CachedParsedPreview, { readonly kind: K }> | undefined {
+    const entry = this.#parsedCache.get(key);
+    if (entry === undefined || entry.kind !== kind) return undefined;
+    // Refresh insertion order for LRU eviction.
+    this.#parsedCache.delete(key);
+    this.#parsedCache.set(key, entry);
+    return entry as Extract<CachedParsedPreview, { readonly kind: K }>;
+  }
+
+  #storeCachedParse(key: string, entry: CachedParsedPreview): void {
+    this.#parsedCache.delete(key);
+    this.#parsedCache.set(key, entry);
+    while (this.#parsedCache.size > MAX_CACHED_PARSED_PREVIEWS) {
+      const oldest = this.#parsedCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.#parsedCache.delete(oldest);
+    }
+  }
+
   #chunkGenerator(input: {
     readonly kind: PreviewKind;
     readonly bytes: Buffer;
@@ -685,19 +735,28 @@ export class PreviewService {
         budget: this.#textBudget,
       });
     }
+    const cacheKey = `${input.kind}:${input.sourceVersion.contentSha256}:${input.sourceVersion.byteSize}:${input.mediaType}`;
     if (input.kind === "pdf") {
-      const parsed = safeParse(() =>
-        parsePdf(input.bytes, {
-          maxPages: DEFAULT_PDF_BUDGET.maxPages,
-          maxPageTextBytes: DEFAULT_PDF_BUDGET.maxPageTextBytes,
-        }),
-      );
-      if (parsed === "parse-failed") return parsed;
+      const cached = this.#readCachedParse(cacheKey, "pdf");
+      let parsed: ParsedPdf | "parse-failed";
+      if (cached !== undefined) {
+        parsed = cached.parsed;
+      } else {
+        parsed = safeParse(() =>
+          parsePdf(input.bytes, {
+            maxPages: DEFAULT_PDF_BUDGET.maxPages,
+            maxPageTextBytes: DEFAULT_PDF_BUDGET.maxPageTextBytes,
+          }),
+        );
+        if (parsed === "parse-failed") return parsed;
+        this.#storeCachedParse(cacheKey, { kind: "pdf", parsed });
+      }
       return producePdfChunks({
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
+        parsed,
         budget: {
           ...DEFAULT_PDF_BUDGET,
           ...(this.#budget.maxRenderBytes === undefined
@@ -707,18 +766,30 @@ export class PreviewService {
       });
     }
     if (input.kind === "table") {
+      const cached = this.#readCachedParse(cacheKey, "table");
       const delimiter =
-        input.mediaType === "text/tab-separated-values"
+        cached?.delimiter ??
+        (input.mediaType === "text/tab-separated-values"
           ? "\t"
           : input.mediaType === "text/csv"
             ? ","
-            : (inferTableDelimiter(input.bytes.toString("utf-8")) ?? ",");
+            : (inferTableDelimiter(input.bytes.toString("utf-8")) ?? ","));
+      const parsed =
+        cached?.parsed ??
+        parseTable(input.bytes.toString("utf-8"), delimiter, {
+          maxRows: DEFAULT_TABLE_BUDGET.maxRows,
+          maxColumns: DEFAULT_TABLE_BUDGET.maxColumns,
+        });
+      if (cached === undefined) {
+        this.#storeCachedParse(cacheKey, { kind: "table", parsed, delimiter });
+      }
       return produceTableChunks({
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
         delimiter,
+        parsed,
         budget: {
           ...DEFAULT_TABLE_BUDGET,
           ...(this.#budget.maxRenderBytes === undefined
@@ -728,19 +799,27 @@ export class PreviewService {
       });
     }
     if (input.kind === "workbook") {
-      const parsed = safeParse(() =>
-        parseWorkbook(input.bytes, {
-          maxRows: DEFAULT_WORKBOOK_BUDGET.maxRows,
-          maxColumns: DEFAULT_WORKBOOK_BUDGET.maxColumns,
-          maxWorksheets: DEFAULT_WORKBOOK_BUDGET.maxWorksheets,
-        }),
-      );
-      if (parsed === "parse-failed") return parsed;
+      const cached = this.#readCachedParse(cacheKey, "workbook");
+      let parsed: ParsedWorkbook | "parse-failed";
+      if (cached !== undefined) {
+        parsed = cached.parsed;
+      } else {
+        parsed = safeParse(() =>
+          parseWorkbook(input.bytes, {
+            maxRows: DEFAULT_WORKBOOK_BUDGET.maxRows,
+            maxColumns: DEFAULT_WORKBOOK_BUDGET.maxColumns,
+            maxWorksheets: DEFAULT_WORKBOOK_BUDGET.maxWorksheets,
+          }),
+        );
+        if (parsed === "parse-failed") return parsed;
+        this.#storeCachedParse(cacheKey, { kind: "workbook", parsed });
+      }
       return produceWorkbookChunks({
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
+        parsed,
         budget: {
           ...DEFAULT_WORKBOOK_BUDGET,
           ...(this.#budget.maxRenderBytes === undefined
@@ -750,18 +829,26 @@ export class PreviewService {
       });
     }
     if (input.kind === "document") {
-      const parsed = safeParse(() =>
-        parseDocument(input.bytes, {
-          maxBlocks: DEFAULT_DOCUMENT_BUDGET.maxBlocks,
-          maxBlockTextBytes: DEFAULT_DOCUMENT_BUDGET.maxBlockTextBytes,
-        }),
-      );
-      if (parsed === "parse-failed") return parsed;
+      const cached = this.#readCachedParse(cacheKey, "document");
+      let parsed: ParsedDocument | "parse-failed";
+      if (cached !== undefined) {
+        parsed = cached.parsed;
+      } else {
+        parsed = safeParse(() =>
+          parseDocument(input.bytes, {
+            maxBlocks: DEFAULT_DOCUMENT_BUDGET.maxBlocks,
+            maxBlockTextBytes: DEFAULT_DOCUMENT_BUDGET.maxBlockTextBytes,
+          }),
+        );
+        if (parsed === "parse-failed") return parsed;
+        this.#storeCachedParse(cacheKey, { kind: "document", parsed });
+      }
       return produceDocumentChunks({
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
+        parsed,
         budget: {
           ...DEFAULT_DOCUMENT_BUDGET,
           ...(this.#budget.maxRenderBytes === undefined
@@ -771,18 +858,26 @@ export class PreviewService {
       });
     }
     if (input.kind === "slides") {
-      const parsed = safeParse(() =>
-        parseSlides(input.bytes, {
-          maxSlides: DEFAULT_SLIDES_BUDGET.maxSlides,
-          maxSlideTextBytes: DEFAULT_SLIDES_BUDGET.maxSlideTextBytes,
-        }),
-      );
-      if (parsed === "parse-failed") return parsed;
+      const cached = this.#readCachedParse(cacheKey, "slides");
+      let parsed: ParsedSlides | "parse-failed";
+      if (cached !== undefined) {
+        parsed = cached.parsed;
+      } else {
+        parsed = safeParse(() =>
+          parseSlides(input.bytes, {
+            maxSlides: DEFAULT_SLIDES_BUDGET.maxSlides,
+            maxSlideTextBytes: DEFAULT_SLIDES_BUDGET.maxSlideTextBytes,
+          }),
+        );
+        if (parsed === "parse-failed") return parsed;
+        this.#storeCachedParse(cacheKey, { kind: "slides", parsed });
+      }
       return produceSlidesChunks({
         filePath: input.absolutePath,
         targetId: input.targetId,
         chunkId: input.chunkId,
         sourceVersion: input.sourceVersion,
+        parsed,
         budget: {
           ...DEFAULT_SLIDES_BUDGET,
           ...(this.#budget.maxRenderBytes === undefined

@@ -1,10 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { encode as encodeJpeg } from "jpeg-js";
-import { PNG } from "pngjs";
 import { runSips, SIPS_PATH } from "./iconSetRenderer";
-import { decodeIconSource } from "./pureJsIconResizer";
+import { decodeIconSource, encodeRgbaAsJpeg, encodeRgbaAsPng } from "./pureJsIconResizer";
 import { resampleRgbaYielding, type RgbaImage } from "./resampleRgba";
 
 export const ATTACHMENT_PICTURE_SIZES = ["small", "large"] as const;
@@ -82,21 +80,17 @@ export async function renderAttachmentPicture(input: {
         })();
   const upright =
     input.mediaType === "image/jpeg" ? turned(fitted, jpegOrientation(input.bytes)) : fitted;
-  const data = Buffer.from(upright.data.buffer, upright.data.byteOffset, upright.data.byteLength);
   if (opaque(upright)) {
-    const jpeg = encodeJpeg({ data, width: upright.width, height: upright.height }, JPEG_QUALITY);
     return {
       mediaType: "image/jpeg",
-      bytes: new Uint8Array(jpeg.data),
+      bytes: await encodeRgbaAsJpeg(upright, JPEG_QUALITY),
       width: upright.width,
       height: upright.height,
     };
   }
-  const png = new PNG({ width: upright.width, height: upright.height });
-  png.data = data;
   return {
     mediaType: "image/png",
-    bytes: new Uint8Array(PNG.sync.write(png)),
+    bytes: await encodeRgbaAsPng(upright),
     width: upright.width,
     height: upright.height,
   };

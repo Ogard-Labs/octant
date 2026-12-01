@@ -31,6 +31,8 @@ export interface ProduceSlidesChunksInput {
   readonly chunkId: PreviewChunkId;
   readonly sourceVersion: PreviewSourceVersion;
   readonly budget: SlidesChunkBudget;
+  /** Pre-verified parsed slides from a caller that already checked `sourceVersion`. */
+  readonly parsed?: ParsedSlides;
 }
 
 export interface ParsedSlides {
@@ -223,21 +225,24 @@ export function computeSlidesBounds(bytes: Uint8Array): PreviewContentBounds {
  * missing or malformed file yields no chunks.
  */
 export function* produceSlidesChunks(input: ProduceSlidesChunksInput): Generator<PreviewChunk> {
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(input.filePath);
-  } catch {
-    return;
+  let parsed: ParsedSlides | undefined = input.parsed;
+  if (parsed === undefined) {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(input.filePath);
+    } catch {
+      return;
+    }
+
+    const current = computePreviewSourceVersionFromBytes(bytes);
+    if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
+
+    parsed = parseSlides(bytes, {
+      maxSlides: input.budget.maxSlides,
+      maxSlideTextBytes: input.budget.maxSlideTextBytes,
+    });
+    if (parsed === undefined) return;
   }
-
-  const current = computePreviewSourceVersionFromBytes(bytes);
-  if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
-
-  const parsed = parseSlides(bytes, {
-    maxSlides: input.budget.maxSlides,
-    maxSlideTextBytes: input.budget.maxSlideTextBytes,
-  });
-  if (parsed === undefined) return;
 
   const renderCap = input.budget.maxRenderBytes;
   let renderedBytes = 0;

@@ -410,6 +410,12 @@ export class ProviderRuntimeRegistry {
     let acquired: RuntimeEntry<T> | undefined;
     const acquire = Effect.tryPromise({
       try: async () => {
+        if (this.#closed) {
+          throw {
+            category: "unavailable",
+            message: "Provider runtime registry is closed.",
+          } satisfies ProviderFailure;
+        }
         if (this.executableUpdateInProgress(instanceId)) {
           throw {
             category: "unavailable",
@@ -436,6 +442,10 @@ export class ProviderRuntimeRegistry {
           this.#runtimes.set(key, created as RuntimeEntry);
           void created.resource.then(
             (resource) => {
+              if (this.#closed) {
+                void this.#closeEntry(created).catch(() => undefined);
+                return;
+              }
               if (resource.exited !== undefined) {
                 void resource.exited.then(
                   () => this.#invalidateUnexpectedExit(created),
@@ -456,6 +466,15 @@ export class ProviderRuntimeRegistry {
         entry.refs += 1;
         acquired = entry;
         const value = (await entry.resource).value;
+        if (this.#closed) {
+          entry.refs = Math.max(0, entry.refs - 1);
+          acquired = undefined;
+          await this.#closeEntry(entry).catch(() => undefined);
+          throw {
+            category: "unavailable",
+            message: "Provider runtime registry is closed.",
+          } satisfies ProviderFailure;
+        }
         try {
           this.#observeAcquireMs?.(
             performance.now() - startedAt,
@@ -481,7 +500,7 @@ export class ProviderRuntimeRegistry {
         if (entry === undefined || entry.refs === 0) return;
         entry.refs -= 1;
         if (entry.refs !== 0 || this.#runtimes.get(entry.key) !== entry) return;
-        if (options.idleMs === 0) await this.#closeEntry(entry);
+        if (this.#closed || options.idleMs === 0) await this.#closeEntry(entry);
         else {
           entry.idleSince = ++this.#idleSequence;
           entry.idleTimer = setTimeout(() => {
@@ -490,6 +509,7 @@ export class ProviderRuntimeRegistry {
             // or surface as a native main-process dialog.
             void this.#closeEntry(entry).catch(() => undefined);
           }, options.idleMs);
+          entry.idleTimer.unref?.();
           if (entry.lease !== undefined) this.#closeIdleLeasesBeyondLimit(instanceId);
         }
       }),

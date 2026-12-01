@@ -427,6 +427,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #processExitListeners = new Set<() => void>();
   #browser: PlaywrightBrowserPort | undefined;
   #launching: Promise<PlaywrightBrowserPort> | undefined;
+  #launchGeneration = 0;
   #executablePath: string | undefined;
   #browserPid: number | undefined;
   #receipt: OwnedProcessReceiptHandle = { ready: Promise.resolve(), remove: async () => undefined };
@@ -1327,6 +1328,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 
   async closeAll(): Promise<void> {
+    this.#launchGeneration += 1;
     const contexts = [...this.#contexts.values()];
     this.#contexts.clear();
     await Promise.allSettled(
@@ -1336,9 +1338,13 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         await owned.context.close();
       }),
     );
-    const browser = this.#browser;
+    const launching = this.#launching;
+    let browser = this.#browser;
     this.#browser = undefined;
     this.#launching = undefined;
+    if (browser === undefined && launching !== undefined) {
+      browser = await launching.catch(() => undefined);
+    }
     if (browser !== undefined) {
       await browser.close();
     }
@@ -1378,12 +1384,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   async #ensureBrowser(): Promise<PlaywrightBrowserPort> {
     if (this.#browser !== undefined) return this.#browser;
     if (this.#launching !== undefined) return this.#launching;
+    const generation = this.#launchGeneration;
     const executablePath = await this.#resolveExecutable();
     if (executablePath === undefined)
       throw new Error("No supported Chromium executable was found.");
+    if (this.#launchGeneration !== generation) {
+      throw new Error("Browser runtime was closed during launch.");
+    }
     this.#launching = this.#options
       .launch(executablePath, (process) => this.#persistBrowserProcess(process))
       .then(async (browser) => {
+        if (this.#launchGeneration !== generation) {
+          await browser.close().catch(() => undefined);
+          throw new Error("Browser runtime was closed during launch.");
+        }
         try {
           await this.#armBrowserNavigationGuard(browser);
         } catch (error) {
@@ -1392,12 +1406,21 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           await browser.close().catch(() => undefined);
           throw error;
         }
+        if (this.#launchGeneration !== generation) {
+          await browser.close().catch(() => undefined);
+          throw new Error("Browser runtime was closed during launch.");
+        }
         this.#browser = browser;
         browser.on("disconnected", () => {
           if (this.#browser !== browser) return;
           this.#browser = undefined;
           this.#launching = undefined;
+          const dropped = [...this.#contexts.values()];
           this.#contexts.clear();
+          for (const owned of dropped) {
+            void this.#dropRecording(owned).catch(() => undefined);
+            void owned.downloads.dispose().catch(() => undefined);
+          }
           for (const listener of this.#processExitListeners) listener();
         });
         return browser;
@@ -2290,15 +2313,18 @@ async function waitForConditions(
     try {
       // One check never outlives the wait: a page stuck in its own script
       // would otherwise hold the loop past its deadline.
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       const checked = await Promise.race([
         checkConditions(page, conditions, allowedOrigins),
-        new Promise<undefined>((resolve) =>
-          setTimeout(
+        new Promise<undefined>((resolve) => {
+          timeoutHandle = setTimeout(
             () => resolve(undefined),
             Math.min(2_147_483_647, Math.max(0, deadline - Date.now())),
-          ),
-        ),
-      ]);
+          );
+        }),
+      ]).finally(() => {
+        if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      });
       if (checked?.mode === "check") met = checked.met;
     } catch {
       // A page between documents cannot be read; the next check will be.
@@ -2508,18 +2534,25 @@ async function boundedScreenshotDataUrl(page: PlaywrightPagePort): Promise<strin
 
   const originalViewport = page.viewportSize();
   if (originalViewport === null) return undefined;
-  for (const scale of [0.75, 0.5, 0.375]) {
-    await page.setViewportSize({
-      width: Math.max(320, Math.floor(originalViewport.width * scale)),
-      height: Math.max(200, Math.floor(originalViewport.height * scale)),
-    });
-    const resizedUrl = jpegDataUrl(
-      await page.screenshot({ type: "jpeg", quality: 8, scale: "css" }),
-    );
-    if (resizedUrl.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) return resizedUrl;
+  let restored = false;
+  try {
+    for (const scale of [0.75, 0.5, 0.375]) {
+      await page.setViewportSize({
+        width: Math.max(320, Math.floor(originalViewport.width * scale)),
+        height: Math.max(200, Math.floor(originalViewport.height * scale)),
+      });
+      const resizedUrl = jpegDataUrl(
+        await page.screenshot({ type: "jpeg", quality: 8, scale: "css" }),
+      );
+      if (resizedUrl.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) {
+        restored = true;
+        return resizedUrl;
+      }
+    }
+    return undefined;
+  } finally {
+    if (!restored) await page.setViewportSize(originalViewport).catch(() => undefined);
   }
-  await page.setViewportSize(originalViewport);
-  return undefined;
 }
 
 function jpegDataUrl(bytes: Uint8Array): string {
