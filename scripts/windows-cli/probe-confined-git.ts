@@ -2,6 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { GitObservationPort } from "../../apps/server/src/code/gitObservationPort";
+import { GitHistoryPort } from "../../apps/server/src/code/gitHistoryPort";
+import { GitMutationPort } from "../../apps/server/src/code/gitMutationPort";
+import { decodeGitHistoryQuery } from "../../packages/contracts/src/gitHistory";
 import { makeProcessConfinementLive } from "../../apps/server/src/process/seatbeltProfile";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../../apps/server/src/process/windowsEnvironment";
 import { windowsSystemProgram } from "../../apps/server/src/process/windowsProcessTree";
@@ -54,6 +58,7 @@ function run(file: string, args: readonly string[], env = process.env) {
 }
 
 const repoArgs = (args: readonly string[]) => ["-C", repo, ...args];
+const fixtureDirectory = ["-c", "safe.directory=" + repo.split("\\").join("/")];
 function fixture(args: readonly string[]) {
   const result = run(git, repoArgs(args));
   if (result.status !== 0) throw new Error(JSON.stringify(result));
@@ -68,7 +73,7 @@ function confined(
   try {
     const launch = confinement.prepare({
       executable,
-      args: executable === git ? repoArgs(args) : args,
+      args: executable === git ? [...fixtureDirectory, ...repoArgs(args)] : args,
       boundRoot: repo,
       writeBoundRoot: writable,
       temporaryDirectory,
@@ -128,14 +133,59 @@ try {
       }),
     );
   }
+  const gitOptions = {
+    gitExecutable: git,
+    temporaryDirectory,
+    networkEgress: "none" as const,
+    confinement: {
+      ...confinement,
+      prepare: (input: Parameters<typeof confinement.prepare>[0]) => {
+        const launch = confinement.prepare({
+          ...input,
+          args: [...fixtureDirectory, ...input.args],
+        });
+        return { ...launch, environment: { ...windowsEnvironment, ...launch.environment } };
+      },
+    },
+  };
+  const observation = new GitObservationPort(gitOptions);
+  const id = "1e4d8b52-0c37-4a91-9f26-8b3d5c7e0a14";
+  const query = decodeGitHistoryQuery({ kind: "history", threadId: id, checkoutId: id });
+  const measures: Array<{
+    readonly operation: string;
+    readonly status: string;
+    readonly milliseconds: number;
+  }> = [];
+  async function measure(operation: string, task: () => Promise<{ readonly status: string }>) {
+    const start = performance.now();
+    const result = await task();
+    measures.push({
+      operation,
+      status: result.status,
+      milliseconds: Math.round(performance.now() - start),
+    });
+    return result;
+  }
+  await measure("Octant status", () => observation.observe(repo));
+  await measure("Octant staged diff", () =>
+    observation.readDiff({ checkoutRoot: repo, scope: { kind: "staged" } }),
+  );
+  await measure("Octant log", () => new GitHistoryPort(gitOptions).read(repo, query));
+
   const commit = ["-c", "maintenance.auto=false", "commit", "-m", "Complete fixture"];
-  console.log(
-    JSON.stringify({
-      operation: "commit",
-      readOnly: confined(commit, false),
-      writable: confined(commit, true),
+  const readOnly = confined(commit, false);
+  const writable = confined(commit, true);
+  console.log(JSON.stringify({ operation: "commit", readOnly, writable }));
+  if ("status" in writable && writable.status === 0) fixture(["reset", "--soft", "HEAD^"]);
+  await measure("Octant commit", () =>
+    new GitMutationPort(undefined, gitOptions).commit({
+      checkoutRoot: repo,
+      message: "Complete fixture",
+      stagedSummary: [{ path: "fixture.txt", index: "M", worktree: " " }],
+      executionPolicy: "full-access",
     }),
   );
+  console.log(JSON.stringify({ measures }));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
