@@ -103,6 +103,25 @@ describe("native harness router", () => {
     expect(subject.resolve(input)).toMatchObject({ kind: "unroutable", reason: "circuit-open" });
   });
 
+  it("refuses to inherit a parent model that cannot run in the harness", () => {
+    const subject = new NativeHarnessRouter({
+      store: {
+        host: () => ({
+          ...DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
+          updatedAt: decodeUtcTimestamp("2026-10-03T10:00:00.000Z"),
+        }),
+        projectOverride: () => undefined,
+      },
+      isReady: () => true,
+      canRunInHarness: () => false,
+    });
+    expect(subject.resolve({ job: "researcher", inheritParent: big })).toMatchObject({
+      kind: "unroutable",
+      reason: "no-eligible-candidate",
+      rejected: [{ candidate: big, reasons: ["not-harness-runnable"] }],
+    });
+  });
+
   it("steps around a candidate that just failed and reverts once its cooldown expires", () => {
     let clock = 1_000_000;
     const subject = router(() => clock);

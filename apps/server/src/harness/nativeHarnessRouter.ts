@@ -98,11 +98,15 @@ export class NativeHarnessRouter {
       return decision;
     if (circuitOpen(decision.slotId)) return { ...decision, reason: "circuit-open" };
     const parentFacts = facts(parent);
+    const parentReasons: Array<"not-harness-runnable" | "provider-not-ready"> = [];
+    if (parentFacts.harnessRunnable === false) parentReasons.push("not-harness-runnable");
     if (!parentFacts.ready || parentFacts.coolingDown !== undefined)
+      parentReasons.push("provider-not-ready");
+    if (parentReasons.length > 0)
       return {
         ...decision,
         reason: "no-eligible-candidate",
-        rejected: [{ candidate: parent, reasons: ["provider-not-ready"] }],
+        rejected: [{ candidate: parent, reasons: parentReasons }],
       };
     return {
       kind: "inherited-parent",

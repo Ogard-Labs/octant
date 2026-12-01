@@ -4349,6 +4349,51 @@ describe("Codex execution authority and approvals", () => {
     await acquired.close();
   });
 
+  it("interrupts an active turn and cleans up a review thread registration on stop()", async () => {
+    const f = fixture({ version: "0.162.1" });
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "work");
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "approval-gated",
+        strict: false,
+      }),
+    );
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "/review", attachments: [], tools: [] }),
+    );
+    await Effect.runPromise(acquired.connection.stop(sessionId));
+
+    expect(f.calls.find(({ method }) => method === "turn/interrupt")?.input).toEqual({
+      threadId: "thread-2",
+      turnId: "review-turn",
+    });
+
+    // Late notifications on the stopped review thread are ignored instead of leaking into another session.
+    const seen: Array<ProviderRuntimeEvent> = [];
+    const collector = Effect.runFork(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const stream = yield* acquired.connection.subscribe;
+          yield* Stream.runForEach(stream, (event) => Effect.sync(() => seen.push(event)));
+        }),
+      ),
+    );
+    f.emit(
+      notification("item/completed", {
+        threadId: "thread-2",
+        turnId: "review-turn",
+        item: { type: "exitedReviewMode", id: "review-late", review: "stale" },
+        completedAtMs: 20,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Effect.runPromise(Fiber.interrupt(collector));
+    expect(seen).toEqual([]);
+    await acquired.close();
+  });
+
   const startOutsideStrict = async (
     f: ReturnType<typeof fixture>,
     tools: ReadonlyArray<ProviderToolDefinition> = [],

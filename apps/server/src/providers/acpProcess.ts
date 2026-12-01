@@ -1105,7 +1105,7 @@ function processGroupExists(child: ChildProcess): boolean {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return false;
-    if (code === "EPERM" && child.exitCode !== null) return false;
+    if (code === "EPERM" && (child.exitCode !== null || child.signalCode !== null)) return false;
     return true;
   }
 }

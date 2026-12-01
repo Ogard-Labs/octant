@@ -2146,6 +2146,10 @@ function acquireOpenCodeServer(
         }
         settled = true;
         cleanup();
+        // Keep draining both pipes after readiness so long-lived server logs
+        // never fill the OS pipe buffer and deadlock the child process.
+        child.stdout.resume();
+        child.stderr.resume();
         void Promise.all([ownershipReady, controlRelay?.ready]).then(
           ([, controlUrl]) =>
             resume(

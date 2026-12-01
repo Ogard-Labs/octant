@@ -1629,7 +1629,10 @@ export function createNativeHarnessConnection(
             state.answered.clear();
             state.attempted = [];
             state.turn = input;
-            state.turnMessage = user;
+            // Must point at the exact message object placed in `state.messages`
+            // so mid-turn automatic compaction finds the current turn boundary
+            // even when attachments are present.
+            state.turnMessage = live;
             state.steps = 0;
             state.selfCorrections = 0;
             state.agentText = undefined;
@@ -1750,21 +1753,23 @@ export function createNativeHarnessConnection(
             ) {
               throw failure("protocol", "The tool request is unknown.");
             }
-            pending.answers.set(input.requestId, input);
-            state.answered.add(input.requestId);
             const call = pending.calls.find(
               (candidate) => candidate.toolCallId === input.requestId,
             );
-            if (call?.toolName === "todo-write" && !input.isError) emitTaskList(state, call);
             if (input.images !== undefined && input.images.length > 0) {
               pending.unsettled.add(input.requestId);
             } else {
+              // Persist the settled tool result before mutating in-memory
+              // answer tracking so a transient journal failure remains retryable.
               state.transcripts.settle(state.transcriptId, {
                 toolCallId: input.requestId,
                 resultJson: input.resultJson,
                 isError: input.isError,
               });
             }
+            pending.answers.set(input.requestId, input);
+            state.answered.add(input.requestId);
+            if (call?.toolName === "todo-write" && !input.isError) emitTaskList(state, call);
             if (!pending.calls.every((call) => pending.answers.has(call.toolCallId))) {
               return undefined;
             }

@@ -1476,6 +1476,7 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             yield* Effect.promise(() => terminate(child, shutdownTimeoutMs));
             return yield* Effect.fail(failure("unavailable", "Pi process could not be started."));
           }
+          child.stderr?.resume();
           const rpc = makePiRpcClient({ stdin: child.stdin, stdout: child.stdout });
           const exited = new Promise<void>((resolveExit, rejectExit) => {
             child.once("exit", (code, signal) => {

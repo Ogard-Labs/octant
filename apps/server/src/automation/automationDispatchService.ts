@@ -319,11 +319,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (run === undefined || run.dispatchIntent === undefined) return;
     if (run.cancellationTombstone !== undefined) return;
 
-    const claim = this.#acquireLaunchClaim(run);
-    if (claim === undefined) return;
-    run = this.#projection.getRun(runId);
-    if (run === undefined || run.runtimeLaunchClaim === undefined) return;
-
+    // Check capacity before writing a launch claim so a run waiting on capacity
+    // does not hold a 5-minute lease while doing no launch work.
     // The ordinary Chat turn path admits its own provider capacity, so a Chat
     // run reserving here too would take a second slot for one turn.
     const capacity =
@@ -333,10 +330,21 @@ export class AutomationDispatchService implements AutomationDispatchPort {
             reservationId: String(run.firstTurnRequestId),
             providerInstanceId: String(run.definitionSnapshot.executionProfile.providerInstanceId),
             modelId: String(run.definitionSnapshot.executionProfile.modelId),
-            subjectThreadId: String(run.dispatchIntent!.threadId),
+            subjectThreadId: String(run.dispatchIntent.threadId),
           });
     if (capacity.kind === "waiting") {
       // Leave the expired/absent claim path free for a later recovery offer.
+      return;
+    }
+
+    const claim = this.#acquireLaunchClaim(run);
+    if (claim === undefined) {
+      capacity.release();
+      return;
+    }
+    run = this.#projection.getRun(runId);
+    if (run === undefined || run.runtimeLaunchClaim === undefined) {
+      capacity.release();
       return;
     }
 

@@ -667,6 +667,23 @@ describe("createAgentRunSessionRuntime", () => {
     await expect(outcome).resolves.toMatchObject({ kind: "completed" });
   });
 
+  it("preserves whitespace-only and newline-only text-delta chunks in streamed child output", async () => {
+    const provider = fakeProvider();
+    const runtime = createAgentRunSessionRuntime(runtimeOptions(provider));
+    const outcome = settled(runtime.start(agentRun()));
+    await vi.waitFor(() => expect(provider.turns.length).toBe(1));
+    await provider.emit({ kind: "text-delta", sessionId, text: "Hello" });
+    await provider.emit({ kind: "text-delta", sessionId, text: " " });
+    await provider.emit({ kind: "text-delta", sessionId, text: "world" });
+    await provider.emit({ kind: "text-delta", sessionId, text: "\n" });
+    await provider.emit({ kind: "text-delta", sessionId, text: "line 2" });
+    await provider.emit({ kind: "completed", sessionId });
+    await expect(outcome).resolves.toMatchObject({
+      kind: "completed",
+      responseText: "Hello world\nline 2",
+    });
+  });
+
   it("does not report running for a child whose workspace cannot be verified", async () => {
     const running: string[] = [];
     const runtime = createAgentRunSessionRuntime(

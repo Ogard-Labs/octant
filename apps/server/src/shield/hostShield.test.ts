@@ -156,7 +156,12 @@ describe("Octant Shield as the host wires it", () => {
     });
     expect(decision).toMatchObject({ verdict: "ask", stage: "fail-closed" });
     expect(admit).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId, threadType: "code-thread", countsAsTurn: false }),
+      expect.objectContaining({
+        threadId,
+        threadType: "code-thread",
+        countsAsTurn: false,
+        skipTurnAndRunTimeCeiling: true,
+      }),
     );
     // A call that reported nothing is still recorded, as unreported spend,
     // before its reservation is released.

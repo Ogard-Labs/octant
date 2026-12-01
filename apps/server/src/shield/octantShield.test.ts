@@ -12,7 +12,7 @@ import {
 } from "./octantShield";
 import type { ExternalContentIngestionResult } from "../context/externalContentIngestionStore";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
-import { projectCommandsIn, resolveShieldModel } from "./shieldModel";
+import { createShieldModelPort, projectCommandsIn, resolveShieldModel } from "./shieldModel";
 
 const root = "/Users/dev/app";
 const model = {
@@ -596,5 +596,43 @@ describe("Shield's model and Project commands", () => {
     writeFileSync(join(dir, "bun.lock"), "");
     expect(projectCommandsIn(dir)).toEqual(["bun run test", "bun test", "bun run build"]);
     expect(projectCommandsIn(join(dir, "missing"))).toEqual([]);
+  });
+
+  it("forwards abort signals from createShieldModelPort and fails closed immediately when already aborted", async () => {
+    const controller = new AbortController();
+    const seenSignals: Array<AbortSignal | undefined> = [];
+    const port = createShieldModelPort({
+      model,
+      driver: {} as never,
+      scratchRoot: root,
+      uuid: () => "7b0c3f1e-2a4d-4e8b-9c1a-0d2e3f4a5b6d",
+      complete: async (input) => {
+        seenSignals.push(input.signal);
+        return { status: "completed", text: '{"verdict":"allow","reason":"ok"}' };
+      },
+    });
+    const activeOutcome = await port.complete({
+      instructions: "judge",
+      prompt: "{}",
+      timeoutMs: 5_000,
+      signal: controller.signal,
+    });
+    expect(activeOutcome).toMatchObject({ status: "answered" });
+    expect(seenSignals).toEqual([controller.signal]);
+
+    controller.abort();
+    const { port: neverReached } = fakeModel({
+      status: "answered",
+      text: '{"verdict":"allow","reason":"ok"}',
+    });
+    const shield = shieldWith(neverReached);
+    const abortedDecision = await shield.review({
+      threadId: "t",
+      call: bash("make deploy"),
+      boundRoot: root,
+      signal: controller.signal,
+    });
+    expect(abortedDecision).toMatchObject({ verdict: "ask", stage: "fail-closed" });
+    expect(neverReached.complete).not.toHaveBeenCalled();
   });
 });

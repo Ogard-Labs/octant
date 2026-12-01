@@ -1130,6 +1130,30 @@ describe("OpenCode 2.0.22 events", () => {
       adaptAndMap("session.status", { sessionID: "ses_1", status: { type: "future-status" } }),
     ).toEqual([]);
   });
+
+  it("omits malformed usage telemetry on session.next.step.ended instead of failing the turn", () => {
+    expect(
+      mapped(
+        official({
+          id: "event-step-ended-bad-usage",
+          type: "session.next.step.ended",
+          properties: {
+            timestamp: 1,
+            sessionID: "provider-session",
+            assistantMessageID: "message-1",
+            finish: "stop",
+            cost: 0,
+            tokens: {
+              input: -5,
+              output: 10,
+              reasoning: 0,
+              cache: { read: 0, write: 0 },
+            },
+          },
+        }),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("the pending call an OpenCode permission names", () => {

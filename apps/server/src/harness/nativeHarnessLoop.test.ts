@@ -3230,6 +3230,126 @@ describe("compacting an Octant Harness session", () => {
         }
       },
     );
+
+    it("summarizes earlier turns mid-turn even when the triggering turn carries attachments", async () => {
+      const transcripts = new MemoryNativeHarnessTranscriptStore();
+      const requests: NativeHarnessRequest[] = [];
+      const replies: NativeHarnessResponse[] = [
+        { text: "answer 1", toolCalls: [] },
+        { text: "answer 2", toolCalls: [] },
+        { text: "answer 3", toolCalls: [] },
+      ];
+      const transport: NativeHarnessTransport = {
+        open: async () => ({
+          fits: () => true,
+          send: async (request) => {
+            requests.push(request);
+            if (request.tools.length === 0) {
+              return { text: "Summary of turns 1 and 2.", toolCalls: [] };
+            }
+            const texts = request.history.map((message) => message.text);
+            if (texts.includes("first") && texts.includes("third")) throw overflow;
+            const next = replies.shift();
+            if (next === undefined) throw new Error("The script ran out of responses.");
+            return next;
+          },
+          release: () => undefined,
+        }),
+      };
+      const attachment = {
+        attachmentId: "attachment-1",
+        displayName: "diagram.png",
+        mediaType: "image/png",
+        bytes: new Uint8Array([1, 2, 3]),
+      };
+      const events = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(transport, transcripts, undefined, "code");
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            yield* sendAndCollect(connection, "first", isTerminal);
+            yield* sendAndCollect(connection, "second", isTerminal);
+            const terminal = yield* Effect.forkChild(
+              Stream.runCollect((yield* connection.subscribe).pipe(Stream.takeUntil(isTerminal))),
+            );
+            yield* connection.send({
+              sessionId,
+              prompt: "third",
+              attachments: [attachment],
+              tools: offered,
+            });
+            return Array.from(yield* Fiber.join(terminal));
+          }),
+        ),
+      );
+      expect(events.at(-1)?.kind).toBe("completed");
+      expect(events.some((event) => event.kind === "context-compacted")).toBe(true);
+      expect(requests.at(-1)?.history.at(-1)).toMatchObject({
+        role: "user",
+        text: "third",
+        attachments: [attachment],
+      });
+    });
+
+    it("keeps a tool request retryable if persisting the settled tool answer fails transiently", async () => {
+      const base = new MemoryNativeHarnessTranscriptStore();
+      let failOnce = true;
+      const flakyTranscripts: NativeHarnessTranscriptStore = {
+        open: (id, binding, forkedFrom) => base.open(id, binding, forkedFrom),
+        load: (id) => base.load(id),
+        append: (id, message) => base.append(id, message),
+        settle: (id, result) => {
+          if (failOnce) {
+            failOnce = false;
+            throw new Error("transient disk error");
+          }
+          base.settle(id, result);
+        },
+        compact: (id, compaction) => base.compact(id, compaction),
+      };
+      const scripted = scriptedTransport([
+        {
+          text: "",
+          toolCalls: [{ toolCallId: "read-1", toolName: "read", argumentsJson: "{}" }],
+        },
+        { text: "Recovered after retry", toolCalls: [] },
+      ]);
+      const events = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(scripted.transport, flakyTranscripts);
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              tools,
+            });
+            yield* sendAndCollect(connection, "Read it", (event) => event.kind === "tool-request");
+            const firstAttempt = yield* Effect.exit(
+              connection.answerTool({
+                sessionId,
+                requestId: "read-1",
+                resultJson: '{"ok":true}',
+                isError: false,
+              }),
+            );
+            expect(firstAttempt._tag).toBe("Failure");
+            const terminal = yield* Effect.forkChild(
+              Stream.runCollect((yield* connection.subscribe).pipe(Stream.takeUntil(isTerminal))),
+            );
+            yield* connection.answerTool({
+              sessionId,
+              requestId: "read-1",
+              resultJson: '{"ok":true}',
+              isError: false,
+            });
+            return Array.from(yield* Fiber.join(terminal));
+          }),
+        ),
+      );
+      expect(events.at(-1)?.kind).toBe("completed");
+      expect(scripted.requests).toHaveLength(2);
+    });
   });
 
   it("offers no compaction on a Chat or Work connection, whose history the host plans", async () => {

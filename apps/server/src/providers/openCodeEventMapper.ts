@@ -417,47 +417,32 @@ export function mapOpenCodeEvent(
       const cacheReadInputTokens = nonNegativeInteger(event.properties.tokens.cache.read);
       const cacheWriteInputTokens = nonNegativeInteger(event.properties.tokens.cache.write);
       const costUsd = nonNegativeNumber(event.properties.cost);
-      if (
-        inputTokens === undefined ||
-        outputTokens === undefined ||
-        reasoningTokens === undefined ||
-        cacheReadInputTokens === undefined ||
-        cacheWriteInputTokens === undefined ||
-        costUsd === undefined
-      ) {
-        return [
-          mappedEvent(context, {
-            kind: "failed",
-            failure: { category: "protocol", message: "OpenCode returned invalid usage data." },
-          }),
-        ];
+      if (inputTokens === undefined || outputTokens === undefined) {
+        // Tolerate malformed usage telemetry without failing a completed step.
+        return [];
       }
       // OpenCode reports input apart from cache reads and writes. `inputTokens`
       // is all input, cached or not, so context math and the cache hit rate
       // never depend on whether a model caches.
-      const allInputTokens = inputTokens + cacheReadInputTokens + cacheWriteInputTokens;
+      const allInputTokens =
+        inputTokens + (cacheReadInputTokens ?? 0) + (cacheWriteInputTokens ?? 0);
       // OpenCode also reports output apart from reasoning (it prices the two
       // separately), while `outputTokens` counts thinking and `reasoningTokens`
       // is its part, as every other runtime reports them; a spend ceiling sums
       // input and output only.
-      const allOutputTokens = outputTokens + reasoningTokens;
+      const allOutputTokens = outputTokens + (reasoningTokens ?? 0);
       if (!Number.isSafeInteger(allInputTokens) || !Number.isSafeInteger(allOutputTokens)) {
-        return [
-          mappedEvent(context, {
-            kind: "failed",
-            failure: { category: "protocol", message: "OpenCode returned invalid usage data." },
-          }),
-        ];
+        return [];
       }
       return [
         mappedEvent(context, {
           kind: "usage",
           inputTokens: allInputTokens,
           outputTokens: allOutputTokens,
-          reasoningTokens,
-          cacheReadInputTokens,
-          cacheWriteInputTokens,
-          costUsd,
+          ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
+          ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
+          ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
+          ...(costUsd === undefined ? {} : { costUsd }),
         }),
       ];
     }

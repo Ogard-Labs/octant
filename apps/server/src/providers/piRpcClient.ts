@@ -187,7 +187,15 @@ export function makePiRpcClient(options: Options): PiRpcClient {
         request.reject(new PiRpcFailure("remote", "Pi RPC request failed."));
         return;
       }
-      request.resolve(record as unknown as PiRpcResponse);
+      const response: PiRpcResponse = {
+        id: record.id,
+        type: "response",
+        command: record.command,
+        success: record.success,
+        ...(record.data === undefined ? {} : { data: record.data }),
+        ...(typeof record.error === "string" ? { error: record.error } : {}),
+      };
+      request.resolve(response);
       return;
     }
     if (record.type === "extension_ui_request") {

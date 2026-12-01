@@ -3997,6 +3997,7 @@ function makeConnection(
                               state.questions.delete(id);
                           }
                           state.questionAnswers.delete(question.providerRequestId);
+                          state.requestSources.delete(question.providerRequestId);
                         }),
                       ),
                       Effect.tapError(() => Effect.sync(() => answers.delete(question.index))),

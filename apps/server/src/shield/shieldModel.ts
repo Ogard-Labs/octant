@@ -50,7 +50,7 @@ export function createShieldModelPort(input: {
 }): ShieldModelPort {
   return {
     model: input.model,
-    complete: async ({ instructions, prompt, timeoutMs }) => {
+    complete: async ({ instructions, prompt, timeoutMs, signal }) => {
       const outcome = await (input.complete ?? completeOnceOutcome)({
         driver: input.driver,
         providerInstanceId: input.model.providerInstanceId,
@@ -60,6 +60,7 @@ export function createShieldModelPort(input: {
         instructions,
         prompt,
         timeoutMs,
+        ...(signal === undefined ? {} : { signal }),
       });
       if (outcome.status === "completed") {
         return {

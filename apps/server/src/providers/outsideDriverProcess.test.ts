@@ -303,6 +303,45 @@ describe("outside driver processes", () => {
     channelOf(await context.start());
   });
 
+  it("stops and cleans up a process whose supervisor launch resolves after stop() was called", async () => {
+    const base = fakeSupervisor();
+    let releaseStart: (() => void) | undefined;
+    const startEntered = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    let allowResolve: (() => void) | undefined;
+    const waitResolve = new Promise<void>((resolve) => {
+      allowResolve = resolve;
+    });
+    const slowSupervisor: Pick<ExtensionSupervisor, "startInteractive" | "stopInteractive"> = {
+      startInteractive: async (input) => {
+        releaseStart?.();
+        await waitResolve;
+        return await base.supervisor.startInteractive(input);
+      },
+      stopInteractive: (input) => base.supervisor.stopInteractive(input),
+    };
+    const root = await temporaryRoot();
+    const owner = new OutsideDriverProcesses({
+      supervisor: slowSupervisor,
+      platform: "darwin",
+      runtime,
+      temporaryRoot: root,
+    });
+
+    const starting = owner.start({ instanceId: instanceA, driver, packageRoot, entryPoint });
+    await startEntered;
+    const stopping = owner.stop(instanceA);
+    allowResolve?.();
+
+    expect(await starting).toEqual({ status: "refused", reason: "start-failed" });
+    await stopping;
+    expect(base.processes).toHaveLength(1);
+    expect(base.processes[0]?.exited()).toBe(true);
+    expect(base.stopped.length).toBeGreaterThanOrEqual(1);
+    expect(await readdir(root)).toEqual([]);
+  });
+
   it("refuses an entry module outside the package before anything starts", async () => {
     const context = await processes();
     const start = await context.owner.start({
