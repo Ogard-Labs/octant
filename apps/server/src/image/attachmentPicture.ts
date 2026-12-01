@@ -62,6 +62,9 @@ export async function renderAttachmentPicture(input: {
 }): Promise<AttachmentPicture | undefined> {
   const declared = declaredPixels(input.bytes, input.mediaType);
   if (declared !== undefined && declared > MAX_ATTACHMENT_PICTURE_SOURCE_PIXELS) return undefined;
+  // A WebP's decoder allocates the whole raster before it answers, so one
+  // whose size cannot be read from its header is not handed to it.
+  if (declared === undefined && input.mediaType === "image/webp") return undefined;
   // A boundary before the decode, which cannot be interrupted once begun.
   await new Promise<void>((resolve) => setImmediate(resolve));
   const decoded = await decodeIconSource(input.bytes, input.mediaType);
@@ -109,12 +112,12 @@ function opaque(image: RgbaImage): boolean {
 /**
  * How many pixels a file says it holds, read from its header without
  * decoding it, so a small file that declares an enormous picture is refused
- * before a decoder allocates for it. Undefined where the header is not read
- * (WebP, or bytes that are not the type named); the decoded size is checked
- * as well.
+ * before a decoder allocates for it. Undefined where the header is not one
+ * of the type named; the decoded size is checked as well.
  */
-function declaredPixels(bytes: Uint8Array, mediaType: string): number | undefined {
+export function declaredPixels(bytes: Uint8Array, mediaType: string): number | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (mediaType === "image/webp") return declaredWebpPixels(bytes, view);
   if (mediaType === "image/png") {
     return bytes.byteLength < 24 ? undefined : view.getUint32(16) * view.getUint32(20);
   }
@@ -134,6 +137,32 @@ function declaredPixels(bytes: Uint8Array, mediaType: string): number | undefine
     if (frame && segment.length >= 5) {
       return view.getUint16(segment.start + 1) * view.getUint16(segment.start + 3);
     }
+  }
+  return undefined;
+}
+
+/**
+ * A WebP's size from the first chunk of its container, in each of its three
+ * forms: the extended header's canvas, a lossy frame's header, or a lossless
+ * stream's first bits.
+ */
+function declaredWebpPixels(bytes: Uint8Array, view: DataView): number | undefined {
+  const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (bytes.byteLength < 30 || tag(0) !== "RIFF" || tag(8) !== "WEBP") return undefined;
+  const form = tag(12);
+  if (form === "VP8X") {
+    const side = (at: number) => 1 + (view.getUint16(at, true) | ((bytes[at + 2] ?? 0) << 16));
+    return side(24) * side(27);
+  }
+  if (form === "VP8 ") {
+    // The frame's start code, then two 14-bit sizes.
+    if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return undefined;
+    return (view.getUint16(26, true) & 0x3fff) * (view.getUint16(28, true) & 0x3fff);
+  }
+  if (form === "VP8L") {
+    if (bytes[20] !== 0x2f) return undefined;
+    const bits = view.getUint32(21, true);
+    return ((bits & 0x3fff) + 1) * (((bits >>> 14) & 0x3fff) + 1);
   }
   return undefined;
 }
@@ -320,7 +349,7 @@ export interface AttachmentPictures {
 
 /**
  * Makes each picture once and keeps the recent ones in memory, by the
- * attachment's digest and the size asked. Nothing is written beside the
+ * attachment's digest, the type it was read as, and the size asked. Nothing is written beside the
  * attachment, whose folder is read-only, and a restart makes them again.
  * One picture is made at a time, so a transcript full of photos decodes them
  * in turn rather than all at once. What was kept is only ever answered after
@@ -363,7 +392,9 @@ export function hostAttachmentPictures(input: {
   };
   return {
     read: ({ bytes, digest, mediaType, size }) => {
-      const key = `${digest}:${size}`;
+      // The type is part of the name: Work and Code take it from the caller,
+      // so an ask that names the wrong one must not answer for the right one.
+      const key = `${digest}:${mediaType}:${size}`;
       if (kept.has(key)) {
         const picture = kept.get(key);
         kept.delete(key);

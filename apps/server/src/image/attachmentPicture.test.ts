@@ -5,6 +5,7 @@ import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
 import { PNG } from "pngjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  declaredPixels,
   hostAttachmentPictures,
   jpegOrientation,
   renderAttachmentPicture,
@@ -128,6 +129,52 @@ describe("a smaller picture of an attachment", () => {
   });
 });
 
+describe("the size a WebP declares", () => {
+  const webp = (form: string, body: ReadonlyArray<number>) =>
+    new Uint8Array([
+      ...Buffer.from("RIFF"),
+      0x40,
+      0,
+      0,
+      0,
+      ...Buffer.from("WEBP"),
+      ...Buffer.from(form),
+      ...body,
+      ...new Array<number>(24).fill(0),
+    ]);
+
+  it("is read from each of the format's three headers without decoding it", () => {
+    // Extended: 20,000 by 20,000, each side stored less one in three bytes.
+    const side = [0x1f, 0x4e, 0x00];
+    expect(
+      declaredPixels(webp("VP8X", [10, 0, 0, 0, 0x10, 0, 0, 0, ...side, ...side]), "image/webp"),
+    ).toBe(400_000_000);
+    // Lossy: the start code, then 640 by 480.
+    expect(
+      declaredPixels(
+        webp("VP8 ", [30, 0, 0, 0, 0, 0, 0, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01]),
+        "image/webp",
+      ),
+    ).toBe(307_200);
+    // Lossless: the signature byte, then 14 bits of each side less one (2 by 3).
+    expect(
+      declaredPixels(webp("VP8L", [10, 0, 0, 0, 0x2f, 0x01, 0x80, 0x00, 0x00]), "image/webp"),
+    ).toBe(6);
+  });
+
+  it("gives no picture for a WebP that declares too many pixels, or none it can read", async () => {
+    const side = [0x1f, 0x4e, 0x00];
+    for (const bytes of [
+      webp("VP8X", [10, 0, 0, 0, 0x10, 0, 0, 0, ...side, ...side]),
+      webp("ALPH", [0, 0, 0, 0]),
+    ]) {
+      expect(
+        await renderAttachmentPicture({ bytes, mediaType: "image/webp", size: "small" }),
+      ).toBeUndefined();
+    }
+  });
+});
+
 describe("the host's pictures of attachments", () => {
   const made: string[] = [];
   afterEach(async () => {
@@ -157,6 +204,17 @@ describe("the host's pictures of attachments", () => {
     expect(render).toHaveBeenCalledTimes(1);
     await pictures.read({ ...ask, size: "large" });
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not answer an ask that names the right type with one that named the wrong type", async () => {
+    const pictures = hostAttachmentPictures({
+      workDirectory: await workDirectory(),
+      platform: "linux",
+    });
+    expect(
+      await pictures.read({ ...ask, mediaType: "application/pdf", size: "small" }),
+    ).toBeUndefined();
+    expect(await pictures.read({ ...ask, size: "small" })).toMatchObject({ width: 384 });
   });
 
   it("forgets the oldest pictures past what it keeps", async () => {

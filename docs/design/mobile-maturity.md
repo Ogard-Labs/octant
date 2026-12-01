@@ -617,7 +617,8 @@ hands checked v2 messages to its hub:
   without transparency is a JPEG and one with any is a PNG. The host reads
   PNG, JPEG, WebP, and a GIF's first frame; any other type, bytes that are
   not the type named, and a picture past 24 million pixels have no picture
-  and answer 404. On a Mac the system's image tool shrinks a large source
+  and answer 404; the size is read from the file's header before any decoder
+  is handed it. On a Mac the system's image tool shrinks a large source
   first, in its own process, so a 12-megapixel photo does not hold the host
   for the second its JavaScript decode takes; on Windows and Linux the
   JavaScript decoders read the source, and a large photo holds the host for
