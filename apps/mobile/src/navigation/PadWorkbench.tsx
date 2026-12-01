@@ -6,8 +6,9 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy";
@@ -85,7 +86,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
-  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const searchInputRef = useRef<TextInputRef>(null);
 
   useEffect(() => {
     if (props.searchFocusNonce === 0) return;

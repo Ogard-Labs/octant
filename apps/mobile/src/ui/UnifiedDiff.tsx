@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "./Text";
 import { LegendList } from "@legendapp/list/react-native";
 import type { MobileDiffFile } from "@octant/client-runtime";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";

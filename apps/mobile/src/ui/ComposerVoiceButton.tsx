@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "./Text";
 import { typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { IconButton } from "./IconButton";

@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  AppState,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import {
   createMobilePairedBrowserControlClient,
   handBackMobileBrowserSurface,

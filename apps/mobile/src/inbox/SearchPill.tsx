@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
+import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
 import { typography, useTheme, withAlpha } from "../../design-system";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";

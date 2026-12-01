@@ -16,7 +16,7 @@ export interface ElectronPackagerDownload {
 /** Both bundles use the installed dependency's checksum table, including cache hits. */
 export function resolveElectronPackagerDownload(input: {
   readonly electronVersion: string;
-  readonly platform: "darwin" | "linux";
+  readonly platform: "darwin" | "linux" | "win32";
   readonly arch: "arm64" | "x64";
   readonly installedPackage: unknown;
   readonly checksums: unknown;

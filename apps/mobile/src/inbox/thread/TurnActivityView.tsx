@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../ui/Text";
 import type { ReplyDetailLevel } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";

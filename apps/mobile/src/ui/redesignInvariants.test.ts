@@ -58,3 +58,23 @@ describe("the phone's one type scale", () => {
     expect(written).toEqual(["ui/TranscriptHandoffDivider.tsx: fontSize: 8,"]);
   });
 });
+
+describe("the phone's one typeface", () => {
+  it("draws text with the app's own Text and TextInput, which name the typeface on Android", () => {
+    const system = [root, resolve(root, "..", "design-system")].flatMap((directory) =>
+      readdirSync(directory, { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+        .filter((file) =>
+          [
+            ...readFileSync(resolve(directory, file), "utf8").matchAll(
+              /import \{([^}]*)\} from "react-native";/g,
+            ),
+          ].some((found) =>
+            (found[1] ?? "").split(",").some((name) => /^(Text|TextInput)\b/.test(name.trim())),
+          ),
+        ),
+    );
+    // The one file that wraps the system's own.
+    expect(system).toEqual(["ui/Text.tsx"]);
+  });
+});

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
 import type { SearchBarCommands } from "react-native-screens";

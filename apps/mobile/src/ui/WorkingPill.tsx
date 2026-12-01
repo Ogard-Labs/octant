@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { typography, useTheme } from "../../design-system";
 import { ComposerSurface } from "./ComposerSurface";
 import { turnElapsed } from "./turnTime";

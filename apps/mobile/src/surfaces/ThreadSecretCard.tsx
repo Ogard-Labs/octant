@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import {
   answerMobileThreadSecretCard,
   listMobileThreadSecretCards,

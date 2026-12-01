@@ -1,14 +1,7 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMemo, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text, TextInput } from "../../ui/Text";
 import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";

@@ -1,7 +1,8 @@
 import { OwnerPosturePanel } from "./OwnerPosturePanel";
 import { OwnerApprovalPanel } from "./OwnerApprovalPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import {
   ownerActionNotice,
   readOwnerAlerts,

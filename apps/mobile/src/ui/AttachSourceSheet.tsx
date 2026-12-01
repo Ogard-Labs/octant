@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import type { MobileAttachmentSource } from "@octant/client-runtime";

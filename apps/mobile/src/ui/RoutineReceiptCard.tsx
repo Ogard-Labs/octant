@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import type { ThreadRoutineReceipt } from "@octant/contracts";
 import { routineScheduleLabel } from "@octant/domain";
 import { Icon } from "./Icon";

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "../src/ui/Text";
 import { GlassSurface } from "./GlassSurface";
 import { radii, typography } from "./tokens";
 import { useTheme } from "./theme";

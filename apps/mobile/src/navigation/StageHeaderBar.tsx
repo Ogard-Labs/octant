@@ -1,7 +1,8 @@
 import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { Icon } from "../ui/Icon";

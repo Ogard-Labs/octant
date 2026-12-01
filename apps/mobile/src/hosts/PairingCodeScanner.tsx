@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { MOBILE_COPY } from "../copy";
 import { useTheme } from "../../design-system";

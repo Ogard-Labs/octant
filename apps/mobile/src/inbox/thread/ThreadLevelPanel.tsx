@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
+import { Text } from "../../ui/Text";
 import type { PermissionMode } from "@octant/contracts";
 import {
   changeMobileThreadLevel,

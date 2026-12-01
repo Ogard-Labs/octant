@@ -7,12 +7,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
   type TextInputInstance,
 } from "react-native";
+import { Text, TextInput } from "../ui/Text";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { terminalRunColours } from "./terminalColours";
