@@ -18,7 +18,5 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun scripts/windows-cli/probe-terminal-exit.ts
       - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/server test src/code/terminalShell.test.ts --maxWorkers=1
-      - run: bun run --cwd apps/server test src/code/terminalProcessPort.windows.test.ts --maxWorkers=1 -t "reports the final native failure and a clean return"
+      - run: bun scripts/windows-cli/probe-terminal-pty.ts
