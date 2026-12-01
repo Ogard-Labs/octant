@@ -157,6 +157,11 @@ interface ShellCommand {
    * failed, and an earlier list's exit status is not the call's.
    */
   readonly exitSpeaks: boolean;
+  /**
+   * Whether it opens its `;`-separated list, so it ran whatever the commands
+   * after it did: in `a && b` that failed, `b` may never have run.
+   */
+  readonly leads: boolean;
 }
 
 /** The writes gh's own output says happened, each as "action identity". */
@@ -288,10 +293,11 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
   const commands: ShellCommand[] = [];
   let mayHaveEnded = false;
   for (const [index, each] of lists.entries()) {
-    for (const found of each.commands) {
+    for (const [position, found] of each.commands.entries()) {
       commands.push({
         words: found,
         exitSpeaks: each.andOnly && index === lists.length - 1 && !mayHaveEnded,
+        leads: position === 0 && !mayHaveEnded,
       });
       mayHaveEnded ||= endsTheShellWell(found);
     }
@@ -315,6 +321,14 @@ interface GhInvocation {
   readonly number: number | undefined;
   /** Whether the call's exit status says this command succeeded. */
   readonly exitSpeaks: boolean;
+  /** Whether it ran whatever the commands after it in its list did. */
+  readonly leads: boolean;
+  /**
+   * Whether it names a repository this host cannot place: one on another
+   * GitHub host, by `--repo`, `GH_REPO` or `GH_HOST`. Its number then belongs
+   * to no repository Octant knows.
+   */
+  readonly elsewhere: boolean;
 }
 
 /**
@@ -419,9 +433,34 @@ function runsTheNextWord(word: string): boolean {
   );
 }
 
-function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undefined {
+/** `[HOST/]OWNER/REPO` as gh takes it; only a github.com repository is exact here. */
+function githubRepository(
+  value: string,
+): { readonly owner: string; readonly repository: string } | undefined {
+  const parts = value.split("/");
+  const owner = parts.at(-2);
+  const name = parts.at(-1);
+  if (
+    owner !== undefined &&
+    name !== undefined &&
+    (parts.length === 2 || (parts.length === 3 && parts[0] === "github.com")) &&
+    new RegExp(`^${OWNER}$`).test(owner) &&
+    new RegExp(`^${REPOSITORY}$`).test(name)
+  ) {
+    return { owner, repository: name };
+  }
+  return undefined;
+}
+
+function ghInvocation({ words, exitSpeaks, leads }: ShellCommand): GhInvocation | undefined {
   const at = words.findIndex((candidate) => candidate === "gh" || candidate.endsWith("/gh"));
   if (at === -1 || !words.slice(0, at).every(runsTheNextWord)) return undefined;
+  const assigned = (name: string) =>
+    words
+      .slice(0, at)
+      .findLast((word) => word.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  const host = assigned("GH_HOST");
   const noun = words[at + 1];
   const verb = words[at + 2];
   if ((noun !== "pr" && noun !== "issue") || verb === undefined) return undefined;
@@ -434,7 +473,8 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
     merges && rest.some((word) => /^--(disable-)?auto$/.test(word))
       ? "edited"
       : (noun === "pr" ? GH_PR_WRITES : GH_ISSUE_WRITES)[verb];
-  let repository: { readonly owner: string; readonly repository: string } | undefined;
+  // `--repo` wins over `GH_REPO`, as in gh.
+  let repositoryValue = assigned("GH_REPO");
   let number: number | undefined;
   let named: GithubIdentity | undefined;
   for (let index = 0; index < rest.length; index += 1) {
@@ -453,19 +493,7 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
           ? argument.slice("--repo=".length)
           : undefined;
     if (repoValue !== undefined) {
-      // `[HOST/]OWNER/REPO`; only github.com identities are exact here.
-      const parts = repoValue.split("/");
-      const owner = parts.at(-2);
-      const name = parts.at(-1);
-      if (
-        owner !== undefined &&
-        name !== undefined &&
-        (parts.length === 2 || (parts.length === 3 && parts[0] === "github.com")) &&
-        new RegExp(`^${OWNER}$`).test(owner) &&
-        new RegExp(`^${REPOSITORY}$`).test(name)
-      ) {
-        repository = { owner, repository: name };
-      }
+      repositoryValue = repoValue;
       continue;
     }
     if (named === undefined) {
@@ -478,6 +506,13 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
       number = Number(argument.replace("#", ""));
     }
   }
+  const repository = repositoryValue === undefined ? undefined : githubRepository(repositoryValue);
+  // `GH_HOST` places a repository named without its host.
+  const otherHost = host !== undefined && host !== "github.com";
+  const elsewhere =
+    repositoryValue === undefined
+      ? otherHost
+      : repository === undefined || (otherHost && repositoryValue.split("/").length === 2);
   if (named === undefined && repository !== undefined && number !== undefined) {
     named = { kind, ...repository, number };
   }
@@ -491,6 +526,8 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
     named,
     number,
     exitSpeaks,
+    leads,
+    elsewhere,
   };
 }
 
@@ -512,12 +549,20 @@ function fromShell(
   const failed = exitCode !== undefined && exitCode !== 0;
   for (const invocation of invocations) {
     if (invocation.action === undefined && !invocation.reads) continue;
+    // A number on another GitHub host names no pull request Octant can place.
+    if (invocation.elsewhere) continue;
     // A failed call wrote nothing and read nothing it can be credited with,
-    // except a `gh pr checks` whose own status 8 is the call's: it read the
-    // pull request and found checks still running.
+    // except a `gh pr checks` at the head of the list whose status 8 the call
+    // ended with. It ran, so it read its pull request: the 8 is its own
+    // (checks still pending) or a later command's after it succeeded.
     if (
       failed &&
-      !(invocation.checks && invocation.exitSpeaks && exitCode === GH_CHECKS_PENDING_EXIT)
+      !(
+        invocation.checks &&
+        invocation.exitSpeaks &&
+        invocation.leads &&
+        exitCode === GH_CHECKS_PENDING_EXIT
+      )
     ) {
       continue;
     }

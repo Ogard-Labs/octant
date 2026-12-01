@@ -477,13 +477,44 @@ describe("forgeReferencesFromToolCall", () => {
     expect(failed("gh pr checks 12", 8, "build\tpending\t0\thttps://example.test")).toEqual([
       numbered,
     ]);
-    expect(failed("cd app && gh pr checks 12 --required", 8)).toEqual([numbered]);
+    // Only a command that leads its list surely ran: in a failed `a && b`, b
+    // may not have, and a's status could be the 8.
+    expect(failed("gh pr checks 12 && gh pr checks 13", 8)).toEqual([numbered]);
+    expect(failed("cd app && gh pr checks 12 --required", 8)).toBeUndefined();
+    expect(failed("false; gh pr checks 12", 8)).toEqual([numbered]);
     // Status 1 is also how gh says the pull request was not found.
     expect(failed("gh pr checks 12", 1)).toBeUndefined();
     // Status 8 speaks only for `gh pr checks`, and only when it is the call's own.
     expect(failed("gh pr view 12", 8)).toBeUndefined();
     expect(failed("gh pr checks 12; false", 8)).toBeUndefined();
     expect(failed("gh pr create --fill", 8, "https://github.com/acme/app/pull/44")).toBeUndefined();
+  });
+
+  it("records nothing for a pull request on another GitHub host, named by flag or environment", () => {
+    const call = (command: string, output = "") =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output });
+    // Its number belongs to a repository Octant cannot place, never the thread's own.
+    expect(call("gh pr view 12 -R ghe.example.com/acme/app")).toBeUndefined();
+    expect(call("GH_HOST=ghe.example.com gh pr view 12")).toBeUndefined();
+    expect(call("GH_HOST=ghe.example.com gh pr view 12 --repo acme/app")).toBeUndefined();
+    expect(call("GH_REPO=ghe.example.com/acme/app gh pr diff 12")).toBeUndefined();
+    expect(
+      call(
+        "gh pr merge 12 --squash -R ghe.example.com/acme/app",
+        "✓ Merged pull request acme/app#12",
+      ),
+    ).toBeUndefined();
+    // github.com, by either name, stays exact.
+    const viewed = {
+      forge: "github",
+      kind: "pull-request",
+      action: "viewed",
+      owner: "acme",
+      repository: "app",
+      number: 12,
+    };
+    expect(call("GH_REPO=acme/app gh pr view 12")).toEqual([viewed]);
+    expect(call("GH_HOST=github.com gh pr view 12 -R github.com/acme/app")).toEqual([viewed]);
   });
 
   it("keeps what a write said when the same call also views the pull request", () => {

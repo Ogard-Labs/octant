@@ -838,10 +838,15 @@ repository (`--json` output and a diff name none), the read is recorded as a
 `pull-request-number` reference, the number alone, which the host places in
 the thread's own repository
 ([Workspace](workspace.md#sidebar)).
-A failed call keeps one read and nothing else: a `gh pr checks` whose exit
-status is the call's own and is 8, which gh documents for checks that are still
-pending, so an agent that looks at a pull request mid-run still links it. Its
-`tool-failure` carries that read as `forgeReferences`. The Claude runtime
+A failed call keeps one read and nothing else: a `gh pr checks` that opens the
+call's last list when the call ended with status 8, which gh documents for
+checks that are still pending, so an agent that looks at a pull request mid-run
+still links it. Opening the list, it surely ran and read its pull request,
+whether the 8 is its own or a later command's; in a failed `a && b`, `b` may
+never have run. Its `tool-failure` carries that read as `forgeReferences`. A
+`gh` command that names a repository on another GitHub host (`--repo
+HOST/OWNER/REPO`, `GH_REPO`, or `GH_HOST`) records nothing, because its number
+belongs to no repository Octant can place. The Claude runtime
 reports a failed call without its exit status, so there that read records
 nothing. The Claude
 mapper keeps a shell, GitHub or Linear call's input until its result arrives
