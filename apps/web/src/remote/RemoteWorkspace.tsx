@@ -21,6 +21,7 @@ import { RemoteAccessDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
+import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
 import {
   RemoteCodeReview,
   RemoteCodeSimulator,
@@ -778,6 +779,20 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   const [tool, setTool] = useState<RemoteThreadTool>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
   const [reviewRequest, setReviewRequest] = useState<CodeReviewFileRequest>();
+  // Another tool unmounts Files, so leaving it asks about unsaved edits as
+  // its own close button does, and Cancel keeps it open with them.
+  const chooseTool = (next: RemoteThreadTool | undefined, chosen?: () => void) => {
+    if (tool !== "files" || next === "files" || activeThreadId === undefined) {
+      setTool(next);
+      chosen?.();
+      return;
+    }
+    void confirmFilesClose(filesCloseScope(undefined, String(activeThreadId))).then((ok) => {
+      if (!ok) return;
+      setTool(next);
+      chosen?.();
+    });
+  };
   // Only the person is offered the Simulator, so only their session reads
   // the checkout's root for an Xcode project.
   const appleProjects = useAppleProjects(
@@ -916,7 +931,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   <OctantButton
                     aria-pressed={tool === id}
                     key={id}
-                    onClick={() => setTool(tool === id ? undefined : id)}
+                    onClick={() => chooseTool(tool === id ? undefined : id)}
                     size="sm"
                     type="button"
                     variant="outline"
@@ -953,8 +968,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                     },
                   })}
               onOpenReview={(request?: CodeReviewFileRequest) => {
-                setTool("review");
-                setReviewRequest(request);
+                chooseTool("review", () => setReviewRequest(request));
               }}
               readOnly={threadReadOnly}
               threadId={activeThreadId}

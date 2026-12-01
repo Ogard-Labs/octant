@@ -20,6 +20,7 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
 
@@ -387,6 +388,76 @@ describe("RemoteWorkspace", () => {
     // Closing asks about unsaved edits first; with none it closes.
     fireEvent.click(within(files).getByRole("button", { name: "Close Files" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Files" })).toBeNull());
+  });
+
+  it("asks about unsaved edits in Files before another tool replaces it, and keeps Files open on Cancel", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const list = vi.fn(async () => ({
+      status: "listed",
+      listing: {
+        kind: "code-file-listing",
+        threadId: coordinator.id,
+        checkoutId: coordinator.checkoutId,
+        entries: [],
+        truncated: false,
+        observedAt: now,
+      },
+    }));
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{
+          ...clients,
+          codeFileListing: {
+            list,
+            watch: vi.fn(async function* () {}),
+            search: vi.fn(),
+          } as unknown as NonNullable<RemoteProductClients["codeFileListing"]>,
+        }}
+        connected
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    fireEvent.click(within(tools).getByRole("button", { name: "Files" }));
+    await screen.findByRole("region", { name: "Files" });
+    // An edit the person has not saved, as the open editor registers it.
+    let edited = true;
+    const discard = vi.fn(() => {
+      edited = false;
+    });
+    const release = registerFilesCloseEntry({
+      scope: filesCloseScope(undefined, String(coordinator.id)),
+      key: "octant-code://checkout/readme",
+      name: "README.md",
+      isDirty: () => edited,
+      save: async () => false,
+      discard,
+    });
+    try {
+      fireEvent.click(within(tools).getByRole("button", { name: "Review" }));
+      const question = await screen.findByRole("dialog", { name: "Save changes to README.md?" });
+      fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
+      expect(discard).not.toHaveBeenCalled();
+
+      fireEvent.click(within(tools).getByRole("button", { name: "Review" }));
+      fireEvent.click(
+        within(await screen.findByRole("dialog", { name: "Save changes to README.md?" })).getByRole(
+          "button",
+          { name: "Don't save" },
+        ),
+      );
+      expect(await screen.findByRole("region", { name: "Review" })).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+      expect(discard).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
   });
 
   it("offers a paired person the thread's Simulator when its folder holds an Xcode project, and its Browser", async () => {
