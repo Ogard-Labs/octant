@@ -222,20 +222,18 @@ export function useWorkComposerImages(): WorkComposerImages {
           fitting.current.delete(id);
           if (!current.current.some((candidate) => candidate.id === id)) {
             // Removed, or the composer moved to another draft. Only the draft
-            // it was attached to may change: its stored copy becomes the
-            // scaled one. Writing the list shown now would hand that draft
-            // another draft's files.
-            if (
-              ownerScope !== undefined &&
-              drafts !== undefined &&
-              fitted !== file &&
-              fitted.size <= MAX_WORK_ATTACHMENT_BYTES
-            ) {
+            // it was attached to may change, and it takes the verdict here:
+            // its stored copy becomes the scaled one, or leaves when still too
+            // large, since a restored draft judges nothing again. Writing the
+            // list shown now would hand that draft another draft's files.
+            if (ownerScope !== undefined && drafts !== undefined) {
               const stored = drafts.readImages(ownerScope);
               if (stored.includes(file)) {
                 drafts.writeImages(
                   ownerScope,
-                  stored.map((each) => (each === file ? fitted : each)),
+                  fitted.size > MAX_WORK_ATTACHMENT_BYTES
+                    ? stored.filter((each) => each !== file)
+                    : stored.map((each) => (each === file ? fitted : each)),
                 );
               }
             }

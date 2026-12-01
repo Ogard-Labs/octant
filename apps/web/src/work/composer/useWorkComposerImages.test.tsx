@@ -264,6 +264,40 @@ describe("useWorkComposerImages", () => {
     );
   });
 
+  it("takes a picture still too large off the draft it was attached to, though another draft is shown", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      (file) => new Promise((resolve) => finish.set(file.name, resolve)),
+    );
+    const drafts = createNewTaskDrafts();
+    let scope = "work-overview:a";
+    const { result, rerender } = renderHook(() => useWorkComposerImages(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            {children}
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      ),
+    });
+    const kept = sized("kept.png", MIB);
+    const huge = sized("huge.png", 30 * MIB);
+    act(() => {
+      result.current.attach([kept, huge]);
+    });
+    scope = "work-overview:b";
+    rerender();
+
+    await act(async () => {
+      finish.get("kept.png")?.(kept);
+      // The browser could not scale it: it comes back as it was.
+      finish.get("huge.png")?.(huge);
+      await result.current.whenScaled();
+    });
+
+    expectSameFiles(drafts.readImages("work-overview:a"), [kept]);
+  });
+
   it("does not keep attachments after the draft scope changes", () => {
     const drafts = createNewTaskDrafts();
     drafts.writeImages("work-overview:a", [
