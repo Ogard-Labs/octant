@@ -16,6 +16,7 @@ import { excerptNativeHarnessJournal } from "../harness/nativeHarnessJournalLook
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { JournalNativeHarnessTranscriptStore } from "../harness/nativeHarnessTranscriptStore";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
+import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   FOUNDRY_DEPLOYMENT,
@@ -575,6 +576,76 @@ describe("Organization sign-in secret absence", () => {
       }
     },
   );
+
+  it("redacts secrets in harness transcript messages, settled tool outputs, and compaction summaries before journaling", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-transcript-redact-"));
+    directories.push(dataDirectory);
+    const now = "2026-10-26T09:00:00.000Z";
+    const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000863");
+    const githubToken = `gh${"p"}_${"u".repeat(32)}`;
+    const issued = `transcript-issued-${"v".repeat(12)}`;
+    const held = `transcript-held-${"w".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    let identity = 0;
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const persistence = yield* Persistence;
+            const transcripts = new JournalNativeHarnessTranscriptStore({
+              journal: persistence.journal,
+              uuid: () => `80000000-0000-4000-8000-${String(++identity).padStart(12, "0")}`,
+              clock: () => now,
+              actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+            });
+            transcripts.open(sessionId, {
+              instanceId,
+              modelId: "model-1" as ProviderModelId,
+              projectRoot: "/tmp",
+              mode: "code",
+            });
+            transcripts.append(sessionId, {
+              role: "assistant",
+              text: `Using ${githubToken}`,
+              toolCalls: [
+                {
+                  toolCallId: "call-1",
+                  toolName: "bash",
+                  argumentsJson: JSON.stringify({ command: `echo ${issued}` }),
+                },
+              ],
+            });
+            transcripts.settle(sessionId, {
+              toolCallId: "call-1",
+              resultJson: JSON.stringify({
+                status: "ran",
+                output: `${githubToken} ${issued} ${held}`,
+              }),
+              isError: false,
+            });
+            transcripts.compact(sessionId, {
+              summary: `Summary with ${held}`,
+              turns: 1,
+              afterTurns: 1,
+            });
+            const loaded = transcripts.load(sessionId);
+            expect(loaded).toBeDefined();
+            const serialized = JSON.stringify(loaded);
+            expect(serialized).not.toContain(githubToken);
+            expect(serialized).not.toContain(issued);
+            expect(serialized).not.toContain(held);
+          }).pipe(Effect.provide(makePersistenceLive({ dataDirectory, clock: () => now }))),
+        ),
+      );
+      const stored = filesUnder(dataDirectory).map((path) => readFileSync(path).toString("latin1"));
+      for (const secret of [githubToken, issued, held]) {
+        for (const bytes of stored) expect(bytes).not.toContain(secret);
+      }
+    } finally {
+      release();
+    }
+  });
 });
 
 /** A refusal that echoes the bearer it was sent, as a careless gateway might. */

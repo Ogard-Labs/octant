@@ -13,6 +13,7 @@ import {
   sameLinkedIssue,
 } from "@octant/domain/tracker-issue-write-policy";
 import { noticeFor, type TrackerIssueWrites } from "./trackerIssueWrites";
+import { redactHostSecrets } from "../process/secretRedaction";
 
 /**
  * What a turn gives the Linear and GitHub tools so their agent may change
@@ -97,7 +98,7 @@ export async function runAgentIssueUpdate(input: {
   }
   let action = input.action;
   if (action.kind === "comment") {
-    const body = redactSecretsAndPrivateKeys(action.body).trim();
+    const body = redactSecretsAndPrivateKeys(redactHostSecrets(action.body)).trim();
     if (body.length === 0 || Buffer.byteLength(body) > MAX_TRACKER_COMMENT_BYTES) {
       return failure("invalid-comment", "A comment is 1 byte to 4 KB of text.");
     }

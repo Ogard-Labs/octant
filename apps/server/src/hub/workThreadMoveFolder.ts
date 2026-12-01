@@ -44,7 +44,7 @@ import {
   type WorkThread,
 } from "@octant/contracts";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { redactSecrets } from "@octant/domain";
+import { redactHostSecrets } from "../process/secretRedaction";
 import { Option, Schema } from "effect";
 import { SECRET_SCAN_LIMIT_BYTES } from "./codeThreadMoveGit";
 
@@ -514,7 +514,8 @@ export async function captureWorkFolderForMove(input: {
       try {
         if (file.bytes <= SECRET_SCAN_LIMIT_BYTES) {
           const content = await source.handle.readFile();
-          if (redactSecrets(content.toString("utf8")).redacted) {
+          const text = content.toString("utf8");
+          if (redactHostSecrets(text) !== text) {
             left.push(file.path);
             continue;
           }

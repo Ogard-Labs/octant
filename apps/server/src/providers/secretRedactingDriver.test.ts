@@ -247,4 +247,152 @@ describe("secret redaction at the driver boundary", () => {
     const [only] = await collect(redactProviderRuntimeSecrets(fixture([plain])));
     expect(only).toBe(plain);
   });
+
+  it("redacts secrets in approvals, questions, verdicts, child activity, citations, research, outside content, and status messages", async () => {
+    noteIssuedSecret(fakeIssued);
+    const held = `held-secret-${"z".repeat(10)}`;
+    const release = holdSecretValue(held);
+    try {
+      const events = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({
+              kind: "approval-request",
+              requestId: "req-1",
+              action: `run ${fakeGithubToken}`,
+              description: `Using ${fakeIssued}`,
+              levelChange: { kind: "exit-plan", plan: `Step 1: use ${held}` },
+            }),
+            event({
+              kind: "user-input-request",
+              requestId: "req-2",
+              prompt: `Confirm ${fakeGithubToken}`,
+              options: [{ label: `Use ${fakeIssued}`, description: `With ${held}` }],
+              questionnaire: {
+                questions: [
+                  {
+                    id: "q1",
+                    header: `Key ${held}`,
+                    prompt: `Pick ${fakeGithubToken}`,
+                    selection: "single",
+                    options: [{ id: "o1", label: `Opt ${fakeIssued}` }],
+                  },
+                ],
+              },
+            }),
+            event({
+              kind: "review-verdict",
+              verdict: "deny",
+              argument: `curl -H ${fakeGithubToken}`,
+              reason: `Contains ${held}`,
+            }),
+            event({
+              kind: "child-agent-activity",
+              childAgentId: "child-1",
+              status: "completed",
+              task: `Check ${fakeIssued}`,
+              summary: `Found ${fakeGithubToken}`,
+              finalSummary: `Final ${held}`,
+            }),
+            event({
+              kind: "citation",
+              citationId: "cit-1",
+              sourceTitle: `Doc ${fakeGithubToken}`,
+              sourceUrl: `https://example.com/docs?token=${fakeIssued}`,
+              snippet: `Snippet ${held}`,
+            }),
+            event({
+              kind: "research-started",
+              researchId: "res-1",
+              query: `search ${fakeGithubToken} ${held}`,
+              backend: "provider-native",
+            }),
+            event({
+              kind: "outside-content-read",
+              toolCallId: "tc-1",
+              toolName: "web_fetch",
+              source: "web-fetch",
+              target: `https://example.com/?k=${fakeIssued}`,
+            }),
+            event({
+              kind: "outside-content-result",
+              toolCallId: "tc-1",
+              toolName: "web_fetch",
+              source: "web-fetch",
+              text: `Body ${fakeGithubToken} ${held}`,
+            }),
+            event({ kind: "interrupted", message: `Stopped with ${fakeIssued}` }),
+            event({ kind: "waiting", message: `Waiting on ${held}` }),
+          ]),
+        ),
+      );
+      const serialized = JSON.stringify(events);
+      expect(serialized).not.toContain(fakeGithubToken);
+      expect(serialized).not.toContain(fakeIssued);
+      expect(serialized).not.toContain(held);
+      for (const item of events) expect(decodeProviderRuntimeEvent(item)).toEqual(item);
+    } finally {
+      release();
+    }
+  });
+
+  it("redacts secrets in tool answers passed back to a driver while keeping valid JSON and field names", async () => {
+    noteIssuedSecret(fakeIssued);
+    const held = `held-answer-${"q".repeat(10)}`;
+    const release = holdSecretValue(held);
+    const received: string[] = [];
+    const baseDriver = {
+      kind: "codex",
+      probe: () => Effect.fail({ category: "unavailable", message: "not used" }),
+      acquire: () =>
+        Effect.succeed({
+          subscribe: Effect.succeed(Stream.empty),
+          start: () => Effect.succeed({ sessionId }),
+          resume: () => Effect.succeed({ sessionId }),
+          send: () => Effect.void,
+          interrupt: () => Effect.void,
+          stop: () => Effect.void,
+          answerApproval: () => Effect.void,
+          answerUserInput: () => Effect.void,
+          answerTool: (input: { readonly resultJson: string }) =>
+            Effect.sync(() => {
+              received.push(input.resultJson);
+            }),
+        }),
+    } as unknown as ProviderDriver;
+    try {
+      const wrapped = redactProviderRuntimeSecrets(baseDriver);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* wrapped.acquire({
+              instanceId,
+              projectRoot: "/tmp/octant-test",
+            });
+            yield* connection.answerTool({
+              sessionId,
+              requestId: "call-1",
+              resultJson: JSON.stringify({
+                status: "ran",
+                output: `token=${fakeGithubToken} issued=${fakeIssued} held=${held}`,
+              }),
+              isError: false,
+            });
+          }),
+        ),
+      );
+      expect(received).toHaveLength(1);
+      const parsed = JSON.parse(received[0] ?? "{}") as {
+        readonly status: string;
+        readonly output: string;
+      };
+      expect(parsed.status).toBe("ran");
+      expect(parsed.output).not.toContain(fakeGithubToken);
+      expect(parsed.output).not.toContain(fakeIssued);
+      expect(parsed.output).not.toContain(held);
+      expect(parsed.output).toContain(SECRET_REDACTION);
+    } finally {
+      release();
+    }
+  });
 });

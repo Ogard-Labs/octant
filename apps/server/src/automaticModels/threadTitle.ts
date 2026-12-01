@@ -32,6 +32,7 @@ import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
+import { redactHostSecrets } from "../process/secretRedaction";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -221,7 +222,7 @@ export function createThreadTitleGenerator(input: {
       modelId: choice.modelId,
       sessionId: decodeProviderSessionId(randomUUID()),
       projectRoot: input.scratchRoot,
-      prompt: redactSecretsAndPrivateKeys(prompt).slice(0, MAX_PROMPT_LENGTH),
+      prompt: redactSecretsAndPrivateKeys(redactHostSecrets(prompt)).slice(0, MAX_PROMPT_LENGTH),
       instructions: TITLE_INSTRUCTIONS,
       timeoutMs: TIMEOUT_MS,
     });
@@ -308,7 +309,7 @@ function isPromptTitle(title: string, prompt: string): boolean {
 }
 
 function cleanTitle(text: string): string {
-  const line = redactSecretsAndPrivateKeys(text)
+  const line = redactSecretsAndPrivateKeys(redactHostSecrets(text))
     .split(/\r?\n/u)
     .map((value) => value.trim())
     .find((value) => value !== "" && !value.startsWith("```"));

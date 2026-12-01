@@ -28,6 +28,7 @@ import type { LanguageServerDiagnosticsSnapshot } from "./code/codeLanguageServi
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
+import { redactHostSecrets } from "./process/secretRedaction";
 
 /**
  * Where the support bundle reads each fact. A source that is missing or
@@ -147,13 +148,13 @@ async function readHostLog(sources: SupportBundleSources): Promise<SupportBundle
       event: line.event,
       // The log store already redacts on write; a second pass costs nothing
       // and covers a line written by an older build.
-      message: redactHostRuntimeText(line.message),
+      message: redactHostSecrets(redactHostRuntimeText(line.message)),
     })),
     ...(lspLogs ?? []).map((entry) => ({
       timestamp: entry.timestamp,
       level: entry.level,
       event: `language-server.${entry.launchClass}.log`,
-      message: redactHostRuntimeText(entry.message),
+      message: redactHostSecrets(redactHostRuntimeText(entry.message)),
     })),
   ];
   return {
@@ -273,7 +274,15 @@ export async function gatherSupportBundleFacts(
       ? undefined
       : await sources
           .readCrashRecords()
-          .then((records) => ({ records }))
+          .then((records) => ({
+            records: records.map((record) => ({
+              ...record,
+              exitReason: redactHostSecrets(redactHostRuntimeText(record.exitReason)),
+              lastLines: record.lastLines.map((line) =>
+                redactHostSecrets(redactHostRuntimeText(line)),
+              ),
+            })),
+          }))
           .catch(() => undefined);
   const journalEvents = attempt(() => readJournalEvents(sources.connection));
   const confinement = attempt(() => readConfinement(sources));

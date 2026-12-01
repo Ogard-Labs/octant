@@ -16,6 +16,7 @@ import {
 } from "@octant/plugin-host/media-tools";
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { isProtectedSecretPath } from "../process/secretGuard";
 import {
   isDescribableImageMediaType,
   type ImageDescriber,
@@ -94,7 +95,9 @@ function buildLookHostPort(
                 ? "That file is outside this thread's folder or does not exist."
                 : read.reason === "too-large"
                   ? "That image is larger than 10 MB."
-                  : "That file cannot be read.",
+                  : read.reason === "access-denied"
+                    ? "That file is protected by Octant's secret guard and cannot be read."
+                    : "That file cannot be read.",
           };
         }
         const imageName = relativePath.split("/").at(-1) ?? relativePath;
@@ -150,7 +153,7 @@ export async function readImageInsideFolder(
   | { readonly status: "read"; readonly bytes: Uint8Array }
   | {
       readonly status: "refused";
-      readonly reason: "outside-root" | "not-a-file" | "too-large" | "unreadable";
+      readonly reason: "outside-root" | "not-a-file" | "too-large" | "unreadable" | "access-denied";
     }
 > {
   let canonicalRoot: string;
@@ -164,6 +167,7 @@ export async function readImageInsideFolder(
     canonicalRoot,
     relativePath,
     maximumBytes: MAX_CODE_ATTACHMENT_BYTES,
+    allowResolved: (path) => !isProtectedSecretPath(path),
   });
 }
 

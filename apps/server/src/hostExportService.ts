@@ -1,12 +1,22 @@
 import {
   HOST_EXPORT_FORMAT,
   decodeHostExportUsageRow,
+  type HostExportCanvas,
   type HostExportPage,
   type HostExportUsageRow,
 } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
-import type { PersonMemoryEntry, PersonMemorySyncView } from "@octant/contracts/person-memory";
+import {
+  ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
+  PERSON_INSTRUCTIONS_MAX_CHARACTERS,
+  PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
+} from "@octant/contracts/octant-instructions";
+import type {
+  PersonMemoryEntry,
+  PersonMemorySharedEntry,
+  PersonMemorySyncView,
+} from "@octant/contracts/person-memory";
 import type {
   HostExportInstructions,
   HostExportProjectInstructions,
@@ -41,6 +51,7 @@ import {
 } from "./persistence/threadRetentionProjection";
 import { toSafeExportRow } from "./persistence/usageExport";
 import type { SqliteConnection } from "./persistence/sqlitePort";
+import { redactHostSecrets, redactHostSecretsInValue } from "./process/secretRedaction";
 import type { ThreadExportService } from "./threadExportService";
 
 const MODES = ["chat", "work", "code"] as const;
@@ -190,11 +201,21 @@ export class HostExportService {
     if (memoryDropped === undefined) return;
     unrepresentable += memoryDropped;
     const instructions = this.#options.instructions?.();
-    if (
-      instructions !== undefined &&
-      !(yield* this.#emit({ kind: "instructions", instructions }))
-    ) {
-      return;
+    if (instructions !== undefined) {
+      const redactedInstructions: HostExportInstructions = {
+        yours: redactHostSecrets(instructions.yours).slice(0, PERSON_INSTRUCTIONS_MAX_CHARACTERS),
+        ...(instructions.orchestration === undefined
+          ? {}
+          : {
+              orchestration: redactHostSecrets(instructions.orchestration).slice(
+                0,
+                ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
+              ),
+            }),
+      };
+      if (!(yield* this.#emit({ kind: "instructions", instructions: redactedInstructions }))) {
+        return;
+      }
     }
     if (!(yield* this.#projectInstructionsPages(limit))) return;
     const canvasDropped = yield* this.#canvasPages(limit);
@@ -265,7 +286,12 @@ export class HostExportService {
       const page = await this.#options.projects.list({ cursor, limit });
       const sources = page.items.slice(0, limit);
       if (sources.length === 0) break;
-      const projects = sources.map((source) => projectHostExportProject(source));
+      const projects = sources.map((source) =>
+        projectHostExportProject({
+          ...source,
+          name: redactHostSecrets(source.name).slice(0, 256),
+        }),
+      );
       if (!(yield* this.#emit({ kind: "projects", projects }))) return undefined;
       const memory = [];
       for (const project of projects) {
@@ -274,7 +300,7 @@ export class HostExportService {
           dropped += 1;
           continue;
         }
-        memory.push(view);
+        memory.push(redactProjectMemory(view));
       }
       if (
         memory.length > 0 &&
@@ -296,11 +322,13 @@ export class HostExportService {
         : this.#options.personMemory.entries();
     if (sync !== undefined && (sync.role !== "off" || sync.pendingErasure)) {
       const unconfirmedComputers = [
-        ...new Set([
-          ...sync.unconfirmedComputers,
-          ...sync.pendingComputers,
-          ...(sync.pending ? sync.enrolledComputers.map(({ name }) => name) : []),
-        ]),
+        ...new Set(
+          [
+            ...sync.unconfirmedComputers,
+            ...sync.pendingComputers,
+            ...(sync.pending ? sync.enrolledComputers.map(({ name }) => name) : []),
+          ].map((computer) => redactHostSecrets(computer)),
+        ),
       ];
       if (
         !(yield* this.#emit({
@@ -323,7 +351,7 @@ export class HostExportService {
           dropped += 1;
           continue;
         }
-        kept.push(entry);
+        kept.push(redactPersonMemoryEntry(entry));
       }
       if (kept.length > 0 && !(yield* this.#emit({ kind: "person-memory", entries: kept }))) {
         return undefined;
@@ -335,7 +363,13 @@ export class HostExportService {
   async *#projectInstructionsPages(limit: number): AsyncGenerator<HostExportPage, boolean> {
     const entries = this.#options.projectInstructions?.() ?? [];
     for (let start = 0; start < entries.length; start += limit) {
-      const projectInstructions = entries.slice(start, start + limit);
+      const projectInstructions = entries.slice(start, start + limit).map((entry) => ({
+        ...entry,
+        instructions: redactHostSecrets(entry.instructions).slice(
+          0,
+          PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
+        ),
+      }));
       if (!(yield* this.#emit({ kind: "project-instructions", projectInstructions }))) {
         return false;
       }
@@ -357,7 +391,12 @@ export class HostExportService {
           dropped += 1;
           continue;
         }
-        canvases.push(canvas);
+        const redactedCanvas = redactExportCanvas(canvas);
+        if (redactedCanvas === undefined) {
+          dropped += 1;
+          continue;
+        }
+        canvases.push(redactedCanvas);
       }
       if (canvases.length > 0 && !(yield* this.#emit({ kind: "canvases", canvases })))
         return undefined;
@@ -602,4 +641,80 @@ function isThreadIdRow(value: unknown): value is { readonly thread_id: string } 
     "thread_id" in value &&
     typeof value.thread_id === "string"
   );
+}
+
+function redactProjectMemory(view: ProjectMemoryView): ProjectMemoryView {
+  return {
+    projectId: view.projectId,
+    active: view.active.map((entry) => ({
+      ...entry,
+      content: redactHostSecrets(entry.content),
+    })),
+    history: view.history.map((entry) =>
+      entry.status === "retracted"
+        ? {
+            ...entry,
+            content: redactHostSecrets(entry.content),
+            retractionReason: redactHostSecrets(entry.retractionReason),
+          }
+        : {
+            ...entry,
+            content: redactHostSecrets(entry.content),
+          },
+    ),
+  };
+}
+
+function redactPersonMemoryEntry(
+  entry: PersonMemoryEntry | PersonMemorySharedEntry,
+): PersonMemoryEntry | PersonMemorySharedEntry {
+  const content = redactHostSecrets(entry.content);
+  if ("sources" in entry) {
+    return {
+      ...entry,
+      content,
+      sources: entry.sources.map((source) => ({
+        ...source,
+        title: redactHostSecrets(source.title),
+      })),
+    };
+  }
+  return {
+    ...entry,
+    content,
+    computers: entry.computers.map((computer) => redactHostSecrets(computer)),
+  };
+}
+
+function redactExportCanvas(canvas: HostExportCanvas): HostExportCanvas | undefined {
+  const redactedDefinition = redactHostSecretsInValue(canvas.definition);
+  const redactedTitle = redactHostSecrets(canvas.title).slice(0, 256);
+  if (redactedDefinition === canvas.definition && redactedTitle === canvas.title) {
+    return canvas;
+  }
+  const restored = {
+    canvasId: canvas.canvasId,
+    projectId: canvas.projectId,
+    mode: canvas.mode,
+    title: redactedTitle,
+    updatedAt: canvas.updatedAt,
+    definition: {
+      ...redactedDefinition,
+      schemaVersion: canvas.definition.schemaVersion,
+      title: redactHostSecrets(canvas.definition.title).slice(0, 256),
+      provenance: canvas.definition.provenance,
+      blocks: redactedDefinition.blocks.map((block, index) => {
+        const original = canvas.definition.blocks[index];
+        return original === undefined
+          ? block
+          : {
+              ...block,
+              blockId: original.blockId,
+              schemaVersion: original.schemaVersion,
+              kind: original.kind,
+            };
+      }),
+    },
+  };
+  return projectHostExportCanvas(restored);
 }

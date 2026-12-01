@@ -26,6 +26,7 @@ import {
 } from "./hostExportService";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { openSqlite } from "./persistence/sqlitePort";
+import { holdSecretValue, noteIssuedSecret } from "./process/secretRedaction";
 
 const now = "2026-08-19T12:00:00.000Z";
 const generatedAt = decodeUtcTimestamp(now);
@@ -421,6 +422,116 @@ describe("host export", () => {
     } finally {
       connection.close();
       rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts known key formats, broker-issued values, and held secrets across non-thread export pages", async () => {
+    const fakeKey = `gh${"p"}_${"x".repeat(32)}`;
+    const issued = `host-export-issued-${"a".repeat(12)}`;
+    const held = `host-export-held-${"b".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const directory = mkdtempSync(join(tmpdir(), "octant-host-export-redact-"));
+      const connection = openSqlite(join(directory, "events.sqlite3"));
+      try {
+        applyMigrations(connection, MIGRATIONS, () => now);
+        const live = createLiveHostExportService({
+          hostId,
+          clock: () => now,
+          threads: {
+            exportThread: async () => ({
+              kind: "exported" as const,
+              bundle: bundleFor("chat", THREADS.chat[0]),
+            }),
+          } as never,
+          connection,
+          listWorkThreadIds: () => [],
+          listProjects: () => [
+            {
+              projectId,
+              name: `App ${fakeKey}`,
+              type: "code",
+              lifecycle: "active",
+            },
+          ],
+          readProjectMemory: () => ({
+            projectId,
+            active: [
+              {
+                id: "50000000-0000-4000-8000-000000000001" as never,
+                projectId,
+                kind: "fact",
+                content: `Use ${issued} and ${held}`,
+                provenance: { kind: "user-authored" },
+                author: {
+                  kind: "local-user",
+                  actorId: "00000000-0000-4000-8000-000000000002" as never,
+                },
+                version: 1 as never,
+                createdAt: generatedAt,
+                updatedAt: generatedAt,
+                status: "active",
+              },
+            ],
+            history: [],
+          }),
+          personMemoryEntries: () => [
+            decodePersonMemoryEntry({
+              ...MEMORY_ENTRY,
+              content: `Remember ${fakeKey} and ${held}`,
+              sources: [
+                {
+                  ...MEMORY_ENTRY.sources[0],
+                  title: `Title ${issued}`,
+                },
+              ],
+            }),
+          ],
+          instructions: () => ({
+            yours: `Always use ${fakeKey}`,
+            orchestration: `Coordinate with ${issued}`,
+          }),
+          projectInstructions: () => [{ projectId, instructions: `Project token ${held}` }],
+          listCanvases: () => [
+            {
+              ...THREAD_OWNED_CANVAS,
+              title: `Canvas ${fakeKey}`,
+              definition: {
+                ...THREAD_OWNED_CANVAS.definition,
+                title: `Canvas ${issued}`,
+                blocks: [
+                  {
+                    ...THREAD_OWNED_CANVAS.definition.blocks[0],
+                    text: `Secret body ${held} and ${fakeKey}`,
+                  },
+                ],
+              },
+            },
+          ],
+          readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+          listProjectIds: () => [String(projectId)],
+        });
+        const collected = [];
+        for await (const page of live.exportPages({ principal: "local-window", windowId })) {
+          collected.push(page);
+        }
+        const assembled = assembleHostExportBundle(collected);
+        expect(assembled.kind).toBe("exported");
+        if (assembled.kind !== "exported") return;
+        const serialized = JSON.stringify(assembled.bundle);
+        expect(serialized).not.toContain(fakeKey);
+        expect(serialized).not.toContain(issued);
+        expect(serialized).not.toContain(held);
+        expect(assembled.bundle.canvases).toHaveLength(1);
+        expect(assembled.bundle.projectMemory).toHaveLength(1);
+        expect(assembled.bundle.personMemory).toHaveLength(1);
+      } finally {
+        connection.close();
+        rmSync(directory, { recursive: true, force: true });
+      }
+    } finally {
+      release();
     }
   });
 });

@@ -4,6 +4,7 @@ import {
   type ProviderApprovalCall,
 } from "@octant/contracts";
 import { redactSecretShaped } from "@octant/domain/secret-shaped-text-policy";
+import { redactHostSecrets } from "../process/secretRedaction";
 
 /** Complete native facts, never the redacted or truncated automatic-review summary. */
 export function completeOwnerAction(input: {
@@ -79,7 +80,7 @@ export function completeOwnerAction(input: {
     };
     const text = JSON.stringify(action);
     if (
-      redactSecretShaped(text) !== text ||
+      redactSecretShaped(redactHostSecrets(text)) !== text ||
       (input.tool === "Bash" && /\[(?:redacted|truncated)\]/i.test(text))
     )
       return undefined;
@@ -121,7 +122,7 @@ const JUDGED_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 function judged(value: unknown, depth = 0): unknown {
-  if (typeof value === "string") return redactSecretShaped(value);
+  if (typeof value === "string") return redactSecretShaped(redactHostSecrets(value));
   if (typeof value === "number" || typeof value === "boolean" || value === null) return value;
   if (depth > 4) return undefined;
   if (Array.isArray(value)) return value.slice(0, 64).map((entry) => judged(entry, depth + 1));
@@ -172,6 +173,8 @@ export function providerApprovalCall(input: {
       : { input: text.slice(0, MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH) }),
     ...(workingDirectory === undefined || workingDirectory.length === 0
       ? {}
-      : { workingDirectory: redactSecretShaped(workingDirectory).slice(0, 4_096) }),
+      : {
+          workingDirectory: redactSecretShaped(redactHostSecrets(workingDirectory)).slice(0, 4_096),
+        }),
   };
 }

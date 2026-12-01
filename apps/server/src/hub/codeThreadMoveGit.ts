@@ -14,7 +14,7 @@ import { copyFile, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { redactSecrets } from "@octant/domain";
+import { redactHostSecrets } from "../process/secretRedaction";
 
 const run = promisify(execFile);
 /** A file a move carries that is larger than this is not read for secrets; it travels as it is. */
@@ -286,7 +286,7 @@ export async function holdsSecret(path: string): Promise<boolean> {
     // A deleted file carries no content to leak.
     return false;
   }
-  return redactSecrets(text).redacted;
+  return redactHostSecrets(text) !== text;
 }
 
 /**
@@ -451,5 +451,5 @@ async function stagedText(
 }
 
 function holdsSecretText(text: string | undefined): boolean {
-  return text !== undefined && redactSecrets(text).redacted;
+  return text !== undefined && redactHostSecrets(text) !== text;
 }

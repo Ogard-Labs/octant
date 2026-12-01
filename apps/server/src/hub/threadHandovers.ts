@@ -15,8 +15,9 @@ import {
   type HandoverOutcome,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { handoverBranch, redactSecrets } from "@octant/domain";
+import { handoverBranch } from "@octant/domain";
 import { Schema } from "effect";
+import { redactHostSecrets } from "../process/secretRedaction";
 import {
   commitHandover,
   pushHandover,
@@ -454,7 +455,7 @@ export function composeHandoverNote(input: {
     `## Stayed on ${input.originName}\n\n- Ignored files: ${String(input.checkout.ignoredFiles)} (build output, installed dependencies, .env files)\n- Any changed file holding a secret, left out of this commit\n- Running terminals, previews, and Browser pages`,
   ];
   const trailers = `Octant-Handover: ${input.handoverId}\nOctant-Origin: ${input.originName.replace(/\s+/g, " ")}`;
-  let body = redactSecrets(sections.join("\n\n")).text;
+  let body = redactHostSecrets(sections.join("\n\n"));
   // No absolute path: the checkout's folder reads as the repository itself.
   body = body.split(input.checkoutRoot).join(".");
   body = body.replace(LOCAL_PATH, `[a folder on ${input.originName}]`);

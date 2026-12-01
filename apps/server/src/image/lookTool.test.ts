@@ -1,7 +1,8 @@
-import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { createLookTool, LOOK_TOOL_NAME, lookToolForThread } from "./lookTool";
 
 const described = {
@@ -102,5 +103,22 @@ describe("look", () => {
     expect(offered(false, true)).toEqual([LOOK_TOOL_NAME]);
     expect(offered(true, true)).toBeUndefined();
     expect(offered(false, false)).toBeUndefined();
+  });
+
+  it("refuses an image file on the host protected-files list without describing it", async () => {
+    const folder = await folderWithImage();
+    const canonicalFolder = await realpath(folder);
+    const protectedImage = join(canonicalFolder, "shots", "login.png");
+    const previous = currentProtectedFilesChoice();
+    applyProtectedFilesChoice({ ...previous, added: [...previous.added, protectedImage] });
+    try {
+      const describe = vi.fn(async () => described);
+      const tools = createLookTool({ describe, folder });
+      const outcome = await call(tools, { image: "shots/login.png", question: "Any errors?" });
+      expect(outcome.isError).toBe(true);
+      expect(describe).not.toHaveBeenCalled();
+    } finally {
+      applyProtectedFilesChoice(previous);
+    }
   });
 });

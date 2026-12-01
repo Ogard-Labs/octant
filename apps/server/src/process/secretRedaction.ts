@@ -148,3 +148,23 @@ export function redactHostSecrets(text: string): string {
 export function redactHostSecretsInValue<T>(value: T): T {
   return redactSecretsInValue(value, [...issued], [...held.keys()]);
 }
+
+/**
+ * Redacts every string inside serialized JSON while preserving valid JSON
+ * structure and field names. Falls back to plain text redaction when the input
+ * is not valid JSON.
+ */
+export function redactHostSecretsInJson(json: string, maxLength?: number): string {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    const redacted = redactHostSecretsInValue(parsed);
+    if (redacted === parsed) return json;
+    const serialized = JSON.stringify(redacted);
+    if (maxLength === undefined || serialized.length <= maxLength) return serialized;
+    return JSON.stringify({ redacted: true, truncated: true });
+  } catch {
+    const redacted = redactHostSecrets(json);
+    if (maxLength === undefined || redacted.length <= maxLength) return redacted;
+    return redacted.slice(0, maxLength);
+  }
+}

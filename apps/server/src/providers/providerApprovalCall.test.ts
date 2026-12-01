@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { providerApprovalCall } from "./providerApprovalCall";
+import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
+import { completeOwnerAction, providerApprovalCall } from "./providerApprovalCall";
 
 describe("the pending call a reviewer judges", () => {
   it("keeps only the fields a reviewer judges and redacts credentials in them", () => {
@@ -41,5 +42,31 @@ describe("the pending call a reviewer judges", () => {
   it("cuts a large argument to the bound", () => {
     const call = providerApprovalCall({ tool: "Bash", arguments: { command: "x".repeat(20_000) } });
     expect(call?.input?.length).toBe(8_192);
+  });
+
+  it("redacts broker-issued and held secrets in judged arguments and omits ownerAction when they appear", () => {
+    const issued = `approval-issued-${"m".repeat(12)}`;
+    const held = `approval-held-${"n".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const call = providerApprovalCall({
+        tool: "Bash",
+        ownerShell: true,
+        workingDirectory: `/Users/dev/${held}`,
+        arguments: { command: `curl https://example.com/${issued}` },
+      });
+      expect(call?.input).not.toContain(issued);
+      expect(call?.workingDirectory).not.toContain(held);
+      expect(call?.ownerAction).toBeUndefined();
+      expect(
+        completeOwnerAction({
+          tool: "Write",
+          arguments: { file_path: "/tmp/a.txt", content: `value=${held}` },
+        }),
+      ).toBeUndefined();
+    } finally {
+      release();
+    }
   });
 });

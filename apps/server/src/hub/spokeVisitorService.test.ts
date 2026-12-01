@@ -8,6 +8,7 @@ import type {
 } from "@octant/contracts";
 import { decodeWorkTurnRequestId, VISITOR_PROJECTION_MAX_BYTES } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import type { HubState, HubStatePort } from "./hubStateStore";
 import { publicKeyFingerprint } from "./hubCrypto";
 import {
@@ -953,6 +954,40 @@ describe("a header or scheme keyword in a reply still being written", () => {
         const answer = await shown(`${lead}${token.slice(0, length)}${tail}`);
         expect(answer).not.toContain(token.slice(0, Math.min(length, 6)));
       }
+    }
+  });
+
+  it("redacts broker-issued and held host secrets from visitor projections", async () => {
+    const issued = `visitor-issued-${"v".repeat(12)}`;
+    const held = `visitor-held-${"w".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const context = setup({
+        thread: () => ({
+          status: "found",
+          title: `Deploy with ${issued}`,
+          archived: false,
+          state: "idle",
+          messages: [{ role: "agent", text: `Done using ${held}` }],
+        }),
+      });
+      const link = await context.service.share({
+        mode: "code",
+        threadId: "11111111-1111-4111-8111-111111111111",
+        scope: "read",
+      });
+      if (link.status !== "shared") throw new Error(link.kind);
+      const answer = context.service.fetch(
+        fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }),
+        HUB,
+      );
+      const serialized = JSON.stringify(answer);
+      expect(serialized).not.toContain(issued);
+      expect(serialized).not.toContain(held);
+      expect(serialized).toContain("[redacted secret]");
+    } finally {
+      release();
     }
   });
 });
