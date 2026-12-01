@@ -838,10 +838,16 @@ repository (`--json` output and a diff name none), the read is recorded as a
 `pull-request-number` reference, the number alone, which the host places in
 the thread's own repository
 ([Workspace](workspace.md#sidebar)).
-The Claude
+A failed call keeps one read and nothing else: a `gh pr checks` whose exit
+status is the call's own and is 8, which gh documents for checks that are still
+pending, so an agent that looks at a pull request mid-run still links it. Its
+`tool-failure` carries that read as `forgeReferences`. The Claude runtime
+reports a failed call without its exit status, so there that read records
+nothing. The Claude
 mapper keeps a shell, GitHub or Linear call's input until its result arrives
-for this; the Codex mapper reads a command that exited cleanly and its printed
-output, because its tool-server items arrive without arguments or result. The
+for this; the Codex mapper reads a finished command, its exit status and its
+printed output, because its tool-server items arrive without arguments or
+result. The
 same probe showed that
 `strictMcpConfig: true`, which a query sets while the account's tool servers
 are off, keeps the account's claude.ai connectors (listed by 2.1.304 with

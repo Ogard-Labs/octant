@@ -75,7 +75,12 @@ export function redactProviderRuntimeEvent(event: ProviderRuntimeEvent): Provide
       },
     };
   }
-  if (event.kind !== "tool-success" || shown.kind !== "tool-success") return shown;
+  if (
+    (event.kind !== "tool-success" && event.kind !== "tool-failure") ||
+    (shown.kind !== "tool-success" && shown.kind !== "tool-failure")
+  ) {
+    return shown;
+  }
   const { forgeReferences, ...rest } = shown;
   // A name that carried the secret names nothing once it is replaced.
   const readable = (forgeReferences ?? []).flatMap((reference, index) => {

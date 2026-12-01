@@ -616,22 +616,27 @@ function mapToolCompletion(
           }),
         ]
       : [];
+  // The pull requests and issues a command wrote to or read, from the command,
+  // what it printed and how it exited. Codex's MCP items reach this mapper
+  // without their arguments or result, so only commands can report them. A
+  // failed command keeps only a read gh documents as ending that way (a
+  // `gh pr checks` of pending checks exits 8); one that failed without an
+  // exit status (declined, stopped) keeps nothing.
+  const forgeReferences =
+    command === undefined ||
+    (item.status !== "completed" &&
+      (typeof command.exitCode !== "number" || command.exitCode === 0))
+      ? undefined
+      : forgeReferencesFromToolCall({
+          toolName: "Command",
+          command: unwrapShellInvocation(command.command),
+          ...(typeof command.aggregatedOutput === "string"
+            ? { output: command.aggregatedOutput }
+            : {}),
+          ...(typeof command.exitCode === "number" ? { exitCode: command.exitCode } : {}),
+        });
   // An app tool that says both `completed` and unsuccessful reads as failed.
   if (item.status === "completed" && !(item.type === "dynamicToolCall" && item.success === false)) {
-    // The pull requests and issues a command wrote to, read from the command
-    // and what it printed. Codex's MCP items reach this mapper without their
-    // arguments or result, so only commands can report them.
-    // A command that exited non-zero wrote nothing it can be credited with.
-    const forgeReferences =
-      command === undefined || (typeof command.exitCode === "number" && command.exitCode !== 0)
-        ? undefined
-        : forgeReferencesFromToolCall({
-            toolName: "Command",
-            command: unwrapShellInvocation(command.command),
-            ...(typeof command.aggregatedOutput === "string"
-              ? { output: command.aggregatedOutput }
-              : {}),
-          });
     return [
       ...remoteOutput,
       event(context, {
@@ -650,6 +655,7 @@ function mapToolCompletion(
       toolCallId: id,
       message: item.status === "declined" ? "Tool was declined." : "Tool failed.",
       ...exitCode,
+      ...(forgeReferences === undefined ? {} : { forgeReferences }),
     }),
   ];
 }

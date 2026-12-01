@@ -222,7 +222,7 @@ export interface CodeTurnEvent {
   readonly riskLevel?: "low" | "medium" | "high" | "critical";
   /** A page a finished tool call published outside this host. */
   readonly published?: ThreadPublishedPage;
-  /** The pull requests and issues a finished tool call wrote to. */
+  /** The pull requests and issues a finished tool call wrote to or read. */
   readonly forgeReferences?: ReadonlyArray<ThreadForgeReference>;
   /** The finished call's result brought outside content into the thread. */
   readonly outsideContent?: ToolOutsideContentMark;
@@ -1326,6 +1326,9 @@ function normalizeProviderEvent(
           ...normalized,
           toolCallId: text(event.toolCallId),
           status: "provider-claimed-failure",
+          ...(event.forgeReferences === undefined
+            ? {}
+            : { forgeReferences: event.forgeReferences }),
         })),
       );
     case "file-change":

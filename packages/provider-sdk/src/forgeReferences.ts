@@ -20,6 +20,12 @@ export interface ForgeToolCall {
   readonly input?: unknown;
   /** The call's result text. */
   readonly output?: string;
+  /**
+   * A shell tool's exit status, when the runtime reports one. A call that
+   * exited non-zero is credited only with a read gh documents as ending that
+   * way: `gh pr checks` exits 8 when it read checks that are still pending.
+   */
+  readonly exitCode?: number;
 }
 
 type Kind = ThreadGithubForgeReference["kind"];
@@ -41,6 +47,9 @@ const GH_PR_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
  * request on a thread that only looked.
  */
 const GH_PR_READS: ReadonlySet<string> = new Set(["view", "diff", "checks", "checkout", "co"]);
+
+/** `gh pr checks`'s documented exit status for a read whose checks are still pending. */
+const GH_CHECKS_PENDING_EXIT = 8;
 
 const GH_ISSUE_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
   create: "created",
@@ -296,6 +305,8 @@ interface GhInvocation {
   readonly action: ThreadForgeAction | undefined;
   /** A read of the one pull request the command names (`gh pr view 12`). */
   readonly reads: boolean;
+  /** A `gh pr checks`, which exits 8 after reading checks that are still pending. */
+  readonly checks: boolean;
   /** A `gh pr merge`, whose outcome gh reports: merged, queued, or left to GitHub. */
   readonly merges: boolean;
   /** The identity the command names itself, when it names one fully. */
@@ -471,12 +482,22 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
     named = { kind, ...repository, number };
   }
   const reads = noun === "pr" && action === undefined && GH_PR_READS.has(verb);
-  return { kind, action, reads, merges, named, number, exitSpeaks };
+  return {
+    kind,
+    action,
+    reads,
+    checks: reads && verb === "checks",
+    merges,
+    named,
+    number,
+    exitSpeaks,
+  };
 }
 
 function fromShell(
   command: string,
   output: string | undefined,
+  exitCode: number | undefined,
 ): ReadonlyArray<ThreadForgeReference> {
   const invocations = shellCommands(command)
     .map(ghInvocation)
@@ -488,8 +509,18 @@ function fromShell(
   // addresses too, so a bare address proves nothing else.
   const confirmed = confirmedWritesIn(output ?? "");
   const references: ThreadForgeReference[] = [];
+  const failed = exitCode !== undefined && exitCode !== 0;
   for (const invocation of invocations) {
     if (invocation.action === undefined && !invocation.reads) continue;
+    // A failed call wrote nothing and read nothing it can be credited with,
+    // except a `gh pr checks` whose own status 8 is the call's: it read the
+    // pull request and found checks still running.
+    if (
+      failed &&
+      !(invocation.checks && invocation.exitSpeaks && exitCode === GH_CHECKS_PENDING_EXIT)
+    ) {
+      continue;
+    }
     const sameKind = invocations.filter((candidate) => candidate.kind === invocation.kind);
     let identity = invocation.named;
     if (identity === undefined && invocation.number !== undefined) {
@@ -848,7 +879,7 @@ export function forgeReferencesFromToolCall(
   const lower = call.toolName.toLowerCase();
   const found =
     call.command !== undefined
-      ? fromShell(call.command, call.output)
+      ? fromShell(call.command, call.output, call.exitCode)
       : lower.includes("github")
         ? fromGithubTool(call)
         : lower.includes("linear")
