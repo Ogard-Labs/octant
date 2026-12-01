@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeAppleScreenStreamRequest } from "@octant/contracts/apple-toolchain-rpc";
+import { decodeBrowserCredentialCommand } from "@octant/contracts/browser-credential-use";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import {
   createMobileAppleToolchainClient,
   loadMobileBrowserSurface,
+  manageMobileBrowserCredentialUse,
   tapMobileBrowserSurface,
   type MobileBrowserActionHandle,
 } from "./mobileThreadSurfaceClient";
@@ -282,5 +284,66 @@ describe("a thread's Simulator over a phone's paired session", () => {
     const frames: Uint8Array[] = [];
     for await (const frame of watch.frames) frames.push(frame);
     expect(frames).toEqual([jpeg]);
+  });
+});
+
+describe("a saved login from the phone", () => {
+  const command = decodeBrowserCredentialCommand({
+    kind: "list-browser-credential-candidates",
+    contextId: ids.context,
+    threadId: ids.thread,
+    mode: "work",
+  });
+
+  it("asks the host for its own held page over the paired session, with no window capability", async () => {
+    const calls: Array<Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "00000000-0000-4000-8000-0000000000aa",
+      authenticatedFetch: async (request) => {
+        calls.push(request);
+        return Response.json({
+          kind: "browser-credential-candidates",
+          topOrigin: "https://login.example",
+          candidates: [],
+          truncated: false,
+        });
+      },
+    };
+    expect(await manageMobileBrowserCredentialUse({ transport, command })).toEqual({
+      kind: "browser-credential-candidates",
+      topOrigin: "https://login.example",
+      candidates: [],
+      truncated: false,
+    });
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        path: "/api/browser/credential-use",
+        contentType: "application/json",
+        body: JSON.stringify(command),
+      }),
+    ]);
+    expect(calls[0]?.headers).toBeUndefined();
+  });
+
+  it("says plainly when the host refuses this phone or answers in a shape it cannot read", async () => {
+    const answering = (response: Response): MobileRemoteTransport => ({
+      hostId: "00000000-0000-4000-8000-0000000000aa",
+      authenticatedFetch: async () => response,
+    });
+    await expect(
+      manageMobileBrowserCredentialUse({
+        transport: answering(Response.json({ category: "unauthorized" }, { status: 403 })),
+        command,
+      }),
+    ).rejects.toMatchObject({ category: "rejected" });
+    await expect(
+      manageMobileBrowserCredentialUse({
+        transport: answering(
+          Response.json({ kind: "browser-credential-candidates", password: "fixture" }),
+        ),
+        command,
+      }),
+    ).rejects.toBeInstanceOf(MobileInboxFailure);
   });
 });

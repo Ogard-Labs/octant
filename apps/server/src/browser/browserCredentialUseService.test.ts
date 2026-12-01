@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWindowId } from "@octant/contracts";
+import { decodeEventActor, decodeWindowId } from "@octant/contracts";
 import {
+  decodeBrowserCredentialCandidateList,
   decodeBrowserCredentialCommand,
   decodeBrowserCredentialMetadata,
   decodeBrowserCredentialTarget,
@@ -508,8 +509,10 @@ describe("selected Browser login permission", () => {
     expect(f.record).not.toHaveBeenCalled();
     const result = await f.allow(reviewId(reviewed));
     expect(result.kind).toBe("browser-credential-grants");
+    // A window names no actor, so the journal records the local person.
     expect(f.record).toHaveBeenCalledWith(
       expect.objectContaining({ name: "browser-credential.granted" }),
+      undefined,
     );
     f.setTarget({
       ...f.target(),
@@ -617,6 +620,7 @@ describe("selected Browser login permission", () => {
     expect(await f.list()).toEqual({ kind: "browser-credential-grants", grants: [] });
     expect(f.record).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: "browser-credential.revoked", reason: "changed" }),
+      undefined,
     );
   });
 
@@ -658,5 +662,219 @@ describe("selected Browser login permission", () => {
     await f.allow(reviewId(await f.review()), "task");
     f.setTarget({ ...f.target(), threadId: id(5) as typeof context.threadId });
     expect(await f.list()).toMatchObject({ kind: "browser-credential-grants", grants: [] });
+  });
+});
+
+describe("Login permission from a device that acts as the person", () => {
+  const deviceId = id(70);
+  const deviceScope = decodeWindowId(deviceId);
+  const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+  const device = (session: string, generation = 1) => ({
+    actor,
+    deviceSession: `${deviceId}:${session}:${generation}`,
+  });
+  const page = decodeBrowserCredentialTarget({
+    ...context,
+    projectId: id(4),
+    profile: { kind: "project", projectId: id(4) },
+    topOrigin: "https://login.example:8443",
+    frame: { kind: "top", origin: "https://login.example:8443" },
+  });
+  const saved = decodeBrowserCredentialMetadata({
+    item,
+    title: "Fixture login",
+    version: 1,
+    websiteOrigins: [page.topOrigin, "https://other.example"],
+    storeRevision: "link-1",
+  });
+  function deviceFixture(options: Partial<BrowserCredentialUseOptions> = {}) {
+    let sequence = 10;
+    const record = vi.fn();
+    const service = createBrowserCredentialUseService({
+      currentTarget: async () => ({ kind: "browser-credential-target", target: page }),
+      metadata: async () => ({ status: "described", metadata: saved }),
+      record,
+      now: () => Date.parse("2026-11-03T10:00:00Z"),
+      uuid: () => id(sequence++),
+      ...options,
+    });
+    const run = (command: object, caller?: ReturnType<typeof device>, scope = deviceScope) =>
+      service.execute(
+        scope,
+        decodeBrowserCredentialCommand({ ...context, ...command }),
+        undefined,
+        caller,
+      );
+    return { service, record, run };
+  }
+
+  it("binds a device's review to the session and credential generation that made it", async () => {
+    const f = deviceFixture();
+    const reviewed = await f.run({ kind: "review-browser-credential", item }, device("s1"));
+    const allow = { kind: "allow-browser-credential", reviewId: reviewId(reviewed), scope: "task" };
+    expect(await f.run(allow, device("s2"))).toMatchObject({ reason: "stale" });
+    expect(await f.run(allow, device("s1", 2))).toMatchObject({ reason: "stale" });
+    expect(await f.run(allow, undefined, windowId)).toMatchObject({ reason: "stale" });
+    expect(f.record).not.toHaveBeenCalled();
+    const allowed = await f.run(allow, device("s1"));
+    expect(allowed).toMatchObject({ kind: "browser-credential-grants" });
+    expect(f.record).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "browser-credential.granted", windowId: deviceScope }),
+      actor,
+    );
+  });
+
+  it("shows a device only the page's own site among the item's saved websites", async () => {
+    const f = deviceFixture();
+    const atWindow = await f.run({ kind: "review-browser-credential", item }, undefined, windowId);
+    expect(atWindow).toMatchObject({
+      metadata: { websiteOrigins: [page.topOrigin, "https://other.example"] },
+    });
+    const reviewed = await f.run({ kind: "review-browser-credential", item }, device("s1"));
+    expect(reviewed).toMatchObject({ metadata: { websiteOrigins: [page.topOrigin] } });
+    await f.run(
+      { kind: "allow-browser-credential", reviewId: reviewId(reviewed), scope: "project" },
+      device("s1"),
+    );
+    const listed = await f.run({ kind: "list-browser-credential-grants" }, device("s1"));
+    expect(JSON.stringify(listed)).not.toContain("other.example");
+    expect(listed).toMatchObject({
+      grants: [{ metadata: { title: "Fixture login", websiteOrigins: [page.topOrigin] } }],
+    });
+    // The host keeps the item's whole record: only the device's answer is narrowed.
+    expect(f.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        grant: expect.objectContaining({
+          metadata: expect.objectContaining({
+            websiteOrigins: [page.topOrigin, "https://other.example"],
+          }),
+        }),
+      }),
+      actor,
+    );
+  });
+
+  it("journals a device's revocation with the device as the actor", async () => {
+    const f = deviceFixture();
+    const reviewed = await f.run({ kind: "review-browser-credential", item }, device("s1"));
+    const allowed = await f.run(
+      { kind: "allow-browser-credential", reviewId: reviewId(reviewed), scope: "task" },
+      device("s1"),
+    );
+    if (allowed.kind !== "browser-credential-grants" || allowed.grants[0] === undefined)
+      throw new Error("Expected grant");
+    const revoked = await f.run(
+      { kind: "revoke-browser-credential", grantId: allowed.grants[0].grantId },
+      device("s1"),
+    );
+    expect(revoked).toEqual({ kind: "browser-credential-grants", grants: [] });
+    expect(f.record).toHaveBeenLastCalledWith(
+      {
+        name: "browser-credential.revoked",
+        grantId: allowed.grants[0].grantId,
+        reason: "revoked",
+        windowId: deviceScope,
+      },
+      actor,
+    );
+  });
+
+  it("lists saved logins for the page's exact site and refuses a locked or unlinked store", async () => {
+    const candidate = { item, accountName: "Personal", vaultName: "Private", title: "Fixture" };
+    let answer: Awaited<ReturnType<NonNullable<BrowserCredentialUseOptions["candidates"]>>> = {
+      status: "listed",
+      ...decodeBrowserCredentialCandidateList({ candidates: [candidate], truncated: true }),
+    };
+    const candidates = vi.fn(async () => answer);
+    const f = deviceFixture({ candidates });
+    expect(await f.run({ kind: "list-browser-credential-candidates" }, device("s1"))).toEqual({
+      kind: "browser-credential-candidates",
+      topOrigin: page.topOrigin,
+      candidates: [candidate],
+      truncated: true,
+    });
+    expect(candidates).toHaveBeenCalledWith(page.topOrigin);
+    answer = { status: "locked" };
+    expect(await f.run({ kind: "list-browser-credential-candidates" }, device("s1"))).toMatchObject(
+      { kind: "browser-credential-refused", reason: "locked" },
+    );
+    answer = { status: "not-linked" };
+    expect(await f.run({ kind: "list-browser-credential-candidates" }, device("s1"))).toMatchObject(
+      { kind: "browser-credential-refused", reason: "not-linked" },
+    );
+    expect(
+      await deviceFixture().run({ kind: "list-browser-credential-candidates" }, device("s1")),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "unavailable" });
+  });
+
+  it("binds a device's fill plan to its session, so another session can neither fill nor cancel it", async () => {
+    const host = vi.fn(async (command: BrowserCredentialHostCommand) =>
+      decodeBrowserCredentialHostResult(
+        command.kind === "stage-browser-credential-fill"
+          ? { status: "ready", custodyId: id(90) }
+          : { status: "filled", effect: "completed" },
+      ),
+    );
+    const f = deviceFixture({
+      fill: {
+        // The native page answers to the window that owns it, also when the
+        // device holding its lease asks.
+        owner: (_scope, target) => ({ windowId, threadId: target.threadId }),
+        prepare: async () => {
+          const result = decodeBrowserCredentialNativeResult({
+            status: "prepared",
+            planId: id(99),
+            usernameLabel: "Email",
+            passwordLabel: "Password",
+            submissionOrigin: page.topOrigin,
+            expiresAt: "2026-11-03T10:03:00.000Z",
+          });
+          if (result.status !== "prepared") throw new Error("Expected form");
+          return result;
+        },
+        hold: () => ({
+          kind: "held",
+          current: async () => ({ kind: "browser-credential-target", target: page }),
+          signal: new AbortController().signal,
+          release: () => undefined,
+        }),
+        host,
+        cancel: async () => undefined,
+        submit: async () => ({ status: "authentication-required", effect: "completed" }),
+      },
+    });
+    const reviewed = await f.run({ kind: "review-browser-credential", item }, device("s1"));
+    const allowed = await f.run(
+      { kind: "allow-browser-credential", reviewId: reviewId(reviewed), scope: "task" },
+      device("s1"),
+    );
+    if (allowed.kind !== "browser-credential-grants" || allowed.grants[0] === undefined)
+      throw new Error("Expected grant");
+    const plan = await f.run(
+      { kind: "prepare-browser-credential-fill", grantId: allowed.grants[0].grantId },
+      device("s1"),
+    );
+    if (plan.kind !== "browser-credential-fill-review") throw new Error("Expected form plan");
+    expect(plan.metadata.websiteOrigins).toEqual([page.topOrigin]);
+    expect(
+      await f.run({ kind: "confirm-browser-credential-fill", planId: plan.planId }, device("s2")),
+    ).toMatchObject({ reason: "stale" });
+    expect(
+      await f.run({ kind: "cancel-browser-credential-fill", planId: plan.planId }, device("s2")),
+    ).toMatchObject({ reason: "unauthorized" });
+    expect(host).not.toHaveBeenCalled();
+    expect(
+      await f.run({ kind: "confirm-browser-credential-fill", planId: plan.planId }, device("s1")),
+    ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "filled" });
+    expect(
+      host.mock.calls.map(([command]) => [command.kind, String(command.owner.windowId)]),
+    ).toEqual([
+      ["stage-browser-credential-fill", String(windowId)],
+      ["commit-browser-credential-fill", String(windowId)],
+    ]);
+    expect(f.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "browser-credential.fill-recorded", windowId: deviceScope }),
+      actor,
+    );
   });
 });

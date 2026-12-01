@@ -54,6 +54,7 @@ afterEach(cleanup);
 async function enterItem() {
   fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
   await waitFor(() => expect(screen.queryByText("Checking current login permissions…")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Type item IDs instead" }));
   fireEvent.change(screen.getByLabelText("1Password account ID"), {
     target: { value: item.accountId },
   });
@@ -130,15 +131,22 @@ describe("Browser selected-item consent", () => {
 
   it("does not keep an earlier permission visible when reopening finds the store unlinked", async () => {
     let reads = 0;
-    const manageCredentialUse = vi.fn(async () =>
+    const manageCredentialUse = vi.fn(async (command: BrowserCredentialCommand) =>
       decodeBrowserCredentialResult(
-        ++reads === 1
-          ? { kind: "browser-credential-grants", grants: [grant] }
-          : {
-              kind: "browser-credential-refused",
-              reason: "not-linked",
-              message: "Link the secret store again.",
-            },
+        command.kind === "list-browser-credential-candidates"
+          ? {
+              kind: "browser-credential-candidates",
+              topOrigin: target.topOrigin,
+              candidates: [],
+              truncated: false,
+            }
+          : ++reads === 1
+            ? { kind: "browser-credential-grants", grants: [grant] }
+            : {
+                kind: "browser-credential-refused",
+                reason: "not-linked",
+                message: "Link the secret store again.",
+              },
       ),
     );
     render(
@@ -173,6 +181,7 @@ describe("Browser selected-item consent", () => {
         context={target}
         profile={target.profile}
         held
+        offersTypedIds
       />,
     );
     await enterItem();
@@ -219,6 +228,7 @@ describe("Browser selected-item consent", () => {
         context={target}
         profile={target.profile}
         held
+        offersTypedIds
       />,
     );
     await enterItem();
@@ -262,6 +272,131 @@ describe("Browser selected-item consent", () => {
   });
 });
 
+const grantReads = (manage: { mock: { calls: ReadonlyArray<ReadonlyArray<unknown>> } }) =>
+  manage.mock.calls.filter(
+    ([command]) =>
+      typeof command === "object" &&
+      command !== null &&
+      "kind" in command &&
+      command.kind === "list-browser-credential-grants",
+  ).length;
+
+describe("choosing a saved login for the page's site", () => {
+  const work = { ...item, accountId: "w".repeat(26), vaultId: "s".repeat(26) };
+  const candidates = (truncated = false) =>
+    decodeBrowserCredentialResult({
+      kind: "browser-credential-candidates",
+      topOrigin: target.topOrigin,
+      candidates: [
+        { item, accountName: "Personal", vaultName: "Private", title: "Fixture login" },
+        { item: work, accountName: "Work", vaultName: "Shared", title: "Team login" },
+      ],
+      truncated,
+    });
+  const host = (listed = candidates()) =>
+    vi.fn(async (command: BrowserCredentialCommand) =>
+      command.kind === "list-browser-credential-candidates"
+        ? listed
+        : command.kind === "review-browser-credential"
+          ? decodeBrowserCredentialResult({
+              ...review,
+              metadata: { ...metadata, item: work, title: "Team login" },
+            })
+          : decodeBrowserCredentialResult({
+              kind: "browser-credential-grants",
+              grants: command.kind === "allow-browser-credential" ? [grant] : [],
+            }),
+    );
+
+  it("lists the saved logins for this site and reviews the chosen one by its names before Allow", async () => {
+    const manageCredentialUse = host();
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(await screen.findByText(`Saved logins for ${target.topOrigin}`)).toBeTruthy();
+    expect(screen.queryByLabelText("1Password account ID")).toBeNull();
+    fireEvent.click(await screen.findByRole("radio", { name: /Team login/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review item" }));
+    expect(await screen.findByText("Selected item: Team login")).toBeTruthy();
+    expect(screen.getByText("Vault: Shared")).toBeTruthy();
+    expect(screen.getByText("Account: Work")).toBeTruthy();
+    expect(screen.getByText(`Exact site: ${target.topOrigin}`)).toBeTruthy();
+    expect(screen.getByText("Profile: Project")).toBeTruthy();
+    expect(
+      screen.getByText("Ends eight hours after you allow it, or when Octant restarts."),
+    ).toBeTruthy();
+    expect(manageCredentialUse).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "review-browser-credential", item: work }),
+      expect.any(AbortSignal),
+    );
+    expect(grantReads(manageCredentialUse)).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Allow selected item" }));
+    await waitFor(() =>
+      expect(manageCredentialUse).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "allow-browser-credential", reviewId: id(4) }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("says when more saved logins exist than it lists", async () => {
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse: host(candidates(true)) }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(
+      await screen.findByText(
+        "More saved logins exist for this site than are listed. Correct an item's saved websites in 1Password to narrow them.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("offers typed item IDs only at a window, and says why a paired browser has no list", async () => {
+    const locked = decodeBrowserCredentialResult({
+      kind: "browser-credential-refused",
+      reason: "locked",
+      message: "Unlock 1Password on this computer, then list saved logins again.",
+    });
+    const view = render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse: host(locked) }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(
+      await screen.findByText("Unlock 1Password on this computer, then list saved logins again."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Type item IDs instead" })).toBeNull();
+    view.unmount();
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse: host(locked) }}
+        context={target}
+        profile={target.profile}
+        held
+        offersTypedIds
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Type item IDs instead" }));
+    expect(screen.getByLabelText("1Password account ID")).toBeTruthy();
+  });
+});
+
 describe("Browser login permission asked from the more menu", () => {
   const listed = () =>
     vi.fn(async (_command: BrowserCredentialCommand) =>
@@ -289,7 +424,7 @@ describe("Browser login permission asked from the more menu", () => {
 
     view.rerender(control(manageCredentialUse, id(1), 1));
     expect(await screen.findByText("Browser login permission")).toBeTruthy();
-    await waitFor(() => expect(manageCredentialUse).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(grantReads(manageCredentialUse)).toBe(1));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByText("Browser login permission")).toBeNull());
 
@@ -297,10 +432,10 @@ describe("Browser login permission asked from the more menu", () => {
     view.rerender(control(manageCredentialUse, id(9), 1));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByText("Browser login permission")).toBeNull();
-    expect(manageCredentialUse).toHaveBeenCalledTimes(1);
+    expect(grantReads(manageCredentialUse)).toBe(1);
 
     view.rerender(control(manageCredentialUse, id(9), 2));
     expect(await screen.findByText("Browser login permission")).toBeTruthy();
-    expect(manageCredentialUse).toHaveBeenCalledTimes(2);
+    expect(grantReads(manageCredentialUse)).toBe(2);
   });
 });

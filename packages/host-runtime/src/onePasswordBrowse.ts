@@ -105,7 +105,8 @@ function fieldEntry(
   };
 }
 
-function plainLabel(value: unknown): string | undefined {
+/** A name as the person can read it: control characters dropped, bounded and trimmed. */
+export function plainLabel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const label = [...value]
     .filter((character) => {

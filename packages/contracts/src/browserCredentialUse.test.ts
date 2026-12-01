@@ -6,6 +6,7 @@ import {
   decodeBrowserCredentialHostCommand,
   decodeBrowserCredentialHostResult,
   decodeBrowserCredentialResult,
+  MAX_BROWSER_CREDENTIAL_CANDIDATES,
 } from "./browserCredentialUse";
 
 const item = {
@@ -100,5 +101,41 @@ describe("Browser credential-use boundary", () => {
       }),
     ).toThrow();
     expect(() => decodeBrowserCredentialMetadata({ ...metadata, password: "fixture" })).toThrow();
+  });
+  it("lists a saved login by its names and ids alone, at most twenty to a page", () => {
+    const candidate = { item, accountName: "Personal", vaultName: "Private", title: "Fixture" };
+    const answer = {
+      kind: "browser-credential-candidates",
+      topOrigin: "https://login.example:8443",
+      candidates: [candidate],
+      truncated: false,
+    };
+    expect(decodeBrowserCredentialResult(answer)).toEqual(answer);
+    for (const extra of [
+      { username: "fixture" },
+      { password: "fixture" },
+      { reference: "op://vault/item/password" },
+      { websiteOrigins: ["https://other.example"] },
+      { fields: [] },
+    ])
+      expect(() =>
+        decodeBrowserCredentialResult({ ...answer, candidates: [{ ...candidate, ...extra }] }),
+      ).toThrow();
+    expect(() =>
+      decodeBrowserCredentialResult({
+        ...answer,
+        candidates: Array(MAX_BROWSER_CREDENTIAL_CANDIDATES + 1).fill(candidate),
+      }),
+    ).toThrow();
+    expect(
+      decodeBrowserCredentialCommand({ kind: "list-browser-credential-candidates", ...context }),
+    ).toEqual({ kind: "list-browser-credential-candidates", ...context });
+    expect(() =>
+      decodeBrowserCredentialCommand({
+        kind: "list-browser-credential-candidates",
+        ...context,
+        origin: "https://forged.example",
+      }),
+    ).toThrow();
   });
 });

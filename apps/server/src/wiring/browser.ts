@@ -18,6 +18,7 @@ import type {
   BrowserThreadId,
 } from "@octant/contracts";
 import type { BrowserRuntimePort } from "../browser/browserRuntimePort";
+import type { BrowserCredentialTarget } from "@octant/contracts/browser-credential-use";
 import { createNativeBrowserPresentationRoutes } from "../browser/nativeBrowserPresentationRoutes";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -849,24 +850,22 @@ export function wireBrowser(deps: BrowserDependencies) {
       uuid: randomUUID,
       now: () => new Date().toISOString(),
     });
+    // The native page answers to the window that owns it, also when the
+    // device holding its paired lease asks under its own scope.
+    const credentialFillOwner = (windowId: WindowId, target: BrowserCredentialTarget) =>
+      browserAutomationService.credentialFillOwner(target.contextId, windowId) ?? {
+        windowId,
+        threadId: target.threadId,
+      };
     const browserCredentialUseService = createBrowserCredentialUseService({
       fill: {
-        prepare: async (windowId, target) => {
-          const owner = browserAutomationService.credentialFillOwner(
+        owner: credentialFillOwner,
+        prepare: async (windowId, target) =>
+          (await browserRuntime.prepareCredentialFill?.(
             target.contextId,
-            windowId,
-          ) ?? {
-            windowId,
-            threadId: target.threadId,
-          };
-          return (
-            (await browserRuntime.prepareCredentialFill?.(
-              target.contextId,
-              owner,
-              target.topOrigin,
-            )) ?? { status: "refused", reason: "unavailable" }
-          );
-        },
+            credentialFillOwner(windowId, target),
+            target.topOrigin,
+          )) ?? { status: "refused", reason: "unavailable" },
         hold: (windowId, target, planId) =>
           browserAutomationService.holdCredentialFill(windowId, target, planId),
         host: async (command) =>
@@ -874,39 +873,27 @@ export function wireBrowser(deps: BrowserDependencies) {
             status: "refused",
             reason: "unavailable",
           },
-        cancel: async (windowId, target, planId) => {
-          const owner = browserAutomationService.credentialFillOwner(
+        cancel: async (windowId, target, planId) =>
+          browserRuntime.cancelCredentialFill?.(
             target.contextId,
-            windowId,
-          ) ?? {
-            windowId,
-            threadId: target.threadId,
-          };
-          return browserRuntime.cancelCredentialFill?.(target.contextId, owner, planId);
-        },
-        submit: async (windowId, target, planId, expiresAt) => {
-          const owner = browserAutomationService.credentialFillOwner(
+            credentialFillOwner(windowId, target),
+            planId,
+          ),
+        submit: async (windowId, target, planId, expiresAt) =>
+          (await browserRuntime.submitCredentialFill?.(
             target.contextId,
-            windowId,
-          ) ?? {
-            windowId,
-            threadId: target.threadId,
-          };
-          return (
-            (await browserRuntime.submitCredentialFill?.(
-              target.contextId,
-              owner,
-              planId,
-              expiresAt,
-            )) ?? { status: "failed", effect: "none" }
-          );
-        },
+            credentialFillOwner(windowId, target),
+            planId,
+            expiresAt,
+          )) ?? { status: "failed", effect: "none" },
       },
       currentTarget: (windowId, command, held) =>
         browserAutomationService.credentialUseTarget(windowId, command, held),
       metadata: async (item) =>
         (await credentialMetadataBroker?.browserMetadata?.(item)) ?? { status: "unavailable" },
-      record: (record) => credentialUseJournal.record(record),
+      candidates: async (origin) =>
+        (await credentialMetadataBroker?.browserCandidates?.(origin)) ?? { status: "unavailable" },
+      record: (record, actor) => credentialUseJournal.record(record, actor),
       now: processAuthorityTime,
       uuid: randomUUID,
     });

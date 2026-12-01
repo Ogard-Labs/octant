@@ -1,4 +1,4 @@
-import type { WindowId } from "@octant/contracts";
+import type { EventActor, WindowId } from "@octant/contracts";
 import {
   decodeBrowserCredentialGrant,
   decodeBrowserCredentialHostCommand,
@@ -19,7 +19,10 @@ import {
   browserCredentialGrantMatches,
   browserProfileKey,
 } from "@octant/domain";
-import type { BrowserMetadataAnswer } from "../secretStores/secretStoreBrokerClient";
+import type {
+  BrowserCandidatesAnswer,
+  BrowserMetadataAnswer,
+} from "../secretStores/secretStoreBrokerClient";
 
 export type BrowserCredentialRefusal = Extract<
   BrowserCredentialResult,
@@ -31,6 +34,15 @@ export type BrowserCredentialCurrentTarget =
 
 export interface BrowserCredentialUseOptions {
   readonly fill?: {
+    /**
+     * The native page's owner, which the desktop checks on every fill step:
+     * the window that owns the page, also when the device holding its lease
+     * asks under its own scope. Absent means the caller's own scope.
+     */
+    readonly owner?: (
+      windowId: WindowId,
+      target: BrowserCredentialTarget,
+    ) => BrowserCredentialFillOwner;
     readonly prepare: (
       windowId: WindowId,
       target: BrowserCredentialTarget,
@@ -59,7 +71,10 @@ export interface BrowserCredentialUseOptions {
     holdRequired: boolean,
   ) => Promise<BrowserCredentialCurrentTarget>;
   readonly metadata: (item: BrowserCredentialMetadata["item"]) => Promise<BrowserMetadataAnswer>;
-  readonly record: (record: BrowserCredentialJournalRecord) => void;
+  /** The saved logins for one exact site, by names and ids; absent on a host that cannot list them. */
+  readonly candidates?: (origin: string) => Promise<BrowserCandidatesAnswer>;
+  /** Journals a record; `actor` names the device for a device's request, and the local person otherwise. */
+  readonly record: (record: BrowserCredentialJournalRecord, actor?: EventActor) => void;
   readonly now: () => number;
   /**
    * The desktop's wall clock. Fill deadlines are kept on `now` (the process
@@ -69,6 +84,51 @@ export interface BrowserCredentialUseOptions {
   readonly wallNow?: () => number;
   readonly uuid: () => string;
 }
+/**
+ * Who asked, beyond the scope the route resolved. A window sends nothing. A
+ * device that acts as the person sends itself as the journal's actor and its
+ * id, session and credential generation, which its reviews and fill plans are
+ * bound to: a review made in one session is not allowed from another, and a
+ * revoked or re-paired device's pending ones match nothing.
+ */
+export interface BrowserCredentialCaller {
+  readonly actor?: EventActor;
+  readonly deviceSession?: string;
+}
+const AT_WINDOW: BrowserCredentialCaller = {};
+
+/**
+ * A device's view of an answer: the item's saved websites narrowed to the
+ * page's own site. A review must find the page's site among them, so this
+ * drops only the others; the host keeps and checks the whole record.
+ */
+function pageSiteOnly(result: BrowserCredentialResult): BrowserCredentialResult {
+  const narrowed = (metadata: BrowserCredentialMetadata, target: BrowserCredentialTarget) => ({
+    ...metadata,
+    websiteOrigins: [target.topOrigin],
+  });
+  switch (result.kind) {
+    case "browser-credential-review":
+    case "browser-credential-fill-review":
+      return { ...result, metadata: narrowed(result.metadata, result.target) };
+    case "browser-credential-grants":
+      return {
+        ...result,
+        grants: result.grants.map((grant) => ({
+          ...grant,
+          metadata: narrowed(grant.metadata, grant.target),
+        })),
+      };
+    default:
+      return result;
+  }
+}
+
+export interface BrowserCredentialFillOwner {
+  readonly windowId: WindowId;
+  readonly threadId: BrowserCredentialTarget["threadId"];
+}
+
 export interface BrowserCredentialFillLease {
   readonly kind: "held";
   readonly signal: AbortSignal;
@@ -91,6 +151,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     string,
     {
       readonly windowId: WindowId;
+      readonly deviceSession: string | undefined;
       readonly grant: BrowserCredentialGrant;
       readonly target: BrowserCredentialTarget;
       readonly expires: number;
@@ -104,6 +165,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     string,
     {
       readonly windowId: WindowId;
+      readonly deviceSession: string | undefined;
       readonly target: BrowserCredentialTarget;
       readonly metadata: BrowserCredentialMetadata;
       readonly expires: number;
@@ -123,6 +185,8 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       : result;
   };
   const same = (left: object, right: object) => JSON.stringify(left) === JSON.stringify(right);
+  const fillOwner = (windowId: WindowId, target: BrowserCredentialTarget) =>
+    options.fill?.owner?.(windowId, target) ?? { windowId, threadId: target.threadId };
   const stale = () =>
     browserCredentialRefusal(
       "stale",
@@ -152,17 +216,21 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     windowId: WindowId | undefined,
     grant: BrowserCredentialGrant,
     reason: "revoked" | "expired" | "changed",
+    actor?: EventActor,
   ): boolean => {
     grants.delete(grant.grantId);
     for (const plan of fillPlans.values())
       if (plan.grant.grantId === grant.grantId) plan.abort.abort();
     try {
-      options.record({
-        name: "browser-credential.revoked",
-        grantId: grant.grantId,
-        reason,
-        ...(windowId === undefined ? {} : { windowId }),
-      });
+      options.record(
+        {
+          name: "browser-credential.revoked",
+          grantId: grant.grantId,
+          reason,
+          ...(windowId === undefined ? {} : { windowId }),
+        },
+        actor,
+      );
       return true;
     } catch {
       return false;
@@ -172,17 +240,18 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     windowId: WindowId,
     command: BrowserCredentialCommand,
     target: BrowserCredentialTarget,
+    caller: BrowserCredentialCaller,
     signal?: AbortSignal,
   ): Promise<BrowserCredentialResult> => {
     const active: BrowserCredentialGrant[] = [];
     for (const grant of grants.values()) {
       if (Date.parse(grant.expiresAt) <= options.now()) {
-        remove(windowId, grant, "expired");
+        remove(windowId, grant, "expired", caller.actor);
         continue;
       }
       if (!browserCredentialGrantMatches(grant, target, hostSessionId, options.now())) {
         if (String(grant.target.contextId) === String(target.contextId))
-          remove(windowId, grant, "changed");
+          remove(windowId, grant, "changed", caller.actor);
         continue;
       }
       const answer = await readMetadata(grant.metadata.item);
@@ -195,11 +264,11 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
           answer.status === "missing" ||
           answer.status === "changed"
         )
-          remove(windowId, grant, "changed");
+          remove(windowId, grant, "changed", caller.actor);
         return metadataRefusal(answer.status);
       }
       if (!same(answer.metadata, grant.metadata)) {
-        remove(windowId, grant, "changed");
+        remove(windowId, grant, "changed", caller.actor);
         continue;
       }
       if (
@@ -226,6 +295,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
   const cancelFill = async (
     windowId: WindowId,
     command: Extract<BrowserCredentialCommand, { readonly planId: unknown }>,
+    caller: BrowserCredentialCaller,
   ): Promise<BrowserCredentialResult> => {
     const plan = fillPlans.get(command.planId);
     if (plan === undefined)
@@ -237,6 +307,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       );
     if (
       String(plan.windowId) !== String(windowId) ||
+      plan.deviceSession !== caller.deviceSession ||
       String(plan.target.contextId) !== String(command.contextId) ||
       String(plan.target.threadId) !== String(command.threadId) ||
       plan.target.mode !== command.mode
@@ -250,7 +321,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
             decodeBrowserCredentialHostCommand({
               kind: "cancel-browser-credential-fill",
               contextId: plan.target.contextId,
-              owner: { windowId, threadId: plan.target.threadId },
+              owner: fillOwner(windowId, plan.target),
               planId: command.planId,
             }),
           );
@@ -275,6 +346,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       { readonly kind: "prepare-browser-credential-fill" }
     >,
     target: BrowserCredentialTarget,
+    caller: BrowserCredentialCaller,
     signal?: AbortSignal,
   ): Promise<BrowserCredentialResult> => {
     const fill = options.fill;
@@ -327,6 +399,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     }
     fillPlans.set(prepared.planId, {
       windowId,
+      deviceSession: caller.deviceSession,
       grant,
       target,
       // The desktop's own deadline is wall time and stays its own check;
@@ -352,6 +425,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
   const useFill = async (
     windowId: WindowId,
     command: Extract<BrowserCredentialCommand, { readonly planId: unknown }>,
+    caller: BrowserCredentialCaller,
     signal?: AbortSignal,
   ): Promise<BrowserCredentialResult> => {
     const plan = fillPlans.get(command.planId);
@@ -361,6 +435,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       plan === undefined ||
       plan.expires <= options.now() ||
       String(plan.windowId) !== String(windowId) ||
+      plan.deviceSession !== caller.deviceSession ||
       String(plan.target.contextId) !== String(command.contextId) ||
       String(plan.target.threadId) !== String(command.threadId) ||
       command.mode !== plan.target.mode
@@ -379,7 +454,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     signal?.addEventListener("abort", abort, { once: true });
     lease.signal.addEventListener("abort", abort, { once: true });
     if (signal?.aborted || lease.signal.aborted) abort();
-    const owner = { windowId, threadId: plan.target.threadId };
+    const owner = fillOwner(windowId, plan.target);
     const hostCommand = (
       kind: "stage-browser-credential-fill" | "cancel-browser-credential-fill",
       metadata = false,
@@ -460,14 +535,17 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       const effect = "effect" in answer ? answer.effect : "none";
       plan.state = status === "filled" && effect === "completed" ? "filled" : "done";
       try {
-        options.record({
-          name: "browser-credential.fill-recorded",
-          grantId: plan.grant.grantId,
-          planId: command.planId,
-          windowId,
-          status,
-          effect,
-        });
+        options.record(
+          {
+            name: "browser-credential.fill-recorded",
+            grantId: plan.grant.grantId,
+            planId: command.planId,
+            windowId,
+            status,
+            effect,
+          },
+          caller.actor,
+        );
       } catch {
         return fillOutcome(
           command.planId,
@@ -507,6 +585,193 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       lease.release();
     }
   };
+  const listCandidates = async (
+    windowId: WindowId,
+    command: BrowserCredentialCommand,
+    target: BrowserCredentialTarget,
+    signal?: AbortSignal,
+  ): Promise<BrowserCredentialResult> => {
+    if (options.candidates === undefined)
+      return browserCredentialRefusal("unavailable", "This host cannot list saved logins.");
+    let answer: BrowserCandidatesAnswer;
+    try {
+      answer = await options.candidates(target.topOrigin);
+    } catch {
+      answer = { status: "unavailable" };
+    }
+    const after = await currentTarget(windowId, command, false, signal);
+    if (after.kind === "browser-credential-refused") return after;
+    if (!same(after.target, target)) return stale();
+    switch (answer.status) {
+      case "listed":
+        return decodeBrowserCredentialResult({
+          kind: "browser-credential-candidates",
+          topOrigin: target.topOrigin,
+          candidates: answer.candidates,
+          truncated: answer.truncated,
+        });
+      case "changed":
+        return stale();
+      case "locked":
+        return browserCredentialRefusal(
+          "locked",
+          "Unlock 1Password on this computer, then list saved logins again.",
+        );
+      case "not-linked":
+        return browserCredentialRefusal(
+          "not-linked",
+          "Link 1Password in Settings on this computer to list saved logins.",
+        );
+      case "unavailable":
+        return browserCredentialRefusal(
+          "unavailable",
+          "Saved logins could not be listed. Nothing was read.",
+        );
+    }
+  };
+  const answer = async (
+    windowId: WindowId,
+    command: BrowserCredentialCommand,
+    caller: BrowserCredentialCaller,
+    signal?: AbortSignal,
+  ): Promise<BrowserCredentialResult> => {
+    if ("planId" in command)
+      return command.kind === "cancel-browser-credential-fill"
+        ? cancelFill(windowId, command, caller)
+        : useFill(windowId, command, caller, signal);
+    const hold =
+      command.kind === "review-browser-credential" ||
+      command.kind === "allow-browser-credential" ||
+      command.kind === "prepare-browser-credential-fill";
+    const current = await currentTarget(windowId, command, hold, signal);
+    if (current.kind === "browser-credential-refused") return current;
+    const target = current.target;
+    if (command.kind === "prepare-browser-credential-fill")
+      return prepareFill(windowId, command, target, caller, signal);
+    if (command.kind === "list-browser-credential-grants")
+      return list(windowId, command, target, caller, signal);
+    if (command.kind === "list-browser-credential-candidates")
+      return listCandidates(windowId, command, target, signal);
+    if (command.kind === "revoke-browser-credential") {
+      const grant = grants.get(command.grantId);
+      if (grant !== undefined) {
+        if (
+          String(grant.scope.projectId) !== String(target.projectId) ||
+          grant.target.mode !== target.mode
+        )
+          return browserCredentialRefusal(
+            "unauthorized",
+            "This Project cannot revoke that permission.",
+          );
+        if (!remove(windowId, grant, "revoked", caller.actor))
+          return browserCredentialRefusal(
+            "journal-unavailable",
+            "The permission was removed, but its revocation could not be recorded.",
+          );
+      }
+      return list(windowId, command, target, caller, signal);
+    }
+    for (const [key, review] of reviews) if (review.expires <= options.now()) reviews.delete(key);
+    if (command.kind === "review-browser-credential") {
+      if (reviews.size >= 32)
+        return browserCredentialRefusal("limit", "Finish or cancel another item review first.");
+      const answer = await readMetadata(command.item);
+      const after = await currentTarget(windowId, command, true, signal);
+      if (after.kind === "browser-credential-refused") return after;
+      if (!same(after.target, target)) return stale();
+      if (answer.status !== "described") return metadataRefusal(answer.status);
+      if (!answer.metadata.websiteOrigins.includes(target.topOrigin))
+        return browserCredentialRefusal(
+          "site-mismatch",
+          "This exact HTTPS site and port are not saved on the selected item.",
+        );
+      if (reviews.size >= 32)
+        return browserCredentialRefusal("limit", "Finish another item review first.");
+      const reviewId = options.uuid();
+      const expires = options.now() + 3 * 60 * 1000;
+      reviews.set(reviewId, {
+        windowId,
+        deviceSession: caller.deviceSession,
+        target,
+        metadata: answer.metadata,
+        expires,
+      });
+      return decodeBrowserCredentialResult({
+        kind: "browser-credential-review",
+        reviewId,
+        target,
+        metadata: answer.metadata,
+        expiresAt: new Date(expires).toISOString(),
+      });
+    }
+    const review = reviews.get(command.reviewId);
+    if (review === undefined || review.expires <= options.now())
+      return browserCredentialRefusal("expired", "The item review expired. Review it again.");
+    if (
+      String(review.windowId) !== String(windowId) ||
+      review.deviceSession !== caller.deviceSession ||
+      !same(review.target, target)
+    )
+      return stale();
+    if (target.profile.kind === "private" && command.scope !== "task")
+      return browserCredentialRefusal(
+        "unsupported",
+        "A Private page permits only this task and context.",
+      );
+    if (grants.size >= 64)
+      return browserCredentialRefusal("limit", "Revoke an existing login permission first.");
+    const metadata = await readMetadata(review.metadata.item);
+    const after = await currentTarget(windowId, command, true, signal);
+    if (after.kind === "browser-credential-refused") return after;
+    if (
+      !same(after.target, target) ||
+      !same(review.target, target) ||
+      reviews.get(command.reviewId) !== review
+    )
+      return stale();
+    if (metadata.status !== "described") return metadataRefusal(metadata.status);
+    if (review.expires <= options.now() || !same(metadata.metadata, review.metadata))
+      return stale();
+    if (grants.size >= 64)
+      return browserCredentialRefusal("limit", "Revoke an existing login permission first.");
+    const now = options.now();
+    const grant = decodeBrowserCredentialGrant({
+      kind: "browser-credential-grant",
+      grantId: options.uuid(),
+      hostSessionId,
+      metadata: metadata.metadata,
+      target,
+      scope:
+        command.scope === "project"
+          ? { kind: "project", projectId: target.projectId }
+          : {
+              kind: "task",
+              projectId: target.projectId,
+              threadId: target.threadId,
+              contextId: target.contextId,
+            },
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + BROWSER_CREDENTIAL_GRANT_MAX_MS).toISOString(),
+    });
+    try {
+      options.record({ name: "browser-credential.granted", grant, windowId }, caller.actor);
+    } catch {
+      return browserCredentialRefusal(
+        "journal-unavailable",
+        "The permission could not be recorded, so nothing was allowed.",
+      );
+    }
+    reviews.delete(command.reviewId);
+    // The dialog replaces its list with this answer, so returning only the new
+    // grant hid earlier permissions (and their revoke controls) that stay active.
+    // Earlier grants were checked by the last permission read; the next read
+    // revalidates every one of them against the broker again.
+    const earlier = [...grants.values()].filter((existing) =>
+      browserCredentialGrantMatches(existing, target, hostSessionId, now),
+    );
+    grants.set(grant.grantId, grant);
+    return { kind: "browser-credential-grants", grants: [grant, ...earlier] };
+  };
   return {
     invalidateProfile: (profile: BrowserCredentialTarget["profile"]): boolean => {
       let recorded = true;
@@ -522,131 +787,10 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       windowId: WindowId,
       command: BrowserCredentialCommand,
       signal?: AbortSignal,
+      caller: BrowserCredentialCaller = AT_WINDOW,
     ): Promise<BrowserCredentialResult> => {
-      if ("planId" in command)
-        return command.kind === "cancel-browser-credential-fill"
-          ? cancelFill(windowId, command)
-          : useFill(windowId, command, signal);
-      const hold =
-        command.kind === "review-browser-credential" ||
-        command.kind === "allow-browser-credential" ||
-        command.kind === "prepare-browser-credential-fill";
-      const current = await currentTarget(windowId, command, hold, signal);
-      if (current.kind === "browser-credential-refused") return current;
-      const target = current.target;
-      if (command.kind === "prepare-browser-credential-fill")
-        return prepareFill(windowId, command, target, signal);
-      if (command.kind === "list-browser-credential-grants")
-        return list(windowId, command, target, signal);
-      if (command.kind === "revoke-browser-credential") {
-        const grant = grants.get(command.grantId);
-        if (grant !== undefined) {
-          if (
-            String(grant.scope.projectId) !== String(target.projectId) ||
-            grant.target.mode !== target.mode
-          )
-            return browserCredentialRefusal(
-              "unauthorized",
-              "This Project cannot revoke that permission.",
-            );
-          if (!remove(windowId, grant, "revoked"))
-            return browserCredentialRefusal(
-              "journal-unavailable",
-              "The permission was removed, but its revocation could not be recorded.",
-            );
-        }
-        return list(windowId, command, target, signal);
-      }
-      for (const [key, review] of reviews) if (review.expires <= options.now()) reviews.delete(key);
-      if (command.kind === "review-browser-credential") {
-        if (reviews.size >= 32)
-          return browserCredentialRefusal("limit", "Finish or cancel another item review first.");
-        const answer = await readMetadata(command.item);
-        const after = await currentTarget(windowId, command, true, signal);
-        if (after.kind === "browser-credential-refused") return after;
-        if (!same(after.target, target)) return stale();
-        if (answer.status !== "described") return metadataRefusal(answer.status);
-        if (!answer.metadata.websiteOrigins.includes(target.topOrigin))
-          return browserCredentialRefusal(
-            "site-mismatch",
-            "This exact HTTPS site and port are not saved on the selected item.",
-          );
-        if (reviews.size >= 32)
-          return browserCredentialRefusal("limit", "Finish another item review first.");
-        const reviewId = options.uuid();
-        const expires = options.now() + 3 * 60 * 1000;
-        reviews.set(reviewId, { windowId, target, metadata: answer.metadata, expires });
-        return decodeBrowserCredentialResult({
-          kind: "browser-credential-review",
-          reviewId,
-          target,
-          metadata: answer.metadata,
-          expiresAt: new Date(expires).toISOString(),
-        });
-      }
-      const review = reviews.get(command.reviewId);
-      if (review === undefined || review.expires <= options.now())
-        return browserCredentialRefusal("expired", "The item review expired. Review it again.");
-      if (String(review.windowId) !== String(windowId) || !same(review.target, target))
-        return stale();
-      if (target.profile.kind === "private" && command.scope !== "task")
-        return browserCredentialRefusal(
-          "unsupported",
-          "A Private page permits only this task and context.",
-        );
-      if (grants.size >= 64)
-        return browserCredentialRefusal("limit", "Revoke an existing login permission first.");
-      const answer = await readMetadata(review.metadata.item);
-      const after = await currentTarget(windowId, command, true, signal);
-      if (after.kind === "browser-credential-refused") return after;
-      if (
-        !same(after.target, target) ||
-        !same(review.target, target) ||
-        reviews.get(command.reviewId) !== review
-      )
-        return stale();
-      if (answer.status !== "described") return metadataRefusal(answer.status);
-      if (review.expires <= options.now() || !same(answer.metadata, review.metadata))
-        return stale();
-      if (grants.size >= 64)
-        return browserCredentialRefusal("limit", "Revoke an existing login permission first.");
-      const now = options.now();
-      const grant = decodeBrowserCredentialGrant({
-        kind: "browser-credential-grant",
-        grantId: options.uuid(),
-        hostSessionId,
-        metadata: answer.metadata,
-        target,
-        scope:
-          command.scope === "project"
-            ? { kind: "project", projectId: target.projectId }
-            : {
-                kind: "task",
-                projectId: target.projectId,
-                threadId: target.threadId,
-                contextId: target.contextId,
-              },
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + BROWSER_CREDENTIAL_GRANT_MAX_MS).toISOString(),
-      });
-      try {
-        options.record({ name: "browser-credential.granted", grant, windowId });
-      } catch {
-        return browserCredentialRefusal(
-          "journal-unavailable",
-          "The permission could not be recorded, so nothing was allowed.",
-        );
-      }
-      reviews.delete(command.reviewId);
-      // The dialog replaces its list with this answer, so returning only the new
-      // grant hid earlier permissions (and their revoke controls) that stay active.
-      // Earlier grants were checked by the last permission read; the next read
-      // revalidates every one of them against the broker again.
-      const earlier = [...grants.values()].filter((existing) =>
-        browserCredentialGrantMatches(existing, target, hostSessionId, now),
-      );
-      grants.set(grant.grantId, grant);
-      return { kind: "browser-credential-grants", grants: [grant, ...earlier] };
+      const result = await answer(windowId, command, caller, signal);
+      return caller.deviceSession === undefined ? result : pageSiteOnly(result);
     },
   };
 }

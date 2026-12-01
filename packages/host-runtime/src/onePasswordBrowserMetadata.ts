@@ -85,21 +85,11 @@ export async function readOnePasswordBrowserMetadata(
       ) ||
       typeof value.version !== "number" ||
       !Number.isSafeInteger(value.version) ||
-      value.version < 1 ||
-      !Array.isArray(value.urls) ||
-      value.urls.length < 1 ||
-      value.urls.length > 8
+      value.version < 1
     )
       return { status: "uncertain" };
-    const origins: string[] = [];
-    for (const website of value.urls) {
-      if (!record(website) || typeof website.href !== "string" || website.href.length > 2048)
-        return { status: "uncertain" };
-      const url = new URL(website.href);
-      if (url.protocol !== "https:" || url.username !== "" || url.password !== "")
-        return { status: "uncertain" };
-      origins.push(url.origin);
-    }
+    const origins = savedWebsiteOrigins(value.urls);
+    if (origins === undefined) return { status: "uncertain" };
     // Item JSON may contain concealed field values. Only these named metadata
     // fields cross the adapter boundary; raw JSON and diagnostics are discarded.
     return {
@@ -112,11 +102,34 @@ export async function readOnePasswordBrowserMetadata(
       },
       title: value.title.trim(),
       version: value.version,
-      websiteOrigins: [...new Set(origins)],
+      websiteOrigins: origins,
     };
   } catch {
     return { status: "uncertain" };
   }
+}
+
+/**
+ * The exact origins of an item's saved websites, or undefined when it has none,
+ * more than eight, or one that is not a plain HTTPS address. Such an item is
+ * refused as uncertain rather than reviewed on the addresses that did parse.
+ */
+export function savedWebsiteOrigins(urls: unknown): ReadonlyArray<string> | undefined {
+  if (!Array.isArray(urls) || urls.length < 1 || urls.length > 8) return undefined;
+  const origins: string[] = [];
+  for (const website of urls) {
+    if (!record(website) || typeof website.href !== "string" || website.href.length > 2048)
+      return undefined;
+    let url: URL;
+    try {
+      url = new URL(website.href);
+    } catch {
+      return undefined;
+    }
+    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return undefined;
+    origins.push(url.origin);
+  }
+  return [...new Set(origins)];
 }
 
 function record(value: unknown): value is Record<string, unknown> {

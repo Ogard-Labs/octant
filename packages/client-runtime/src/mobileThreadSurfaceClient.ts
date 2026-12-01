@@ -6,6 +6,11 @@ import type { ToolActionAuthority } from "@octant/contracts";
 import type { BrowserViewportPoint } from "@octant/contracts/browser-automation";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { PairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
+import {
+  BrowserCredentialResult,
+  decodeBrowserCredentialCommand,
+  type BrowserCredentialCommand,
+} from "@octant/contracts/browser-credential-use";
 import { createAppleToolchainClient, type AppleToolchainClient } from "./appleToolchainClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
@@ -250,6 +255,37 @@ export async function handBackMobileBrowserSurface(input: {
     await decodeSnapshot(response, "Could not hand the Browser page back."),
     input.authority,
   );
+}
+
+/**
+ * One Login permission command for the page this phone holds: list the saved
+ * logins for its site, review one, allow or revoke it, and the fill steps.
+ * The host answers only a phone that acts as the person and holds the page,
+ * and types the value into the page itself, so no value comes back here.
+ */
+export async function manageMobileBrowserCredentialUse(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly command: BrowserCredentialCommand;
+  readonly signal?: AbortSignal;
+}): Promise<BrowserCredentialResult> {
+  const response = await input.transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/browser/credential-use",
+    body: JSON.stringify(decodeBrowserCredentialCommand(input.command)),
+    contentType: "application/json",
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
+  if (response.status === 401 || response.status === 403)
+    throw new MobileInboxFailure(
+      "rejected",
+      "Only your own phone holding this page can use a saved login.",
+    );
+  if (!response.ok) throw new MobileInboxFailure("unavailable", "Saved logins are unavailable.");
+  try {
+    return decodeHostAnswer(BrowserCredentialResult)(await response.json());
+  } catch {
+    throw new MobileInboxFailure("unavailable", "Saved logins are unavailable.");
+  }
 }
 
 /** Adapt a mobile remote transport for paired Browser frame streaming and touch/key input. */

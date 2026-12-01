@@ -32,7 +32,9 @@ import {
   decodeSecretStoreBrowseResult,
 } from "@octant/contracts/secret-stores";
 import {
+  decodeBrowserCredentialCandidateList,
   decodeBrowserCredentialMetadata,
+  type BrowserCredentialCandidateList,
   type BrowserCredentialItem,
   type BrowserCredentialMetadata,
   decodeBrowserCredentialHostResult,
@@ -52,6 +54,11 @@ export type BrowserMetadataAnswer =
         | "uncertain"
         | "changed";
     };
+
+/** Saved logins for one page's site: names and ids, or why the store gave none. */
+export type BrowserCandidatesAnswer =
+  | ({ readonly status: "listed" } & BrowserCredentialCandidateList)
+  | { readonly status: "locked" | "unavailable" | "not-linked" | "changed" };
 
 const MAX_BROWSE_REPLY_BYTES = 2 * 1024 * 1024;
 
@@ -160,6 +167,7 @@ export interface SecretStoreBrokerClient {
     command: BrowserCredentialHostCommand,
   ) => Promise<BrowserCredentialHostResult>;
   readonly browserMetadata?: (item: BrowserCredentialItem) => Promise<BrowserMetadataAnswer>;
+  readonly browserCandidates?: (origin: string) => Promise<BrowserCandidatesAnswer>;
   readonly commandUse?: (
     request: CommandCredentialHostRequest,
   ) => Promise<CommandCredentialHostResult>;
@@ -460,6 +468,26 @@ export function makeSecretStoreBrokerClient(
         status === "not-linked" ||
         status === "uncertain" ||
         status === "changed"
+        ? { status }
+        : { status: "unavailable" };
+    },
+    browserCandidates: async (origin) => {
+      const answer = await post(
+        "browser-candidates",
+        { store: "onepassword", origin },
+        undefined,
+        64 * 1024,
+      );
+      if (answer?.status === "listed") {
+        try {
+          const { status: _status, ...value } = answer;
+          return { status: "listed", ...decodeBrowserCredentialCandidateList(value) };
+        } catch {
+          return { status: "unavailable" };
+        }
+      }
+      const status = answer?.status;
+      return status === "locked" || status === "not-linked" || status === "changed"
         ? { status }
         : { status: "unavailable" };
     },

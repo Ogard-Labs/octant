@@ -608,11 +608,24 @@ export function createBrowserAutomationRouteHandler(
         );
       }
       if (url.pathname === "/api/browser/credential-use") {
-        if (callerKind !== "local-window" || !isLoopbackHostname(url.hostname))
+        // A local window, or a device that acts as the person (paired by the
+        // person at Full, or an owner device this host honors) and holds the
+        // page. A narrower device, any other hub member and an agent grant
+        // never reach the service. The host fills the page itself, so no value
+        // reaches a device; linking or unlocking the store stays at a window.
+        const device = pairedActor();
+        const atWindow = callerKind === "local-window" && isLoopbackHostname(url.hostname);
+        if (
+          !atWindow &&
+          (device === undefined ||
+            device.principalKind !== "person-paired-device" ||
+            device.isAgentGrant === true)
+        )
           return failure(
             {
               category: "unauthorized",
-              message: "Login permission requires a local window on this computer.",
+              message:
+                "Login permission requires a window on this computer or your own device holding the page.",
             },
             403,
             origin,
@@ -623,13 +636,34 @@ export function createBrowserAutomationRouteHandler(
             503,
             origin,
           );
+        const command = decodeBrowserCredentialCommand(decoded.value);
+        if (device === undefined)
+          return success(
+            decodeBrowserCredentialResult(
+              await dependencies.credentialUse.execute(windowId, command, request.signal),
+            ),
+            origin,
+          );
+        if (
+          dependencies.pairedBrowserControl?.holdsPage(device, command.contextId) !== true ||
+          !device.current()
+        )
+          return success(
+            decodeBrowserCredentialResult({
+              kind: "browser-credential-refused",
+              reason: "hold-required",
+              message: "Take over this page from this device before using a saved login.",
+            }),
+            origin,
+          );
         return success(
           decodeBrowserCredentialResult(
-            await dependencies.credentialUse.execute(
-              windowId,
-              decodeBrowserCredentialCommand(decoded.value),
-              request.signal,
-            ),
+            await dependencies.credentialUse.execute(windowId, command, request.signal, {
+              actor,
+              ...(flowSessionFingerprint === undefined
+                ? {}
+                : { deviceSession: flowSessionFingerprint }),
+            }),
           ),
           origin,
         );

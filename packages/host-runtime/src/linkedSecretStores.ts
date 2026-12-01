@@ -34,6 +34,10 @@ import {
   type BrowserItemMetadata,
 } from "./onePasswordBrowserMetadata";
 import {
+  listOnePasswordBrowserCandidates,
+  type BrowserCandidates,
+} from "./onePasswordBrowserCandidates";
+import {
   MAX_ONE_PASSWORD_LIST_BYTES,
   onePasswordBrowseArguments,
   readOnePasswordBrowse,
@@ -82,6 +86,8 @@ export interface LinkedSecretStoreAdapter {
   /** The names one step lists, and never anything an item holds. */
   readonly browse?: (step: SecretStoreBrowseStep) => Promise<SecretStoreBrowseResult>;
   readonly browserMetadata?: (item: BrowserCredentialItemPin) => Promise<BrowserItemMetadata>;
+  /** The names and ids of Login items saved for one exact HTTPS origin, never anything they hold. */
+  readonly browserCandidates?: (origin: string) => Promise<BrowserCandidates>;
   readonly consumeBrowserCredential?: (
     metadata: Omit<Extract<BrowserItemMetadata, { readonly status: "described" }>, "status">,
     consume: (values: BrowserCredentialValues) => Promise<void>,
@@ -138,6 +144,11 @@ export interface LinkedSecretStores {
     | Exclude<BrowserItemMetadata, { readonly status: "described" }>
     | { readonly status: "not-linked" | "changed" }
   >;
+  /** Lists saved logins for a Browser page's site. Fails closed when the store is not linked. */
+  readonly browserCandidates?: (
+    kind: LinkedSecretStoreKind,
+    origin: string,
+  ) => Promise<BrowserCandidates | { readonly status: "not-linked" | "changed" }>;
 }
 
 /**
@@ -372,6 +383,16 @@ export function makeOnePasswordAdapter(
         timeoutMs,
       });
     },
+    browserCandidates: async (origin) => {
+      const file = await executable();
+      if (file === undefined) return { status: "unavailable" };
+      return listOnePasswordBrowserCandidates(origin, {
+        executable: file,
+        run,
+        env: environment(),
+        timeoutMs,
+      });
+    },
     consumeBrowserCredential: async (metadata, consume) => {
       const file = await executable();
       if (file === undefined) return { status: "unavailable" };
@@ -588,6 +609,19 @@ export function makeLinkedSecretStores(options: LinkedSecretStoresOptions): Link
       return result.status === "described"
         ? { ...result, storeRevision: `${browserSession}:${revision}:${before.linkedAt}` }
         : result;
+    },
+    browserCandidates: async (kind, origin) => {
+      const adapter = adapterFor(kind);
+      if (adapter?.browserCandidates === undefined) return { status: "unavailable" };
+      const before = (await load()).stores[kind];
+      if (before === undefined) return { status: "not-linked" };
+      const revision = browserRevision;
+      const result = await adapter.browserCandidates(origin);
+      const after = (await load()).stores[kind];
+      // An unlink or relink while it listed must not show what the person closed off.
+      return after?.linkedAt === before.linkedAt && revision === browserRevision
+        ? result
+        : { status: "changed" };
     },
     isValidReference: (kind, reference) => adapterFor(kind)?.isValidReference(reference) ?? false,
     read: async (kind, reference) => {

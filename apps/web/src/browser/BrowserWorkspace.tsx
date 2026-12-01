@@ -2193,6 +2193,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             client={props.client}
             context={credentialContext}
             held={snapshot.waitingForPerson !== undefined}
+            // Typing an item's ids is a fallback at a window; a paired browser
+            // holding the page picks from the list alone.
+            offersTypedIds={pairedLease === undefined}
             openRequest={credentialRequest}
             profile={snapshot.context.policy.profile ?? { kind: "private" }}
             restoreFocus={moreTrigger}
