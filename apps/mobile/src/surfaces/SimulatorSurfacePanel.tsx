@@ -16,7 +16,12 @@ import {
   listMobileThreadDirectory,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { LOCAL_TOOL_HOST_ID, type CodeThread, type DeviceAccessLevel } from "@octant/contracts";
+import {
+  decodeAppleActionRequest,
+  LOCAL_TOOL_HOST_ID,
+  type CodeThread,
+  type DeviceAccessLevel,
+} from "@octant/contracts";
 import type {
   AppleActionRequest,
   AppleRuntimeSnapshot,
@@ -311,8 +316,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
   });
 
   const send = useCallback(
-    async (intent: SimulatorInputIntent, approvalId?: string) => {
-      if (shownId === undefined) return false;
+    async (request: AppleActionRequest) => {
       // Inputs land in the order they were made.
       const previous = inputFlight.current;
       let release = () => {};
@@ -323,16 +327,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       setBusy(true);
       setMessage(undefined);
       try {
-        const evidence = await client.execute(
-          simulatorActionRequest({
-            scope,
-            simulatorId: shownId,
-            intent,
-            actionId: globalThis.crypto.randomUUID(),
-            correlationId: globalThis.crypto.randomUUID(),
-            ...(approvalId === undefined ? {} : { approvalId }),
-          }),
-        );
+        const evidence = await client.execute(request);
         if (evidence.outcome !== "succeeded") {
           setMessage("The Mac could not do that on the Simulator.");
           return false;
@@ -346,7 +341,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         release();
       }
     },
-    [client, scope, shownId],
+    [client],
   );
 
   const sendInput = (intent: Exclude<SimulatorInputIntent, { readonly kind: "open-input" }>) => {
@@ -355,23 +350,31 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       setMessage(access.reason);
       return;
     }
-    void send(intent);
+    if (shownId === undefined) return;
+    void send(
+      simulatorActionRequest({
+        scope,
+        simulatorId: shownId,
+        intent,
+        actionId: globalThis.crypto.randomUUID(),
+        correlationId: globalThis.crypto.randomUUID(),
+      }),
+    );
   };
 
   const allowInput = useCallback(async () => {
     if (requestApproval === undefined || shownId === undefined) return;
     setMessage(undefined);
+    const asked = simulatorActionRequest({
+      scope,
+      simulatorId: shownId,
+      intent: { kind: "open-input" },
+      actionId: globalThis.crypto.randomUUID(),
+      correlationId: globalThis.crypto.randomUUID(),
+    });
     let approvalId: string | undefined;
     try {
-      approvalId = await requestApproval(
-        simulatorActionRequest({
-          scope,
-          simulatorId: shownId,
-          intent: { kind: "open-input" },
-          actionId: globalThis.crypto.randomUUID(),
-          correlationId: globalThis.crypto.randomUUID(),
-        }),
-      );
+      approvalId = await requestApproval(asked);
     } catch {
       approvalId = undefined;
     }
@@ -379,7 +382,12 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       setMessage("Nothing ran, because it wasn't approved.");
       return;
     }
-    if (await send({ kind: "open-input" }, approvalId)) {
+    // The approval is bound to the request's ids as well as its action, so
+    // the request that runs is the one confirmed; one with new ids would be
+    // refused.
+    if (
+      await send(decodeAppleActionRequest({ ...asked, approval: { kind: "approved", approvalId } }))
+    ) {
       rememberedGrants.current.set(shownId, Date.now() + APPLE_INPUT_GRANT_MS);
       setGrantEpoch(Date.now());
     }

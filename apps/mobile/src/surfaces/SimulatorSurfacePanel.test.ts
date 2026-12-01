@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import type { ProviderExecutionPolicy } from "@octant/contracts";
+import type { AppleActionRequest, ProviderExecutionPolicy } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { SimulatorSurfacePanel } from "./SimulatorSurfacePanel";
 
@@ -203,6 +203,7 @@ async function settle() {
 async function mount(
   transport: MobileRemoteTransport,
   executionPolicy: ProviderExecutionPolicy,
+  requestApproval?: (request: AppleActionRequest) => Promise<string | undefined>,
 ): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -223,6 +224,7 @@ async function mount(
             executionPolicy,
           } as never,
           transport,
+          ...(requestApproval === undefined ? {} : { requestApproval }),
         }),
       ),
     );
@@ -346,6 +348,23 @@ describe("a Code thread's Simulator on the phone", () => {
 
     expect(byTestId(container, "mobile-simulator-surface-message")?.textContent).toBe(reason);
     expect(host.actions).toEqual([]);
+  });
+
+  it("runs the very Allow input the person approved, with the approval it was given", async () => {
+    const host = createHost();
+    const approvalId = "a1000000-0000-4000-8000-0000000000aa";
+    const confirmed: AppleActionRequest[] = [];
+    const container = await mount(host.transport, "approval-gated", async (request) => {
+      confirmed.push(request);
+      return approvalId;
+    });
+
+    await click(byTestId(container, "mobile-simulator-surface-allow-input"));
+
+    // The approval is bound to the action's ids, so the request that runs is
+    // the one confirmed, not a new one.
+    expect(confirmed).toHaveLength(1);
+    expect(host.actions).toEqual([{ ...confirmed[0], approval: { kind: "approved", approvalId } }]);
   });
 
   it("lets input ride a live grant the host already opened", async () => {
