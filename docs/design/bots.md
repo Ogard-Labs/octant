@@ -15,7 +15,8 @@ slice moves its rules into them and into
 
 Scope hold: bots take no new scope until
 [the Full access rule](../architecture.md#security-and-authority) is built
-(maintainer request, 2026-11-12).
+(maintainer request, 2026-11-12). Navigator's own panel and its face on the
+rail, the first step below, are not held (maintainer request, 2026-12-01).
 
 ## 1. Requirements
 
@@ -760,25 +761,35 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
 
 ### Codebase deltas
 
-| Where code and this design differ                                                                                                   | Ruling                                                                                |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in a dialog.                  | Code migrates in slice 1 (D-2).                                                       |
-| Zen's assistant tools are contributed to Chat threads only (`contributeChatTools` in `apps/server/src/wiring/zen.ts`).              | Code migrates in slice 1: contributed to the Navigator Work conversation too.         |
-| Work Projects are bound to a folder a person picks.                                                                                 | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).               |
-| Routines' `same-thread` target is one-shot only.                                                                                    | Code migrates in slice 3 (D-3).                                                       |
-| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network. | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.          |
-| Browser profiles are Private, Project and Personal Electron partitions.                                                             | Slice 5 adds a Bot profile that lives in the bot's volume.                            |
-| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                        | Slice 6 adds per-login grants (D-8, D-9).                                             |
-| The remote web shell does not serve the desktop sidebar or rail.                                                                    | Slice 7 serves the rail bots and the list.                                            |
-| The phone cannot answer approvals.                                                                                                  | Slices 7 and 8 let paired devices answer bot cards (D-13); threads keep today's rule. |
-| Full access never prompts (Architecture, Guardrail levels).                                                                         | Already exception 5 of the Full access rule (D-20).                                   |
-| Browser site approvals and the per-app first-action ask apply at every level.                                                       | Slice 5 waives both inside a bot's own desktop (D-16).                                |
-| The Browser's attended login fill asks per use.                                                                                     | Slice 6: a bot's given login fills without asking on its sites (D-15).                |
-| Routine targets limit file-arrival and integration-event triggers; Full access routines need an opt-in.                             | Slice 3 (D-18).                                                                       |
-| The Work mode can be turned off, which hides Work.                                                                                  | Slice 1 exempts bot homes (D-19).                                                     |
-| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                | Slice 4 adds an engine port (D-23).                                                   |
+| Where code and this design differ                                                                                                                                                   | Ruling                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in its own panel at the window's right edge, or a popover in a narrow window. | Code migrates in slice 1 (D-2).                                                       |
+| Zen's assistant tools are contributed to Chat threads only (`contributeChatTools` in `apps/server/src/wiring/zen.ts`).                                                              | Code migrates in slice 1: contributed to the Navigator Work conversation too.         |
+| Work Projects are bound to a folder a person picks.                                                                                                                                 | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).               |
+| Routines' `same-thread` target is one-shot only.                                                                                                                                    | Code migrates in slice 3 (D-3).                                                       |
+| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                                                 | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.          |
+| Browser profiles are Private, Project and Personal Electron partitions.                                                                                                             | Slice 5 adds a Bot profile that lives in the bot's volume.                            |
+| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                                                                        | Slice 6 adds per-login grants (D-8, D-9).                                             |
+| The remote web shell does not serve the desktop sidebar or rail.                                                                                                                    | Slice 7 serves the rail bots and the list.                                            |
+| The phone cannot answer approvals.                                                                                                                                                  | Slices 7 and 8 let paired devices answer bot cards (D-13); threads keep today's rule. |
+| Full access never prompts (Architecture, Guardrail levels).                                                                                                                         | Already exception 5 of the Full access rule (D-20).                                   |
+| Browser site approvals and the per-app first-action ask apply at every level.                                                                                                       | Slice 5 waives both inside a bot's own desktop (D-16).                                |
+| The Browser's attended login fill asks per use.                                                                                                                                     | Slice 6: a bot's given login fills without asking on its sites (D-15).                |
+| Routine targets limit file-arrival and integration-event triggers; Full access routines need an opt-in.                                                                             | Slice 3 (D-18).                                                                       |
+| The Work mode can be turned off, which hides Work.                                                                                                                                  | Slice 1 exempts bot homes (D-19).                                                     |
+| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                                                                | Slice 4 adds an engine port (D-23).                                                   |
 
 ### Change log
+
+- 2026-12-01: first step built on Navigator (maintainer request: Navigator
+  should look and feel like a home base beside the work and be the first step
+  towards bots, opening as a popup, or to the right in its own panel, and
+  leaving the sidebar and rail alone). Navigator opens in its own panel at the
+  window's right edge, beside the thread and its dock (a popover in a window
+  narrower than 1280px), and stays mounted while closed. Its rail face is
+  round and carries FR-11's status words for Navigator alone: the count of its
+  asks for needs you, then working, failed and unread, one at a time in that
+  order, each in its accessible name (NFR-8). Slices 1 and 2 stay Planned.
 
 - 2026-11-08: plan review (S7): less friction and parity. D-15 to D-24;
   D-9, D-11, D-12 and D-14 superseded; FR-27 to FR-30 and slices 11 to 13

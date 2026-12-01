@@ -19,6 +19,8 @@ import { TILE_ICONS, type SidebarTile, type SidebarTileId } from "./SidebarCount
 import { navigationIcon } from "./SidebarNavigation";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
+import { botAccessibleName, type BotActivity } from "../bots/botStatus";
+import { BotStatusMark } from "../bots/BotStatusMark";
 
 export interface SidebarRailProject {
   readonly unread?: boolean;
@@ -44,13 +46,13 @@ export interface SidebarRailProps {
   readonly modes: ReadonlyArray<OctantMode>;
   readonly onSelectMode: (mode: VisibleMode) => void;
   /**
-   * Navigator, the first bot, which leads the rail. `asks` counts what it is
-   * waiting on the person to answer.
+   * Navigator, the first bot, which leads the rail. Its icon opens and closes
+   * Navigator's own panel, and its face says what Navigator is doing.
    */
   readonly navigator?: {
-    readonly onOpen: () => void;
-    readonly active: boolean;
-    readonly asks: number;
+    readonly onToggle: () => void;
+    readonly open: boolean;
+    readonly activity: BotActivity;
   };
   /** The way back to the mode's start screen, first among the places. */
   readonly home?: { readonly onOpen: () => void; readonly active: boolean };
@@ -221,17 +223,15 @@ export function SidebarRail(props: SidebarRailProps) {
           )}
           {props.navigator === undefined ? null : (
             <RailButton
-              active={props.navigator.active}
-              badge={props.navigator.asks}
+              badge={props.navigator.activity.asks}
+              expanded={props.navigator.open}
               icon={Compass}
               item="navigator"
-              label={
-                props.navigator.asks === 0
-                  ? "Navigator"
-                  : `Navigator, ${String(props.navigator.asks)} waiting for you`
-              }
-              onSelect={props.navigator.onOpen}
-            />
+              label={botAccessibleName("Navigator", props.navigator.activity)}
+              onSelect={props.navigator.onToggle}
+            >
+              <BotStatusMark activity={props.navigator.activity} />
+            </RailButton>
           )}
           {props.home === undefined ? null : (
             <RailButton
@@ -354,6 +354,8 @@ function RailButton(props: {
   readonly icon?: IconComponent;
   readonly badge?: number;
   readonly active?: boolean;
+  /** For a control that opens and closes a panel: whether it is open. */
+  readonly expanded?: boolean;
   readonly onSelect?: () => void;
   /** The key that does the same, drawn as a key cap in the label. */
   readonly shortcut?: string | undefined;
@@ -374,6 +376,7 @@ function RailButton(props: {
     >
       <OctantButton
         aria-current={props.active === true ? "page" : undefined}
+        aria-expanded={props.expanded}
         aria-label={props.label}
         className="sidebar-rail__button window-no-drag hover:no-underline"
         data-rail-item={props.item}

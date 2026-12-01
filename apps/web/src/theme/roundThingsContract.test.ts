@@ -43,6 +43,10 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".user-avatar",
   // The rail's account face is the avatar's hover and focus ring.
   ".rail-account, .rail-account__face",
+  // Navigator, the first bot, wears a face as the person does: round on the
+  // rail and at the head of its panel.
+  '.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face',
+  ".navigator-panel__face",
   ".skeleton-circle",
   ".canvas-mockup__avatar",
   ".provider-glyph--monogram",

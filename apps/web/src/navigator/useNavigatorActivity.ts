@@ -1,0 +1,42 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { NavigatorConversationActivity } from "./NavigatorPanel";
+
+export interface NavigatorActivity {
+  readonly replying: boolean;
+  readonly failed: boolean;
+  /** A reply ended while Navigator was closed, and it has not been opened since. */
+  readonly unread: boolean;
+  /** What Navigator's conversation reports; `undefined` when it stops being followed. */
+  readonly note: (activity: NavigatorConversationActivity | undefined) => void;
+}
+
+/**
+ * What Navigator's face on the rail says besides its asks: a reply on its way,
+ * a reply that failed, and one that arrived while Navigator was closed.
+ *
+ * Only a reply this window saw end counts as arrived. A conversation that
+ * stops being followed mid-reply, as the popover's does when it closes, says
+ * nothing about whether the reply came.
+ */
+export function useNavigatorActivity(open: boolean): NavigatorActivity {
+  const [reported, setReported] = useState<NavigatorConversationActivity>({
+    replying: false,
+    failed: false,
+  });
+  const [unread, setUnread] = useState(false);
+  const openNow = useRef(open);
+  openNow.current = open;
+  const wasReplying = useRef(false);
+  useEffect(() => {
+    if (open) setUnread(false);
+  }, [open]);
+  const note = useCallback((activity: NavigatorConversationActivity | undefined) => {
+    if (activity !== undefined && wasReplying.current && !activity.replying && !openNow.current) {
+      setUnread(true);
+    }
+    const next = activity ?? { replying: false, failed: false };
+    wasReplying.current = next.replying;
+    setReported(next);
+  }, []);
+  return { replying: reported.replying, failed: reported.failed, unread, note };
+}

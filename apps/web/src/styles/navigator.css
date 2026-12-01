@@ -23,6 +23,27 @@
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
 }
 
+/* Navigator's face beside its name: the first bot's mark on a round tile in
+   the accent's wash, as a person's picture sits beside their name. */
+.navigator-panel__identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.navigator-panel__face {
+  display: inline-flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--oct-radius-pill);
+  background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
+  color: var(--oct-accent);
+}
+
 /* The dialog's own title size is for a dialog about one question; here the
    title is a pane's name over a conversation. */
 .navigator-panel__header h2 {

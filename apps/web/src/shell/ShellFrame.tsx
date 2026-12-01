@@ -45,6 +45,13 @@ export interface ShellFrameProps {
   /** The icon rail stands beside the open sidebar, in its own column. */
   readonly sidebarRailBeside?: boolean;
   readonly projectsSidebarOpen?: boolean;
+  /**
+   * Navigator's own panel, in a column at the window's right edge beside the
+   * workspace. It stays mounted while closed, so `navigatorPanelOpen` is what
+   * gives it the column.
+   */
+  readonly navigatorPanel?: ReactNode;
+  readonly navigatorPanelOpen?: boolean;
   readonly sidebarResizable: boolean;
   readonly sidebarVibrancyMode?: SidebarVibrancyMode;
   readonly sidebarWidth: number;
@@ -275,8 +282,8 @@ export function ShellFrame(props: ShellFrameProps) {
               }${
                 props.sidebarCollapsed && props.sidebarRail === true ? " shell--sidebar-rail" : ""
               }${props.sidebarRailBeside === true ? " shell--rail-beside" : ""}${props.projectsSidebarOpen ? " shell--projects-sidebar-open" : ""}${
-                props.backdrop === undefined ? "" : " shell--app-backdrop"
-              }${
+                props.navigatorPanelOpen === true ? " shell--navigator-open" : ""
+              }${props.backdrop === undefined ? "" : " shell--app-backdrop"}${
                 props.backdrop !== undefined && props.backdropCoversSidebar === true
                   ? " shell--app-backdrop-sidebar"
                   : ""
@@ -389,6 +396,7 @@ export function ShellFrame(props: ShellFrameProps) {
             >
               {props.workspace}
             </div>
+            {props.navigatorPanel}
           </>
         )}
         {props.children}

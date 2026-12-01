@@ -4163,6 +4163,65 @@ describe("App", () => {
     expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
   });
 
+  it("opens Navigator in its own panel beside the work in a wide window, and keeps its place when closed", async () => {
+    const user = userEvent.setup();
+    const opened = { count: 0 };
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query === "(min-width: 1280px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      render(
+        <App
+          codeClient={codes()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          navigatorAssistantClient={navigatorAssistantClient(opened)}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
+        />,
+      );
+
+      const pane = await screen.findByRole("region", {
+        name: "Workspace pane: Controller foundation",
+      });
+      await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+
+      const navigator = await screen.findByRole("region", { name: "Navigator" });
+      expect(navigator).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull();
+      // Beside the work, not over it: the pane stays reachable, and the
+      // sidebar keeps its place.
+      expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
+        pane,
+      );
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
+      expect(document.querySelector(".shell-frame")).toHaveClass("shell--navigator-open");
+      await waitFor(() => expect(opened.count).toBe(1));
+
+      await user.click(within(navigator).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
+      expect(document.querySelector(".shell-frame")).not.toHaveClass("shell--navigator-open");
+
+      await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+      expect(await screen.findByRole("region", { name: "Navigator" })).toBe(navigator);
+      // It only hid, so its conversation was not opened a second time.
+      expect(opened.count).toBe(1);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
     const user = userEvent.setup();
     const betaMemory = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();

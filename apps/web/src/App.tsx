@@ -180,6 +180,7 @@ import { ThreadActivityRevisionsContext } from "./polling/ThreadActivityRevision
 import type {
   CodeOperationId,
   NativeHarnessFollowUpCreation,
+  NavigatorAssistantModelRef,
   ProviderInstance,
   VoiceSettings,
 } from "@octant/contracts";
@@ -372,6 +373,7 @@ import {
   useHostWindowActive,
   useHostReportedSidebarVibrancy,
   useNarrowViewport,
+  useNavigatorPanelViewport,
   useSidebarDrawerViewport,
   useBackgroundImageLibrary,
   usePrefersReducedMotion,
@@ -592,6 +594,8 @@ import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { useNavigatorAsks } from "./navigator/useNavigatorAsks";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
+import { NavigatorSidePanel } from "./navigator/NavigatorSidePanel";
+import { useNavigatorActivity } from "./navigator/useNavigatorActivity";
 import {
   navigatorConfigurationKey,
   useNavigatorAssistant,
@@ -1536,6 +1540,11 @@ function LaunchedShell(
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const navigatorOpener = useRef<HTMLElement | null>(null);
+  // Navigator opens in its own panel at the window's right edge where the
+  // window holds it beside a thread, and as the popover where it does not.
+  const navigatorPanelFits = useNavigatorPanelViewport();
+  const navigatorInPanel = navigatorPanelFits && !isNarrow;
+  const navigatorActivity = useNavigatorActivity(navigatorOpen);
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
   const [requestedAgentView, setRequestedAgentView] = useState<{
@@ -4788,8 +4797,11 @@ function LaunchedShell(
   // Navigator shows a thread or a Settings page by asking this window to; the
   // window leaves Navigator and opens it the way a click would.
   const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) => {
+    // Beside the thread Navigator's panel stays open: what it shows opens next
+    // to it, the way Navigator is meant to be used. The popover covers the
+    // window, so it steps aside.
     if (zen.active) zen.exitZen();
-    else setNavigatorOpen(false);
+    else if (!navigatorInPanel) setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
     else showNavigatorThread(open.mode, open.threadId);
   });
@@ -4832,19 +4844,45 @@ function LaunchedShell(
     }
     // The helpers read the lists named here; nothing else decides when to look again.
   }, [awaitedNavigatorOpen, workNavigation.navigation, codeController.navigation]);
-  // One object per change, so the memoised sidebar does not commit on every
-  // streamed event the window renders for.
-  const navigatorRail = useMemo(
-    () => ({ open: navigatorOpen, asks: navigatorAsks }),
-    [navigatorAsks, navigatorOpen],
-  );
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {
     if (zen.active) void zen.openAssistant();
     else openNavigator();
   };
-  useNavigatorShortcut(openNavigatorHere, navigatorAvailable);
+  // The rail icon and the Navigator chord open and close it, the way one key
+  // shows and hides a panel; a menu row or the command palette only opens it.
+  const toggleNavigatorHere = () => {
+    if (zen.active) void zen.openAssistant();
+    else if (navigatorOpen) closeNavigator();
+    else openNavigator();
+  };
+  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable);
+  // The sidebar is memoised and a streamed reply re-renders this window, so
+  // the rail's Navigator props keep their identity until what they say changes.
+  const toggleNavigatorNow = useRef(toggleNavigatorHere);
+  toggleNavigatorNow.current = toggleNavigatorHere;
+  const toggleNavigator = useCallback(() => toggleNavigatorNow.current(), []);
+  const navigatorRail = useMemo(
+    () => ({
+      open: navigatorOpen,
+      activity: {
+        asks: navigatorAsks,
+        replying: navigatorActivity.replying,
+        failed: navigatorActivity.failed,
+        unread: navigatorActivity.unread,
+      },
+      onToggle: toggleNavigator,
+    }),
+    [
+      navigatorAsks,
+      navigatorActivity.failed,
+      navigatorActivity.replying,
+      navigatorActivity.unread,
+      navigatorOpen,
+      toggleNavigator,
+    ],
+  );
   useEffect(() => {
     const settings = chatController.bootstrap?.settings;
     if (settings === undefined) return;
@@ -8305,12 +8343,39 @@ function LaunchedShell(
     setLinearIssuesOpen(true);
   }
   function openNavigator() {
-    // Focus returns to Navigator's own icon where the rail shows one; the
-    // account menu's row is gone by the time the popover closes.
+    // Focus goes back to where the person was: the rail icon they pressed, or
+    // the composer they used the chord in. A menu row is gone by the time
+    // Navigator closes, so then it is Navigator's own icon where the rail
+    // shows one.
+    const active = document.activeElement;
     navigatorOpener.current =
-      document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
-      document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="menu"]') === null
+        ? active
+        : (document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
+          document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item"));
     setNavigatorOpen(true);
+  }
+  function chooseNavigatorModel(defaultProvider: NavigatorAssistantModelRef) {
+    void controller.updateSettings({
+      navigatorAssistant: {
+        ...controller.settings?.navigatorAssistant,
+        defaultProvider,
+      },
+    });
+  }
+  function closeNavigator() {
+    // The popover hands focus back itself. The panel only hides, and focus in
+    // a hidden panel would fall to the page, so it is handed back first.
+    if (navigatorInPanel && document.activeElement?.closest(".navigator-side-panel") != null) {
+      const opener = navigatorOpener.current;
+      (opener?.isConnected === true
+        ? opener
+        : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
+      )?.focus();
+    }
+    setNavigatorOpen(false);
   }
   function renameCodeThread(threadId: string, title: string): void {
     void codeController.renameThread(decodeCodeThreadId(threadId), title);
@@ -10075,6 +10140,27 @@ function LaunchedShell(
                 onSidebarCollapsedChange: (collapsed: boolean) =>
                   setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
               })}
+          {...(navigatorInPanel && navigatorAvailable
+            ? {
+                navigatorPanelOpen: navigatorOpen,
+                navigatorPanel: (
+                  <NavigatorSidePanel
+                    controller={navigatorAssistant}
+                    {...(navigatorConversation === undefined
+                      ? {}
+                      : { conversation: navigatorConversation })}
+                    onActivity={navigatorActivity.note}
+                    onChooseModel={chooseNavigatorModel}
+                    onClose={closeNavigator}
+                    onOpenSettings={(target) => void controller.openSettings(target)}
+                    open={navigatorOpen}
+                  >
+                    {/* Beside the thread a row opens next to Navigator, which stays. */}
+                    {navigatorActiveWork(() => {})}
+                  </NavigatorSidePanel>
+                ),
+              }
+            : {})}
           sidebarCollapsed={presentedSidebarCollapsed}
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
@@ -10412,20 +10498,13 @@ function LaunchedShell(
                   {...(navigatorConversation === undefined
                     ? {}
                     : { conversation: navigatorConversation })}
-                  onChooseModel={(defaultProvider) =>
-                    void controller.updateSettings({
-                      navigatorAssistant: {
-                        ...controller.settings?.navigatorAssistant,
-                        defaultProvider,
-                      },
-                    })
-                  }
+                  onChooseModel={chooseNavigatorModel}
                   onClose={() => setNavigatorOpen(false)}
                   onOpenSettings={(target) => {
                     setNavigatorOpen(false);
                     void controller.openSettings(target);
                   }}
-                  open={navigatorOpen}
+                  open={navigatorOpen && !navigatorInPanel}
                   restoreFocus={navigatorOpener}
                 >
                   {navigatorActiveWork(() => setNavigatorOpen(false))}

@@ -1101,6 +1101,19 @@ dock and the bottom panel) sit in one panel:
 - The application ground lies on the thread's pane under the content, clipped
   to the panel.
 
+**Navigator's panel.** In a window at least 1280px wide Navigator opens in a
+column of its own at the window's right edge, `clamp(340px, 28vw, 440px)`
+wide, under the band. It is a pane by itself: the pane fill, the pane line all
+round at `--oct-radius-md`, 4px from the window's right and bottom edges and
+from the framed panel, whose outline ends before it. The workspace gives it the
+room, so the dock and its Browser stay on screen beside it; the rail and the
+sidebar do not change. Its head starts with Navigator's face, a 28px round tile
+in the accent's 16% wash holding the 16px compass in accent ink. On the rail
+Navigator's face is round too, as the account face is, with a bot's status
+dot (the shared 6px dot) at its lower shoulder and the count of its asks as
+the numeral at the upper one. A narrower window opens Navigator as the
+popover ([Workspace](docs/design/workspace.md)).
+
 **The sidebar.** 280px by default, resizable (180 to 420px,
 `--oct-sidebar-w-min`, `-max`); Settings shares the saved width. Its header row
 is its part of the title rail. Rows are 32px (`--oct-nav-row-h`) on a 12px

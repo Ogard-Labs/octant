@@ -1,3 +1,4 @@
+import type { BotActivity } from "../bots/botStatus";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
 import { EnvironmentFilter } from "./EnvironmentFilter";
@@ -84,8 +85,12 @@ export interface ShellSidebarProps {
   readonly onOpenNavigator: () => void;
   /** False in a window that has no Navigator, so the profile menu does not offer one. */
   readonly navigatorAvailable?: boolean;
-  /** Navigator's own state for its rail icon: whether it is open, and what it waits on. */
-  readonly navigatorRail?: { readonly open: boolean; readonly asks: number };
+  /** Navigator's rail icon: whether its panel is open, what it is doing, and the toggle. */
+  readonly navigatorRail?: {
+    readonly open: boolean;
+    readonly activity: BotActivity;
+    readonly onToggle: () => void;
+  };
   readonly nativeHost?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Opens the App-level thread Search overlay. */
@@ -391,12 +396,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // Above the face, the way the foot reads: what is left, then who it is.
   const railUsage = <RailUsage onOpenUsage={() => props.onOpenSettings({ section: "usage" })} />;
   const railNavigator =
-    props.navigatorAvailable === true
+    props.navigatorAvailable === true && props.navigatorRail !== undefined
       ? {
           navigator: {
-            onOpen: props.onOpenNavigator,
-            active: props.navigatorRail?.open === true,
-            asks: props.navigatorRail?.asks ?? 0,
+            onToggle: props.navigatorRail.onToggle,
+            open: props.navigatorRail.open,
+            activity: props.navigatorRail.activity,
           },
         }
       : {};

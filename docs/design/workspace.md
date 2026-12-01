@@ -3076,21 +3076,29 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation opened
-as an app-wide popover from the account menu, from the command palette's Open
-Navigator, or with its chord, and
-opening it never changes the active Project or thread. The account menu shows
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. In a
+window at least 1280px wide it opens in its own panel at the window's right
+edge, 340px to 440px wide, beside the thread and its dock, which move over to
+make room; the sidebar and the icon rail keep their places, and the window
+stays in use while it is open. In a narrower window it opens as an app-wide
+popover (maintainer request, 2026-12-01: Navigator opens as a popup, or to
+the right in its own panel, and leaves the sidebar and rail alone). It opens
+from its rail icon, the account menu, the command palette's Open Navigator, or
+its chord; the rail icon and the chord close it again. Opening it never
+changes the active Project or thread. The account menu shows
 the Navigator row in every window that has a Navigator, before a model is
-chosen too: the popover then offers the model chooser in place and saves the
-choice as Navigator's default model, and it never picks a model itself. The
-popover shows the conversation with the Chat thread workspace, so a reply
+chosen too: Navigator then offers the model chooser in place and saves the
+choice as its default model, and it never picks a model itself. It
+shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
-other, and **Change model** opens the setting. The popover is one surface: its
-head holds the name and three icon controls (read replies aloud, Change model,
-Close), the thread runs to the popover's edges on the head's inset, and the
-caret starts in the composer. The thread menu is not offered, because
+other, and **Change model** opens the setting. Navigator is one surface: its
+head holds its face (the first bot's compass on a round tile), its name and
+three icon controls (read replies aloud, Change model, Close), the thread runs
+to its edges on the head's inset, and the caret starts in the composer. Closed,
+the panel only hides: its conversation keeps following a reply still on its
+way, and it opens again where it was, the draft in its composer included. The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Under its name
 the head says which model the host has it on, and "Replying…" while a reply is
 on its way. Above the conversation Navigator shows what is waiting and what is
@@ -3122,7 +3130,7 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card, and the window leaves Navigator to show it.
+card. The panel stays open beside what it showed; the popover steps aside.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in
@@ -3792,12 +3800,19 @@ right edge. In the desktop app the traffic lights sit in the title band above
 it, and the sidebar's head, or with the sidebar hidden the window chrome,
 keeps the rest of their width clear. Navigator, the first bot, leads the rail
 in both placements, before Home, in every window that has a Navigator: its
-icon opens Navigator, is the current item while Navigator is open, and takes
-focus back when it closes. When Navigator is waiting on the person to answer
-one of its asks, the icon carries that count as its numeral and says so in its
-name ("Navigator, 2 waiting for you"); the card itself is inside Navigator's
-conversation, and its turn holds until it is answered, so with Navigator
-closed nothing else would say it is waiting (maintainer request, 2026-12-01).
+icon opens and closes Navigator, shows as pressed while Navigator is open (it
+is not a place, so the current place stays marked), and focus goes back to
+where the person was when Navigator closes. Its face is round, as the person's
+own at the rail's foot is, and says what Navigator is doing in the words of
+[Bots](bots.md), one at a time in this order: the count of asks waiting on the
+person as its numeral ("Navigator, 2 waiting for you"), a breathing dot while
+a reply is on its way ("Navigator, replying"), the danger dot after a reply
+failed ("Navigator, reply failed"), and the accent dot for a reply that ended
+while Navigator was closed ("Navigator, new reply"), until Navigator opens. An
+ask's card is inside Navigator's conversation, and its turn holds until it is
+answered, so with Navigator closed nothing else would say it is waiting
+(maintainer request, 2026-12-01). The face shows only what this window saw: a
+reply is new only when the window saw it end.
 Beside the sidebar the rail otherwise
 carries the places only: Home, the Inbox as an icon with its count (under
 Colour the icon takes the Inbox tile's blue; the hover and current fills and
