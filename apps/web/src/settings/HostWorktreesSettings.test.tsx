@@ -108,4 +108,15 @@ describe("HostWorktreesSettings", () => {
     await waitFor(() => expect(removeWorktree).toHaveBeenCalledOnce());
     expect(await screen.findByText("Removed 1 worktree.")).toBeVisible();
   });
+
+  it("reports transport errors during bulk removal separately from worktrees needing a look", async () => {
+    const user = userEvent.setup();
+    const { fake, removeWorktree } = client([]);
+    removeWorktree.mockRejectedValueOnce(new Error("network down"));
+    render(<HostWorktreesSettings client={fake} />);
+    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove worktrees" }));
+    expect(await screen.findByText("Removed 0 worktrees; 1 could not be removed.")).toBeVisible();
+  });
 });

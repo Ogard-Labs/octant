@@ -1730,4 +1730,35 @@ describe("Strict-only messaging and Browser wait limits", () => {
     expect(() => decodeShellSettings({ ...settings, siblingThreadWaitsPerTurn: 0 })).toThrow();
     expect(() => decodeShellSettings({ ...settings, siblingThreadWaitsPerTurn: 33 })).toThrow();
   });
+
+  it("rejects Activity-only project identity fields inside the Projects sidebar row layout", () => {
+    for (const field of ["project-icon", "project-name"] as const) {
+      expect(() =>
+        decodeShellSettings({
+          ...settings,
+          sidebarRowLayouts: {
+            projects: {
+              lines: {
+                top: [
+                  { kind: "field", field: "title", display: "one-line" },
+                  { kind: "field", field },
+                ],
+                middle: [],
+                bottom: [],
+              },
+              rowHeight: "fit",
+            },
+            activity: {
+              lines: {
+                top: [{ kind: "field", field: "title", display: "one-line" }],
+                middle: [],
+                bottom: [],
+              },
+              rowHeight: "fit",
+            },
+          },
+        }),
+      ).toThrow();
+    }
+  });
 });

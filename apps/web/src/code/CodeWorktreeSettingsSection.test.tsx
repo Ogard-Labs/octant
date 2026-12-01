@@ -403,4 +403,50 @@ describe("CodeWorktreeSettingsSection", () => {
     expect(runCleanupNow).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Cleaned up 2 worktrees. Skipped 1.")).toBeVisible();
   });
+
+  it("refuses blank settled-days input instead of saving zero and resets when a selected Project disappears", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const projectA = { id: "10000000-0000-4000-8000-000000000001", name: "Alpha" };
+    const { rerender } = render(
+      <CodeWorktreeSettingsSection
+        codeProjects={[projectA]}
+        onUpdate={update}
+        settings={
+          {
+            ...settings,
+            worktrees: { cleanup: { settledDays: 7 } },
+          } as never
+        }
+      />,
+    );
+    const user = userEvent.setup();
+
+    const settledInput = screen.getByLabelText("Days after settling");
+    await user.clear(settledInput);
+    await user.type(settledInput, "   ");
+    await user.tab();
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.getByText("Days after settling is a whole number from 0 to 365.")).toBeVisible();
+
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Applies to" }),
+      "Alpha",
+    );
+    expect(screen.getByRole("button", { name: "Use its own settings" })).toBeVisible();
+
+    rerender(
+      <CodeWorktreeSettingsSection
+        codeProjects={[]}
+        onUpdate={update}
+        settings={
+          {
+            ...settings,
+            worktrees: { cleanup: { settledDays: 7 } },
+          } as never
+        }
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Use its own settings" })).toBeNull();
+  });
 });

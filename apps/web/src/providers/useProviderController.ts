@@ -1539,10 +1539,13 @@ export function useProviderController(options: ProviderControllerOptions) {
    * (an active session, an address the host won't use, a paired device) shows
    * the host's own message.
    */
-  const changeOutsideHarnessEndpointConfiguration = useCallback(
+  const changeOutsideConfiguration = useCallback(
     (
       instanceId: ProviderInstanceId,
-      configuration: OutsideHarnessEndpointProviderConfiguration,
+      configuration:
+        | OutsideHarnessEndpointProviderConfiguration
+        | OutsideImageProviderConfiguration
+        | OutsideVideoProviderConfiguration,
       credential: TransientProviderCredential,
     ) =>
       queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, () =>
@@ -1557,21 +1560,33 @@ export function useProviderController(options: ProviderControllerOptions) {
           if (
             client === undefined ||
             current === undefined ||
-            instance?.driverKind !== "outside-harness-endpoint"
+            instance?.driverKind !== configuration.kind
           ) {
             return false;
           }
+          const command: ProviderRegistryCommand =
+            configuration.kind === "outside-harness-endpoint"
+              ? {
+                  kind: "change-outside-harness-endpoint-configuration",
+                  instanceId,
+                  expectedVersion: instance.version,
+                  configuration,
+                }
+              : configuration.kind === "outside-image"
+                ? {
+                    kind: "change-outside-image-configuration",
+                    instanceId,
+                    expectedVersion: instance.version,
+                    configuration,
+                  }
+                : {
+                    kind: "change-outside-video-configuration",
+                    instanceId,
+                    expectedVersion: instance.version,
+                    configuration,
+                  };
           try {
-            applyResult(
-              await client.execute({
-                kind: "change-outside-harness-endpoint-configuration",
-                instanceId,
-                expectedVersion: instance.version,
-                configuration,
-              }),
-              current,
-              install,
-            );
+            applyResult(await client.execute(command), current, install);
           } catch (error) {
             await recoverRegistryFailure(error);
             return false;
@@ -1594,6 +1609,30 @@ export function useProviderController(options: ProviderControllerOptions) {
         }),
       ),
     [client, hostBridge, install, recoverRegistryFailure],
+  );
+  const changeOutsideHarnessEndpointConfiguration = useCallback(
+    (
+      instanceId: ProviderInstanceId,
+      configuration: OutsideHarnessEndpointProviderConfiguration,
+      credential: TransientProviderCredential,
+    ) => changeOutsideConfiguration(instanceId, configuration, credential),
+    [changeOutsideConfiguration],
+  );
+  const changeOutsideImageConfiguration = useCallback(
+    (
+      instanceId: ProviderInstanceId,
+      configuration: OutsideImageProviderConfiguration,
+      credential: TransientProviderCredential,
+    ) => changeOutsideConfiguration(instanceId, configuration, credential),
+    [changeOutsideConfiguration],
+  );
+  const changeOutsideVideoConfiguration = useCallback(
+    (
+      instanceId: ProviderInstanceId,
+      configuration: OutsideVideoProviderConfiguration,
+      credential: TransientProviderCredential,
+    ) => changeOutsideConfiguration(instanceId, configuration, credential),
+    [changeOutsideConfiguration],
   );
   const changeOllamaConfiguration = useCallback(
     (instanceId: ProviderInstanceId, configuration: OllamaProviderConfiguration) =>
@@ -2669,6 +2708,8 @@ export function useProviderController(options: ProviderControllerOptions) {
     changeOhMyPiConfiguration,
     changeOllamaConfiguration,
     changeOutsideHarnessEndpointConfiguration,
+    changeOutsideImageConfiguration,
+    changeOutsideVideoConfiguration,
     changeOpenAiCompatibleConfiguration,
     changeOpenAiImageConfiguration,
     changeGeminiImageConfiguration,

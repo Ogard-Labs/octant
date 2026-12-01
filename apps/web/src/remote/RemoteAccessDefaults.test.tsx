@@ -267,4 +267,35 @@ describe("default modes on a browser the host's own person paired", () => {
       "true",
     );
   });
+
+  it("preserves the host's configured external editor when changing the default Code mode", async () => {
+    const { projectClient, workThreadClient, execute } = clients();
+    const codeClient = {
+      bootstrap: async () => ({
+        settings: { ...settings, externalEditor: { kind: "cursor" as const } },
+      }),
+      execute,
+    } as unknown as Pick<CodeClient, "bootstrap" | "execute">;
+    const user = userEvent.setup();
+    render(
+      <RemoteAccessDefaults
+        codeClient={codeClient}
+        connected
+        mode="code"
+        projectClient={projectClient}
+        workThreadClient={workThreadClient}
+      />,
+    );
+
+    const picker = await screen.findByRole("combobox", { name: "Default mode for new threads" });
+    await chooseSelectFieldOption(user, picker, "Auto");
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "update-code-settings",
+          externalEditor: { kind: "cursor" },
+        }),
+      ),
+    );
+  });
 });

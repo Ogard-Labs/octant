@@ -657,6 +657,18 @@ describe("ThreadSubagentsTray", () => {
     expect(screen.queryByText(/Waiting on/)).not.toBeInTheDocument();
     expect(screen.getByText("1 working")).toBeVisible();
   });
+
+  it("transitions cleanly from empty to active subagents without hook-order errors", () => {
+    const runningEntry = { ...entry("a2", "running"), task: "Check contracts" };
+    const { rerender } = render(
+      <SubagentsTray entries={[]} onStop={vi.fn()} onStopAll={vi.fn()} />,
+    );
+    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+
+    rerender(<SubagentsTray entries={[runningEntry]} onStop={vi.fn()} onStopAll={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Agents" })).toBeVisible();
+    expect(screen.getByText("Check contracts")).toBeVisible();
+  });
 });
 
 describe("ObservedChildDetail", () => {

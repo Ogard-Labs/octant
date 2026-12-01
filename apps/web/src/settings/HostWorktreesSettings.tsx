@@ -5,10 +5,11 @@ import type {
   RemoveHostWorktreeResult,
   UnpushedCommit,
 } from "@octant/contracts/disk-cleanup";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatBytes } from "../environment/threadMove/threadMoveSize";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 
@@ -83,13 +84,23 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [asking, setAsking] = useState<Asking>();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (client === undefined) return;
     try {
-      setScan(await client.worktrees());
+      const next = await client.worktrees();
+      if (!mounted.current) return;
+      setScan(next);
       setLoadFailed(false);
     } catch {
+      if (!mounted.current) return;
       setLoadFailed(true);
     }
   }, [client]);
@@ -103,11 +114,14 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
     setScanning(true);
     setMessage(undefined);
     try {
-      setScan(await client.scanWorktrees());
+      const next = await client.scanWorktrees();
+      if (!mounted.current) return;
+      setScan(next);
     } catch {
+      if (!mounted.current) return;
       setMessage("This computer could not be scanned for worktrees.");
     } finally {
-      setScanning(false);
+      if (mounted.current) setScanning(false);
     }
   }
 
@@ -135,7 +149,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
     setMessage(undefined);
     try {
       const result = await attempt(target, confirmedCommits, confirmedRecentActivity);
-      if (result === undefined) return;
+      if (!mounted.current || result === undefined) return;
       if (result.kind === "host-worktree-needs-confirmation") {
         if (result.reason === "unpushed-commits") {
           setAsking({
@@ -156,9 +170,10 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
       if (result.kind === "host-worktree-refused") setMessage(result.message);
       await load();
     } catch {
+      if (!mounted.current) return;
       setMessage("The worktree could not be removed.");
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -168,26 +183,36 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
     setMessage(undefined);
     let removed = 0;
     let kept = 0;
+    let failed = 0;
     try {
       for (const target of targets) {
-        const result = await attempt(target).catch(() => undefined);
+        if (!mounted.current) return;
+        let result: RemoveHostWorktreeResult | undefined;
+        try {
+          result = await attempt(target);
+        } catch {
+          failed += 1;
+          continue;
+        }
         if (
           result?.kind === "host-worktree-removed" ||
           result?.kind === "host-worktree-forgotten"
         ) {
           removed += 1;
+        } else if (result === undefined) {
+          failed += 1;
         } else {
           kept += 1;
         }
       }
-      setMessage(
-        kept === 0
-          ? `Removed ${worktrees(removed)}.`
-          : `Removed ${worktrees(removed)}; ${String(kept)} stayed because they need a look first.`,
-      );
+      if (!mounted.current) return;
+      const parts: Array<string> = [`Removed ${worktrees(removed)}`];
+      if (kept > 0) parts.push(`${String(kept)} stayed because they need a look first`);
+      if (failed > 0) parts.push(`${String(failed)} could not be removed`);
+      setMessage(`${parts.join("; ")}.`);
       await load();
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -289,85 +314,90 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
   return (
     <SettingsSection description={HOST_WORKTREES_FACT} title="Worktrees on this computer">
       {body}
-      {asking === undefined ? null : asking.kind === "bulk" ? (
-        <OctantConfirmDialog
-          confirmLabel="Remove worktrees"
-          destructive
-          onCancel={() => setAsking(undefined)}
-          onConfirm={() => {
-            const { targets } = asking;
-            setAsking(undefined);
-            void removeSafe(targets);
-          }}
-          pending={busy}
-          title={`Remove ${worktrees(asking.targets.length)} whose work is merged or whose folder is gone?`}
-        >
-          Deletes each folder, including ignored files such as build output and installed
-          dependencies, and forgets those already gone. Branches and their commits stay. Any that
-          now have changes, commits only on their branch, or recent use are kept for you to look at.
-        </OctantConfirmDialog>
-      ) : asking.kind === "remove" ? (
-        <OctantConfirmDialog
-          confirmLabel={asking.target.worktree.missing ? "Forget worktree" : "Remove worktree"}
-          destructive
-          onCancel={() => setAsking(undefined)}
-          onConfirm={() => {
-            const target = asking.target;
-            setAsking(undefined);
-            void remove(target);
-          }}
-          pending={busy}
-          title={asking.target.worktree.missing ? "Forget this worktree?" : "Remove this worktree?"}
-        >
-          {asking.target.worktree.missing
-            ? `Its folder is already gone. Git's record of ${asking.target.worktree.path} is removed${asking.target.worktree.branch === undefined ? "." : "; the branch stays."}`
-            : `Deletes ${asking.target.worktree.path}, including ignored files such as build output and installed dependencies.${asking.target.worktree.branch === undefined ? "" : " The branch and its commits stay."}`}
-        </OctantConfirmDialog>
-      ) : asking.kind === "unpushed" ? (
-        <OctantConfirmDialog
-          confirmLabel="Remove worktree"
-          destructive
-          onCancel={() => setAsking(undefined)}
-          onConfirm={() => {
-            const { target, commits } = asking;
-            setAsking(undefined);
-            void remove(
-              target,
-              commits.map((commit) => commit.hash),
-            );
-          }}
-          pending={busy}
-          title={
-            asking.count === 1
-              ? "1 commit exists only on this branch"
-              : `${String(asking.count)} commits exist only on this branch`
-          }
-        >
-          {asking.count === 1 ? "It is" : "They are"} not pushed or merged anywhere. The branch{" "}
-          {asking.target.worktree.branch} stays, so {asking.count === 1 ? "it is" : "they are"} kept
-          on it:{" "}
-          {asking.commits
-            .slice(0, 10)
-            .map((commit) => `${commit.hash.slice(0, 8)} ${commit.subject}`)
-            .join("; ")}
-          {asking.count > 10 ? `; and ${String(asking.count - 10)} more.` : "."}
-        </OctantConfirmDialog>
-      ) : (
-        <OctantConfirmDialog
-          confirmLabel="Remove anyway"
-          destructive
-          onCancel={() => setAsking(undefined)}
-          onConfirm={() => {
-            const { target, confirmedCommits } = asking;
-            setAsking(undefined);
-            void remove(target, confirmedCommits, true);
-          }}
-          pending={busy}
-          title="This worktree was used in the last 15 minutes"
-        >
-          Another program or agent may be working in {asking.target.worktree.path} right now.
-        </OctantConfirmDialog>
-      )}
+      <OctantDialogPresence>
+        {asking === undefined ? null : asking.kind === "bulk" ? (
+          <OctantConfirmDialog
+            confirmLabel="Remove worktrees"
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              const { targets } = asking;
+              setAsking(undefined);
+              void removeSafe(targets);
+            }}
+            pending={busy}
+            title={`Remove ${worktrees(asking.targets.length)} whose work is merged or whose folder is gone?`}
+          >
+            Deletes each folder, including ignored files such as build output and installed
+            dependencies, and forgets those already gone. Branches and their commits stay. Any that
+            now have changes, commits only on their branch, or recent use are kept for you to look
+            at.
+          </OctantConfirmDialog>
+        ) : asking.kind === "remove" ? (
+          <OctantConfirmDialog
+            confirmLabel={asking.target.worktree.missing ? "Forget worktree" : "Remove worktree"}
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              const target = asking.target;
+              setAsking(undefined);
+              void remove(target);
+            }}
+            pending={busy}
+            title={
+              asking.target.worktree.missing ? "Forget this worktree?" : "Remove this worktree?"
+            }
+          >
+            {asking.target.worktree.missing
+              ? `Its folder is already gone. Git's record of ${asking.target.worktree.path} is removed${asking.target.worktree.branch === undefined ? "." : "; the branch stays."}`
+              : `Deletes ${asking.target.worktree.path}, including ignored files such as build output and installed dependencies.${asking.target.worktree.branch === undefined ? "" : " The branch and its commits stay."}`}
+          </OctantConfirmDialog>
+        ) : asking.kind === "unpushed" ? (
+          <OctantConfirmDialog
+            confirmLabel="Remove worktree"
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              const { target, commits } = asking;
+              setAsking(undefined);
+              void remove(
+                target,
+                commits.map((commit) => commit.hash),
+              );
+            }}
+            pending={busy}
+            title={
+              asking.count === 1
+                ? "1 commit exists only on this branch"
+                : `${String(asking.count)} commits exist only on this branch`
+            }
+          >
+            {asking.count === 1 ? "It is" : "They are"} not pushed or merged anywhere. The branch{" "}
+            {asking.target.worktree.branch} stays, so {asking.count === 1 ? "it is" : "they are"}{" "}
+            kept on it:{" "}
+            {asking.commits
+              .slice(0, 10)
+              .map((commit) => `${commit.hash.slice(0, 8)} ${commit.subject}`)
+              .join("; ")}
+            {asking.count > 10 ? `; and ${String(asking.count - 10)} more.` : "."}
+          </OctantConfirmDialog>
+        ) : (
+          <OctantConfirmDialog
+            confirmLabel="Remove anyway"
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              const { target, confirmedCommits } = asking;
+              setAsking(undefined);
+              void remove(target, confirmedCommits, true);
+            }}
+            pending={busy}
+            title="This worktree was used in the last 15 minutes"
+          >
+            Another program or agent may be working in {asking.target.worktree.path} right now.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
     </SettingsSection>
   );
 }

@@ -1951,6 +1951,8 @@ export const CodeWorktreeCleanupSweepRan = Schema.Struct({
   kind: Schema.Literal("worktree-cleanup-sweep-ran"),
   reclaimedCount: NonNegativeInt,
   skippedCount: NonNegativeInt,
+  /** Optional so older hosts decode without it; nonzero means interrupted cleanups were returned to working checkouts. */
+  abandonedCount: Schema.optional(NonNegativeInt),
 });
 export type CodeWorktreeCleanupSweepRan = typeof CodeWorktreeCleanupSweepRan.Type;
 export const CodeWorktreeRefsListed = Schema.Struct({

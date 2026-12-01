@@ -1312,6 +1312,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // thread that already chose them can always go back to Canvas.
   const artifactsChoosable =
     thread.lifecycle !== "archived" &&
+    props.readOnly !== true &&
+    (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(providerGroups, thread.providerInstanceId, "code");
   const changeDocumentDelivery = async (documentDelivery: ThreadDocumentDelivery) => {
     if (deliveryChanging) return;
@@ -1323,6 +1325,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         expectedVersion: thread.version,
         documentDelivery,
       });
+    } catch {
+      // The controller records ordinary command failures; keep this guard so a
+      // rejected custom controller never leaves an unhandled rejection.
     } finally {
       setDeliveryChanging(false);
       setConfirmArtifacts(false);

@@ -428,6 +428,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const currentObservationRevision =
     useRef<BrowserActionRequest["expectedObservationRevision"]>(undefined);
   const remoteActionTail = useRef<Promise<void>>(Promise.resolve());
+  const actionScopeGeneration = useRef(0);
+  useEffect(() => {
+    actionScopeGeneration.current += 1;
+    remoteActionTail.current = Promise.resolve();
+    return () => {
+      actionScopeGeneration.current += 1;
+    };
+  }, [props.client, props.tab.threadId, props.tab.mode, props.tab.contextId]);
+  const sameActionScope = (generation: number): boolean =>
+    actionScopeGeneration.current === generation;
   const activeContext = snapshot?.context?.state === "active";
   // The offer the host shows is this thread's: a read that arrived for another
   // thread is not shown here.
@@ -736,13 +746,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         const next =
           contextId === undefined
             ? await props.client.inspectThread(
-                { threadId: props.tab.threadId!, ...(fresh ? { freshPicture: false } : {}) },
+                { threadId: readThreadId, ...(fresh ? { freshPicture: false } : {}) },
                 controller.signal,
               )
-            : await props.client.inspect(
-                { contextId, threadId: props.tab.threadId! },
-                controller.signal,
-              );
+            : await props.client.inspect({ contextId, threadId: readThreadId }, controller.signal);
         if (!active || controller.signal.aborted) return;
         const availability = next.agentAvailability;
         setAgentRead((previous) =>
@@ -859,6 +866,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       </section>
     );
   }
+  const activeThreadId = props.tab.threadId;
 
   async function start(
     address: string = url,
@@ -881,6 +889,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       );
       return;
     }
+    const generation = actionScopeGeneration.current;
     startInFlight.current = true;
     // The page a restart took, reserved for this window: the open below names
     // it, and the host ends the old record only when this open succeeds.
@@ -897,9 +906,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       const origin = prepared?.allowedOrigin ?? new URL(targetUrl).origin;
       setUrl(targetUrl);
       const resolved = await props.client.resolve({
-        threadId: props.tab.threadId!,
+        threadId: activeThreadId,
         mode: props.tab.mode,
       });
+      if (!sameActionScope(generation)) return;
       const action = makeAction(resolved);
       const profile = storedProfileFor(choice, resolved.authority.projectId);
       if (choice === "project" && profile === undefined) {
@@ -910,7 +920,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       }
       reservedAttempted = true;
       const next = await props.client.create({
-        threadId: props.tab.threadId!,
+        threadId: activeThreadId,
         action,
         ...(reserved === undefined ? {} : { reopenPageId: reserved.pageId }),
         policy: {
@@ -947,6 +957,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             : {}),
       });
       reservedOpened = next.failure === undefined && next.context?.state === "active";
+      if (!sameActionScope(generation)) return;
       // The host chose; the tab asks which page it now holds.
       if (props.startFresh === true) setOwnPage(undefined);
       setScope(resolved);
@@ -961,6 +972,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             kind: "navigate",
             target: targetUrl,
           });
+          if (!sameActionScope(generation)) return;
           update(navigated);
         }
       }
@@ -975,21 +987,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         props.onContextCreated?.(next.context.contextId);
       }
     } catch (error) {
+      if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
     } finally {
       startInFlight.current = false;
-      setStarting(false);
+      if (sameActionScope(generation)) setStarting(false);
       if (reserved !== undefined && reservedAttempted) {
         // An open that failed or was declined gives the reservation back, so
         // the offer stays for another try; one that opened is the reopen.
-        holdReopen(undefined);
-        setReopenFailedKey(reservedOpened ? undefined : reopenKey);
-        if (!reservedOpened && props.tab.threadId !== undefined)
+        if (sameActionScope(generation)) {
+          holdReopen(undefined);
+          setReopenFailedKey(reservedOpened ? undefined : reopenKey);
+        }
+        if (!reservedOpened)
           void props.client
             .releasePageOffer?.({
-              threadId: props.tab.threadId,
+              threadId: activeThreadId,
               mode: props.tab.mode,
               pageId: reserved.pageId,
             })
@@ -1008,6 +1023,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     > = {},
   ): Promise<void> {
     if (snapshot?.context === undefined || scope === undefined) return;
+    const generation = actionScopeGeneration.current;
     // The page is about to change under the picture: the marks go with it.
     leaveMarkup();
     localFailure.current = false;
@@ -1024,8 +1040,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ...input,
         ...(kind === "navigate" ? { target: input.target ?? normalizeBrowserUrl(url) } : {}),
       });
+      if (!sameActionScope(generation)) return;
       update(next);
     } catch (error) {
+      if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
@@ -1191,13 +1209,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   async function stop(cancel: boolean): Promise<void> {
     if (snapshot?.context === undefined) return;
+    const generation = actionScopeGeneration.current;
     localFailure.current = false;
     setStatus("waiting");
     try {
       const next = cancel
         ? await props.client.cancel({
             contextId: snapshot.context.contextId,
-            threadId: props.tab.threadId!,
+            threadId: activeThreadId,
             cancellation: {
               actionId: snapshot.context.actionId,
               correlationId: snapshot.context.correlationId,
@@ -1207,10 +1226,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           })
         : await props.client.stop({
             contextId: snapshot.context.contextId,
-            threadId: props.tab.threadId!,
+            threadId: activeThreadId,
           });
+      if (!sameActionScope(generation)) return;
       update(next);
     } catch (error) {
+      if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
@@ -1223,15 +1244,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
    */
   async function holdPage(hold: "take-over" | "hand-back"): Promise<void> {
     const ask = hold === "take-over" ? props.client.takeOver : props.client.handBack;
-    if (ask === undefined || props.tab.threadId === undefined) return;
+    if (ask === undefined) return;
+    const generation = actionScopeGeneration.current;
     localFailure.current = false;
     try {
       const next = await ask.call(props.client, {
-        threadId: props.tab.threadId,
+        threadId: activeThreadId,
         ...(hold === "hand-back" && pairedLease !== undefined
           ? { leaseId: pairedLease.leaseId }
           : {}),
       });
+      if (!sameActionScope(generation)) return;
       update(next);
       if (hold === "take-over") {
         if (next.pairedLease !== undefined) setPairedLease(next.pairedLease);
@@ -1239,6 +1262,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         setPairedLease(undefined);
       }
     } catch (error) {
+      if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
@@ -1265,14 +1289,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     input: Partial<Pick<BrowserActionRequest, "value" | "point" | "deltaX" | "deltaY">>,
   ): void {
     if (currentObservationRevision.current === undefined) return;
+    const generation = actionScopeGeneration.current;
     remoteActionTail.current = remoteActionTail.current
       .catch(() => undefined)
-      .then(() =>
-        act(kind, {
+      .then(() => {
+        const revision = currentObservationRevision.current;
+        if (!sameActionScope(generation) || revision === undefined) return;
+        return act(kind, {
           ...input,
-          expectedObservationRevision: currentObservationRevision.current!,
-        }),
-      );
+          expectedObservationRevision: revision,
+        });
+      });
   }
 
   /**
@@ -1504,14 +1531,21 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   function nativeCommand(command: "back" | "forward" | "reload" | "stop"): void {
     if (snapshot?.context === undefined || props.hostBridge?.commandBrowserSurface === undefined)
       return;
+    const generation = actionScopeGeneration.current;
     leaveMarkup();
     void props.hostBridge
       .commandBrowserSurface({
         contextId: snapshot.context.contextId,
-        threadId: props.tab.threadId!,
+        threadId: activeThreadId,
         command,
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (!sameActionScope(generation)) return;
+        localFailure.current = true;
+        localFailureRevision.current =
+          currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+        applyFailure(error, setStatus, setMessage);
+      });
   }
 
   function validTargetUrl(value: string): string | undefined {

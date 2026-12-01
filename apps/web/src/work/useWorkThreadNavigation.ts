@@ -27,6 +27,7 @@ export function buildWorkThreadNavigation(
     readonly limited?: ThreadUsageLimited | undefined;
     readonly waitingSince?: string | undefined;
     readonly runningSubagentCount?: number | undefined;
+    readonly runningTerminalCount?: number | undefined;
   }> = [],
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
@@ -52,6 +53,9 @@ export function buildWorkThreadNavigation(
         ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
         ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
           ? { runningSubagentCount: live.runningSubagentCount }
+          : {}),
+        ...(live?.runningTerminalCount !== undefined && live.runningTerminalCount > 0
+          ? { runningTerminalCount: live.runningTerminalCount }
           : {}),
         projectId: String(thread.projectId),
         providerInstanceId: String(thread.providerInstanceId),

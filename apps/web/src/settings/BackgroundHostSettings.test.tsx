@@ -92,4 +92,26 @@ describe("BackgroundHostSettings", () => {
     ).toBeChecked();
     expect(screen.queryByRole("switch", { name: "Open Octant at login" })).toBeNull();
   });
+
+  it("highlights the login item row when focusedSetting targets open-at-login", async () => {
+    render(
+      <BackgroundHostSettings
+        bridge={{
+          readBackgroundHost: async () => ({
+            status: "available",
+            backgroundService: false,
+            openAtLogin: true,
+          }),
+          changeBackgroundHost: vi.fn(),
+        }}
+        focusedSetting="open-at-login"
+      />,
+    );
+
+    const loginSwitch = await screen.findByRole("switch", { name: "Open Octant at login" });
+    expect(loginSwitch.closest("[data-setting-id='open-at-login']")).toHaveAttribute(
+      "data-focused",
+      "true",
+    );
+  });
 });

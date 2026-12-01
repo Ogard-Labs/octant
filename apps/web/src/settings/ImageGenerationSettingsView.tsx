@@ -296,6 +296,11 @@ export function MediaProviderSettings(props: {
         onChangeIdeogramImageConfiguration={controller.changeIdeogramImageConfiguration}
         onChangeOhMyPiConfiguration={controller.changeOhMyPiConfiguration}
         onChangeOllamaConfiguration={controller.changeOllamaConfiguration}
+        onChangeOutsideImageConfiguration={controller.changeOutsideImageConfiguration}
+        onChangeOutsideVideoConfiguration={controller.changeOutsideVideoConfiguration}
+        {...(controller.snapshot?.outsideDrivers === undefined
+          ? {}
+          : { outsideDrivers: controller.snapshot.outsideDrivers })}
         onChangeOpenAiCompatibleConfiguration={controller.changeOpenAiCompatibleConfiguration}
         onChangeOpenAiImageConfiguration={controller.changeOpenAiImageConfiguration}
         onChangePiConfiguration={controller.changePiConfiguration}
