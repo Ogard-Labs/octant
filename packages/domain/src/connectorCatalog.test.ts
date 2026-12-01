@@ -45,6 +45,30 @@ describe("the connectors catalog", () => {
     });
   });
 
+  it("uses Asana's documented v2 endpoint with an owned MCP app", () => {
+    const entry = connectorCatalog().find((connector) => connector.id === "asana");
+    expect(entry).toMatchObject({
+      url: "https://mcp.asana.com/v2/mcp",
+      auth: {
+        kind: "sign-in",
+        clientSetup: "registered",
+        setupGuide: "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+      },
+    });
+  });
+
+  it("discloses how hosted gateways handle connected account data before sign-in", () => {
+    const entries = connectorCatalog();
+    expect(entries.find((entry) => entry.id === "composio")?.auth).toMatchObject({
+      kind: "sign-in",
+      permissionNotice: expect.stringContaining("United States"),
+    });
+    expect(entries.find((entry) => entry.id === "zapier")?.auth).toMatchObject({
+      kind: "sign-in",
+      permissionNotice: expect.stringContaining("through Zapier"),
+    });
+  });
+
   it("requires owned confidential client setup for HubSpot without inventing fixed scopes", () => {
     expect(connectorCatalog().find((entry) => entry.id === "hubspot")).toMatchObject({
       displayName: "HubSpot",
@@ -75,10 +99,14 @@ describe("the connectors catalog", () => {
     expect(featuredConnectors().map((entry) => entry.id)).not.toContain("box");
   });
 
-  it("requires separate public-client setup and read-only consent for each Google preview service", () => {
+  it("lists generally available Google services with separate read-only consent", () => {
     const google = connectorCatalog().filter((entry) => entry.id.startsWith("google-"));
     expect(google).toHaveLength(3);
-    expect(google.every((entry) => entry.displayName.endsWith(" preview"))).toBe(true);
+    expect(google.map((entry) => entry.displayName)).toEqual([
+      "Gmail",
+      "Google Drive",
+      "Google Calendar",
+    ]);
     expect(new Set(google.map((entry) => entry.url)).size).toBe(3);
     for (const entry of google) {
       expect(entry.auth).toMatchObject({

@@ -95,6 +95,8 @@ export interface LibraryInspection {
 
 export interface LibraryViewProps {
   readonly items: ReadonlyArray<LibraryItem>;
+  readonly initialDetailId?: string;
+  readonly onCloseDetail?: () => void;
   /** Set while the installed set has not been read yet. */
   readonly loading?: boolean;
   /** The local scan of Claude Code and Codex failed or has not answered. */
@@ -108,7 +110,8 @@ export interface LibraryViewProps {
   readonly onTrust: (item: LibraryItem, trusted: boolean) => void;
   readonly onPluginDesired: (item: LibraryItem, desired: boolean) => void;
   /** Connects a catalog connector from the Library; without it a connector can only be opened. */
-  readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn">;
+  readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn"> &
+    Partial<Pick<ExtensionClient, "reconnectMcpServer">>;
   /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
   /** Told after a connector was added, so the installed set is read again. */
@@ -166,7 +169,7 @@ export function LibraryView(props: LibraryViewProps) {
     state: "all",
     provider: ALL_PROVIDERS,
   });
-  const [openId, setOpenId] = useState<string>();
+  const [openId, setOpenId] = useState(props.initialDetailId);
   const [connectingId, setConnectingId] = useState<string>();
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
   /** Lists the person opened to every item; the rest show their first few. */
@@ -179,6 +182,7 @@ export function LibraryView(props: LibraryViewProps) {
   const lead = useMemo(() => featuredItems(shown, filter), [shown, filter]);
   const groups = useMemo(() => groupLibrary(shown, filter), [shown, filter]);
   const open = resolveOpen(props.items, openId);
+  const options = credentialOptions(props.items, open);
   const filtering =
     filter.query.trim() !== "" ||
     filter.kind !== "all" ||
@@ -228,6 +232,13 @@ export function LibraryView(props: LibraryViewProps) {
     }));
     props.onConnected?.();
     return true;
+  };
+
+  const closeDetail = () => {
+    setOpenId(undefined);
+    setFailure(undefined);
+    setFresh({});
+    props.onCloseDetail?.();
   };
 
   // Connect on a card opens the detail, which states the authority in full
@@ -472,17 +483,20 @@ export function LibraryView(props: LibraryViewProps) {
             item={open}
             localHost={props.localHost === true}
             marketplaceFetchesEnabled={props.marketplaceFetchesEnabled}
-            onClose={() => {
-              setOpenId(undefined);
+            key={open.connectorId ?? open.id}
+            options={options}
+            onSelectOption={(item) => {
+              setOpenId(item.id);
               setFailure(undefined);
-              // A sign-in starts on its own only right after the person pressed Connect.
               setFresh({});
             }}
+            onConnectionChanged={() => props.onConnected?.()}
+            onClose={closeDetail}
             onConnect={(secret) => connect(open, secret)}
             onInspect={() => props.onInspect?.(open)}
             onInstall={(steps) => props.onInstall?.(open, steps)}
             onOpen={(target) => {
-              setOpenId(undefined);
+              closeDetail();
               props.onOpen(target, open);
             }}
             onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
@@ -733,8 +747,32 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
   );
 }
 
+function credentialOptions(
+  items: ReadonlyArray<LibraryItem>,
+  item: LibraryItem | undefined,
+): ReadonlyArray<LibraryItem> {
+  const id = item?.connectorId;
+  const github = ["github", "github-oauth", "github-repositories"];
+  const airtable = ["airtable", "airtable-pat"];
+  const related =
+    id !== undefined && github.includes(id)
+      ? github
+      : id !== undefined && airtable.includes(id)
+        ? airtable
+        : [];
+  return items.filter(
+    (candidate) =>
+      candidate.connectorId !== undefined &&
+      candidate.connectorId !== id &&
+      related.includes(candidate.connectorId),
+  );
+}
+
 interface LibraryDetailProps {
   readonly item: LibraryItem;
+  readonly options: ReadonlyArray<LibraryItem>;
+  readonly onSelectOption: (item: LibraryItem) => void;
+  readonly onConnectionChanged: () => void;
   readonly busy: boolean;
   readonly disabled: boolean;
   readonly canConnect: boolean;
@@ -761,6 +799,8 @@ function LibraryDetail(props: LibraryDetailProps) {
   const titleId = useId();
   const hostPlatform = useHostPlatform();
   const [key, setKey] = useState("");
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectProblem, setReconnectProblem] = useState<string>();
   const ref = item.packageRef;
   const next = item.steps.trust === "next" ? "trust" : item.steps.enable === "next" ? "enable" : "";
   const locked = props.disabled || props.busy;
@@ -774,6 +814,28 @@ function LibraryDetail(props: LibraryDetailProps) {
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
+  const reconnect = async () => {
+    if (
+      signInExtension === undefined ||
+      signInComponent === undefined ||
+      props.connectClient?.reconnectMcpServer === undefined
+    )
+      return;
+    setReconnecting(true);
+    setReconnectProblem(undefined);
+    try {
+      const result = await props.connectClient.reconnectMcpServer({
+        extensionId: signInExtension,
+        componentId: signInComponent,
+      });
+      if (result.kind === "refused") setReconnectProblem(result.message);
+    } catch {
+      setReconnectProblem("Reconnect did not reach this computer. Try again.");
+    } finally {
+      setReconnecting(false);
+      props.onConnectionChanged();
+    }
+  };
   const submitKey = (event: FormEvent) => {
     event.preventDefault();
     if (key.trim().length > 0) void props.onConnect(key.trim()).then((ok) => ok && setKey(""));
@@ -810,6 +872,23 @@ function LibraryDetail(props: LibraryDetailProps) {
       {item.summary === undefined ? null : (
         <p className="library-detail__summary">{item.summary}</p>
       )}
+      {props.options.length === 0 ? null : (
+        <section aria-label="Other connection options" className="library-detail__review">
+          <h4 className="library-detail__label">Other connection options</h4>
+          {props.options.map((option) => (
+            <OctantButton
+              disabled={props.connecting || props.disabled}
+              key={option.id}
+              onClick={() => props.onSelectOption(option)}
+              size="sm"
+              type="button"
+              variant="link"
+            >
+              {option.connectorId === "github" ? "GitHub personal access token" : option.name}
+            </OctantButton>
+          ))}
+        </section>
+      )}
       <StepLadder steps={item.steps} />
       {localSetup ? (
         <section aria-label="Paper Desktop setup" className="library-detail__review">
@@ -837,13 +916,29 @@ function LibraryDetail(props: LibraryDetailProps) {
         </p>
       )}
       {item.connection !== undefined && connectionNeedsAttention(item.connection.state) ? (
-        <p className="library__note" role="status">
-          <ConnectionStatus connection={item.connection} />{" "}
-          <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="link">
-            Server connections
-          </OctantButton>
-        </p>
+        <div className="library__note">
+          <ConnectionStatus connection={item.connection} />
+          {item.connectorId === undefined && !localSetup ? (
+            <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="link">
+              Server connections
+            </OctantButton>
+          ) : item.connection.state === "failed" &&
+            props.localHost &&
+            props.connectClient?.reconnectMcpServer !== undefined ? (
+            <OctantButton
+              disabled={locked || reconnecting}
+              onClick={() => void reconnect()}
+              size="sm"
+              variant="outline"
+            >
+              {reconnecting ? "Reconnecting…" : "Reconnect"}
+            </OctantButton>
+          ) : null}
+        </div>
       ) : null}
+      {reconnectProblem === undefined ? null : (
+        <OctantAlert tone="warning">{reconnectProblem}</OctantAlert>
+      )}
       <div className="library-detail__cols">
         <section aria-label="What it can do">
           <h4 className="library-detail__label">What it can do</h4>
@@ -946,6 +1041,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             componentId={signInComponent}
             disabled={props.disabled}
             extensionId={signInExtension}
+            onChanged={props.onConnectionChanged}
           />
         </div>
       ) : null}

@@ -2770,6 +2770,25 @@ describe("Install review at phone width", () => {
   });
 });
 
+describe("Connector setup", () => {
+  it("opens the shared detail from Connectors and lists GitHub access options before connecting", async () => {
+    const user = userEvent.setup();
+    const addUserMcpServer = vi.fn();
+    render(
+      <ExtensionsSettingsView
+        initialView="connectors"
+        client={{ ...client(), addUserMcpServer, toolGrantsAvailable: true }}
+        scope={scope}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /^Connect GitHub$/ }));
+    const detail = await screen.findByRole("dialog", { name: /^GitHub$/ });
+    expect(within(detail).getByRole("button", { name: "GitHub repositories" })).toBeVisible();
+    expect(within(detail).getByRole("button", { name: "GitHub OAuth App" })).toBeVisible();
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+  });
+});
+
 describe("Sign in to a server you added", () => {
   it("offers Sign in on the card of a hosted server the host reports as a plain plugin package", async () => {
     // The host rewrites a generated package's installed source to

@@ -2020,7 +2020,7 @@ A person connects an MCP server from Settings, in a local window or on a device 
 
 Not built yet:
 
-- Google's Gmail, Drive and Calendar for everyone: the enrolled-account live check is owed, public distribution waits for Google's permission or general availability, and scope verification and any restricted-data review are separate gates.
+- Google lists Gmail, Drive and Calendar as generally available. The signed-in account check, scope verification and any applicable restricted-data review remain separate from catalog discovery.
 - Live vendor acceptance of the shared sign-in foundation, public-none compatibility, and GitHub MCP tool support: not yet run.
 - Automatic routine occurrences, durable catch-up, gap and loop composition, and live acceptance in the GitHub Actions reader: not built in that reader.
 

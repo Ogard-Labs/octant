@@ -341,6 +341,9 @@ export const McpServerSignInView = Schema.Union([
     ),
     secretStoreAvailable: Schema.Boolean,
     registration: Schema.optional(McpOAuthClientRegistration),
+    suggestedGoogleClientId: Schema.optional(
+      Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/)),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal("not-applicable") }),
   Schema.Struct({ kind: Schema.Literal("signed-out") }),

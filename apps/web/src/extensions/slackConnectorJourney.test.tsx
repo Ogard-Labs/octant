@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,16 +131,30 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
       };
     }
 
-    function surface(
-      kind: "library" | "connectors",
-      setup: ReturnType<typeof fixture>,
-      localHost = true,
-    ) {
-      const slack = connectorById(connectorId);
-      if (slack === undefined) throw new Error("Expected registered connector entry");
-      return kind === "library" ? (
+    function Journey({
+      kind,
+      setup,
+      localHost,
+    }: {
+      readonly kind: "library" | "connectors";
+      readonly setup: ReturnType<typeof fixture>;
+      readonly localHost: boolean;
+    }) {
+      const [opened, setOpened] = useState<string>();
+      const items = buildLibrary({ snapshot: undefined });
+      if (kind === "connectors" && opened === undefined) {
+        return (
+          <ConnectorsView
+            disabled={false}
+            items={items}
+            onOpenConnector={(item) => setOpened(item.id)}
+          />
+        );
+      }
+      return (
         <LibraryView
-          items={buildLibrary({ snapshot: undefined, connectors: [slack] })}
+          items={items}
+          {...(opened === undefined ? {} : { initialDetailId: opened })}
           marketplaceFetchesEnabled={false}
           disabled={false}
           localHost={localHost}
@@ -148,27 +163,36 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
           onTrust={vi.fn()}
           onPluginDesired={vi.fn()}
         />
-      ) : (
-        <ConnectorsView
-          client={setup.client}
-          snapshot={undefined}
-          localHost={localHost}
-          disabled={false}
-          onConnected={vi.fn()}
-        />
       );
+    }
+
+    function surface(
+      kind: "library" | "connectors",
+      setup: ReturnType<typeof fixture>,
+      localHost = true,
+    ) {
+      return <Journey kind={kind} setup={setup} localHost={localHost} />;
+    }
+
+    async function openConnector(
+      kind: "library" | "connectors",
+      user: ReturnType<typeof userEvent.setup>,
+    ) {
+      const label = kind === "library" ? `Connect… ${displayName}` : `Connect ${displayName}`;
+      if (kind === "library") {
+        for (const more of screen.queryAllByRole("button", { name: /^Show all/ })) {
+          await user.click(more);
+        }
+      }
+      await user.click(screen.getByRole("button", { name: label }));
+      return within(screen.getByRole("dialog")).getByRole("button", { name: "Connect" });
     }
 
     async function connect(
       kind: "library" | "connectors",
       user: ReturnType<typeof userEvent.setup>,
     ) {
-      if (kind === "library") {
-        await user.click(screen.getByRole("button", { name: `Connect… ${displayName}` }));
-        await user.click(
-          within(screen.getByRole("dialog")).getByRole("button", { name: "Connect" }),
-        );
-      } else await user.click(screen.getByRole("button", { name: `Connect ${displayName}` }));
+      await user.click(await openConnector(kind, user));
     }
 
     it.each(["library", "connectors"] as const)(
@@ -177,13 +201,7 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
         const setup = fixture();
         const user = userEvent.setup();
         render(surface(kind, setup, false));
-        if (kind === "library") {
-          await user.click(screen.getByRole("button", { name: `Connect… ${displayName}` }));
-          expect(
-            within(screen.getByRole("dialog")).getByRole("button", { name: "Connect" }),
-          ).toBeDisabled();
-        } else
-          expect(screen.getByRole("button", { name: `Connect ${displayName}` })).toBeDisabled();
+        expect(await openConnector(kind, user)).toBeDisabled();
         expect(setup.adds).toEqual([]);
         expect(setup.requests).toEqual([]);
       },
@@ -291,7 +309,7 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
       },
     );
 
-    it("does not repeat setup discovery when filtering the legacy connector list after cancelling setup", async () => {
+    it("does not retry setup or start sign-in after cancelling client setup", async () => {
       const user = userEvent.setup();
       const setup = fixture();
       render(
@@ -302,15 +320,7 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
       await connect("connectors", user);
       const dialog = await screen.findByRole("dialog", { name: "Client setup" });
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-      await user.type(
-        screen.getByRole("textbox", { name: "Search connectors" }),
-        "nothing-matches-fixture",
-      );
-      await user.clear(screen.getByRole("textbox", { name: "Search connectors" }));
-      await screen.findByRole("button", { name: "Client setup" });
-      await waitFor(() =>
-        expect(setup.requests.filter((request) => request.kind === "status")).toHaveLength(2),
-      );
+      expect(await screen.findByRole("button", { name: "Client setup" })).toBeEnabled();
       expect(setup.requests.filter((request) => request.kind === "prepare-client")).toHaveLength(1);
       expect(setup.requests.some((request) => request.kind === "begin")).toBe(false);
     });

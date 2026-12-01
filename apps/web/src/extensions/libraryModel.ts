@@ -362,6 +362,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
             ],
           },
           localSetupId: "paper" as const,
+          ...(server === undefined ? {} : { mcpComponentId: String(server.id) }),
           address: PAPER_LOCAL_SETUP.url,
           stateLabel: state === "on" ? "Installed · on" : LIBRARY_STATE_LABEL[state],
           stateNote:

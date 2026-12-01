@@ -15540,12 +15540,14 @@ the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision
 (blocked, awaiting trust, not connecting) lead.
 
-The Library finishes the job in place, through the same commands the other
-views use and under the same server checks. Connect calls the one shared
-connect function Connectors uses: Connect… on a card opens the detail, which
-states the authority in full and holds the one confirming press, the key field
-for a key connector and the sign-in for a sign-in connector; it still installs,
-trusts and turns on as one act, from the Octant window of the host or a device the host's own person paired (maintainer decision, 2026-11-12).
+Library, Connectors and Server connections open the same detail for a catalog
+connector. The detail states its reach before the person confirms Connect and
+collects the key or starts the sign-in the entry requires. Select another
+credential option for GitHub or Airtable from that service’s detail. An
+installed connector offers sign-in and connection recovery there. Connecting
+installs, trusts and turns on the package as one act, from the Octant window
+of the host or a device the host's own person paired (maintainer decision,
+2026-11-12).
 Rationale: one press on a card would connect without the authority statement
 in view. A Marketplace plugin
 is read first (the same inspection Marketplace makes, so the Marketplace
@@ -15624,9 +15626,11 @@ person signs in to Composio, and Composio holds the vendor sign-ins. That is a
 different custody from every other entry: Composio stores those credentials
 encrypted on its servers, and the content the agent reads or writes passes
 through them, so the vendor's own authorization never reaches the broker.
-Octant does not know Composio's retention. The entry therefore carries a
-`permissionNotice` that says so before sign-in; the sign-in grant to Composio
-itself lives in the credential broker like any other. Per-call approvals,
+Composio documents its standard cloud as US hosted and determines its
+retention. The entry discloses that path before sign-in. The sign-in grant to
+Composio itself lives in the credential broker like any other. Zapier likewise
+discloses that requests and results pass through Zapier and that the
+configured apps and actions determine reach. Per-call approvals,
 taint rules and the confined launch apply unchanged. No Composio API key
 entry exists: the sign-in covers personal and organization accounts alike,
 chosen on Composio's side.
@@ -15676,6 +15680,12 @@ sandbox refuses, resolving dependencies at run time) and over a GitHub source
 publisher's account at the time of pinning, and the server can read and change
 the roots it is given (`/Sync` by default); the egress list and per-call
 approvals limit where data can go and what is deleted or published.
+
+**Asana setup.** The catalog uses Asana’s `https://mcp.asana.com/v2/mcp`
+endpoint. The person creates an MCP app in Asana, registers Octant’s callback
+and links its client secret in Client setup. The connected account's access
+determines which tasks and projects the server can reach. See
+[Asana’s setup guide](https://developers.asana.com/docs/integrating-with-asanas-mcp-server).
 
 **Atlassian and Airtable setup.** Both non-featured entries use the existing
 MCP PKCE sign-in, generated-package activation and credential broker. Atlassian
@@ -16280,7 +16290,7 @@ never leave the host's credential broker either way.
   verification step, so the device always shows the issuer's host name beside
   the user code.
 
-**Google Workspace preview connectors.** Gmail, Drive and Calendar are three
+**Google Workspace connectors.** Gmail, Drive and Calendar are three
 separate read-only MCP connections at Google's documented `/mcp/v1` endpoints.
 Each requires its own account consent and selects only that service's read
 scopes; advertised resource scopes never select a scope union. Gmail cannot
@@ -16293,8 +16303,11 @@ Neither setup nor consent enables another service or provider feature.
 Google's documented native contract is an agentic **Desktop app** public
 client, PKCE S256, system-browser account selection and a local loopback
 callback. The existing registered-client setup retains that callback and
-stores the client identity separately from account grants. No client secret,
-hosted Octant service or second token store is introduced. The closed
+stores the client identity separately from account grants. When every saved
+Google Desktop registration names the same compatible client, Client setup
+offers its ID for another Google service. The person saves the setup for that
+service and approves its own account consent. No client secret, hosted Octant
+service or second token store is introduced. The closed
 Google wire adapter within `mcp-authorization` verifies the exact Google resource,
 issuer and authorization/token endpoints, requests `access_type=offline`, and
 refuses broader response scopes or missing scopes at initial consent. A refresh
@@ -16307,20 +16320,14 @@ never erase a task or draft. The wire adapter is available through the same
 discovery and broker contract for user-added and plugin MCP servers naming
 those endpoints, not through a catalog-only call into host internals.
 
-Requirements checked on 2026-11-03: Google's Developer Preview requires an
-enrolled Workspace account and registered Cloud project, product and MCP APIs,
-the agentic-client setting, consent-screen audience eligibility and any required
-administrator approval. A client ID does not prove enrollment. Google's terms
-prohibit public inclusion and outside-domain/company access before GA absent
-specific permission. This implementation is an unpublished reviewable slice;
-public distribution remains held until Google permits it or announces GA.
-Sensitive/restricted scope verification and possible restricted-data security
-review are separate requirements, not satisfied by endpoint discovery or a
-token exchange. Google's request/response screening requirement must be
-reconciled with Octant's external-content and approval protections before that
-distribution gate is lifted. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
+Google lists Gmail, Drive and Calendar as generally available (checked
+2026-12-01). Setup requires a Cloud project, the product and MCP APIs, the
+agentic-client setting, consent-screen audience eligibility and any required
+administrator approval. Sensitive and restricted scope verification and any
+required data security review remain separate from endpoint discovery or an
+OAuth exchange. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
 [native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
-[preview terms](https://developers.google.com/workspace/preview), and the
+and the
 [user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/advanced/google-workspace.md).
 
 **Computer use plugin.** The bundled Computer component supplies

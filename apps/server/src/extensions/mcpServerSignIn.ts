@@ -437,6 +437,10 @@ export class McpServerSignIn {
     if (discovered.kind !== "discovered") return refused(discovered.kind, discovered.message);
     await this.#load();
     const registration = this.#registrations.get(discovered.resource);
+    const suggestedGoogleClientId =
+      registration === undefined && googleWorkspaceMcpScopes(discovered.resource) !== undefined
+        ? this.#savedGoogleClientId()
+        : undefined;
     let port = registration?.redirectPort ?? this.#callbackPorts.get(discovered.resource);
     if (port === undefined) {
       try {
@@ -477,7 +481,23 @@ export class McpServerSignIn {
       ),
       secretStoreAvailable: this.#options.linkedSecrets !== undefined,
       ...(registration === undefined ? {} : { registration }),
+      ...(suggestedGoogleClientId === undefined ? {} : { suggestedGoogleClientId }),
     };
+  }
+
+  #savedGoogleClientId(): string | undefined {
+    const candidates = new Set<string>();
+    for (const registration of this.#registrations.values()) {
+      if (
+        registration.kind === "registered" &&
+        registration.issuer === GOOGLE_WORKSPACE_MCP_OAUTH.issuer &&
+        registration.clientAuthentication === undefined &&
+        googleWorkspaceMcpScopes(registration.resource) !== undefined &&
+        /^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/.test(registration.clientId)
+      )
+        candidates.add(registration.clientId);
+    }
+    return candidates.size === 1 ? candidates.values().next().value : undefined;
   }
 
   async #saveClient(
@@ -944,7 +964,7 @@ export class McpServerSignIn {
     )
       return {
         kind: "client-setup-required",
-        message: "Set up your enrolled Google Workspace Desktop client before signing in.",
+        message: "Set up your Google Workspace Desktop client before signing in.",
       };
     if (
       canonicalResource(url) === SLACK_MCP_USER_OAUTH.transportUrl &&

@@ -19,13 +19,14 @@ async function googleConnection(
   resource: string,
   options: {
     readonly issuer?: string;
+    readonly statePath?: string;
     readonly tokenEndpoint?: string;
     readonly resourceClaim?: string;
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "octant-google-mcp-"));
   directories.push(directory);
-  const statePath = join(directory, "sign-ins.json");
+  const statePath = options.statePath ?? join(directory, "sign-ins.json");
   const begun: HostOAuthDescriptor[] = [];
   const oauth = {
     acknowledgeTerms: vi.fn(() => ({ kind: "recorded" })),
@@ -129,6 +130,86 @@ describe("Google Workspace read-only connections", () => {
       expect(begun[0]?.clientAuthentication).toBeUndefined();
     },
   );
+
+  it("offers a saved Google client for another service and keeps separate account consent", async () => {
+    const gmail = await googleConnection("https://gmailmcp.googleapis.com/mcp/v1");
+    const clientId = "123-test.apps.googleusercontent.com";
+    await gmail.service.configureClient(
+      {
+        kind: "registered",
+        resource: "https://gmailmcp.googleapis.com/mcp/v1",
+        issuer: "https://accounts.google.com",
+        clientId,
+        redirectPort: 43125,
+      },
+      "local-window",
+    );
+
+    const resource = "https://drivemcp.googleapis.com/mcp/v1";
+    const drive = await googleConnection(resource, { statePath: gmail.statePath });
+    const setup = await drive.service.prepareClient(EXTENSION, "drive", "local-window");
+    expect(setup).toMatchObject({
+      kind: "client-setup",
+      resource,
+      suggestedGoogleClientId: clientId,
+    });
+    expect(setup).not.toHaveProperty("registration");
+    if (setup.kind !== "client-setup") throw new Error("Drive setup unavailable");
+    const saved = await drive.service.saveClient(
+      EXTENSION,
+      "drive",
+      {
+        kind: "registered",
+        clientId,
+        authentication: "none",
+        binding: {
+          resource,
+          issuer: setup.issuer,
+          tokenEndpoint: setup.tokenEndpoint,
+          callback: setup.callback,
+        },
+      },
+      "local-window",
+    );
+    expect(saved.kind).toBe("client-configured");
+    expect(drive.begun).toEqual([]);
+    expect(await drive.service.begin(EXTENSION, "drive", "local-window")).toMatchObject({
+      kind: "awaiting-consent",
+    });
+    expect(drive.begun[0]).toMatchObject({
+      resource,
+      clientId,
+      scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+    });
+    expect(gmail.begun).toEqual([]);
+  });
+
+  it("leaves the client choice open when the host has different Google registrations", async () => {
+    const gmail = await googleConnection("https://gmailmcp.googleapis.com/mcp/v1");
+    for (const [resource, clientId] of [
+      ["https://gmailmcp.googleapis.com/mcp/v1", "personal.apps.googleusercontent.com"],
+      ["https://drivemcp.googleapis.com/mcp/v1", "work.apps.googleusercontent.com"],
+    ] as const) {
+      expect(
+        await gmail.service.configureClient(
+          {
+            kind: "registered",
+            resource,
+            issuer: "https://accounts.google.com",
+            clientId,
+            redirectPort: 43125,
+          },
+          "local-window",
+        ),
+      ).toMatchObject({ kind: "configured" });
+    }
+    const calendar = await googleConnection("https://calendarmcp.googleapis.com/mcp/v1", {
+      statePath: gmail.statePath,
+    });
+    const setup = await calendar.service.prepareClient(EXTENSION, "calendar", "local-window");
+    expect(setup).toMatchObject({ kind: "client-setup" });
+    expect(setup).not.toHaveProperty("suggestedGoogleClientId");
+  });
 
   it("keeps application setup and an account grant after restart without persisting the bearer", async () => {
     const { service, make, statePath, oauth } = await googleConnection(

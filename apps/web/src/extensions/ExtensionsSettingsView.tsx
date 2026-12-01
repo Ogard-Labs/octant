@@ -437,12 +437,23 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const marketplaceFetchesEnabled = props.marketplaceFetchesEnabled ?? true;
   type ExtensionsView = "library" | "installed" | "marketplace" | "connectors" | "account-tools";
   const [view, setView] = useState<ExtensionsView>(props.initialView ?? "library");
+  const [connectorDetail, setConnectorDetail] = useState<{
+    readonly itemId: string;
+    readonly returnTo: "connectors" | "installed";
+  }>();
+  const openConnector = (itemId: string, returnTo: "connectors" | "installed") => {
+    setConnectorDetail({ itemId, returnTo });
+    setView("library");
+  };
   const viewSwitch = (
     <OctantToggleGroup<ExtensionsView>
       aria-label="View"
       onValueChange={(value) => {
         const selected = value[0];
-        if (selected !== undefined) setView(selected);
+        if (selected !== undefined) {
+          setConnectorDetail(undefined);
+          setView(selected);
+        }
       }}
       value={[view]}
     >
@@ -1196,6 +1207,15 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           busyExtensionId={libraryBusyId}
           connectClient={props.client}
           disabled={installing || importingLocal}
+          {...(connectorDetail === undefined
+            ? {}
+            : {
+                initialDetailId: connectorDetail.itemId,
+                onCloseDetail: () => {
+                  setConnectorDetail(undefined);
+                  setView(connectorDetail.returnTo);
+                },
+              })}
           inspection={libraryInspection}
           installing={installing}
           items={libraryItems}
@@ -1235,6 +1255,15 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
             client={props.client}
             disabled={installing || importingLocal}
             localHost={props.client.toolGrantsAvailable}
+            manageConnector={(server) => {
+              const item = libraryItems.find(
+                (candidate) =>
+                  candidate.packageRef?.extensionId === String(server.extensionId) &&
+                  (candidate.connectorId !== undefined || candidate.localSetupId === "paper") &&
+                  candidate.mcpComponentId === String(server.componentId),
+              );
+              return item === undefined ? undefined : () => openConnector(item.id, "installed");
+            }}
             onChanged={() => void loadConnections()}
             loading={!connectionsRead}
             servers={connections}
@@ -1622,15 +1651,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         </>
       ) : view === "connectors" ? (
         <ConnectorsView
-          client={props.client}
           disabled={installing || importingLocal}
-          localHost={props.client.toolGrantsAvailable}
-          onConnected={() => {
-            setDiscoveredRevision((revision) => revision + 1);
-            void reload();
-          }}
-          snapshot={snapshot}
-          {...(connections === undefined ? {} : { connections })}
+          items={libraryItems}
+          onOpenConnector={(item) => openConnector(item.id, "connectors")}
         />
       ) : (
         <>
