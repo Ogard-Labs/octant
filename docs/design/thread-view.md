@@ -1036,8 +1036,9 @@ as sent, a composer's rule: the file that would pass it is refused by name
 with the same follow-up hint. A picture is judged once it is scaled, against
 the files already scaled or uploading, so the order in which a batch finishes
 never refuses one that fits; Send pressed while a picture is still being
-scaled waits for it and sends the scaled file. The original picture is not
-kept. The host
+scaled waits for it and sends the scaled file. Restoring a saved draft into a
+composer that already holds files is refused, keeping both drafts, when
+together they would pass the total. The original picture is not kept. The host
 allows a provider turn twenty-eight attachments, the message's twenty and the
 eight it has always kept for what it adds beside them.
 
