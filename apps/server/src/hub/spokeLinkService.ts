@@ -484,6 +484,16 @@ export class SpokeLinkService {
   #ownerListRevision = 0;
   readonly #verifier: HubLinkVerifier;
   #pending: PendingJoin | undefined;
+  /**
+   * The desktop window the hub last confirmed this computer introduced, by
+   * member id and key fingerprint. Only it gets a note: the roster lists other
+   * guests too (another member's window, a phone that joined), and a note for
+   * one of them would make an outsider's device act as the person on every
+   * host that lists this computer as an owner. Held in memory: the window
+   * introduces itself before every round of asks, so a restart costs notes only
+   * until the hub next answers.
+   */
+  #ownWindow: { readonly memberId: string; readonly keyFingerprint: string } | undefined;
 
   constructor(options: SpokeLinkOptions) {
     this.#options = options;
@@ -1495,6 +1505,12 @@ export class SpokeLinkService {
           ? said.status
           : "refused";
     }
+    if (introduction === "introduced" || introduction === "unchanged") {
+      this.#ownWindow = {
+        memberId: String(request.memberId),
+        keyFingerprint: publicKeyFingerprint(request.devicePublicKey),
+      };
+    } else if (introduction === "refused") this.#ownWindow = undefined;
     const held = this.#options.state.load().link ?? link;
     return {
       membership: "member",
@@ -1512,8 +1528,9 @@ export class SpokeLinkService {
    * member it asks for a device, so a member that lists this computer as an
    * owner can judge the window as the person (maintainer decision,
    * 2026-12-01). The caller has checked that a window on this host asks. The
-   * note names only a window key the held roster lists as a guest; a standby
-   * signs none, because no host lists a standby as an owner.
+   * note names only the window the hub confirmed this computer introduced,
+   * under the key the held roster lists for it; a standby signs none, because
+   * no host lists a standby as an owner.
    */
   signWindowNote(request: HubWindowNoteRequest): HubWindowNoteAnswer {
     const link = this.#options.state.load().link;
@@ -1534,6 +1551,11 @@ export class SpokeLinkService {
         member.identityKeyFingerprint === windowKeyFingerprint,
     );
     if (!listed) return { status: "refused", kind: "not-in-roster" };
+    if (
+      this.#ownWindow?.memberId !== String(request.memberId) ||
+      this.#ownWindow.keyFingerprint !== windowKeyFingerprint
+    )
+      return { status: "refused", kind: "not-own-window" };
     const identity = this.#options.identity();
     return {
       status: "signed",

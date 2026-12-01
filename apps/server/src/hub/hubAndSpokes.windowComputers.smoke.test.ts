@@ -1374,6 +1374,56 @@ describe("an owner computer's desktop window", () => {
     60_000,
   );
 
+  it("signs a note only for the window the hub confirmed this computer introduced, never for another guest on the roster", async () => {
+    const { network, hub, a, listLaptop } = await startOwnerWindowWorld({ laptopIsOwner: true });
+    expect(listLaptop().status).toBe("changed");
+    const desktop = desktopWindow(a, network);
+    await desktop.sync();
+    const own = desktop.introductions[0];
+    if (own === undefined) throw new Error("The window asked for no introduction.");
+    // Another guest the laptop's roster lists, under a key that is not its window's.
+    const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const other = await createGuestSigner({ memberId: randomUUID(), keyPair });
+    expect(
+      (
+        await hub.hub.introduceWindowGuest(
+          {
+            memberId: decodeMemberId(other.memberId),
+            devicePublicKey: other.publicKey,
+            introducedBy: hub.hostId,
+          },
+          window,
+        )
+      ).status,
+    ).toBe("introduced");
+    const held = a.spoke.status();
+    if (held.membership !== "member") throw new Error("The laptop is in no hub.");
+    expect(
+      held.roster.roster.members.some((member) => String(member.memberId) === other.memberId),
+    ).toBe(true);
+
+    expect(
+      await desktop.askNote({ memberId: other.memberId, devicePublicKey: other.publicKey }),
+    ).toEqual({ status: "refused", kind: "not-own-window" });
+    expect(
+      await desktop.askNote({
+        memberId: String(own.memberId),
+        devicePublicKey: other.publicKey,
+      }),
+    ).toEqual({ status: "refused", kind: "not-in-roster" });
+    expect(
+      (
+        await desktop.askNote({
+          memberId: String(own.memberId),
+          devicePublicKey: own.devicePublicKey,
+        })
+      ).status,
+    ).toBe("signed");
+  }, 90_000);
+
   it("gains nothing where its computer is not an owner, and the hub's own window presents no note", async () => {
     const owner = await startOwnerWindowWorld({ laptopIsOwner: true });
     // The laptop is the hub's owner but Studio's person never confirmed it.

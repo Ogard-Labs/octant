@@ -1520,9 +1520,13 @@ that guest.
   the note ends: five minutes later. The note also carries the computer's
   identity public key, because a host keeps only that key's fingerprint on its
   owner list. The window forwards it unread in the `x-octant-hub-window-note`
-  request header. The hub's own computer and a standby sign none, so their
-  windows stay guests everywhere: no host lists the hub or a standby as an
-  owner. A computer the roster lists without an unlock key cannot be an owner
+  request header. The computer signs only for its own window: the one the hub
+  last confirmed it introduced, under that window's key. Any other guest the
+  roster lists (another member's window, a phone that joined) is refused as
+  `not-own-window`, because a note for it would make an outsider's device act
+  as the person wherever this computer is an owner. The hub's own computer and
+  a standby sign none, so their windows stay guests everywhere: no host lists
+  the hub or a standby as an owner. A computer the roster lists without an unlock key cannot be an owner
   anywhere, so its window gains nothing.
 - **Checking it, at admission.** A host accepts the note only when the key it
   carries is the identity key its own owner list pins for that computer, the

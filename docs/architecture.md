@@ -21324,7 +21324,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
       the loopback hub route `window-note`, which answers only that host's
       window: the host signs, with its identity key, the hub, itself, the
       window's member id and key fingerprint, and a five-minute life, and adds
-      its identity public key. The window forwards it unread in the
+      its identity public key. It signs only for the window the hub confirmed
+      it introduced, never for another guest on the roster. The window forwards it unread in the
       `x-octant-hub-window-note` header, which main carries only with the
       signed request's other headers; the hub's own host and a standby sign
       none. The member reads the note at admission against its own owner list

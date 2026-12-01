@@ -357,6 +357,7 @@ export const HubWindowNoteAnswer = Schema.Union([
       "hub-window",
       "standby-window",
       "not-in-roster",
+      "not-own-window",
     ]),
   }),
 ]);
