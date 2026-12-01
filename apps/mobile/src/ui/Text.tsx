@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { createContext, useContext, type ComponentProps } from "react";
 import {
   Platform,
   // The one place the system's own are named: everything else draws these.
@@ -17,12 +17,22 @@ import { fonts } from "../../design-system/tokens";
  */
 const family = Platform.OS === "android" ? ({ fontFamily: fonts.androidSans } as const) : undefined;
 
-/** The app's text: the system font on iOS and the web, DM Sans on Android. */
+/** Whether the text being drawn sits inside other text, whose typeface it takes. */
+const InsideText = createContext(false);
+
+/**
+ * The app's text: the system font on iOS and the web, DM Sans on Android. Only
+ * the outermost text of a run names the family. Text inside text inherits its
+ * parent's typeface, and naming DM Sans on each coloured token of a code block
+ * took it out of the block's monospace font.
+ */
 export function Text(props: TextProps) {
-  return family === undefined ? (
-    <SystemText {...props} />
-  ) : (
-    <SystemText {...props} style={[family, props.style]} />
+  const inside = useContext(InsideText);
+  if (family === undefined) return <SystemText {...props} />;
+  return (
+    <SystemText {...props} style={inside ? props.style : [family, props.style]}>
+      <InsideText.Provider value={true}>{props.children}</InsideText.Provider>
+    </SystemText>
   );
 }
 

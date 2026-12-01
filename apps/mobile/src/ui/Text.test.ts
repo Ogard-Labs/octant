@@ -57,3 +57,29 @@ it("leaves the system's font on iOS, and a family a style names on Android", asy
     expect(style.fontFamily).toBe("JetBrainsMonoNerdFont");
   }
 });
+
+it("leaves text inside text to its parent's typeface, as a code block's coloured tokens are", async () => {
+  platform.OS = "android";
+  const { Text } = await import("./Text");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      createElement(
+        Text,
+        { style: { fontFamily: "JetBrainsMonoNerdFont" } },
+        createElement(Text, { style: { color: "red" } }, "const"),
+      ),
+    ),
+  );
+  const styleOf = (node: Element | null) =>
+    Object.assign(
+      {},
+      ...(JSON.parse(node?.getAttribute("data-style") ?? "[]") as ReadonlyArray<object>),
+    ) as Record<string, unknown>;
+  expect(styleOf(host.firstElementChild).fontFamily).toBe("JetBrainsMonoNerdFont");
+  // No family of its own: Android draws it in the block's monospace font.
+  expect(styleOf(host.firstElementChild?.firstElementChild ?? null)).toEqual({ color: "red" });
+  act(() => root.unmount());
+});
