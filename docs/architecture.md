@@ -1954,7 +1954,10 @@ since it may be in its own `read` rather than at its prompt, and Windows
 cannot report the foreground at all. The completion is typed in the same
 input the shell parses with the command, so a program reading its input
 cannot take it, and it follows the shell the terminal started in, which the
-terminal keeps, with that command, across turns. In Work it is one shell per
+terminal keeps, with that command, across turns. A clean PowerShell `return`
+reports zero. When the final PowerShell pipeline fails on a native command,
+its exit code can be reported even if an earlier cmdlet wrote an error.
+`$LASTEXITCODE` remains available to later input. In Work it is one shell per
 thread in the thread's folder, at the thread's level and confined as its own
 commands are; on macOS and Linux it is confined at that level below Full
 access even outside Strict, and runs natively only at Full access outside

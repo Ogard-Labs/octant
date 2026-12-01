@@ -9,7 +9,7 @@ import { persistProcessReceipt } from "../process/nodeOwnedProcessReceipt";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
 import { windowsSystemProgram } from "../process/windowsProcessTree";
 import { TerminalProcessPort } from "./terminalProcessPort";
-import { terminalShellFor } from "./terminalShell";
+import { terminalCompletion, terminalShellFor } from "./terminalShell";
 
 const directories: string[] = [];
 
@@ -340,6 +340,61 @@ describe("a Code terminal on a Windows host", () => {
       }
     },
     180_000,
+  );
+
+  it.runIf(process.platform === "win32")(
+    "reports the final native failure and a clean return from a live terminal",
+    async () => {
+      logSurvivingShells();
+      const directory = mkdtempSync(join(tmpdir(), "octant-windows-terminal-"));
+      directories.push(directory);
+      const shell = terminalShellFor({ platform: "win32", windowsShell: undefined });
+      const handle = new TerminalProcessPort({
+        receiptDirectory: join(directory, "receipts"),
+      }).start({
+        shell,
+        cwd: directory,
+        stateScope: "windows-terminal-completion",
+        environment: {
+          SYSTEMROOT: process.env.SystemRoot ?? "C:\\Windows",
+          PATH: process.env.PATH ?? "",
+          USERPROFILE: process.env.USERPROFILE ?? directory,
+        },
+        columns: 80,
+        rows: 24,
+        executionPolicy: "full-access",
+        strict: false,
+      });
+      let transcript = "";
+      handle.onData((data) => {
+        transcript += data;
+      });
+      try {
+        await handle.receiptReady;
+        for (const [marker, command, expected] of [
+          [
+            "octant-live-native",
+            "Get-Item variable:__octant_missing -ErrorAction Continue; cmd.exe /d /c exit 37",
+            "37",
+          ],
+          ["octant-live-return", "Write-Output returned; return", "0"],
+        ] as const) {
+          const { wrap, pattern } = terminalCompletion(shell, marker);
+          handle.write(`${wrap(command)}\r`);
+          await vi.waitFor(
+            () =>
+              expect(
+                [...transcript.matchAll(pattern)].map((match) => match[1]),
+                transcript,
+              ).toEqual([expected]),
+            { timeout: 15_000 },
+          );
+        }
+      } finally {
+        await handle.close();
+      }
+    },
+    90_000,
   );
 
   it.runIf(process.platform === "win32")(

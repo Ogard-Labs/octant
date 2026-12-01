@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   defaultTerminalShell,
@@ -96,22 +98,14 @@ describe("how a terminal command says it finished", () => {
   });
 
   it.each([powershell, pwsh])(
-    "runs %s's command dot-sourced and reports a program's code over its error record, without assigning $LASTEXITCODE",
+    "runs %s's command in the current scope and leaves $LASTEXITCODE available",
     (shell) => {
       const { wrap, pattern } = terminalCompletion(shell, marker);
       const typed = wrap("cmd /c exit 7");
       expect(typed).not.toContain("printf");
-      expect(typed).toContain(". {\rcmd /c exit 7\r$octantOk = $?\r};");
+      expect(typed).toContain("{\rcmd /c exit 7\r$octantOk = $?\r}; . $octantCommand;");
       // A later command still reads what the last program left.
       expect(typed).not.toMatch(/\$(global:)?LASTEXITCODE\s*=[^=]/);
-      // A native exit's own error record ($PSNativeCommandUseErrorActionPreference) does not
-      // count as a cmdlet failure, so the program that ran reports its own code.
-      expect(typed).toContain("-ne 'NativeCommandExitException') { 1 }");
-      expect(typed.indexOf("NativeCommandExitException")).toBeLessThan(
-        typed.indexOf("ReferenceEquals($global:LASTEXITCODE"),
-      );
-      // A failed cmdlet, or one under -ErrorAction Ignore that leaves no record, reports 1.
-      expect(typed).toContain("} else { 1 }");
       // Plain text ending its line: a Windows 10 console host may drop an OSC sequence.
       expect(typed).toContain(`[Console]::WriteLine("octant=${marker};exit=$octantExit")`);
       const echoed = colouredEcho(typed);
@@ -158,19 +152,109 @@ describe("how a terminal command says it finished", () => {
     },
   );
 
-  it.each([powershell, pwsh])(
-    "reads %s's success from the command's own last statement before any native exit code",
-    (shell) => {
-      const lines = terminalCompletion(shell, marker)
-        .wrap("cmd /c exit 7; if ($LASTEXITCODE -eq 7) { Write-Output 'Recovered' }")
-        .split("\r");
-      // $? is taken inside the block, on the line straight after the command.
-      const command = lines.findIndex((line) => line.startsWith("cmd /c exit 7"));
-      expect(lines[command + 1]?.startsWith("$octantOk = $?")).toBe(true);
-      const tail = lines.slice(command + 1).join("\r");
-      // A command that ended well reports 0 even after a handled native failure.
-      expect(tail.indexOf("if ($octantOk) { 0 }")).toBeGreaterThan(-1);
-      expect(tail.indexOf("if ($octantOk) { 0 }")).toBeLessThan(tail.indexOf("$LASTEXITCODE }"));
-    },
-  );
+  const cmdletFailure = "Get-Item variable:__octant_missing -ErrorAction Continue";
+  const nativeFailure = "cmd.exe /d /c exit 37";
+  // The probe captured these completion frames verbatim on Windows Server.
+  it.each([
+    [
+      powershell,
+      "shell=5.1.26100.33822\r\noctant=octant-shell-probe;exit=37\r\nlastNative=37\r\n",
+      "37",
+    ],
+    [
+      pwsh,
+      "shell=7.6.10\r\noctant-return\r\noctant=octant-shell-probe;exit=0\r\nlastNative=\r\n",
+      "0",
+    ],
+  ])("reads the recorded PowerShell completion frame from %s", (shell, transcript, expected) => {
+    expect(codes(transcript, terminalCompletion(shell, "octant-shell-probe").pattern)).toEqual([
+      expected,
+    ]);
+  });
+
+  const windowsCases = [
+    [
+      "reports the final native code after an earlier cmdlet error",
+      `${cmdletFailure}; ${nativeFailure}`,
+      "37",
+      "37",
+    ],
+    [
+      "reports the native code when the final pipeline pipes its output",
+      `${cmdletFailure}; ${nativeFailure} | Out-Null`,
+      "37",
+      "37",
+    ],
+    [
+      "reports a native code when a variable names the program",
+      `$program = 'cmd.exe'; ${cmdletFailure}; & $program /d /c exit 37`,
+      "37",
+      "37",
+    ],
+    [
+      "reports the final cmdlet error after a native failure",
+      `${nativeFailure}\r${cmdletFailure}`,
+      "1",
+      "37",
+    ],
+    [
+      "reports a clean early return even with an earlier native code",
+      `${nativeFailure}; Write-Output returned; return`,
+      "0",
+      "37",
+    ],
+    ["reports a failed cmdlet without a native exit", cmdletFailure, "1", ""],
+    [
+      "reports an unchanged numeric code from a new native invocation",
+      nativeFailure,
+      "37",
+      "37",
+      nativeFailure,
+    ],
+    [
+      "reports a native code when PowerShell also records an error for it",
+      nativeFailure,
+      "37",
+      "37",
+      "$PSNativeCommandUseErrorActionPreference = $true",
+    ],
+    [
+      "reports success when the command handles a native failure",
+      `${nativeFailure}; if ($LASTEXITCODE -eq 37) { Write-Output recovered }`,
+      "0",
+      "37",
+    ],
+    ["completes a command with a trailing comment", "Get-Location # keep this comment", "0", ""],
+    [
+      "keeps the prior native code visible to a successful command",
+      "if ($LASTEXITCODE -ne 37) { throw 'wrong prior exit' }; Write-Output seen",
+      "0",
+      "37",
+      nativeFailure,
+    ],
+  ] as const;
+  for (const kind of ["powershell", "pwsh"] as const) {
+    const windowsShell = terminalShellFor({ platform: "win32", windowsShell: kind });
+    describe.runIf(process.platform === "win32" && existsSync(windowsShell))(kind, () => {
+      it.each(windowsCases)(
+        "%s",
+        (_label, command, expected, nativeCode, seed) => {
+          const { wrap, pattern } = terminalCompletion(windowsShell, marker);
+          const input = [seed, wrap(command), '[Console]::WriteLine("native=$LASTEXITCODE");']
+            .filter(Boolean)
+            .join("\r\n");
+          const encoded = Buffer.from(input, "utf16le").toString("base64");
+          const result = spawnSync(
+            windowsShell,
+            ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            { encoding: "utf8", windowsHide: true, timeout: 8_000 },
+          );
+          expect(result.error).toBeUndefined();
+          expect(codes(result.stdout, pattern), result.stderr).toEqual([expected]);
+          expect(result.stdout.split(/\r?\n/u)).toContain(`native=${nativeCode}`);
+        },
+        10_000,
+      );
+    });
+  }
 });
