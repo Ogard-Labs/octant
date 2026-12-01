@@ -293,6 +293,13 @@ describe("bounded authenticated extension routes", () => {
   it("lists and decides only window-bound extension tool approvals", async () => {
     const windowAuthorityStore = new WindowAuthorityStore();
     windowAuthorityStore.register({ windowId: windowId as never, capability, now });
+    const transfer = {
+      kind: "connector-history",
+      approvalId: "44000000-0000-4000-8000-000000000015",
+      threadId: "44000000-0000-4000-8000-000000000011",
+      providerLabel: "Team provider",
+      requestedAt: "2026-08-09T06:00:00.000Z",
+    };
     const list = vi.fn(
       () =>
         [
@@ -306,6 +313,7 @@ describe("bounded authenticated extension routes", () => {
             inputJson: "{}",
             requestedAt: "2026-08-09T06:00:00.000Z",
           },
+          transfer,
         ] as never,
     );
     const decide = vi.fn(() => true);
@@ -318,7 +326,12 @@ describe("bounded authenticated extension routes", () => {
 
     const listed = await handler(request("/api/extensions/tool-approvals", { kind: "list" }));
     expect(listed?.status).toBe(200);
-    expect(await listed?.json()).toEqual(list());
+    expect(await listed?.json()).toEqual([list()[0]]);
+    const extended = await handler(
+      request("/api/extensions/tool-approvals?include=connector-history", { kind: "list" }),
+    );
+    expect(extended?.status).toBe(200);
+    expect(await extended?.json()).toEqual(list());
     const decided = await handler(
       request("/api/extensions/tool-approvals", {
         kind: "decide",

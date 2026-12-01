@@ -48,7 +48,11 @@ import {
 } from "./agentPluginMcpSessionManager";
 import { ExtensionToolApprovalService } from "./extensionToolApprovalService";
 import { ConnectorAccessStore } from "./connectorAccessStore";
-import { connectorHistoryAdmitsProvider } from "./connectorHistoryHandoff";
+import {
+  connectorHistoryAdmitsProvider,
+  createConnectorHistoryPolicy,
+  prepareConnectorHistoryHandoff,
+} from "./connectorHistoryHandoff";
 import {
   askForGoogleToolApproval,
   createExtensionToolCallAuthorizer,
@@ -337,7 +341,8 @@ function openHost(
   async function prompt() {
     await vi.waitFor(() => expect(approvals.list(atWindow)).toHaveLength(1));
     const [pending] = approvals.list(atWindow);
-    if (pending === undefined) throw new Error("No extension tool approval is pending.");
+    if (pending === undefined || "kind" in pending)
+      throw new Error("No extension tool approval is pending.");
     return pending;
   }
 
@@ -395,7 +400,7 @@ function openHost(
       (current) => manager.invalidateAuthentication(current.extensionId, current.componentId),
     );
   }
-  async function allowDestination(allowed: boolean) {
+  async function setDestination(mode: ConnectorAccessMode) {
     const view = await accessView();
     if (view.kind !== "access" || view.binding === undefined)
       throw new Error("Expected an active connection");
@@ -406,7 +411,7 @@ function openHost(
         binding: view.binding,
         revision: view.revision,
         providerInstanceId: historyProvider,
-        allowed,
+        mode,
       }),
       owner,
       async () => undefined,
@@ -423,6 +428,8 @@ function openHost(
     journal,
     grants,
     approvals,
+    connectorAccess,
+    taint,
     manager,
     server,
     call,
@@ -432,7 +439,7 @@ function openHost(
     unprompted,
     accessView,
     setAccess,
-    allowDestination,
+    setDestination,
     canReceive,
     close,
   };
@@ -605,16 +612,113 @@ describe("a connector with a saved access choice", () => {
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadOne, projectId: projectA });
     expect(host.canReceive(threadOne, historyProvider)).toBe(false);
-    expect(await host.allowDestination(true)).toMatchObject({
-      destinations: [{ id: historyProvider, allowed: true }],
+    expect(await host.setDestination("allow")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "allow" }],
     });
     expect(host.canReceive(threadOne, historyProvider)).toBe(true);
     expect(host.canReceive(threadOne, otherHistoryProvider)).toBe(false);
     await host.close();
     const restarted = openHost(directory, { connectorBinding });
     expect(restarted.canReceive(threadOne, historyProvider)).toBe(true);
-    await restarted.allowDestination(false);
+    expect(await restarted.setDestination("ask")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "ask" }],
+    });
     expect(restarted.canReceive(threadOne, historyProvider)).toBe(false);
+    await restarted.close();
+    const reopened = openHost(directory, { connectorBinding });
+    expect(await reopened.accessView()).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "ask" }],
+    });
+    expect(await reopened.setDestination("off")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "off" }],
+    });
+  });
+
+  it("shares an inherited connector result once with an owner-approved destination", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    let revision = "1";
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) => (threadId === threadTwo ? threadOne : undefined),
+      readDestination: (id) =>
+        id === historyProvider ? { label: "Destination", revision } : undefined,
+    });
+    await host.setAccess("allow");
+    const ingest = () =>
+      host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    await ingest();
+    await host.setDestination("ask");
+    const target = {
+      threadId: threadTwo,
+      projectId: projectA,
+      providerInstanceId: historyProvider,
+      windowId,
+    };
+    const sources = [{ threadId: threadTwo, previousProviderInstanceId: otherHistoryProvider }];
+    const handoff = () => prepareConnectorHistoryHandoff(policy, target, sources);
+    const response = handoff();
+    const [pending] = host.approvals.list(atWindow);
+    expect(pending).toMatchObject({
+      kind: "connector-history",
+      threadId: threadTwo,
+      projectId: projectA,
+      providerLabel: "Destination",
+    });
+    if (pending === undefined) throw new Error("Expected a transfer approval");
+    const answer = { approvalId: pending.approvalId, decision: "approved" } as const;
+    const restricted = { scopeId: windowId, kind: "remote-device" } as const;
+    expect(host.approvals.list(restricted)).toEqual([]);
+    expect(host.approvals.decide(restricted, answer)).toBe(false);
+    expect(host.approvals.decide(atWindow, { ...answer, remember: true })).toBe(false);
+    expect(
+      host.approvals.decide({ scopeId: pairedDevice, kind: "person-paired-device" }, answer),
+    ).toBe(true);
+    const current = await response;
+    expect(current?.()).toBe(true);
+    expect(policy.allows(threadTwo, historyProvider)).toBe(false);
+    await expect(
+      prepareConnectorHistoryHandoff(policy, { ...target, windowId: undefined }, sources),
+    ).resolves.toBeUndefined();
+    expect(host.approvals.list(atWindow)).toEqual([]);
+
+    revision = "2";
+    expect(current?.()).toBe(false);
+    const next = handoff();
+    const [nextPrompt] = host.approvals.list(atWindow);
+    expect(nextPrompt?.approvalId).not.toBe(answer.approvalId);
+    if (nextPrompt === undefined) throw new Error("Expected a new transfer approval");
+    expect(
+      host.approvals.decide(atWindow, {
+        approvalId: nextPrompt.approvalId,
+        decision: "approved",
+      }),
+    ).toBe(true);
+    const nextCurrent = await next;
+    expect(nextCurrent?.()).toBe(true);
+    expect(
+      host.taint.record({
+        threadId: threadOne,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: "sha256:" + "a".repeat(64),
+        },
+        contentReference: "new-connector-result",
+        correlationId: randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    expect(nextCurrent?.()).toBe(false);
+
+    const waiting = handoff();
+    await host.setDestination("off");
+    expect(host.approvals.list(atWindow)).toEqual([]);
+    await expect(waiting).resolves.toBeUndefined();
+    await expect(handoff()).resolves.toBeUndefined();
   });
 
   it.each([

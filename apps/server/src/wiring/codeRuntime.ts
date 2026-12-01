@@ -536,7 +536,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   Pick<
     ProvidersWiring,
     | "codeThreadDrivers"
-    | "allowsConnectorHistory"
+    | "connectorHistory"
     | "configuredDriverOptions"
     | "extensionApiService"
     | "extensionPackageStore"
@@ -1265,7 +1265,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }),
       );
       codeOperationRuntime = createCodeOperationRuntime({
-        allowsConnectorHistory: deps.allowsConnectorHistory,
+        connectorHistory: deps.connectorHistory,
         pullRequestLinks: pullRequestLinkService,
         stalledTurnLimitMs: (turn) =>
           stalledTurnLimitMs(

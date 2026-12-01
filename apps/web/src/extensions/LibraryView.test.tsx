@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { decodeProviderInstanceId } from "@octant/contracts";
 import type { ConnectorAccessRequest, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { LibraryView, monogramFor } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
@@ -74,7 +75,7 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryVie
 }
 
 describe("the library view", () => {
-  it("saves standing agent access from the connected service's detail", async () => {
+  it("saves agent access and a separate provider sharing choice from the service detail", async () => {
     const user = userEvent.setup();
     const available = buildLibrary({ snapshot: undefined }).find(
       (item) => item.connectorId === "github",
@@ -89,12 +90,27 @@ describe("the library view", () => {
       packageRef: { extensionId, stateVersion: 1, trusted: true, desired: true },
       mcpComponentId: componentId,
     };
+    const providerId = decodeProviderInstanceId("44000000-0000-4000-8000-000000000003");
+    const otherProviderId = decodeProviderInstanceId("44000000-0000-4000-8000-000000000004");
     const access = vi.fn(async (input: ConnectorAccessRequest) => ({
       kind: "access" as const,
-      mode: input.kind === "set" ? input.mode : ("ask" as const),
-      revision: input.kind === "read" ? 1 : 2,
+      mode:
+        input.kind === "read"
+          ? ("ask" as const)
+          : input.kind === "set"
+            ? input.mode
+            : ("allow" as const),
+      revision: input.kind === "read" ? 1 : input.revision + 1,
       binding,
       needsConfirmation: false,
+      destinations: [
+        {
+          id: providerId,
+          label: "Team provider",
+          mode: input.kind === "set-provider-destination" ? input.mode : ("off" as const),
+        },
+        { id: otherProviderId, label: "Personal provider", mode: "off" as const },
+      ],
     }));
     renderLibrary({
       items: [item],
@@ -110,9 +126,29 @@ describe("the library view", () => {
     expect(await region.findByRole("button", { name: "Ask", pressed: true })).toBeEnabled();
     await user.click(region.getByRole("button", { name: "Allow" }));
     expect(await region.findByRole("button", { name: "Allow", pressed: true })).toBeEnabled();
+    const destination = region.getByRole("combobox", {
+      name: "Team provider earlier connector data",
+    });
+    await user.click(destination);
+    await user.click(await screen.findByRole("option", { name: "Ask" }));
+    expect(destination).toHaveTextContent("Ask");
+    expect(
+      region.getByRole("combobox", { name: "Personal provider earlier connector data" }),
+    ).toHaveTextContent("Off");
     expect(access.mock.calls).toEqual([
       [{ kind: "read", extensionId, componentId }, expect.any(AbortSignal)],
       [{ kind: "set", extensionId, componentId, mode: "allow", revision: 1, binding }],
+      [
+        {
+          kind: "set-provider-destination",
+          extensionId,
+          componentId,
+          providerInstanceId: providerId,
+          mode: "ask",
+          revision: 2,
+          binding,
+        },
+      ],
     ]);
   });
 

@@ -41,6 +41,7 @@ import {
   decodeCodeThreadId,
   decodeCodeWorktreeRef,
   decodeCodeWorktreeSourcePreview,
+  decodeProviderInstanceId,
   decodeWindowId,
   decodeWorkThreadId,
   type DiscoveryCandidate,
@@ -281,7 +282,7 @@ import {
   ConnectorAccessStore,
   type ConnectorAccessTarget,
 } from "../extensions/connectorAccessStore";
-import { connectorHistoryAdmitsProvider } from "../extensions/connectorHistoryHandoff";
+import { createConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
 import { ExtensionToolGrantStore } from "../extensions/extensionToolGrantStore";
 import {
   readExtensionRecord,
@@ -1358,30 +1359,27 @@ export function wireProviders(deps: ProvidersDependencies) {
           .filter((instance) => instance.enabled)
           .map((instance) => ({ id: instance.id, label: instance.displayName.slice(0, 256) })),
     });
-    const allowsConnectorHistory = (threadId: string, providerInstanceId: string): boolean => {
-      const seen = new Set<string>();
-      let source: string | undefined = threadId;
-      while (source !== undefined) {
-        if (seen.has(source) || seen.size >= 64) return false;
-        seen.add(source);
-        if (
-          !connectorHistoryAdmitsProvider(
-            persistence.connection,
-            source,
-            providerInstanceId,
-            (binding, provider) => connectorAccess.admitsProviderHistory(binding, provider),
-          )
-        )
-          return false;
-        const chat = persistence.readChatThread(decodeChatThreadId(source));
-        const ancestor: string | undefined =
+    const connectorHistory = createConnectorHistoryPolicy({
+      connection: persistence.connection,
+      access: connectorAccess,
+      approvals: extensionToolApprovalService,
+      readAncestor: (threadId) => {
+        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
+        const ancestor =
           chat === undefined
-            ? persistence.readCodeThread(decodeCodeThreadId(source))?.forkedFrom?.threadId
+            ? persistence.readCodeThread(decodeCodeThreadId(threadId))?.forkedFrom?.threadId
             : chat.branchedFrom?.threadId;
-        source = ancestor === undefined ? undefined : String(ancestor);
-      }
-      return true;
-    };
+        return ancestor === undefined ? undefined : String(ancestor);
+      },
+      readDestination: (providerInstanceId) => {
+        const provider = persistence.readProviderInstance(
+          decodeProviderInstanceId(providerInstanceId),
+        );
+        return provider?.enabled === true
+          ? { label: provider.displayName.slice(0, 256).trim(), revision: String(provider.version) }
+          : undefined;
+      },
+    });
     const agentPluginMcpSessionManager =
       options.agentPluginMcpSessionManager ??
       new AgentPluginMcpSessionManager({
@@ -3052,7 +3050,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       providerAvailabilityMarks,
       bindCodeToolHost,
       agentPluginMcpSessionManager,
-      allowsConnectorHistory,
+      connectorHistory,
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,

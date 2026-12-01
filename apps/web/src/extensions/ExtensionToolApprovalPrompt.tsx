@@ -1,9 +1,6 @@
 import { Plug } from "../ui/icons";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type {
-  ExtensionToolApproval,
-  GoogleToolApprovalChoice,
-} from "@octant/contracts/extension-rpc";
+import type { ExtensionApproval, GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -32,7 +29,7 @@ export function ExtensionToolApprovalPrompt(props: {
   readonly className: string;
 }) {
   const { client, threadId, turnActive } = props;
-  const [approvals, setApprovals] = useState<ReadonlyArray<ExtensionToolApproval>>([]);
+  const [approvals, setApprovals] = useState<ReadonlyArray<ExtensionApproval>>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pluginName, setPluginName] = useState<string>();
@@ -72,7 +69,8 @@ export function ExtensionToolApprovalPrompt(props: {
   );
 
   const pending = approvals[0];
-  const pendingPackageId = pending === undefined ? undefined : String(pending.packageId);
+  const pendingPackageId =
+    pending === undefined || "kind" in pending ? undefined : String(pending.packageId);
   useEffect(() => {
     setPluginName(undefined);
     if (client === undefined || pendingPackageId === undefined) return;
@@ -91,20 +89,6 @@ export function ExtensionToolApprovalPrompt(props: {
   }, [client, pendingPackageId]);
 
   if (pending === undefined || client === undefined) return null;
-  // The host says what approving lets run afterwards. A server is asked about
-  // once, so approving there covers all its tools; a marked thread's network
-  // server is asked about once more, for that thread.
-  const covers = pending.answerCovers ?? "call";
-  const googleApproval = pending.googleApproval;
-  // Narrowing the answer to one tool is recorded as a grant, which the host
-  // takes from a local window and a device its own person paired, so it is
-  // not offered to any other session.
-  const canNarrow = covers === "server" && client.toolGrantsAvailable;
-  // A thread outside a Project has no Project to remember in: the host keeps
-  // its answer for the account, where only such threads use it.
-  const where =
-    pending.projectId !== undefined ? "in this Project" : "in Chat threads outside a Project";
-
   async function decide(
     decision: "approved" | "denied",
     remember?: "tool",
@@ -131,6 +115,54 @@ export function ExtensionToolApprovalPrompt(props: {
       setBusy(false);
     }
   }
+
+  if ("kind" in pending) {
+    return (
+      <OctantApprovalCard
+        actions={
+          <>
+            <OctantButton
+              disabled={busy}
+              onClick={() => void decide("denied")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Keep private
+            </OctantButton>
+            <OctantButton
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              size="sm"
+              type="button"
+            >
+              Share once
+            </OctantButton>
+          </>
+        }
+        className={props.className}
+        detail="Earlier messages can include results from connected services."
+        error={message}
+        icon={Plug}
+        label="Connector data approval"
+        summary={"Share earlier connector data with " + pending.providerLabel + "?"}
+      />
+    );
+  }
+
+  // The host says what approving lets run afterwards. A server is asked about
+  // once, so approving there covers all its tools; a marked thread's network
+  // server is asked about once more, for that thread.
+  const covers = pending.answerCovers ?? "call";
+  const googleApproval = pending.googleApproval;
+  // Narrowing the answer to one tool is recorded as a grant, which the host
+  // takes from a local window and a device its own person paired, so it is
+  // not offered to any other session.
+  const canNarrow = covers === "server" && client.toolGrantsAvailable;
+  // A thread outside a Project has no Project to remember in: the host keeps
+  // its answer for the account, where only such threads use it.
+  const where =
+    pending.projectId !== undefined ? "in this Project" : "in Chat threads outside a Project";
 
   const server = `Server: ${pending.serverName}.`;
   return (

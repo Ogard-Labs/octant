@@ -851,7 +851,7 @@ function ConnectorAccessControl({
       | {
           readonly kind: "set-provider-destination";
           readonly providerInstanceId: string;
-          readonly allowed: boolean;
+          readonly mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"];
         },
   ) {
     if (view?.kind !== "access" || saving) return;
@@ -923,31 +923,33 @@ function ConnectorAccessControl({
           {view.destinations === undefined || view.destinations.length === 0 ? null : (
             <>
               <p className="oct-meta">
-                Allow these providers to receive earlier connector data when you switch a task.
+                Choose who can receive earlier connector data when you switch providers.
               </p>
-              <div
-                className="library-detail__actions"
-                role="group"
-                aria-label="Provider access to earlier connector data"
-              >
-                {view.destinations.map(({ id, label, allowed }) => (
-                  <OctantButton
-                    aria-pressed={allowed}
-                    disabled={disabled || saving || view.needsConfirmation}
-                    key={id}
-                    onClick={() =>
-                      void save({
-                        kind: "set-provider-destination",
-                        providerInstanceId: String(id),
-                        allowed: !allowed,
-                      })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {label}
-                  </OctantButton>
+              <div role="group" aria-label="Provider access to earlier connector data">
+                {view.destinations.map(({ id, label, mode }) => (
+                  <div className="library-detail__destination" key={id}>
+                    <span className="oct-meta">{label}</span>
+                    <OctantSelectField
+                      aria-label={label + " earlier connector data"}
+                      disabled={disabled || saving || view.needsConfirmation}
+                      onValueChange={(selected) => {
+                        const choice = CONNECTOR_ACCESS_CHOICES.find(
+                          ({ mode }) => mode === selected,
+                        );
+                        if (choice !== undefined && choice.mode !== mode)
+                          void save({
+                            kind: "set-provider-destination",
+                            providerInstanceId: String(id),
+                            mode: choice.mode,
+                          });
+                      }}
+                      options={CONNECTOR_ACCESS_CHOICES.map(({ mode, label }) => ({
+                        id: mode,
+                        label,
+                      }))}
+                      value={mode}
+                    />
+                  </div>
                 ))}
               </div>
             </>

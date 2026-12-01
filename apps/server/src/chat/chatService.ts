@@ -10,8 +10,8 @@ import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
-  connectorHistoryHandoffRefusal,
-  type ConnectorHistoryAccess,
+  prepareConnectorHistoryHandoff,
+  type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import { describedImageText, validateQuestionnaireAnswer } from "@octant/domain";
@@ -707,6 +707,7 @@ export interface ChatServiceExecutionContext {
    * host and a restricted or agent session cannot claim it.
    */
   readonly typedByPerson?: true;
+  readonly connectorTransferSignal?: AbortSignal;
   /** One-hop coordination calls cannot expose the coordination tool again. */
   readonly coordinationDepth?: number;
   /**
@@ -784,7 +785,7 @@ export interface ChatServiceOptions {
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
-  readonly allowsConnectorHistory?: ConnectorHistoryAccess;
+  readonly connectorHistory?: ConnectorHistoryPolicy;
   /**
    * Carries a thread's session to another account of the same provider on the
    * first turn after a move; absent, every such move hands over as text.
@@ -1307,7 +1308,7 @@ export class ChatService {
     ChatServiceOptions["gatherMultiModelRuntimeFacts"]
   >;
   readonly #conversationInputTransfer: ChatServiceOptions["conversationInputTransfer"];
-  readonly #allowsConnectorHistory: ConnectorHistoryAccess | undefined;
+  readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: ChatServiceOptions["accountSessionCarrier"];
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
@@ -1388,7 +1389,7 @@ export class ChatService {
     this.#attachmentStore =
       options.attachmentStore ?? new ChatAttachmentStore(options.dataDirectory);
     this.#conversationInputTransfer = options.conversationInputTransfer;
-    this.#allowsConnectorHistory = options.allowsConnectorHistory;
+    this.#connectorHistory = options.connectorHistory;
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
@@ -5571,15 +5572,21 @@ export class ChatService {
         previous?.handoff?.reason === "provider-switch" && previous.outcome !== "completed"
           ? previous.handoff.previousProviderInstanceId
           : previous?.providerInstanceId;
-      const connectorHistoryCurrent = () =>
-        connectorHistoryHandoffRefusal(
-          this.#allowsConnectorHistory,
-          String(thread.id),
-          earlierProvider,
-          String(thread.providerInstanceId),
-        ) === undefined;
+      const signal = executionContext?.connectorTransferSignal;
+      const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
+        this.#connectorHistory,
+        {
+          threadId: String(thread.id),
+          projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+          providerInstanceId: String(thread.providerInstanceId),
+          windowId:
+            executionContext?.typedByPerson === true ? executionContext.windowId : undefined,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        [{ threadId: String(thread.id), previousProviderInstanceId: earlierProvider }],
+      );
       const assertConnectorHistoryCurrent = () => {
-        if (!connectorHistoryCurrent())
+        if (connectorHistoryCurrent?.() !== true)
           throw new ChatServiceError({
             category: "unauthorized",
             message: CONNECTOR_HISTORY_HANDOFF_REFUSAL,
@@ -5976,10 +5983,13 @@ export class ChatService {
       return {
         executionThread: thread,
         ...(inputsCurrent === undefined &&
-        (this.#allowsConnectorHistory === undefined ||
+        (this.#connectorHistory === undefined ||
           String(thread.providerInstanceId) === earlierProvider)
           ? {}
-          : { inputsCurrent: () => connectorHistoryCurrent() && inputsCurrent?.() !== false }),
+          : {
+              inputsCurrent: () =>
+                connectorHistoryCurrent?.() === true && inputsCurrent?.() !== false,
+            }),
         ...(inputReceipt === undefined ? {} : { inputReceipt }),
         ...(described === undefined
           ? {}
@@ -6128,7 +6138,7 @@ export class ChatService {
     const fallbackRefusedForAutoRouting =
       personalSignInRefusals(fallbackInstance)?.refusesAutomaticCrossModelRouting !== undefined ||
       (fallbackInstance !== undefined &&
-        this.#allowsConnectorHistory?.(String(thread.id), String(fallbackInstance.id)) === false);
+        this.#connectorHistory?.allows(String(thread.id), String(fallbackInstance.id)) === false);
     if (
       preference !== undefined &&
       String(preference.providerInstanceId) !== String(providerInstanceId) &&

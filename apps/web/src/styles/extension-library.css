@@ -397,6 +397,18 @@
   gap: var(--oct-space-2);
 }
 
+.library-detail__destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-block-end: var(--oct-space-2);
+}
+
+.library-detail__destination > .oct-meta {
+  overflow-wrap: anywhere;
+}
+
 .library-detail__foot {
   margin: 0;
 }

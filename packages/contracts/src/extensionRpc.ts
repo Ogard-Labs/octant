@@ -129,6 +129,25 @@ export type ExtensionToolApproval = typeof ExtensionToolApproval.Type;
 export const ExtensionToolApprovalList = Schema.Array(ExtensionToolApproval);
 export type ExtensionToolApprovalList = typeof ExtensionToolApprovalList.Type;
 
+export const ConnectorHistoryApproval = Schema.Struct({
+  kind: Schema.Literal("connector-history"),
+  approvalId: GuidString,
+  threadId: GuidString,
+  projectId: Schema.optional(GuidString),
+  providerLabel: boundedText(256),
+  requestedAt: UtcTimestamp,
+}).annotate(personDecides);
+export type ConnectorHistoryApproval = typeof ConnectorHistoryApproval.Type;
+export const decodeConnectorHistoryApproval = Schema.decodeUnknownSync(
+  ConnectorHistoryApproval,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ExtensionApproval = Schema.Union([ExtensionToolApproval, ConnectorHistoryApproval]);
+export type ExtensionApproval = typeof ExtensionApproval.Type;
+export const ExtensionApprovalList = Schema.Array(ExtensionApproval);
+export type ExtensionApprovalList = typeof ExtensionApprovalList.Type;
+
 export const ExtensionToolApprovalDecision = Schema.Struct({
   approvalId: GuidString,
   decision: Schema.Literals(["approved", "denied"]),
@@ -312,7 +331,7 @@ export const ConnectorAccessRequest = Schema.Union([
     revision: NonNegativeInt,
     binding: ConnectorAccessBinding,
     providerInstanceId: ProviderInstanceId,
-    allowed: Schema.Boolean,
+    mode: ConnectorAccessMode,
   }),
 ]);
 export type ConnectorAccessRequest = typeof ConnectorAccessRequest.Type;
@@ -332,7 +351,7 @@ export const ConnectorAccessView = Schema.Union([
         Schema.Struct({
           id: ProviderInstanceId,
           label: boundedText(256),
-          allowed: Schema.Boolean,
+          mode: ConnectorAccessMode,
         }),
       ).check(Schema.isMaxLength(128)),
     ),

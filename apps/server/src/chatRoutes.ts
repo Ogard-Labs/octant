@@ -460,7 +460,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             ...(command.kind === "send-chat-turn" &&
             command.typedByPerson === true &&
             boundPrincipalIsThePerson(request)
-              ? { typedByPerson: true as const }
+              ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
               : {}),
             // Only a turn may describe images; other commands carry no check.
             ...(command.kind === "send-chat-turn" ||

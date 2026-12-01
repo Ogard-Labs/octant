@@ -2,7 +2,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { decodeApprovalOutsideContent } from "@octant/contracts";
-import type { ExtensionToolApproval } from "@octant/contracts/extension-rpc";
+import {
+  decodeConnectorHistoryApproval,
+  type ExtensionApproval,
+  type ExtensionToolApproval,
+} from "@octant/contracts/extension-rpc";
 import { describe, expect, it, vi } from "vitest";
 import { ExtensionToolApprovalPrompt } from "./ExtensionToolApprovalPrompt";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
@@ -33,7 +37,7 @@ function approval(overrides: Partial<ExtensionToolApproval> = {}): ExtensionTool
 }
 
 function client(
-  approvals: ReadonlyArray<ExtensionToolApproval>,
+  approvals: ReadonlyArray<ExtensionApproval>,
   overrides: { readonly toolGrantsAvailable?: boolean } = {},
 ): ExtensionClient {
   return {
@@ -58,6 +62,32 @@ function renderPrompt(extensionClient: ExtensionClient) {
 }
 
 describe("ExtensionToolApprovalPrompt", () => {
+  it.each([
+    ["Share once", "approved"],
+    ["Keep private", "denied"],
+  ])(
+    "offers %s for the indicated provider and answers only that transfer",
+    async (label, decision) => {
+      const user = userEvent.setup();
+      const extensionClient = client([
+        decodeConnectorHistoryApproval({
+          kind: "connector-history",
+          approvalId,
+          threadId,
+          projectId,
+          providerLabel: "Team provider",
+          requestedAt: "2026-10-12T10:00:00.000Z",
+        }),
+      ]);
+      renderPrompt(extensionClient);
+      const card = await screen.findByRole("group", { name: "Connector data approval" });
+      expect(card).toHaveTextContent("Share earlier connector data with Team provider?");
+      expect(within(card).getAllByRole("button")).toHaveLength(2);
+      await user.click(within(card).getByRole("button", { name: label }));
+      expect(extensionClient.decideToolApproval).toHaveBeenCalledWith({ approvalId, decision });
+      expect(extensionClient.snapshot).not.toHaveBeenCalled();
+    },
+  );
   it("sends a Google-provided approval as the vendor choice", async () => {
     const user = userEvent.setup();
     const extensionClient = client([

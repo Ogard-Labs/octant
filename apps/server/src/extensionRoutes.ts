@@ -13,7 +13,7 @@ import type {
   ExtensionCommand,
   ExtensionCommandResult,
   ExtensionSnapshot,
-  ExtensionToolApproval,
+  ExtensionApproval,
   ExtensionToolApprovalDecision,
   ExtensionToolGrant,
   ExtensionToolGrantRequest,
@@ -171,7 +171,7 @@ export function createExtensionRouteHandler(options: {
    * refuses a paired device's request to remember an answer.
    */
   readonly toolApprovals?: {
-    list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionToolApproval>;
+    list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionApproval>;
     decide(
       answerer: ExtensionToolApprovalAnswerer,
       decision: ExtensionToolApprovalDecision,
@@ -352,7 +352,14 @@ export function createExtensionRouteHandler(options: {
         actor,
       };
       if (hasExactKeys(body.value, ["kind"]) && body.value.kind === "list") {
-        return response(options.toolApprovals.list(answerer), 200, origin);
+        const approvals = options.toolApprovals.list(answerer);
+        return response(
+          url.searchParams.get("include") === "connector-history"
+            ? approvals
+            : approvals.filter((approval) => !("kind" in approval)),
+          200,
+          origin,
+        );
       }
       try {
         if (
@@ -1201,7 +1208,7 @@ function response(
   value:
     | ExtensionCommandResult
     | ExtensionSnapshot
-    | ReadonlyArray<ExtensionToolApproval>
+    | ReadonlyArray<ExtensionApproval>
     | ReadonlyArray<ExtensionToolGrant>
     | { readonly accepted: boolean }
     | { readonly revoked: boolean }

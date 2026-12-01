@@ -1,5 +1,5 @@
 import {
-  ExtensionToolApprovalList,
+  ExtensionApprovalList,
   decodeExtensionToolApprovalDecision,
   type GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
@@ -18,16 +18,16 @@ export async function listMobileExtensionToolApprovals(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly signal?: AbortSignal;
-}): Promise<ExtensionToolApprovalList> {
+}): Promise<ExtensionApprovalList> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: TOOL_APPROVALS_PATH,
+    path: `${TOOL_APPROVALS_PATH}?include=connector-history`,
     body: JSON.stringify({ kind: "list" }),
     contentType: "application/json",
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   if (!response.ok) throw new Error(`Listing tool approvals failed with ${response.status}.`);
-  const listed = decodeHostAnswer(ExtensionToolApprovalList)(await response.json());
+  const listed = decodeHostAnswer(ExtensionApprovalList)(await response.json());
   return listed.filter((approval) => String(approval.threadId) === input.threadId);
 }
 

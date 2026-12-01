@@ -13,8 +13,8 @@ import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
-  connectorHistoryHandoffRefusal,
-  type ConnectorHistoryAccess,
+  prepareConnectorHistoryHandoff,
+  type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
@@ -349,6 +349,7 @@ export interface WorkTurnStartOptions {
    * checks, and a caller inside the host cannot set it by accident.
    */
   readonly typedByPerson?: true;
+  readonly connectorTransferSignal?: AbortSignal;
 }
 
 /**
@@ -495,7 +496,7 @@ export interface WorkTurnServiceDependencies {
    * sending the prompt with its pictures quietly removed.
    */
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
-  readonly allowsConnectorHistory?: ConnectorHistoryAccess;
+  readonly connectorHistory?: ConnectorHistoryPolicy;
   /** Carries a thread's session to another account of the same provider after a move. */
   readonly accountSessionCarrier?: AccountSessionCarrier;
   readonly platform?: NodeJS.Platform;
@@ -813,7 +814,7 @@ export class WorkTurnService {
   readonly #resolveDriver: WorkTurnServiceDependencies["resolveDriver"];
   readonly #attachments: WorkAttachmentStore | undefined;
   readonly #conversationInputTransfer: WorkTurnServiceDependencies["conversationInputTransfer"];
-  readonly #allowsConnectorHistory: ConnectorHistoryAccess | undefined;
+  readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: WorkTurnServiceDependencies["accountSessionCarrier"];
   readonly #supportsAttachments: WorkTurnServiceDependencies["supportsAttachments"];
   readonly #takesFileNatively: WorkTurnServiceDependencies["takesFileNatively"];
@@ -895,7 +896,7 @@ export class WorkTurnService {
     this.#resolveDriver = dependencies.resolveDriver;
     this.#attachments = dependencies.attachments;
     this.#conversationInputTransfer = dependencies.conversationInputTransfer;
-    this.#allowsConnectorHistory = dependencies.allowsConnectorHistory;
+    this.#connectorHistory = dependencies.connectorHistory;
     this.#accountSessionCarrier = dependencies.accountSessionCarrier;
     this.#supportsAttachments = dependencies.supportsAttachments;
     this.#takesFileNatively = dependencies.takesFileNatively;
@@ -2112,17 +2113,27 @@ export class WorkTurnService {
                   ),
               ),
             ];
-      const connectorHistoryCurrent = () =>
-        [String(command.threadId), ...carriedSources].every(
-          (source) =>
-            connectorHistoryHandoffRefusal(
-              this.#allowsConnectorHistory,
-              source,
-              earlierProvider,
-              destination,
-            ) === undefined,
-        );
-      if (!connectorHistoryCurrent())
+      const signal = options?.connectorTransferSignal;
+      const current = options?.admissionCurrent;
+      const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
+        this.#connectorHistory,
+        {
+          threadId: String(command.threadId),
+          projectId: thread === undefined ? undefined : String(thread.projectId),
+          providerInstanceId: destination,
+          windowId:
+            options?.typedByPerson === true && command.delivery === undefined
+              ? authenticatedWindowId
+              : undefined,
+          ...(signal === undefined ? {} : { signal }),
+          ...(current === undefined ? {} : { current }),
+        },
+        [String(command.threadId), ...carriedSources].map((threadId) => ({
+          threadId,
+          previousProviderInstanceId: earlierProvider,
+        })),
+      );
+      if (connectorHistoryCurrent?.() !== true)
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
       const accountMove = await this.#carryMovedAccountSession(
         command,

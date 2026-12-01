@@ -306,7 +306,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   Pick<
     ProvidersWiring,
     | "chatAttachmentStore"
-    | "allowsConnectorHistory"
+    | "connectorHistory"
     | "configuredDriverOptions"
     | "imageJobService"
     | "videoJobService"
@@ -760,7 +760,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
-      allowsConnectorHistory: deps.allowsConnectorHistory,
+      connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
       wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),
       toolCallRecorders: threadToolCallRecorders({

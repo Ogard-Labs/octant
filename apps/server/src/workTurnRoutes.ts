@@ -433,7 +433,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
             ...(isRecord(value) &&
             value["typedByPerson"] === true &&
             boundPrincipalIsThePerson(request)
-              ? { typedByPerson: true as const }
+              ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
               : {}),
           }),
         ),

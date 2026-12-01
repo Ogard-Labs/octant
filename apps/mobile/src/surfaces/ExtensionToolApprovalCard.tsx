@@ -64,11 +64,6 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
   const pending = resource.value?.[0];
   if (pending === undefined) return null;
 
-  const covers = pending.answerCovers ?? "call";
-  const googleApproval = pending.googleApproval;
-  // Narrowing to one tool is recorded as a grant, which the host takes only
-  // from a session acting as its own person, so it is offered to no other.
-  const canNarrow = covers === "server" && props.actsAsHostPerson === true;
   const decide = async (
     decision: "approved" | "denied",
     narrowToTool = false,
@@ -109,6 +104,39 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
     }
   };
 
+  if ("kind" in pending) {
+    if (props.actsAsHostPerson !== true) return null;
+    return (
+      <AskSlot>
+        <View style={[styles.card, { borderColor: colors.border }]}>
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+            {"Share earlier connector data with " + pending.providerLabel + "?"}
+          </Text>
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            Earlier messages can include results from connected services.
+          </Text>
+          {props.watchingOnly === true ? null : (
+            <ApprovalDecisionButtons
+              allowLabel="Share once"
+              busy={busy}
+              denyLabel="Keep private"
+              onAllow={() => void decide("approved")}
+              onDeny={() => void decide("denied")}
+            />
+          )}
+          {note === undefined ? null : (
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+          )}
+        </View>
+      </AskSlot>
+    );
+  }
+
+  const covers = pending.answerCovers ?? "call";
+  const googleApproval = pending.googleApproval;
+  // Narrowing to one tool is recorded as a grant, which the host takes only
+  // from a session acting as its own person, so it is offered to no other.
+  const canNarrow = covers === "server" && props.actsAsHostPerson === true;
   const input =
     googleApproval?.message ?? (pending.inputJson === "" ? "(empty input)" : pending.inputJson);
   // The clamp hides lines the host sent; offer the rest only when there is a rest.

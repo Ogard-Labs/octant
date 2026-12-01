@@ -15633,14 +15633,22 @@ chooses again. The Settings route validates the binding and revision and
 admits only the host's person. Credential values and connector content stay
 out of these events.
 
-The same detail controls which provider accounts can receive earlier
-connector data when switching a task. The host records the binding behind
-each managed connector result before the model receives it. It checks the
-destination against the bindings present in the conversation and its
-inherited history before sending text, summaries or context to another
-provider. A destination without permission, or earlier MCP data whose
-connection cannot be proved, requires a fresh conversation. Clearing an
-outside-content warning leaves this data boundary in force.
+The same detail lets the person choose Allow, Ask, or Off for each
+destination provider account. Off is the initial choice. The host records
+the binding behind each managed connector result before a model receives
+it, then checks the bindings in the conversation and its inherited history
+before sending text, summaries or context to another provider. Allow
+authorizes future transfers on the same binding. When at least one binding
+requires Ask and all others permit sharing, a message the person sends can
+wait for one approval from a local window or a person-paired device. The
+answer covers the pending transfer and expires if the relevant history,
+destination or policy changes. It grants no standing access. An automated
+send can use standing Allow. With Off, the person can review their choice
+or start a fresh conversation. When earlier MCP data has no provable
+connection, a fresh conversation is required. Clearing the
+outside-content warning preserves the recorded binding. This check
+protects the [authority boundary](#overview-and-principles) for data
+leaving the host.
 An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then

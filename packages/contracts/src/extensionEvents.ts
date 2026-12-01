@@ -210,6 +210,9 @@ export const ConnectorAccessChanged = Schema.Struct({
   providerDestinations: Schema.optional(
     Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(128)),
   ),
+  providerAskDestinations: Schema.optional(
+    Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(128)),
+  ),
 });
 export type ConnectorAccessChanged = typeof ConnectorAccessChanged.Type;
 

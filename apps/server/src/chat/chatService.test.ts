@@ -330,7 +330,7 @@ function openFixture(options?: {
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
-  readonly allowsConnectorHistory?: ChatServiceOptions["allowsConnectorHistory"];
+  readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -833,9 +833,9 @@ function openFixture(options?: {
     ...(options?.accountSessionCarrier === undefined
       ? {}
       : { accountSessionCarrier: options.accountSessionCarrier }),
-    ...(options?.allowsConnectorHistory === undefined
+    ...(options?.connectorHistory === undefined
       ? {}
-      : { allowsConnectorHistory: options.allowsConnectorHistory }),
+      : { connectorHistory: options.connectorHistory }),
     ...(options?.inputTransfer === undefined
       ? {}
       : { conversationInputTransfer: options.inputTransfer(dataDirectory) }),
@@ -14011,13 +14011,15 @@ describe("handing a Chat conversation to a new provider session", () => {
             }),
           ),
       },
-      allowsConnectorHistory: (threadId, providerId): boolean =>
-        connectorHistoryAdmitsProvider(
-          fixture.persistence.connection,
-          threadId,
-          providerId,
-          (source, destination) => source === binding && allowed.has(destination),
-        ),
+      connectorHistory: {
+        allows: (threadId, providerId): boolean =>
+          connectorHistoryAdmitsProvider(
+            fixture.persistence.connection,
+            threadId,
+            providerId,
+            (source, destination) => source === binding && allowed.has(destination),
+          ),
+      },
     });
     const threadId = await answeredThread(fixture);
     expect(
@@ -14051,6 +14053,52 @@ describe("handing a Chat conversation to a new provider session", () => {
     allowed.add(native);
     await sendFollowUp(fixture, threadId);
     expect(fixture.fakeDriver.sentTurns).toHaveLength(3);
+  });
+
+  it("waits for the person's connector transfer answer before sending the handoff", async () => {
+    const decision = Promise.withResolvers<() => boolean>();
+    const request = vi.fn(() => decision.promise);
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: {
+        allows: (_threadId, providerId) => providerId !== otherNative,
+        request,
+      },
+    });
+    const threadId = await answeredThread(fixture);
+    await moveTo(fixture, threadId, otherNative);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(request).not.toHaveBeenCalled();
+
+    const windowId = decodeWindowId("84000000-0000-4000-8000-0000000000ff");
+    const transfer = fixture.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId,
+        expectedVersion: fixture.service.read(threadId).thread.version,
+        prompt: "Continue",
+      },
+      { typedByPerson: true, windowId },
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(request).toHaveBeenCalledWith(
+          expect.objectContaining({
+            threadId: String(threadId),
+            providerInstanceId: otherNative,
+            windowId,
+          }),
+        );
+      });
+      expect(fixture.fakeDriver.sentTurns).toHaveLength(1);
+    } finally {
+      decision.resolve(() => true);
+      await transfer;
+    }
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(2);
+    expect(JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context)).toContain(
+      "Remember the walrus",
+    );
   });
 
   describe("moving a thread to another account", () => {

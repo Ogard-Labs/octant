@@ -67,14 +67,18 @@ export class ConnectorAccessStore {
   }
 
   admitsProviderHistory(binding: string, providerInstanceId: string): boolean {
+    return this.providerModeForHistory(binding, providerInstanceId) === "allow";
+  }
+
+  providerModeForHistory(binding: string, providerInstanceId: string): ConnectorAccessMode {
     for (const choice of this.#choices.values()) {
-      if (
-        choice.binding === binding &&
-        choice.providerDestinations?.some((provider) => String(provider) === providerInstanceId)
-      )
-        return true;
+      if (choice.binding === binding) return providerMode(choice, providerInstanceId);
     }
-    return false;
+    return "off";
+  }
+
+  historyPolicyRevision(): number {
+    return this.#revision;
   }
 
   async execute(
@@ -97,9 +101,9 @@ export class ConnectorAccessStore {
       return { kind: "refused", message: "Connect to an account or route before allowing access." };
     if (request.kind === "set" && stored?.mode === request.mode && stored.binding === binding)
       return this.#view(stored, binding);
-    const previousDestinations =
-      stored?.binding === binding ? (stored?.providerDestinations ?? []) : [];
-    let providerDestinations = previousDestinations;
+    const previousChoice = stored?.binding === binding ? stored : undefined;
+    let providerDestinations = previousChoice?.providerDestinations ?? [];
+    let providerAskDestinations = previousChoice?.providerAskDestinations ?? [];
     if (request.kind === "set-provider-destination") {
       if (stored?.mode === "allow" && stored.binding !== binding)
         return {
@@ -112,14 +116,16 @@ export class ConnectorAccessStore {
           .some(({ id }) => String(id) === String(request.providerInstanceId)) !== true
       )
         return { kind: "refused", message: "This provider is unavailable." };
-      const existing = previousDestinations.some(
-        (id) => String(id) === String(request.providerInstanceId),
-      );
-      if (existing === request.allowed) return this.#view(stored, binding);
-      providerDestinations = request.allowed
-        ? [...previousDestinations, request.providerInstanceId]
-        : previousDestinations.filter((id) => String(id) !== String(request.providerInstanceId));
-      if (providerDestinations.length > 128)
+      const providerId = String(request.providerInstanceId);
+      if (providerMode(previousChoice, providerId) === request.mode)
+        return this.#view(stored, binding);
+      const allowed = providerDestinations.filter((id) => String(id) !== providerId);
+      const asked = providerAskDestinations.filter((id) => String(id) !== providerId);
+      if (request.mode === "allow") allowed.push(request.providerInstanceId);
+      if (request.mode === "ask") asked.push(request.providerInstanceId);
+      providerDestinations = allowed;
+      providerAskDestinations = asked;
+      if (providerDestinations.length + providerAskDestinations.length > 128)
         return { kind: "refused", message: "Remove a provider destination before adding another." };
     }
 
@@ -131,6 +137,7 @@ export class ConnectorAccessStore {
       ...(mode === undefined ? {} : { mode }),
       ...(binding === undefined ? {} : { binding }),
       ...(providerDestinations.length === 0 ? {} : { providerDestinations }),
+      ...(providerAskDestinations.length === 0 ? {} : { providerAskDestinations }),
     };
     try {
       this.#options.journal.append({
@@ -183,15 +190,20 @@ export class ConnectorAccessStore {
             destinations: destinations.slice(0, 128).map(({ id, label }) => ({
               id,
               label,
-              allowed:
-                stored?.binding === binding &&
-                stored?.providerDestinations?.some(
-                  (provider) => String(provider) === String(id),
-                ) === true,
+              mode: providerMode(stored?.binding === binding ? stored : undefined, String(id)),
             })),
           }),
     };
   }
+}
+
+function providerMode(
+  choice: ConnectorAccessChanged | undefined,
+  providerId: string,
+): ConnectorAccessMode {
+  if (choice?.providerDestinations?.some((id) => String(id) === providerId)) return "allow";
+  if (choice?.providerAskDestinations?.some((id) => String(id) === providerId)) return "ask";
+  return "off";
 }
 
 function key(target: ConnectorAccessTarget): string {
