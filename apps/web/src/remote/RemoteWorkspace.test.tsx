@@ -17,7 +17,6 @@ import {
   decodeWorkThreadBootstrap,
   type CodeBootstrap,
 } from "@octant/contracts";
-import { decodeThreadSecretsView } from "@octant/contracts/thread-secrets";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -843,10 +842,21 @@ describe("RemoteWorkspace", () => {
       remembered: [],
       state: "pending",
     };
-    const threadSecrets = {
-      read: vi.fn(async () => decodeThreadSecretsView({ requests: [card], active: [] })),
-      answer: vi.fn(async () => ({ status: "accepted" as const })),
+    // The session's fetch: it owns the destination, so the base URL only shapes the path.
+    const sessionPort = () => {
+      const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+        String(init?.body).includes('"list"')
+          ? Response.json({ requests: [card], active: [] })
+          : Response.json({ status: "accepted" }),
+      );
+      return { baseUrl: "http://127.0.0.1", fetch, windowCapability: "" };
     };
+    const threadSecrets = sessionPort();
+    const sent = () =>
+      threadSecrets.fetch.mock.calls.map(([url, init]) => [
+        String(url),
+        JSON.parse(String(init?.body)),
+      ]);
     // The agent asks during a turn, so the thread has one running.
     const operationId = "71000000-0000-4000-8000-000000000301";
     const promptId = "72000000-0000-4000-8000-000000000301";
@@ -896,21 +906,28 @@ describe("RemoteWorkspace", () => {
     await user.paste("pasted-from-this-device");
     await user.click(screen.getByRole("button", { name: "Save securely" }));
     await waitFor(() =>
-      expect(threadSecrets.answer).toHaveBeenCalledWith(String(coordinator.id), {
-        id: card.id,
-        action: "save",
-        lifetime: "24-hours",
-        fields: [{ name: "DEPLOY_TOKEN", source: "pasted", value: "pasted-from-this-device" }],
-      }),
+      expect(sent()).toContainEqual([
+        "http://127.0.0.1/api/thread-secrets/paired",
+        {
+          kind: "answer",
+          threadId: String(coordinator.id),
+          answer: {
+            id: card.id,
+            action: "save",
+            lifetime: "24-hours",
+            fields: [{ name: "DEPLOY_TOKEN", source: "pasted", value: "pasted-from-this-device" }],
+          },
+        },
+      ]),
     );
-    expect(threadSecrets.read).toHaveBeenCalledWith(String(coordinator.id), expect.anything());
+    expect(sent()).toContainEqual([
+      "http://127.0.0.1/api/thread-secrets/paired",
+      { kind: "list", threadId: String(coordinator.id) },
+    ]);
     unmount();
 
     // A session the host does not take as its person is not asked for cards.
-    const watching = {
-      read: vi.fn(async () => decodeThreadSecretsView({ requests: [card], active: [] })),
-      answer: vi.fn(async () => ({ status: "accepted" as const })),
-    };
+    const watching = sessionPort();
     render(
       <RemoteWorkspace
         clients={{ ...clients, code, threadSecrets: watching }}
@@ -920,7 +937,7 @@ describe("RemoteWorkspace", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(watching.read).not.toHaveBeenCalled();
+    expect(watching.fetch).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Deploy token", { selector: "input" })).toBeNull();
   });
 

@@ -167,7 +167,7 @@ import { useThreadCanvasCards } from "../canvas/useThreadCanvasCards";
 import type { HostId } from "@octant/contracts/host";
 import type { AutomationClient, CodeClient, ThreadMentionClient } from "@octant/client-runtime";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type { PairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import { isImageAttachment, useCodeAttachments } from "./useCodeAttachments";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
@@ -430,8 +430,8 @@ export interface CodeThreadWorkspaceProps {
   readonly coordinatorWorkers?: CoordinatorWorkersSource;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
-  /** Secret cards on the host this device acts as the person on, read and answered over its session. */
-  readonly pairedThreadSecrets?: PairedThreadSecretsClient | undefined;
+  /** The session's port to the host this device acts as the person on, for its secret cards. */
+  readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
   /** Restores the thread's cleaned-up worktree where there is no window capability, over a device's session. */
   readonly worktreePort?: RemoteProductPort;
   readonly messageQueueClient?: ThreadMessageQueueClient;

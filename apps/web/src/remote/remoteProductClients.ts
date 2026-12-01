@@ -103,10 +103,7 @@ import {
   createNewDeviceAlertsClient,
   type NewDeviceAlertsClient,
 } from "@octant/client-runtime/new-device-alerts-client";
-import {
-  createPairedThreadSecretsClient,
-  type PairedThreadSecretsClient,
-} from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import { createBrowserHostRegistryStorage } from "../host/browserHostRegistryStorage";
 import { browserOwnerMergeUnlock, createBrowserGuestStore } from "../host/browserHubGuest";
 import { platformPasskeys } from "../host/ownerPasskey";
@@ -248,10 +245,11 @@ export interface RemoteProductClients {
   /** Server Projects catalog, setup checks, relayed previews, and cloud machines. */
   readonly serverProjects?: ServerProjectsClient;
   /**
-   * A thread's secret cards, read and answered for a session the host takes as
-   * its person; the host refuses every other session.
+   * The session's port for a thread's secret cards, read and answered for a
+   * session the host takes as its person; the host refuses every other
+   * session. The client is built where it is used, so a first load carries none.
    */
-  readonly threadSecrets?: PairedThreadSecretsClient;
+  readonly threadSecrets?: PairedThreadSecretsPort;
 }
 
 // The Work and Code clients refuse a non-loopback base URL because the window
@@ -444,7 +442,7 @@ export function createRemoteProductClients(
     browserAutomation: createBrowserAutomationClient(port),
     projectTerminal: createProjectTerminalClient(port),
     projectBrowser: createProjectBrowserClient(port),
-    threadSecrets: createPairedThreadSecretsClient(port),
+    threadSecrets: port,
     // Listing what a server serves is a window-on-this-computer read the remote
     // gateway refuses, so a paired browser is not offered it.
     serverProjects: withoutServerListeners(serverProjects),

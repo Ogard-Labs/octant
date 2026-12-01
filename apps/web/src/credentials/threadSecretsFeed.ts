@@ -1,5 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { PairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
+import {
+  createPairedThreadSecretsClient,
+  type PairedThreadSecretsPort,
+} from "@octant/client-runtime/paired-thread-secrets-client";
 import {
   createThreadSecretsClient,
   type ThreadSecretAction,
@@ -141,7 +144,7 @@ export interface ThreadSecretsInput {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   /** A host this device acts as the person on: its cards are read and answered there instead. */
-  readonly paired?: PairedThreadSecretsClient | undefined;
+  readonly paired?: PairedThreadSecretsPort | undefined;
 }
 
 /** One thread's secret cards and active secrets, from this window's own host or a paired one. */
@@ -181,8 +184,8 @@ export function useThreadSecrets(input: ThreadSecretsInput): ThreadSecretsPort {
   return { ...state, send, browse };
 }
 
-// A paired client has no address to key by, so each is told apart by itself.
-const pairedKeys = new WeakMap<PairedThreadSecretsClient, number>();
+// A session's port has no address to key by, so each is told apart by itself.
+const pairedKeys = new WeakMap<PairedThreadSecretsPort, number>();
 let pairedClients = 0;
 
 function keyOf({ threadId, serverUrl, windowCapability, paired }: ThreadSecretsInput): string {
@@ -221,9 +224,11 @@ function feedOf(
 /**
  * A device answers a card and does nothing else here: revoking and forgetting
  * stay with the host's own window, and the host's path for a device takes
- * neither.
+ * neither. Built here rather than with the session's other clients, so a first
+ * load carries none of it.
  */
-function pairedSource(client: PairedThreadSecretsClient): ThreadSecretsSource {
+function pairedSource(port: PairedThreadSecretsPort): ThreadSecretsSource {
+  const client = createPairedThreadSecretsClient(port);
   return {
     read: client.read,
     execute: async (command) =>

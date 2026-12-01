@@ -28,6 +28,15 @@ export async function readPairedThreadSecretReply(response: Response): Promise<T
   return decodeThreadSecretCommandResult(await response.json());
 }
 
+/**
+ * A device session's way to its host: the session owns the destination, so the
+ * base URL only shapes the path, and no window capability is sent.
+ */
+export interface PairedThreadSecretsPort {
+  readonly baseUrl: string;
+  readonly fetch: typeof globalThis.fetch;
+}
+
 /** A thread's secret cards on a host this device acts as the person on. */
 export interface PairedThreadSecretsClient {
   /** The thread's cards this device may answer. Throws where the host could not be asked. */
@@ -36,15 +45,10 @@ export interface PairedThreadSecretsClient {
   readonly answer: (threadId: string, answer: ThreadSecretAnswer) => Promise<ThreadSecretReply>;
 }
 
-/**
- * A paired browser's, or a desktop window's for another computer, over the
- * session's own fetch: the session owns the destination, so the base URL only
- * shapes the path, and no window capability is sent.
- */
-export function createPairedThreadSecretsClient(options: {
-  readonly baseUrl: string;
-  readonly fetch: typeof globalThis.fetch;
-}): PairedThreadSecretsClient {
+/** A paired browser's, or a desktop window's for another computer, over that session. */
+export function createPairedThreadSecretsClient(
+  options: PairedThreadSecretsPort,
+): PairedThreadSecretsClient {
   const port = bindFetchPort(options.fetch);
   const endpoint = new URL(PAIRED_THREAD_SECRETS_PATH, options.baseUrl).toString();
   const send = (command: PairedThreadSecretCommand, signal?: AbortSignal) =>
