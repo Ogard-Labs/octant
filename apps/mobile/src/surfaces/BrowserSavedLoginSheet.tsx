@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import {
   manageMobileBrowserCredentialUse,
   MobileInboxFailure,
@@ -15,7 +15,8 @@ import {
 } from "@octant/contracts/browser-credential-use";
 import { useTheme } from "../../design-system/theme";
 import { BottomSheet } from "../ui/BottomSheet";
-import { space, typography } from "../../design-system/tokens";
+import { Text } from "../ui/Text";
+import { radii, space, typography } from "../../design-system/tokens";
 
 type Review = Extract<BrowserCredentialResult, { readonly kind: "browser-credential-review" }>;
 type FillReview = Extract<
@@ -184,7 +185,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         row: {
           borderWidth: 1,
           borderColor: colors.border,
-          borderRadius: 12,
+          borderRadius: radii.md,
           padding: space.sm,
           gap: 2,
           backgroundColor: colors.surface,
