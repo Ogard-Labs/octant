@@ -87,7 +87,7 @@ describe("a role model's facts for a worker", () => {
     expect(both("2026-11-15T15:00:00.000Z")).toEqual({ until: "2026-11-15T15:00:00.000Z" });
   });
 
-  it("marks Google Antigravity on personal sign-in disallowed for coordinator workers while allowing Gemini API key and Agent Platform", () => {
+  it("allows Google Antigravity across personal sign-in, Gemini API key, and Agent Platform for coordinator workers", () => {
     const allowedFor = (authentication?: string) =>
       coordinatorCandidateFacts(
         sources(undefined, {
@@ -111,8 +111,8 @@ describe("a role model's facts for a worker", () => {
         model,
       ).allowed;
 
-    expect(allowedFor()).toBe(false);
-    expect(allowedFor("provider-owned")).toBe(false);
+    expect(allowedFor()).toBe(true);
+    expect(allowedFor("provider-owned")).toBe(true);
     expect(allowedFor("api-key")).toBe(true);
     expect(allowedFor("agent-platform")).toBe(true);
   });

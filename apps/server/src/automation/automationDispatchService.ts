@@ -102,6 +102,7 @@ export interface AutomationDispatchServiceOptions {
     threadId: string,
     nowMs: number,
   ) => { readonly allowed: true } | { readonly allowed: false; readonly message: string };
+  readonly personalSignInRefusals?: typeof personalSignInRefusals;
 }
 
 const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
@@ -135,6 +136,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #admitCoordinatorWake:
     | AutomationDispatchServiceOptions["admitCoordinatorWake"]
     | undefined;
+  readonly #personalSignInRefusals: typeof personalSignInRefusals;
   readonly #inflight = new Set<string>();
   /**
    * In-memory only: remembers the person's confirming window across
@@ -165,6 +167,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#onRunStatusChanged = options.onRunStatusChanged;
     this.#isConfirmedScopeCurrent = options.isConfirmedScopeCurrent;
     this.#admitCoordinatorWake = options.admitCoordinatorWake;
+    this.#personalSignInRefusals = options.personalSignInRefusals ?? personalSignInRefusals;
   }
 
   offer(offer: AutomationDispatchOffer): void {
@@ -259,7 +262,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       // human confirmation (or refuses it when the profile sets "refuse"),
       // before any thread exists. Read from the live instance, so a routine
       // saved earlier is handled too.
-      const personal = personalSignInRefusals(facts.providerInstance);
+      const personal = this.#personalSignInRefusals(facts.providerInstance);
       if (personal?.refusesUnattendedRuns !== undefined && !humanConfirmed) {
         if (personal.routineConfirmation === "prompt-human") {
           this.#markAwaitingConfirmation(definition, run);
@@ -303,7 +306,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       // A run that already recorded its thread before a restart is never
       // recovered unattended on a personal sign-in that refuses unattended runs.
       const facts = this.#resolveFacts({ definition, run });
-      const unattended = personalSignInRefusals(facts.providerInstance)?.refusesUnattendedRuns;
+      const unattended = this.#personalSignInRefusals(
+        facts.providerInstance,
+      )?.refusesUnattendedRuns;
       if (unattended !== undefined) {
         this.#failRun(run, "provider-capability-mismatch", unattended);
         return;

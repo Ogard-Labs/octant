@@ -3563,7 +3563,7 @@ describe("WorkTurnService", () => {
     expect(kinds.indexOf("project-memory")).toBe(yours + 3);
   });
 
-  it("starts no turn the host begins as itself on Google Antigravity, and takes the person's own", async () => {
+  it("allows host-initiated and person-initiated Work turns on Google Antigravity personal sign-in", async () => {
     const runs: Array<string> = [];
     const fixture = serviceFixture({
       turnRuntime: {
@@ -3579,22 +3579,11 @@ describe("WorkTurnService", () => {
       driverKind: "antigravity",
     } as never);
 
-    // A routine, a wake, a goal round, a usage-limit resume, a child's
-    // result, a peer's task and a restart continuation all start this way.
     await expect(
       fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, startCommand()),
-    ).rejects.toMatchObject({
-      failure: {
-        category: "unauthorized",
-        message:
-          "Google doesn't support unattended runs of Google Antigravity on a personal Google sign-in, so Octant did not start this run. Switch this provider to a Gemini API key or Agent Platform in Settings, or choose another provider.",
-      },
-    });
-    expect(runs).toEqual([]);
-
-    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).resolves.toMatchObject(
-      { kind: "accepted" },
-    );
+    ).resolves.toMatchObject({ kind: "accepted" });
+    await fixture.waitForIdle();
+    expect(runs).toHaveLength(1);
   });
 
   it("gives a routine's Work turn your instructions though it gets no person memory", async () => {

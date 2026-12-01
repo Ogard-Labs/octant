@@ -274,32 +274,22 @@ export const ACP_AGENT_PROFILES = {
       "agent-platform": "Agent Platform (Google Cloud project)",
     },
     authenticationNote:
-      "A personal Google sign-in covers direct interactive turns you send yourself on a single Google account. Scheduled routines wait for your confirmation, and background model jobs, helper runs, coordinator workers, or automatic routing need a Gemini API key or Agent Platform.",
+      "A personal Google sign-in runs Google's unmodified Antigravity CLI across interactive threads, helper runs, coordinator workers, routines, and background jobs on your account. A Gemini API key or Agent Platform connects directly to Google AI Studio or Google Cloud instead.",
     signInGuidance:
       "Run agy (or agy acp --login) in your terminal and sign in with your Google account, then check the connection again.",
     // `agy` with no arguments is Google's own interactive CLI, where the
     // person signs in.
     interactiveArgs: [],
     // Single-source-of-truth policy table for consumer `oauth-personal` limits.
-    // Every field below is optional and independent: if Google loosens any
-    // restriction in future terms updates, delete just that field here to lift
-    // it across all enforcement sites (coordinator worker selection, routines,
-    // background jobs, helper delegation, outside agents, and Chat routing).
-    // `api-key` and `agent-platform` lift every entry automatically via
-    // `personalSignInRefusals`.
-    personalSignIn: {
-      refusesUnattendedRuns:
-        "Google doesn't support unattended runs of Google Antigravity on a personal Google sign-in, so Octant did not start this run. Switch this provider to a Gemini API key or Agent Platform in Settings, or choose another provider.",
-      routineConfirmation: "prompt-human",
-      refusesBackgroundModelCalls:
-        "Google doesn't support background or automated model calls to Google Antigravity on a personal Google sign-in. Switch this provider to a Gemini API key or Agent Platform in Settings, or choose another provider.",
-      refusesHelperRuns:
-        "Google doesn't support Google Antigravity as a helper agent, or starting helpers from it, on a personal Google sign-in. Switch this provider to a Gemini API key in Settings, or use another provider for helper work.",
-      refusesOutsideAgents:
-        "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.",
-      refusesAutomaticCrossModelRouting:
-        "Google doesn't support automatic multi-model pool or fallback routing into Google Antigravity on a personal Google sign-in. Switch this provider to a Gemini API key or Agent Platform in Settings, or remove it from the pool or fallback.",
-    },
+    // On 2026-12-01 Google updated the Antigravity Terms of Service and FAQ to
+    // explicitly permit running the unmodified Antigravity harness through
+    // supported interfaces (ACP UIs, subagent/tool calls from other harnesses,
+    // headless `agy -p`, and supported hooks/extensions), with enforcement
+    // scoped to Antigravity access only. Every restriction below is therefore
+    // lifted (`{}`), while keeping the empty object so legacy saved configs
+    // without `authentication` continue to decode and any boundary can be
+    // re-enabled in one line if Google's terms change.
+    personalSignIn: {},
     // 0x1b is taken: copilot's 0x11 seed normalizes to the `1b` digest.
     bundledPluginSerial: 0x1c,
   },

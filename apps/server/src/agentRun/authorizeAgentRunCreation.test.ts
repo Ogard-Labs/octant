@@ -394,7 +394,7 @@ describe("authorizeAgentRunCreation", () => {
     expect(facts?.liveAuthority.executionPolicy).toBe("plan");
   });
 
-  it("marks a parent running on Google Antigravity as starting no helpers, and no other parent", () => {
+  it("allows helper runs from a Google Antigravity personal sign-in parent when refusesHelperRuns is unset", () => {
     const thread = chatThread();
     const workspace = withSurface(
       defaultWindowWorkspace(ids.window),
@@ -409,11 +409,11 @@ describe("authorizeAgentRunCreation", () => {
     );
     const on = (parentDriverKind: string) =>
       authorize({ workspace, chat: thread, parentThreadId: String(thread.id), parentDriverKind });
-    expect(on("antigravity")?.helperRunRefusal).toContain("personal Google sign-in");
+    expect(on("antigravity")).not.toHaveProperty("helperRunRefusal");
     expect(on("gemini")).not.toHaveProperty("helperRunRefusal");
   });
 
-  it("refuses helper runs when the running turn is on Google Antigravity personal sign-in", () => {
+  it("allows helper runs when the running turn is on Google Antigravity personal sign-in", () => {
     const thread = chatThread();
     const workspace = withSurface(
       defaultWindowWorkspace(ids.window),
@@ -435,7 +435,7 @@ describe("authorizeAgentRunCreation", () => {
         driverKindFor: (id) => (id === routed ? "antigravity" : "gemini"),
         ...(liveProvider === undefined ? {} : { liveProvider }),
       });
-    expect(on(routed)?.helperRunRefusal).toContain("personal Google sign-in");
+    expect(on(routed)).not.toHaveProperty("helperRunRefusal");
     expect(on(undefined)).not.toHaveProperty("helperRunRefusal");
   });
 
