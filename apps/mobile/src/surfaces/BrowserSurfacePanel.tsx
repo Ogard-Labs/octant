@@ -23,6 +23,7 @@ import {
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
+import { BrowserSavedLoginSheet } from "./BrowserSavedLoginSheet";
 
 export interface BrowserSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -77,6 +78,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const [withheld, setWithheld] = useState<PairedBrowserWithheldReason | undefined>();
   const [appHidden, setAppHidden] = useState(() => AppState.currentState !== "active");
   const [typedText, setTypedText] = useState("");
+  const [savedLoginOpen, setSavedLoginOpen] = useState(false);
   const sequence = useRef(0);
   const pairedControl = useMemo(
     () => createMobilePairedBrowserControlClient(props.transport),
@@ -335,6 +337,8 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
 
   const status = view?.status ?? "waiting";
   const unavailable = status === "unavailable";
+  // Login permission belongs to a Work or Code task's page.
+  const savedLoginMode = props.mode === "chat" ? undefined : props.mode;
   const canHold =
     props.actsAsHostPerson === true &&
     props.compact === undefined &&
@@ -400,17 +404,41 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               </Text>
             </Pressable>
           ) : (
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void handBack()}
-              testID="mobile-browser-surface-hand-back"
-            >
-              <Text style={styles.actionButton}>Hand back</Text>
-            </Pressable>
+            <>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void handBack()}
+                testID="mobile-browser-surface-hand-back"
+              >
+                <Text style={styles.actionButton}>Hand back</Text>
+              </Pressable>
+              {savedLoginMode === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => setSavedLoginOpen(true)}
+                  testID="mobile-browser-surface-saved-login"
+                >
+                  <Text style={styles.actionButton}>Sign in with a saved login</Text>
+                </Pressable>
+              )}
+            </>
           )}
         </View>
       ) : null}
+      {pairedLease === undefined || savedLoginMode === undefined ? null : (
+        <BrowserSavedLoginSheet
+          onClose={() => setSavedLoginOpen(false)}
+          page={{
+            contextId: String(pairedLease.target.contextId),
+            threadId: String(pairedLease.target.threadId),
+            mode: savedLoginMode,
+          }}
+          transport={props.transport}
+          visible={savedLoginOpen}
+        />
+      )}
       <View
         onLayout={(event) => setFrame(event.nativeEvent.layout)}
         style={styles.stage}

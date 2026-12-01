@@ -5,6 +5,8 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import {
   decodeBrowserCredentialCommand,
   type BrowserCredentialGrant,
+  type BrowserCredentialItem,
+  type BrowserCredentialMetadata,
   type BrowserCredentialResult,
   type BrowserCredentialTarget,
 } from "@octant/contracts/browser-credential-use";
@@ -15,12 +17,25 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantField, OctantFieldLabel, OctantFieldDescription } from "../ui/base/OctantField";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
 type FillReview = Extract<
   BrowserCredentialResult,
   { readonly kind: "browser-credential-fill-review" }
 >;
 type Review = Extract<BrowserCredentialResult, { readonly kind: "browser-credential-review" }>;
+type Candidates = Extract<
+  BrowserCredentialResult,
+  { readonly kind: "browser-credential-candidates" }
+>;
+type CandidateList =
+  | { readonly status: "loading" }
+  | { readonly status: "listed"; readonly list: Candidates }
+  | { readonly status: "refused"; readonly message: string };
+const sameItem = (left: BrowserCredentialItem, right: BrowserCredentialItem) =>
+  left.accountId === right.accountId &&
+  left.vaultId === right.vaultId &&
+  left.itemId === right.itemId;
 export interface BrowserCredentialBindingControlProps {
   readonly client: Pick<BrowserAutomationClient, "manageCredentialUse">;
   readonly context: Pick<BrowserCredentialTarget, "contextId" | "threadId" | "mode">;
@@ -32,6 +47,11 @@ export interface BrowserCredentialBindingControlProps {
    */
   readonly openRequest?: number;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  /**
+   * A window on this computer may type an item's three ids when the list of
+   * saved logins cannot help. A paired browser chooses from the list alone.
+   */
+  readonly offersTypedIds?: boolean;
 }
 
 /** The person's selected-item permission, separate from Continue and from store unlock. */
@@ -53,12 +73,17 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   const fillPlan = useRef<string | undefined>(undefined);
   const [grants, setGrants] = useState<ReadonlyArray<BrowserCredentialGrant>>([]);
   const [message, setMessage] = useState<string>();
+  const [candidates, setCandidates] = useState<CandidateList>();
+  const [chosen, setChosen] = useState("");
+  const [typing, setTyping] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | undefined>(undefined);
+  const candidateRequest = useRef<AbortController | undefined>(undefined);
   const cancelling = useRef(false);
   useEffect(
     () => () => {
       request.current?.abort();
+      candidateRequest.current?.abort();
       if (fillPlan.current !== undefined)
         void props.client
           .manageCredentialUse?.(
@@ -90,9 +115,72 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   const manage = props.client.manageCredentialUse;
   if (manage === undefined) return null;
   const validIds = [accountId, vaultId, itemId].every((id) => /^[a-z0-9]{26}$/i.test(id));
+  const listed = candidates?.status === "listed" ? candidates.list : undefined;
+  const picked =
+    typing || chosen === "" || listed === undefined ? undefined : listed.candidates[Number(chosen)];
+  const canReview = typing ? validIds : picked !== undefined;
+  const namesOf = (item: BrowserCredentialItem) =>
+    listed?.candidates.find((candidate) => sameItem(candidate.item, item));
+  const itemLines = (metadata: BrowserCredentialMetadata) => {
+    const names = namesOf(metadata.item);
+    return (
+      <>
+        <p className="break-all">Selected item: {metadata.title}</p>
+        {names === undefined ? (
+          <>
+            <p className="break-all">Account: {metadata.item.accountId}</p>
+            <p className="break-all">Vault: {metadata.item.vaultId}</p>
+            <p className="break-all">Item: {metadata.item.itemId}</p>
+          </>
+        ) : (
+          <>
+            <p className="break-all">Vault: {names.vaultName}</p>
+            <p className="break-all">Account: {names.accountName}</p>
+          </>
+        )}
+      </>
+    );
+  };
+  const context = {
+    contextId: props.context.contextId,
+    threadId: props.context.threadId,
+    mode: props.context.mode,
+  };
+  // The list answers on its own request, so reading permissions never waits
+  // for the store to list its items.
+  const loadCandidates = () => {
+    candidateRequest.current?.abort();
+    const controller = new AbortController();
+    candidateRequest.current = controller;
+    setCandidates({ status: "loading" });
+    setChosen("");
+    const unlisted = "Saved logins could not be listed.";
+    void manage
+      .call(
+        props.client,
+        decodeBrowserCredentialCommand({ kind: "list-browser-credential-candidates", ...context }),
+        controller.signal,
+      )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.kind !== "browser-credential-candidates") {
+          setCandidates({
+            status: "refused",
+            message: result.kind === "browser-credential-refused" ? result.message : unlisted,
+          });
+          return;
+        }
+        setCandidates({ status: "listed", list: result });
+        if (result.candidates.length === 1) setChosen("0");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCandidates({ status: "refused", message: unlisted });
+      });
+  };
   const close = () => {
     if (cancelling.current) return;
     request.current?.abort();
+    candidateRequest.current?.abort();
     const planId = fillPlan.current;
     if (planId !== undefined) {
       fillPlan.current = undefined;
@@ -169,11 +257,6 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
     );
     if (kind === "list") setGrants([]);
     try {
-      const context = {
-        contextId: props.context.contextId,
-        threadId: props.context.threadId,
-        mode: props.context.mode,
-      };
       const command =
         kind === "prepare-fill"
           ? { kind: "prepare-browser-credential-fill", ...context, grantId }
@@ -190,7 +273,9 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
               ? {
                   kind: "review-browser-credential",
                   ...context,
-                  item: { store: "onepassword", accountId, vaultId, itemId },
+                  item: typing
+                    ? { store: "onepassword", accountId, vaultId, itemId }
+                    : picked?.item,
                 }
               : kind === "allow"
                 ? {
@@ -228,7 +313,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
             "Login permission recorded. It must be checked again before use. Review the login form to approve a fill.",
           );
         if (kind === "revoke") setMessage("Login permission revoked.");
-      } else {
+      } else if (result.kind === "browser-credential-refused") {
         setGrants([]);
         setMessage(result.message);
         setReview(undefined);
@@ -249,7 +334,9 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   const openDialog = () => {
     setOpen(true);
     setLoading(true);
+    setTyping(false);
     void send("list");
+    loadCandidates();
   };
   openReview.current = openDialog;
   return (
@@ -276,7 +363,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                   : "Allow selected item"
             }
             confirmDisabled={
-              pending || loading || !props.held || (!review && !fillReview && !validIds)
+              pending || loading || !props.held || (!review && !fillReview && !canReview)
             }
             onCancel={close}
             onConfirm={() => {
@@ -327,10 +414,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                 ))}
                 {fillReview !== undefined ? (
                   <div>
-                    <p className="break-all">Selected item: {fillReview.metadata.title}</p>
-                    <p className="break-all">Account: {fillReview.metadata.item.accountId}</p>
-                    <p className="break-all">Vault: {fillReview.metadata.item.vaultId}</p>
-                    <p className="break-all">Item: {fillReview.metadata.item.itemId}</p>
+                    {itemLines(fillReview.metadata)}
                     <p>
                       Profile:{" "}
                       {browserProfileLabel(browserProfileChoiceOf(fillReview.target.profile))}
@@ -353,6 +437,60 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                       it back.
                     </p>
                   </div>
+                ) : review === undefined && !typing ? (
+                  <>
+                    {candidates?.status === "loading" ? (
+                      <p role="status">Finding saved logins for this site…</p>
+                    ) : null}
+                    {candidates?.status === "refused" ? (
+                      <OctantAlert>{candidates.message}</OctantAlert>
+                    ) : null}
+                    {listed === undefined ? null : listed.candidates.length === 0 ? (
+                      <p className="break-all">
+                        No saved login in 1Password lists {listed.topOrigin}. Add this exact site
+                        and port to an item’s saved websites, then open this again.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="break-all">Saved logins for {listed.topOrigin}</p>
+                        <OctantRadioGroup
+                          aria-label="Saved logins for this site"
+                          className="flex flex-col items-stretch gap-1"
+                          value={chosen}
+                          onValueChange={setChosen}
+                        >
+                          {listed.candidates.map((candidate, index) => (
+                            <OctantRadioGroupItem
+                              key={`${candidate.item.accountId}/${candidate.item.vaultId}/${candidate.item.itemId}`}
+                              className="h-auto justify-start text-left whitespace-normal"
+                              value={String(index)}
+                              disabled={pending}
+                              variant={chosen === String(index) ? "secondary" : "ghost"}
+                            >
+                              {candidate.title} · {candidate.vaultName} · {candidate.accountName}
+                            </OctantRadioGroupItem>
+                          ))}
+                        </OctantRadioGroup>
+                        {listed.truncated ? (
+                          <p>
+                            More saved logins exist for this site than are listed. Correct an item's
+                            saved websites in 1Password to narrow them.
+                          </p>
+                        ) : null}
+                      </>
+                    )}
+                    {props.offersTypedIds === true ? (
+                      <OctantButton
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => setTyping(true)}
+                      >
+                        Type item IDs instead
+                      </OctantButton>
+                    ) : null}
+                  </>
                 ) : review === undefined ? (
                   <>
                     <OctantField>
@@ -399,18 +537,25 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                         Review only this item. Never paste a password or one-time code.
                       </OctantFieldDescription>
                     </OctantField>
+                    <OctantButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => setTyping(false)}
+                    >
+                      Choose from saved logins
+                    </OctantButton>
                   </>
                 ) : (
                   <div>
-                    <p className="break-all">Selected item: {review.metadata.title}</p>
-                    <p className="break-all">Account: {review.metadata.item.accountId}</p>
-                    <p className="break-all">Vault: {review.metadata.item.vaultId}</p>
-                    <p className="break-all">Item: {review.metadata.item.itemId}</p>
+                    {itemLines(review.metadata)}
                     <p className="break-all">Exact site: {review.target.topOrigin}</p>
                     <p>Top frame only. Iframes are not included.</p>
                     <p>
                       Profile: {browserProfileLabel(browserProfileChoiceOf(review.target.profile))}
                     </p>
+                    <p>Ends eight hours after you allow it, or when Octant restarts.</p>
                     <OctantSelectField
                       aria-label="Login permission scope"
                       value={scope}

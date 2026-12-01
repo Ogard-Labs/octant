@@ -35,7 +35,12 @@ vi.mock("react-native", async () => {
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+  ...(await import("../../design-system/GlassChip")),
+  ...(await import("../../design-system/GlassSurface")),
 }));
+vi.mock("expo-blur", () => ({ BlurView: () => null }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -60,6 +65,7 @@ afterEach(() => {
 
 function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "take-over" }) {
   const sentInputs: Array<unknown> = [];
+  const credentialCommands: Array<unknown> = [];
   let handedBack = false;
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
 
@@ -142,6 +148,15 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
           },
         });
       }
+      if (path === "/api/browser/credential-use") {
+        credentialCommands.push(JSON.parse(String(body)));
+        return Response.json({
+          kind: "browser-credential-candidates",
+          topOrigin: "https://example.com",
+          candidates: [],
+          truncated: false,
+        });
+      }
       if (path === "/api/browser/contexts/hand-back") {
         handedBack = true;
         return Response.json({
@@ -178,6 +193,7 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
   return {
     transport,
     sentInputs,
+    credentialCommands,
     emitStream,
     wasHandedBack: () => handedBack,
   };
@@ -284,5 +300,30 @@ describe("BrowserSurfacePanel paired hold", () => {
       handBackButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(wasHandedBack()).toBe(true);
+  });
+
+  it("offers a saved login only while this phone holds the page", async () => {
+    const { transport, credentialCommands } = createTransport({ waitingForPerson: "sign-in" });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    const savedLogin = () =>
+      container.querySelector('[data-testid="mobile-browser-surface-saved-login"]');
+    expect(savedLogin()).toBeNull();
+    await act(async () => {
+      container
+        .querySelector('[data-testid="mobile-browser-surface-take-over"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(savedLogin()?.textContent).toBe("Sign in with a saved login");
+    await act(async () => {
+      savedLogin()?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await vi.waitFor(() =>
+      expect(credentialCommands).toContainEqual({
+        kind: "list-browser-credential-candidates",
+        contextId,
+        threadId,
+        mode: "code",
+      }),
+    );
   });
 });
