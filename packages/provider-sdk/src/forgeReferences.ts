@@ -575,6 +575,9 @@ function fromShell(
     .map(ghInvocation)
     .filter((invocation): invocation is GhInvocation => invocation !== undefined);
   const found = [...githubUrlsIn(output ?? ""), ...githubSuccessLinesIn(output ?? "")];
+  // A read's output may cite any pull request (a body, a comment), so only
+  // gh's own field for the one it read names it.
+  const readTargets = readTargetsIn(output ?? "");
   // What the output proves was written: gh's success line for that very write
   // ("Closed issue acme/app#7" proves no reopen), the new thing's address for a
   // create, and its own anchor for a comment. A read in a fallback prints
@@ -612,11 +615,12 @@ function fromShell(
       continue;
     }
     const sameKind = invocations.filter((candidate) => candidate.kind === invocation.kind);
+    const pool = invocation.action === undefined ? readTargets : found;
     let identity = invocation.named;
     if (identity === undefined && invocation.number !== undefined) {
       // A number without a repository: the output names the repository, and
       // only an exact match on kind and number completes it.
-      const matches = found.filter(
+      const matches = pool.filter(
         (candidate) => candidate.kind === invocation.kind && candidate.number === invocation.number,
       );
       const repositories = new Set(matches.map((candidate) => identityKey(candidate)));
@@ -628,7 +632,7 @@ function fromShell(
       // kind is the one it wrote. Several, or a read of the same kind in the
       // same command, leave it unknown rather than guessed.
       const ofKind = new Map(
-        found
+        pool
           .filter((candidate) => candidate.kind === invocation.kind)
           .map((candidate) => [identityKey(candidate), candidate] as const),
       );
@@ -686,6 +690,27 @@ function fromShell(
     });
   }
   return references;
+}
+
+/**
+ * The pull requests gh says a read was of: its `url:` field (`gh pr view`
+ * without `--json`), the address `--web` opens, or a top-level `url` in
+ * `--json` output. Addresses anywhere else are what the pull request cites.
+ */
+function readTargetsIn(output: string): ReadonlyArray<GithubIdentity> {
+  const addresses: string[] = [];
+  for (const line of output.split("\n")) {
+    const field =
+      /^url:\s+(\S+)\s*$/.exec(line) ?? /^Opening (\S+) in your browser\.?\s*$/.exec(line);
+    if (field?.[1] !== undefined) addresses.push(field[1]);
+  }
+  const url = record(parseJson(output))?.["url"];
+  if (typeof url === "string") addresses.push(url);
+  return addresses.flatMap((address) =>
+    GITHUB_URL_ALONE.test(address)
+      ? githubUrlsIn(address).filter((identity) => identity.kind === "pull-request")
+      : [],
+  );
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | undefined {

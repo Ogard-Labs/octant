@@ -388,7 +388,7 @@ describe("forgeReferencesFromToolCall", () => {
       forgeReferencesFromToolCall({
         toolName: "Bash",
         command: "gh pr view 343 --web; gh pr list",
-        output: "https://github.com/acme/app/pull/343",
+        output: "Opening https://github.com/acme/app/pull/343 in your browser.",
       }),
     ).toEqual([
       {
@@ -417,6 +417,36 @@ describe("forgeReferencesFromToolCall", () => {
         output: "https://github.com/acme/app/issues/7",
       }),
     ).toBeUndefined();
+  });
+
+  it("names the pull request a read was of from gh's own field, never from an address it cites", () => {
+    const read = (command: string, output: string) =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output });
+    const acme12 = {
+      forge: "github",
+      kind: "pull-request",
+      action: "viewed",
+      owner: "acme",
+      repository: "app",
+      number: 12,
+    };
+    // The current branch's pull request, whose body cites another.
+    expect(
+      read("gh pr view --json body", '{"body":"Related: https://github.com/acme/app/pull/99"}'),
+    ).toBeUndefined();
+    expect(
+      read(
+        "gh pr view --json url,body",
+        '{"url":"https://github.com/acme/app/pull/12","body":"See https://github.com/acme/app/pull/99"}',
+      ),
+    ).toEqual([acme12]);
+    expect(
+      read("gh pr view", "title:\tAdd search\nurl:\thttps://github.com/acme/app/pull/12\n"),
+    ).toEqual([acme12]);
+    // A cited address with the same number does not place it in another repository.
+    expect(read("gh pr view 12", "body:\tPorts https://github.com/other/repo/pull/12")).toEqual([
+      { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 },
+    ]);
   });
 
   it("records a read only when the command surely ran", () => {
@@ -543,17 +573,9 @@ describe("forgeReferencesFromToolCall", () => {
         command: "gh pr create --fill && gh pr view 9",
         output: "https://github.com/acme/app/pull/10\nhttps://github.com/acme/app/pull/9",
       }),
-      // The view names its pull request; which one was created is not known.
-    ).toEqual([
-      {
-        forge: "github",
-        kind: "pull-request",
-        action: "viewed",
-        owner: "acme",
-        repository: "app",
-        number: 9,
-      },
-    ]);
+      // Which one was created is not known. The view is recorded by its
+      // number: a bare address in the output is not gh's field for it.
+    ).toEqual([{ forge: "github", kind: "pull-request-number", action: "viewed", number: 9 }]);
   });
 
   it("never completes a bare number from an unrelated repository's address", () => {

@@ -837,7 +837,7 @@ describe("mapClaudeMessage", () => {
           {
             toolUseId: "sdk-view",
             isError: false,
-            text: "https://github.com/acme/app/pull/328",
+            text: "title:\tAdd search\nurl:\thttps://github.com/acme/app/pull/328\n",
           },
         ],
       }),
