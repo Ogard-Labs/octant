@@ -3,6 +3,7 @@ import {
   type ExtensionToolGrantDecision,
 } from "@octant/domain/extension-tool-grant-policy";
 import type { ApprovalOutsideContent, EventActor, WindowId } from "@octant/contracts";
+import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
 import type { ExtensionToolGrantSubject } from "../persistence/extensionToolGrantProjection";
 import type { ExtensionToolCall } from "./agentPluginMcpSessionManager";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
@@ -28,6 +29,8 @@ import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
 export function createExtensionToolCallAuthorizer(options: {
   readonly grants: Pick<ExtensionToolGrantStore, "read" | "record">;
   readonly approvals: Pick<ExtensionToolApprovalService, "request">;
+  readonly connectorAccess?: (call: ExtensionToolCall) => Promise<ConnectorAccessMode | undefined>;
+  readonly threadStrict?: (threadId: string) => boolean;
   /**
    * Whether the scope a turn runs under is the host acting on its own (a
    * routine, a goal loop, a usage-limit resume, a child-run delivery, a Chat
@@ -70,6 +73,7 @@ export function createExtensionToolCallAuthorizer(options: {
 }): (call: ExtensionToolCall) => Promise<boolean> {
   const judge = (
     call: ExtensionToolCall,
+    connectorAccess?: Exclude<ConnectorAccessMode, "off">,
   ): {
     readonly server: ExtensionToolGrantSubject;
     readonly decision: ExtensionToolGrantDecision;
@@ -104,6 +108,8 @@ export function createExtensionToolCallAuthorizer(options: {
         pairedDeviceTurn: options.isPairedDeviceScope(call.windowId),
         planTurn: call.thread.planTurn === true,
         fullAccessTurn: call.thread.fullAccessTurn === true,
+        strictTurn: options.threadStrict?.(call.thread.id) === true,
+        ...(connectorAccess === undefined ? {} : { connectorAccess }),
         threadTainted: options.threadTainted(call.thread.id),
         reach: call.reach,
         ...(call.askEveryCall === true ? { askEveryCall: true } : {}),
@@ -149,8 +155,9 @@ export function createExtensionToolCallAuthorizer(options: {
     call: ExtensionToolCall,
     scope: "tool" | "server",
     actor: EventActor | undefined,
+    connectorAccess: Exclude<ConnectorAccessMode, "off"> | undefined,
   ): boolean => {
-    const { server, decision } = judge(call);
+    const { server, decision } = judge(call, connectorAccess);
     if (decision.kind === "covered") return true;
     if (decision.answerCovers !== "server") return false;
     const recorded =
@@ -172,8 +179,12 @@ export function createExtensionToolCallAuthorizer(options: {
   // it is journaled as that window or device: a host-owned or a hub-introduced
   // device's turn is judged to cover its call alone. An answer that already narrowed itself to this tool
   // is judged covered here and records nothing wider.
-  const keepApproval = (call: ExtensionToolCall, actor: EventActor | undefined): void => {
-    const { server, decision } = judge(call);
+  const keepApproval = (
+    call: ExtensionToolCall,
+    actor: EventActor | undefined,
+    connectorAccess: Exclude<ConnectorAccessMode, "off"> | undefined,
+  ): void => {
+    const { server, decision } = judge(call, connectorAccess);
     if (decision.kind === "covered") return;
     if (decision.answerCovers === "server") {
       // A grant the journal refuses leaves this call approved and the next asked.
@@ -192,7 +203,9 @@ export function createExtensionToolCallAuthorizer(options: {
   };
 
   return async (call) => {
-    const { decision } = judge(call);
+    const connectorAccess = await options.connectorAccess?.(call);
+    if (connectorAccess === "off" || call.signal?.aborted) return false;
+    const { decision } = judge(call, connectorAccess);
     if (decision.kind === "covered") return true;
     const outsideContent = options.outsideContent?.(call.thread.id);
     const { windowId } = call;
@@ -219,14 +232,17 @@ export function createExtensionToolCallAuthorizer(options: {
         ...(decision.answerCovers === "server"
           ? {
               remember: (scope: "tool" | "server", actor?: EventActor) =>
-                remember(call, scope, actor),
+                remember(call, scope, actor, connectorAccess),
             }
           : {}),
         ...(call.signal === undefined ? {} : { signal: call.signal }),
       }),
     );
-    if (approved) keepApproval(call, approvedBy);
-    return approved;
+    if (!approved || call.signal?.aborted) return false;
+    if (connectorAccess !== (await options.connectorAccess?.(call)) || call.signal?.aborted)
+      return false;
+    keepApproval(call, approvedBy, connectorAccess);
+    return true;
   };
 }
 

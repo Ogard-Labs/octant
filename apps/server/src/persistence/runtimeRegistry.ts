@@ -246,6 +246,8 @@ import {
   DiagnosticsFailureIncidentRecorded,
   DiagnosticsFailureIncidentRecordedV1,
   ExtensionLifecycleEvent,
+  CONNECTOR_ACCESS_CHANGED,
+  ConnectorAccessChanged,
   EXTENSION_TOOL_GRANT_EVENT_NAMES,
   ExtensionToolGrantRecorded,
   ExtensionToolGrantRevoked,
@@ -998,6 +1000,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("validation.report-completed@1", 1, ValidationReportCompleted)
     .register("theme.settings-updated@1", 1, ThemeSettingsUpdated)
     .register(EXTENSION_LIFECYCLE_EVENT, 1, ExtensionLifecycleEvent)
+    .register(CONNECTOR_ACCESS_CHANGED, 1, ConnectorAccessChanged)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)

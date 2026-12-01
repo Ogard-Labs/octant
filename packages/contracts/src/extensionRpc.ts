@@ -32,7 +32,12 @@ import {
   SourceQualifiedSkillId,
   StandaloneSkillRecord,
 } from "./extensions";
-import { ExtensionToolGrantId, extensionToolGrantRecordedFields } from "./extensionEvents";
+import {
+  ConnectorAccessBinding,
+  ConnectorAccessMode,
+  ExtensionToolGrantId,
+  extensionToolGrantRecordedFields,
+} from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
@@ -266,6 +271,33 @@ const signInTarget = {
   extensionId: ToolExtensionId,
   componentId: ExtensionComponentId,
 };
+
+export const ConnectorAccessRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("read"), ...signInTarget }),
+  Schema.Struct({
+    kind: Schema.Literal("set"),
+    ...signInTarget,
+    revision: NonNegativeInt,
+    binding: Schema.optional(ConnectorAccessBinding),
+    mode: ConnectorAccessMode,
+  }),
+]);
+export type ConnectorAccessRequest = typeof ConnectorAccessRequest.Type;
+export const decodeConnectorAccessRequest = Schema.decodeUnknownSync(
+  ConnectorAccessRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectorAccessView = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("access"),
+    mode: Schema.optional(ConnectorAccessMode),
+    binding: Schema.optional(ConnectorAccessBinding),
+    revision: NonNegativeInt,
+    needsConfirmation: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: Schema.Literal("refused"), message: boundedText(1024) }),
+]);
+export type ConnectorAccessView = typeof ConnectorAccessView.Type;
 /** A linked store item address, never the secret value or a caller-created broker id. */
 export const McpClientSetupInput = Schema.Struct({
   binding: Schema.Struct({

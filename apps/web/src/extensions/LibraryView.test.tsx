@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import type { ConnectorAccessRequest, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { LibraryView, monogramFor } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 
@@ -74,6 +74,48 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryVie
 }
 
 describe("the library view", () => {
+  it("saves standing agent access from the connected service's detail", async () => {
+    const user = userEvent.setup();
+    const available = buildLibrary({ snapshot: undefined }).find(
+      (item) => item.connectorId === "github",
+    );
+    if (available === undefined) throw new Error("Expected GitHub in the catalog");
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const componentId = "mcp-github";
+    const binding = `sha256:${"a".repeat(64)}`;
+    const item: LibraryItem = {
+      ...available,
+      id: `package:${extensionId}`,
+      packageRef: { extensionId, stateVersion: 1, trusted: true, desired: true },
+      mcpComponentId: componentId,
+    };
+    const access = vi.fn(async (input: ConnectorAccessRequest) => ({
+      kind: "access" as const,
+      mode: input.kind === "read" ? ("ask" as const) : input.mode,
+      revision: input.kind === "read" ? 1 : 2,
+      binding,
+      needsConfirmation: false,
+    }));
+    renderLibrary({
+      items: [item],
+      initialDetailId: item.id,
+      connectClient: {
+        addUserMcpServer,
+        mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" as const })),
+        connectorAccess: access,
+      },
+      localHost: true,
+    });
+    const region = within(screen.getByRole("region", { name: "Agent access" }));
+    expect(await region.findByRole("button", { name: "Ask", pressed: true })).toBeEnabled();
+    await user.click(region.getByRole("button", { name: "Allow" }));
+    expect(await region.findByRole("button", { name: "Allow", pressed: true })).toBeEnabled();
+    expect(access.mock.calls).toEqual([
+      [{ kind: "read", extensionId, componentId }, expect.any(AbortSignal)],
+      [{ kind: "set", extensionId, componentId, mode: "allow", revision: 1, binding }],
+    ]);
+  });
+
   it("removes legacy Asana only on request and offers the v2 setup in the same detail", async () => {
     const user = userEvent.setup();
     const available = buildLibrary({ snapshot: undefined }).find(

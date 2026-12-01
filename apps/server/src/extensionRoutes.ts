@@ -19,6 +19,7 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import {
   decodeExtensionCommand,
+  decodeConnectorAccessRequest,
   decodeExtensionToolApprovalDecision,
   decodeExtensionToolGrantRequest,
   decodeDiscoveredAgentToolingRequest,
@@ -36,6 +37,8 @@ import {
   type McpServerSignInView,
   type McpClientSetupInput,
   type UserAddedMcpServerRequest,
+  type ConnectorAccessRequest,
+  type ConnectorAccessView,
 } from "@octant/contracts/extension-rpc";
 import type { McpSignInDeviceBinding } from "./extensions/mcpServerSignIn";
 import type { ThreadMcpSignInRequest } from "./extensions/threadMcpSignIn";
@@ -185,6 +188,10 @@ export function createExtensionRouteHandler(options: {
     list(): ReadonlyArray<ExtensionToolGrant>;
     revoke(grantId: string, actor?: EventActor): "revoked" | "not-found";
   };
+  readonly connectorAccess?: (
+    request: ConnectorAccessRequest,
+    actor: EventActor,
+  ) => Promise<ConnectorAccessView>;
 }): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
   const maximumBodySize = options.maxRequestBodySize ?? 1_048_576;
@@ -294,6 +301,34 @@ export function createExtensionRouteHandler(options: {
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     const actor = eventActorForPrincipal(principalContext.principal);
+    if (url.pathname === "/api/extensions/connector-access") {
+      if (
+        !principalActsAsHostPerson(principalContext.principal) ||
+        options.connectorAccess === undefined
+      ) {
+        return response(failure("unauthorized", "Connection access is unavailable."), 401, origin);
+      }
+      const body = await readBody(request, maximumBodySize);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let access;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        access = decodeConnectorAccessRequest(body.value);
+      } catch {
+        return response(
+          failure("invalid", "The connection access request is invalid."),
+          400,
+          origin,
+        );
+      }
+      try {
+        return response(await options.connectorAccess(access, actor), 200, origin);
+      } catch {
+        return response(failure("failed", "Connection access could not be updated."), 500, origin);
+      }
+    }
     if (url.pathname === "/api/extensions/tool-approvals") {
       if (options.toolApprovals === undefined) {
         return response(
@@ -1158,6 +1193,7 @@ function response(
     | RuntimeCompactionDefaults
     | McpServerSignInView
     | McpServerSignInRelayResult
+    | ConnectorAccessView
     | McpServerConnectionListing
     | McpServerReconnectResult
     | ExtensionProjectPinListing,

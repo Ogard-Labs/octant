@@ -1,13 +1,16 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { PAPER_LOCAL_SETUP } from "@octant/domain";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type {
+  ConnectorAccessView,
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
   ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
 import { BookOpen, Check, Puzzle, Search, Server, X } from "../ui/icons";
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -112,7 +115,7 @@ export interface LibraryViewProps {
   readonly onPluginDesired: (item: LibraryItem, desired: boolean) => void;
   /** Connects a catalog connector from the Library; without it a connector can only be opened. */
   readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn"> &
-    Partial<Pick<ExtensionClient, "reconnectMcpServer">>;
+    Partial<Pick<ExtensionClient, "reconnectMcpServer" | "connectorAccess">>;
   /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
   /** Told after a connector was added, so the installed set is read again. */
@@ -804,6 +807,136 @@ interface LibraryDetailProps {
   readonly restoreFocus: React.RefObject<HTMLElement | null>;
 }
 
+const CONNECTOR_ACCESS_CHOICES = [
+  { mode: "allow", label: "Allow" },
+  { mode: "ask", label: "Ask" },
+  { mode: "off", label: "Off" },
+] as const;
+
+function ConnectorAccessControl({
+  access,
+  extensionId,
+  componentId,
+  disabled,
+}: {
+  readonly access: NonNullable<ExtensionClient["connectorAccess"]>;
+  readonly extensionId: string;
+  readonly componentId: string;
+  readonly disabled: boolean;
+}) {
+  const title = useId();
+  const [view, setView] = useState<ConnectorAccessView>();
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const request = decodeConnectorAccessRequest({ kind: "read", extensionId, componentId });
+    void access(request, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setView(result);
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setView({ kind: "refused", message: "Agent access could not be loaded." });
+      },
+    );
+    return () => controller.abort();
+  }, [access, attempt, extensionId, componentId]);
+
+  async function choose(mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"]) {
+    if (view?.kind !== "access" || saving) return;
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const result = await access(
+        decodeConnectorAccessRequest({
+          kind: "set",
+          extensionId,
+          componentId,
+          mode,
+          revision: view.revision,
+          ...(view.binding === undefined ? {} : { binding: view.binding }),
+        }),
+      );
+      if (result.kind === "refused") {
+        setProblem(result.message);
+        setView(undefined);
+        setAttempt((previous) => previous + 1);
+      } else {
+        setView(result);
+      }
+    } catch {
+      setProblem("The access choice could not be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={title} className="library-detail__review">
+      <h4 className="library-detail__label" id={title}>
+        Agent access
+      </h4>
+      <p className="oct-meta">
+        Allow covers available reads and writes. Ask requests approval each time. Off pauses agent
+        access. The service may still require its own approval.
+      </p>
+      {view === undefined ? (
+        <p className="oct-meta" role="status">
+          Loading access…
+        </p>
+      ) : null}
+      {view?.kind === "access" ? (
+        <>
+          {view.mode === undefined ? (
+            <p className="oct-meta">Uses the thread’s current approval settings.</p>
+          ) : null}
+          {view.needsConfirmation ? (
+            <p className="oct-meta" role="status">
+              The connection changed. Choose access again.
+            </p>
+          ) : null}
+          <div className="library-detail__actions" role="group" aria-labelledby={title}>
+            {CONNECTOR_ACCESS_CHOICES.map(({ mode, label }) => (
+              <OctantButton
+                aria-pressed={!view.needsConfirmation && view.mode === mode}
+                disabled={disabled || saving || (mode === "allow" && view.binding === undefined)}
+                key={mode}
+                onClick={() => void choose(mode)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {label}
+              </OctantButton>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {view?.kind === "refused" ? (
+        <OctantAlert tone="warning">
+          {view.message}{" "}
+          <OctantButton
+            disabled={disabled}
+            onClick={() => {
+              setView(undefined);
+              setAttempt((previous) => previous + 1);
+            }}
+            size="sm"
+            type="button"
+            variant="link"
+          >
+            Try again
+          </OctantButton>
+        </OctantAlert>
+      ) : null}
+      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+    </section>
+  );
+}
+
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
   const titleId = useId();
@@ -811,6 +944,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const [key, setKey] = useState("");
   const [reconnecting, setReconnecting] = useState(false);
   const [reconnectProblem, setReconnectProblem] = useState<string>();
+  const [accessReload, setAccessReload] = useState(0);
   const ref = item.packageRef;
   const next = item.steps.trust === "next" ? "trust" : item.steps.enable === "next" ? "enable" : "";
   const locked = props.disabled || props.busy;
@@ -824,6 +958,10 @@ function LibraryDetail(props: LibraryDetailProps) {
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
+  const connectionChanged = () => {
+    setAccessReload((previous) => previous + 1);
+    props.onConnectionChanged();
+  };
   const reconnect = async () => {
     if (
       signInExtension === undefined ||
@@ -843,7 +981,7 @@ function LibraryDetail(props: LibraryDetailProps) {
       setReconnectProblem("Reconnect did not reach this computer. Try again.");
     } finally {
       setReconnecting(false);
-      props.onConnectionChanged();
+      connectionChanged();
     }
   };
   const submitKey = (event: FormEvent) => {
@@ -1052,9 +1190,22 @@ function LibraryDetail(props: LibraryDetailProps) {
             componentId={signInComponent}
             disabled={props.disabled}
             extensionId={signInExtension}
-            onChanged={props.onConnectionChanged}
+            onChanged={connectionChanged}
           />
         </div>
+      ) : null}
+      {(item.connectorId !== undefined || localSetup) &&
+      props.connectClient?.connectorAccess !== undefined &&
+      signInExtension !== undefined &&
+      signInComponent !== undefined &&
+      item.connection?.catalogSetupChanged !== true ? (
+        <ConnectorAccessControl
+          key={`${signInExtension}/${signInComponent}/${accessReload}`}
+          access={props.connectClient.connectorAccess}
+          componentId={signInComponent}
+          disabled={locked}
+          extensionId={signInExtension}
+        />
       ) : null}
       {connector &&
       (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") &&

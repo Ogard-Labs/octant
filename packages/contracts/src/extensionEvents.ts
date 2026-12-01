@@ -196,6 +196,19 @@ export const EXTENSION_TOOL_GRANT_EVENT_NAMES = {
 } as const;
 
 const sha256Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/));
+export const ConnectorAccessBinding = sha256Digest;
+export const ConnectorAccessMode = Schema.Literals(["allow", "ask", "off"]);
+export type ConnectorAccessMode = typeof ConnectorAccessMode.Type;
+export const CONNECTOR_ACCESS_AGGREGATE = "connector-access";
+export const CONNECTOR_ACCESS_CHANGED = "extension.connector-access-changed@1";
+export const ConnectorAccessChanged = Schema.Struct({
+  extensionId: ToolExtensionId,
+  componentId: ExtensionComponentId,
+  mode: ConnectorAccessMode,
+  binding: Schema.optional(ConnectorAccessBinding),
+});
+export type ConnectorAccessChanged = typeof ConnectorAccessChanged.Type;
+
 export const ExtensionToolGrantId = sha256Digest.pipe(Schema.brand("ExtensionToolGrantId"));
 export type ExtensionToolGrantId = typeof ExtensionToolGrantId.Type;
 /** SHA-256 of one MCP tool's name, description, and input schema as its server listed them. */

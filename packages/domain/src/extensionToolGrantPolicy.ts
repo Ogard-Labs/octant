@@ -55,6 +55,9 @@ export interface ExtensionToolGrantFacts {
    * on such a thread still asks.
    */
   readonly fullAccessTurn: boolean;
+  readonly strictTurn?: boolean;
+  /** The owner's standing choice for this exact managed connection, when set. */
+  readonly connectorAccess?: "allow" | "ask";
   /** The thread has taken in outside content: a tool result or external text. */
   readonly threadTainted: boolean;
   readonly reach: ExtensionToolReach;
@@ -102,6 +105,7 @@ export type ExtensionToolGrantDecision =
       readonly kind: "ask";
       readonly reason:
         | "plan-turn"
+        | "connector-ask"
         | "network-tool-on-tainted-thread"
         | "ask-every-call-tool"
         | "not-granted"
@@ -126,18 +130,25 @@ export function decideExtensionToolGrant(
   // Plan is the read-only posture: nothing runs unasked under it, and an
   // answer given there approves that call alone.
   if (facts.planTurn) return { kind: "ask", reason: "plan-turn", answerCovers: "call" };
+  if (
+    facts.connectorAccess === "ask" ||
+    (facts.connectorAccess === "allow" && (facts.hostOwnedTurn || facts.pairedDeviceTurn))
+  ) {
+    return { kind: "ask", reason: "connector-ask", answerCovers: "call" };
+  }
   // Full access rule. The person chose a level where nothing prompts, and the
   // same agent already holds an unwrapped shell and an open network, so an
   // ask here protects nothing that level does not already reach. A tool is
   // only offered from a trusted and enabled server, and outside content is
   // recorded on the thread without gating the call. This branch is the whole
   // rule.
-  if (facts.fullAccessTurn && facts.inProject) return { kind: "covered" };
+  if (facts.fullAccessTurn && facts.inProject && facts.connectorAccess === undefined)
+    return { kind: "covered" };
   // A tool the catalog marks ask-every-call (it publishes or deletes) is never
   // covered by a grant or by an answer given for its server, whatever the
   // thread has read. It sits below the Full access rule because that level is
   // not a grant: nothing asks there, publishing included.
-  if (facts.askEveryCall === true) {
+  if (facts.askEveryCall === true && (facts.connectorAccess !== "allow" || facts.strictTurn)) {
     return { kind: "ask", reason: "ask-every-call-tool", answerCovers: "call" };
   }
   // Nobody chose to send a host-owned turn, so the prompt it raises is not a
@@ -165,6 +176,7 @@ export function decideExtensionToolGrant(
       answerCovers: answerKept ? "server-on-thread" : "call",
     };
   }
+  if (facts.connectorAccess === "allow") return { kind: "covered" };
   const answerCovers = answerKept ? "server" : "call";
   // Whole-server rule. The person allowed every tool of this server, so the
   // tool's own listing is not compared; the package still is.

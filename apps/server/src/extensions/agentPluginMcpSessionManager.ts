@@ -36,6 +36,7 @@ import type {
 } from "../context/externalContentIngestionStore";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
 import type { ExtensionToolExecutionPort, ExtensionToolThread } from "./extensionChatResolver";
+import type { ConnectorAccessTarget } from "./connectorAccessStore";
 import type { ExtensionRuntimeStartInput, ExtensionSupervisor } from "./extensionSupervisor";
 
 export interface AgentPluginMcpSessionKey {
@@ -161,6 +162,7 @@ export interface AgentPluginMcpSessionManagerOptions {
   /** The host platform; the macOS profile is the one that cannot run a launcher script. */
   readonly platform?: NodeJS.Platform;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
+  readonly connectorCallsOff?: (target: ConnectorAccessTarget) => Promise<boolean>;
   readonly recordExternalContentIngestion?: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
@@ -201,6 +203,7 @@ export class AgentPluginMcpSessionManager {
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
+  readonly #connectorCallsOff: AgentPluginMcpSessionManagerOptions["connectorCallsOff"];
   readonly #recordExternalContentIngestion: AgentPluginMcpSessionManagerOptions["recordExternalContentIngestion"];
   readonly #uuid: () => string;
   readonly #isUserAddedSource: AgentPluginMcpSessionManagerOptions["isUserAddedSource"];
@@ -279,6 +282,7 @@ export class AgentPluginMcpSessionManager {
     this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
     this.#authorizeToolCall = options.authorizeToolCall;
+    this.#connectorCallsOff = options.connectorCallsOff;
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#uuid = options.uuid ?? randomUUID;
     this.#now = options.now ?? (() => new Date());
@@ -505,6 +509,12 @@ export class AgentPluginMcpSessionManager {
             };
           }
         }
+        if (
+          (await this.#connectorCallsOff?.(record)) === true ||
+          !this.#currentRecord(indexed.sessionKey, record)
+        ) {
+          return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+        }
         if (signal?.aborted)
           return {
             result: { error: "MCP tool call was cancelled before dispatch." },
@@ -656,6 +666,13 @@ export class AgentPluginMcpSessionManager {
       for (const componentState of packageState.components) {
         if (componentState.effectiveState.kind !== "effective") continue;
         if (componentState.component.kind !== "mcp-server") continue;
+        if (
+          (await this.#connectorCallsOff?.({
+            extensionId: String(packageState.extensionId),
+            componentId: String(componentState.component.id),
+          })) === true
+        )
+          continue;
         const sourceRef =
           "sourceRef" in packageState.source ? packageState.source.sourceRef : undefined;
         const egressHosts =
@@ -882,6 +899,7 @@ export class AgentPluginMcpSessionManager {
     authenticationGeneration: number,
     controller: AbortController,
   ): Promise<void> {
+    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) return;
     const versionRef = {
       extensionId: target.extensionId,
       packageId: target.packageId,

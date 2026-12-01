@@ -3,8 +3,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { decodeWindowId, type WindowId } from "@octant/contracts";
-import type { ExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
+import {
+  decodeEventActor,
+  decodeUtcTimestamp,
+  decodeWindowId,
+  type WindowId,
+} from "@octant/contracts";
+import {
+  decodeConnectorAccessRequest,
+  type ConnectorAccessView,
+  type ExtensionEffectiveSnapshot,
+} from "@octant/contracts/extension-rpc";
+import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
 import { EXTENSION_TOOL_GRANT_EVENT_NAMES } from "@octant/contracts/extension-events";
 import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
@@ -36,6 +46,7 @@ import {
   extensionToolDefinitionDigest,
 } from "./agentPluginMcpSessionManager";
 import { ExtensionToolApprovalService } from "./extensionToolApprovalService";
+import { ConnectorAccessStore } from "./connectorAccessStore";
 import { createExtensionToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 import { ExtensionToolGrantStore } from "./extensionToolGrantStore";
 
@@ -91,6 +102,7 @@ function openHost(
     readonly signedBy?: Readonly<Record<string, string>>;
     /** The run of same-source updates the host journaled for each unsigned version, by version. */
     readonly updateLines?: Readonly<Record<string, string>>;
+    readonly connectorBinding?: () => string | undefined;
   } = {},
 ) {
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -124,6 +136,15 @@ function openHost(
     threadAuthorityIsCurrent: () => true,
     windowCanReachThread: () => true,
   });
+  const connectorAccess = new ConnectorAccessStore({
+    journal,
+    uuid: randomUUID,
+    now: () => decodeUtcTimestamp(now),
+    readConnection: async () => {
+      const binding = options.connectorBinding?.();
+      return binding === undefined ? {} : { binding };
+    },
+  });
   const server = {
     tools: [
       { name: "search", description: "Search notes.", inputSchema: { type: "object" } },
@@ -156,6 +177,7 @@ function openHost(
   }) as typeof fetch;
   const transport = options.transport ?? "streamable-http";
   const manager = new AgentPluginMcpSessionManager({
+    connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
     store: {
       contentRoot: () => "/tmp/plugin",
       pluginDataRoot: () => "/tmp/plugin-data",
@@ -203,6 +225,7 @@ function openHost(
     authorizeToolCall: createExtensionToolCallAuthorizer({
       grants,
       approvals,
+      connectorAccess: (target) => connectorAccess.modeFor(target),
       isHostScope: isRoutineHostScope,
       isPairedDeviceScope,
       threadTainted: (threadId) =>
@@ -289,6 +312,34 @@ function openHost(
     return result;
   }
 
+  const target = { extensionId, componentId: "mcp-notes" };
+  const owner = decodeEventActor({ kind: "local-user", actorId });
+  function accessView() {
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({ kind: "read", ...target }),
+      owner,
+      async () => undefined,
+    );
+  }
+  async function setAccess(
+    mode: ConnectorAccessMode,
+    previous?: Extract<ConnectorAccessView, { readonly kind: "access" }>,
+  ) {
+    const view = previous ?? (await accessView());
+    if (view.kind !== "access") throw new Error(view.message);
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({
+        kind: "set",
+        ...target,
+        mode,
+        revision: view.revision,
+        ...(view.binding === undefined ? {} : { binding: view.binding }),
+      }),
+      owner,
+      (current) => manager.invalidateAuthentication(current.extensionId, current.componentId),
+    );
+  }
+
   return {
     connection,
     journal,
@@ -301,6 +352,8 @@ function openHost(
     answer,
     deny,
     unprompted,
+    accessView,
+    setAccess,
     close,
   };
 }
@@ -437,6 +490,64 @@ async function rememberSearch(host: ReturnType<typeof openHost>) {
   expect(await host.answer(true)).toBe(true);
   await expect(first).resolves.not.toMatchObject({ isError: true });
 }
+
+describe("a connector with a saved access choice", () => {
+  it("covers different tools across Projects and reconnects until the bound connection changes", async () => {
+    const directory = temporaryDirectory();
+    let binding = `sha256:${"a".repeat(64)}`;
+    const connectorBinding = () => binding;
+    const host = openHost(directory, { connectorBinding });
+    const allowed = await host.setAccess("allow");
+    expect(allowed).toMatchObject({ kind: "access", mode: "allow", needsConfirmation: false });
+    expect(await host.setAccess("allow")).toEqual(allowed);
+    await host.unprompted({ threadId: threadOne, projectId: projectA, tool: "search" });
+    await host.manager.invalidateAuthentication(extensionId, "mcp-notes");
+    await host.unprompted({ threadId: threadTwo, projectId: projectB, tool: "delete" });
+    expect(host.server.calls).toEqual(["search", "delete"]);
+    await host.close();
+
+    const restarted = openHost(directory, { connectorBinding });
+    const previous = await restarted.accessView();
+    expect(previous).toEqual(allowed);
+    await restarted.unprompted({ threadId: threadThree, projectId: projectA, tool: "delete" });
+    binding = `sha256:${"b".repeat(64)}`;
+    expect(await restarted.accessView()).toMatchObject({ needsConfirmation: true });
+    if (previous.kind !== "access") throw new Error(previous.message);
+    expect(await restarted.setAccess("allow", previous)).toMatchObject({ kind: "refused" });
+    await restarted.manager.reconcile(
+      effectiveSnapshot(threadThree, projectA, {
+        version: "1.0.0",
+        digest: `sha256:${"c".repeat(64)}`,
+      }),
+    );
+    expect(restarted.manager.sessions()).toEqual([]);
+    expect(restarted.server.calls).toEqual(["delete"]);
+  });
+
+  it("asks at Full access and withdraws a waiting call when the owner turns access Off", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => `sha256:${"a".repeat(64)}`,
+    });
+    await host.setAccess("ask");
+    const input = { threadId: threadOne, projectId: projectA, fullAccessTurn: true };
+    const first = host.call(input);
+    expect(await host.prompt()).toMatchObject({ answerCovers: "call" });
+    expect(await host.answer(false)).toBe(true);
+    await first;
+    expect(host.server.calls).toEqual(["search"]);
+
+    const second = host.call({ ...input, tool: "delete" });
+    const pending = await host.prompt();
+    await host.setAccess("off");
+    await expect(second).resolves.toMatchObject({ isError: true });
+    expect(host.approvals.list(atWindow)).toEqual([]);
+    expect(
+      host.approvals.decide(atWindow, { approvalId: pending.approvalId, decision: "approved" }),
+    ).toBe(false);
+    expect(host.server.calls).toEqual(["search"]);
+    expect(host.manager.sessions()).toEqual([]);
+  });
+});
 
 describe("an MCP server a person is asked about once", () => {
   it("covers every tool of the server in that Project after the first approval, and still asks a Plan turn", async () => {

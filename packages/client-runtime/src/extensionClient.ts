@@ -1,4 +1,6 @@
 import type {
+  ConnectorAccessRequest,
+  ConnectorAccessView,
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingRequest,
   ExtensionCommand,
@@ -62,6 +64,11 @@ export interface ExtensionClient {
   listToolGrants(signal?: AbortSignal): Promise<ExtensionToolGrantList>;
   /** Takes one remembered approval away; false when it was already gone. */
   revokeToolGrant(grantId: string): Promise<boolean>;
+  /** Available in a local window or on a device paired as this host's person. */
+  connectorAccess?(
+    request: ConnectorAccessRequest,
+    signal?: AbortSignal,
+  ): Promise<ConnectorAccessView>;
   /** Consume one native-picker receipt to register and inspect an Agent Plugins directory. */
   importLocalPluginReceipt(receiptId: string): Promise<ExtensionCommandResult>;
   /** Adds an MCP server by hand; the host installs, trusts and enables its package. */
@@ -119,6 +126,24 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
       : options.session.actsAsHostPerson;
   return {
     toolGrantsAvailable,
+    ...(toolGrantsAvailable
+      ? {
+          async connectorAccess(access: ConnectorAccessRequest, signal?: AbortSignal) {
+            const { ConnectorAccessView } = await loadExtensionRpc();
+            return request(
+              fetch,
+              new URL("/api/extensions/connector-access", options.baseUrl).toString(),
+              {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json" },
+                body: JSON.stringify(access),
+                ...(signal === undefined ? {} : { signal }),
+              },
+              decodeHostAnswer(ConnectorAccessView),
+            );
+          },
+        }
+      : {}),
     async resolveSkillFolder(receiptId, signal) {
       if (!toolGrantsAvailable || !/^[A-Za-z0-9_-]{43}$/.test(receiptId)) {
         throw new ExtensionClientFailure(

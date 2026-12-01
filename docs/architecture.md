@@ -15006,7 +15006,9 @@ that is not yet effective for the thread is refused and never reaches the model.
   resolved, or the server receives the call. Validation never coerces or
   rewrites arguments. An advertised draft-07, 2019-09, or 2020-12 dialect
   selects the matching validator; an absent dialect uses 2020-12, and any
-  unsupported dialect omits the tool.
+  unsupported dialect omits the tool. A saved catalog [Agent access choice](#extensions-and-skills)
+  takes precedence over ordinary remembered approvals and the Full access
+  shortcut for that managed component.
   - A grant grows only through that answer from a person, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12). No route, command,
     manifest field, structured reference, tool call, model output, or
     host-owned turn (a routine, a goal loop, a usage-limit resume, a child-run
@@ -15609,6 +15611,27 @@ foundation does not itself add vendor entries or promise their eligibility. Hide
 sight on this computer and Show hidden brings every entry back; that
 preference lives in the renderer's storage, since it changes nothing on the
 host. Connecting works from the Octant window on the host or from a device the host's own person paired, like Add MCP server (maintainer decision, 2026-11-12).
+
+**Agent access for a catalog connection.** The connector detail in Library,
+Connectors or Server Connections holds one choice for the installed route.
+**Allow** covers supported tool calls in eligible interactive tasks, limited
+by the connection's credential and scopes and the task's own authority.
+**Ask** requests approval per call, including at Full access. **Off** removes
+the connector from managed tool discovery, closes its sessions and withdraws
+pending approval. An in-flight write may have completed and needs checking
+before any retry. Plan, Strict, Project bounds, and service approval still
+apply. A host-owned routine or limited remote device cannot inherit the
+interactive Allow. Unsaved choices use the existing tool approval policy.
+
+The host journals the connection's extension and component IDs, the saved
+choice, a binding digest and the actor. The digest binds the catalog route
+and package to the verified account and scopes or to the opaque consent
+grant when account identity is unavailable. Reconnecting with the same
+binding keeps Allow. Changed consent, scope, package, stored key or an
+uninstall, rollback or trust withdrawal holds a stale Allow until the person
+chooses again. The Settings route validates the binding and revision and
+admits only the host's person. Credential values and connector content stay
+out of these events.
 An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then

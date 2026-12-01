@@ -2023,6 +2023,36 @@ export class McpServerSignIn {
     });
   }
 
+  /** Identity of the retained consent. This reads no credential or vendor data. */
+  async standingAccessIdentity(
+    extensionId: string,
+    componentId: string,
+  ): Promise<string | undefined> {
+    await this.#load();
+    const record = this.#signIns.get(signInKey(extensionId, componentId));
+    if (record === undefined || record.signOutPending || record.signInAgain !== undefined)
+      return undefined;
+    const { descriptor, account } = record;
+    const verifiedAccount =
+      account?.userId !== undefined &&
+      account.grantedScopes !== undefined &&
+      (descriptor.dialect === GITHUB_MCP_OAUTH_APP.dialect || account.workspaceId !== undefined);
+    return authorizationDigest(
+      JSON.stringify([
+        record.issuer,
+        descriptor.resource,
+        descriptor.clientId,
+        descriptor.dialect,
+        descriptor.mcpPermissionProfile,
+        [...descriptor.scopes].sort(),
+        account?.workspaceId,
+        account?.userId,
+        account?.grantedScopes === undefined ? undefined : [...account.grantedScopes].sort(),
+        verifiedAccount ? undefined : record.credentialRef,
+      ]),
+    );
+  }
+
   /** Captures this exact grant owner and a digest, never a reusable caller-selected ref. */
   async bindAuthentication(
     extensionId: string,
