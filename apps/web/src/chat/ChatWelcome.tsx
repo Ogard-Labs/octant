@@ -112,6 +112,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const stagedRef = useRef(stagedFiles);
   stagedRef.current = stagedFiles;
   const scaling = useRef(new Set<Promise<void>>());
+  const [picturesScaling, setPicturesScaling] = useState(0);
   const sendAwaitingScaling = useRef(false);
   // A file chosen here goes by the rules every composer applies to a message:
   // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
@@ -130,6 +131,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     setAttachmentNotice(undefined);
     const fitted = fitAttachmentImage(file).then((sent) => {
       scaling.current.delete(fitted);
+      setPicturesScaling(scaling.current.size);
       const refusal = attachmentTotalRefusal(
         stagedRef.current.reduce((bytes, staged) => bytes + staged.size, 0),
         { name, size: sent.size },
@@ -142,6 +144,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       setStagedFiles(stagedRef.current);
     });
     scaling.current.add(fitted);
+    setPicturesScaling(scaling.current.size);
   };
   // This composer has no suggestion list, so a capability token typed here can
   // only ever leave as unattached prose; the refusal says where one attaches.
@@ -181,7 +184,10 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     prompt,
     textarea: textareaRef,
     setPrompt,
-    busy: !ready || props.creating === true || atMenu.resolving,
+    // A picture still being scaled down joins the staged files only when it
+    // is done, so a draft stashed or restored meanwhile would leave it behind
+    // or take it into the wrong draft.
+    busy: !ready || props.creating === true || atMenu.resolving || picturesScaling > 0,
     files: {
       current: stagedFiles,
       change: setStagedFiles,
@@ -217,7 +223,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     if (scaling.current.size > 0) {
       if (sendAwaitingScaling.current) return;
       sendAwaitingScaling.current = true;
-      void Promise.allSettled([...scaling.current]).then(() => {
+      void Promise.allSettled(scaling.current).then(() => {
         sendAwaitingScaling.current = false;
         submit();
       });

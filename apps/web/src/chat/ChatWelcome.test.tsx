@@ -336,6 +336,41 @@ describe("ChatWelcome", () => {
     expect(onCreateChat).toHaveBeenCalledTimes(1);
   });
 
+  it("holds the draft in place while a picture is still being scaled down", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<ChatWelcome onCreateChat={vi.fn()} />);
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?");
+    await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add attachment or thread action" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+
+    finishScaling(picture("screen.png", 2));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Attachments" })).getAllByRole("listitem"),
+      ).toHaveLength(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Stash draft" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("refuses a file too large to attach and the picture that takes the message past its total", async () => {
     const user = userEvent.setup();
     render(<ChatWelcome onCreateChat={vi.fn()} />);
