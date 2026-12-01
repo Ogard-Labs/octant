@@ -1,12 +1,41 @@
 import { DEFAULT_PRODUCT_SURFACE_SETTINGS } from "@octant/contracts/modes";
-import { StrictMode } from "react";
+import { Component, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { IconDefaults } from "./ui/IconDefaults";
+import { OctantEmpty } from "./ui/base/OctantEmpty";
 import { App } from "./App";
 import { followInputModality } from "./lib/inputModality";
 import { getInjectedHostBridge } from "./shell/hostBridge";
 import { applyRememberedThemeMode } from "./theme/firstPaintTheme";
 import { followSystemIncreasedContrast } from "./theme/increasedContrastAttribute";
+
+class AppErrorBoundary extends Component<
+  { readonly children: ReactNode },
+  { readonly failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { readonly failed: boolean } {
+    return { failed: true };
+  }
+
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="shell-boundary">
+        <OctantEmpty
+          action={{ label: "Reload Octant", onClick: () => window.location.reload() }}
+          eyebrow="Octant"
+          layout="page"
+          message="Reload Octant to recover the window."
+          role="alert"
+          state="warning"
+          title="Something went wrong"
+        />
+      </main>
+    );
+  }
+}
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Octant root element is missing");
@@ -20,10 +49,12 @@ followInputModality();
 createRoot(root).render(
   <StrictMode>
     <IconDefaults>
-      <App
-        settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
-        {...(hostBridge === undefined ? {} : { hostBridge })}
-      />
+      <AppErrorBoundary>
+        <App
+          settings={DEFAULT_PRODUCT_SURFACE_SETTINGS}
+          {...(hostBridge === undefined ? {} : { hostBridge })}
+        />
+      </AppErrorBoundary>
     </IconDefaults>
   </StrictMode>,
 );

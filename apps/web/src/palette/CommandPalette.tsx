@@ -82,6 +82,7 @@ export function CommandPalette() {
   useEffect(() => {
     if (!available) return;
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (!isCommandPaletteEvent(event, keybindings)) return;
       event.preventDefault();
       if (open) {
@@ -152,6 +153,11 @@ export function CommandPalette() {
     onActivate: (index) => run(results[index]),
   });
   const active = listbox.activeIndex;
+  const activeCommandIdRef = useRef<string | undefined>(undefined);
+  const previousResultsRef = useRef(results);
+  const lastPointerPositionRef = useRef<
+    { readonly x: number; readonly y: number; readonly target: EventTarget } | undefined
+  >(undefined);
   const statusMessage =
     results.length === 0
       ? "No matching command."
@@ -160,8 +166,35 @@ export function CommandPalette() {
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
   resetActiveIndexRef.current = listbox.setActiveIndex;
   useEffect(() => {
-    if (open) resetActiveIndexRef.current(0);
+    if (open) {
+      activeCommandIdRef.current = undefined;
+      lastPointerPositionRef.current = undefined;
+      resetActiveIndexRef.current(0);
+    }
   }, [open]);
+
+  // Preserve the user's highlighted command when async Needs you items prepend
+  // above it after the palette has already opened.
+  useEffect(() => {
+    if (!open) {
+      previousResultsRef.current = results;
+      activeCommandIdRef.current = undefined;
+      return;
+    }
+    const resultsChanged = previousResultsRef.current !== results;
+    previousResultsRef.current = results;
+    if (resultsChanged) {
+      const previousId = activeCommandIdRef.current;
+      if (previousId !== undefined) {
+        const movedIndex = indexOfCommand.get(previousId);
+        if (movedIndex !== undefined && movedIndex !== active) {
+          resetActiveIndexRef.current(movedIndex);
+          return;
+        }
+      }
+    }
+    activeCommandIdRef.current = results[active]?.id;
+  }, [active, indexOfCommand, open, results]);
 
   return (
     <OctantDialogPresence>
@@ -184,6 +217,7 @@ export function CommandPalette() {
               controlsId={RESULTS_ID}
               expanded={results.length > 0}
               onChange={(event) => {
+                activeCommandIdRef.current = undefined;
                 setQuery(event.target.value);
                 listbox.setActiveIndex(0);
               }}
@@ -233,7 +267,25 @@ export function CommandPalette() {
                       id={optionId(index)}
                       key={command.id}
                       onClick={() => run(command)}
-                      onMouseMove={() => listbox.setActiveIndex(index)}
+                      onMouseMove={(event) => {
+                        const previous = lastPointerPositionRef.current;
+                        if (
+                          previous !== undefined &&
+                          previous.x === event.clientX &&
+                          previous.y === event.clientY &&
+                          (event.clientX !== 0 ||
+                            event.clientY !== 0 ||
+                            event.currentTarget === previous.target)
+                        ) {
+                          return;
+                        }
+                        lastPointerPositionRef.current = {
+                          x: event.clientX,
+                          y: event.clientY,
+                          target: event.currentTarget,
+                        };
+                        listbox.setActiveIndex(index);
+                      }}
                       selected={index === active}
                     >
                       <span className="command-palette__result-title">{command.title}</span>

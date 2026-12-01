@@ -43,6 +43,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
+import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 
 /** The surfaces that show a thread itself: what a resting pane's tool buttons open their tools for. */
@@ -517,7 +518,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     }),
     [],
   );
-  useEffect(() => setActiveLocalView(undefined), [surface.id]);
+  useEffect(() => {
+    setActiveLocalView(undefined);
+    setLocalViews([]);
+    setMenuTabId(undefined);
+  }, [surface.id]);
   const rememberedNavigation = props.contentTabs?.get(pane.paneId);
   const navigation =
     rememberedNavigation?.some((entry) => String(entry.id) === String(surface.id)) === true
@@ -964,7 +969,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                 : undefined
             }
           >
-            {props.renderSurface(surface, pane.paneId)}
+            <DockModuleBoundary resetKey={`${String(pane.paneId)}:${String(surface.id)}`}>
+              {props.renderSurface(surface, pane.paneId)}
+            </DockModuleBoundary>
           </TerminalSlot>
         </div>
         {localViews.map((view) => (

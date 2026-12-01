@@ -549,7 +549,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         </OctantTooltip>
                       ) : null
                     ) : (
-                      <OctantTooltip label="Search" shortcut={paletteShortcut}>
+                      <OctantTooltip label="Filter threads">
                         <IconButton
                           aria-expanded={searchOpen}
                           data-navigation-id="search"

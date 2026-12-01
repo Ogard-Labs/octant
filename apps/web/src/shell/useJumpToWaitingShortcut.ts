@@ -16,6 +16,7 @@ export function useJumpToWaitingShortcut(onJump: () => void): void {
   latest.current = onJump;
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "next-waiting-thread") return;
       event.preventDefault();
       latest.current();

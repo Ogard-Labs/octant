@@ -262,7 +262,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
                 settingId="host-worktrees"
               >
                 <OctantButton
-                  disabled={busy || worktree.locked}
+                  disabled={busy || scanning || worktree.locked}
                   onClick={() =>
                     setAsking({ kind: "remove", target: { repositoryPath: repo.path, worktree } })
                   }
@@ -277,7 +277,9 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
           </div>
         ))}
         <div className="settings-feedback-slot" aria-live="polite">
-          {message === undefined ? null : (
+          {message === undefined ? null : message.startsWith("Removed ") ? (
+            <p className="settings-section-line">{message}</p>
+          ) : (
             <OctantFieldError className="settings-section-line">{message}</OctantFieldError>
           )}
         </div>
@@ -318,8 +320,8 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
           title={asking.target.worktree.missing ? "Forget this worktree?" : "Remove this worktree?"}
         >
           {asking.target.worktree.missing
-            ? `Its folder is already gone. Git's record of ${asking.target.worktree.path} is removed; the branch stays.`
-            : `Deletes ${asking.target.worktree.path}, including ignored files such as build output and installed dependencies. The branch and its commits stay.`}
+            ? `Its folder is already gone. Git's record of ${asking.target.worktree.path} is removed${asking.target.worktree.branch === undefined ? "." : "; the branch stays."}`
+            : `Deletes ${asking.target.worktree.path}, including ignored files such as build output and installed dependencies.${asking.target.worktree.branch === undefined ? "" : " The branch and its commits stay."}`}
         </OctantConfirmDialog>
       ) : asking.kind === "unpushed" ? (
         <OctantConfirmDialog

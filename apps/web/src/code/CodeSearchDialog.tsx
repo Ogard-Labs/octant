@@ -122,6 +122,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
   const [composing, setComposing] = useState(false);
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       const next = isCodePathSearchEvent(event, keybindings)
         ? "path"
         : isCodeContentSearchEvent(event, keybindings)

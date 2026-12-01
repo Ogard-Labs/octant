@@ -170,14 +170,28 @@ function NarrowOverflow(props: {
   const [open, setOpen] = useState(false);
   const recoverZen = props.onRecoverZen;
   const disclosureId = useId();
+  const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const disclosure = useRef<HTMLDivElement>(null);
+  const hasActions = recoverZen !== undefined || props.dockAvailable;
 
   // Every action here is conditional, so the menu focuses whichever one is
   // actually first rather than a named action that may not have rendered.
   useEffect(() => {
     if (open) disclosure.current?.querySelector("button")?.focus();
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && container.current?.contains(event.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  if (!hasActions) return null;
 
   function close(): void {
     setOpen(false);
@@ -190,7 +204,7 @@ function NarrowOverflow(props: {
   }
 
   return (
-    <div className="window-chrome__overflow window-no-drag">
+    <div className="window-chrome__overflow window-no-drag" ref={container}>
       <IconButton
         aria-controls={disclosureId}
         aria-expanded={open}

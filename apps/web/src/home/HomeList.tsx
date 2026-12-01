@@ -126,6 +126,7 @@ export function HomeList(props: HomeListProps) {
         <HomeListBody
           cacheScope={props.cacheScope}
           contributors={props.contributors}
+          key={props.cacheScope ?? "__none__"}
           menu={props.menu}
           reads={reads}
           storage={props.storage}

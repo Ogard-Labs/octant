@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -25,7 +26,9 @@ export const DialogPresenceContext = createContext<DialogPresence>({
 });
 
 function isRendered(children: ReactNode): boolean {
-  return children !== null && children !== undefined && children !== false;
+  if (children === null || children === undefined || typeof children === "boolean") return false;
+  if (Array.isArray(children)) return children.some(isRendered);
+  return true;
 }
 
 /**
@@ -53,18 +56,24 @@ function isRendered(children: ReactNode): boolean {
 export function OctantDialogPresence(props: { readonly children: ReactNode }) {
   const outer = useContext(DialogPresenceContext);
   const rendered = isRendered(props.children);
-  const [last, setLast] = useState<ReactNode>(null);
+  const latestRendered = useRef<ReactNode>(null);
+  if (rendered) latestRendered.current = props.children;
+  const [leaving, setLeaving] = useState<ReactNode>(null);
   const [holds, setHolds] = useState(0);
   const [wasRendered, setWasRendered] = useState(rendered);
   const [opening, setOpening] = useState(0);
-  if (rendered) {
-    if (last !== props.children) setLast(props.children);
-  } else if (last !== null && holds === 0) {
-    setLast(null);
-  }
   if (wasRendered !== rendered) {
     setWasRendered(rendered);
-    if (rendered) setOpening((count) => count + 1);
+    if (rendered) {
+      setOpening((count) => count + 1);
+      if (leaving !== null) setLeaving(null);
+    } else if (holds > 0) {
+      setLeaving(latestRendered.current);
+    } else if (leaving !== null) {
+      setLeaving(null);
+    }
+  } else if (!rendered && leaving !== null && holds === 0) {
+    setLeaving(null);
   }
 
   const holdOuter = outer.hold;
@@ -84,7 +93,7 @@ export function OctantDialogPresence(props: { readonly children: ReactNode }) {
 
   return (
     <DialogPresenceContext value={presence}>
-      <Fragment key={opening}>{rendered ? props.children : last}</Fragment>
+      <Fragment key={opening}>{rendered ? props.children : leaving}</Fragment>
     </DialogPresenceContext>
   );
 }
