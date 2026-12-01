@@ -3098,7 +3098,9 @@ head holds its face (the first bot's compass on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed,
 the panel only hides: its conversation keeps following a reply still on its
-way, and it opens again where it was, the draft in its composer included. The thread menu is not offered, because
+way, and it opens again where it was, the draft in its composer included.
+The panel is Navigator's alone; other bots keep the conversation tab of
+[Bots](bots.md) (maintainer decision, 2026-12-01). The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Under its name
 the head says which model the host has it on, and "Replying…" while a reply is
 on its way. Above the conversation Navigator shows what is waiting and what is

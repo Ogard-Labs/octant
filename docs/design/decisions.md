@@ -3257,7 +3257,7 @@ Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](work
 
 Navigator is one host-owned conversation, shown with the Chat thread workspace in its own panel at the window's right edge, or as an app-wide popover in a window narrower than 1280px (maintainer decisions, 2026-11-30 and 2026-12-01).
 
-- The panel is a column of its own beside the workspace, which gives it the room; the sidebar and the icon rail keep their places, and the window stays in use while it is open (maintainer request, 2026-12-01: open as a popup, or to the right in its own panel, and leave the sidebar and rail alone). Closed, it only hides, so its conversation keeps following a reply and opens again where it was.
+- The panel is a column of its own beside the workspace, which gives it the room; the sidebar and the icon rail keep their places, and the window stays in use while it is open (maintainer request, 2026-12-01: open as a popup, or to the right in its own panel, and leave the sidebar and rail alone). Closed, it only hides, so its conversation keeps following a reply and opens again where it was. The panel is Navigator's alone: other bots keep the conversation tab of [Bots](#bots) (maintainer decision, 2026-12-01).
 - The account menu offers Navigator in every window that has one, before a model is chosen too; Navigator then offers the model chooser in place, and never picks a model itself.
 - Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
 - A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.

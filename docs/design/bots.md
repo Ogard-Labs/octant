@@ -789,7 +789,9 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
   narrower than 1280px), and stays mounted while closed. Its rail face is
   round and carries FR-11's status words for Navigator alone: the count of its
   asks for needs you, then working, failed and unread, one at a time in that
-  order, each in its accessible name (NFR-8). Slices 1 and 2 stay Planned.
+  order, each in its accessible name (NFR-8). The right-hand panel is
+  Navigator's alone; other bots keep the conversation tab of slice 1
+  (maintainer decision, 2026-12-01). Slices 1 and 2 stay Planned.
 
 - 2026-11-08: plan review (S7): less friction and parity. D-15 to D-24;
   D-9, D-11, D-12 and D-14 superseded; FR-27 to FR-30 and slices 11 to 13
