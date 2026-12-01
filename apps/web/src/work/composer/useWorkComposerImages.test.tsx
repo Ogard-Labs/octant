@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { StrictMode, useRef } from "react";
+import { StrictMode, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import {
@@ -15,6 +15,12 @@ vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
 }));
 
 const MIB = 1_048_576;
+
+/** Files compare equal by value whatever they hold, so this asks for the same objects. */
+function expectSameFiles(actual: ReadonlyArray<File>, expected: ReadonlyArray<File>): void {
+  expect(actual).toHaveLength(expected.length);
+  for (const [index, file] of expected.entries()) expect(actual[index]).toBe(file);
+}
 
 /** A file that reports `bytes` without holding them. */
 function sized(name: string, bytes: number): File {
@@ -94,7 +100,7 @@ describe("useWorkComposerImages", () => {
     });
 
     expect(result.current.message).toBeUndefined();
-    expect(result.current.filesForSend()).toEqual([scaled.a, scaled.b, scaled.c]);
+    expectSameFiles(result.current.filesForSend(), [scaled.a, scaled.b, scaled.c]);
     expect(result.current.whenScaled()).toBeUndefined();
   });
 
@@ -214,6 +220,48 @@ describe("useWorkComposerImages", () => {
     fireEvent.click(within(paneA).getByRole("button", { name: "attach" }));
     expect(within(paneA).getByLabelText("images")).toHaveTextContent("captured.png");
     expect(within(paneB).getByLabelText("images")).toHaveTextContent("captured.png");
+  });
+
+  it("keeps each draft's own pictures when the composer moves to another draft while one is scaled", async () => {
+    let finish: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const drafts = createNewTaskDrafts();
+    const beta = new File([new Uint8Array([2])], "beta.png", { type: "image/png" });
+    drafts.writeImages("work-overview:b", [beta]);
+    let scope = "work-overview:a";
+    const { result, rerender } = renderHook(() => useWorkComposerImages(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            {children}
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      ),
+    });
+    const screenshot = sized("screenshot.png", 25 * MIB);
+    act(() => {
+      result.current.attach([screenshot]);
+    });
+    scope = "work-overview:b";
+    rerender();
+
+    const scaled = sized("screenshot.png", MIB);
+    await act(async () => {
+      finish(scaled);
+      await result.current.whenScaled();
+    });
+
+    expectSameFiles(drafts.readImages("work-overview:a"), [scaled]);
+    expectSameFiles(drafts.readImages("work-overview:b"), [beta]);
+    expectSameFiles(
+      result.current.staged.map((image) => image.file),
+      [beta],
+    );
   });
 
   it("does not keep attachments after the draft scope changes", () => {

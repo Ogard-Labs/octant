@@ -215,8 +215,32 @@ export function useWorkComposerImages(): WorkComposerImages {
         // The total counts only chips already scaled: one still being scaled
         // is judged when it is done, against every chip done before it, so
         // the last to finish sees the whole message.
+        // The draft this picture was attached to; the composer may show
+        // another by the time it is scaled.
+        const ownerScope = scope;
         const scaling = fitAttachmentImage(file).then((fitted) => {
           fitting.current.delete(id);
+          if (!current.current.some((candidate) => candidate.id === id)) {
+            // Removed, or the composer moved to another draft. Only the draft
+            // it was attached to may change: its stored copy becomes the
+            // scaled one. Writing the list shown now would hand that draft
+            // another draft's files.
+            if (
+              ownerScope !== undefined &&
+              drafts !== undefined &&
+              fitted !== file &&
+              fitted.size <= MAX_WORK_ATTACHMENT_BYTES
+            ) {
+              const stored = drafts.readImages(ownerScope);
+              if (stored.includes(file)) {
+                drafts.writeImages(
+                  ownerScope,
+                  stored.map((each) => (each === file ? fitted : each)),
+                );
+              }
+            }
+            return;
+          }
           apply((list) => {
             const entry = list.find((candidate) => candidate.id === id);
             if (entry === undefined) return list;
@@ -246,7 +270,7 @@ export function useWorkComposerImages(): WorkComposerImages {
       }
       return attached ? undefined : refusal;
     },
-    [apply, forget],
+    [apply, drafts, forget, scope],
   );
 
   const restore = useCallback(
