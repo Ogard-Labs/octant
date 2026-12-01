@@ -1,5 +1,6 @@
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
 import type { NavigatorConversationActivity, NavigatorConversationClients } from "./NavigatorPanel";
 import type { NavigatorAssistantController } from "./useNavigatorAssistant";
 
@@ -17,6 +18,8 @@ export interface NavigatorSidePanelProps {
   /** `undefined` when the conversation stops being followed, which says nothing about a reply. */
   readonly onActivity?: (activity: NavigatorConversationActivity | undefined) => void;
   readonly open: boolean;
+  /** The thread the window is showing, offered to Navigator's next message. */
+  readonly pageThread?: ChatWorkspacePageThread;
   /** What the window shows above the conversation, such as the work waiting on the person. */
   readonly children?: ReactNode;
 }
@@ -54,6 +57,7 @@ export function NavigatorSidePanel(props: NavigatorSidePanelProps) {
           {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
           onClose={props.onClose}
           onOpenSettings={props.onOpenSettings}
+          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           takeFocus
         >
           {/* What is waiting is read while it is on screen, not behind a

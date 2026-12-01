@@ -1,6 +1,7 @@
 import "../styles/navigator.css";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
+import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
   NavigatorAssistantModelRef,
@@ -20,6 +21,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
 import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -56,6 +58,8 @@ export interface NavigatorConversationClients {
    * checkpoints and review flows a hosted conversation has no room for.
    */
   readonly threadMentionClient?: ThreadMentionClient;
+  /** Follows the threads Navigator's confirmed cards started or messaged; absent, no list is shown. */
+  readonly following?: NavigatorFollowingClients;
 }
 
 /** What Navigator's conversation is doing, as its face elsewhere shows it. */
@@ -105,6 +109,12 @@ export interface NavigatorPanelProps {
    * followed, which says nothing about whether a reply arrived.
    */
   readonly onActivity?: (activity: NavigatorConversationActivity | undefined) => void;
+  /**
+   * The thread the window is showing, which the composer offers as a chip
+   * its next message carries unless the person removes it. Absent where the
+   * window shows no thread, and in Zen.
+   */
+  readonly pageThread?: ChatWorkspacePageThread;
   /**
    * Surface-specific content rendered above the conversation, such as Zen's
    * tool-capability notice. It is passed in rather than known here so the
@@ -359,6 +369,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           onActivity={reportActivity}
           takeFocus={props.takeFocus === true}
           onTurnSettled={turnSettled}
+          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           threadId={state.snapshot.threadId}
         />
       )}
@@ -377,6 +388,7 @@ function NavigatorConversation(props: {
   readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
+  readonly pageThread?: ChatWorkspacePageThread;
   readonly threadId: ChatThreadId;
 }) {
   const controller = useChatController({
@@ -447,18 +459,33 @@ function NavigatorConversation(props: {
         <ChatWorkspace
           controller={controller}
           hostPrompt={({ turnActive, className }) => (
-            <NavigatorProposalPrompt
-              className={className}
-              client={props.clients.proposalClient}
-              threadId={String(props.threadId)}
-              turnActive={turnActive}
-            />
+            <>
+              <NavigatorFollowing
+                className={className}
+                following={props.clients.following}
+                // The report is the person's press with fixed words: it is
+                // not marked as typed, and leaves their unsent draft alone.
+                onReport={(prompt) =>
+                  controller.sendTurn(prompt, [], [], [], [], [], undefined, {
+                    composerDraft: "keep",
+                  })
+                }
+                turnActive={turnActive}
+              />
+              <NavigatorProposalPrompt
+                className={className}
+                client={props.clients.proposalClient}
+                threadId={String(props.threadId)}
+                turnActive={turnActive}
+              />
+            </>
           )}
           narrow
           providerGroups={ownModelGroups}
           {...(props.clients.threadMentionClient === undefined
             ? {}
             : { threadMentionClient: props.clients.threadMentionClient })}
+          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           {...(props.clients.providerSnapshot === undefined
             ? {}
             : { providerSnapshot: props.clients.providerSnapshot })}

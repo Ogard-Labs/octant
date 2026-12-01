@@ -93,6 +93,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { HostClient } from "@octant/client-runtime/host-client";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
+import { createActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import {
   createLocalServerClient,
   createPairingDeviceKeyAdapter,
@@ -157,6 +158,7 @@ import { decodeContextSubjectRef, type ContextHealth } from "@octant/contracts/c
 import {
   decodeBrowserContextId,
   decodeBrowserThreadId,
+  decodeMentionableThreadId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeWorkThreadId,
@@ -592,7 +594,8 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
-import { useNavigatorAsks } from "./navigator/useNavigatorAsks";
+import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
+import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import { NavigatorSidePanel } from "./navigator/NavigatorSidePanel";
 import { useNavigatorActivity } from "./navigator/useNavigatorActivity";
@@ -635,7 +638,7 @@ import {
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { useZenController } from "./zen/useZenController";
 import type { ZenLiveThreadClients } from "./zen/ZenLiveThreadCards";
-import { resolveZenTerminalPinTarget } from "./zen/zenThreadActions";
+import { resolveZenTerminalPinTarget, zenPinnedThreadIds } from "./zen/zenThreadActions";
 import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
@@ -4764,6 +4767,15 @@ function LaunchedShell(
       return undefined;
     }
   }, [props.launch.serverUrl, props.projectWindowCapability]);
+  // Navigator's Following list reads this computer's active work, as the
+  // Agents page does, and opens a thread the way Navigator's own asks do
+  // (below); that is read at the click so the clients keep their identity.
+  const accessActivityPort = launchedClients.accessActivityPort;
+  const navigatorActiveWorkClient = useMemo(
+    () => createActiveWorkClient(accessActivityPort),
+    [accessActivityPort],
+  );
+  const showForNavigator = useRef<(open: NavigatorShown) => void>(() => {});
   const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
     () =>
       chatClient === undefined
@@ -4777,7 +4789,15 @@ function LaunchedShell(
               : { providerSnapshot: providerController.snapshot }),
             ...(navigatorAssistantClient === undefined
               ? {}
-              : { proposalClient: navigatorAssistantClient }),
+              : {
+                  proposalClient: navigatorAssistantClient,
+                  following: {
+                    client: navigatorAssistantClient,
+                    activeWork: navigatorActiveWorkClient,
+                    openThread: (thread) =>
+                      showForNavigator.current({ kind: "open-thread", ...thread }),
+                  },
+                }),
             ...(navigatorMentionClient === undefined
               ? {}
               : { threadMentionClient: navigatorMentionClient }),
@@ -4786,6 +4806,7 @@ function LaunchedShell(
       chatClient,
       chatProviderGroups,
       chatReadCursorStore,
+      navigatorActiveWorkClient,
       navigatorAssistantClient,
       navigatorMentionClient,
       providerController.snapshot,
@@ -4796,7 +4817,7 @@ function LaunchedShell(
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
   // Navigator shows a thread or a Settings page by asking this window to; the
   // window leaves Navigator and opens it the way a click would.
-  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) => {
+  showForNavigator.current = (open) => {
     // Beside the thread Navigator's panel stays open: what it shows opens next
     // to it, the way Navigator is meant to be used. The popover covers the
     // window, so it steps aside.
@@ -4804,7 +4825,10 @@ function LaunchedShell(
     else if (!navigatorInPanel) setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
     else showNavigatorThread(open.mode, open.threadId);
-  });
+  };
+  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) =>
+    showForNavigator.current(open),
+  );
   // A thread Navigator asked to show that this window's list does not hold
   // yet, such as one it has just started: the request is already taken, so it
   // waits here for one re-read of the list and opens once the thread is
@@ -6377,6 +6401,34 @@ function LaunchedShell(
     providerController.instances,
     workNavigation.navigation,
   ]);
+  // Navigator's composer offers the thread in front as what the person is
+  // looking at: the same thread reply detail acts on, so Settings, Usage, Zen
+  // and a page over the workspace offer none. Kept to the id and the title so
+  // a streamed event that leaves both alone does not re-render Navigator.
+  const navigatorPageThreadId = replyDetailThread?.threadId;
+  const navigatorPageSurface =
+    controller.workspace === undefined || activePaneId === undefined
+      ? undefined
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
+  const navigatorPageThreadTitle =
+    navigatorPageThreadId === undefined
+      ? undefined
+      : (navigationModel.liveThreadTitles.get(navigatorPageThreadId) ??
+        (navigatorPageSurface !== undefined &&
+        "threadId" in navigatorPageSurface &&
+        String(navigatorPageSurface.threadId) === navigatorPageThreadId
+          ? navigatorPageSurface.title
+          : undefined));
+  const navigatorPageThread = useMemo(
+    () =>
+      navigatorPageThreadId === undefined || navigatorPageThreadTitle === undefined
+        ? undefined
+        : {
+            threadId: decodeMentionableThreadId(navigatorPageThreadId),
+            title: navigatorPageThreadTitle,
+          },
+    [navigatorPageThreadId, navigatorPageThreadTitle],
+  );
 
   const threadReferences = useThreadReferenceLists({
     chat: navigationModel.markedChatNavigation,
@@ -8111,12 +8163,14 @@ function LaunchedShell(
 
   // What Navigator shows before it is asked, in the popover and in Zen: the
   // work waiting and running on every computer the window reaches. Opening a
-  // row or the whole overview leaves the surface that showed it.
-  function navigatorActiveWork(leave: () => void) {
+  // row or the whole overview leaves the surface that showed it; on Zen's desk
+  // a row can also be pinned there.
+  function navigatorActiveWork(leave: () => void, desk?: NavigatorActiveWorkProps["desk"]) {
     if (launchedClients === undefined) return null;
     return (
       <Suspense fallback={null}>
         <NavigatorActiveWork
+          {...(desk === undefined ? {} : { desk })}
           hosts={{
             localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
             local: launchedClients.accessActivityPort,
@@ -10055,7 +10109,10 @@ function LaunchedShell(
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       navigatorAssistant={navigatorAssistant}
       {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
-      navigatorLead={navigatorActiveWork(() => zen.exitZen())}
+      navigatorLead={navigatorActiveWork(() => zen.exitZen(), {
+        onPin: (catalogRef) => void zen.pinThread(catalogRef),
+        pinnedThreadIds: zenPinnedThreadIds(zen.space),
+      })}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}
@@ -10154,6 +10211,9 @@ function LaunchedShell(
                     onClose={closeNavigator}
                     onOpenSettings={(target) => void controller.openSettings(target)}
                     open={navigatorOpen}
+                    {...(navigatorPageThread === undefined
+                      ? {}
+                      : { pageThread: navigatorPageThread })}
                   >
                     {/* Beside the thread a row opens next to Navigator, which stays. */}
                     {navigatorActiveWork(() => {})}
@@ -10505,6 +10565,9 @@ function LaunchedShell(
                     void controller.openSettings(target);
                   }}
                   open={navigatorOpen && !navigatorInPanel}
+                  {...(navigatorPageThread === undefined
+                    ? {}
+                    : { pageThread: navigatorPageThread })}
                   restoreFocus={navigatorOpener}
                 >
                   {navigatorActiveWork(() => setNavigatorOpen(false))}

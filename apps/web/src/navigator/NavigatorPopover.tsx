@@ -2,6 +2,7 @@ import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contr
 import { lazy, Suspense, type ReactNode, type RefObject } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
 import type { NavigatorConversationClients } from "./NavigatorPanel";
 import type { NavigatorAssistantController } from "./useNavigatorAssistant";
 
@@ -18,6 +19,8 @@ export interface NavigatorPopoverProps {
   readonly onOpenSettings: (target: SettingsDeepLink) => void;
   readonly open: boolean;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  /** The thread the window is showing, offered to Navigator's next message. */
+  readonly pageThread?: ChatWorkspacePageThread;
   /** What the window shows above the conversation, such as the work waiting on the person. */
   readonly children?: ReactNode;
 }
@@ -46,6 +49,7 @@ export function NavigatorPopover(props: NavigatorPopoverProps) {
               {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
               onClose={props.onClose}
               onOpenSettings={props.onOpenSettings}
+              {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
             >
               {props.children}
             </NavigatorPanel>

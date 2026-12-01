@@ -8,7 +8,7 @@ import {
 } from "../composer/composerQuote";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { decodeChatAttachment, MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
-import type { ThreadMessageQueueResult } from "@octant/contracts";
+import { decodeMentionableThreadId, type ThreadMessageQueueResult } from "@octant/contracts";
 import {
   decodeChatBootstrap,
   decodeChatThreadView,
@@ -1311,6 +1311,128 @@ describe("ChatWorkspace", () => {
     finish?.(true);
 
     expect(await screen.findByRole("button", { name: /^Thread: First context/ })).toBeVisible();
+  });
+
+  it("carries the thread the window shows with each message until the person removes its chip", async () => {
+    const user = userEvent.setup();
+    const sendTurn = vi.fn(async () => true);
+    const controller = controllerFixture({ activeView: viewWithAttempt("completed"), sendTurn });
+    const loginBug = {
+      threadId: decodeMentionableThreadId("thread-login"),
+      title: "Fix login bug",
+    };
+    const releaseNotes = {
+      threadId: decodeMentionableThreadId("thread-release"),
+      title: "Release notes",
+    };
+    const showing = (pageThread?: typeof loginBug) => (
+      <ChatWorkspace
+        controller={controller}
+        {...(pageThread === undefined ? {} : { pageThread })}
+        providerSnapshot={providerSnapshot()}
+      />
+    );
+    const { rerender } = render(showing(loginBug));
+
+    expect(screen.getByRole("listitem", { name: "Navigator sees Fix login bug" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());
+    expect(sendTurn).toHaveBeenLastCalledWith("Ship this plan", [], [], [], [], ["thread-login"]);
+    // The chip describes the page, not the draft, so the send leaves it.
+    expect(screen.getByRole("listitem", { name: "Navigator sees Fix login bug" })).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Stop showing Fix login bug to Navigator" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+    expect(sendTurn).toHaveBeenLastCalledWith("Ship this plan", [], [], [], [], []);
+
+    // A page with no thread in between is not a different thread.
+    rerender(showing());
+    rerender(showing(loginBug));
+    expect(screen.queryByRole("list", { name: "What Navigator sees" })).not.toBeInTheDocument();
+
+    rerender(showing(releaseNotes));
+    expect(screen.getByRole("listitem", { name: "Navigator sees Release notes" })).toBeVisible();
+    rerender(showing(loginBug));
+    expect(screen.getByRole("listitem", { name: "Navigator sees Fix login bug" })).toBeVisible();
+  });
+
+  it("offers no page chip without a page thread, and never offers a conversation itself", async () => {
+    const user = userEvent.setup();
+    const sendTurn = vi.fn(async () => true);
+    const controller = controllerFixture({ activeView: viewWithAttempt("completed"), sendTurn });
+    const { rerender } = render(
+      <ChatWorkspace controller={controller} providerSnapshot={providerSnapshot()} />,
+    );
+    expect(screen.queryByRole("list", { name: "What Navigator sees" })).not.toBeInTheDocument();
+
+    rerender(
+      <ChatWorkspace
+        controller={controller}
+        pageThread={{ threadId: decodeMentionableThreadId(threadId), title: "Calm planning" }}
+        providerSnapshot={providerSnapshot()}
+      />,
+    );
+    expect(screen.queryByRole("list", { name: "What Navigator sees" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());
+    expect(sendTurn).toHaveBeenCalledWith("Ship this plan", [], [], [], [], []);
+  });
+
+  it("leaves the page's thread out when the person's own mentions already fill the message", async () => {
+    const user = userEvent.setup();
+    const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);
+    const titles = ["One", "Two", "Three", "Four"];
+    const threadMentionClient = {
+      search: vi.fn(async () =>
+        titles.map((title) => ({
+          threadId: `thread-${title}`,
+          mode: "chat" as const,
+          title,
+          placement: { kind: "unfiled" as const },
+          updatedAt: now,
+        })),
+      ),
+      resolve: vi.fn(async () => ({ mentions: [], unavailable: [] })),
+      openSideChat: vi.fn(),
+      execute: vi.fn(),
+    } as unknown as ThreadMentionClient;
+    function Harness() {
+      const [draft, setDraft] = useState("");
+      return (
+        <ChatWorkspace
+          controller={controllerFixture({
+            pendingDraft: draft,
+            sendTurn,
+            setPendingDraft: setDraft,
+          })}
+          pageThread={{
+            threadId: decodeMentionableThreadId("thread-login"),
+            title: "Fix login bug",
+          }}
+          providerSnapshot={providerSnapshot()}
+          threadMentionClient={threadMentionClient}
+        />
+      );
+    }
+    render(<Harness />);
+
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    for (const title of titles) {
+      await user.type(composer, `#${title}`);
+      await user.click(await screen.findByRole("option", { name: new RegExp(title) }));
+    }
+    expect(
+      screen.getByRole("listitem", {
+        name: "Navigator sees Fix login bug. Left out: this message already mentions 4 threads",
+      }),
+    ).toBeVisible();
+    await user.type(composer, "Compare{Enter}");
+
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());
+    expect(sendTurn.mock.calls[0]?.[5]).toEqual(titles.map((title) => `thread-${title}`));
   });
 
   it.each(["accepted", "refused"] as const)(

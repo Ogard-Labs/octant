@@ -2,10 +2,11 @@ import {
   NavigatorAssistantClientFailure,
   type NavigatorAssistantClient,
 } from "@octant/client-runtime";
-import type {
-  NavigatorAssistantCommand,
-  NavigatorAssistantModelRef,
-  NavigatorAssistantSnapshot,
+import {
+  decodeNavigatorFollowedThread,
+  type NavigatorAssistantCommand,
+  type NavigatorAssistantModelRef,
+  type NavigatorAssistantSnapshot,
 } from "@octant/contracts";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -228,6 +229,52 @@ describe("NavigatorPanel", () => {
     expect(alert).toHaveTextContent("The Navigator conversation is unavailable.");
     // Unavailable is not empty: no conversation and no composer are offered.
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  });
+
+  it("sends Report back into Navigator's conversation as the person's turn, not marked as typed", async () => {
+    const user = userEvent.setup();
+    const conversation = navigatorConversation();
+    const followed = decodeNavigatorFollowedThread({
+      mode: "code",
+      threadId: "dd000000-0000-4000-8000-000000000001",
+      title: "Flaky upload test",
+      act: "started",
+      actedAt: "2026-12-01T10:00:00.000Z",
+    });
+    render(
+      <Harness
+        client={client({})}
+        conversation={{
+          ...conversation,
+          following: {
+            client: { listFollowed: async () => [followed], clearFollowed: async () => [] },
+            // Nothing is running on this computer, so the thread has finished.
+            activeWork: {
+              read: async () => ({ status: "answered", work: { rows: [], truncated: false } }),
+            },
+            openThread: () => {},
+          },
+        }}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    const report = await screen.findByRole("button", { name: "Report back" });
+    await waitFor(() => expect(report).toBeEnabled());
+    await user.click(report);
+
+    await waitFor(() =>
+      expect(conversation.chatClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "send-chat-turn",
+          threadId: NAVIGATOR_THREAD_ID,
+          prompt: 'Report on the threads you started or messaged: "Flaky upload test".',
+        }),
+      ),
+    );
+    expect(vi.mocked(conversation.chatClient.execute).mock.calls[0]?.[0]).not.toHaveProperty(
+      "typedByPerson",
+    );
   });
 
   it("says so plainly when the host serves no Navigator at all", async () => {

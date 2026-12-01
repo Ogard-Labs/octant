@@ -14,6 +14,9 @@ export interface ActiveWorkDigestProps {
   readonly onOpen: ActiveWorkViewProps["onOpen"];
   /** Opens the whole overview. */
   readonly onShowAll?: () => void;
+  /** Puts a waiting thread on the desk the digest stands beside; absent where there is no desk. */
+  readonly onPin?: ActiveWorkViewProps["onOpen"];
+  readonly canPin?: ActiveWorkViewProps["canOpen"];
 }
 
 /**
@@ -63,6 +66,18 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 row={row}
                 {...(props.canOpen(host, row) ? { onOpen: () => props.onOpen(host, row) } : {})}
               />
+              {props.onPin !== undefined && props.canPin?.(host, row) === true ? (
+                <OctantButton
+                  aria-label={`Pin ${row.title ?? "Agent"} to the desk`}
+                  className="active-work-digest__pin"
+                  onClick={() => props.onPin?.(host, row)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Pin
+                </OctantButton>
+              ) : null}
             </li>
           ))}
         </ul>

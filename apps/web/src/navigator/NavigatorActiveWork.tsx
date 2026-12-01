@@ -1,3 +1,6 @@
+import { decodeZenThreadCatalogRef, type ZenThreadCatalogRef } from "@octant/contracts/zen";
+import type { ActiveWorkRow } from "@octant/contracts/active-work";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { useSyncExternalStore } from "react";
 import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import {
@@ -18,6 +21,33 @@ export interface NavigatorActiveWorkProps {
   /** Called after a row opened its thread, so the surface showing Navigator can step aside. */
   readonly onOpened: () => void;
   readonly onShowAll: () => void;
+  /**
+   * Inside Zen: pins a waiting thread to the desk. The host checks the thread
+   * against its own catalog again, so a row is only a suggestion of what to pin.
+   */
+  readonly desk?: {
+    readonly onPin: (catalogRef: ZenThreadCatalogRef) => void;
+    /** Threads already on the desk, which offer no pin. */
+    readonly pinnedThreadIds: ReadonlySet<string>;
+  };
+}
+
+/**
+ * The desk's catalog reference for a row, when the desk can hold it: a thread
+ * on this computer, not a subagent's run, and not on the desk already.
+ */
+export function deskCatalogRef(
+  host: { readonly hostId: string },
+  row: Pick<ActiveWorkRow, "mode" | "threadId" | "runId">,
+  pinnedThreadIds: ReadonlySet<string>,
+): ZenThreadCatalogRef | undefined {
+  if (host.hostId !== String(LOCAL_HOST_ID) || row.runId !== undefined) return undefined;
+  if (pinnedThreadIds.has(row.threadId)) return undefined;
+  try {
+    return decodeZenThreadCatalogRef(`${row.mode}:${row.threadId}`);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -34,6 +64,7 @@ export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
     props.pairedRefreshTicks.read,
   );
   const hosts = useActiveWorkHosts({ ...props.hosts, pairedRevision });
+  const desk = props.desk;
   return (
     <ActiveWorkDigest
       canOpen={canOpenActiveWork}
@@ -43,6 +74,15 @@ export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
         props.onOpened();
       }}
       onShowAll={props.onShowAll}
+      {...(desk === undefined
+        ? {}
+        : {
+            canPin: (host, row) => deskCatalogRef(host, row, desk.pinnedThreadIds) !== undefined,
+            onPin: (host, row) => {
+              const catalogRef = deskCatalogRef(host, row, desk.pinnedThreadIds);
+              if (catalogRef !== undefined) desk.onPin(catalogRef);
+            },
+          })}
     />
   );
 }

@@ -121,11 +121,15 @@ describe("what Navigator asks to do", () => {
     const navigator = client([
       proposal({
         kind: "start-thread",
-        projectId: "cc000000-0000-4000-8000-000000000003",
-        projectTitle: "Octant",
-        mode: "code",
-        title: "Flaky upload test",
-        message: "Find out why the upload test is flaky.",
+        threads: [
+          {
+            projectId: "cc000000-0000-4000-8000-000000000003",
+            projectTitle: "Octant",
+            mode: "code",
+            title: "Flaky upload test",
+            message: "Find out why the upload test is flaky.",
+          },
+        ],
       }),
     ]);
     prompt(navigator);
@@ -134,6 +138,45 @@ describe("what Navigator asks to do", () => {
     expect(screen.getByText("Flaky upload test · Octant")).toBeInTheDocument();
     expect(screen.getByText("Find out why the upload test is flaky.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start thread" })).toBeInTheDocument();
+  });
+
+  it("lists every thread of a card that starts several, and starts them all on one confirm", async () => {
+    const navigator = client([
+      proposal({
+        kind: "start-thread",
+        threads: [
+          {
+            projectId: "cc000000-0000-4000-8000-000000000003",
+            projectTitle: "Octant",
+            mode: "code",
+            title: "Flaky upload test",
+            message: "Find out why the upload test is flaky.",
+          },
+          {
+            projectId: "cc000000-0000-4000-8000-000000000004",
+            projectTitle: "Research",
+            mode: "work",
+            title: "Upload incidents",
+            message: "Summarise last month's upload incidents.",
+          },
+        ],
+      }),
+    ]);
+    prompt(navigator);
+
+    expect(await screen.findByText("Start these 2 threads?")).toBeInTheDocument();
+    expect(screen.getByText("1. Flaky upload test · Octant")).toBeInTheDocument();
+    expect(screen.getByText("Find out why the upload test is flaky.")).toBeInTheDocument();
+    expect(screen.getByText("2. Upload incidents · Research")).toBeInTheDocument();
+    expect(screen.getByText("Summarise last month's upload incidents.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Start 2 threads" }));
+
+    expect(navigator.decideProposal).toHaveBeenCalledOnce();
+    expect(navigator.decideProposal).toHaveBeenCalledWith({
+      proposalId: "cc000000-0000-4000-8000-000000000010",
+      decision: "confirm",
+    });
   });
 
   it("shows nothing for an ask raised in another conversation", async () => {

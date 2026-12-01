@@ -3110,8 +3110,16 @@ and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
-A person hands Navigator a thread by typing `#` in its composer, which offers
-the threads any composer in this window reaches. Navigator's model also looks
+On Zen's desk each waiting thread on this computer also offers **Pin**, which
+puts it on the desk as a thread card through the desk's own pin, unless it is
+there already. A person hands Navigator a thread by typing `#` in its composer, which offers
+the threads any composer in this window reaches. Its composer also shows a chip
+naming the thread the window is showing ("Sees: Fix login bug"); the next
+message carries that thread as a `#thread` mention unless the person removes
+the chip, which stays removed until the window shows a different thread. Zen,
+Settings and pages over the workspace offer none, and a Settings page or a
+Project is not offered: the mention names threads only (maintainer decision,
+2026-12-01: chip, sent unless removed). Navigator's model also looks
 for itself: its turns carry the read operations of
 `octant_threads`, so asked what is running, waiting or stuck it lists the open
 Work and Code threads the window reaches, in every Project, and reads one
@@ -3126,13 +3134,23 @@ above its composer, labelled **Navigator asks**, with the thread and the exact
 message, or the setting with its value now and the value asked for. Asked to
 start work, the card names the Project, the new thread's title and its first
 message, and the thread starts on the model and access level a new thread in
-that Project gets. **Send**, **Stop thread**, **Start thread** or **Change
+that Project gets. One card may start up to four threads; one confirm starts
+them in order, a thread that cannot start is named with its reason while the
+rest still start, and nothing is retried. **Send**, **Stop thread**, **Start thread** or **Change
 setting** does it as the person; **Decline** ends the ask (maintainer
 decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
 card. The panel stays open beside what it showed; the popover steps aside.
+Above the composer a **Following** list names the threads this window's
+confirmed cards started or messaged, the newest eight, each with its state from
+this computer's active work in the Board's words (or Finished once it is no
+longer active) and opening on a click. **Report back** sends, as the person's
+own turn, a fixed request for a report on them; **Clear** forgets the list,
+which a host restart also forgets. Navigator takes no turn of its own to
+report (maintainer decision, 2026-12-01: a following list and a report the
+person asks for).
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in

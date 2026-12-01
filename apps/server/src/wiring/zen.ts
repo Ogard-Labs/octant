@@ -33,6 +33,7 @@ import {
   navigatorThreadTools,
   resolveNavigatorThread,
 } from "../siblingThreads/navigatorThreadSource";
+import { NavigatorFollowedThreads } from "../navigatorAssistant/navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "../navigatorAssistant/navigatorOpenRequests";
 import { NavigatorProposalService } from "../navigatorAssistant/navigatorProposalService";
 import { createNavigatorTools, type NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
@@ -394,9 +395,15 @@ export function wireZen(deps: ZenDependencies) {
     now: Date.now,
     onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
   });
+  // The threads a confirmed card started or messaged, for that window's panel.
+  const navigatorFollowed = new NavigatorFollowedThreads({
+    now: Date.now,
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
   onWindowRevoked((windowId) => {
     navigatorProposals.revokeWindow(windowId);
     navigatorOpens.revokeWindow(windowId);
+    navigatorFollowed.revokeWindow(windowId);
   });
   contributeChatTools(
     (windowId, thread) => {
@@ -455,6 +462,8 @@ export function wireZen(deps: ZenDependencies) {
         },
         startThread: ({ windowId: confirming, projectId, title, prompt }) =>
           startProjectThread({ windowId: String(confirming), projectId, title, prompt }),
+        follow: ({ windowId: confirming, ...thread }) =>
+          navigatorFollowed.follow(confirming, thread),
       });
     },
     { results: "host-answers" },
@@ -463,6 +472,7 @@ export function wireZen(deps: ZenDependencies) {
     service: navigatorAssistantService,
     proposals: navigatorProposals,
     opens: navigatorOpens,
+    followed: navigatorFollowed,
     windowAuthorityStore,
     // Navigator is host-owned, so there is no thread or Project target to
     // authorize; what must be proven is that the authenticated window is a

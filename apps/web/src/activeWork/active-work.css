@@ -102,3 +102,20 @@ button.active-work__row:hover {
   color: inherit;
   font: inherit;
 }
+
+/* On Zen's desk a waiting row also offers to pin its thread there, beside the
+   row rather than inside it, so opening and pinning stay two targets. */
+.active-work-digest li:has(> .active-work-digest__pin) {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.active-work-digest li > .active-work__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.active-work-digest__pin {
+  flex: none;
+}

@@ -1,6 +1,6 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type { NavigatorProposal } from "@octant/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -22,10 +22,11 @@ export type NavigatorProposalClient = Pick<
 
 /**
  * Something Navigator asked to do for the person, waiting on the host until
- * they answer: a message into one of their threads, a stop, or a change to a
- * setting. The card shows the thread and the words, or the value before and
- * after, as the host resolved them; nothing happens until the person confirms,
- * and no answer here covers a later ask. The oldest waiting ask is shown.
+ * they answer: a message into one of their threads, a stop, threads to start,
+ * or a change to a setting. The card shows each thread and the words, or the
+ * value before and after, as the host resolved them; nothing happens until the
+ * person confirms, and no answer here covers a later ask. The oldest waiting
+ * ask is shown.
  */
 export function NavigatorProposalPrompt(props: {
   readonly client: NavigatorProposalClient | undefined;
@@ -100,13 +101,11 @@ export function NavigatorProposalPrompt(props: {
 
   const { action } = pending;
   const where =
-    action.kind === "change-setting"
+    action.kind === "change-setting" || action.kind === "start-thread"
       ? undefined
-      : action.kind === "start-thread"
-        ? `${action.title} · ${action.projectTitle}`
-        : action.projectTitle === undefined
-          ? action.threadTitle
-          : `${action.threadTitle} · ${action.projectTitle}`;
+      : action.projectTitle === undefined
+        ? action.threadTitle
+        : `${action.threadTitle} · ${action.projectTitle}`;
   return (
     <OctantApprovalCard
       actions={
@@ -142,9 +141,20 @@ export function NavigatorProposalPrompt(props: {
       summary={summary(action)}
     >
       {where === undefined ? null : <p className="approval-row__code">{where}</p>}
-      {action.kind === "message-thread" || action.kind === "start-thread" ? (
+      {action.kind === "message-thread" ? (
         <p className="approval-row__code">{action.message}</p>
       ) : null}
+      {action.kind === "start-thread"
+        ? action.threads.map((thread, index) => (
+            // Several threads are numbered so each first message reads with its own thread.
+            <Fragment key={index}>
+              <p className="approval-row__code">
+                {`${action.threads.length === 1 ? "" : `${String(index + 1)}. `}${thread.title} · ${thread.projectTitle}`}
+              </p>
+              <p className="approval-row__code">{thread.message}</p>
+            </Fragment>
+          ))
+        : null}
       {action.kind === "change-setting" ? (
         <>
           <p className="approval-row__code">Now: {action.before}</p>
@@ -162,7 +172,9 @@ function summary(action: NavigatorProposal["action"]): string {
     case "stop-thread":
       return "Stop this thread?";
     case "start-thread":
-      return "Start a thread in this Project?";
+      return action.threads.length === 1
+        ? "Start a thread in this Project?"
+        : `Start these ${String(action.threads.length)} threads?`;
     case "change-setting":
       return `Change the setting ${action.setting}?`;
   }
@@ -175,7 +187,9 @@ function detail(action: NavigatorProposal["action"]): string {
     case "stop-thread":
       return "Its running turn stops, with the agents it started.";
     case "start-thread":
-      return "It starts with the model and access level a new thread in this Project gets, and this is its first message.";
+      return action.threads.length === 1
+        ? "It starts with the model and access level a new thread in this Project gets, and this is its first message."
+        : "Each starts with the model and access level a new thread in its Project gets, and the message under it is its first.";
     case "change-setting":
       return "It changes for the whole app. You can change it back in Settings.";
   }
@@ -188,7 +202,9 @@ function confirmLabel(action: NavigatorProposal["action"]): string {
     case "stop-thread":
       return "Stop thread";
     case "start-thread":
-      return "Start thread";
+      return action.threads.length === 1
+        ? "Start thread"
+        : `Start ${String(action.threads.length)} threads`;
     case "change-setting":
       return "Change setting";
   }
