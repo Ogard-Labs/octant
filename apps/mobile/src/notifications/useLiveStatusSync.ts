@@ -98,6 +98,7 @@ export function useLiveStatusSync(input: {
 
   useEffect(() => {
     if (!enabled || !hostsLoaded) return;
+    let cancelled = false;
     const unauthorizedHosts = new Set(
       health.filter((entry) => entry.kind === "unauthorized").map((entry) => entry.hostId),
     );
@@ -148,21 +149,24 @@ export function useLiveStatusSync(input: {
         }
       } else if (permission.platform === "android" && permission.available) {
         const hostId = host.hostId;
-        void permission.getDevicePushToken().then((token) => {
-          if (token === undefined) return;
-          liveTokensByHostRef.current.set(hostId, token);
-          const last = lastSyncedLiveRegRef.current.get(hostId);
-          if (last?.token === token && last.threadTitles === threadTitles) return;
-          lastSyncedLiveRegRef.current.set(hostId, { token, threadTitles });
-          void registerMobileLiveStatusToken({
-            transport,
-            platform: "android",
-            activityToken: token,
-            threadTitles,
-          }).catch(() => {
-            lastSyncedLiveRegRef.current.delete(hostId);
-          });
-        });
+        void permission
+          .getDevicePushToken()
+          .then((token) => {
+            if (cancelled || token === undefined) return;
+            liveTokensByHostRef.current.set(hostId, token);
+            const last = lastSyncedLiveRegRef.current.get(hostId);
+            if (last?.token === token && last.threadTitles === threadTitles) return;
+            lastSyncedLiveRegRef.current.set(hostId, { token, threadTitles });
+            void registerMobileLiveStatusToken({
+              transport,
+              platform: "android",
+              activityToken: token,
+              threadTitles,
+            }).catch(() => {
+              lastSyncedLiveRegRef.current.delete(hostId);
+            });
+          })
+          .catch(() => undefined);
       }
     }
 
@@ -230,6 +234,9 @@ export function useLiveStatusSync(input: {
       activeLiveHosts.current.add(host.hostId);
       void permission.updateLiveStatus?.(host.hostId, JSON.stringify(payload));
     }
+    return () => {
+      cancelled = true;
+    };
   }, [
     enabled,
     health,

@@ -278,7 +278,7 @@ describe("per-user service managers", () => {
     await manager.install();
     const unit = await readFile(join(root, ".config/systemd/user/octant.service"), "utf8");
     expect(unit).toContain(
-      'ExecStart=":/home/person/Apps 100%%/$work/Octant.AppImage" --octant-host-only --octant-background-service',
+      'ExecStart=:"/home/person/Apps 100%%/$work/Octant.AppImage" --octant-host-only --octant-background-service',
     );
     expect(unit).toContain("WantedBy=graphical-session.target");
     expect(unit).not.toContain("default.target");

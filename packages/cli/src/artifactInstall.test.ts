@@ -378,6 +378,7 @@ describe("upgradeHeadlessArtifact", () => {
     ).rejects.toMatchObject({ code: "backup-required" });
     expect(fixture.events).not.toContain("stop-requested");
     expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(false);
   });
 
   it("refuses an incompatible store downgrade before stopping anything", async () => {
@@ -394,6 +395,7 @@ describe("upgradeHeadlessArtifact", () => {
       }),
     ).rejects.toMatchObject({ code: "incompatible-downgrade" });
     expect(fixture.events).not.toContain("stop-requested");
+    expect(existsSync(join(installRoot, "versions", "2.1.0"))).toBe(false);
   });
 
   it("refuses to proceed when the owner rejects the graceful stop", async () => {
@@ -410,6 +412,31 @@ describe("upgradeHeadlessArtifact", () => {
       }),
     ).rejects.toMatchObject({ code: "owner-stop-refused" });
     expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(existsSync(join(installRoot, "versions", "1.0.1"))).toBe(false);
+  });
+
+  it("keeps the switched version directory when releasing maintenance ownership throws after switching current", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const candidate = writeArtifact({ version: "1.0.1", storeVersion: 1 });
+    const fixture = upgradeFixture();
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: candidate,
+        installRoot,
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => ({
+            release: async () => {
+              throw new Error("unlink failed");
+            },
+          }),
+        },
+      }),
+    ).rejects.toThrow("unlink failed");
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.1"));
+    expect(existsSync(join(installRoot, "versions", "1.0.1"))).toBe(true);
   });
 
   it("rolls back on failed health: restores the verified backup, switches back, restarts", async () => {

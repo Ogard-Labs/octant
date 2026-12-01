@@ -207,6 +207,14 @@ export function createAppUpdateService(options: AppUpdateServiceOptions) {
     if (!current) return;
     publish({ status: "failed", message: "The update could not be downloaded." });
   });
+  options.updater.on("update-not-available", () => {
+    if (nativeDownloadGeneration === undefined) return;
+    const current = nativeDownloadGeneration === generation && state.status === "downloading";
+    nativeDownloadGeneration = undefined;
+    releaseLoopback();
+    if (!current) return;
+    publish({ status: "failed", message: "The update could not be downloaded." });
+  });
 
   function releaseLoopback(): void {
     staged?.close();

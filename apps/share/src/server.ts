@@ -65,19 +65,29 @@ export function startShareService(
   const usercontentServer = Bun.serve({
     hostname: config.host,
     port: config.usercontentPort,
-    fetch: (request, server) =>
-      context === undefined
-        ? new Response("Starting", { status: 503 })
-        : handleFrame(
-            request,
-            context,
-            clientAddress(request, server.requestIP(request)?.address, config.trustProxy),
-          ),
+    fetch: (request, server) => {
+      if (context === undefined) return new Response("Starting", { status: 503 });
+      try {
+        return handleFrame(
+          request,
+          context,
+          clientAddress(request, server.requestIP(request)?.address, config.trustProxy),
+        );
+      } catch {
+        return new Response("The service could not answer. Try again.", {
+          status: 503,
+          headers: { ...PRIVATE_HEADERS, "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+    },
   });
 
-  const publicOrigin = config.publicOrigin ?? `http://${config.host}:${String(publicServer.port)}`;
+  const formattedHost =
+    config.host.includes(":") && !config.host.startsWith("[") ? `[${config.host}]` : config.host;
+  const publicOrigin =
+    config.publicOrigin ?? `http://${formattedHost}:${String(publicServer.port)}`;
   const usercontentOrigin =
-    config.usercontentOrigin ?? `http://${config.host}:${String(usercontentServer.port)}`;
+    config.usercontentOrigin ?? `http://${formattedHost}:${String(usercontentServer.port)}`;
   if (new URL(publicOrigin).origin === new URL(usercontentOrigin).origin) {
     publicServer.stop(true);
     usercontentServer.stop(true);

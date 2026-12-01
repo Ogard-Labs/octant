@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTransport";
 import { MOBILE_PRODUCT_NAME } from "../copy";
+import { mobileBuildVersion } from "../session/mobileBuildVersion";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { PairingCodeScanner } from "./PairingCodeScanner";
@@ -132,18 +133,21 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
   );
 
   const begin = async (hubCode: string) => {
+    const signal = lifetime.current.signal;
     setPhase({ kind: "working" });
     try {
       // Making the key asks for nothing; it is only used, after an unlock, to answer a computer's challenge.
       const unlock = asOwner ? await props.unlockKey?.ensure() : undefined;
+      if (signal.aborted) return;
       const started = await joinHubAsGuest({
         code: hubCode,
         deviceLabel,
         transport: mobilePinnedListenerTransport,
-        webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/0.1.0`,
+        webBuildVersion: mobileBuildVersion(),
         deviceKeyStore: props.deviceKeyStore,
         ...(unlock === undefined ? {} : { ownerUnlockPublicKey: unlock.publicKey }),
       });
+      if (signal.aborted) return;
       if (started.status !== "awaiting-approval") {
         setPhase({ kind: "failed", message: started.message });
         return;
@@ -156,7 +160,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         ...(unlock === undefined ? {} : { unlock }),
       });
     } catch {
-      setPhase({ kind: "failed", message: "Couldn't reach the hub." });
+      if (!signal.aborted) setPhase({ kind: "failed", message: "Couldn't reach the hub." });
     }
   };
 

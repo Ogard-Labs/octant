@@ -279,6 +279,14 @@ async function createShare(
   };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const id = owned?.shareId ?? ctx.store.newId();
+    const receipt = decodeCanvasPublicShareCreated({
+      schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
+      kind: "canvas-public-share-created",
+      shareId: id,
+      url: shareUrl(ctx, id),
+      ownerSecret,
+      expiresAt: share.expiresAt,
+    });
     const outcome = ctx.store.create(id, share);
     if (outcome.status === "id-taken") {
       if (owned !== undefined)
@@ -288,17 +296,7 @@ async function createShare(
     if (outcome.status === "unavailable") {
       return refusal("unavailable", "This service is not accepting new links right now.");
     }
-    return jsonResponse(
-      decodeCanvasPublicShareCreated({
-        schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
-        kind: "canvas-public-share-created",
-        shareId: id,
-        url: shareUrl(ctx, id),
-        ownerSecret,
-        expiresAt: share.expiresAt,
-      }),
-      201,
-    );
+    return jsonResponse(receipt, 201);
   }
   return refusal("unavailable", "This service could not mint a link id. Try again.");
 }

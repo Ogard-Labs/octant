@@ -117,6 +117,7 @@ private let octantOwnedServices = [
     pushPlatformCredentialService,
     webSearchCredentialService,
     threadSecretCredentialService,
+    sshKeyService,
     ownerUnlockService,
 ]
 

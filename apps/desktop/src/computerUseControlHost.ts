@@ -35,6 +35,7 @@ interface OwnedSession {
 }
 const reservedApps = new Set([
   "app.octant.desktop",
+  "app.octant.desktop.nightly",
   "com.apple.systempreferences",
   "com.trycua.driver",
 ]);

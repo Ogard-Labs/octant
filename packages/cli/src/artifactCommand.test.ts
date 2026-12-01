@@ -592,6 +592,16 @@ describe("createLocalHeadlessUpgradePorts", () => {
       localPorts({ responses: { status: { ok: true, owner: {} } } }).ports.observeHealth(),
     ).resolves.toBe("ready");
     await expect(localPorts({ responses: {} }).ports.observeHealth()).resolves.toBe("unready");
+    await expect(
+      localPorts({
+        responses: { status: { ok: true, owner: { serverVersion: "1.0.0" } } },
+      }).ports.observeHealth("1.1.0"),
+    ).resolves.toBe("unready");
+    await expect(
+      localPorts({
+        responses: { status: { ok: true, owner: { serverVersion: "1.1.0" } } },
+      }).ports.observeHealth("1.1.0"),
+    ).resolves.toBe("ready");
   });
 
   it("fails closed on restore without a data directory and refuses maintenance when an owner is still attached", async () => {

@@ -508,7 +508,7 @@ function systemdUnit(invocation: ServiceInvocation, desktop: boolean): string {
     "StartLimitBurst=5",
     "",
     "[Service]",
-    `ExecStart=${[`:${invocation.command}`, ...invocation.args].map(systemdQuote).join(" ")}`,
+    `ExecStart=:${[invocation.command, ...invocation.args].map(systemdQuote).join(" ")}`,
     ...Object.entries(invocation.environment).map(
       ([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`,
     ),

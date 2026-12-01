@@ -590,4 +590,22 @@ describe("Thread-owned computer control", () => {
       await host.close();
     }
   });
+
+  it("refuses Octant Nightly as a reserved application", async () => {
+    const { host } = fixture();
+    try {
+      expect(
+        await host.execute(
+          owner,
+          decodeComputerControlCommand({
+            operation: "observe",
+            appId: "app.octant.desktop.nightly",
+            windowId: 1,
+          }),
+        ),
+      ).toMatchObject({ kind: "refused", reason: "reserved-app" });
+    } finally {
+      await host.close();
+    }
+  });
 });

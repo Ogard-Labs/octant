@@ -123,6 +123,24 @@ describe("typography projections", () => {
       fontLigatures: true,
     });
   });
+
+  it("rejects font family values containing CSS braces or comment markers", () => {
+    for (const unsafe of [
+      "Inter} body { color: red",
+      "Inter { color: red }",
+      "Inter /* comment */",
+      "Inter */ sans-serif",
+    ]) {
+      const resolved = resolveTypographyProjection(
+        {
+          ...DEFAULT_THEME_SETTINGS.typography,
+          ui: { ...DEFAULT_THEME_SETTINGS.typography.ui, family: unsafe },
+        },
+        ["Inter"],
+      );
+      expect(resolved.ui.fontFamily).toBe(DEFAULT_UI_TYPOGRAPHY.fontFamily);
+    }
+  });
 });
 
 describe("interface face migration", () => {

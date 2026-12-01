@@ -1030,6 +1030,26 @@ describe("release rings", () => {
     }
   });
 
+  it("fails the download and closes the loopback hand-off when the native updater reports update-not-available", async () => {
+    const { updates, port } = service();
+    try {
+      await updates.check();
+      await updates.download();
+      const feed = port.calls.setFeedURL[0];
+      if (feed === undefined) throw new Error("No native hand-off was staged");
+      expect(updates.state().status).toBe("downloading");
+      expect((await fetch(feed)).status).toBe(200);
+      port.emit("update-not-available");
+      expect(updates.state()).toMatchObject({
+        status: "failed",
+        message: "The update could not be downloaded.",
+      });
+      await expect(fetch(feed)).rejects.toThrow();
+    } finally {
+      updates.dispose();
+    }
+  });
+
   it("does not stage a pending download after the service is disposed", async () => {
     let answer: (response: Response) => void = () => {
       throw new Error("No pending artifact");

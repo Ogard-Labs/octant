@@ -23,6 +23,7 @@ import {
   decodeCanvasPublicShareDocument,
 } from "./shareKit.ts";
 import { readShareConfig, type ShareConfig } from "./config.ts";
+import { RateLimiter, clientAddress } from "./rateLimit.ts";
 import { startShareService, type ShareService } from "./server.ts";
 import { renderDesignFramePage } from "./frames.ts";
 import { ShareStore } from "./store.ts";
@@ -1747,5 +1748,67 @@ describe("design frame pages", () => {
     const runningIframe = /<iframe[^>]*>/.exec(runningDesktopHtml)?.[0] ?? "";
     expect(runningIframe).toContain('width="1440" height="900"');
     expect(runningIframe).toContain("&amp;f=desktop");
+  });
+
+  test("refuses non-loopback fallback origins, brackets IPv6 loopback, and validates frame tokens before disk reads", async () => {
+    start();
+    expect(
+      readShareConfig({
+        OCTANT_SHARE_DATA_DIR: dataDir,
+        OCTANT_SHARE_HOST: "0.0.0.0",
+      }),
+    ).toMatchObject({ status: "refused" });
+    expect(
+      readShareConfig({
+        OCTANT_SHARE_DATA_DIR: dataDir,
+        OCTANT_SHARE_HOST: "::1",
+        OCTANT_SHARE_PORT: "4100",
+        OCTANT_SHARE_USERCONTENT_PORT: "4101",
+      }),
+    ).toMatchObject({
+      status: "ok",
+      config: {
+        publicOrigin: "http://[::1]:4100",
+        usercontentOrigin: "http://[::1]:4101",
+      },
+    });
+
+    // Rightmost X-Forwarded-For entry wins when trustProxy is enabled.
+    const req = new Request("https://share.example/s/abc", {
+      headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.7" },
+    });
+    expect(clientAddress(req, "127.0.0.1", true)).toBe("198.51.100.7");
+    expect(clientAddress(req, "127.0.0.1", false)).toBe("127.0.0.1");
+
+    // RateLimiter caps tracked windows fail-closed.
+    let clock = START;
+    const limiter = new RateLimiter(() => clock);
+    for (let index = 0; index < 10_000; index += 1) {
+      expect(limiter.allow("view", `client-${String(index)}`)).toBe(true);
+    }
+    expect(limiter.allow("view", "client-overflow")).toBe(false);
+    clock += 61_000;
+    expect(limiter.allow("view", "client-overflow")).toBe(true);
+
+    // Frame requests with malformed or missing tokens return 403 without reading the share file.
+    const created = await create(createBody([design()]));
+    const spy = spyOn(fs, "readFileSync");
+    try {
+      const bad = await fetch(`${service?.usercontentUrl}/f/${created.shareId}/landing?t=bad`);
+      expect(bad.status).toBe(403);
+      expect(spy.mock.calls.some(([path]) => String(path).includes(join(dataDir, "shares")))).toBe(
+        false,
+      );
+    } finally {
+      spy.mockRestore();
+    }
+
+    // Expired reports are swept along with expired tombstones.
+    const store = new ShareStore(dataDir, { clock: () => now, maxTotalBytes: 10 * 1024 * 1024 });
+    store.addReport({ shareId: created.shareId, reason: "spam", detail: "old report" });
+    expect(readdirSync(join(dataDir, "reports")).length).toBeGreaterThanOrEqual(1);
+    now += 91 * DAY_MS;
+    store.sweep();
+    expect(readdirSync(join(dataDir, "reports"))).toEqual([]);
   });
 });

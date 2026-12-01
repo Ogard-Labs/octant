@@ -20,6 +20,7 @@ export interface AgentPluginMcpRuntimeOptions {
   readonly pluginIdentity: string;
   readonly baseEnv?: Readonly<Record<string, string>>;
   readonly supportedTransports?: ReadonlySet<AgentPluginsTransport>;
+  readonly allowAbsoluteStdioCommand?: boolean;
 }
 
 export interface AgentPluginMcpRuntimePlan {
@@ -48,6 +49,7 @@ export async function prepareAgentPluginMcpRuntime(
     ...(options.supportedTransports === undefined
       ? {}
       : { supportedTransports: options.supportedTransports }),
+    ...(options.allowAbsoluteStdioCommand === true ? { allowAbsoluteStdioCommand: true } : {}),
   });
   if (document.topLevelInvalid) {
     return {
@@ -67,7 +69,14 @@ export async function prepareAgentPluginMcpRuntime(
 
   for (const server of document.servers) {
     try {
-      const launch = mapAgentPluginsMcpServerToLaunchSpec(server, variables, options.baseEnv ?? {});
+      const launch = mapAgentPluginsMcpServerToLaunchSpec(
+        server,
+        variables,
+        options.baseEnv ?? {},
+        options.allowAbsoluteStdioCommand === true
+          ? { allowAbsoluteStdioCommand: true }
+          : undefined,
+      );
       if (launch.transport === "stdio" && isContainedPath(pluginData, launch.cwd)) {
         await ensureContainedDirectory(pluginData, launch.cwd);
       }

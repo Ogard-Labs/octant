@@ -47,6 +47,7 @@ import {
   decorateTrustedRendererHeaders,
 } from "./desktopWindowBootstrap";
 import { createRendererNavigationPolicy } from "./rendererNavigationPolicy";
+import { installCanvasFrameGuards, isolateEachCanvasFrameDocument } from "./canvasFrameGuard";
 import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
@@ -101,6 +102,7 @@ export async function runNightlyClient(
     };
   const linkArguments = (args: ReadonlyArray<string>) =>
     args.filter((argument) => argument.startsWith(`${identity.scheme}://`));
+  isolateEachCanvasFrameDocument(app.commandLine);
   await app.whenReady();
   app.setAsDefaultProtocolClient(identity.scheme);
   const windows = new Map<number, BrowserWindow>();
@@ -626,6 +628,22 @@ export async function runNightlyClient(
             window.webContents.on("will-navigate", (event, url) => guard(event, url));
             window.webContents.on("will-redirect", (event, url) => guard(event, url));
             window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+            installCanvasFrameGuards(
+              {
+                onFrameNavigate: (listener) => {
+                  window.webContents.on("will-frame-navigate", (details) => {
+                    listener({
+                      url: details.url,
+                      isMainFrame: details.isMainFrame,
+                      preventDefault: () => details.preventDefault(),
+                    });
+                  });
+                },
+                setWebRTCIPHandlingPolicy: (policy) =>
+                  window.webContents.setWebRTCIPHandlingPolicy(policy),
+              },
+              { serverUrl: () => bootstrap.hostOrigin },
+            );
             window.webContents.once("render-process-gone", () => {
               if (!window.isDestroyed()) window.destroy();
             });

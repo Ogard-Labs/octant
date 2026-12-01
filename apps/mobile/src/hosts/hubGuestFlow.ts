@@ -25,6 +25,9 @@ export interface GuestSpokeHost {
   readonly hostId: string;
   /** The device the spoke made for this phone; a different one on reopening means the spoke let the old one go. */
   readonly deviceId?: string;
+  readonly origin?: string;
+  readonly hostKeyFingerprint?: string;
+  readonly pin?: string;
 }
 
 /** A spoke on the roster that refused this phone; it stays listed, with no action. */
@@ -159,15 +162,23 @@ export async function connectGuestSpokes(
       if (before !== undefined && saved === undefined) notAccepted.set(target.memberId, before);
       continue;
     }
-    if (saved !== undefined) {
-      if (saved.deviceId === admission.deviceId) continue;
-      await input.removeHost(saved.hostId);
-      held.delete(target.memberId);
-    }
     const member = input.record.roster.roster.members.find(
       (entry) => String(entry.memberId) === target.memberId,
     );
     if (member === undefined) continue;
+    if (saved !== undefined) {
+      if (
+        saved.deviceId === admission.deviceId &&
+        (saved.origin === undefined || saved.origin === target.origin) &&
+        (saved.hostKeyFingerprint === undefined ||
+          saved.hostKeyFingerprint === member.identityKeyFingerprint) &&
+        (saved.pin === undefined || saved.pin === target.pin)
+      ) {
+        continue;
+      }
+      await input.removeHost(saved.hostId);
+      held.delete(target.memberId);
+    }
     // The phone reaches the spoke with the key it paired with at the hub, held
     // to the pin the roster gave: the spoke admitted that key as a paired device.
     // The key is copied inside the store, never read out: the phone's store hands
@@ -204,6 +215,9 @@ export async function connectGuestSpokes(
       memberId: target.memberId,
       hostId: target.memberId,
       deviceId: admission.deviceId,
+      origin: target.origin,
+      hostKeyFingerprint: member.identityKeyFingerprint,
+      pin: target.pin,
     });
   }
 

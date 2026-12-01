@@ -138,4 +138,82 @@ describe("DesktopRemoteUpdateController", () => {
     controller.dispose();
     updates.dispose();
   });
+
+  it("retries check() on start after a prior transient unreachable refusal", async () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const publicKeyBase64 = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+    const artifactBytes = Buffer.from("signed-desktop-zip-bytes");
+    const artifactUrl = "https://updates.octant.example/artifacts/octant-0.2.0.zip";
+    const release: AppUpdateRelease = {
+      version: "0.2.0" as AppVersion,
+      platform: "darwin",
+      arch: "arm64",
+      product: "octant",
+      ring: "stable",
+      url: artifactUrl,
+      sha256: createHash("sha256").update(artifactBytes).digest("hex"),
+      releasedAt: "2026-11-28T12:00:00.000Z",
+    } as AppUpdateRelease;
+    const feedDoc = {
+      schemaVersion: 1,
+      release,
+      signature: sign(null, canonicalReleaseBytes(release), privateKey).toString("base64"),
+    };
+    let offline = true;
+    const fakeUpdater = createFakeUpdater();
+    const updates = createAppUpdateService({
+      updater: fakeUpdater.port,
+      feedBaseUrl: "https://updates.octant.example",
+      app: {
+        version: "0.1.0" as AppVersion,
+        platform: "darwin",
+        arch: "arm64",
+        product: "octant",
+      },
+      automaticChecks: false,
+      ring: "stable",
+      verifier: createFeedVerifier({ stable: [publicKeyBase64], candidate: [], preview: [] }),
+      fetchImpl: async (input) => {
+        if (offline) throw new Error("offline");
+        if (String(input) === artifactUrl) {
+          return new Response(new Uint8Array(artifactBytes), { status: 200 });
+        }
+        return new Response(JSON.stringify(feedDoc), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    // First check leaves the updater in refused/unreachable.
+    expect(await updates.check()).toMatchObject({ status: "refused", refusal: "unreachable" });
+
+    // Network recovers; remote start retries check() instead of staying refused.
+    offline = false;
+    const requestId = randomUUID() as DesktopHostUpdateReport["requestId"];
+    const reports: DesktopHostUpdateReport[] = [];
+    const controller = new DesktopRemoteUpdateController({
+      readPending: async () => ({
+        pending: {
+          requestId,
+          action: "start",
+          expectedCurrentVersion: "0.1.0",
+          drain: { kind: "wait", minutes: 10 },
+        },
+      }),
+      reportUpdate: async (report) => {
+        reports.push(report);
+      },
+      updater: updates,
+      readWorkInFlight: async () => ({ activeAgentCount: 0, activityUnconfirmed: false }),
+    });
+    await controller.pollNow();
+    expect(reports.at(-1)).toMatchObject({
+      requestId,
+      state: "running",
+      step: "download",
+      toVersion: "0.2.0",
+    });
+    controller.dispose();
+    updates.dispose();
+  });
 });

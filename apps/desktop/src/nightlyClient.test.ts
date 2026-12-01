@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import { desktopIdentity } from "@octant/host-runtime";
+import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import type { NativeMenuOutcome } from "@octant/contracts/shell";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
 import { createNightlyLaunchLinks, type NightlyLaunchLinks } from "./nightlyLaunchLinks";
@@ -24,6 +25,7 @@ class Contents extends EventEmitter {
     this.sent.push([channel, value]);
   }
   setWindowOpenHandler() {}
+  setWebRTCIPHandlingPolicy = vi.fn();
 }
 class Window extends EventEmitter {
   static getFocusedWindow() {
@@ -86,7 +88,11 @@ const fixture = {
     isPackaged: true,
     setAsDefaultProtocolClient: vi.fn(),
     dock: { setBadge: vi.fn() },
-    commandLine: { hasSwitch: vi.fn((_name: string) => false) },
+    commandLine: {
+      hasSwitch: vi.fn((_name: string) => false),
+      getSwitchValue: vi.fn((_name: string) => ""),
+      appendSwitch: vi.fn(),
+    },
   }),
   menus: [] as unknown[],
   openExternal: vi.fn(async (_url: string) => {}),
@@ -505,3 +511,22 @@ it("asks natively when a window cannot answer its Files check on quit", async ()
   expect(fixture.app.quit).not.toHaveBeenCalled();
   expect(f.window.isDestroyed()).toBe(false);
 }, 15_000);
+
+it("enables Canvas iframe process isolation and installs Canvas frame guards on Nightly windows", async () => {
+  fixture.app.commandLine.appendSwitch.mockClear();
+  const f = await open("darwin");
+  expect(fixture.app.commandLine.appendSwitch).toHaveBeenCalledWith(
+    "enable-features",
+    expect.stringContaining("IsolateSandboxedIframes"),
+  );
+  expect(f.window.webContents.setWebRTCIPHandlingPolicy).toHaveBeenCalledWith(
+    "disable_non_proxied_udp",
+  );
+  const preventDefault = vi.fn();
+  f.window.webContents.emit("will-frame-navigate", {
+    url: `http://127.0.0.1:13773${CANVAS_DESIGN_PAGE_PATH}`,
+    isMainFrame: false,
+    preventDefault,
+  });
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+});

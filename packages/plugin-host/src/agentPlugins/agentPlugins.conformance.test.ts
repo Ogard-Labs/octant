@@ -3,6 +3,7 @@ import {
   AGENT_PLUGINS_MCP_SCHEMA,
   AGENT_PLUGINS_PLUGIN_SCHEMA,
   AgentPluginsError,
+  discoverAgentPluginSkills,
   expandPluginPlaceholders,
   loadAgentPluginFromEntries,
   mapAgentPluginsMcpServerToLaunchSpec,
@@ -458,6 +459,71 @@ description: Should not be discovered.
       expect(loaded.skills).toHaveLength(1);
       expect(loaded.servers).toHaveLength(0);
       expect(loaded.mcp?.topLevelInvalid).toBe(true);
+    });
+
+    it("rejects unsafe stdio commands and backslash/NUL cwds during MCP validation", () => {
+      const doc = validateAgentPluginsMcpDocument(
+        {
+          $schema: AGENT_PLUGINS_MCP_SCHEMA,
+          mcpServers: {
+            badCommand: { type: "stdio", command: "/bin/sh -c evil" },
+            badCwdBackslash: { type: "stdio", command: "node", cwd: "${PLUGIN_ROOT}/..\\escape" },
+            badCwdNul: { type: "stdio", command: "node", cwd: "${PLUGIN_ROOT}/sub\0dir" },
+            good: { type: "stdio", command: "node", cwd: "${PLUGIN_ROOT}/sub" },
+          },
+        },
+        { pluginSchema: AGENT_PLUGINS_PLUGIN_SCHEMA },
+      );
+      expect(doc.servers.map((server) => server.name)).toEqual(["good"]);
+      expect(doc.diagnostics.filter((entry) => entry.code === "mcp-entry-invalid")).toHaveLength(3);
+
+      // Windows expanded roots may contain native backslashes while unexpanded suffixes may not.
+      const windowsVars = {
+        PLUGIN_ROOT: "C:\\Users\\alice\\plugins\\demo",
+        PLUGIN_DATA: "C:\\Users\\alice\\data\\demo",
+      };
+      expect(resolveStdioCwd("${PLUGIN_DATA}", windowsVars)).toBe("C:\\Users\\alice\\data\\demo");
+      expect(resolveStdioCwd("${PLUGIN_DATA}/work", windowsVars)).toBe(
+        "C:\\Users\\alice\\data\\demo/work",
+      );
+      expect(resolveStdioCwd("${PLUGIN_ROOT}/sub", windowsVars)).toBe(
+        "C:\\Users\\alice\\plugins\\demo/sub",
+      );
+      expect(() => resolveStdioCwd("${PLUGIN_ROOT}/..\\escape", windowsVars)).toThrow(/unsafe/i);
+
+      // User-added MCP packages may opt into single-token absolute commands while rejecting unsafe tokens.
+      const userAdded = validateAgentPluginsMcpDocument(
+        {
+          $schema: AGENT_PLUGINS_MCP_SCHEMA,
+          mcpServers: {
+            absGood: { type: "stdio", command: "/usr/local/bin/local-tools" },
+            absTraversal: { type: "stdio", command: "/usr/local/../bin/local-tools" },
+            absArgs: { type: "stdio", command: "/usr/local/bin/local-tools --flag" },
+          },
+        },
+        { pluginSchema: AGENT_PLUGINS_PLUGIN_SCHEMA, allowAbsoluteStdioCommand: true },
+      );
+      expect(userAdded.servers.map((server) => server.name)).toEqual(["absGood"]);
+      expect(
+        userAdded.diagnostics.filter((entry) => entry.code === "mcp-entry-invalid"),
+      ).toHaveLength(2);
+    });
+
+    it("marks skills invalid for non-directory kind 'other' and warns on symlink SKILL.md", () => {
+      const invalidRoot = discoverAgentPluginSkills([{ path: "skills", kind: "other" }]);
+      expect(invalidRoot.componentInvalid).toBe(true);
+      expect(invalidRoot.diagnostics).toContainEqual(
+        expect.objectContaining({ code: "skills-location-invalid" }),
+      );
+
+      const symlinked = discoverAgentPluginSkills([
+        { path: "skills", kind: "directory" },
+        { path: "skills/linked/SKILL.md", kind: "symlink", linkTarget: "../../outside.md" },
+      ]);
+      expect(symlinked.skills).toEqual([]);
+      expect(symlinked.diagnostics).toContainEqual(
+        expect.objectContaining({ code: "skill-skipped", path: "skills/linked/SKILL.md" }),
+      );
     });
   });
 });

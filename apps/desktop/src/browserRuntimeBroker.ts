@@ -15,6 +15,7 @@ import {
 import { decodeHumanBrowserRequest } from "@octant/contracts/browser-presentation";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { isAbsolute } from "node:path";
 import type { BrowserContextPolicy, BrowserProfileClearScope } from "@octant/contracts";
 import {
   BROWSER_RESIZE_BOUNDS,
@@ -674,7 +675,7 @@ function enabledExtensionsOf(value: unknown) {
       typeof entry.id !== "string" ||
       !/^[0-9a-f]{32}$/.test(entry.id) ||
       typeof entry.path !== "string" ||
-      !entry.path.startsWith("/") ||
+      !isAbsolute(entry.path) ||
       entry.path.includes("\0") ||
       typeof entry.contentHash !== "string" ||
       !/^[0-9a-f]{64}$/.test(entry.contentHash)
@@ -760,7 +761,7 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
         value.files.length >= 1 &&
         value.files.length <= MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT &&
         value.files.every(
-          (file) => typeof file === "string" && file.length <= 4096 && file.startsWith("/"),
+          (file) => typeof file === "string" && file.length <= 4096 && isAbsolute(file),
         ))) &&
     (value.downloads === undefined || value.downloads === "hold") &&
     // Only a navigation is ever the person's own; see `BrowserSurfaceAction`.

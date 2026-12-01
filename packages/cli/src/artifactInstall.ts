@@ -66,7 +66,7 @@ export interface HeadlessUpgradePorts {
   readonly acquireMaintenanceOwner: () => Promise<HeadlessMaintenanceOwner>;
   readonly startService: () => Promise<void>;
   readonly stopService: () => Promise<void>;
-  readonly observeHealth: () => Promise<"ready" | "unready">;
+  readonly observeHealth: (expectedVersion?: string) => Promise<"ready" | "unready">;
   /** Offline restore of the store from a verified backup path. */
   readonly restoreStore: (backupPath: string) => Promise<void>;
 }
@@ -222,42 +222,57 @@ export async function upgradeHeadlessArtifact(
 ): Promise<HeadlessUpgradeReport> {
   const { ports } = options;
   const current = await readCurrentInstallation(options.installRoot);
-  const staged = await stageHeadlessArtifact(options);
+  const candidateManifest = await inspectOrReject(
+    options.artifactRoot,
+    options.runtime,
+    options.signature,
+  );
   const fromVersion = current.manifest.artifactVersion;
-  const toVersion = staged.manifest.artifactVersion;
+  const toVersion = candidateManifest.artifactVersion;
 
-  if (staged.manifest.storeVersion < current.manifest.storeVersion) {
+  if (candidateManifest.storeVersion < current.manifest.storeVersion) {
     throw new HeadlessInstallError(
       "incompatible-downgrade",
-      `Octant ${toVersion} targets store version ${staged.manifest.storeVersion}, older than the installed store version ${current.manifest.storeVersion}; downgrade would corrupt the store.`,
+      `Octant ${toVersion} targets store version ${candidateManifest.storeVersion}, older than the installed store version ${current.manifest.storeVersion}; downgrade would corrupt the store.`,
     );
   }
+  const staged = await stageHeadlessArtifact(options);
+  const cleanupStaged = async () => {
+    await rm(staged.versionRoot, { force: true, recursive: true }).catch(() => undefined);
+  };
   const storeMigration = staged.manifest.storeVersion > current.manifest.storeVersion;
 
   let backup: HeadlessBackupReceipt | undefined;
-  if (storeMigration) {
-    backup = await ports.requestOwnerBackup("pre-upgrade");
-    if (backup === undefined) {
+  let switched = false;
+  try {
+    if (storeMigration) {
+      backup = await ports.requestOwnerBackup("pre-upgrade");
+      if (backup === undefined) {
+        throw new HeadlessInstallError(
+          "backup-required",
+          "Octant refuses to migrate the store without a verified backup; create one and retry.",
+        );
+      }
+    }
+
+    const stopped = await ports.requestOwnerStop();
+    if (!stopped) {
       throw new HeadlessInstallError(
-        "backup-required",
-        "Octant refuses to migrate the store without a verified backup; create one and retry.",
+        "owner-stop-refused",
+        "The running Octant owner refused a graceful stop; the upgrade was not applied.",
       );
     }
-  }
 
-  const stopped = await ports.requestOwnerStop();
-  if (!stopped) {
-    throw new HeadlessInstallError(
-      "owner-stop-refused",
-      "The running Octant owner refused a graceful stop; the upgrade was not applied.",
-    );
+    await withMaintenanceOwner(ports, async () => {
+      await switchCurrentLink(options.installRoot, staged.versionRoot);
+      switched = true;
+    });
+  } catch (error) {
+    if (!switched) await cleanupStaged();
+    throw error;
   }
-
-  await withMaintenanceOwner(ports, () =>
-    switchCurrentLink(options.installRoot, staged.versionRoot),
-  );
   await ports.startService();
-  const health = await ports.observeHealth();
+  const health = await ports.observeHealth(toVersion);
   if (health === "ready") {
     return { outcome: "upgraded", fromVersion, toVersion, storeMigration };
   }

@@ -274,7 +274,9 @@ function isSafeFamily(value: string): boolean {
   return (
     value.trim().length > 0 &&
     value.length <= 128 &&
-    !/[;\\<>\n\r\t]/.test(value) &&
+    !/[;\\<>{}\n\r\t]/.test(value) &&
+    !value.includes("/*") &&
+    !value.includes("*/") &&
     !lower.includes("url(") &&
     !lower.includes("@import") &&
     !lower.includes("http:") &&
