@@ -2791,7 +2791,8 @@ decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
 before use, and are never silently reset or reused. On Windows the host can use
 up to four Git checkout workers for new managed worktrees with at least 1,000
 eligible files. An explicit Git checkout worker or threshold setting takes
-precedence. When starting from remote,
+precedence. Local Windows commits use a command-local Git setting to skip
+the automatic maintenance child. When starting from remote,
 the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
 `<remote>/<branch>`. Operations use checkout-relative targets, symlink and
