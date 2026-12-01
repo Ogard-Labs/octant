@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   sendMobileProjectBrowser,
@@ -17,6 +25,7 @@ import {
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { BottomSheet } from "../ui/BottomSheet";
+import { KeyboardPage } from "../ui/KeyboardRoom";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { projectPageAddress } from "./projectToolsPresentation";
 import { TerminalScreen, type TerminalSnapshot } from "../terminal/terminalScreen";
@@ -228,7 +237,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     const project = decodeProjectId(projectId);
     let reading = false;
     const read = async () => {
-      if (reading) return;
+      if (reading || AppState.currentState !== "active") return;
       reading = true;
       try {
         const answer = await sendMobileProjectTerminal(transport, {
@@ -267,7 +276,13 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     };
     void read();
     const timer = setInterval(() => void read(), props.pollIntervalMs ?? 700);
-    return () => clearInterval(timer);
+    const appStateSub = AppState.addEventListener("change", (next) => {
+      if (next === "active") void read();
+    });
+    return () => {
+      clearInterval(timer);
+      appStateSub.remove();
+    };
   }, [openTerminal, shellRunning, transport, projectId, props.pollIntervalMs]);
 
   const resized = (columns: number, rows: number) => {
@@ -292,7 +307,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       title={MOBILE_COPY.projectTerminalTitle}
       visible={props.visible}
     >
-      <View style={styles.terminalBody}>
+      <KeyboardPage style={styles.terminalBody}>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {MOBILE_COPY.projectToolsLifetime}
         </Text>
@@ -377,7 +392,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
         {note === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
         )}
-      </View>
+      </KeyboardPage>
     </BottomSheet>
   );
 }

@@ -201,6 +201,26 @@ describe("dictation on the phone", () => {
     expect(run.dictation.view()).toEqual({ kind: "idle" });
     expect(run.notices.at(-1)).toBe("Allow microphone access in Settings to dictate.");
   });
+
+  it("drops a late transcript instead of appending it after cancel during transcription", async () => {
+    let finishTranscribe: ((result: MobileTranscriptionResult) => void) | undefined;
+    const run = fixture({
+      transcribe: () =>
+        new Promise<MobileTranscriptionResult>((resolve) => {
+          finishTranscribe = resolve;
+        }),
+    });
+    run.dictation.setReady(true);
+    await run.dictation.press();
+    const finishing = run.dictation.press();
+    await vi.waitFor(() => expect(run.dictation.view()).toEqual({ kind: "transcribing" }));
+    await run.dictation.cancel();
+    expect(run.dictation.view()).toEqual({ kind: "idle" });
+    finishTranscribe?.({ status: "transcribed", text: "stale text" });
+    await finishing;
+    expect(run.appendToDraft).not.toHaveBeenCalled();
+    expect(run.draft()).toBe("Please");
+  });
 });
 
 describe("appending a transcript", () => {

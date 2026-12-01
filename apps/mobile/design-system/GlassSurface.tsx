@@ -61,9 +61,17 @@ export function GlassSurface(props: GlassSurfaceProps) {
 
   return (
     <View style={[chrome, props.style]} testID={props.testID}>
-      {/* The outer chrome already carries the fill; painting it again here
-          stacked two translucent layers and read as a solid panel. */}
-      <View style={[styles.fill, flat ? { backgroundColor: fill } : null, props.contentStyle]}>
+      {/* The outer chrome already carries the fill and shadow; clipping sits
+          here so rounded children stay inside the border without clipping the
+          outer iOS drop shadow. */}
+      <View
+        style={[
+          styles.fill,
+          { borderRadius: radius, overflow: "hidden" },
+          flat ? { backgroundColor: fill } : null,
+          props.contentStyle,
+        ]}
+      >
         {props.children}
       </View>
     </View>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Image,
   Modal,
@@ -18,34 +18,114 @@ import { IconButton } from "./IconButton";
 import type { ImagePreviewModalProps } from "./ImagePreviewModal";
 
 /**
- * Full-screen native image preview with pinch-to-zoom and double-tap zoom,
- * plus an optional Quick Look / Open with… action.
+ * Full-screen native image preview with pinch-to-zoom, pan while zoomed, and
+ * double-tap zoom, plus an optional Quick Look / Open with… action.
  */
 export function ImagePreviewModal(props: ImagePreviewModalProps) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
+  const imageWidth = Math.max(200, width - space.lg);
+  const imageHeight = Math.max(200, height - 140);
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
 
-  const pinch = Gesture.Pinch()
-    .onUpdate((event) => {
-      scale.value = Math.max(1, Math.min(4, savedScale.value * event.scale));
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-    });
+  // Reset zoom and pan whenever the preview opens on a new image or closes.
+  useEffect(() => {
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
+  }, [
+    props.uri,
+    props.visible,
+    savedScale,
+    savedTranslateX,
+    savedTranslateY,
+    scale,
+    translateX,
+    translateY,
+  ]);
 
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd(() => {
-      const next = scale.value > 1.2 ? 1 : 2.5;
-      scale.value = withSpring(next);
-      savedScale.value = next;
-    });
+  const gesture = useMemo(() => {
+    const clamp = (value: number, limit: number) => {
+      "worklet";
+      return Math.max(-limit, Math.min(limit, value));
+    };
+    const pinch = Gesture.Pinch()
+      .onUpdate((event) => {
+        const nextScale = Math.max(1, Math.min(4, savedScale.value * event.scale));
+        scale.value = nextScale;
+        const maxX = ((nextScale - 1) * imageWidth) / 2;
+        const maxY = ((nextScale - 1) * imageHeight) / 2;
+        translateX.value = clamp(translateX.value, maxX);
+        translateY.value = clamp(translateY.value, maxY);
+      })
+      .onEnd(() => {
+        savedScale.value = scale.value;
+        if (scale.value <= 1.01) {
+          translateX.value = withSpring(0);
+          translateY.value = withSpring(0);
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+        } else {
+          savedTranslateX.value = translateX.value;
+          savedTranslateY.value = translateY.value;
+        }
+      });
 
-  const gesture = Gesture.Simultaneous(pinch, doubleTap);
+    const pan = Gesture.Pan()
+      .minPointers(1)
+      .maxPointers(2)
+      .onUpdate((event) => {
+        if (scale.value <= 1.01) return;
+        const maxX = ((scale.value - 1) * imageWidth) / 2;
+        const maxY = ((scale.value - 1) * imageHeight) / 2;
+        translateX.value = clamp(savedTranslateX.value + event.translationX, maxX);
+        translateY.value = clamp(savedTranslateY.value + event.translationY, maxY);
+      })
+      .onEnd(() => {
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      });
+
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .onEnd(() => {
+        const next = scale.value > 1.2 ? 1 : 2.5;
+        scale.value = withSpring(next);
+        savedScale.value = next;
+        if (next === 1) {
+          translateX.value = withSpring(0);
+          translateY.value = withSpring(0);
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+        }
+      });
+
+    return Gesture.Simultaneous(pinch, pan, doubleTap);
+  }, [
+    imageHeight,
+    imageWidth,
+    savedScale,
+    savedTranslateX,
+    savedTranslateY,
+    scale,
+    translateX,
+    translateY,
+  ]);
+
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
   }));
 
   const styles = useMemo(

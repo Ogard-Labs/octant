@@ -225,21 +225,22 @@ export default function App() {
     );
   return (
     <SafeAreaProvider>
-      <AppearanceProvider store={demoAppearance}>
-        <MobileEntryGate
-          live={live}
-          demo={(leave) => (
-            <OfflineDemo
-              scenario={offlineScenario}
-              onLeave={() => {
-                setOfflineScenario(undefined);
-                leave();
-              }}
-              onReady={setOfflineScenario}
-            />
-          )}
-        />
-      </AppearanceProvider>
+      <MobileEntryGate
+        demo={(leave) => (
+          <OfflineDemo
+            scenario={offlineScenario}
+            onLeave={() => {
+              setOfflineScenario(undefined);
+              leave();
+            }}
+            onReady={setOfflineScenario}
+          />
+        )}
+        live={live}
+        wrapEntry={(content) => (
+          <AppearanceProvider store={demoAppearance}>{content}</AppearanceProvider>
+        )}
+      />
     </SafeAreaProvider>
   );
 }

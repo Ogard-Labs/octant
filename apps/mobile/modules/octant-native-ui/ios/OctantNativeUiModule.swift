@@ -94,6 +94,7 @@ private final class QuickLookPresenter: NSObject, QLPreviewControllerDataSource,
 {
   private var activeItem: CachedPreviewItem?
   private var activePromise: Promise?
+  private var presentationId: Int = 0
 
   func present(
     fileUri: String,
@@ -101,7 +102,12 @@ private final class QuickLookPresenter: NSObject, QLPreviewControllerDataSource,
     from presenter: UIViewController?,
     promise: Promise
   ) {
-    guard activePromise == nil, let presenter else {
+    guard activePromise == nil,
+      let presenter,
+      presenter.viewIfLoaded?.window != nil,
+      presenter.presentedViewController == nil,
+      !presenter.isBeingDismissed
+    else {
       promise.resolve("unavailable")
       return
     }
@@ -117,9 +123,25 @@ private final class QuickLookPresenter: NSObject, QLPreviewControllerDataSource,
     let controller = QLPreviewController()
     controller.dataSource = self
     controller.delegate = self
+    presentationId += 1
+    let currentPresentationId = presentationId
     activeItem = item
     activePromise = promise
-    presenter.present(controller, animated: true)
+    presenter.present(controller, animated: true) { [weak self, weak controller] in
+      guard let self, let controller, controller.presentingViewController == nil else { return }
+      // UIKit refused presentation without invoking `previewControllerDidDismiss`.
+      if self.presentationId == currentPresentationId, let pending = self.activePromise {
+        self.activeItem = nil
+        self.activePromise = nil
+        pending.resolve("unavailable")
+      }
+    }
+    // UIKit can also decline synchronously before scheduling the completion block.
+    if controller.presentingViewController == nil && presenter.presentedViewController !== controller {
+      activeItem = nil
+      activePromise = nil
+      promise.resolve("unavailable")
+    }
   }
 
   func numberOfPreviewItems(in controller: QLPreviewController) -> Int {

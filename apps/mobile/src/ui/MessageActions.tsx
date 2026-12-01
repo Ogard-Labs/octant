@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "./Text";
 import type { MobileIconName } from "./symbols";
@@ -34,6 +34,15 @@ export function MessageActions(props: {
   const { fontScale } = useWindowDimensions();
   const iconSize = Math.round(16 * Math.min(Math.max(fontScale, 1), 2));
   const [activeId, setActiveId] = useState<string | undefined>();
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      if (resetTimerRef.current !== undefined) clearTimeout(resetTimerRef.current);
+    },
+    [],
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -94,9 +103,18 @@ export function MessageActions(props: {
             key={action.id}
             onPress={() => {
               void (async () => {
-                await action.onPress();
+                try {
+                  await action.onPress();
+                } catch {
+                  return;
+                }
+                if (!mountedRef.current) return;
                 setActiveId(action.id);
-                setTimeout(() => setActiveId(undefined), 1200);
+                if (resetTimerRef.current !== undefined) clearTimeout(resetTimerRef.current);
+                resetTimerRef.current = setTimeout(() => {
+                  resetTimerRef.current = undefined;
+                  if (mountedRef.current) setActiveId(undefined);
+                }, 1200);
               })();
             }}
             style={({ pressed }) => [styles.chip, pressed ? { opacity: 0.5 } : null]}

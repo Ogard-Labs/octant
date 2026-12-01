@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -99,9 +100,8 @@ export function MobileEntryGate(props: {
   readonly live: ReactNode;
   readonly demo: (leave: () => void) => ReactNode;
   readonly readHosts?: () => Promise<MobileHostRegistryRead>;
+  readonly wrapEntry?: (content: ReactNode) => ReactNode;
 }) {
-  const { colors } = useTheme();
-  const wide = showsColumns(useWindowDimensions().width);
   const [entry, setEntry] = useState<"checking" | "welcome" | "live" | "demo">("checking");
   useEffect(() => {
     let current = true;
@@ -130,6 +130,34 @@ export function MobileEntryGate(props: {
     () => ({ leave: () => setEntry("welcome"), readHosts: props.readHosts ?? readHosts }),
     [props.readHosts],
   );
+  if (entry === "live") {
+    return (
+      <WelcomeReturnContext.Provider value={welcomeReturn}>
+        {props.live}
+      </WelcomeReturnContext.Provider>
+    );
+  }
+  const wrap = props.wrapEntry ?? ((content: ReactNode) => content);
+  if (entry === "demo") return wrap(props.demo(() => setEntry("welcome")));
+  return wrap(
+    <MobileEntryWelcome
+      checking={entry === "checking"}
+      onConnect={() => setEntry("live")}
+      onDemo={() => setEntry("demo")}
+    />,
+  );
+}
+
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
+function MobileEntryWelcome(props: {
+  readonly checking: boolean;
+  readonly onConnect: () => void;
+  readonly onDemo: () => void;
+}) {
+  const { colors } = useTheme();
+  const wide = showsColumns(useWindowDimensions().width);
+  const insets = useContext(SafeAreaInsetsContext) ?? ZERO_INSETS;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -140,9 +168,10 @@ export function MobileEntryGate(props: {
         words: {
           flexGrow: 1,
           justifyContent: wide ? "center" : "flex-start",
-          paddingHorizontal: space.lg,
-          paddingTop: wide ? space.xxl : space.xxl * 2,
-          paddingBottom: space.lg,
+          paddingLeft: Math.max(space.lg, insets.left + space.md),
+          paddingRight: Math.max(space.lg, insets.right + space.md),
+          paddingTop: insets.top + (wide ? space.xxl : space.xxl * 2),
+          paddingBottom: wide ? Math.max(space.lg, insets.bottom + space.md) : space.lg,
         },
         wideGroup: {
           gap: space.xl,
@@ -157,9 +186,10 @@ export function MobileEntryGate(props: {
           width: "100%",
           maxWidth: wide ? 440 : 420 + space.lg * 2,
           alignSelf: "center",
-          paddingHorizontal: wide ? 0 : space.lg,
+          paddingLeft: wide ? 0 : Math.max(space.lg, insets.left + space.md),
+          paddingRight: wide ? 0 : Math.max(space.lg, insets.right + space.md),
           paddingTop: space.sm,
-          paddingBottom: wide ? 0 : space.xl,
+          paddingBottom: wide ? 0 : Math.max(space.xl, insets.bottom + space.md),
         },
         title: {
           color: colors.textPrimary,
@@ -203,17 +233,9 @@ export function MobileEntryGate(props: {
           marginTop: space.xs,
         },
       }),
-    [colors, wide],
+    [colors, insets.bottom, insets.left, insets.right, insets.top, wide],
   );
-  if (entry === "live") {
-    return (
-      <WelcomeReturnContext.Provider value={welcomeReturn}>
-        {props.live}
-      </WelcomeReturnContext.Provider>
-    );
-  }
-  if (entry === "demo") return props.demo(() => setEntry("welcome"));
-  if (entry === "checking") {
+  if (props.checking) {
     return (
       <View style={[styles.screen, styles.checking]} testID="mobile-entry">
         <ActivityIndicator color={colors.accent} accessibilityLabel="Checking paired computers" />
@@ -242,7 +264,7 @@ export function MobileEntryGate(props: {
       >
         <Pressable
           accessibilityRole="button"
-          onPress={() => setEntry("live")}
+          onPress={props.onConnect}
           style={({ pressed }) => [styles.button, pressed ? { opacity: 0.85 } : null]}
           testID="mobile-entry-connect"
         >
@@ -252,7 +274,7 @@ export function MobileEntryGate(props: {
       <LiquidGlassSurface interactive radius={radii.pill} style={styles.buttonFill}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setEntry("demo")}
+          onPress={props.onDemo}
           style={({ pressed }) => [styles.button, pressed ? { opacity: 0.6 } : null]}
           testID="mobile-entry-demo"
         >

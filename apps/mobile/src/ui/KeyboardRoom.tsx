@@ -6,6 +6,8 @@ export interface KeyboardRoomProps {
   readonly style?: StyleProp<ViewStyle>;
   /** What the view already leaves at the foot of the screen, which the keyboard covers. */
   readonly leaves?: number;
+  /** False leaves the view anchored even while another control raises the keyboard. */
+  readonly enabled?: boolean;
   readonly testID?: string;
 }
 

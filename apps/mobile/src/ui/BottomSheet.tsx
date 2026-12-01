@@ -63,8 +63,12 @@ const HEIGHTS: Record<SheetSize, { snapPoints?: string[]; enableDynamicSizing: b
  * and swipe; on Android the Material bottom sheet.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, surfaceStyle } = useTheme();
   const [sheet] = useState(() => Symbol("sheet"));
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+  const onGoneRef = useRef(props.onGone);
+  onGoneRef.current = props.onGone;
   const othersLeaving = useSyncExternalStore(
     sheetsClosing.subscribe,
     () => sheetsClosing.othersLeaving(sheet),
@@ -91,16 +95,23 @@ export function BottomSheet(props: BottomSheetProps) {
   useEffect(() => {
     if (props.visible && phase === "off" && !sheetsClosing.othersLeaving(sheet)) setPhase("on");
   }, [othersLeaving, phase, props.visible, sheet]);
-  // A sheet the system never reported gone is taken as gone once its time is up.
+  // A sheet the system never reported gone is taken as gone once its time is
+  // up, and completes the user-initiated close instead of bouncing back open.
   useEffect(() => {
-    if (phase === "leaving" && !selfLeaving) setPhase("off");
+    if (phase !== "leaving" || selfLeaving) return;
+    setPhase("off");
+    const closedByParent = parentClosed.current;
+    parentClosed.current = false;
+    if (!closedByParent) onCloseRef.current();
+    onGoneRef.current?.();
   }, [phase, selfLeaving]);
   useEffect(() => () => sheetsClosing.gone(sheet), [sheet]);
 
   // On Liquid Glass the close button is the system's: a 44-point round glass
-  // button that answers the touch. Elsewhere it is drawn smaller, and its
-  // touch area still reaches 44 points.
-  const glass = isLiquidGlassAvailable();
+  // button that answers the touch. Elsewhere (or when flat / Reduce
+  // Transparency is active) it is drawn smaller, and its touch area still
+  // reaches 44 points.
+  const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
   const styles = useMemo(
     () =>
       StyleSheet.create({

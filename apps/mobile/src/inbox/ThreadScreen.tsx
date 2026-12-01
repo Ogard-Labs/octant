@@ -254,7 +254,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [modelOpen, setModelOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
-  const usesInspectorColumn = showsInspectorColumn(windowWidth);
+  // A beside thread shares the stage side-by-side with the main thread, so it
+  // does not have room for an inline inspector column and uses the sheet instead.
+  const usesInspectorColumn =
+    showsInspectorColumn(windowWidth) && props.stageBar?.onCloseBeside === undefined;
   const [localPanesOpen, setLocalPanesOpen] = useState(false);
   const inspectorHost = props.inspectorHost;
   const panesOpen = inspectorHost !== undefined ? inspectorHost.open : localPanesOpen;

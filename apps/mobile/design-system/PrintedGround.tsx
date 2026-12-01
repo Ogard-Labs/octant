@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Image,
   Platform,
@@ -87,7 +87,24 @@ void main() {
 interface Renderer {
   readonly gl: ExpoWebGLRenderingContext;
   readonly program: WebGLProgram;
+  readonly vertexShader: WebGLShader;
+  readonly fragmentShader: WebGLShader;
+  readonly buffer: WebGLBuffer;
   readonly texture: WebGLTexture;
+}
+
+function disposeRenderer(renderer: Renderer): void {
+  const { gl, program, vertexShader, fragmentShader, buffer, texture } = renderer;
+  try {
+    gl.deleteTexture(texture);
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+    gl.deleteShader(vertexShader);
+    gl.deleteShader(fragmentShader);
+  } catch {
+    // Context may already be lost during unmount.
+  }
+  void GLView.destroyContextAsync(gl).catch(() => undefined);
 }
 
 interface LoadedPicture {
@@ -110,21 +127,37 @@ function createRenderer(gl: ExpoWebGLRenderingContext): Renderer {
   const texture = gl.createTexture();
   const buffer = gl.createBuffer();
   if (program === null || texture === null || buffer === null) {
+    if (texture !== null) gl.deleteTexture(texture);
+    if (buffer !== null) gl.deleteBuffer(buffer);
+    if (program !== null) gl.deleteProgram(program);
     throw new Error("Could not allocate GL objects.");
   }
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
-  gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
-    throw new Error(gl.getProgramInfoLog(program) ?? "Program did not link.");
+  let vertexShader: WebGLShader | undefined;
+  let fragmentShader: WebGLShader | undefined;
+  try {
+    vertexShader = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    fragmentShader = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+    if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+      throw new Error(gl.getProgramInfoLog(program) ?? "Program did not link.");
+    }
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, "aPosition");
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    return { gl, program, vertexShader, fragmentShader, buffer, texture };
+  } catch (error) {
+    if (vertexShader !== undefined) gl.deleteShader(vertexShader);
+    if (fragmentShader !== undefined) gl.deleteShader(fragmentShader);
+    gl.deleteTexture(texture);
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+    throw error;
   }
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, "aPosition");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  return { gl, program, texture };
 }
 
 function sourceAsset(source: ImageSourcePropType): Asset | undefined {
@@ -241,7 +274,9 @@ function draw(
  */
 export function PrintedGround(props: PrintedGroundProps) {
   const effect = clampEffect(props.effect);
+  const needsShader = effect.kind !== "none";
   const [renderer, setRenderer] = useState<Renderer | undefined>();
+  const rendererRef = useRef<Renderer | undefined>(undefined);
   const [layout, setLayout] = useState<Size>({ width: 0, height: 0 });
   // A GL context that cannot be used stays on the plain picture for good; a
   // picture that cannot be loaded is only that picture's problem.
@@ -255,15 +290,35 @@ export function PrintedGround(props: PrintedGroundProps) {
     setContextFailed(true);
   }, []);
 
+  const releaseRenderer = useCallback(() => {
+    const active = rendererRef.current;
+    if (active === undefined) return;
+    rendererRef.current = undefined;
+    disposeRenderer(active);
+  }, []);
+
+  useEffect(() => releaseRenderer, [releaseRenderer]);
+
+  useEffect(() => {
+    if (needsShader) return;
+    releaseRenderer();
+    setRenderer(undefined);
+    setPicture(undefined);
+  }, [needsShader, releaseRenderer]);
+
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
+      releaseRenderer();
       try {
-        setRenderer(createRenderer(gl));
+        const created = createRenderer(gl);
+        rendererRef.current = created;
+        setRenderer(created);
       } catch (cause) {
+        void GLView.destroyContextAsync(gl).catch(() => undefined);
         failContext(cause);
       }
     },
-    [failContext],
+    [failContext, releaseRenderer],
   );
 
   // Reload the texture when the picture or its filtering changes; a stale
@@ -316,6 +371,17 @@ export function PrintedGround(props: PrintedGroundProps) {
     );
   };
 
+  if (!needsShader) {
+    return (
+      <Image
+        accessibilityIgnoresInvertColors
+        resizeMode="cover"
+        source={props.source}
+        style={StyleSheet.absoluteFill}
+        {...(props.testID === undefined ? {} : { testID: props.testID })}
+      />
+    );
+  }
   if (contextFailed) {
     return (
       <Image

@@ -1,6 +1,15 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { useMemo, useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/Text";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -8,6 +17,7 @@ import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { threadModeIcon, threadModeLabel } from "../inbox/threadRowPresentation";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
+import { KeyboardPage } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import { goToHits, type GoToAction, type GoToHit } from "./goToHits";
@@ -26,6 +36,8 @@ export function GoToAnything(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { colors } = useTheme();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { rows, hostLabel } = useMobileThreads();
   const [query, setQuery] = useState("");
   const hits = useMemo(
@@ -53,7 +65,14 @@ export function GoToAnything(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        backdrop: { flex: 1, alignItems: "center", paddingTop: 96, paddingHorizontal: space.lg },
+        backdrop: {
+          flex: 1,
+          alignItems: "center",
+          paddingTop: Math.max(insets.top + space.md, Math.min(96, Math.round(height * 0.12))),
+          paddingBottom: Math.max(insets.bottom + space.md, space.md),
+          paddingLeft: Math.max(space.lg, insets.left + space.md),
+          paddingRight: Math.max(space.lg, insets.right + space.md),
+        },
         dismiss: {
           position: "absolute",
           top: 0,
@@ -62,7 +81,7 @@ export function GoToAnything(props: {
           left: 0,
           backgroundColor: withAlpha(colors.shadow, 0.22),
         },
-        card: { width: "100%", maxWidth: 560 },
+        card: { width: "100%", maxWidth: 560, maxHeight: "100%" },
         field: {
           height: 56,
           paddingHorizontal: 18,
@@ -76,7 +95,9 @@ export function GoToAnything(props: {
           fontSize: typography.title.fontSize,
           padding: 0,
         },
-        list: { maxHeight: 420 },
+        list: {
+          maxHeight: Math.min(420, Math.max(160, height - insets.top - insets.bottom - 180)),
+        },
         heading: {
           color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
@@ -105,7 +126,7 @@ export function GoToAnything(props: {
         none: { color: colors.textSecondary, padding: 18, fontSize: typography.body.fontSize },
         foot: { height: 6 },
       }),
-    [colors],
+    [colors, height, insets.bottom, insets.left, insets.right, insets.top],
   );
   const firstThread = hits.findIndex((hit) => hit.kind === "thread");
   return (
@@ -116,7 +137,7 @@ export function GoToAnything(props: {
       transparent
       visible={props.visible}
     >
-      <View style={styles.backdrop}>
+      <KeyboardPage leaves={insets.bottom} style={styles.backdrop}>
         <Pressable
           accessibilityLabel={MOBILE_COPY.goToAnythingClose}
           onPress={close}
@@ -205,7 +226,7 @@ export function GoToAnything(props: {
             <View style={styles.foot} />
           </ScrollView>
         </LiquidGlassSurface>
-      </View>
+      </KeyboardPage>
     </Modal>
   );
 }

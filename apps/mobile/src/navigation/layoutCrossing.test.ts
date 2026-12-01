@@ -68,4 +68,11 @@ describe("crossing the column width", () => {
       routes: [{ name: "prsRoot" }, { name: "pullRequest", params: pullRequest }],
     });
   });
+
+  it("keeps an open pull request instead of replacing it with a stale thread from another place", () => {
+    expect(phoneFromPad({ place: "prs", thread: { row }, pullRequest, pages: [] })).toEqual({
+      place: "prs",
+      routes: [{ name: "prsRoot" }, { name: "pullRequest", params: pullRequest }],
+    });
+  });
 });

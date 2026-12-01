@@ -9,13 +9,14 @@ import {
   lineLimit,
   underline,
 } from "@expo/ui/swift-ui/modifiers";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
-import { hasLiquidGlass } from "./systemVersion";
 
 /** A filter as the system's own pull-down button, with its choice checked in the menu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, surfaceStyle } = useTheme();
+  const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
   const chosen = props.options.find((option) => option.id === props.selected);
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
@@ -42,7 +43,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         }
         modifiers={[
           ...(look === "pill"
-            ? [buttonStyle(hasLiquidGlass() ? "glass" : "bordered"), buttonBorderShape("capsule")]
+            ? [buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("capsule")]
             : [buttonStyle("plain")]),
           accessibilityLabel(`${props.title}, ${chosen?.label ?? ""}`),
           accessibilityIdentifier(props.testID),

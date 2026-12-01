@@ -1,3 +1,4 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { StyleSheet } from "react-native";
 import { Button, Host, HStack, Text } from "@expo/ui/swift-ui";
 import {
@@ -13,54 +14,57 @@ import {
 import { space, useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
 import type { FilterChipsProps } from "./FilterChips";
-import { hasLiquidGlass } from "./systemVersion";
 
 /** One choice among a few as the system's own capsule buttons, the chosen one filled. */
 export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, surfaceStyle } = useTheme();
+  const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
   return (
     <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
-      {props.options.map((option) => {
-        const selected = option.id === props.selected;
-        return (
-          <Host colorScheme={scheme} ignoreSafeArea="all" key={option.id} matchContents>
-            <Button
-              modifiers={[
-                selected
-                  ? buttonStyle(hasLiquidGlass() ? "glassProminent" : "borderedProminent")
-                  : buttonStyle(hasLiquidGlass() ? "glass" : "bordered"),
-                buttonBorderShape("capsule"),
-                ...(selected ? [tint(colors.accent)] : []),
-                accessibilityLabel(`${option.label}, ${option.count}`),
-                accessibilityIdentifier(`${props.testID}-${option.id}`),
-                ...(selected ? [accessibilityAddTraits(["isSelected"])] : []),
-              ]}
-              onPress={() => props.onSelect(option.id)}
-            >
-              <HStack spacing={6}>
-                <Text
-                  modifiers={[
-                    font({ textStyle: "subheadline", weight: "medium" }),
-                    foregroundStyle(selected ? colors.sendLabel : colors.textSecondary),
-                  ]}
-                >
-                  {option.label}
-                </Text>
-                {option.count === 0 ? null : (
+      <Host colorScheme={scheme} ignoreSafeArea="all" matchContents>
+        <HStack spacing={space.sm}>
+          {props.options.map((option) => {
+            const selected = option.id === props.selected;
+            return (
+              <Button
+                key={option.id}
+                modifiers={[
+                  selected
+                    ? buttonStyle(glass ? "glassProminent" : "borderedProminent")
+                    : buttonStyle(glass ? "glass" : "bordered"),
+                  buttonBorderShape("capsule"),
+                  ...(selected ? [tint(colors.accent)] : []),
+                  accessibilityLabel(`${option.label}, ${option.count}`),
+                  accessibilityIdentifier(`${props.testID}-${option.id}`),
+                  ...(selected ? [accessibilityAddTraits(["isSelected"])] : []),
+                ]}
+                onPress={() => props.onSelect(option.id)}
+              >
+                <HStack spacing={6}>
                   <Text
                     modifiers={[
-                      font({ textStyle: "subheadline" }),
-                      foregroundStyle(selected ? colors.sendLabel : colors.textTertiary),
+                      font({ textStyle: "subheadline", weight: "medium" }),
+                      foregroundStyle(selected ? colors.sendLabel : colors.textSecondary),
                     ]}
                   >
-                    {String(option.count)}
+                    {option.label}
                   </Text>
-                )}
-              </HStack>
-            </Button>
-          </Host>
-        );
-      })}
+                  {option.count === 0 ? null : (
+                    <Text
+                      modifiers={[
+                        font({ textStyle: "subheadline" }),
+                        foregroundStyle(selected ? colors.sendLabel : colors.textTertiary),
+                      ]}
+                    >
+                      {String(option.count)}
+                    </Text>
+                  )}
+                </HStack>
+              </Button>
+            );
+          })}
+        </HStack>
+      </Host>
     </ChipStrip>
   );
 }

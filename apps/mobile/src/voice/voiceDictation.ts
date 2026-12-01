@@ -60,7 +60,10 @@ export class VoiceDictation {
 
   setReady(ready: boolean): void {
     this.#ready = ready;
-    if (!ready && (this.#phase === "starting" || this.#phase === "recording")) {
+    if (
+      !ready &&
+      (this.#phase === "starting" || this.#phase === "recording" || this.#phase === "transcribing")
+    ) {
       void this.cancel();
     }
     this.#emit();
@@ -72,15 +75,16 @@ export class VoiceDictation {
     if (this.#phase === "idle" && this.view().kind === "idle") return this.#start();
   }
 
-  /** Drops a recording in progress without sending it. */
+  /** Drops a recording or in-flight transcription without appending to the draft. */
   async cancel(): Promise<void> {
-    if (this.#phase === "starting") {
+    if (this.#phase === "starting" || this.#phase === "transcribing") {
       this.#attempt += 1;
       this.#phase = "idle";
       this.#emit();
       return;
     }
     if (this.#phase !== "recording") return;
+    this.#attempt += 1;
     this.#clearTimer();
     this.#phase = "idle";
     this.#emit();
@@ -117,25 +121,30 @@ export class VoiceDictation {
 
   async #finish(): Promise<void> {
     if (this.#phase !== "recording") return;
+    const attempt = this.#attempt;
     this.#clearTimer();
     this.#phase = "transcribing";
     this.#emit();
     let notice: string | undefined;
     try {
       const stopped = await this.#options.recorder.stop();
+      if (attempt !== this.#attempt) return;
       if (stopped.status === "failed") {
         notice = "Could not finish the recording.";
       } else {
         const result = await this.#options.transcribe(stopped.clip);
+        if (attempt !== this.#attempt) return;
         if (result.status === "refused") notice = refusalNotice(result);
         else if (result.text.trim().length === 0) notice = "Nothing was heard in the recording.";
         else this.#options.appendToDraft(result.text);
       }
     } catch {
+      if (attempt !== this.#attempt) return;
       notice = "Could not transcribe the recording.";
     } finally {
       await this.#discard();
     }
+    if (attempt !== this.#attempt) return;
     this.#phase = "idle";
     this.#notice = notice;
     this.#emit();
