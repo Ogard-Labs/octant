@@ -12,7 +12,7 @@ import {
 } from "@octant/contracts";
 import { authenticateRoutePrincipal, authenticateRouteWindowId } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { LiveTasks } from "../providers/outlivingSessions";
 
@@ -200,21 +200,17 @@ async function nativeSessionResponse(
 
 // Shared with the Work session routes, which answer the same origins.
 export function allowedOrigin(origin: string | null): boolean {
-  if (origin === null) return true;
-  try {
-    const url = new URL(origin);
-    return isLoopbackHostname(url.hostname) || url.protocol === "file:";
-  } catch {
-    return false;
-  }
+  return origin === null || isAllowedRendererOrigin(origin);
 }
 export function headers(origin: string | null): Record<string, string> {
   return {
     "content-type": "application/json",
     "cache-control": "no-store",
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-octant-window-capability",
+    ...loopbackCorsHeaders(
+      origin,
+      "GET, POST, OPTIONS",
+      "content-type, x-octant-window-capability",
+    ),
   };
 }
 export function response(body: unknown, status: number, origin: string | null): Response {

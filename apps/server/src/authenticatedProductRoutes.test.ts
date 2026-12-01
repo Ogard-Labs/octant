@@ -1168,3 +1168,32 @@ it("admits only child request reads and responses from the harness session surfa
       classifyProductAction(new Request(`${base}/${suffix}`, { method: "POST" })),
     ).toBeUndefined();
 });
+
+it("maps POST read-only preview routes to preview.open-authorized and leaves GET, text writes, and native handoffs uncatalogued", () => {
+  for (const path of [
+    "/api/preview/open",
+    "/api/preview/refresh",
+    "/api/preview/chunks",
+    "/api/preview/cancel",
+  ]) {
+    expect(
+      classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
+    ).toBe("preview.open-authorized");
+    expect(
+      classifyProductAction(new Request(`https://octant.example${path}`, { method: "GET" })),
+    ).toBeUndefined();
+    expect(
+      classifyProductAction(new Request(`https://octant.example${path}`, { method: "HEAD" })),
+    ).toBeUndefined();
+  }
+  expect(
+    classifyProductAction(
+      new Request("https://octant.example/api/preview/text", { method: "POST" }),
+    ),
+  ).toBeUndefined();
+  expect(
+    classifyProductAction(
+      new Request("https://octant.example/api/preview/handoff", { method: "POST" }),
+    ),
+  ).toBeUndefined();
+});

@@ -159,7 +159,6 @@
     "apps/server/src/hub/departedThreadWindow.ts": 1,
     "apps/server/src/persistence/hostIdentityTransforms.ts": 3,
     "apps/server/src/persistence/shellPersistenceSchema.ts": 6,
-    "apps/server/src/previewRoutes.ts": 1,
     "apps/server/src/shellService.ts": 16,
     "apps/server/src/wiring/agentRuns.ts": 4,
     "apps/server/src/wiring/browser.ts": 1,

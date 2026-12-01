@@ -1030,11 +1030,7 @@ function assembleServices(
     serverProxy: async (request, route, facts) =>
       facts === undefined
         ? protocolReject(403)
-        : auth.handleServerProxy(
-            request,
-            { listenerTrust: "remote", sourceClass: facts.sourceClass, sourceKey: facts.sourceKey },
-            route,
-          ),
+        : auth.handleServerProxy(request, remoteTransportFacts(facts), route),
   });
 
   // Gateway fetch — the only fetch the listener ever calls. It checks the
@@ -1263,12 +1259,7 @@ async function handlePreAuthRoute(
   // facts before dispatch. But handlePreAuthRoute may be called directly in
   // tests; fail closed if facts are missing.
   if (facts === undefined) return protocolReject(403);
-  const transport: RequestTransportFacts = {
-    listenerTrust: "remote",
-    sourceClass: facts.sourceClass,
-    sourceKey: facts.sourceKey,
-  };
-  return auth.handlePreAuthRoute(request, route, transport);
+  return auth.handlePreAuthRoute(request, route, remoteTransportFacts(facts));
 }
 
 /**
@@ -1284,17 +1275,20 @@ async function handleAuthenticatedRoute(
 ): Promise<Response> {
   // A7: fail closed if facts are missing.
   if (facts === undefined) return protocolReject(403);
-  const transport: RequestTransportFacts = {
+  return auth.handleAuthenticated(request, remoteTransportFacts(facts), route);
+}
+
+function remoteTransportFacts(facts: RemoteRouteFacts): RequestTransportFacts {
+  return {
     listenerTrust: "remote",
     sourceClass: facts.sourceClass,
     sourceKey: facts.sourceKey,
     // A relayed request names the device whose tunnel carried it; anything
-    // else that came through a relay fails closed in the session check.
+    // else that came through a relay fails closed in the device-binding check.
     ...(facts.relayed === true
       ? { relayedDeviceFingerprint: facts.relayedDeviceFingerprint ?? "" }
       : {}),
   };
-  return auth.handleAuthenticated(request, transport, route);
 }
 
 function deriveIdentity(config: RemoteGatewayConfig, hostId: StableHostId): GatewayIdentity {

@@ -10,7 +10,7 @@ import { principalActsAsHostPerson } from "../clientPrincipal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { TodoStore } from "./todoStore";
 import type { MachineChangeFeed } from "../machineChangeFeed";
@@ -31,11 +31,7 @@ export const TODO_COMMAND_PATH = "/api/todos/commands";
 export const TODO_LIST_HOST_PATH = "/api/todos/list-host";
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(body: unknown, status: number, origin: string | null): Response {
@@ -82,7 +78,10 @@ export function createTodoRouteHandler(dependencies: TodoRouteDependencies) {
       return undefined;
     }
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return json({ error: "To-do requests must use loopback." }, 400, null);
     }
     if (request.method === "OPTIONS") {

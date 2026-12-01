@@ -158,6 +158,7 @@ export async function sendHubLinkRequest(input: {
   readonly now: number;
   /** For a request whose answer waits on another request of the receiver's own; absent, eight seconds. */
   readonly timeoutMs?: number;
+  /** Optional caller cancellation signal (for example shutdown or watcher close). */
   readonly signal?: AbortSignal;
   /** For a route whose answer may pass the transport's usual 256 KiB. */
   readonly maxResponseBytes?: number;

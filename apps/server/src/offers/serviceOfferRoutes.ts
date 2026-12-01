@@ -18,7 +18,7 @@ import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrinci
 import { unavailableImageModel } from "../image/imageOfferDecisionRules";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import { resolveServiceOfferDecision, type ServiceOfferRules } from "./serviceOfferDecision";
 import type { ServiceOfferService } from "./serviceOfferService";
@@ -52,13 +52,18 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
     const origin = request.headers.get("origin");
     const headers = {
       "cache-control": "no-store",
-      ...(origin === null ? {} : { "access-control-allow-origin": origin, vary: "Origin" }),
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(
+        origin,
+        "GET, POST, OPTIONS",
+        "content-type, x-octant-window-capability",
+      ),
     };
     const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
     const fail = (error: string, status: number) => reply({ error }, status);
-    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isLoopbackOrigin(origin))) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return Response.json({ error: "Offer API requests must use loopback." }, { status: 400 });
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
@@ -196,18 +201,6 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
 
 function isImageOffer(offer: ServiceOffer): boolean {
   return offer.kind === "generate" || offer.kind === "save";
-}
-
-function isLoopbackOrigin(origin: string): boolean {
-  try {
-    const url = new URL(origin);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      (url.hostname === "127.0.0.1" || url.hostname === "localhost")
-    );
-  } catch {
-    return false;
-  }
 }
 
 async function readDecision(request: Request) {

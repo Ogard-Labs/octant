@@ -7,7 +7,7 @@ import {
   type PersonMemoryView,
 } from "@octant/contracts/person-memory";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { PersonMemoryStore } from "./personMemoryStore";
 
@@ -18,11 +18,7 @@ export const PERSON_MEMORY_PATH = "/api/person-memory";
 export const PERSON_MEMORY_COMMAND_PATH = "/api/person-memory/commands";
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(body: unknown, status: number, origin: string | null): Response {
@@ -55,7 +51,10 @@ export function createPersonMemoryRouteHandler(dependencies: PersonMemoryRouteDe
       return undefined;
     }
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return json({ error: "Memory requests must use loopback." }, 400, null);
     }
     if (request.method === "OPTIONS") {

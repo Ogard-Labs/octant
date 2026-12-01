@@ -435,7 +435,7 @@ export class HubWebhookService {
       const spoke = String(queued.spokeMemberId);
       const endpoint = `${spoke}|${String(queued.envelope.endpointId)}`;
       if (unreachable.has(spoke) || paused.has(spoke) || busy.has(endpoint)) continue;
-      const result = await this.#options.send(spoke, queued.envelope);
+      const result = await this.#options.send(spoke, queued.envelope).catch(() => undefined);
       if (result === undefined) {
         unreachable.add(spoke);
         continue;
@@ -454,7 +454,7 @@ export class HubWebhookService {
       this.#remove(queued);
       this.#count(result.status === "refused" ? "refused" : "forwarded");
     }
-    for (const spoke of unreachable) await this.#wake(spoke);
+    for (const spoke of unreachable) await this.#wake(spoke).catch(() => undefined);
   }
 
   /**

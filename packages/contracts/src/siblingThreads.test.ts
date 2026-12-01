@@ -12,7 +12,12 @@ import {
   decodeSiblingThreadsToolInput,
   decodeSiblingThreadsToolResult,
 } from "./siblingThreads";
-import { decodeHubThreadsReadPayload, decodePeerThreadStateResponse } from "./hubPeerThreads";
+import {
+  decodeHubThreadsReadPayload,
+  decodePeerThreadReadResponse,
+  decodePeerThreadStateResponse,
+  decodePeerThreadsListResponse,
+} from "./hubPeerThreads";
 
 const reference = "c0000000-0000-4000-8000-000000000002@a0000000-0000-4000-8000-000000000001";
 const row = {
@@ -224,5 +229,40 @@ describe("the sibling threads contract", () => {
         doneAt: "2026-10-16T09:30:00.000Z",
       }),
     ).toMatchObject({ state: "done", doneAt: "2026-10-16T09:30:00.000Z" });
+  });
+
+  it("decodes optional mode and hasCompletedTurn on rows and tolerates newer optional fields in peer thread answers", () => {
+    const remoteRef = `${reference}@d0000000-0000-4000-8000-000000000009`;
+    const listed = decodePeerThreadsListResponse({
+      threads: [
+        {
+          ...row,
+          reference: remoteRef,
+          mode: "code",
+          hasCompletedTurn: false,
+          futureRowField: "from-newer-peer",
+        },
+      ],
+      truncated: false,
+      futureListField: true,
+    });
+    expect(listed.threads[0]?.mode).toBe("code");
+    expect(listed.threads[0]?.hasCompletedTurn).toBe(false);
+
+    const read = decodePeerThreadReadResponse({
+      reference: remoteRef,
+      title: "Fix the flaky upload test",
+      state: "idle",
+      transcript: [],
+      truncated: false,
+      futureReadField: 42,
+    });
+    expect(read.state).toBe("idle");
+
+    const state = decodePeerThreadStateResponse({
+      state: "working",
+      futureStateField: { nested: true },
+    });
+    expect(state.state).toBe("working");
   });
 });

@@ -56,6 +56,7 @@ import {
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
   listRemoteFinishWaitTargets,
+  mergeFinishWaitTargetCandidates,
   readRemoteFinishWaitTarget,
   REMOTE_FINISH_WAIT_UNREACHABLE_MESSAGE,
 } from "../automation/automationThreadFinishRemote";
@@ -627,9 +628,8 @@ export function wireAutomation(deps: AutomationDependencies) {
       remote === undefined
         ? { targets: [], remoteMembers: [] }
         : await listRemoteFinishWaitTargets(remote);
-    const localBudget = Math.max(0, 200 - remoteListed.targets.length);
     return {
-      targets: [...candidates.slice(0, localBudget), ...remoteListed.targets].slice(0, 200),
+      targets: mergeFinishWaitTargetCandidates(candidates, remoteListed.targets),
       remoteMembers: remoteListed.remoteMembers,
     };
   };

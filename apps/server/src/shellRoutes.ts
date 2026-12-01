@@ -309,6 +309,25 @@ function corsHeaders(origin: string | null): Headers {
   return headers;
 }
 
+/**
+ * Build loopback CORS headers, emitting `access-control-allow-origin` only
+ * when `origin` is accepted by `isAllowedRendererOrigin` (never reflecting
+ * arbitrary external origins or emitting an empty header value).
+ */
+export function loopbackCorsHeaders(
+  origin: string | null,
+  methods: string,
+  headers: string,
+): Record<string, string> {
+  return {
+    ...(origin !== null && isAllowedRendererOrigin(origin)
+      ? { "access-control-allow-origin": origin, vary: "Origin" }
+      : {}),
+    "access-control-allow-methods": methods,
+    "access-control-allow-headers": headers,
+  };
+}
+
 async function hasUnexpectedBody(request: Request): Promise<boolean> {
   if (request.body === null) return false;
   return (await request.text()).length > 0;

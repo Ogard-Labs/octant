@@ -12,6 +12,7 @@ import {
   buildRemoteChallengeProofPayload,
   buildRemoteKeyRotationProofPayload,
   buildRemoteRequestProofPayload,
+  buildRemoteServerProxySessionProofPayload,
   buildRemoteSessionMetadataPayload,
   canonicalizeRemotePathQuery,
   sessionExpiry,
@@ -30,9 +31,13 @@ import {
 } from "../remoteRoutePolicy";
 import { canonicalDeviceKeyFacts } from "./deviceKeyFacts";
 import { createRemoteRequestRegistry, type RemoteRequestRegistry } from "./remoteRequestRegistry";
-import { RemoteServerProxySessions } from "./remoteServerProxySessions";
+import {
+  REMOTE_SERVER_PROXY_SESSION_COOKIE,
+  RemoteServerProxySessions,
+} from "./remoteServerProxySessions";
 import {
   createRemoteHttpAuthentication,
+  REMOTE_SERVER_PROXY_ROUTE_IDS,
   REMOTE_SESSION_COOKIE,
   type RemoteHttpAuthentication,
   type RemoteClientPrincipalHandoff,
@@ -686,6 +691,140 @@ describe("remote HTTP authentication boundary", () => {
       ).status,
     ).toBe(200);
     connection.close();
+  });
+
+  it("refuses pre-auth challenges, sessions, and server proxy routes through another device's relay tunnel", async () => {
+    const { service, privateKey, connection } = setup();
+    const sessions = new RemoteServerProxySessions({
+      proofs: service,
+      now: () => now,
+      onSessionEnded: () => undefined,
+    });
+    const grantsOpen = vi.fn(async () => ({ kind: "unavailable" as const }));
+    const auth = createRemoteHttpAuthentication({
+      proofService: service,
+      signNegotiationMetadata: (payload) =>
+        createHash("sha256").update(payload, "utf8").digest("hex"),
+      pairedDeviceKeyFingerprint: (id) => (id === deviceId ? "f".repeat(64) : undefined),
+      deviceAdmittedBy: () => "host-person",
+      serverProxy: {
+        sessions,
+        grants: { open: grantsOpen, relay: vi.fn(), relayUpgrade: vi.fn() },
+      },
+    });
+    const proxySessionRoute: RemoteRouteDefinition = {
+      ...sessionRoute,
+      id: "remote-auth-server-proxy-session",
+      match: { kind: "exact", path: "/api/remote/auth/server-proxy-session" },
+    };
+    const proxyGrantsRoute: RemoteRouteDefinition = {
+      ...sessionRoute,
+      id: REMOTE_SERVER_PROXY_ROUTE_IDS.grants,
+      surface: "server-proxy",
+      match: { kind: "exact", path: "/api/server-proxy/grants" },
+    };
+    const otherRelay = { ...transport, relayedDeviceFingerprint: "e".repeat(64) };
+    const ownRelay = { ...transport, relayedDeviceFingerprint: "f".repeat(64) };
+
+    try {
+      // Challenge for device B over device A's relay tunnel is refused.
+      const wrongChallenge = await auth.handlePreAuthRoute(
+        jsonPost("/api/remote/auth/challenge", { hostId, deviceId, credentialGeneration: 1 }),
+        challengeRoute,
+        otherRelay,
+      );
+      expect(wrongChallenge?.status).toBe(403);
+
+      // Challenge over device B's own relay tunnel succeeds.
+      const ownChallenge = await auth.handlePreAuthRoute(
+        jsonPost("/api/remote/auth/challenge", { hostId, deviceId, credentialGeneration: 1 }),
+        challengeRoute,
+        ownRelay,
+      );
+      expect(ownChallenge?.status).toBe(200);
+      const challenge = (await ownChallenge?.json()) as Record<string, string | number>;
+      const sessionFacts = {
+        ...negotiation,
+        ...sessionExpiry(Date.parse(challenge.issuedAt as string)),
+      };
+      const productSignature = clientSign(
+        privateKey,
+        buildRemoteChallengeProofPayload({ challenge: challenge as never, sessionFacts }),
+      );
+      const proxySignature = clientSign(
+        privateKey,
+        buildRemoteServerProxySessionProofPayload({ challenge: challenge as never, sessionFacts }),
+      );
+
+      // Product session minting over device A's relay tunnel is refused.
+      const wrongSession = await auth.handlePreAuthRoute(
+        jsonPost("/api/remote/auth/session", { ...challenge, signature: productSignature }),
+        sessionRoute,
+        otherRelay,
+      );
+      expect(wrongSession?.status).toBe(403);
+      expect(wrongSession?.headers.get("set-cookie")).toBeNull();
+
+      // Server proxy session minting over device A's relay tunnel is refused.
+      const wrongProxySession = await auth.handlePreAuthRoute(
+        jsonPost("/api/remote/auth/server-proxy-session", {
+          ...challenge,
+          signature: proxySignature,
+        }),
+        proxySessionRoute,
+        otherRelay,
+      );
+      expect(wrongProxySession?.status).toBe(403);
+      expect(wrongProxySession?.headers.get("set-cookie")).toBeNull();
+
+      // Server proxy session minting over device B's own relay tunnel succeeds.
+      const ownProxySession = await auth.handlePreAuthRoute(
+        jsonPost("/api/remote/auth/server-proxy-session", {
+          ...challenge,
+          signature: proxySignature,
+        }),
+        proxySessionRoute,
+        ownRelay,
+      );
+      expect(ownProxySession?.status).toBe(200);
+      const proxyCookie = ownProxySession?.headers.get("set-cookie") ?? "";
+      const proxySessionId = new RegExp(`${REMOTE_SERVER_PROXY_SESSION_COOKIE}=([^;]+)`).exec(
+        proxyCookie,
+      )?.[1];
+      const proxyBody = (await ownProxySession?.json()) as { csrfToken: string };
+      expect(proxySessionId).toBeDefined();
+
+      // Using that server proxy session over device A's relay tunnel is refused.
+      const proxyReq = (nonce: string) =>
+        productRequest(
+          { sessionId: proxySessionId as string, csrfToken: proxyBody.csrfToken },
+          privateKey,
+          {
+            method: "POST",
+            target: "/api/server-proxy/grants",
+            body: JSON.stringify({ kind: "port", port: 3000 }),
+            cookie: `${REMOTE_SERVER_PROXY_SESSION_COOKIE}=${proxySessionId}`,
+            nonce,
+          },
+        );
+      const wrongProxy = await auth.handleServerProxy(
+        proxyReq("nonce_wrong_proxy_123456"),
+        otherRelay,
+        proxyGrantsRoute,
+      );
+      expect(wrongProxy.status).toBe(403);
+      expect(grantsOpen).not.toHaveBeenCalled();
+
+      // Using that server proxy session over its own relay tunnel passes binding.
+      const ownProxy = await auth.handleServerProxy(
+        proxyReq("nonce_own_proxy_12345678"),
+        ownRelay,
+        proxyGrantsRoute,
+      );
+      expect(ownProxy.status).not.toBe(403);
+    } finally {
+      connection.close();
+    }
   });
 
   it("authenticates a signed read and hands a strict remote principal to dispatch", async () => {

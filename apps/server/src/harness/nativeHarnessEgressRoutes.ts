@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type {
   ToolEgressAnswerOutcome,
@@ -34,11 +34,7 @@ export interface NativeHarnessEgressRouteDependencies {
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(data: unknown, status: number, origin: string | null): Response {
@@ -67,7 +63,10 @@ export function createNativeHarnessEgressRouteHandler(
     const url = new URL(request.url);
     if (!url.pathname.startsWith(PREFIX)) return undefined;
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return failure("Tool egress requests must use loopback.", 400, null);
     }
     if (request.method === "OPTIONS") {

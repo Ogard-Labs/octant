@@ -3,7 +3,7 @@ import type { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import type { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import type { NavigatorProposalService } from "./navigatorProposalService";
 import { authenticateRouteWindowId } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import {
   NavigatorAssistantServiceError,
@@ -23,11 +23,7 @@ const FOLLOWED_PATH = "/api/navigator-assistant/followed";
 const CLEAR_FOLLOWED_PATH = "/api/navigator-assistant/followed/clear";
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(data: unknown, status: number, origin: string | null): Response {
@@ -80,7 +76,10 @@ export function createNavigatorAssistantRouteHandler(
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/navigator-assistant")) return undefined;
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return json({ error: "Navigator API requests must use loopback." }, 400, null);
     }
     if (request.method === "OPTIONS") {

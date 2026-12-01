@@ -459,4 +459,60 @@ describe("webhook receipt on the hub", () => {
       expect(service.status().queued).toBe(2);
     });
   });
+
+  it("keeps delivering to other spokes and waking unreachable ones when one spoke transport rejects", async () => {
+    const OTHER_SPOKE = "44444444-4444-4444-8444-444444444444" as HubMemberId;
+    const OTHER_ENDPOINT = "DDDDDDDDDDDDDDDDDDDDDD" as WebhookEndpointId;
+    const forwarded: string[] = [];
+    const woken: string[] = [];
+    const identity = hubIdentity();
+    const service = new HubWebhookService({
+      state: memoryState(),
+      identity: () => identity,
+      hubMemberId: () => HUB,
+      serving: () => true,
+      send: async (spoke, envelope) => {
+        if (spoke === String(SPOKE)) throw new Error("socket reset");
+        forwarded.push(envelope.deliveryId);
+        return { status: "accepted" };
+      },
+      wake: async (memberId) => void woken.push(memberId),
+      record: () => undefined,
+      now: () => NOW,
+    });
+    const secretA = mintWebhookSecret();
+    const secretB = mintWebhookSecret();
+    const key = service.sealingKey();
+    for (const [owner, endpointId, secret] of [
+      [SPOKE, ENDPOINT, secretA],
+      [OTHER_SPOKE, OTHER_ENDPOINT, secretB],
+    ] as const) {
+      service.receiveEndpoints(owner, {
+        endpoints: [
+          {
+            endpointId,
+            spokeMemberId: owner,
+            scheme: "standard-webhooks",
+            sealedSecrets: [
+              sealWebhookSecret({
+                secret,
+                endpointId,
+                recipientMemberId: HUB as HubMemberId,
+                recipientPublicKey: key.sealingPublicKey,
+              }),
+            ],
+          },
+        ],
+      });
+    }
+    await service.handle(delivery({ secret: secretA, id: "msg_a", timestampMs: NOW }));
+    await service.tick();
+    await service.handle(
+      delivery({ secret: secretB, id: "msg_b", timestampMs: NOW, endpointId: OTHER_ENDPOINT }),
+    );
+    await expect(service.tick()).resolves.toBeUndefined();
+    expect(forwarded).toEqual(["msg_b"]);
+    expect(woken).toEqual([SPOKE]);
+    expect(service.status().queued).toBe(1);
+  });
 });

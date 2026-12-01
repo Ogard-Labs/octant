@@ -265,9 +265,14 @@ export function createPeerThreadsHostPort(
         if (!projectIds.has(String(thread.projectId))) continue;
         const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
         const activeRow = rowByThreadId.get(String(thread.id));
+        const hasCompletedTurn =
+          latestCompletedCodeTurn(deps.code.runtimeWorks(thread.id)).lastCompletedTurnId !==
+          undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
+          mode: "code",
+          hasCompletedTurn,
           title: thread.title,
           state,
           stateChangedAt: decodeUtcTimestamp(stateChangedAt),
@@ -287,9 +292,14 @@ export function createPeerThreadsHostPort(
         if (!projectIds.has(String(thread.projectId))) continue;
         const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
         const activeRow = rowByThreadId.get(String(thread.id));
+        const hasCompletedTurn =
+          latestCompletedWorkTurn(deps.work.turnUpdates(thread.id)).lastCompletedTurnId !==
+          undefined;
         rows.push({
           threadId: decodeSiblingThreadId(String(thread.id)),
           projectId: thread.projectId,
+          mode: "work",
+          hasCompletedTurn,
           title: thread.title,
           state,
           stateChangedAt: decodeUtcTimestamp(stateChangedAt),

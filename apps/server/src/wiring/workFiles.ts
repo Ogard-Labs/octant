@@ -1,4 +1,5 @@
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeCodeThreadId,
   IMAGE_LIBRARY_SCOPE_ID,
@@ -406,18 +407,27 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     service: previewService,
     windowAuthorityStore,
     projects: projectService,
-    activeContextResolver: (windowId: WindowId) =>
-      resolvePreviewActiveContext(shellService.bootstrap(windowId)),
+    activeContextResolver: (
+      windowId: WindowId,
+      target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId">,
+    ) => resolvePreviewActiveContext(shellService.bootstrap(windowId), target),
     // Plan mode is a Code-thread execution policy: hide and server-enforce
     // every host handoff flag for plan-mode threads so Finder reveal,
     // Quick Look, and open-external can never be commanded from a read-only
     // thread even when a renderer capability flag slipped through.
-    postureResolver: (windowId: WindowId, _projectId: ProjectId): PreviewPosture => {
-      const activeContext = resolvePreviewActiveContext(shellService.bootstrap(windowId));
-      if (activeContext.mode !== "code" || activeContext.activeThreadId === undefined) {
+    postureResolver: (
+      windowId: WindowId,
+      projectId: ProjectId,
+      resolvedThreadId?: ReturnType<typeof decodeCodeThreadId>,
+    ): PreviewPosture => {
+      const activeContext = resolvePreviewActiveContext(shellService.bootstrap(windowId), {
+        projectId,
+      });
+      const threadId = resolvedThreadId ?? activeContext.activeThreadId;
+      if (activeContext.mode !== "code" || threadId === undefined) {
         return "approval-gated";
       }
-      const thread = persistence.readCodeThread(activeContext.activeThreadId);
+      const thread = persistence.readCodeThread(threadId);
       if (thread === undefined) return "approval-gated";
       if (thread.executionPolicy === "plan") return "plan";
       if (thread.executionPolicy === "full-access") return "full";

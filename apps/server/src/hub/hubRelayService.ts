@@ -30,6 +30,7 @@ import {
   WebSocketEndpoint,
   isWebSocketKey,
   webSocketAcceptFor,
+  type WebSocketLivenessOptions,
   type WebSocketMessage,
 } from "../webSocketRelay";
 import { publicKeyFingerprint, verifySignature } from "./hubCrypto";
@@ -37,6 +38,8 @@ import { hubPublicOrigin } from "./hubPublicOrigin";
 import type { HubRelayHubState, HubState, HubStatePort } from "./hubStateStore";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
+/** Admission is a short signed JSON message; keep pre-admission frames tiny until verified. */
+export const RELAY_ADMISSION_MAX_MESSAGE_BYTES = 4 * 1024;
 /** One relayed message is one TLS record or a few; far above that is not a device. */
 export const RELAY_MAX_MESSAGE_BYTES = 1024 * 1024;
 const ADMISSION_TIMEOUT_MS = 10_000;
@@ -69,6 +72,7 @@ export interface HubRelayServiceOptions {
   readonly address?: () => RelayAddress | undefined;
   readonly maxTunnels?: number;
   readonly admissionTimeoutMs?: number;
+  readonly liveness?: WebSocketLivenessOptions;
 }
 
 export interface HubRelayStatus {
@@ -235,7 +239,10 @@ export class HubRelayService {
       refuseUpgrade(socket, "400 Bad Request");
       return;
     }
-    if (this.#tunnels >= (this.#options.maxTunnels ?? PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS)) {
+    const maxTunnels = this.#options.maxTunnels ?? PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS;
+    // Count pending admitting sockets alongside carrying tunnels so unauthenticated
+    // upgrades cannot pile up past the tunnel cap.
+    if (this.#tunnels >= maxTunnels || this.#open.size >= maxTunnels) {
       refuseUpgrade(socket, "503 Service Unavailable");
       return;
     }
@@ -252,12 +259,13 @@ export class HubRelayService {
     const transport = socket as Duplex & {
       setTimeout(timeout: number): unknown;
       setNoDelay(noDelay?: boolean): unknown;
+      setKeepAlive?(enable?: boolean, initialDelay?: number): unknown;
     };
     if (typeof transport.setTimeout !== "function") {
       socket.destroy();
       return;
     }
-    const device = new WebSocketEndpoint(transport, "server", RELAY_MAX_MESSAGE_BYTES);
+    const device = new WebSocketEndpoint(transport, "server", RELAY_ADMISSION_MAX_MESSAGE_BYTES);
     const challenge = randomBytes(32).toString("base64url");
     const hubMemberId = this.#options.hubMemberId();
     let phase: "admitting" | "opening" | "carrying" | "ended" = "admitting";
@@ -289,44 +297,51 @@ export class HubRelayService {
           }
           if (phase !== "admitting") return;
           phase = "opening";
-          void this.#admit(message, challenge, hubMemberId).then(async (admitted) => {
-            if (phase !== "opening") return;
-            if (admitted === undefined) {
-              end(RELAY_REFUSED_CLOSE_CODE, "refused");
-              return;
-            }
-            if (this.#tunnels >= (this.#options.maxTunnels ?? PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS)) {
-              end(RELAY_UNAVAILABLE_CLOSE_CODE, "busy");
-              return;
-            }
-            this.#tunnels += 1;
-            counted = true;
-            open.carries = {
-              target: String(admitted.targetMemberId),
-              fingerprint: admitted.fingerprint,
-            };
-            const far = await this.#options
-              .openTunnel(String(admitted.targetMemberId), admitted.fingerprint)
-              .catch(() => undefined);
-            if (far === undefined || phase !== "opening") {
-              far?.endpoint.close(1000, "");
-              end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
-              return;
-            }
-            host = far.endpoint;
-            clearTimeout(timer);
-            phase = "carrying";
-            far.endpoint.start(
-              {
-                message: (inner: WebSocketMessage) => {
-                  if (!inner.text) device.send(inner);
+          void this.#admit(message, challenge, hubMemberId)
+            .then(async (admitted) => {
+              if (phase !== "opening") return;
+              if (admitted === undefined) {
+                end(RELAY_REFUSED_CLOSE_CODE, "refused");
+                return;
+              }
+              if (this.#tunnels >= maxTunnels) {
+                end(RELAY_UNAVAILABLE_CLOSE_CODE, "busy");
+                return;
+              }
+              this.#tunnels += 1;
+              counted = true;
+              open.carries = {
+                target: String(admitted.targetMemberId),
+                fingerprint: admitted.fingerprint,
+              };
+              const far = await this.#options
+                .openTunnel(String(admitted.targetMemberId), admitted.fingerprint)
+                .catch(() => undefined);
+              if (far === undefined || phase !== "opening") {
+                far?.endpoint.close(1000, "");
+                end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
+                return;
+              }
+              host = far.endpoint;
+              clearTimeout(timer);
+              device.setMaxMessageBytes(RELAY_MAX_MESSAGE_BYTES);
+              phase = "carrying";
+              far.endpoint.start(
+                {
+                  message: (inner: WebSocketMessage) => {
+                    if (!inner.text) device.send(inner);
+                  },
+                  closed: () => end(1000, ""),
                 },
-                closed: () => end(1000, ""),
-              },
-              far.head,
-            );
-            device.send({ text: true, data: Buffer.from(RELAY_OPENED_MESSAGE) });
-          });
+                far.head,
+              );
+              device.enableLiveness(this.#options.liveness);
+              far.endpoint.enableLiveness(this.#options.liveness);
+              device.send({ text: true, data: Buffer.from(RELAY_OPENED_MESSAGE) });
+            })
+            .catch(() => {
+              end(RELAY_UNAVAILABLE_CLOSE_CODE, "unavailable");
+            });
         },
         closed: () => end(1000, ""),
       },

@@ -1021,9 +1021,17 @@ describe("cross-host thread finish waits over a hub", () => {
       return res.body.automation.id;
     };
 
-    // Case 1: Deleted remote thread -> unavailable, never fires.
+    // Case 1: Deleted remote thread -> holds for grace polls, then unavailable, never fires.
     const waitDeleted = await armWait("After deleted thread");
     remoteThread.deleted = true;
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
+    expect(autoA.projection.getFinishWait(waitDeleted)?.state).toBe("armed");
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
+    expect(autoA.projection.getFinishWait(waitDeleted)?.state).toBe("armed");
     const deletedSummary = await autoA.watcher.reconcileRemote({ force: true });
     expect(deletedSummary.unavailableAutomationIds).toEqual([waitDeleted]);
     expect(autoA.projection.getFinishWait(waitDeleted)?.state).toBe("unavailable");
@@ -1031,7 +1039,7 @@ describe("cross-host thread finish waits over a hub", () => {
       "The waited-on thread cannot be checked.",
     );
 
-    // Restore thread, arm Case 2: Revoked readThreads grant -> unavailable, never fires.
+    // Restore thread, arm Case 2: Revoked readThreads grant -> unavailable after grace polls, never fires.
     remoteThread.deleted = false;
     const waitRevoked = await armWait("After revoked grant");
     expect(
@@ -1040,11 +1048,17 @@ describe("cross-host thread finish waits over a hub", () => {
         { kind: "local-window" },
       ).status,
     ).toBe("changed");
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
     const revokedSummary = await autoA.watcher.reconcileRemote({ force: true });
     expect(revokedSummary.unavailableAutomationIds).toEqual([waitRevoked]);
     expect(autoA.projection.getFinishWait(waitRevoked)?.state).toBe("unavailable");
 
-    // Restore grant, arm Case 3: Removed hub member -> unavailable, never fires.
+    // Restore grant, arm Case 3: Removed hub member -> unavailable after grace polls, never fires.
     expect(
       spokeB.spoke.setPeerReadThreads(
         { memberId: spokeA.hostId, projects: [REMOTE_PROJECT], depth: "status" },
@@ -1060,6 +1074,12 @@ describe("cross-host thread finish waits over a hub", () => {
       if (heldA.membership !== "member") throw new Error("wait");
       expect(heldA.acceptedMemberIds).not.toContain(spokeB.hostId);
     });
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
+    expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
+      [],
+    );
     const removedSummary = await autoA.watcher.reconcileRemote({ force: true });
     expect(removedSummary.unavailableAutomationIds).toEqual([waitRemoved]);
     expect(autoA.projection.getFinishWait(waitRemoved)?.state).toBe("unavailable");
@@ -1553,5 +1573,134 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(doneSummary.firedRunIds).toHaveLength(1);
     expect(doneSummary.missedAutomationIds).toEqual([]);
     expect(spokeAuto.projection.getFinishWait(doneAutoId)?.state).toBe("fired");
+  });
+
+  it("recovers from transient remote unavailable glitches within the grace window and aborts in-flight remote fetches on close", async () => {
+    const network = new HubTestNetwork();
+    const hubThread: MutableRemoteThreadState = {
+      deleted: false,
+      state: {
+        state: "working",
+        lastCompletedTurnId: BASELINE_TURN_ID,
+        lastCompletedTurnAt: "2026-11-29T11:55:00.000Z",
+      },
+    };
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.64.15.1",
+      network,
+      peerThreadsHost: fakeRemoteHost(hubThread),
+      cleanups,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const spoke = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.15.2",
+      network,
+      cleanups,
+    });
+    await joinSpoke(hub, spoke);
+    expect(
+      hub.hub.setReadThreads(
+        { projects: [REMOTE_PROJECT], depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+
+    const spokeAuto = attachAutomationSide(spoke);
+    const armRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: FOLLOW_UP_THREAD,
+        mode: "work",
+        projectId: FOLLOW_UP_PROJECT,
+        taskPrompt: "Recover after transient lookup glitch.",
+        targetThreadId: String(REMOTE_THREAD),
+        targetMode: "code",
+        targetProjectId: String(REMOTE_PROJECT),
+        targetMemberId: hub.hostId,
+        condition: "turn-finished",
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(armRes.body.kind).toBe("automation-created");
+    if (armRes.body.kind !== "automation-created") throw new Error("expected created");
+    const waitId = armRes.body.automation.id;
+
+    // Two transient unavailable glitches leave the wait armed.
+    hubThread.deleted = true;
+    expect(
+      (await spokeAuto.watcher.reconcileRemote({ force: true })).unavailableAutomationIds,
+    ).toEqual([]);
+    expect(
+      (await spokeAuto.watcher.reconcileRemote({ force: true })).unavailableAutomationIds,
+    ).toEqual([]);
+    expect(spokeAuto.projection.getFinishWait(waitId)?.state).toBe("armed");
+
+    // Once the transient glitch clears and the thread finishes, the wait fires cleanly.
+    hubThread.deleted = false;
+    hubThread.state = {
+      state: "idle",
+      lastCompletedTurnId: FINISHING_TURN_ID,
+      lastCompletedTurnAt: "2026-11-29T12:02:00.000Z",
+    };
+    spokeAuto.setClock("2026-11-29T12:02:30.000Z");
+    const recovered = await spokeAuto.watcher.reconcileRemote({ force: true });
+    await spokeAuto.flushDispatches();
+    expect(recovered.firedRunIds).toHaveLength(1);
+    expect(spokeAuto.projection.getFinishWait(waitId)?.state).toBe("fired");
+
+    // Arm a second wait and verify watcher.close() aborts an in-flight remote fetch via AbortSignal.
+    hubThread.state = {
+      state: "working",
+      lastCompletedTurnId: FINISHING_TURN_ID,
+      lastCompletedTurnAt: "2026-11-29T12:02:00.000Z",
+    };
+    const abortWaitRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: FOLLOW_UP_THREAD,
+        mode: "work",
+        projectId: FOLLOW_UP_PROJECT,
+        taskPrompt: "Wait cancelled by host shutdown.",
+        targetThreadId: String(REMOTE_THREAD),
+        targetMode: "code",
+        targetProjectId: String(REMOTE_PROJECT),
+        targetMemberId: hub.hostId,
+        condition: "turn-finished",
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(abortWaitRes.body.kind).toBe("automation-created");
+    if (abortWaitRes.body.kind !== "automation-created") throw new Error("expected created");
+
+    let observedSignal: AbortSignal | undefined;
+    let pollStarted: (() => void) | undefined;
+    const pollStartedPromise = new Promise<void>((resolve) => {
+      pollStarted = resolve;
+    });
+    const abortWatcher = spokeAuto.makeWatcher(spokeAuto.projection, {
+      readRemoteTarget: (input) => {
+        observedSignal = input.signal;
+        pollStarted?.();
+        return new Promise((resolve, reject) => {
+          input.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+            once: true,
+          });
+          // Never resolves unless aborted.
+          void resolve;
+        });
+      },
+    });
+    const inFlight = abortWatcher.reconcileRemote({ force: true });
+    await pollStartedPromise;
+    expect(observedSignal?.aborted).toBe(false);
+    abortWatcher.close();
+    expect(observedSignal?.aborted).toBe(true);
+    const closedSummary = await inFlight;
+    expect(closedSummary.firedRunIds).toEqual([]);
+    expect(closedSummary.unavailableAutomationIds).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import type { HostResourceSnapshot } from "@octant/contracts";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ServerResourceRead } from "./serverResources";
 
@@ -30,13 +30,12 @@ export function createServerResourceRoutes(dependencies: ServerResourceRouteDepe
     const headers = {
       "content-type": "application/json",
       "cache-control": "no-store",
-      "access-control-allow-origin": origin ?? "",
-      "access-control-allow-methods": "GET, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(origin, "GET, OPTIONS", "content-type, x-octant-window-capability"),
     };
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers });
-    if (!isLoopbackHostname(url.hostname)) return json({ error: "Loopback required." }, 400);
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
+      return json({ error: "Loopback required." }, 400);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
     try {

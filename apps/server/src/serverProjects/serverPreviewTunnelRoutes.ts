@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ServerPreviewTunnels } from "./serverPreviewTunnel";
 import type { ServerProjectListenerRead } from "./serverProjectListeners";
@@ -27,16 +27,20 @@ export function createServerPreviewTunnelRoutes(dependencies: {
     const url = new URL(request.url);
     if (url.pathname !== PATH && url.pathname !== FORWARD_PATH && url.pathname !== LISTENERS_PATH)
       return undefined;
+    const origin = request.headers.get("origin");
     const headers = {
       "content-type": "application/json",
       "cache-control": "no-store",
-      "access-control-allow-origin": request.headers.get("origin") ?? "",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(
+        origin,
+        "GET, POST, OPTIONS",
+        "content-type, x-octant-window-capability",
+      ),
     };
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers });
-    if (!isLoopbackHostname(url.hostname)) return json({ error: "Loopback required." }, 400);
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
+      return json({ error: "Loopback required." }, 400);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method !== "GET" && request.method !== "POST")
       return json({ error: "Method not allowed." }, 405);

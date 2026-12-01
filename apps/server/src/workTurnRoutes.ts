@@ -121,7 +121,7 @@ export interface WorkTurnRouteDependencies {
   readonly maxJsonBodySize?: number;
   readonly maxFileBodySize?: number;
   readonly now?: () => number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may Stop a turn. */
+  /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a Work turn. */
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project a Work thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: WorkThreadId) => string | undefined;
@@ -131,6 +131,20 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
   const now = dependencies.now ?? Date.now;
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const fileLimit = dependencies.maxFileBodySize ?? MAX_WORK_ATTACHMENT_BYTES;
+
+  const hubActTurnRefusal = (
+    request: Request,
+    threadId: WorkThreadId | undefined,
+    action: "turn" | "stop",
+    origin: string | null,
+  ): Response | undefined => {
+    if (!boundPrincipalIsHubIntroduced(request)) return undefined;
+    const projectId = threadId === undefined ? undefined : dependencies.threadProjectId?.(threadId);
+    const refusal = hubActRefusal(dependencies.hubActScope?.(), projectId, action);
+    return refusal === undefined
+      ? undefined
+      : failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
+  };
 
   async function handleAttachment(
     request: Request,
@@ -151,6 +165,8 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
       }
       const upload = readAttachmentUpload(request);
+      const refused = hubActTurnRefusal(request, upload.threadId, "turn", origin);
+      if (refused !== undefined) return refused;
       const bytes = await readBoundedBytes(request, fileLimit);
       return jsonResponse(
         decodeWorkAttachmentReference(
@@ -166,6 +182,8 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     }
     if (request.method === "DELETE") {
       const target = readAttachmentTarget(url);
+      const refused = hubActTurnRefusal(request, target.threadId, "turn", origin);
+      if (refused !== undefined) return refused;
       await service.discardAttachment(authenticatedWindowId, target.threadId, target.attachmentId);
       return jsonResponse({ status: "discarded" }, 200, origin);
     }
@@ -384,6 +402,16 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         throw new WorkTurnRouteRejected("Work turn requests cannot supply window identity.", 400);
       }
       if (isRewind) {
+        if (boundPrincipalIsHubIntroduced(request)) {
+          let threadId: WorkThreadId | undefined;
+          try {
+            threadId = isRecord(value) ? decodeWorkThreadId(value["threadId"]) : undefined;
+          } catch {
+            threadId = undefined;
+          }
+          const refused = hubActTurnRefusal(request, threadId, "turn", origin);
+          if (refused !== undefined) return refused;
+        }
         return jsonResponse(
           decodeWorkThreadRewindResult(
             await dependencies.service.rewindThread(authenticatedWindowId, value),
@@ -398,16 +426,14 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         // thread names no Project, so it is refused while this host is in a
         // hub; the service decodes and judges it as before otherwise.
         if (boundPrincipalIsHubIntroduced(request)) {
-          let projectId: string | undefined;
+          let threadId: WorkThreadId | undefined;
           try {
-            projectId = dependencies.threadProjectId?.(decodeCancelWorkTurnCommand(value).threadId);
+            threadId = decodeCancelWorkTurnCommand(value).threadId;
           } catch {
-            projectId = undefined;
+            threadId = undefined;
           }
-          const refusal = hubActRefusal(dependencies.hubActScope?.(), projectId, "stop");
-          if (refusal !== undefined) {
-            return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
-          }
+          const refused = hubActTurnRefusal(request, threadId, "stop", origin);
+          if (refused !== undefined) return refused;
         }
         return jsonResponse(
           decodeWorkTurnCancelResult(
@@ -416,6 +442,16 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
           200,
           origin,
         );
+      }
+      if (boundPrincipalIsHubIntroduced(request)) {
+        let threadId: WorkThreadId | undefined;
+        try {
+          threadId = isRecord(value) ? decodeWorkThreadId(value["threadId"]) : undefined;
+        } catch {
+          threadId = undefined;
+        }
+        const refused = hubActTurnRefusal(request, threadId, "turn", origin);
+        if (refused !== undefined) return refused;
       }
       if (
         boundPrincipalIsThePerson(request) &&

@@ -384,6 +384,143 @@ describe("Work turn Stop from a hub-introduced device", () => {
     expect(cancelFirstTurn).toHaveBeenCalledTimes(2);
   });
 
+  it("a hub-introduced device starts, rewinds, and attaches to a Work turn only in a Project the member's Act item names", async () => {
+    const namedProject = "00000000-0000-4000-8000-0000000009d5";
+    const otherThreadId = "00000000-0000-4000-8000-0000000009d2";
+    const requestId = "00000000-0000-4000-8000-0000000009d3";
+    const attachmentId = "00000000-0000-4000-8000-0000000009d6";
+    const startFirstTurn = vi.fn(async () => ({
+      kind: "not-created" as const,
+      requestId,
+      message: "ok",
+    }));
+    const rewindThread = vi.fn(async (_windowId: unknown, command: { threadId: string }) => ({
+      kind: "thread-rewound" as const,
+      threadId: command.threadId,
+      fromRequestId: requestId,
+      removedTurns: 1,
+      prompt: "hi",
+    }));
+    const stageAttachment = vi.fn(async () => ({
+      attachmentId,
+      displayName: "note.png",
+      mediaType: "image/png" as const,
+      byteLength: 3,
+      digest: "a".repeat(64),
+    }));
+    const discardAttachment = vi.fn(async () => undefined);
+    const grant: { current: HubGrant } = {
+      current: { items: ["roster", "introduce", "act"], actProjects: [namedProject as never] },
+    };
+    const route = routeFixture(
+      { startFirstTurn, rewindThread, stageAttachment, discardAttachment },
+      {
+        hubActScope: () =>
+          hubActScopeFromSpokeLink({
+            status: () => ({ membership: "member", grant: grant.current }) as never,
+          }),
+        threadProjectId: (id: string) =>
+          id === threadId ? namedProject : "30000000-0000-4000-8000-0000000000dd",
+      },
+    );
+    const remoteDeviceId = "00000000-0000-4000-8000-0000000009d0";
+    const asRemote = (req: Request, admittedBy: "host-person" | "hub-roster" = "hub-roster") => {
+      bindPrincipalRouteContext(req, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-0000000009d1" as never,
+          admittedBy,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return req;
+    };
+    const startReq = (target: string, admittedBy: "host-person" | "hub-roster" = "hub-roster") =>
+      asRemote(
+        request("/api/work/turns", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "start-work-thread-turn",
+            requestId,
+            threadId: target,
+            turnId: "00000000-0000-4000-8000-0000000009d4",
+          }),
+        }),
+        admittedBy,
+      );
+    const rewindReq = (target: string, admittedBy: "host-person" | "hub-roster" = "hub-roster") =>
+      asRemote(
+        request("/api/work/turns/rewind", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "rewind-work-thread",
+            rewindId: requestId,
+            threadId: target,
+            fromRequestId: requestId,
+          }),
+        }),
+        admittedBy,
+      );
+    const stageReq = (target: string) =>
+      asRemote(
+        request("/api/work/attachments", {
+          method: "PUT",
+          headers: {
+            "content-type": "image/png",
+            "x-octant-work-thread-id": target,
+            "x-octant-work-attachment-id": attachmentId,
+            "x-octant-work-display-name": "note.png",
+          },
+          body: new Uint8Array([1, 2, 3]),
+        }),
+      );
+    const discardReq = (target: string) =>
+      asRemote(
+        request(
+          `/api/work/attachments?thread=${encodeURIComponent(target)}&attachment=${encodeURIComponent(attachmentId)}`,
+          { method: "DELETE" },
+        ),
+      );
+
+    expect((await route(startReq(threadId)))?.status).toBe(200);
+    expect((await route(rewindReq(threadId)))?.status).toBe(200);
+    expect((await route(stageReq(threadId)))?.status).toBe(200);
+    expect((await route(discardReq(threadId)))?.status).toBe(200);
+
+    for (const denied of [
+      startReq(otherThreadId),
+      rewindReq(otherThreadId),
+      stageReq(otherThreadId),
+      discardReq(otherThreadId),
+    ]) {
+      const response = await route(denied);
+      expect(response?.status).toBe(403);
+      expect(await response?.json()).toMatchObject({
+        message:
+          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot send turns in it here.",
+      });
+    }
+    expect(startFirstTurn).toHaveBeenCalledOnce();
+    expect(rewindThread).toHaveBeenCalledOnce();
+    expect(stageAttachment).toHaveBeenCalledOnce();
+    expect(discardAttachment).toHaveBeenCalledOnce();
+
+    // Unticking Act refuses even the previously named Project, while a device
+    // the member's own person paired still acts on any Project.
+    grant.current = { items: ["roster", "introduce"], actProjects: [] };
+    expect((await route(startReq(threadId)))?.status).toBe(403);
+    expect((await route(rewindReq(threadId)))?.status).toBe(403);
+    expect((await route(startReq(otherThreadId, "host-person")))?.status).toBe(200);
+    expect((await route(rewindReq(otherThreadId, "host-person")))?.status).toBe(200);
+  });
+
   it("believes that a Work message was typed only from the person's own window or a device they paired", async () => {
     const startFirstTurn = vi.fn(
       async (_window: unknown, _command: unknown, _options?: unknown) => ({

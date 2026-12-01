@@ -820,4 +820,149 @@ describe("resolvePreviewActiveContext", () => {
       activeThreadId: codeThreadId,
     });
   });
+
+  it("uses the active split pane's own Project and admits split-pane Projects without cross-project thread mismatch", () => {
+    const projectB = decodeProjectId("00000000-0000-4000-8000-000000000812");
+    const projectC = decodeProjectId("00000000-0000-4000-8000-000000000813");
+    const threadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000814");
+    const otherThreadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000815");
+    const paneAId = "00000000-0000-4000-8000-000000000908";
+    const paneBId = "00000000-0000-4000-8000-000000000918";
+
+    const makeSplitBootstrap = (activeCodePaneId: string) =>
+      decodeShellBootstrap({
+        settings: {
+          chatEnabled: true,
+          workEnabled: true,
+          sidebarWidth: 280,
+          contextSidebarWidth: 360,
+          lastContextSurface: null,
+          sidebarMaterial: "system",
+          modeSwitcherPresentation: "buttons",
+        },
+        workspace: {
+          windowId,
+          activeMode: "code",
+          layouts: {
+            chat: {
+              kind: "pane",
+              nodeId: "00000000-0000-4000-8000-000000000901",
+              paneId: "00000000-0000-4000-8000-000000000902",
+              surface: {
+                kind: "welcome",
+                id: "00000000-0000-4000-8000-000000000903",
+                mode: "chat",
+                title: "Chat",
+              },
+            },
+            work: {
+              kind: "pane",
+              nodeId: "00000000-0000-4000-8000-000000000904",
+              paneId: "00000000-0000-4000-8000-000000000905",
+              surface: {
+                kind: "welcome",
+                id: "00000000-0000-4000-8000-000000000906",
+                mode: "work",
+                title: "Work",
+              },
+            },
+            code: {
+              kind: "split",
+              nodeId: "00000000-0000-4000-8000-000000000910",
+              orientation: "horizontal",
+              ratio: 0.5,
+              first: {
+                kind: "pane",
+                nodeId: "00000000-0000-4000-8000-000000000907",
+                paneId: paneAId,
+                surface: {
+                  kind: "code-file",
+                  id: "00000000-0000-4000-8000-000000000909",
+                  threadId: codeThreadId,
+                  mode: "code",
+                  title: "Project A",
+                  relativePath: "a.md",
+                },
+              },
+              second: {
+                kind: "pane",
+                nodeId: "00000000-0000-4000-8000-000000000917",
+                paneId: paneBId,
+                context: { host: "local", mode: "code", projectId: projectB, boundRoot: "/repo-b" },
+                surface: {
+                  kind: "code-file",
+                  id: "00000000-0000-4000-8000-000000000919",
+                  threadId: threadInB,
+                  mode: "code",
+                  title: "Project B",
+                  relativePath: "b.md",
+                },
+              },
+            },
+          },
+          activePaneIds: {
+            chat: "00000000-0000-4000-8000-000000000902",
+            work: "00000000-0000-4000-8000-000000000905",
+            code: activeCodePaneId,
+          },
+          contextByMode: {
+            chat: { host: "local", mode: "chat", projectId: null, boundRoot: null },
+            work: { host: "local", mode: "work", projectId: null, boundRoot: null },
+            code: { host: "local", mode: "code", projectId, boundRoot: "/repo-a" },
+          },
+          version: 0,
+        },
+        availableSurfaces: { chat: [], work: [], code: [] },
+        connectionStatus: "connected",
+        environmentPresentation: {
+          byTab: [],
+          byMode: { chat: "hidden", work: "floating", code: "floating" },
+        },
+        settingsVersion: 0,
+        workspaceVersion: 0,
+        presentationVersion: 0,
+      });
+
+    // When the active split pane holds Project B, resolvePreviewActiveContext
+    // returns Project B paired with Project B's thread (never lead Project A + threadInB).
+    const activeB = makeSplitBootstrap(paneBId);
+    expect(resolvePreviewActiveContext(activeB)).toEqual({
+      mode: "code",
+      projectId: projectB,
+      activeThreadId: threadInB,
+    });
+
+    // When the lead pane (Project A) is active, targeting Project B still admits
+    // Project B and resolves Project B's visible thread (not Project A's thread).
+    const activeA = makeSplitBootstrap(paneAId);
+    expect(
+      resolvePreviewActiveContext(activeA, {
+        projectId: projectB,
+        boundCodeThreadId: threadInB,
+      }),
+    ).toEqual({
+      mode: "code",
+      projectId: projectB,
+      activeThreadId: threadInB,
+    });
+
+    // A bound thread not open in any visible pane of Project B yields no activeThreadId.
+    expect(
+      resolvePreviewActiveContext(activeA, {
+        projectId: projectB,
+        boundCodeThreadId: otherThreadInB,
+      }),
+    ).toEqual({
+      mode: "code",
+      projectId: projectB,
+    });
+
+    // A Project not admitted by the window falls back to the active pane's Project
+    // so resolvePreviewAuthority refuses it.
+    expect(resolvePreviewActiveContext(activeA, { projectId: projectC })).toEqual({
+      mode: "code",
+      projectId,
+      activeThreadId: codeThreadId,
+    });
+  });
 });

@@ -4134,7 +4134,6 @@ Not built yet:
 
 - The rest of hub coordination, beyond guests and windows reaching spokes directly: designed, not built.
 - Image attachments in a session on another computer: not built.
-- Holding a Work turn in an existing thread, and Chat threads, to the Act item: not built.
 - The hub telling its own window about a spoke or standby it added: not built. A real phone is a maintainer check.
 - The load level beside the roster in a window: not built.
 

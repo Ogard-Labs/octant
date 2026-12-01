@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { RemoteSetupCheckInput } from "@octant/contracts/remote-setup";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { RemoteSetupChecks } from "./remoteSetupChecks";
 
@@ -19,16 +19,16 @@ export function createRemoteSetupCheckRoutes(dependencies: {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (url.pathname !== "/api/remote-setup-check") return undefined;
+    const origin = request.headers.get("origin");
     const headers = {
       "content-type": "application/json",
       "cache-control": "no-store",
-      "access-control-allow-origin": request.headers.get("origin") ?? "",
-      "access-control-allow-methods": "POST, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(origin, "POST, OPTIONS", "content-type, x-octant-window-capability"),
     };
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers });
-    if (!isLoopbackHostname(url.hostname)) return json({ error: "Loopback required." }, 400);
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
+      return json({ error: "Loopback required." }, 400);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
     let body: unknown;

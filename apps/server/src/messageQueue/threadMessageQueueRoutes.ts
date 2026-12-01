@@ -8,7 +8,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { authenticateRouteWindowId, boundPrincipalIsThePerson } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 
 const MAX_BODY_BYTES = 1024 * 1024 + 4096;
@@ -152,21 +152,17 @@ async function readBoundedBody(
 }
 
 function allowedOrigin(origin: string | null): boolean {
-  if (origin === null) return true;
-  try {
-    const url = new URL(origin);
-    return isLoopbackHostname(url.hostname) || url.protocol === "file:";
-  } catch {
-    return false;
-  }
+  return origin === null || isAllowedRendererOrigin(origin);
 }
 function headers(origin: string | null): Record<string, string> {
   return {
     "content-type": "application/json",
     "cache-control": "no-store",
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-octant-window-capability",
+    ...loopbackCorsHeaders(
+      origin,
+      "GET, POST, OPTIONS",
+      "content-type, x-octant-window-capability",
+    ),
   };
 }
 function response(body: unknown, status: number, origin: string | null): Response {

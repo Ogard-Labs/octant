@@ -876,8 +876,7 @@ async function handleCommand(
     command.kind === "create-automation" &&
     isRecord(body.definition) &&
     isRecord(body.definition.trigger) &&
-    body.definition.trigger.kind === "thread-finished" &&
-    typeof body.definition.trigger.targetMemberId === "string"
+    body.definition.trigger.kind === "thread-finished"
   ) {
     if (!canArmFinishWaitPrincipal(context.principal)) {
       return jsonResponse(
@@ -901,8 +900,7 @@ async function handleCommand(
     }
     if (
       checked.kind !== "create-automation" ||
-      checked.definition.trigger.kind !== "thread-finished" ||
-      checked.definition.trigger.targetMemberId === undefined
+      checked.definition.trigger.kind !== "thread-finished"
     ) {
       return jsonResponse(
         commandFailure("invalid", "The thread-finished routine is invalid."),
@@ -911,16 +909,6 @@ async function handleCommand(
       );
     }
     const trigger = checked.definition.trigger;
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
-      memberId: String(trigger.targetMemberId),
-      threadId: String(trigger.targetThreadId),
-      mode: trigger.targetMode,
-      projectId: String(trigger.targetProjectId),
-    });
-    if (remote.kind === "failed") {
-      return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
-    }
-    remoteFinishTarget = remote.verified;
     const {
       baselineTurnId: _clientBaselineId,
       baselineTurnAt: _clientBaselineAt,
@@ -928,19 +916,86 @@ async function handleCommand(
       targetMemberName: _clientMemberName,
       ...cleanTrigger
     } = trigger;
-    command = {
-      ...checked,
-      definition: {
-        ...checked.definition,
-        trigger: decodeAutomationThreadFinishedTrigger({
-          ...cleanTrigger,
-          ...(remote.memberName === undefined ? {} : { targetMemberName: remote.memberName }),
-          ...(remote.baselineTurnId === undefined ? {} : { baselineTurnId: remote.baselineTurnId }),
-          ...(remote.baselineTurnAt === undefined ? {} : { baselineTurnAt: remote.baselineTurnAt }),
-          baselineDone: remote.baselineDone,
-        }),
-      },
-    };
+    if (trigger.targetMemberId === undefined) {
+      if (accessible.get(String(trigger.targetProjectId)) !== trigger.targetMode) {
+        return jsonResponse(
+          commandFailure(
+            "unauthorized",
+            "You can only wait on a thread in a Project you can open.",
+          ),
+          200,
+          origin,
+        );
+      }
+      const baselineTurnId = readBaselineTurnId(dependencies, {
+        threadId: String(trigger.targetThreadId),
+        mode: trigger.targetMode,
+        projectId: String(trigger.targetProjectId),
+      });
+      command = {
+        ...checked,
+        definition: {
+          ...checked.definition,
+          trigger: decodeAutomationThreadFinishedTrigger({
+            ...cleanTrigger,
+            ...(baselineTurnId === undefined ? {} : { baselineTurnId }),
+          }),
+        },
+      };
+    } else {
+      const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
+        memberId: String(trigger.targetMemberId),
+        threadId: String(trigger.targetThreadId),
+        mode: trigger.targetMode,
+        projectId: String(trigger.targetProjectId),
+      });
+      if (remote.kind === "failed") {
+        return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
+      }
+      remoteFinishTarget = remote.verified;
+      command = {
+        ...checked,
+        definition: {
+          ...checked.definition,
+          trigger: decodeAutomationThreadFinishedTrigger({
+            ...cleanTrigger,
+            ...(remote.memberName === undefined ? {} : { targetMemberName: remote.memberName }),
+            ...(remote.baselineTurnId === undefined
+              ? {}
+              : { baselineTurnId: remote.baselineTurnId }),
+            ...(remote.baselineTurnAt === undefined
+              ? {}
+              : { baselineTurnAt: remote.baselineTurnAt }),
+            baselineDone: remote.baselineDone,
+          }),
+        },
+      };
+    }
+  }
+  if (command.kind === "update-automation" && isRecord(body.definition)) {
+    const existing =
+      typeof body.automationId === "string"
+        ? (() => {
+            const parsedId = parseAutomationId(body.automationId);
+            return parsedId === undefined
+              ? undefined
+              : dependencies.projection.getDefinition(parsedId);
+          })()
+        : undefined;
+    const incomingThreadFinished =
+      isRecord(body.definition.trigger) && body.definition.trigger.kind === "thread-finished";
+    if (incomingThreadFinished || existing?.trigger.kind === "thread-finished") {
+      if (!canArmFinishWaitPrincipal(context.principal)) {
+        return jsonResponse(
+          commandFailure(
+            "unauthorized",
+            "Only a local window or a device paired at Full access can update a thread-finished wait.",
+          ),
+          200,
+          origin,
+        );
+      }
+    }
   }
   if (
     command.kind === "arm-finish-wait" &&

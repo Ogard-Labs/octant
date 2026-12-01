@@ -1423,6 +1423,7 @@ export function startOctantServer(
     } = yield* wireChat({
       connectorHistory,
       gitObservationPort,
+      hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
       personSentTurns,

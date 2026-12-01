@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { decodeHostAnswer } from "./hostAnswer";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AuditActingPrincipal } from "./auditEvents";
 import { AggregateId, UtcTimestamp } from "./events";
@@ -99,23 +100,14 @@ export const decodePeerThreadsListRequest = Schema.decodeUnknownSync(
   PeerThreadsListRequest,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePeerThreadsListResponse = Schema.decodeUnknownSync(
-  PeerThreadsListResponse,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodePeerThreadsListResponse = decodeHostAnswer(PeerThreadsListResponse);
 export const decodePeerThreadReadRequest = Schema.decodeUnknownSync(
   PeerThreadReadRequest,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePeerThreadReadResponse = Schema.decodeUnknownSync(
-  PeerThreadReadResponse,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodePeerThreadReadResponse = decodeHostAnswer(PeerThreadReadResponse);
 export const decodePeerThreadStateRequest = Schema.decodeUnknownSync(
   PeerThreadStateRequest,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePeerThreadStateResponse = Schema.decodeUnknownSync(
-  PeerThreadStateResponse,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodePeerThreadStateResponse = decodeHostAnswer(PeerThreadStateResponse);

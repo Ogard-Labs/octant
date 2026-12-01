@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts/conversation-inputs";
 import type { WindowId } from "@octant/contracts";
 import { authenticateRouteWindowId } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 
 /** A read of an admitted turn's private input manifest, never a caller-supplied store reference. */
@@ -24,12 +24,10 @@ export function createConversationInputRoutes(options: {
     const origin = request.headers.get("origin");
     const headers = {
       "cache-control": "no-store",
-      "access-control-allow-origin": origin ?? "",
-      "access-control-allow-methods": "GET, OPTIONS",
-      "access-control-allow-headers": "x-octant-window-capability",
+      ...loopbackCorsHeaders(origin, "GET, OPTIONS", "x-octant-window-capability"),
     };
     const response = (body: unknown, status = 200) => Response.json(body, { status, headers });
-    if (!isLoopbackHostname(url.hostname) || (origin !== null && !allowedOrigin(origin)))
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
       return response({ error: "Renderer origin is not allowed." }, 400);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method !== "GET")
@@ -51,12 +49,4 @@ export function createConversationInputRoutes(options: {
         : response({ status: "unavailable" });
     }
   };
-}
-function allowedOrigin(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" && isLoopbackHostname(url.hostname);
-  } catch {
-    return false;
-  }
 }

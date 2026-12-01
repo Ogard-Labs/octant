@@ -24,9 +24,10 @@ import type {
   WorkspaceLayoutNode,
 } from "@octant/contracts";
 import type { PreviewPosture } from "@octant/domain";
+import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincipal";
 import { authenticateRouteWindowId, readPrincipalRouteContext } from "./principalRouteContext";
-import { isLoopbackHostname } from "./shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { ProjectService } from "./projectService";
 import type { PreviewAuthorityContext, PreviewService } from "./preview/previewService";
@@ -41,11 +42,13 @@ export interface PreviewRouteDependencies {
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly activeContextResolver: (
     windowId: WindowId,
+    target?: PreviewTarget,
   ) => PreviewActiveContext | undefined | Promise<PreviewActiveContext | undefined>;
   readonly hostId: PreviewAuthorityContext["activeHostId"];
   readonly postureResolver?: (
     windowId: WindowId,
     projectId: ProjectId,
+    activeThreadId?: CodeThreadId,
   ) => PreviewPosture | Promise<PreviewPosture>;
   readonly codeThreadResolver?: (threadId: CodeThreadId) =>
     | {
@@ -72,22 +75,88 @@ export interface PreviewActiveContext {
   readonly activeThreadId?: CodeThreadId;
 }
 
-/** Resolve the authoritative active Project and Code thread from the shell workspace. */
-export function resolvePreviewActiveContext(bootstrap: ShellBootstrap): PreviewActiveContext {
+/**
+ * Resolve the authoritative Project and Code thread from the shell workspace.
+ * Uses the active pane's own context (never the window lead's alone) so a
+ * split pane holding another Project never pairs the lead Project with the
+ * active pane's thread. When a target is supplied, admits any Project visible
+ * in the window's active mode via `windowAdmitsProject` and resolves any Code
+ * thread only from a visible pane belonging to that same Project.
+ */
+export function resolvePreviewActiveContext(
+  bootstrap: ShellBootstrap,
+  target?: Pick<PreviewTarget, "projectId" | "boundCodeThreadId">,
+): PreviewActiveContext {
   const { workspace } = bootstrap;
   const mode = workspace.activeMode;
-  // A preview rests only in its lead's Project (another Project's is not
-  // placed), so the lead is what a named preview is judged against.
-  const context = workspace.contextByMode[mode];
-  const activeThreadId =
+  const active = activePaneContext(workspace, mode);
+  const activePaneThreadId =
     mode === "code"
       ? findActiveCodeThreadId(workspace.layouts.code, workspace.activePaneIds.code)
       : undefined;
+  if (target !== undefined && windowAdmitsProject(workspace, mode, target.projectId)) {
+    if (mode !== "code") {
+      return { mode, projectId: target.projectId };
+    }
+    const activeMatchesTarget =
+      active.projectId !== null && String(active.projectId) === String(target.projectId);
+    let resolvedThreadId: CodeThreadId | undefined;
+    if (target.boundCodeThreadId !== undefined) {
+      resolvedThreadId = findVisibleCodeThreadInProject(
+        workspace,
+        target.projectId,
+        target.boundCodeThreadId,
+      );
+    } else if (activeMatchesTarget && activePaneThreadId !== undefined) {
+      resolvedThreadId = activePaneThreadId;
+    } else {
+      resolvedThreadId = findVisibleCodeThreadInProject(workspace, target.projectId);
+    }
+    return {
+      mode,
+      projectId: target.projectId,
+      ...(resolvedThreadId === undefined ? {} : { activeThreadId: resolvedThreadId }),
+    };
+  }
   return {
     mode,
-    projectId: context.projectId,
-    ...(activeThreadId === undefined ? {} : { activeThreadId }),
+    projectId: active.projectId,
+    ...(activePaneThreadId === undefined ? {} : { activeThreadId: activePaneThreadId }),
   };
+}
+
+function findVisibleCodeThreadInProject(
+  workspace: ShellBootstrap["workspace"],
+  targetProjectId: ProjectId,
+  requiredThreadId?: CodeThreadId,
+): CodeThreadId | undefined {
+  const visit = (layout: WorkspaceLayoutNode): CodeThreadId | undefined => {
+    if (layout.kind === "split") {
+      return visit(layout.first) ?? visit(layout.second);
+    }
+    const surface = layout.surface;
+    if (surface.kind === "browser" || !("threadId" in surface) || surface.mode !== "code") {
+      return undefined;
+    }
+    const paneContext = activePaneContext(
+      {
+        ...workspace,
+        activePaneIds: { ...workspace.activePaneIds, code: layout.paneId },
+      },
+      "code",
+    );
+    if (
+      paneContext.projectId === null ||
+      String(paneContext.projectId) !== String(targetProjectId)
+    ) {
+      return undefined;
+    }
+    if (requiredThreadId !== undefined && String(surface.threadId) !== String(requiredThreadId)) {
+      return undefined;
+    }
+    return surface.threadId;
+  };
+  return visit(workspace.layouts.code);
 }
 
 function findActiveCodeThreadId(
@@ -129,7 +198,7 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse("Preview API requests must use loopback.", 400, null);
     }
-    if (origin !== null && !isAllowedOrigin(origin)) {
+    if (origin !== null && !isAllowedRendererOrigin(origin)) {
       return failureResponse("Renderer origin is not allowed.", 400, null);
     }
     if (request.method === "OPTIONS") {
@@ -371,7 +440,7 @@ export async function resolvePreviewAuthority(
 ): Promise<AuthorityResolution> {
   let activeContext: PreviewActiveContext | undefined;
   try {
-    activeContext = await dependencies.activeContextResolver(windowId);
+    activeContext = await dependencies.activeContextResolver(windowId, target);
   } catch {
     return { kind: "unavailable" };
   }
@@ -384,7 +453,11 @@ export async function resolvePreviewAuthority(
   const posture =
     dependencies.postureResolver === undefined
       ? "approval-gated"
-      : await dependencies.postureResolver(windowId, target.projectId);
+      : await dependencies.postureResolver(
+          windowId,
+          target.projectId,
+          activeContext.activeThreadId,
+        );
   return {
     kind: "ok",
     context: {
@@ -491,29 +564,5 @@ function jsonResponse(body: unknown, status: number, origin: string | null): Res
 }
 
 function corsHeaders(origin: string | null): HeadersInit {
-  return {
-    "access-control-allow-origin": origin ?? "null",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-    vary: "Origin",
-  };
-}
-
-function isAllowedOrigin(origin: string): boolean {
-  if (origin === "file://") return true;
-  try {
-    const parsed = new URL(origin);
-    return (
-      origin === parsed.origin &&
-      parsed.protocol === "http:" &&
-      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") &&
-      parsed.username === "" &&
-      parsed.password === "" &&
-      parsed.pathname === "/" &&
-      parsed.search === "" &&
-      parsed.hash === ""
-    );
-  } catch {
-    return false;
-  }
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }

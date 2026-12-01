@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { REMOTE_SERVER_PROXY_RELAYED, REMOTE_SERVER_PROXY_RELAYED_HEADER } from "@octant/contracts";
+import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { classifyProductAction } from "./authenticatedProductRoutes";
+import { HUB_LINK_HEADER } from "./hub/hubLink";
 import {
   createRemoteRouteHandler,
   createRemoteRoutePolicy,
+  HUB_HANDBACK_MAX_BODY_BYTES,
+  HUB_WAKE_COPY_MAX_BODY_BYTES,
   listDefaultRemoteAuthenticatedRoutes,
   type RemoteRouteDefinition,
   type RemoteRouteResponse,
@@ -1440,6 +1444,14 @@ describe("remote route policy", () => {
       surface: "authenticated-product",
       maxBodyBytes: 5 * 1024 * 1024,
     });
+    // Even with a tightened default body cap, `savesFile` keeps its own 5 MiB budget.
+    expect(
+      createRemoteRoutePolicy({ origin, maxBodyBytes: 64 * 1_024 }).inspect(save),
+    ).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 5 * 1024 * 1024,
+    });
     // A device below the person is held to the catalogue, which has no write
     // for this route, so the gateway refuses it before the handler.
     expect(classifyProductAction(save)).toBeUndefined();
@@ -1955,5 +1967,71 @@ describe("remote route policy", () => {
 
     expect(next.status).toBe(200);
     expect(product).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves explicit high body and response budgets and allows queries on sandbox-restrictions and todos/changes", () => {
+    const defaultPolicy = createRemoteRoutePolicy({ origin });
+    const sameOriginJson = {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+    };
+    const hubSignedJson = {
+      [HUB_LINK_HEADER]: "v1.stub",
+      "content-type": "application/json",
+    };
+
+    const handback = defaultPolicy.inspect(
+      request("/api/hub/handback", {
+        method: "POST",
+        headers: { ...hubSignedJson, "content-length": String(1_500_000) },
+      }),
+    );
+    expect(handback).toMatchObject({ kind: "allow", maxBodyBytes: HUB_HANDBACK_MAX_BODY_BYTES });
+
+    const wakeCopy = defaultPolicy.inspect(
+      request("/api/hub/wake-copy", {
+        method: "PUT",
+        headers: hubSignedJson,
+      }),
+    );
+    expect(wakeCopy).toMatchObject({ kind: "allow", maxBodyBytes: HUB_WAKE_COPY_MAX_BODY_BYTES });
+
+    const landFiles = defaultPolicy.inspect(
+      request("/api/projects/repository-bootstrap/land-files", {
+        method: "POST",
+        headers: { ...sameOriginJson, "content-length": String(2 * 1_024 * 1_024) },
+      }),
+    );
+    expect(landFiles).toMatchObject({
+      kind: "allow",
+      maxBodyBytes: REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES,
+    });
+
+    const videoClip = defaultPolicy.inspect(
+      request("/api/video/clip?ticket=abc", {
+        method: "GET",
+        headers: { origin, "sec-fetch-site": "same-origin" },
+      }),
+    );
+    expect(videoClip).toMatchObject({ kind: "allow", maxResponseBytes: 10 * 1_024 * 1_024 });
+
+    expect(
+      defaultPolicy.inspect(
+        request("/api/sandbox-restrictions?projectId=00000000-0000-4000-8000-000000000001", {
+          method: "GET",
+          headers: { origin, "sec-fetch-site": "same-origin" },
+        }),
+      ),
+    ).toMatchObject({ kind: "allow" });
+
+    expect(
+      defaultPolicy.inspect(
+        request("/api/todos/changes?after=0", {
+          method: "GET",
+          headers: { origin, "sec-fetch-site": "same-origin" },
+        }),
+      ),
+    ).toMatchObject({ kind: "allow" });
   });
 });

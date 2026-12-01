@@ -1,4 +1,5 @@
 import type { PersonSentTurns } from "../usage/usageLimitDefaults";
+import type { HubActScopeSlot } from "../hub/hubActScope";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { randomUUID } from "node:crypto";
@@ -129,6 +130,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly imageDescriber?: ImageDescriber;
   /** Where the route records a turn the person sent, for the usage-limit defaults. */
   readonly personSentTurns: PersonSentTurns;
+  readonly hubActScopeSlot: HubActScopeSlot;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -1122,6 +1124,7 @@ export function wireChat(deps: ChatDependencies) {
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,
       waitForThreadChange: (signal) => machineChangeFeed.waitForOutcome("chat-navigation", signal),
+      hubActScope: deps.hubActScopeSlot.current,
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
     // delegates every thread it produces to the mode that owns the authority

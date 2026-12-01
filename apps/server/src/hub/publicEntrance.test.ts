@@ -504,4 +504,48 @@ describe("a front on another machine", () => {
       front.destroy();
     }
   });
+
+  it("cancels a backpressured streaming response when the client disconnects before drain", async () => {
+    let canceled = false;
+    const canceledSignal = Promise.withResolvers<void>();
+    let chunkCount = 0;
+    const { entrance } = await boot({
+      handlers: {
+        visitorStream: async () => ({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: new ReadableStream<Uint8Array>({
+            pull(controller) {
+              chunkCount += 1;
+              controller.enqueue(new Uint8Array(64 * 1024).fill(65));
+              if (chunkCount > 500) controller.close();
+            },
+            cancel() {
+              canceled = true;
+              canceledSignal.resolve();
+            },
+          }),
+        }),
+      },
+    });
+    // Raw TCP client that requests the stream, stops reading so kernel buffers fill,
+    // and then abruptly destroys the socket while writeAnswer is awaiting drain.
+    const raw = connect({ host: "127.0.0.1", port: entrance.port });
+    raw.on("error", () => undefined);
+    await new Promise<void>((resolve) => raw.once("connect", resolve));
+    raw.write(
+      "GET /v/AAAAAAAAAAAAAAAAAAAAAA/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+    );
+    await new Promise<void>((resolve) => raw.once("data", () => resolve()));
+    raw.pause();
+    // Wait briefly for server socket backpressure to engage, then drop the socket.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    raw.destroy();
+    const outcome = await Promise.race([
+      canceledSignal.promise.then(() => "canceled" as const),
+      new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 2_000)),
+    ]);
+    expect(outcome).toBe("canceled");
+    expect(canceled).toBe(true);
+  });
 });

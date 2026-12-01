@@ -1512,6 +1512,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     kind: "exact" as const,
     path: "/api/sandbox-restrictions",
     methods: ["GET"] as const,
+    allowQuery: true as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },
   {
@@ -1635,6 +1636,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     kind: "exact" as const,
     path: "/api/todos/changes",
     methods: ["GET"] as const,
+    allowQuery: true as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },
   {
@@ -2342,6 +2344,8 @@ export function createRemoteRoutePolicy(options: RemoteRoutePolicyOptions): Remo
     "server-proxy",
   );
   const routes = [...preAuthRoutes, ...authenticatedRoutes, ...serverProxyRoutes];
+  const clampBodyToDefault = options.maxBodyBytes !== undefined;
+  const clampResponseToDefault = options.maxResponseBytes !== undefined;
   const maxBodyBytes = boundedPositiveInteger(
     options.maxBodyBytes ?? DEFAULT_BODY_BYTES,
     "remote request body budget",
@@ -2383,6 +2387,8 @@ export function createRemoteRoutePolicy(options: RemoteRoutePolicyOptions): Remo
         routes,
         maxBodyBytes,
         maxResponseBytes,
+        clampBodyToDefault,
+        clampResponseToDefault,
         options.hubWebOrigin?.(),
         options.spokeWebOrigins?.() ?? [],
       ),
@@ -2562,6 +2568,8 @@ function inspectRequest(
   routes: readonly RemoteRouteDefinition[],
   defaultMaxBodyBytes: number,
   defaultMaxResponseBytes: number,
+  clampBodyToDefault: boolean,
+  clampResponseToDefault: boolean,
   hubWebOrigin: string | undefined,
   spokeWebOrigins: readonly string[],
 ): RemoteRouteDecision {
@@ -2643,10 +2651,11 @@ function inspectRequest(
   if (route === undefined || !routeAllowsQuery(route, url)) return reject(404, facts);
   if (!route.methods.includes(method as RemoteHttpMethod)) return reject(405, facts);
   const bodyLimit =
-    (route.relaysDevServer === true ||
+    route.maxBodyBytes !== undefined &&
+    (!clampBodyToDefault ||
+      route.relaysDevServer === true ||
       route.uploadsAttachment === true ||
-      route.savesFile === true) &&
-    route.maxBodyBytes !== undefined
+      route.savesFile === true)
       ? route.maxBodyBytes
       : Math.min(route.maxBodyBytes ?? defaultMaxBodyBytes, defaultMaxBodyBytes);
   if (
@@ -2665,14 +2674,11 @@ function inspectRequest(
   if (route.responsePolicy !== undefined) {
     headers.set("content-security-policy", route.responsePolicy);
   }
-  return allow(
-    route.surface,
-    route,
-    facts,
-    headers,
-    bodyLimit,
-    Math.min(route.maxResponseBytes ?? defaultMaxResponseBytes, defaultMaxResponseBytes),
-  );
+  const responseLimit =
+    route.maxResponseBytes !== undefined && !clampResponseToDefault
+      ? route.maxResponseBytes
+      : Math.min(route.maxResponseBytes ?? defaultMaxResponseBytes, defaultMaxResponseBytes);
+  return allow(route.surface, route, facts, headers, bodyLimit, responseLimit);
 }
 
 function inspectPreflight(

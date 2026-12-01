@@ -12,9 +12,20 @@ import {
   isAllowedRendererOrigin,
   isForeignLoopbackOrigin,
   isLocalRendererOrigin,
+  loopbackCorsHeaders,
   resolveAllowedRendererHttpOrigin,
   SHELL_RENDERER_IDENTITY_HEADER as RENDERER_IDENTITY_HEADER,
 } from "./shellRoutes";
+import { createBlockedToolsRouteHandler } from "./blockedToolsRoutes";
+import { createProtectedFilesRouteHandler } from "./protectedFilesRoutes";
+import { createSandboxRestrictionsRoutes } from "./sandboxRestrictionsRoutes";
+import { createSpendCeilingRouteHandler } from "./spendCeilingRoutes";
+import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
+import { createLinkedThreadRouteHandler } from "./linkedThread/linkedThreadRoutes";
+import { createNavigatorAssistantRouteHandler } from "./navigatorAssistant/navigatorAssistantRoutes";
+import { createServiceOfferRouteHandler } from "./offers/serviceOfferRoutes";
+import { createPersonMemoryRouteHandler } from "./personMemory/personMemoryRoutes";
+import { createTodoRouteHandler } from "./todos/todoRoutes";
 import { ShellServiceError, type ShellServiceApi } from "./shellService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000301");
@@ -491,6 +502,144 @@ describe("isAllowedRendererOrigin", () => {
       "http://localhost:5173",
     );
     expect(resolveAllowedRendererHttpOrigin({})).toBeUndefined();
+  });
+
+  it("emits access-control-allow-origin only for allowed renderer origins across loopback routes", async () => {
+    expect(loopbackCorsHeaders(null, "GET, OPTIONS", "content-type")).toEqual({
+      "access-control-allow-methods": "GET, OPTIONS",
+      "access-control-allow-headers": "content-type",
+    });
+    expect(loopbackCorsHeaders("https://evil.example", "GET, OPTIONS", "content-type")).toEqual({
+      "access-control-allow-methods": "GET, OPTIONS",
+      "access-control-allow-headers": "content-type",
+    });
+    expect(loopbackCorsHeaders("http://127.0.0.1:5173", "GET, OPTIONS", "content-type")).toEqual({
+      "access-control-allow-origin": "http://127.0.0.1:5173",
+      vary: "Origin",
+      "access-control-allow-methods": "GET, OPTIONS",
+      "access-control-allow-headers": "content-type",
+    });
+
+    const authority = new WindowAuthorityStore();
+    const handlers: ReadonlyArray<{
+      readonly path: string;
+      readonly handle: (request: Request) => Promise<Response | undefined>;
+    }> = [
+      {
+        path: "/api/protected-files",
+        handle: createProtectedFilesRouteHandler({
+          windowAuthorityStore: authority,
+          service: { snapshot: () => ({}) as never, execute: () => ({}) as never } as never,
+        }),
+      },
+      {
+        path: "/api/blocked-tools",
+        handle: createBlockedToolsRouteHandler({
+          windowAuthorityStore: authority,
+          service: { snapshot: () => ({}) as never, execute: () => ({}) as never } as never,
+        }),
+      },
+      {
+        path: "/api/sandbox-restrictions",
+        handle: createSandboxRestrictionsRoutes({
+          windowAuthorityStore: authority,
+          service: { snapshot: () => ({}) as never, change: () => ({}) as never },
+        }),
+      },
+      {
+        path: "/api/todos",
+        handle: createTodoRouteHandler({
+          windowAuthorityStore: authority,
+          feed: { head: () => 0, epoch: "0", subscribe: () => () => undefined } as never,
+          store: {
+            read: () => ({}) as never,
+            change: () => ({}) as never,
+            listHost: () => ({}) as never,
+            chooseListHost: () => ({}) as never,
+          } as never,
+        }),
+      },
+      {
+        path: "/api/spend-ceilings",
+        handle: createSpendCeilingRouteHandler({
+          windowAuthorityStore: authority,
+          service: { snapshot: () => ({}) as never, execute: () => ({}) as never } as never,
+        }),
+      },
+      {
+        path: "/api/image/offers",
+        handle: createServiceOfferRouteHandler({
+          windowAuthorityStore: authority,
+          offers: { list: () => [], find: () => undefined, claim: () => undefined } as never,
+          rules: {} as never,
+          authorizeScope: async () => false,
+          now: () => 0,
+          listImageProfiles: () => [],
+        }),
+      },
+      {
+        path: "/api/conversation-inputs",
+        handle: createConversationInputRoutes({
+          windowAuthorityStore: authority,
+          read: async () => undefined,
+        }),
+      },
+      {
+        path: "/api/linked-threads/commands",
+        handle: createLinkedThreadRouteHandler({
+          windowAuthorityStore: authority,
+          service: { execute: async () => ({}) as never } as never,
+        }),
+      },
+      ...[
+        "/api/navigator-assistant/snapshot",
+        "/api/navigator-assistant/commands",
+        "/api/navigator-assistant/proposals",
+        "/api/navigator-assistant/proposals/decide",
+        "/api/navigator-assistant/opens/take",
+        "/api/navigator-assistant/followed",
+        "/api/navigator-assistant/followed/clear",
+      ].map((path) => ({
+        path,
+        handle: createNavigatorAssistantRouteHandler({
+          windowAuthorityStore: authority,
+          authorizeWindow: () => false,
+          service: { snapshot: () => ({}) as never, execute: async () => ({}) as never } as never,
+          proposals: { list: () => [], decide: async () => ({}) as never } as never,
+          opens: { take: () => [] } as never,
+          followed: { list: () => [], clear: () => undefined } as never,
+        }),
+      })),
+      ...["/api/person-memory", "/api/person-memory/commands"].map((path) => ({
+        path,
+        handle: createPersonMemoryRouteHandler({
+          windowAuthorityStore: authority,
+          store: { view: () => ({}) as never, change: () => ({}) as never } as never,
+        }),
+      })),
+    ];
+
+    for (const { path, handle } of handlers) {
+      const evilPreflight = await handle(
+        new Request(`http://127.0.0.1${path}`, {
+          method: "OPTIONS",
+          headers: { origin: "https://evil.example" },
+        }),
+      );
+      expect(evilPreflight?.status, path).toBe(400);
+      expect(evilPreflight?.headers.get("access-control-allow-origin"), path).toBeNull();
+
+      const allowedPreflight = await handle(
+        new Request(`http://127.0.0.1${path}`, {
+          method: "OPTIONS",
+          headers: { origin: "http://127.0.0.1:5173" },
+        }),
+      );
+      expect(allowedPreflight?.status, path).toBe(204);
+      expect(allowedPreflight?.headers.get("access-control-allow-origin"), path).toBe(
+        "http://127.0.0.1:5173",
+      );
+    }
   });
 });
 

@@ -1,12 +1,21 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Duplex } from "node:stream";
-import type { Socket } from "node:net";
 
 /** A TCP/TLS socket or SSH stdio stream carrying raw WebSocket frames. */
 export type WebSocketTransportStream = Duplex & {
   setTimeout(timeout: number, callback?: () => void): unknown;
   setNoDelay(noDelay?: boolean): unknown;
+  setKeepAlive?(enable?: boolean, initialDelay?: number): unknown;
 };
+
+/** Periodic ping/pong and TCP keepalive settings for a carrying WebSocket. */
+export interface WebSocketLivenessOptions {
+  readonly pingIntervalMs?: number;
+  readonly pongTimeoutMs?: number;
+}
+
+const DEFAULT_LIVENESS_PING_INTERVAL_MS = 30_000;
+const DEFAULT_LIVENESS_PONG_TIMEOUT_MS = 10_000;
 
 /**
  * The largest WebSocket message either end of a relayed socket may send. A
@@ -31,6 +40,8 @@ export interface WebSocketPeer {
    * closed, so the closing end reports nothing back through its events.
    */
   readonly close: (code: number, reason: string) => void;
+  /** Enables TCP keepalive and periodic ping/pong liveness timeouts on this socket. */
+  readonly enableLiveness?: (options?: WebSocketLivenessOptions) => void;
 }
 
 /** What one end of a relayed WebSocket tells the relay. */
@@ -124,7 +135,7 @@ const OPCODE = { continuation: 0x0, text: 0x1, binary: 0x2, close: 0x8, ping: 0x
 export class WebSocketEndpoint implements WebSocketPeer {
   readonly #socket: WebSocketTransportStream;
   readonly #role: "server" | "client";
-  readonly #maxMessageBytes: number;
+  #maxMessageBytes: number;
   #events: WebSocketPeerEvents | undefined;
   #pendingChunks: Buffer[] = [];
   #pendingHeadOffset = 0;
@@ -135,6 +146,8 @@ export class WebSocketEndpoint implements WebSocketPeer {
   #fragmenting = false;
   #closeSent = false;
   #ended = false;
+  #pingTimer: ReturnType<typeof setInterval> | undefined;
+  #pongTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     socket: WebSocketTransportStream,
@@ -144,6 +157,38 @@ export class WebSocketEndpoint implements WebSocketPeer {
     this.#socket = socket;
     this.#role = role;
     this.#maxMessageBytes = maxMessageBytes;
+  }
+
+  /** Raises or lowers the maximum message size (for example after JSON admission). */
+  setMaxMessageBytes(bytes: number): void {
+    this.#maxMessageBytes = bytes;
+  }
+
+  /**
+   * Enables TCP keepalive and periodic WebSocket ping/pong liveness timeouts
+   * so half-open drops release carrying tunnel slots instead of stalling forever.
+   */
+  enableLiveness(options?: WebSocketLivenessOptions): void {
+    if (this.#ended || this.#closeSent || this.#pingTimer !== undefined) return;
+    const pingIntervalMs = options?.pingIntervalMs ?? DEFAULT_LIVENESS_PING_INTERVAL_MS;
+    const pongTimeoutMs = options?.pongTimeoutMs ?? DEFAULT_LIVENESS_PONG_TIMEOUT_MS;
+    if (typeof this.#socket.setKeepAlive === "function") {
+      this.#socket.setKeepAlive(true, pingIntervalMs);
+    }
+    this.#pingTimer = setInterval(() => {
+      if (this.#ended || this.#closeSent) {
+        this.#stopLiveness();
+        return;
+      }
+      if (this.#pongTimer !== undefined) return;
+      this.#write(OPCODE.ping, Buffer.alloc(0));
+      this.#pongTimer = setTimeout(() => {
+        this.#pongTimer = undefined;
+        this.#fail(1001, "ping timeout");
+      }, pongTimeoutMs);
+      this.#pongTimer.unref?.();
+    }, pingIntervalMs);
+    this.#pingTimer.unref?.();
   }
 
   /** Start reading, with any bytes that arrived with the handshake first. */
@@ -172,12 +217,25 @@ export class WebSocketEndpoint implements WebSocketPeer {
 
   close(code: number, reason: string): void {
     this.#ended = true;
+    this.#stopLiveness();
     this.#sendClose(code, reason);
+  }
+
+  #stopLiveness(): void {
+    if (this.#pingTimer !== undefined) {
+      clearInterval(this.#pingTimer);
+      this.#pingTimer = undefined;
+    }
+    if (this.#pongTimer !== undefined) {
+      clearTimeout(this.#pongTimer);
+      this.#pongTimer = undefined;
+    }
   }
 
   #sendClose(code: number, reason: string): void {
     if (this.#closeSent) return;
     this.#closeSent = true;
+    this.#stopLiveness();
     // A close reason fits in a control frame's 125 bytes with the code.
     const text = Buffer.from(reason, "utf8").subarray(0, 123);
     const payload = Buffer.alloc(2 + text.byteLength);
@@ -197,6 +255,7 @@ export class WebSocketEndpoint implements WebSocketPeer {
   #finish(code: number, reason: string): void {
     if (this.#ended) return;
     this.#ended = true;
+    this.#stopLiveness();
     this.#pendingChunks = [];
     this.#pendingHeadOffset = 0;
     this.#pendingBytes = 0;
@@ -328,6 +387,10 @@ export class WebSocketEndpoint implements WebSocketPeer {
         if (!this.#closeSent) this.#write(OPCODE.pong, payload);
         return;
       case OPCODE.pong:
+        if (this.#pongTimer !== undefined) {
+          clearTimeout(this.#pongTimer);
+          this.#pongTimer = undefined;
+        }
         return;
       case OPCODE.text:
       case OPCODE.binary:

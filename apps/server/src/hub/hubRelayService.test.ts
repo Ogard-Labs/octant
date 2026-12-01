@@ -238,6 +238,70 @@ describe("the hub's device relay", () => {
     expect(service.status().tunnels).toBe(0);
     expect(service.handler()).toBeUndefined();
   });
+
+  it("caps pending admitting sockets against maxTunnels and closes oversized admission frames with 1009", async () => {
+    const { url } = await relay(1);
+    // Hold one unauthenticated WebSocket open in the admitting phase without answering.
+    const first = new WebSocket(url);
+    await new Promise<void>((resolve, reject) => {
+      first.addEventListener("open", () => resolve(), { once: true });
+      first.addEventListener("error", () => reject(new Error("first failed")), { once: true });
+    });
+    // A second unauthenticated WebSocket is refused at upgrade before admission.
+    const secondRefused = await new Promise<boolean>((resolve) => {
+      const second = new WebSocket(url);
+      second.addEventListener("open", () => {
+        second.close();
+        resolve(false);
+      });
+      second.addEventListener("error", () => resolve(true));
+      second.addEventListener("close", () => resolve(true));
+    });
+    expect(secondRefused).toBe(true);
+
+    // Sending a frame larger than the 4 KiB admission cap closes with 1009.
+    const oversizedCode = new Promise<number>((resolve) =>
+      first.addEventListener("close", (event) => resolve(event.code), { once: true }),
+    );
+    first.send("x".repeat(8 * 1024));
+    expect(await oversizedCode).toBe(1009);
+  });
+
+  it("releases tunnel slots and avoids unhandled rejections when admission throws unexpectedly", async () => {
+    const key = deviceKey();
+    const state = memoryState();
+    let failMembers = false;
+    const service = new HubRelayService({
+      state,
+      serving: () => true,
+      members: () => {
+        if (failMembers) throw new Error("corrupt roster");
+        return [HUB, HOST];
+      },
+      hubMemberId: () => HUB,
+      openTunnel: async () => undefined,
+      record: () => undefined,
+      maxTunnels: 1,
+    });
+    service.setEnabled(true, window);
+    service.receiveDevices(HOST, { fingerprints: [key.fingerprint] });
+    failMembers = true;
+    const entrance = await startPublicEntrance({
+      port: 0,
+      role: () => "serve",
+      handlers: () => {
+        const handler = service.handler();
+        return handler === undefined ? {} : { relay: handler };
+      },
+    });
+    cleanups.push(async () => {
+      service.closeAll();
+      await entrance.close();
+    });
+    const result = await connect(`ws://127.0.0.1:${entrance.port}/relay/v1`, key);
+    expect(result.closeCode).toBe(4503);
+    expect(service.status().tunnels).toBe(0);
+  });
 });
 
 describe("the relay address a hub hands its hosts", () => {

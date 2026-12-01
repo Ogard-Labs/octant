@@ -189,6 +189,10 @@ export const SiblingThreadRow = Schema.Struct({
   title: SiblingThreadTitle,
   state: SiblingThreadState,
   stateChangedAt: UtcTimestamp,
+  /** Authoritative thread mode when the peer reports it; avoids misclassifying plain-folder Code threads. */
+  mode: Schema.optional(Schema.Literals(["code", "work"])),
+  /** True when the thread has at least one completed turn; distinguishes idle new threads from finished ones. */
+  hasCompletedTurn: Schema.optional(Schema.Boolean),
   kind: Schema.optional(SiblingThreadKind),
   projectTitle: Schema.optional(SiblingThreadTitle),
   board: Schema.optional(ThreadBoardDerivation),

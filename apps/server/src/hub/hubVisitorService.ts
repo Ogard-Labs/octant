@@ -37,7 +37,7 @@ const DEFAULT_POLL_MS = 2_000;
 // A comment is up to 4,000 characters, which as UTF-8 inside JSON may take
 // four bytes each and six for an escaped control character.
 const BODY_MAX_BYTES = 32 * 1024;
-const NONCES_MAX = 4_096;
+const NONCES_PER_LINK_MAX = 1_024;
 const STREAMS_PER_BROWSER = 4;
 // Windows are keyed per browser key, which anyone can mint, so idle ones go.
 const WINDOWS_MAX = 4_096;
@@ -75,6 +75,8 @@ export interface HubVisitorServiceOptions {
   readonly now: () => number;
   /** How often an open stream asks the spoke again. */
   readonly pollMs?: number;
+  readonly maxNoncesPerLink?: number;
+  readonly maxRateWindows?: number;
 }
 
 export interface HubVisitorStatus {
@@ -97,6 +99,7 @@ type Admission =
       readonly status: "admitted";
       readonly signed: SignedVisitorLinkGrant;
       readonly binding: string;
+      readonly nonce: string;
     }
   | { readonly status: "refused"; readonly answer: PublicAnswer };
 
@@ -123,7 +126,8 @@ export class HubVisitorService {
   readonly #options: HubVisitorServiceOptions;
   readonly #rate = new Map<string, number[]>();
   readonly #commentRate = new Map<string, number[]>();
-  readonly #nonces = new Map<string, number>();
+  /** Nonces scoped per linkId so bogus requests to one link can never exhaust another link's table. */
+  readonly #nonces = new Map<string, Map<string, number>>();
   #streams = 0;
   readonly #streamsByBinding = new Map<string, number>();
 
@@ -240,13 +244,19 @@ export class HubVisitorService {
   }
 
   async #open(request: PublicRequest): Promise<PublicAnswer> {
-    const admitted = this.#admit(request);
-    if (admitted.status === "refused") return admitted.answer;
+    if (!this.#options.serving() || !this.#enabled()) return NOT_FOUND;
+    const linkId = request.params.id ?? "";
+    const signed = this.#load().grants.find((entry) => String(entry.grant.linkId) === linkId);
+    if (signed === undefined) return NOT_FOUND;
+    const verified = this.#verifyProof(request, linkId);
+    if (verified === undefined) return json(401, { error: "proof" });
     const body = await this.#readJson(request);
     const secret = typeof body?.["secret"] === "string" ? body["secret"] : undefined;
     if (secret === undefined) return json(400, { error: "invalid" });
+    // Verify the link's secret before recording nonces or rate-limit windows so
+    // unauthenticated requests holding only the link id cannot exhaust state.
     const decision = checkVisitorLinkGrant({
-      signed: admitted.signed,
+      signed,
       secret,
       nowMs: this.#options.now(),
       rosterFingerprintFor: (memberId) => this.#options.rosterFingerprintFor(String(memberId)),
@@ -256,15 +266,36 @@ export class HubVisitorService {
         ? GONE
         : NOT_FOUND;
     }
-    const answer = await this.#ask(admitted.signed, admitted.binding, "open", undefined, secret);
+    const window = `${linkId}|${verified.binding}`;
+    if (
+      !take(
+        this.#rate,
+        window,
+        VISITOR_LINK_REQUESTS_PER_MINUTE,
+        this.#options.now(),
+        this.#maxRateWindows(),
+      )
+    ) {
+      return json(429, { error: "rate-limited" });
+    }
+    if (!this.#commitNonce(linkId, verified.nonce)) {
+      return json(401, { error: "proof" });
+    }
+    const answer = await this.#ask(signed, verified.binding, "open", undefined, secret);
     if (answer === undefined) return json(503, { error: "unavailable" });
-    if (answer.status === "refused") return refusalAnswer(answer);
+    if (answer.status === "refused") {
+      if (answer.kind === "bound-elsewhere" || answer.kind === "not-bound") {
+        this.#releaseNonce(linkId, verified.nonce);
+      }
+      return refusalAnswer(answer);
+    }
     return json(200, { scope: answer.scope, expiresAt: answer.expiresAt });
   }
 
   async #stream(request: PublicRequest): Promise<PublicAnswer> {
     const admitted = this.#admitSigned(request);
     if (admitted.status === "refused") return admitted.answer;
+    const linkId = String(admitted.signed.grant.linkId);
     const binding = admitted.binding;
     // The slot is taken before the first await, so concurrent opens cannot
     // all pass the cap while the first ask is pending; one browser may hold
@@ -289,6 +320,9 @@ export class HubVisitorService {
     const first = await this.#ask(admitted.signed, binding, "read");
     if (first === undefined || first.status === "refused") {
       finish();
+      if (first !== undefined && (first.kind === "bound-elsewhere" || first.kind === "not-bound")) {
+        this.#releaseNonce(linkId, admitted.nonce);
+      }
       return first === undefined ? json(503, { error: "unavailable" }) : refusalAnswer(first);
     }
     const pollMs = this.#options.pollMs ?? DEFAULT_POLL_MS;
@@ -315,27 +349,35 @@ export class HubVisitorService {
           return true;
         };
         const loop = async () => {
-          let going = emit(first);
-          while (going && open && !request.signal.aborted) {
-            await new Promise((resolve) => setTimeout(resolve, pollMs));
-            if (!open || request.signal.aborted) break;
-            // The switch going off, or this host no longer acting as hub, ends
-            // a stream already open, not only the next one.
-            if (!this.#options.serving() || !this.#enabled()) {
-              controller.enqueue(
-                encoder.encode(`event: end\ndata: ${JSON.stringify({ reason: "closed" })}\n\n`),
-              );
-              break;
-            }
-            // Every look asks the spoke again: a stopped or expired link ends here.
-            const next = await this.#ask(admitted.signed, admitted.binding, "read");
-            going = next !== undefined && emit(next);
-          }
-          finish();
           try {
-            controller.close();
+            let going = emit(first);
+            while (going && open && !request.signal.aborted) {
+              await new Promise<void>((resolve) => {
+                const timer = setTimeout(resolve, pollMs);
+                timer.unref?.();
+              });
+              if (!open || request.signal.aborted) break;
+              // The switch going off, or this host no longer acting as hub, ends
+              // a stream already open, not only the next one.
+              if (!this.#options.serving() || !this.#enabled()) {
+                controller.enqueue(
+                  encoder.encode(`event: end\ndata: ${JSON.stringify({ reason: "closed" })}\n\n`),
+                );
+                break;
+              }
+              // Every look asks the spoke again: a stopped or expired link ends here.
+              const next = await this.#ask(admitted.signed, admitted.binding, "read");
+              going = next !== undefined && emit(next);
+            }
           } catch {
-            // The reader already went away.
+            // The reader closed or controller.enqueue threw before the loop finished.
+          } finally {
+            finish();
+            try {
+              controller.close();
+            } catch {
+              // The reader already went away.
+            }
           }
         };
         void loop();
@@ -353,8 +395,17 @@ export class HubVisitorService {
   async #comment(request: PublicRequest): Promise<PublicAnswer> {
     const admitted = this.#admitSigned(request);
     if (admitted.status === "refused") return admitted.answer;
-    const window = `${String(admitted.signed.grant.linkId)}|${admitted.binding}`;
-    if (!take(this.#commentRate, window, VISITOR_LINK_COMMENTS_PER_MINUTE, this.#options.now())) {
+    const linkId = String(admitted.signed.grant.linkId);
+    const window = `${linkId}|${admitted.binding}`;
+    if (
+      !take(
+        this.#commentRate,
+        window,
+        VISITOR_LINK_COMMENTS_PER_MINUTE,
+        this.#options.now(),
+        this.#maxRateWindows(),
+      )
+    ) {
       return json(429, { error: "rate-limited" });
     }
     const body = await this.#readJson(request);
@@ -362,35 +413,25 @@ export class HubVisitorService {
     if (text === "" || text.length > 4_000) return json(400, { error: "invalid" });
     const answer = await this.#ask(admitted.signed, admitted.binding, "read", text);
     if (answer === undefined) return json(503, { error: "unavailable" });
-    if (answer.status === "refused") return refusalAnswer(answer);
+    if (answer.status === "refused") {
+      if (answer.kind === "bound-elsewhere" || answer.kind === "not-bound") {
+        this.#releaseNonce(linkId, admitted.nonce);
+      }
+      return refusalAnswer(answer);
+    }
     return json(202, { waiting: true });
   }
 
-  /** The switch, the route's own grant, the per-link cap, and the browser's proof. */
-  #admit(request: PublicRequest): Admission {
+  /** The switch, the grant check, the browser's proof, the per-link cap, and per-link nonce commit. */
+  #admitSigned(request: PublicRequest): Admission {
     if (!this.#options.serving() || !this.#enabled()) {
       return { status: "refused", answer: NOT_FOUND };
     }
     const linkId = request.params.id ?? "";
     const signed = this.#load().grants.find((entry) => String(entry.grant.linkId) === linkId);
     if (signed === undefined) return { status: "refused", answer: NOT_FOUND };
-    const binding = this.#checkProof(request);
-    if (binding === undefined) return { status: "refused", answer: json(401, { error: "proof" }) };
-    // Windows are per link and browser key, so someone who saw only the link
-    // id cannot spend the real visitor's allowance with keys of their own.
-    const window = `${linkId}|${binding}`;
-    if (!take(this.#rate, window, VISITOR_LINK_REQUESTS_PER_MINUTE, this.#options.now())) {
-      return { status: "refused", answer: json(429, { error: "rate-limited" }) };
-    }
-    return { status: "admitted", signed, binding };
-  }
-
-  /** As `#admit`, and the grant itself still checks out without its secret. */
-  #admitSigned(request: PublicRequest): Admission {
-    const admitted = this.#admit(request);
-    if (admitted.status === "refused") return admitted;
     const decision = checkVisitorLinkGrant({
-      signed: admitted.signed,
+      signed,
       nowMs: this.#options.now(),
       rosterFingerprintFor: (memberId) => this.#options.rosterFingerprintFor(String(memberId)),
     });
@@ -400,14 +441,37 @@ export class HubVisitorService {
         answer: decision.kind === "expired" ? GONE : NOT_FOUND,
       };
     }
-    return admitted;
+    const verified = this.#verifyProof(request, linkId);
+    if (verified === undefined) return { status: "refused", answer: json(401, { error: "proof" }) };
+    // Windows are per link and browser key, so someone who saw only the link
+    // id cannot spend the real visitor's allowance with keys of their own.
+    const window = `${linkId}|${verified.binding}`;
+    if (
+      !take(
+        this.#rate,
+        window,
+        VISITOR_LINK_REQUESTS_PER_MINUTE,
+        this.#options.now(),
+        this.#maxRateWindows(),
+      )
+    ) {
+      return { status: "refused", answer: json(429, { error: "rate-limited" }) };
+    }
+    if (!this.#commitNonce(linkId, verified.nonce)) {
+      return { status: "refused", answer: json(401, { error: "proof" }) };
+    }
+    return { status: "admitted", signed, binding: verified.binding, nonce: verified.nonce };
   }
 
   /**
-   * The browser signs `method|path|time|nonce` with the key it names. The
-   * binding the spoke holds the link to is that key's fingerprint.
+   * Verifies that the browser signed `method|path|time|nonce` with the key it
+   * names and that the nonce has not been seen for this link, without mutating
+   * `#nonces` yet so callers can check link secrets or rate limits first.
    */
-  #checkProof(request: PublicRequest): string | undefined {
+  #verifyProof(
+    request: PublicRequest,
+    linkId: string,
+  ): { readonly binding: string; readonly nonce: string } | undefined {
     const key = request.headers.get(VISITOR_KEY_HEADER);
     const proof = request.headers.get(VISITOR_PROOF_HEADER)?.split(".");
     if (key === undefined || proof?.length !== 3 || key.length > 512) return undefined;
@@ -418,8 +482,11 @@ export class HubVisitorService {
       return undefined;
     }
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) return undefined;
-    for (const [seen, until] of this.#nonces) if (until < now) this.#nonces.delete(seen);
-    if (this.#nonces.has(nonce) || this.#nonces.size >= NONCES_MAX) return undefined;
+    const seen = this.#nonces.get(linkId);
+    if (seen !== undefined) {
+      const until = seen.get(nonce);
+      if (until !== undefined && until >= now) return undefined;
+    }
     const valid = verifySignature({
       payload: visitorProofPayload({
         method: request.method,
@@ -431,8 +498,35 @@ export class HubVisitorService {
       publicKey: key,
     });
     if (!valid) return undefined;
-    this.#nonces.set(nonce, now + 2 * VISITOR_PROOF_SKEW_MS);
-    return publicKeyFingerprint(key);
+    return { binding: publicKeyFingerprint(key), nonce };
+  }
+
+  #commitNonce(linkId: string, nonce: string): boolean {
+    const now = this.#options.now();
+    const activeLinks = new Set(this.#load().grants.map((entry) => String(entry.grant.linkId)));
+    for (const heldLinkId of this.#nonces.keys()) {
+      if (!activeLinks.has(heldLinkId)) this.#nonces.delete(heldLinkId);
+    }
+    const seen = this.#nonces.get(linkId) ?? new Map<string, number>();
+    for (const [heldNonce, until] of seen) {
+      if (until < now) seen.delete(heldNonce);
+    }
+    const maxNonces = this.#options.maxNoncesPerLink ?? NONCES_PER_LINK_MAX;
+    if (seen.has(nonce) || seen.size >= maxNonces) return false;
+    seen.set(nonce, now + 2 * VISITOR_PROOF_SKEW_MS);
+    this.#nonces.set(linkId, seen);
+    return true;
+  }
+
+  #releaseNonce(linkId: string, nonce: string): void {
+    const seen = this.#nonces.get(linkId);
+    if (seen === undefined) return;
+    seen.delete(nonce);
+    if (seen.size === 0) this.#nonces.delete(linkId);
+  }
+
+  #maxRateWindows(): number {
+    return this.#options.maxRateWindows ?? WINDOWS_MAX;
   }
 
   #ask(
@@ -476,15 +570,26 @@ export class HubVisitorService {
   }
 }
 
-function take(windows: Map<string, number[]>, key: string, limit: number, now: number): boolean {
-  if (windows.size >= WINDOWS_MAX) {
+function take(
+  windows: Map<string, number[]>,
+  key: string,
+  limit: number,
+  now: number,
+  maxWindows: number,
+): boolean {
+  if (windows.size >= maxWindows) {
     for (const [held, times] of windows) {
       if (times.every((at) => now - at >= MINUTE_MS)) windows.delete(held);
     }
   }
-  const recent = (windows.get(key) ?? []).filter((at) => now - at < MINUTE_MS);
+  const existing = windows.get(key);
+  if (existing === undefined && windows.size >= maxWindows) {
+    return false;
+  }
+  const recent = (existing ?? []).filter((at) => now - at < MINUTE_MS);
   const allowed = recent.length < limit;
   if (allowed) recent.push(now);
-  windows.set(key, recent);
+  if (recent.length === 0) windows.delete(key);
+  else windows.set(key, recent);
   return allowed;
 }
