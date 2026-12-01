@@ -10,6 +10,7 @@ import {
   fstatSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   chmodSync,
   constants,
@@ -24,7 +25,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   ProviderExecutionPolicy,
   ProviderFailure,
@@ -119,6 +120,11 @@ export interface PiConfinementPort {
     readonly blockedTools?: ReadonlyArray<string>;
     /** The release read before launch; it decides how tools are selected. */
     readonly version?: string;
+    /**
+     * The release folder of a Pi run from its own installer, whose packages
+     * sit beside the one Pi runs out of: it reads them, as it reads its own.
+     */
+    readonly releaseRoot?: string;
   }) => Effect.Effect<PiLaunchSpec, ProviderFailure>;
 }
 
@@ -919,6 +925,48 @@ function lstatExists(path: string): boolean {
   }
 }
 
+/**
+ * The release a Pi from its own installer runs, read as its launcher reads it.
+ * That installer puts a shell launcher at `<agent>/bin/pi`, which reads
+ * `<agent>/install/current-version` and runs that release's
+ * `node_modules/.bin/pi`, itself a `#!/usr/bin/env node` script. Confined, only
+ * the program Octant names and that program's own interpreter may run, so the
+ * second script's `node` was refused ("env: node: No such file or
+ * directory", Pi 1.6.0) and Pi read as incompatible. Octant runs the release's
+ * entry point itself, with the variable the launcher sets.
+ */
+export function piManagedRelease(
+  binaryPath: string,
+):
+  | { readonly entry: string; readonly installRoot: string; readonly releaseRoot: string }
+  | undefined {
+  let launcher: string;
+  try {
+    launcher = realpathSync(binaryPath);
+  } catch {
+    return undefined;
+  }
+  const binDirectory = dirname(launcher);
+  if (basename(launcher) !== "pi" || basename(binDirectory) !== "bin") return undefined;
+  const installRoot = join(dirname(binDirectory), "install");
+  let version: string;
+  try {
+    version = readFileSync(join(installRoot, "current-version"), "utf8").split(/\r?\n/, 1)[0] ?? "";
+  } catch {
+    return undefined;
+  }
+  // The launcher's own rule for the version it will run.
+  if (!/^[0-9A-Za-z._+-]+$/.test(version) || version === "." || version === "..") return undefined;
+  const releaseRoot = join(installRoot, "releases", version);
+  const entry = join(releaseRoot, "node_modules", ".bin", "pi");
+  try {
+    accessSync(entry, constants.X_OK);
+  } catch {
+    return undefined;
+  }
+  return { entry, installRoot, releaseRoot };
+}
+
 function packageRootAbove(directory: string): string | undefined {
   let current = directory;
   while (true) {
@@ -1169,6 +1217,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
                 root,
                 piHome,
                 ...(packageRoot === undefined ? [] : [packageRoot]),
+                ...(input.releaseRoot === undefined ? [] : [input.releaseRoot]),
                 temporaryDirectoryPath,
                 ...credentialPaths,
                 ...ownSetupPaths,
@@ -1186,6 +1235,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
                 resolvedBinaryPath,
                 configuredBinaryDirectory,
                 ...(packageRoot === undefined ? [] : [packageRoot]),
+                ...(input.releaseRoot === undefined ? [] : [input.releaseRoot]),
                 ...credentialPaths,
                 ...ownSetupPaths,
                 ...(input.strict === false &&
@@ -1304,10 +1354,15 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
   const shutdownTimeoutMs = options.shutdownTimeoutMs ?? 2_000;
   const versionTimeoutMs = options.versionTimeoutMs ?? 5_000;
   return {
-    start: (input) =>
-      Effect.acquireRelease(
+    start: (configured) => {
+      // Pi from its own installer runs its release's entry point, not the
+      // shell launcher in front of it (see `piManagedRelease`).
+      const managed = platform === "win32" ? undefined : piManagedRelease(configured.binaryPath);
+      const input =
+        managed === undefined ? configured : { ...configured, binaryPath: managed.entry };
+      return Effect.acquireRelease(
         Effect.gen(function* () {
-          const baseEnvironment = piProcessEnvironment(
+          const piEnvironment = piProcessEnvironment(
             input.binaryPath,
             inherited,
             input.piHome,
@@ -1322,6 +1377,10 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             launchOwnChannels(input.strict !== false, input.ownChannels),
             piRunsOnOwnHome(input),
           );
+          const baseEnvironment =
+            managed === undefined
+              ? piEnvironment
+              : { ...piEnvironment, PI_MANAGED_INSTALL_ROOT: managed.installRoot };
           // On Windows the launch is decided from its own authority before
           // anything runs; an admitted one reads its version unconfined, as
           // it then runs, and takes no proxy or server folder, having no
@@ -1390,6 +1449,7 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             version,
             ...(network === undefined ? {} : { network }),
             ...(servers === undefined ? {} : { servers }),
+            ...(managed === undefined ? {} : { releaseRoot: managed.releaseRoot }),
           });
           const child = yield* Effect.try({
             try: () =>
@@ -1441,6 +1501,7 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             await connection.rpc.close().catch(() => undefined);
             await terminate(child, shutdownTimeoutMs);
           }),
-      ).pipe(Effect.map(({ connection }) => connection)),
+      ).pipe(Effect.map(({ connection }) => connection));
+    },
   };
 }

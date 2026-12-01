@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import type { ProviderExecutionPolicy, ProviderToolDefinition } from "@octant/contracts";
 import { Effect } from "effect";
 import {
@@ -25,6 +25,7 @@ import {
   makePiConfinementLive,
   makePiProcessLive,
   piArguments,
+  piManagedRelease,
   piRunsOnOwnHome,
   piExtensionSource,
   piProcessEnvironment,
@@ -401,6 +402,83 @@ describe("Pi process boundary", () => {
     expect(prepared[0]?.XAI_API_KEY).toBeUndefined();
     expect(Object.keys(prepared[1] ?? {}).filter((name) => name.endsWith("_API_KEY"))).toEqual([]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "runs a Pi from its own installer through its release's entry point, reading that release",
+    async () => {
+      // Pi's installer: a shell launcher in <agent>/bin that reads the current
+      // version and runs that release's `#!/usr/bin/env node` entry point.
+      const f = fixture();
+      const agent = join(f.base, "pi-agent");
+      const installRoot = join(agent, "install");
+      const releaseRoot = join(installRoot, "releases", "1.6.0");
+      const entry = join(releaseRoot, "node_modules", ".bin", "pi");
+      mkdirSync(join(agent, "bin"), { recursive: true });
+      mkdirSync(dirname(entry), { recursive: true });
+      writeFileSync(join(agent, "bin", "pi"), "#!/bin/sh\nexit 127\n", { mode: 0o700 });
+      writeFileSync(join(installRoot, "current-version"), "1.6.0\n");
+      writeFileSync(
+        entry,
+        '#!/bin/sh\n[ "$1" = "--version" ] && echo 1.6.0 && exit 0\nexec cat\n',
+        {
+          mode: 0o700,
+        },
+      );
+      mkdirSync(join(f.base, "local-bin"));
+      symlinkSync(join(agent, "bin", "pi"), join(f.base, "local-bin", "pi"));
+
+      expect(piManagedRelease(join(f.base, "local-bin", "pi"))).toEqual({
+        entry,
+        installRoot,
+        releaseRoot,
+      });
+      expect(piManagedRelease(f.binary)).toBeUndefined();
+      writeFileSync(join(installRoot, "current-version"), "../escape\n");
+      expect(piManagedRelease(join(agent, "bin", "pi"))).toBeUndefined();
+      writeFileSync(join(installRoot, "current-version"), "1.6.0\n");
+
+      const prepared: Array<{
+        readonly binaryPath: string;
+        readonly releaseRoot?: string;
+        readonly environment: NodeJS.ProcessEnv;
+      }> = [];
+      const confinement: PiConfinementPort = {
+        prepare: (input) =>
+          Effect.sync(() => {
+            prepared.push(input);
+            return {
+              command: input.binaryPath,
+              args: [],
+              cwd: f.root,
+              environment: input.environment,
+            };
+          }),
+      };
+      const port = makePiProcessLive({
+        confinement,
+        versionProbeConfinement: passthroughVersionProbeConfinement,
+        inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+      });
+      const connection = await Effect.runPromise(
+        Effect.scoped(
+          port.start({
+            binaryPath: join(f.base, "local-bin", "pi"),
+            root: f.root,
+            piHome: f.home,
+            sessionDirectory: join(f.home, "sessions"),
+            sessionId: "session-1",
+            mode: "code",
+            executionPolicy: "approval-gated",
+          }),
+        ),
+      );
+
+      expect(connection.version).toBe("1.6.0");
+      expect(prepared[0]?.binaryPath).toBe(entry);
+      expect(prepared[0]?.releaseRoot).toBe(releaseRoot);
+      expect(prepared[0]?.environment.PI_MANAGED_INSTALL_ROOT).toBe(installRoot);
+    },
+  );
 
   it("registers only the supplied app-managed tools in the explicit extension", () => {
     const tool: ProviderToolDefinition = {

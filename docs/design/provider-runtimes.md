@@ -2699,6 +2699,19 @@ which since Pi 0.99 also turns off its built-in extensions (the MCP client,
 codemode, and tool search), and loads Octant's own extension by path. A
 user-level or project-level `mcp.json` therefore starts no server there.
 
+A Pi from its own installer is run through its release's entry point rather
+than the shell launcher in front of it (`piManagedRelease`). That installer
+puts a launcher at `<agent>/bin/pi`, which reads
+`<agent>/install/current-version` and runs that release's
+`node_modules/.bin/pi`, a `#!/usr/bin/env node` script. Confined, only the
+program Octant names and that program's own interpreter may run, so the second
+script's `node` was refused and the version read failed ("env: node: No such
+file or directory", Pi 1.6.0, 2026-12-01). Octant reads the current version
+as the launcher does, runs that entry point with the `PI_MANAGED_INSTALL_ROOT`
+the launcher sets, and lets the launch read that one release folder, whose
+packages sit beside the one Pi runs out of. The rest of the installer's folder
+stays closed.
+
 Outside Strict, in Work and Code outside Plan, where the launch has no Octant
 sandbox, Pi runs on the person's real home and Pi agent folder with its own
 discovery on (maintainer decision, 2026-11-25; built, `piRunsOnOwnHome`).
