@@ -82,6 +82,24 @@ describe("StartQuickTools", () => {
     expect(screen.getByRole("button", { name: "Terminal" })).toBeVisible();
   });
 
+  it("leaves a terminal opened on a paired browser running when its panel closes", async () => {
+    const user = userEvent.setup();
+    const execute = vi.fn(async () => ({
+      kind: "project-terminal",
+      terminal: { state: "running" },
+    }));
+    const view = renderTools(execute, undefined, "paired-browser");
+
+    await user.click(screen.getByRole("button", { name: "Terminal" }));
+    expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Quick tools" }));
+    expect(await screen.findByRole("button", { name: "Terminal" })).toBeVisible();
+    view.unmount();
+
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start", projectId }));
+    expect(execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "stop" }));
+  });
+
   it("lists the Project's running terminals with where each was opened, and leaves one it picked up running when the panel closes", async () => {
     const user = userEvent.setup();
     const atComputer = "30000000-0000-4000-8000-0000000000a1";

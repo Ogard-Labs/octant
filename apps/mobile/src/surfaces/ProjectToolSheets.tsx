@@ -51,8 +51,6 @@ type TerminalState =
       readonly view: ProjectTerminalView;
       /** What is typed goes to this shell, and to no shell opened after it. */
       readonly sender: TerminalSender;
-      /** Opened on another window or device, or earlier: closing the sheet leaves it running. */
-      readonly pickedUp: boolean;
     }
   | { readonly kind: "refused"; readonly message: string };
 
@@ -68,8 +66,8 @@ type ShellChoice =
  * of the keys it lacks. When the Project already has running shells the sheet
  * lists them first, each with where it was opened, beside New terminal. The
  * host decides the folder, the posture and which shells this phone may pick
- * up. A shell opened here ends when the sheet closes or this phone is
- * revoked; one picked up keeps running.
+ * up. Closing the sheet leaves the shell running, opened here or picked up:
+ * Stop terminal ends it, and so does revoking the phone that opened it.
  */
 export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   const { colors } = useTheme();
@@ -80,7 +78,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   const sender = useRef<TerminalSender | undefined>(undefined);
   const size = useRef({ columns: PHONE_TERMINAL_COLUMNS, rows: PHONE_TERMINAL_ROWS });
   // Which open of the sheet a start belongs to: a shell that finishes starting
-  // after the sheet closed is stopped, not adopted.
+  // after the sheet closed was never shown, so it is stopped, not adopted.
   const generation = useRef(0);
   const running = useRef<CodeTerminalId | undefined>(undefined);
   const offset = useRef(0);
@@ -122,7 +120,8 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       choice.kind === "pick-up"
         ? choice.terminalId
         : decodeCodeTerminalId(globalThis.crypto.randomUUID());
-    // Only a shell this sheet started is stopped by it.
+    // A start the person never saw open is undone. A shell that did open is
+    // left running when the sheet closes, so a command outlives the sheet.
     const stop = () => {
       if (pickedUp) return;
       void sendMobileProjectTerminal(transport, {
@@ -199,7 +198,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           return;
         }
         running.current = terminalId;
-        setState({ kind: "open", terminalId, view: started.terminal, sender: opening, pickedUp });
+        setState({ kind: "open", terminalId, view: started.terminal, sender: opening });
         // The view measured while the shell was starting. A shell picked up
         // is told this phone's size too; the host applies it once the phone
         // types, since the shell follows whoever typed last.
@@ -217,7 +216,6 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       generation.current += 1;
       running.current = undefined;
       opening.close();
-      stop();
       setState({ kind: "idle" });
     };
   }, [visible, transport, projectId, choice]);
@@ -351,8 +349,8 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
             {MOBILE_COPY.projectTerminalEnded}
           </Text>
         ) : null}
-        {/* Closing the sheet leaves a picked-up shell running, so it has its own Stop. */}
-        {state.kind === "open" && state.pickedUp && shellRunning ? (
+        {/* Closing the sheet leaves the shell running, so the sheet has its own Stop. */}
+        {state.kind === "open" && shellRunning ? (
           <ToolButton
             label={MOBILE_COPY.projectTerminalStop}
             onPress={() => {

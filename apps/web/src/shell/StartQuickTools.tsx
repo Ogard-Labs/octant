@@ -131,9 +131,11 @@ const RUNNING_SHELLS_REFRESH_MS = 5_000;
 /**
  * The quick tools for a Project: its terminal and browser, opened without
  * starting a thread, and the Project's running shells to pick up, each with
- * where it was opened. Closing the panel (or leaving it) stops a shell this
- * panel started, as it always has; a shell it picked up keeps running where
- * it was opened, and is stopped from its own Stop terminal action.
+ * where it was opened. At a window, closing the panel (or leaving it) stops a
+ * shell this panel started, as it always has. On a paired browser the shell
+ * is left running, so a command outlives the page that started it. A shell
+ * picked up keeps running either way. The terminal's own Stop terminal action
+ * ends any of them.
  */
 export function StartQuickTools(props: {
   readonly projectId: ProjectId;
@@ -163,7 +165,8 @@ export function StartQuickTools(props: {
   const onServer =
     serverCodeProjectFor(useServerCodeProjects().projects, props.projectId) !== undefined;
 
-  // A shell opened here stops when the panel goes or the Project changes.
+  const stopsOnClose = (services?.shownOn ?? "window") === "window";
+  // At a window, a shell opened here stops when the panel goes or the Project changes.
   useEffect(() => {
     const client = services?.projectTerminalClient;
     const projectId = props.projectId;
@@ -171,12 +174,12 @@ export function StartQuickTools(props: {
       generation.current += 1;
       const terminalId = runningTerminal.current;
       runningTerminal.current = undefined;
-      if (client !== undefined && terminalId !== undefined) {
+      if (stopsOnClose && client !== undefined && terminalId !== undefined) {
         void client.execute({ kind: "stop", projectId, terminalId }).catch(() => undefined);
       }
       setOpen(undefined);
     };
-  }, [props.projectId, services?.projectTerminalClient]);
+  }, [props.projectId, services?.projectTerminalClient, stopsOnClose]);
 
   // While the list shows, it names the shells the host says this window or
   // device may pick up. A refusal or a lost answer names none.
@@ -283,7 +286,7 @@ export function StartQuickTools(props: {
   function close(): void {
     const terminalId = runningTerminal.current;
     runningTerminal.current = undefined;
-    if (terminalId !== undefined) {
+    if (stopsOnClose && terminalId !== undefined) {
       void projectTerminalClient
         .execute({ kind: "stop", projectId: props.projectId, terminalId })
         .catch(() => undefined);

@@ -25,7 +25,8 @@ export interface RemoteProjectToolsProps {
  * device's own Private page, through the Project tools list. The host decides
  * everything that matters (the Project is active, a Work Project's Developer
  * tools are on, which shells this device may pick up, a shell it opened ends
- * when it is revoked, a profile page stays at a window); the shell mounts
+ * when it is revoked and not when its panel closes, a profile page stays at a
+ * window); the shell mounts
  * this for no other session.
  */
 export function RemoteProjectTools(props: RemoteProjectToolsProps) {
@@ -89,7 +90,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
         <StartQuickToolsContext.Provider value={services}>
           <StartQuickTools
             key={String(projectId)}
-            note="A terminal you open here ends when you close it or when this browser is revoked. One you pick up keeps running."
+            note="A terminal keeps running when you close it here. Stop terminal ends it."
             projectId={projectId}
           />
         </StartQuickToolsContext.Provider>

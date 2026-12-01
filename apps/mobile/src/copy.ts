@@ -432,7 +432,7 @@ export const MOBILE_COPY = {
   workQuestionDismiss: "Dismiss",
   projectTools: "Project tools",
   projectToolsLifetime:
-    "A shell in this Project's folder. One you open here ends when you close it or when this phone is revoked. One you pick up keeps running.",
+    "A shell in this Project's folder. It keeps running when you close this sheet. Stop terminal ends it.",
   projectTerminalNew: "New terminal",
   projectTerminalRunningHere: "Terminal opened on this phone",
   projectTerminalRunningAtComputer: "Terminal opened at the computer",

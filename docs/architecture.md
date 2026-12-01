@@ -20015,10 +20015,15 @@ approval-gated` command that undoes it. The terminal shows no one-time
   stopped the shell as actor, and every other end with whoever opened it.
   Each client lists the running shells in its terminal tool, with no screen
   of their own: under This Project in Zen's Add terminal on the desktop, in
-  the paired browser's Project tools, and in the phone's terminal sheet. A
-  client still stops a shell it started when its panel or sheet closes, and
-  leaves one it picked up running; each view of a picked-up shell has Stop
-  terminal. The shell runs under the posture a new thread
+  the paired browser's Project tools, and in the phone's terminal sheet.
+  Closing the phone's sheet or the paired browser's panel stops no shell,
+  one it opened included, so a command started there outlives the view;
+  every view of a shell has Stop terminal, and the shell stays in the list
+  to pick up or stop (maintainer decision, 2026-12-01). A start whose shell
+  opened only after the sheet or panel had gone is still stopped, because
+  the person never saw it. A window's Quick tools panel still stops a shell
+  it started when the panel closes, and a Zen card never stops its shell on
+  close. The shell runs under the posture a new thread
   in the Project starts with, approval-gated or Full access where a Code
   Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](#security-and-authority)). Who is
   asking, the Project, and the binding revision are checked before every
@@ -20521,8 +20526,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
     hold **Import HTML…** alone, since a device's plain create is not built.
     The phone offers the same Project tools in Views and panes (a
     **Terminal** that lists the Project's running terminals first when there
-    are any, beside **New terminal**; one opened there ends when the sheet
-    closes, and one picked up keeps running and has **Stop terminal**; a
+    are any, beside **New terminal**; a terminal keeps running when the sheet
+    closes, opened there or picked up, and has **Stop terminal**; a
     **Private page** with address, picture, title,
     Refresh and Close page), **Import HTML…** in Chat, and every Work request
     a window answers (the Plan block, **Provider approval**, questions,

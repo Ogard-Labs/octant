@@ -112,7 +112,7 @@ async function type(id: string, value: string) {
 }
 
 describe("the phone's Project terminal", () => {
-  it("starts the device's shell, draws its screen, sends typing and keys, and stops it on close", async () => {
+  it("starts the device's shell, draws its screen, sends typing and keys, and leaves it running when the sheet closes", async () => {
     let terminalId = "";
     const { transport, calls } = host((_path, body) => {
       terminalId = String(body.terminalId);
@@ -167,6 +167,8 @@ describe("the phone's Project terminal", () => {
       { kind: "write", projectId, terminalId, data: "\u0003" },
       { kind: "write", projectId, terminalId, data: "echo one\recho two" },
     ]);
+    // Only Stop terminal ends the shell, so the shell it opened has one too.
+    expect(byTestId("mobile-project-terminal-stop").textContent).toBe("Stop terminal");
 
     await act(async () => {
       root.render(
@@ -183,7 +185,7 @@ describe("the phone's Project terminal", () => {
         }),
       );
     });
-    expect(calls.at(-1)?.body).toEqual({ kind: "stop", projectId, terminalId });
+    expect(calls.map((call) => call.body.kind)).not.toContain("stop");
   });
 
   it("drops a paste whose clipboard answered only after the shell was closed and another opened", async () => {
