@@ -34,12 +34,16 @@ const candidate = (command: string, completion: string) => [
   "if ($Error.Count -eq 0 -or [object]::ReferenceEquals($Error[0], $octantLastError) -or $Error[0].Exception.GetType().Name -eq 'NativeCommandExitException') { return $LASTEXITCODE }",
   "$failure = $Error[0].InvocationInfo",
   "$tail = $octantCommand.Ast.EndBlock.Statements[-2]",
+  '[Console]::WriteLine("statement=$($tail.GetType().Name): $tail; failure=$($failure.ScriptLineNumber):$($failure.OffsetInLine)")',
   "if ($tail -is [System.Management.Automation.Language.PipelineAst]) { $tail = $tail.PipelineElements[-1] }",
+  '[Console]::WriteLine("tail=$($tail.GetType().Name): $tail; at=$($tail.Extent.StartLineNumber):$($tail.Extent.StartColumnNumber)")',
   "if ($tail -is [System.Management.Automation.Language.CommandAst] -and $null -ne $failure -and ($failure.ScriptLineNumber -lt $tail.Extent.StartLineNumber -or ($failure.ScriptLineNumber -eq $tail.Extent.StartLineNumber -and $failure.OffsetInLine -lt $tail.Extent.StartColumnNumber))) {",
   "  $name = $tail.GetCommandName()",
   "  if ($name) {",
   "    $commands = $ExecutionContext.InvokeCommand.GetCommands($name, [System.Management.Automation.CommandTypes]::All, $false).GetEnumerator()",
-  "    if ($commands.MoveNext() -and $commands.Current -is [System.Management.Automation.ApplicationInfo]) { return $LASTEXITCODE }",
+  "    $resolved = $commands.MoveNext()",
+  '[Console]::WriteLine("name=$name found=$resolved type=$($commands.Current.CommandType)")',
+  "    if ($resolved -and $commands.Current -is [System.Management.Automation.ApplicationInfo]) { return $LASTEXITCODE }",
   "  }",
   "}",
   "return 1",
@@ -78,7 +82,7 @@ for (const kind of ["powershell", "pwsh"] as const) {
     console.log(JSON.stringify({
       kind, case: entry.name, expected: entry.expected, completions, candidateCodes, processExit: result.status,
       transcript: result.stdout.split(/\r?\n/u).filter(Boolean),
-      errorOutput: completions.length === 0 ? result.stderr.slice(0, 400) : undefined,
+      errorOutput: candidateCodes[0] !== entry.expected ? result.stderr.slice(-2800) : undefined,
     }));
   }
 }
