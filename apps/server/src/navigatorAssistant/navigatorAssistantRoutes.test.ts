@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { NavigatorOpenRequests } from "./navigatorOpenRequests";
+import { NavigatorProposalService } from "./navigatorProposalService";
 import {
   decodeChatThreadId,
   decodeNavigatorAssistantModelRef,
@@ -85,14 +88,26 @@ function handler(input: {
     clock: () => "2026-08-15T09:00:00.000Z",
     uuid: () => String(threadId),
   });
+  const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
   return {
     authorizeWindow,
+    proposals,
     handle: createNavigatorAssistantRouteHandler({
       service,
+      proposals,
+      opens: new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 }),
       windowAuthorityStore: authStore(),
       authorizeWindow,
     }),
   };
+}
+
+function decideRequest(body: unknown): Request {
+  return new Request("http://127.0.0.1/api/navigator-assistant/proposals/decide", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...capability },
+    body: JSON.stringify(body),
+  });
 }
 
 function snapshotRequest(): Request {
@@ -123,6 +138,70 @@ describe("navigator assistant routes", () => {
     expect(authorizeWindow.mock.calls[0]?.[0]).toEqual({
       windowId: "11111111-1111-4111-8111-111111111111",
     });
+  });
+
+  it("lists what Navigator asked to do to the window that raised it, and acts on that window's confirm", async () => {
+    const { handle, proposals } = handler({
+      settings: { defaultProvider: configured },
+      authorized: true,
+    });
+    let applied = 0;
+    const asked = proposals.propose({
+      windowId: "11111111-1111-4111-8111-111111111111" as WindowId,
+      proposal: {
+        threadId,
+        action: {
+          kind: "change-setting",
+          setting: "streamReplies",
+          before: "true",
+          after: "false",
+        },
+      },
+      apply: async () => {
+        applied += 1;
+        return { status: "applied" };
+      },
+    });
+
+    const listed = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/proposals", { headers: capability }),
+    );
+    const list = (await listed?.json()) as {
+      readonly proposals: ReadonlyArray<{ readonly proposalId: string }>;
+    };
+    expect(list.proposals).toHaveLength(1);
+    expect((await handle(decideRequest({ proposalId: "nope", decision: "confirm" })))?.status).toBe(
+      400,
+    );
+    expect(applied).toBe(0);
+
+    const decided = await handle(
+      decideRequest({ proposalId: list.proposals[0]?.proposalId, decision: "confirm" }),
+    );
+    expect(await decided?.json()).toEqual({ kind: "navigator-proposal-confirmed" });
+    expect(applied).toBe(1);
+    expect(await asked).toEqual({ status: "confirmed" });
+  });
+
+  it("answers no proposal request from a window the host does not authorize or a caller with no capability", async () => {
+    const refused = handler({ settings: { defaultProvider: configured }, authorized: false });
+    expect(
+      (
+        await refused.handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/proposals", {
+            headers: capability,
+          }),
+        )
+      )?.status,
+    ).toBe(403);
+    expect(
+      (await refused.handle(decideRequest({ proposalId: threadId, decision: "confirm" })))?.status,
+    ).toBe(403);
+    const open = handler({ settings: { defaultProvider: configured }, authorized: true });
+    expect(
+      (await open.handle(new Request("http://127.0.0.1/api/navigator-assistant/proposals")))
+        ?.status,
+    ).toBe(401);
   });
 
   it("rejects a caller without a window capability", async () => {

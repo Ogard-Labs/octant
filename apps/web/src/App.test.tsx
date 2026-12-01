@@ -1,3 +1,4 @@
+import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeBindingRevisionId,
   decodeWorkThread,
@@ -335,6 +336,7 @@ function navigatorAssistantClient(opened: { count: number }): NavigatorAssistant
     visionReviewer: null,
   } as unknown as NavigatorAssistantSnapshot;
   return {
+    ...noNavigatorProposals,
     snapshot: async () => snapshot,
     execute: async () => {
       opened.count += 1;

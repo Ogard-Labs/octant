@@ -97,6 +97,7 @@ import {
   createLocalServerClient,
   createPairingDeviceKeyAdapter,
   createRemoteProductFetch,
+  createThreadMentionClient,
   isRemotePairingOrigin,
   localHostDisplayName,
   readPairingFragment,
@@ -589,6 +590,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
+import { useNavigatorAsks } from "./navigator/useNavigatorAsks";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
@@ -4741,6 +4743,18 @@ function LaunchedShell(
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.
+  const navigatorMentionClient = useMemo(() => {
+    if (props.projectWindowCapability === undefined) return undefined;
+    try {
+      return createThreadMentionClient({
+        baseUrl: props.launch.serverUrl,
+        fetch: globalThis.fetch,
+        windowCapability: props.projectWindowCapability,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [props.launch.serverUrl, props.projectWindowCapability]);
   const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
     () =>
       chatClient === undefined
@@ -4752,12 +4766,78 @@ function LaunchedShell(
             ...(providerController.snapshot === undefined
               ? {}
               : { providerSnapshot: providerController.snapshot }),
+            ...(navigatorAssistantClient === undefined
+              ? {}
+              : { proposalClient: navigatorAssistantClient }),
+            ...(navigatorMentionClient === undefined
+              ? {}
+              : { threadMentionClient: navigatorMentionClient }),
           },
-    [chatClient, chatProviderGroups, chatReadCursorStore, providerController.snapshot],
+    [
+      chatClient,
+      chatProviderGroups,
+      chatReadCursorStore,
+      navigatorAssistantClient,
+      navigatorMentionClient,
+      providerController.snapshot,
+    ],
   );
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  // Navigator shows a thread or a Settings page by asking this window to; the
+  // window leaves Navigator and opens it the way a click would.
+  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) => {
+    if (zen.active) zen.exitZen();
+    else setNavigatorOpen(false);
+    if (open.kind === "open-settings") void controller.openSettings(open.target);
+    else showNavigatorThread(open.mode, open.threadId);
+  });
+  // A thread Navigator asked to show that this window's list does not hold
+  // yet, such as one it has just started: the request is already taken, so it
+  // waits here for one re-read of the list and opens once the thread is
+  // listed, or says so when it still is not.
+  const [awaitedNavigatorOpen, setAwaitedNavigatorOpen] = useState<{
+    readonly mode: "work" | "code";
+    readonly threadId: string;
+    readonly refreshed: boolean;
+  }>();
+  function showNavigatorThread(mode: "work" | "code", threadId: string): void {
+    if (!windowListsThread(mode, threadId)) {
+      setAwaitedNavigatorOpen({ mode, threadId, refreshed: false });
+      const reread =
+        mode === "work" ? workNavigation.refresh() : codeController.refreshNavigation();
+      void reread.finally(() =>
+        setAwaitedNavigatorOpen((current) =>
+          current?.threadId === threadId ? { ...current, refreshed: true } : current,
+        ),
+      );
+      return;
+    }
+    if (mode === "code") selectCodeThread(threadId);
+    else selectWorkThread(threadId);
+  }
+  useEffect(() => {
+    if (awaitedNavigatorOpen === undefined) return;
+    const { mode, threadId, refreshed } = awaitedNavigatorOpen;
+    if (windowListsThread(mode, threadId)) {
+      setAwaitedNavigatorOpen(undefined);
+      if (mode === "code") selectCodeThread(threadId);
+      else selectWorkThread(threadId);
+    } else if (refreshed) {
+      setAwaitedNavigatorOpen(undefined);
+      setThreadExportNotice(
+        "Octant could not open the thread Navigator asked to show: this window does not list it.",
+      );
+    }
+    // The helpers read the lists named here; nothing else decides when to look again.
+  }, [awaitedNavigatorOpen, workNavigation.navigation, codeController.navigation]);
+  // One object per change, so the memoised sidebar does not commit on every
+  // streamed event the window renders for.
+  const navigatorRail = useMemo(
+    () => ({ open: navigatorOpen, asks: navigatorAsks }),
+    [navigatorAsks, navigatorOpen],
+  );
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {
@@ -5349,11 +5429,13 @@ function LaunchedShell(
       );
     }
   }
-  function subagentParentListed(request: ChildPendingRequest): boolean {
-    const threadId = String(request.threadId);
-    return request.mode === "work"
+  function windowListsThread(mode: "work" | "code", threadId: string): boolean {
+    return mode === "work"
       ? workNavigation.navigation.some((thread) => String(thread.threadId) === threadId)
       : codeController.navigation.some((thread) => String(thread.threadId) === threadId);
+  }
+  function subagentParentListed(request: ChildPendingRequest): boolean {
+    return windowListsThread(request.mode === "work" ? "work" : "code", String(request.threadId));
   }
   /**
    * Choosing a waiting subagent's row shows its parent thread with the Agents
@@ -8223,7 +8305,11 @@ function LaunchedShell(
     setLinearIssuesOpen(true);
   }
   function openNavigator() {
-    navigatorOpener.current = document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
+    // Focus returns to Navigator's own icon where the rail shows one; the
+    // account menu's row is gone by the time the popover closes.
+    navigatorOpener.current =
+      document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
+      document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
     setNavigatorOpen(true);
   }
   function renameCodeThread(threadId: string, title: string): void {
@@ -10045,6 +10131,7 @@ function LaunchedShell(
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
                   navigatorAvailable={navigatorAvailable}
+                  navigatorRail={navigatorRail}
                   {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
                   {...(projectController.errorMessage === undefined
                     ? {}

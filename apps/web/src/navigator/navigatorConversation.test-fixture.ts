@@ -161,3 +161,10 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
     providerSnapshot: snapshot,
   };
 }
+
+/** A host with nothing waiting on the person, for a test that is not about Navigator's asks. */
+export const noNavigatorProposals = {
+  listProposals: async () => [],
+  decideProposal: async () => ({ kind: "navigator-proposal-gone" as const }),
+  takeOpens: async () => [],
+};

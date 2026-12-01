@@ -3098,12 +3098,31 @@ in progress on every computer the window reaches, in the Board's words: one
 line that counts them, up to four waiting threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
-the Agents page; they are not given to Navigator's model, which learns of a
-thread only when a person hands it one (maintainer request, 2026-11-30:
+the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
+A person hands Navigator a thread by typing `#` in its composer, which offers
+the threads any composer in this window reaches. Navigator's model also looks
+for itself: its turns carry the read operations of
+`octant_threads`, so asked what is running, waiting or stuck it lists the open
+Work and Code threads the window reaches, in every Project, and reads one
+(maintainer decision, 2026-11-30: following and steering every agent is what
+Navigator is for). The rule for what it may see is in
+[Architecture: modes](../architecture.md#modes-chat-work-and-code).
 A turn is an
 ordinary Chat turn
-on that thread, and Navigator still has no command that changes app state.
+on that thread. Navigator changes nothing by itself; it asks. Told to nudge a
+thread, stop one, or change how the app looks or behaves, it raises a card
+above its composer, labelled **Navigator asks**, with the thread and the exact
+message, or the setting with its value now and the value asked for. Asked to
+start work, the card names the Project, the new thread's title and its first
+message, and the thread starts on the model and access level a new thread in
+that Project gets. **Send**, **Stop thread**, **Start thread** or **Change
+setting** does it as the person; **Decline** ends the ask (maintainer
+decision, 2026-12-01). The settings it may ask about are
+the ones for appearance and thread behaviour; for access levels, limits,
+providers and grants it opens the Settings page instead. Asked to show a
+thread or a Settings page, Navigator opens it in the window at once, with no
+card, and the window leaves Navigator to show it.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in
@@ -3771,7 +3790,15 @@ It stands on the window's own ground with no fill and no line of its
 own; the framed panel (the sidebar and the stage, one outline) begins at its
 right edge. In the desktop app the traffic lights sit in the title band above
 it, and the sidebar's head, or with the sidebar hidden the window chrome,
-keeps the rest of their width clear. Beside the sidebar it
+keeps the rest of their width clear. Navigator, the first bot, leads the rail
+in both placements, before Home, in every window that has a Navigator: its
+icon opens Navigator, is the current item while Navigator is open, and takes
+focus back when it closes. When Navigator is waiting on the person to answer
+one of its asks, the icon carries that count as its numeral and says so in its
+name ("Navigator, 2 waiting for you"); the card itself is inside Navigator's
+conversation, and its turn holds until it is answered, so with Navigator
+closed nothing else would say it is waiting (maintainer request, 2026-12-01).
+Beside the sidebar the rail otherwise
 carries the places only: Home, the Inbox as an icon with its count (under
 Colour the icon takes the Inbox tile's blue; the hover and current fills and
 the count stay neutral, and under Mono and increased contrast the icon stays

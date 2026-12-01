@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { isNavigatorManagedSetting, navigatorManagedSettings } from "./navigatorSettingsPolicy";
+import { defaultShellSettings } from "./shellPolicy";
+
+describe("the settings Navigator may manage", () => {
+  it("shows how the app looks and behaves, with a value for every setting it may change", () => {
+    const shown = navigatorManagedSettings({ ...defaultShellSettings(), streamReplies: false });
+
+    expect(shown.streamReplies).toBe(false);
+    expect(Object.keys(shown)).toContain("transcriptTextSize");
+    expect(Object.values(shown).every((value) => value !== undefined)).toBe(true);
+  });
+
+  it("keeps grants, agent limits, provider launch settings, the profile, and its own model out of reach", () => {
+    for (const key of [
+      "rememberedBrowserOrigins",
+      "agentBrowserDownloads",
+      "providerCredentialPassThrough",
+      "providerTelemetry",
+      "agentRoutinesStartActiveAtFullAccess",
+      "fullAccessToolStepsPerTurn",
+      "toolStepsPerTurn",
+      "siblingThreadReadsPerTurn",
+      "pairedDeviceLifetime",
+      "computerUse",
+      "chatEnabled",
+      "updateChannel",
+      "userProfile",
+      "navigatorAssistant",
+      "notASetting",
+    ]) {
+      expect(isNavigatorManagedSetting(key)).toBe(false);
+    }
+    const shown = navigatorManagedSettings(defaultShellSettings());
+    expect(Object.keys(shown)).not.toContain("userProfile");
+  });
+});

@@ -12,12 +12,32 @@ import { createZenBackgroundRouteHandler } from "../zenBackgroundRoutes";
 import { ZenFocusZoneStore } from "../zen/zenFocusZoneStore";
 import { ZenService } from "../zen/zenService";
 import { ZenBackgroundStore } from "../zen/zenBackgroundStore";
-import { LOCAL_HOST_ID } from "@octant/contracts";
+import {
+  LOCAL_HOST_ID,
+  type ChatThread,
+  type ChatThreadId,
+  type WindowId,
+} from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { ZenThreadCatalog } from "../zen/zenThreadCatalog";
 import { localHostDisplayName } from "../localHostDisplayName";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { ZenAssistantTools } from "../zen/zenAssistantTools";
+import { isRoutineHostScope } from "../routineHostScope";
+import {
+  hostSiblingThreadSource,
+  type HostSiblingThreadsSlot,
+} from "../siblingThreads/hostSiblingThreadSource";
+import {
+  navigatorThreadSource,
+  navigatorThreadTools,
+  resolveNavigatorThread,
+} from "../siblingThreads/navigatorThreadSource";
+import { NavigatorOpenRequests } from "../navigatorAssistant/navigatorOpenRequests";
+import { NavigatorProposalService } from "../navigatorAssistant/navigatorProposalService";
+import { createNavigatorTools, type NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
+import { readApprovalOutsideContent } from "../context/externalContentTaintProjection";
+import type { SiblingThreadSource } from "../siblingThreads/siblingThreadTools";
 import { zenLayoutOf } from "../zen/zenLayoutReadPort";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -33,8 +53,15 @@ import type { WorkWiring } from "./work";
 import type { IntegrationsWiring } from "./integrations";
 
 export type ZenDependencies = Pick<ServerStart, "persistence"> &
-  Pick<IntegrationsWiring, "githubExtensionSnapshot"> &
-  Pick<AuthorityWiring, "windowAuthorityStore"> &
+  Pick<IntegrationsWiring, "githubExtensionSnapshot" | "siblingThreadsService"> &
+  Pick<
+    AuthorityWiring,
+    | "windowAuthorityStore"
+    | "isPairedDeviceScope"
+    | "isRestrictedDeviceScope"
+    | "machineChangeFeed"
+    | "onWindowRevoked"
+  > &
   Pick<UsageWiring, "zenEventStore"> &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
   Pick<ProvidersWiring, "providerDataDirectory"> &
@@ -42,16 +69,40 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
   Pick<ChatWiring, "chatService" | "contributeChatTools" | "navigatorAssistantBindings"> &
-  Pick<WorkWiring, "workTurnService"> &
-  Pick<FoundationsWiring, "providerRuntimeRegistry" | "workThreadProjection"> & {
+  Pick<WorkWiring, "workTurnService" | "sendThreadTurn" | "startProjectThread"> &
+  Pick<
+    FoundationsWiring,
+    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict"
+  > & {
+    /** The host's view of open Work and Code threads, bound once those runtimes exist. */
+    readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
+    /** The host's Stop for a thread, bound after this is built. */
+    readonly navigatorStopSlot: NavigatorStopSlot;
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
     /** Where the route records a turn the person sent, for the usage-limit defaults. */
     readonly personSentTurns: PersonSentTurns;
   };
 
+/** What a caller sees before the host's thread view is bound: no thread at all. */
+const NO_THREADS: SiblingThreadSource = {
+  thread: () => undefined,
+  projectThreads: () => [],
+  readTranscript: async () => undefined,
+};
+
 export function wireZen(deps: ZenDependencies) {
   const {
+    hostSiblingThreadsSlot,
+    machineChangeFeed,
+    navigatorStopSlot,
+    onWindowRevoked,
+    sendThreadTurn,
+    startProjectThread,
+    isPairedDeviceScope,
+    isRestrictedDeviceScope,
+    resolveThreadStrict,
+    siblingThreadsService,
     hubActScopeSlot,
     chatService,
     codeOperationRuntime,
@@ -284,8 +335,134 @@ export function wireZen(deps: ZenDependencies) {
         ?.models.find((candidate) => String(candidate.id) === String(modelId)),
     clock: () => new Date().toISOString(),
   });
+  // Navigator follows the person's work in every Project, so its conversation
+  // carries the read operations of the threads tool: the open Work and Code
+  // threads this window reaches, never a message, a start, or a stop. Given
+  // only to a turn a person sent from a window or a device they paired in
+  // full, as the wider view is in Work and Code. The tool marks and frames its
+  // own answers, so it stays outside Chat's taint wrapper as it does there.
+  const navigatorSettings = () =>
+    persistence.readShellSettings()?.settings ?? defaultShellSettings();
+  const navigatorThreadId = () => navigatorAssistantBindings.read();
+  const navigatorPersonTurn = (windowId: WindowId) =>
+    !isRoutineHostScope(windowId) &&
+    !isRestrictedDeviceScope(windowId) &&
+    (isPairedDeviceScope(windowId) || windowAuthorityStore.listWindowIds().includes(windowId));
+  const navigatorReach = (windowId: WindowId, thread: ChatThread) =>
+    hostSiblingThreadSource({
+      slot: hostSiblingThreadsSlot,
+      // Navigator belongs to neither mode; this names only whose
+      // same-Project list to fall back on, which Navigator never uses.
+      callerMode: "work",
+      windowId,
+      widerView: true,
+      callerProviderInstanceId: thread.providerInstanceId,
+      callerModelId: thread.modelId,
+      fallback: NO_THREADS,
+    });
+  const navigatorConversation = (threadId: ChatThreadId) => {
+    try {
+      return chatService.read(threadId).thread;
+    } catch {
+      return undefined;
+    }
+  };
+  contributeChatTools(
+    navigatorThreadTools({
+      navigatorThreadId,
+      personTurn: navigatorPersonTurn,
+      reach: navigatorReach,
+      conversation: navigatorConversation,
+      service: siblingThreadsService,
+      strict: resolveThreadStrict,
+      readsPerTurn: () => navigatorSettings().siblingThreadReadsPerTurn,
+      waitsPerTurn: () => navigatorSettings().siblingThreadWaitsPerTurn,
+      clock: () => new Date().toISOString(),
+    }),
+    { results: "host-answers" },
+  );
+  // What Navigator asks to do for the person waits here for their answer:
+  // nothing is sent, stopped, or changed on Navigator's word.
+  const navigatorProposals = new NavigatorProposalService({
+    uuid: randomUUID,
+    now: Date.now,
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
+  // What Navigator asked a window to show, until that window takes it.
+  const navigatorOpens = new NavigatorOpenRequests({
+    uuid: randomUUID,
+    now: Date.now,
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
+  onWindowRevoked((windowId) => {
+    navigatorProposals.revokeWindow(windowId);
+    navigatorOpens.revokeWindow(windowId);
+  });
+  contributeChatTools(
+    (windowId, thread) => {
+      const own = navigatorThreadId();
+      if (own === undefined || String(own) !== String(thread.id)) return undefined;
+      if (!navigatorPersonTurn(windowId)) return undefined;
+      return createNavigatorTools({
+        windowId,
+        threadId: thread.id,
+        proposals: navigatorProposals,
+        resolveThread: (reference) => {
+          const target = resolveNavigatorThread({
+            source: navigatorThreadSource({
+              reach: navigatorReach(windowId, thread),
+              conversation: () => navigatorConversation(thread.id),
+              clock: () => new Date().toISOString(),
+            }),
+            conversationId: thread.id,
+            reference,
+          });
+          if (target === undefined || target.projectId === undefined) return undefined;
+          const projectTitle = persistence.readProject(target.projectId)?.name;
+          return {
+            threadId: String(target.threadId),
+            mode: target.mode,
+            title: target.title,
+            ...(projectTitle === undefined ? {} : { projectTitle }),
+          };
+        },
+        sendTurn: ({ windowId: confirming, mode, threadId, prompt }) =>
+          sendThreadTurn({ windowId: String(confirming), mode, threadId, prompt }),
+        stopThread: () => navigatorStopSlot.current,
+        readSettings: () => shellService.readSettings(),
+        replaceSettings: ({ windowId: confirming, settings, expectedVersion }) => {
+          shellService.execute({
+            kind: "replace-settings",
+            windowId: confirming,
+            expectedVersion,
+            settings,
+          });
+        },
+        outsideContent: () => readApprovalOutsideContent(persistence.connection, String(thread.id)),
+        requestOpen: (target) => navigatorOpens.request(windowId, target),
+        listProjects: () => {
+          const host = hostSiblingThreadsSlot.currentHost();
+          if (host === undefined) return [];
+          return persistence
+            .readProjects()
+            .flatMap((project) =>
+              project.type !== "chat" &&
+              project.lifecycle === "active" &&
+              host.windowCanReachProject(windowId, project)
+                ? [{ projectId: String(project.id), title: project.name, mode: project.type }]
+                : [],
+            );
+        },
+        startThread: ({ windowId: confirming, projectId, title, prompt }) =>
+          startProjectThread({ windowId: String(confirming), projectId, title, prompt }),
+      });
+    },
+    { results: "host-answers" },
+  );
   const navigatorAssistantRoutes = createNavigatorAssistantRouteHandler({
     service: navigatorAssistantService,
+    proposals: navigatorProposals,
+    opens: navigatorOpens,
     windowAuthorityStore,
     // Navigator is host-owned, so there is no thread or Project target to
     // authorize; what must be proven is that the authenticated window is a

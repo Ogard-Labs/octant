@@ -93,3 +93,6 @@ export const SettingsDeepLink = Schema.Struct({
   setting: Schema.optional(SettingsSettingId),
 });
 export type SettingsDeepLink = typeof SettingsDeepLink.Type;
+export const decodeSettingsDeepLink = Schema.decodeUnknownSync(SettingsDeepLink, {
+  onExcessProperty: "error",
+});

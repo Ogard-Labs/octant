@@ -1200,6 +1200,7 @@ Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architectu
 Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads its read-only companion, both in `octant_threads` (maintainer decision, 2026-11-05; cross-Project and cross-hub read extension approved 2026-11-29). Work and Code turns see their own Project's other open threads and may message them; person-started and coordinator turns also read open Work and Code status across reachable same-host Projects (and transcripts where the person enabled **"Agents in other Projects may read threads here"**, off by default) and across connected hub members under each member's key-bound `readThreads` grant (off by default, dropping Projects with provider rules).
 
 - Messaging never crosses modes or Projects (maintainer request, 2026-11-12); a refusal reveals nothing about another thread, and sending grants nothing.
+- Navigator's conversation reads too, and is the only Chat thread that does: on a person's turn it lists, reads and waits on every open Work and Code thread its window reaches on this host whose Project's provider rule admits its model, without the per-Project switch, and messages, starts and stops none (maintainer decision, 2026-11-30: following and steering every agent is what Navigator is for).
 - Same-host cross-Project reads require the target Project's provider rule to admit the caller's model; cross-hub reads drop any Project with a provider rule, taint the reader before return, journal `thread.sibling-observed@2` (reader) and `hub-and-spokes.threads-read@1` (asked host, without text), and reuse the shared active-work row builder (never PR or issue titles).
 - Reads mark the caller; delivery marks the recipient and frames the message as data. Bodies never enter the journal.
 - Under Strict a turn's reads, waits and asks are capped by settings; outside Strict none is capped (maintainer decision, 2026-11-19).
@@ -3258,8 +3259,16 @@ Navigator is one host-owned conversation, opened as an app-wide popover that sho
 - The account menu offers Navigator in every window that has one, before a model is chosen too; the popover then offers the model chooser in place, and Navigator never picks a model itself.
 - Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
 - A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.
+- Navigator's model sees the person's open Work and Code threads through the read operations of `octant_threads`, as [Messaging and sibling threads](#messaging-and-sibling-threads) says.
+- Navigator steers and changes settings only by asking: `octant_navigator` raises a card for a message into a thread, a stop, or a change to an app setting, and only the person's confirm acts, as their window, through the thread's own send or Stop or the shell's settings command (maintainer decision, 2026-12-01).
+- The settings Navigator may read and ask to change are a closed list for appearance and thread behaviour; access levels, limits on agents, grants, provider launch settings, updates, modes, the profile and its own model stay with the person in Settings.
+- Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01).
+- Navigator starts a thread only by asking: the card names the Project, the title and the first message, and a confirm starts one thread on the mode's default model at the level a new thread in that Project gets; Navigator names no model and no level (maintainer request, 2026-12-01).
+- Starting several threads from one ask, following up after a turn ends, and acting without a card under an access level are the [Bots](#bots) decision and are not built.
 - The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
-- The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads; they are not given to its model.
+- The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads, drawn by the window.
+- Navigator's composer takes `#thread` mentions under the composer's ordinary reach.
+- Navigator, the first bot, leads the icon rail; its icon opens it and carries the count of asks waiting on the person (maintainer request, 2026-12-01).
 - In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
 - The command palette's Open Navigator and the Navigator chord open it; inside Zen they open Zen's Navigator panel on the same conversation.
 - Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.

@@ -1,5 +1,13 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import { Folders, House, Search, Settings, SquarePen, type IconComponent } from "../ui/icons";
+import {
+  Compass,
+  Folders,
+  House,
+  Search,
+  Settings,
+  SquarePen,
+  type IconComponent,
+} from "../ui/icons";
 import { Fragment, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -35,6 +43,15 @@ export interface SidebarRailProps {
   readonly activeMode: OctantMode;
   readonly modes: ReadonlyArray<OctantMode>;
   readonly onSelectMode: (mode: VisibleMode) => void;
+  /**
+   * Navigator, the first bot, which leads the rail. `asks` counts what it is
+   * waiting on the person to answer.
+   */
+  readonly navigator?: {
+    readonly onOpen: () => void;
+    readonly active: boolean;
+    readonly asks: number;
+  };
   /** The way back to the mode's start screen, first among the places. */
   readonly home?: { readonly onOpen: () => void; readonly active: boolean };
   /** The count tiles, drawn as icons with their counts as badges. */
@@ -202,6 +219,20 @@ export function SidebarRail(props: SidebarRailProps) {
               ))}
             </div>
           )}
+          {props.navigator === undefined ? null : (
+            <RailButton
+              active={props.navigator.active}
+              badge={props.navigator.asks}
+              icon={Compass}
+              item="navigator"
+              label={
+                props.navigator.asks === 0
+                  ? "Navigator"
+                  : `Navigator, ${String(props.navigator.asks)} waiting for you`
+              }
+              onSelect={props.navigator.onOpen}
+            />
+          )}
           {props.home === undefined ? null : (
             <RailButton
               active={props.home.active}
@@ -328,6 +359,8 @@ function RailButton(props: {
   readonly shortcut?: string | undefined;
   /** Which count this is; the Colour style gives its icon the tile's hue. */
   readonly tile?: SidebarTileId;
+  /** Names the button for code that must find it again, such as a focus return. */
+  readonly item?: string;
   readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
@@ -343,6 +376,7 @@ function RailButton(props: {
         aria-current={props.active === true ? "page" : undefined}
         aria-label={props.label}
         className="sidebar-rail__button window-no-drag hover:no-underline"
+        data-rail-item={props.item}
         data-tile={props.tile}
         disabled={props.onSelect === undefined}
         onClick={() => props.onSelect?.()}

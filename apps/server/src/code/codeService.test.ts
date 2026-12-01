@@ -1314,6 +1314,57 @@ describe("CodeService commands", () => {
     );
   });
 
+  it("starts a Project thread on the default model at the level a new thread there gets", async () => {
+    const start = async (project: Project) => {
+      const fixture = serviceFixture({ project });
+      const settings = (await fixture.service.bootstrap(ids.window)).settings;
+      fixture.persistence.readCodeSettings.mockReturnValue({
+        settings: {
+          ...settings,
+          defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+        },
+      } as never);
+      return await fixture.service.startProjectThread(ids.window, {
+        projectId: ids.project,
+        title: "Flaky upload test",
+      });
+    };
+
+    const gated = await start(approvalGatedProject as Project);
+    expect(gated).toMatchObject({
+      projectId: ids.project,
+      title: "Flaky upload test",
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      lifecycle: "active",
+    });
+    // An ordinary thread, not the Project's conversation.
+    expect(gated.coordinator).toBeUndefined();
+    // The caller names no level; a Project that remembers Full access gives it.
+    expect((await start(rememberedFullAccessProject as Project)).executionPolicy).toBe(
+      "full-access",
+    );
+  });
+
+  it("starts no Project thread without a default Code model, or in a Project that is not a Code Project", async () => {
+    const fixture = serviceFixture({ project: approvalGatedProject as Project });
+
+    await expect(
+      fixture.service.startProjectThread(ids.window, {
+        projectId: ids.project,
+        title: "Flaky upload test",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    await expect(
+      fixture.service.startProjectThread(ids.window, {
+        projectId: decodeProjectId(randomUUID()),
+        title: "Flaky upload test",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: expect.stringMatching(/unavailable|unauthorized/) },
+    });
+  });
+
   it("recovers a single Project conversation across simultaneous windows and a host restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-conversation-"));
     const path = join(directory, "journal.sqlite3");

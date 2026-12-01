@@ -35,6 +35,7 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { openSqlite } from "../persistence/sqlitePort";
 import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import { navigatorThreadSource } from "./navigatorThreadSource";
 import type { CoordinatorToolPort } from "./siblingThreadTools";
 import {
   SiblingThreadsService,
@@ -104,6 +105,8 @@ interface HarnessOptions {
   readonly markFails?: boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly mode?: "work" | "code";
+  /** The caller is Navigator's conversation: a Chat thread no Project holds. */
+  readonly navigator?: boolean;
   readonly planner?: CodePlannerToolPort;
   readonly coordinator?: CoordinatorToolPort;
   readonly strict?: () => boolean;
@@ -156,7 +159,7 @@ function harness(options: HarnessOptions = {}) {
     [String(ids.waiting), transcriptOf(20, 1_000)],
   ]);
   const transcriptReads: string[] = [];
-  const source: SiblingThreadSource = {
+  const projectSource: SiblingThreadSource = {
     thread: (threadId) => threads.get(String(threadId)),
     projectThreads: (projectId) =>
       [...threads.values()].filter((entry) => String(entry.projectId) === String(projectId)),
@@ -165,6 +168,20 @@ function harness(options: HarnessOptions = {}) {
       return transcripts.get(String(threadId));
     },
   };
+  const navigatorConversation = {
+    id: String(ids.caller) as never,
+    title: "Navigator",
+    lifecycle: "active" as "active" | "archived",
+  };
+  if (options.navigator === true) threads.delete(String(ids.caller));
+  const source: SiblingThreadSource =
+    options.navigator === true
+      ? navigatorThreadSource({
+          reach: { ...projectSource, allThreads: () => [...threads.values()] },
+          conversation: () => navigatorConversation,
+          clock: () => now,
+        })
+      : projectSource;
   let clockMs = Date.parse(now);
   const slept: number[] = [];
   let onSleep: (() => void) | undefined;
@@ -188,7 +205,9 @@ function harness(options: HarnessOptions = {}) {
   const newTurn = (operationId?: string) =>
     createThreadsTools({
       ...(operationId === undefined ? {} : { operationId }),
-      mode: options.mode ?? "code",
+      ...(options.navigator === true
+        ? { mode: "chat" as const, hostConversation: true }
+        : { mode: options.mode ?? "code" }),
       windowId: "f0000000-0000-4000-8000-0000000000ff" as WindowId,
       service,
       source,
@@ -249,6 +268,7 @@ function harness(options: HarnessOptions = {}) {
     marks,
     slept,
     connection,
+    navigatorConversation,
     setOnSleep: (next: (() => void) | undefined) => {
       onSleep = next;
     },
@@ -742,6 +762,75 @@ describe("the sibling threads tool", () => {
     expect(
       (await call({ operation: "read", reference: referenceTo(ids.idle) })).result,
     ).toMatchObject({ status: "refused", reason: "rate-limited" });
+  });
+
+  it("lets Navigator's conversation list and read the open threads of every Project its window reaches", async () => {
+    const { tools, call, threads, transcripts, marks, observations } = harness({
+      navigator: true,
+    });
+    const reached = { windowCanReachProject: true, providerRuleAdmitsCaller: true };
+    transcripts.set(String(ids.otherProject), transcriptOf(3, 40));
+    threads.set(
+      String(ids.otherProject),
+      snapshot(ids.otherProject, { projectId: projectB, ...reached }),
+    );
+    threads.set(String(ids.work), snapshot(ids.work, { mode: "work", ...reached }));
+    // Reachable, but its Project's provider rule keeps Navigator's model out.
+    threads.set(
+      String(ids.idle),
+      snapshot(ids.idle, { ...reached, providerRuleAdmitsCaller: false }),
+    );
+    const definition = tools.definitions[0];
+    const schema = definition?.inputSchema as {
+      readonly properties: Record<string, { readonly enum?: ReadonlyArray<string> }>;
+    };
+
+    expect(schema.properties.operation?.enum).toEqual(["help", "list", "read", "wait"]);
+    expect(definition?.description).toContain("in every Project");
+    const listed = unframe((await call({ operation: "list" })).result) as {
+      readonly threads: ReadonlyArray<{ readonly reference: string }>;
+    };
+    expect(listed.threads.map((row) => row.reference).toSorted()).toEqual(
+      [referenceTo(ids.otherProject, projectB), referenceTo(ids.work)].toSorted(),
+    );
+
+    const read = await call({
+      operation: "read",
+      reference: referenceTo(ids.otherProject, projectB),
+    });
+    expect(read.isError).toBe(false);
+    expect(unframe(read.result)).toMatchObject({ status: "read", title: "Thread 6" });
+    // Marked for the list and for the read, and the read is on Navigator's own record.
+    expect(marks()).toHaveLength(2);
+    expect(observations().map((entry) => entry.payload.action)).toEqual(["read"]);
+
+    expect((await call({ operation: "read", reference: referenceTo(ids.idle) })).result).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: SIBLING_THREAD_UNREACHABLE,
+    });
+    expect(
+      (await call({ operation: "send", recipients: [referenceTo(ids.work)], message: "Go on." }))
+        .result,
+    ).toMatchObject({ status: "refused", reason: "policy" });
+  });
+
+  it("shows Navigator nothing once its conversation is no longer open", async () => {
+    const { call, threads, navigatorConversation } = harness({ navigator: true });
+    threads.set(
+      String(ids.work),
+      snapshot(ids.work, {
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+      }),
+    );
+    navigatorConversation.lifecycle = "archived";
+
+    expect((await call({ operation: "list" })).result).toMatchObject({
+      status: "refused",
+      reason: "policy",
+    });
   });
 
   it("never lets a Work turn see a Code thread, nor a Code turn a Work thread", async () => {

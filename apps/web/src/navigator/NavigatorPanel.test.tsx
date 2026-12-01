@@ -15,6 +15,7 @@ import {
   NAVIGATOR_THREAD_ID,
   navigatorConversation,
   navigatorSnapshot,
+  noNavigatorProposals,
 } from "./navigatorConversation.test-fixture";
 import { NavigatorPanel, type NavigatorConversationClients } from "./NavigatorPanel";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
@@ -55,6 +56,7 @@ function client(options: {
   const commands: NavigatorAssistantCommand[] = [];
   return {
     commands,
+    ...noNavigatorProposals,
     snapshot: async () => {
       if (options.snapshotError !== undefined) throw options.snapshotError;
       return options.snapshot ?? navigatorSnapshot();

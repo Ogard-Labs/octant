@@ -339,6 +339,8 @@ export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
 };
 
 export interface CodeRouteService {
+  /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
+  readonly startProjectThread?: CodeService["startProjectThread"];
   readonly readProviderFileReview?: (
     windowId: WindowId,
     request: CodeProviderFileReviewRequest,

@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OctantButton } from "../ui/base/OctantButton";
-import { navigatorConversation, navigatorSnapshot } from "./navigatorConversation.test-fixture";
+import {
+  navigatorConversation,
+  navigatorSnapshot,
+  noNavigatorProposals,
+} from "./navigatorConversation.test-fixture";
 import { NavigatorPopover } from "./NavigatorPopover";
 import { useNavigatorAssistant } from "./useNavigatorAssistant";
 
@@ -26,6 +30,7 @@ function Harness(props: {
   readonly snapshot?: NavigatorAssistantSnapshot;
 }) {
   const controller = useNavigatorAssistant({
+    ...noNavigatorProposals,
     snapshot: async () => props.snapshot ?? navigatorSnapshot(),
     execute: async () => ({
       kind: "conversation-opened",

@@ -84,6 +84,8 @@ export interface ShellSidebarProps {
   readonly onOpenNavigator: () => void;
   /** False in a window that has no Navigator, so the profile menu does not offer one. */
   readonly navigatorAvailable?: boolean;
+  /** Navigator's own state for its rail icon: whether it is open, and what it waits on. */
+  readonly navigatorRail?: { readonly open: boolean; readonly asks: number };
   readonly nativeHost?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Opens the App-level thread Search overlay. */
@@ -388,10 +390,21 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const railAccount = <RailAccount {...accountProps} />;
   // Above the face, the way the foot reads: what is left, then who it is.
   const railUsage = <RailUsage onOpenUsage={() => props.onOpenSettings({ section: "usage" })} />;
+  const railNavigator =
+    props.navigatorAvailable === true
+      ? {
+          navigator: {
+            onOpen: props.onOpenNavigator,
+            active: props.navigatorRail?.open === true,
+            asks: props.navigatorRail?.asks ?? 0,
+          },
+        }
+      : {};
   const besideRail =
     props.railBeside !== true ? null : (
       <SidebarRail
         activeMode={activeMode}
+        {...railNavigator}
         destinations={railDestinations}
         {...(props.home === undefined ? {} : { home: props.home })}
         modes={modes}
@@ -423,6 +436,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     return (
       <SidebarRail
         activeMode={activeMode}
+        {...railNavigator}
         {...(props.home === undefined ? {} : { home: props.home })}
         destinations={railDestinations}
         modes={modes}

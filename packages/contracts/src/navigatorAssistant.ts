@@ -1,6 +1,7 @@
 import { Schema } from "effect";
-import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ChatThreadId } from "./chat";
+import { ApprovalOutsideContent } from "./contentProvenance";
 import { UtcTimestamp } from "./events";
 import { ImageInputCapability, ProviderInstanceId, ProviderModelId } from "./providers";
 import { SettingsDeepLink } from "./settings";
@@ -147,5 +148,147 @@ export const decodeNavigatorAssistantCommandResult = Schema.decodeUnknownSync(
 );
 export const decodeNavigatorAssistantFailure = Schema.decodeUnknownSync(
   NavigatorAssistantFailure,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** The name of Navigator's own tool: what it asks the person to let it do. */
+export const NAVIGATOR_TOOL_NAME = "octant_navigator";
+
+/** The longest message Navigator may ask to send into a thread. */
+export const MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH = 8_000;
+/** The longest title Navigator may give a thread it asks to start. */
+export const MAX_NAVIGATOR_THREAD_TITLE_LENGTH = 120;
+/** How much of a setting's value a card shows; the host holds the whole value. */
+export const MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH = 2_000;
+/** How many Navigator proposals may wait on the person at once, host-wide. */
+export const MAX_PENDING_NAVIGATOR_PROPOSALS = 16;
+
+export const NavigatorProposalId = GuidString.pipe(Schema.brand("NavigatorProposalId"));
+export type NavigatorProposalId = typeof NavigatorProposalId.Type;
+
+const NavigatorProposalThread = {
+  /** The Work or Code thread Navigator named, as the host resolved it. */
+  threadId: GuidString,
+  mode: Schema.Literals(["work", "code"]),
+  threadTitle: NonEmptyTrimmedString,
+  projectTitle: Schema.optional(NonEmptyTrimmedString),
+};
+
+/**
+ * What Navigator asked to do. Every field is what the host resolved when it
+ * was asked, so the card shows the thread and the value the confirm acts on,
+ * never the model's own description of them.
+ */
+export const NavigatorProposalAction = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("message-thread"),
+    ...NavigatorProposalThread,
+    message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
+  }),
+  Schema.Struct({ kind: Schema.Literal("stop-thread"), ...NavigatorProposalThread }),
+  Schema.Struct({
+    kind: Schema.Literal("start-thread"),
+    /** The Work or Code Project the thread would start in, as the host resolved it. */
+    projectId: GuidString,
+    projectTitle: NonEmptyTrimmedString,
+    mode: Schema.Literals(["work", "code"]),
+    title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
+    /** The thread's first message. */
+    message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("change-setting"),
+    /** The setting's key in the app's settings. */
+    setting: NonEmptyTrimmedString,
+    /** The value now and the value asked for, as JSON text. */
+    before: Schema.String.check(Schema.isMaxLength(MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH)),
+    after: Schema.String.check(Schema.isMaxLength(MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH)),
+  }),
+]);
+export type NavigatorProposalAction = typeof NavigatorProposalAction.Type;
+
+/**
+ * One thing Navigator asked to do, waiting for the person. Nothing happens
+ * until the person confirms it, and no answer covers a later ask.
+ */
+export const NavigatorProposal = Schema.Struct({
+  proposalId: NavigatorProposalId,
+  /** Navigator's own conversation, where the card is shown. */
+  threadId: ChatThreadId,
+  action: NavigatorProposalAction,
+  /** Present when Navigator has read outside content, naming what it read. */
+  outsideContent: Schema.optional(ApprovalOutsideContent),
+  requestedAt: UtcTimestamp,
+});
+export type NavigatorProposal = typeof NavigatorProposal.Type;
+
+export const NavigatorProposalList = Schema.Struct({
+  kind: Schema.Literal("navigator-proposal-list"),
+  proposals: Schema.Array(NavigatorProposal).check(
+    Schema.isMaxLength(MAX_PENDING_NAVIGATOR_PROPOSALS),
+  ),
+});
+export type NavigatorProposalList = typeof NavigatorProposalList.Type;
+
+export const NavigatorProposalDecision = Schema.Struct({
+  proposalId: NavigatorProposalId,
+  decision: Schema.Literals(["confirm", "decline"]),
+});
+export type NavigatorProposalDecision = typeof NavigatorProposalDecision.Type;
+
+export const NavigatorProposalDecisionResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("navigator-proposal-confirmed") }),
+  Schema.Struct({ kind: Schema.Literal("navigator-proposal-declined") }),
+  /** Answered already, withdrawn, or raised for another window. */
+  Schema.Struct({ kind: Schema.Literal("navigator-proposal-gone") }),
+  /** The person confirmed, and the host could not do it; nothing changed. */
+  Schema.Struct({
+    kind: Schema.Literal("navigator-proposal-not-applied"),
+    message: NonEmptyTrimmedString,
+  }),
+]);
+export type NavigatorProposalDecisionResult = typeof NavigatorProposalDecisionResult.Type;
+
+/** How many things Navigator may have asked one window to show and not yet shown. */
+export const MAX_PENDING_NAVIGATOR_OPENS = 8;
+
+/**
+ * Something Navigator asked the window that sent its turn to show: one of the
+ * person's threads, or a Settings page. Showing changes nothing, so it waits
+ * for no answer; the window takes each request once and opens it.
+ */
+export const NavigatorOpenRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("open-thread"),
+    requestId: GuidString,
+    mode: Schema.Literals(["work", "code"]),
+    threadId: GuidString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("open-settings"),
+    requestId: GuidString,
+    target: SettingsDeepLink,
+  }),
+]);
+export type NavigatorOpenRequest = typeof NavigatorOpenRequest.Type;
+
+export const NavigatorOpenRequestList = Schema.Struct({
+  kind: Schema.Literal("navigator-open-list"),
+  opens: Schema.Array(NavigatorOpenRequest).check(Schema.isMaxLength(MAX_PENDING_NAVIGATOR_OPENS)),
+});
+export type NavigatorOpenRequestList = typeof NavigatorOpenRequestList.Type;
+
+export const decodeNavigatorOpenRequest = Schema.decodeUnknownSync(
+  NavigatorOpenRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const decodeNavigatorProposal = Schema.decodeUnknownSync(
+  NavigatorProposal,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorProposalId = Schema.decodeUnknownSync(NavigatorProposalId);
+export const decodeNavigatorProposalDecision = Schema.decodeUnknownSync(
+  NavigatorProposalDecision,
   STRICT_DECODE_OPTIONS,
 );

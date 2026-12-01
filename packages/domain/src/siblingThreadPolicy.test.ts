@@ -377,6 +377,21 @@ describe("sibling thread policy", () => {
       ).not.toContain("board");
     });
 
+    it("offers Navigator's conversation the read operations and nothing that messages, starts, or moves a thread", () => {
+      expect(
+        threadsToolOperations({
+          ...code,
+          mode: "chat",
+          posture: undefined,
+          hostConversation: true,
+          plannerThread: true,
+          coordinatorLevel: "full-access",
+          profileAllowsStart: true,
+          worktreeMoveOffered: true,
+        }),
+      ).toEqual(["help", "list", "read", "wait"]);
+    });
+
     it("offers no operation, not even help, to Chat or to a profile that names none", () => {
       expect(threadsToolOperations({ ...code, mode: "chat" })).toEqual([]);
       expect(
@@ -456,6 +471,57 @@ describe("sibling thread policy", () => {
         ),
       ).toBe(false);
       expect(siblingThreadAccessible(caller, sameProject, "text")).toBe(true);
+    });
+
+    it("lets Navigator's conversation list and read every open thread its window reaches, with no per-Project switch", () => {
+      const navigator: SiblingThreadCaller = {
+        threadId: threadId(1),
+        projectId: undefined,
+        mode: "chat",
+        widerView: true,
+        hostConversation: true,
+      };
+      const reachable = sibling(2, {
+        projectId: projectB,
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: false,
+      });
+
+      expect(siblingThreadAccessible(navigator, reachable, "status")).toBe(true);
+      expect(siblingThreadAccessible(navigator, reachable, "text")).toBe(true);
+      expect(siblingThreadAccessible(navigator, { ...reachable, mode: "code" }, "text")).toBe(true);
+    });
+
+    it("keeps from Navigator a thread its window cannot reach, one a provider rule refuses its model, a closed one, and every Chat thread", () => {
+      const navigator: SiblingThreadCaller = {
+        threadId: threadId(1),
+        projectId: undefined,
+        mode: "chat",
+        widerView: true,
+        hostConversation: true,
+      };
+      const reachable = sibling(2, {
+        projectId: projectB,
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+      });
+
+      for (const hidden of [
+        { ...reachable, windowCanReachProject: false },
+        { ...reachable, providerRuleAdmitsCaller: false },
+        { ...reachable, closed: true },
+        { ...reachable, mode: "chat" as const },
+        { ...reachable, threadId: navigator.threadId },
+      ]) {
+        expect(siblingThreadAccessible(navigator, hidden, "status")).toBe(false);
+        expect(siblingThreadAccessible(navigator, hidden, "text")).toBe(false);
+      }
+      // An ordinary Chat thread stays outside the tool whatever view it claims.
+      expect(
+        siblingThreadAccessible({ ...navigator, hostConversation: false }, reachable, "status"),
+      ).toBe(false);
     });
 
     it("formats and parses remote references without widening local reference parsing", () => {

@@ -1,4 +1,6 @@
-import type { WindowId } from "@octant/contracts";
+import { decodeNavigatorProposalDecision, type WindowId } from "@octant/contracts";
+import type { NavigatorOpenRequests } from "./navigatorOpenRequests";
+import type { NavigatorProposalService } from "./navigatorProposalService";
 import { authenticateRouteWindowId } from "../principalRouteContext";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -13,6 +15,9 @@ const BODY_LIMIT = 1_048_576;
 
 const SNAPSHOT_PATH = "/api/navigator-assistant/snapshot";
 const COMMANDS_PATH = "/api/navigator-assistant/commands";
+const PROPOSALS_PATH = "/api/navigator-assistant/proposals";
+const DECIDE_PROPOSAL_PATH = "/api/navigator-assistant/proposals/decide";
+const TAKE_OPENS_PATH = "/api/navigator-assistant/opens/take";
 
 function corsHeaders(origin: string | null): Record<string, string> {
   return {
@@ -31,6 +36,10 @@ function json(data: unknown, status: number, origin: string | null): Response {
 
 export interface NavigatorAssistantRouteDependencies {
   readonly service: NavigatorAssistantService;
+  /** What Navigator asked to do and the person has not answered yet. */
+  readonly proposals: Pick<NavigatorProposalService, "list" | "decide">;
+  /** What Navigator asked this window to show and it has not shown yet. */
+  readonly opens: Pick<NavigatorOpenRequests, "take">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
    * Authorize the authenticated window for the host-owned Navigator surface.
@@ -50,11 +59,12 @@ export interface NavigatorAssistantRouteDependencies {
 /**
  * Navigator's loopback surface.
  *
- * Two endpoints, both window-capability authenticated and then authorized
- * before the service is touched: reading the snapshot and posting one command.
- * There is no mutation endpoint here — Navigator's only command appends a user
- * turn to its own conversation, and anything that would change app state goes
- * back through the surfaces that already own those authority checks.
+ * Every endpoint is window-capability authenticated and then authorized
+ * before a service is touched: reading the snapshot, posting the one command,
+ * and listing and answering what Navigator asked to do. Navigator itself
+ * changes nothing here. An answer is the person's: only a confirm from the
+ * window whose turn raised the ask acts, through the command path that
+ * person's own click takes, and only a local window reaches this surface.
  */
 export function createNavigatorAssistantRouteHandler(
   dependencies: NavigatorAssistantRouteDependencies,
@@ -87,7 +97,10 @@ export function createNavigatorAssistantRouteHandler(
 
     if (
       (request.method === "GET" && url.pathname === SNAPSHOT_PATH) ||
-      (request.method === "POST" && url.pathname === COMMANDS_PATH)
+      (request.method === "POST" && url.pathname === COMMANDS_PATH) ||
+      (request.method === "GET" && url.pathname === PROPOSALS_PATH) ||
+      (request.method === "POST" && url.pathname === DECIDE_PROPOSAL_PATH) ||
+      (request.method === "POST" && url.pathname === TAKE_OPENS_PATH)
     ) {
       // Authorize before the service is reached, so an unauthorized caller
       // cannot create the Navigator conversation or spend a provider turn.
@@ -102,6 +115,40 @@ export function createNavigatorAssistantRouteHandler(
       } catch {
         return json({ error: "Navigator is unavailable." }, 500, origin);
       }
+    }
+
+    if (request.method === "POST" && url.pathname === TAKE_OPENS_PATH) {
+      return json(
+        { kind: "navigator-open-list", opens: dependencies.opens.take(windowId) },
+        200,
+        origin,
+      );
+    }
+
+    if (request.method === "GET" && url.pathname === PROPOSALS_PATH) {
+      return json(
+        {
+          kind: "navigator-proposal-list",
+          proposals: dependencies.proposals.list(windowId),
+        },
+        200,
+        origin,
+      );
+    }
+
+    if (request.method === "POST" && url.pathname === DECIDE_PROPOSAL_PATH) {
+      const body = await readJson(request);
+      if (body.kind === "too-large") {
+        return json({ error: "Request body is too large." }, 413, origin);
+      }
+      let decision: ReturnType<typeof decodeNavigatorProposalDecision>;
+      try {
+        if (body.kind === "invalid") throw new Error();
+        decision = decodeNavigatorProposalDecision(body.value);
+      } catch {
+        return json({ error: "The answer is invalid." }, 400, origin);
+      }
+      return json(await dependencies.proposals.decide(windowId, decision), 200, origin);
     }
 
     if (request.method === "POST" && url.pathname === COMMANDS_PATH) {

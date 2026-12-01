@@ -190,6 +190,7 @@ export interface SidebarContainerProps {
   readonly linearIssuesRead: boolean;
   readonly navigation: ShellNavigationModel;
   readonly navigatorAvailable: boolean;
+  readonly navigatorRail: { readonly open: boolean; readonly asks: number };
   readonly openSidebarThreadIds?: ReadonlyArray<string>;
   readonly projectErrorMessage?: string;
   readonly projectStatus: ProjectController["status"];
@@ -264,6 +265,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     linearIssuesRead,
     navigation,
     navigatorAvailable,
+    navigatorRail,
     openSidebarThreadIds,
     projectErrorMessage,
     projectStatus,
@@ -708,6 +710,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenArchive={openArchive}
         nativeHost={hostReservesTitlebarInset}
         navigatorAvailable={navigatorAvailable}
+        navigatorRail={navigatorRail}
         onOpenSearch={openThreadSearch}
         onCollapseSidebar={() => setSidebarCollapsed(true)}
         history={props.windowHistory}

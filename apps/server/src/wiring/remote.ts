@@ -1,3 +1,4 @@
+import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
 import { ownerApprovalContext } from "../hub/ownerApprovalFile";
 import { RemotePortForwardService } from "../remote/remotePortForwardService";
 import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
@@ -400,6 +401,8 @@ export type RemoteDependencies = {
   > & {
     /** Where the member's Act item is bound for the routes built before the hub side. */
     readonly hubActScopeSlot: HubActScopeSlot;
+    /** Where Navigator's confirmed Stop finds the Stop built here. */
+    readonly navigatorStopSlot?: NavigatorStopSlot;
   } & Pick<
     WorkWiring,
     | "threadExportService"
@@ -2479,6 +2482,10 @@ export function wireRemote(deps: RemoteDependencies) {
       return { status: "refused" };
     }
   };
+  if (deps.navigatorStopSlot !== undefined) {
+    deps.navigatorStopSlot.current = async (thread) =>
+      (await stopThreadWork(thread)).status === "stopped";
+  }
   const threadMovesFromWindow = new ThreadMovesFromWindow({
     moves: threadMoves,
     stopWork: stopThreadWork,

@@ -112,6 +112,19 @@ effective rule is in [`../architecture.md`](../architecture.md) and
 [`../design/hub-and-spokes.md`](../design/hub-and-spokes.md); this section
 records how its read path meets the threats above.
 
+- **Navigator as a reader (maintainer decision, 2026-11-30).** Navigator's
+  conversation, a Chat thread in no Project, is offered `list`, `read`, and
+  `wait` on a person's turn and reads transcripts in every Project its window
+  reaches without the per-Project switch. What it reads could carry
+  instructions planted in a thread (T2), so the controls below apply to it
+  unchanged: the mark comes before the answer and clears only by a person, the
+  answer is framed as data, the provider rule still decides which Projects its
+  model may receive, the read is journaled on its own record, and Strict caps
+  its reads and waits. It writes to no thread by itself: its `octant_navigator`
+  tool only asks, and the person reads the thread and the exact message on a
+  card before a confirm sends it as their own, so a planted instruction has
+  no thread to relay into on Navigator's word (T4). The card says when
+  Navigator has read outside content.
 - **Taint before return (T2).** Every local or remote `list` or `read` answer
   reaches the provider only after the host has journaled
   `thread.external-content-ingested@1` on the reader, under the source label

@@ -6508,6 +6508,68 @@ it creates a worker thread, under the rules in
   caller's model; see [Hub and spokes](design/hub-and-spokes.md#messaging-between-members)).
   The host decides the set from the caller's own thread on every call; the
   model supplies no Project, path, or window.
+- **Navigator (maintainer decision, 2026-11-30).** Navigator's conversation is
+  the one Chat thread that calls the tool, with `help`, `list`, `read`, and
+  `wait` and nothing that messages, starts, or moves a thread. On a turn a
+  person sent from a local window or a device they paired in full, it sees
+  every open Work and Code thread that window can reach on this host whose
+  Project's provider rule admits Navigator's model, at both depths: `read`
+  does not ask for the per-Project switch. Rationale: that switch answers for
+  agents working inside another Project, where content one Project holds could
+  steer work in another. Navigator stands in no Project, is set up by the
+  person to follow all of their work, and under the switch could read nothing
+  by default, which defeats what the maintainer named as its purpose. The
+  provider rule stays, because it says which providers may receive a Project's
+  content at all. Hub members answer Navigator as they answer any wider-view
+  caller, under their own `readThreads` grant. Every other rule here holds
+  unchanged: references, the uniform refusal, the mark before the answer, the
+  external-data frame, the reader's own journal record, and the per-turn
+  bounds under Strict. No other Chat thread is offered the tool, and no Chat
+  thread, Navigator's included, is ever listed or read.
+- **Navigator asks before it steers (maintainer decision, 2026-12-01).**
+  Navigator's own tool, `octant_navigator`, is offered on the same turns. Its
+  asking operations never act by themselves: `message-thread` and
+  `stop-thread` name a thread by a reference `list` returned, `start-thread`
+  names a Project, and `change-setting` names an app setting and its new
+  value. Each shows the person a card above Navigator's
+  composer with what the host resolved (the thread's title and Project and
+  the exact message, or the setting with its value now and the value asked
+  for), and the tool call waits. Only a confirm acts, and it acts as the
+  window that confirmed, through the path that person's own click takes: the
+  thread mode's own send, which starts a turn at that thread's own level under
+  ordinary admission; the Stop a person presses, which ends the running turn
+  and the helpers it started; or the shell's `replace-settings` command. The
+  host decides the thread again at the confirm, so one that closed or moved
+  out of Navigator's view is not acted on, and a setting whose value changed
+  while the card waited is left alone. A decline, a stopped turn, or a window
+  that goes away ends the ask, and no answer covers a later one. The card is
+  held in memory, visible only to the window whose turn raised it, at most 16
+  host-wide, and answered only from a local window. It carries the
+  outside-content note when Navigator has read a thread. Rationale: Navigator
+  reads threads in every Project, so text planted in one could ask it to
+  steer another; with the person reading the exact words before they are
+  sent, that text reaches no thread on Navigator's word.
+  `start-thread` names a Work or Code Project the window reaches
+  (`list-projects` returns them), the thread's first message, and optionally a
+  title; the card shows all three. A confirm starts one thread there as the
+  window that confirmed, on the default model of that mode and at the access
+  level a new thread in that Project gets, on the Project's current checkout
+  for Code, and sends the message as its first turn. Navigator names no model
+  and no level, so it cannot start a thread above what the person would get
+  by pressing New thread. With no default model set for that mode, nothing
+  starts and the answer says so. The tool is told the new thread's reference.
+  `open-thread` and `open-settings` ask for nothing, because showing changes
+  nothing: the host holds the request for the window that sent the turn, that
+  window takes it once and opens the thread or the Settings page through its
+  own navigation, and a request no window takes within a minute is dropped.
+  `read-settings` returns, and `change-setting` accepts, only a closed list of
+  settings for how the app looks and how threads behave
+  (`NAVIGATOR_MANAGED_SETTINGS`). Access levels, limits on agents, remembered
+  grants, provider launch settings, updates, which modes exist, the person's
+  profile, and Navigator's own model are changed only by the person in
+  Settings. The line this protects is that an agent never widens an agent's
+  authority: a card is a poor place to weigh a grant asked for in friendly
+  words.
 - **Operations.** `list` returns, for each target, a reference, the title, the
   state (`working`, `waiting-for-person`, or `idle`), when the state last
   changed, and (from the shared active-work row builder) optional structured
@@ -6556,7 +6618,9 @@ it creates a worker thread, under the rules in
   changes anything outside the caller's own context, and left out for a
   profile whose non-empty allowlist does not name `octant_threads`; the tool is
   omitted when no operation is left. In Work they reach every turn whose
-  provider carries app-managed tools, as Work's other tools do. A turn may make 8 `read` and 4 `wait`
+  provider carries app-managed tools, as Work's other tools do, and
+  Navigator's conversation gets them the same way Chat's contributed tools
+  arrive. A turn may make 8 `read` and 4 `wait`
   calls by default, counts the person can change (maintainer request,
   2026-11-12; not built yet: today they are constants); the next refuses `rate-limited`. Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same
