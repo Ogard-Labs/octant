@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,8 +9,11 @@ const gitOnPath = process.argv[3];
 if (process.platform !== "win32" || launcherPath === undefined || gitOnPath === undefined) {
   throw new Error("The Windows launcher and Git executable are required.");
 }
-const gitRoot = dirname(dirname(realpathSync.native(gitOnPath)));
-const git = join(gitRoot, "mingw64", "bin", "git.exe");
+const execPath = execFileSync(gitOnPath, ["--exec-path"], {
+  encoding: "utf8",
+  windowsHide: true,
+}).trim();
+const git = realpathSync.native(join(dirname(dirname(execPath)), "bin", "git.exe"));
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "octant-confined-git-")));
 const repo = join(root, "repo");
 const temporaryDirectory = join(root, "scratch");
@@ -31,8 +34,8 @@ function run(file: string, args: readonly string[], env = process.env) {
   });
   return {
     status: result.status,
-    stdout: result.stdout.trim(),
-    stderr: result.stderr.trim(),
+    stdout: result.stdout?.trim(),
+    stderr: result.stderr?.trim(),
     error: result.error?.message,
     milliseconds: Math.round(performance.now() - started),
   };
