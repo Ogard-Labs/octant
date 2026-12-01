@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, stat } from "node:fs/promises";
-import { devNull } from "node:os";
+import { availableParallelism, devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
 import { readFolderAgainstCommit } from "./folderAgainstCommit";
@@ -389,11 +389,33 @@ export function createManagedWorktreeNodePorts(): {
       throw new Error("Git branch observation failed");
     },
     addWorktree: async (input, signal) => {
+      // Native Windows spends most of a large checkout writing files. Use
+      // Git's workers there, leaving explicit Git checkout settings in charge.
+      const workers = process.platform === "win32" ? Math.min(4, availableParallelism()) : 1;
+      const checkoutConfig =
+        workers > 1
+          ? await run(
+              "git",
+              [
+                "-C",
+                input.repositoryRoot,
+                "config",
+                "--get-regexp",
+                "^checkout\\.(workers|thresholdforparallelism)$",
+              ],
+              signal,
+              1_000,
+            ).catch(() => undefined)
+          : undefined;
+      signal.throwIfAborted();
       const result = await run(
         "git",
         [
           "-C",
           input.repositoryRoot,
+          ...(checkoutConfig?.exitCode === 1 && checkoutConfig.stderr === ""
+            ? ["-c", `checkout.workers=${workers}`, "-c", "checkout.thresholdForParallelism=1000"]
+            : []),
           "worktree",
           "add",
           "--no-guess-remote",
