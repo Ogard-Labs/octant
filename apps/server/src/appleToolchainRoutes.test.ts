@@ -1,5 +1,7 @@
 import type { AppleExecutionContext } from "./apple/appleToolchainService";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
+import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 let createAppleToolchainRouteHandler: (
@@ -221,6 +223,62 @@ describe("Apple toolchain routes", () => {
       windowId,
       expect.objectContaining({ kind: "tap" }),
       evidence,
+      context,
+    );
+  });
+
+  it("records a paired device's Simulator action as that device, whatever its body names", async () => {
+    const execute = vi.fn(async () => ({}));
+    const handler = createAppleToolchainRouteHandler({
+      windowAuthorityStore: authorityStore(),
+      resolveContext: async () => context,
+      service: {
+        discover: vi.fn(),
+        execute,
+        cancel: vi.fn(),
+        refreshedSnapshot: vi.fn(),
+        readScreenshotArtifact: vi.fn(),
+      },
+      now: () => 2,
+      nowIso: () => "2026-11-30T10:00:00.000Z",
+    });
+    const deviceId = "60000000-0000-4000-8000-0000000000d1";
+    const remote = request({
+      kind: "apple-action-request",
+      request: {
+        actionId: "60000000-0000-4000-8000-0000000000d2",
+        correlationId: "60000000-0000-4000-8000-0000000000d3",
+        authority,
+        ...scope,
+        kind: "tap",
+        simulatorId: "60000000-0000-4000-8000-00000000000a",
+        point: { x: 1, y: 2 },
+        requestedBy: { kind: "local-user", actorId: "60000000-0000-4000-8000-000000000099" },
+        timeoutMs: 30_000,
+        approval: { kind: "not-required" },
+      },
+    });
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "host-person",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "60000000-0000-4000-8000-0000000000d4" as never,
+      }),
+      scopeId: deviceId as never,
+    });
+
+    await handler(remote);
+
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "tap",
+        requestedBy: expect.objectContaining({ kind: "remote-device", deviceId }),
+      }),
       context,
     );
   });

@@ -39,6 +39,14 @@ journaled and dies with the process.
 The host chooses the live view's size, quality and frame rate. Frames are
 dropped under pressure, every viewer of a Simulator shares one stream, and
 frames are never journaled or put in model context.
+A paired browser opens the same pane beside a Code thread, for a device the
+host's own person paired at Full (maintainer request, 2026-11-30). It opens
+the live view over its session without a desktop's vouching; the host
+answers with frames, or says the Mac needs the Octant desktop app. Input
+runs where the thread's access lets it run without asking (Full access, or
+a live input grant); an action the desktop would confirm natively is not
+confirmed from a browser, whose page script could answer it, and the pane
+says to approve on the computer or set the thread to Full access.
 Apple artifact and restart-receipt reads validate regular-file identity and size
 on an open handle before allocation. Reads reject linked files and size changes,
 with a 16 MiB artifact limit and 1 MiB receipt limit; existing records are not

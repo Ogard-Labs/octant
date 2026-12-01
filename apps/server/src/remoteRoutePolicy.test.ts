@@ -1467,6 +1467,41 @@ describe("remote route policy", () => {
     expect(routePolicy.inspect(request("/api/image/offers"))).toMatchObject({ kind: "reject" });
   });
 
+  it("passes a streamed product answer uncapped and keeps the cap on an ordinary one", async () => {
+    let answer = () => new Response("x");
+    const fixture = handler({
+      policy: policy({ maxResponseBytes: 8_192 }),
+      authenticatedProduct: async () => answer(),
+    });
+    const headers = { origin, "sec-fetch-site": "same-origin" };
+    const body = "x".repeat(20_000);
+
+    // A Simulator's frames, as the screen stream answers them.
+    answer = () => new Response(body, { headers: { "content-type": "application/octet-stream" } });
+    const frames = await fixture.route(
+      request("/api/apple/screen-stream", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect((await frames.arrayBuffer()).byteLength).toBe(20_000);
+
+    // A terminal's output, as its live stream answers it.
+    answer = () => new Response(body, { headers: { "content-type": "application/x-ndjson" } });
+    const output = await fixture.route(request("/api/code/terminals/live", { headers }));
+    expect((await output.arrayBuffer()).byteLength).toBe(20_000);
+
+    answer = () => new Response(body, { headers: { "content-type": "application/json" } });
+    const ordinary = await fixture.route(request("/api/code/bootstrap", { headers }));
+    expect((await ordinary.arrayBuffer()).byteLength).toBe(8_192);
+
+    // A route that names its own budget keeps it, streamed or not.
+    answer = () => new Response(body, { headers: { "content-type": "application/octet-stream" } });
+    const declared = await fixture.route(request("/api/host/resources", { headers }));
+    expect((await declared.arrayBuffer()).byteLength).toBe(4_096);
+  });
+
   it("applies an exact product route's response budget and keeps the listener default when none is declared", async () => {
     const fixture = handler({
       policy: policy({ maxResponseBytes: 8_192 }),
@@ -1867,7 +1902,7 @@ describe("remote route policy", () => {
     }
   });
 
-  it("bounds a streamed response and releases the request slot after completion", async () => {
+  it("bounds an ordinary answer read as a stream and releases the request slot after completion", async () => {
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode("0123456789"));
@@ -1876,7 +1911,7 @@ describe("remote route policy", () => {
     });
     const product = vi.fn(
       async (): Promise<RemoteRouteResponse> =>
-        new Response(stream, { headers: { "content-type": "application/x-ndjson" } }),
+        new Response(stream, { headers: { "content-type": "application/json" } }),
     );
     const route = createRemoteRouteHandler({
       policy: policy({ maxConcurrentRequests: 1, maxResponseBytes: 4 }),

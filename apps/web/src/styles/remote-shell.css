@@ -69,8 +69,9 @@
   overflow: hidden;
 }
 
-/* The thread and, when it is open, its Files panel. Side by side where both
-   keep a readable width, the panel under the thread where they would not. */
+/* The thread and, when one is open, the tool beside it (Files, Simulator,
+   Browser). Side by side where both keep a readable width, the tool under
+   the thread where they would not. */
 .remote-code-thread {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -79,17 +80,20 @@
 }
 
 @media (width >= 1200px) {
-  .remote-code-thread[data-files="open"] {
+  .remote-code-thread[data-tool="open"] {
     grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
   }
 }
 
-.remote-code-files__toggle {
-  justify-self: end;
+.remote-thread-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
   margin: var(--oct-space-2) var(--oct-space-3) 0;
 }
 
-.remote-code-files {
+.remote-thread-tool {
   display: flex;
   min-width: 0;
   height: 72dvh;
@@ -99,10 +103,10 @@
   background: var(--octant-pane-fill, var(--oct-bg));
 }
 
-/* Beside the thread the panel takes the thread's whole height, so the
-   editor does not end partway down a long conversation's frame. */
+/* Beside the thread the tool takes the thread's whole height, so it does not
+   end partway down a long conversation's frame. */
 @media (width >= 1200px) {
-  .remote-code-thread[data-files="open"] > .remote-code-files {
+  .remote-code-thread[data-tool="open"] > .remote-thread-tool {
     height: auto;
     align-self: stretch;
     border-top: 0;
@@ -110,7 +114,7 @@
   }
 }
 
-.remote-code-files__head {
+.remote-thread-tool__head {
   display: flex;
   flex: none;
   align-items: center;
@@ -120,10 +124,16 @@
   border-bottom: 1px solid var(--oct-border);
 }
 
-.remote-code-files__body {
+.remote-thread-tool__body {
   display: flex;
   min-height: 0;
   flex: 1 1 0;
+  flex-direction: column;
+}
+
+.remote-thread-tool__body > * {
+  min-height: 0;
+  flex: 1 1 auto;
 }
 
 /* A coordinator's proposed workers sit above the thread in its frame. Left to
