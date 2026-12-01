@@ -315,6 +315,53 @@ describe("official OpenCode client routing", () => {
     ).toBe(true);
   });
 
+  it("closes an open event stream on abort by cancelling it, never by aborting its request", async () => {
+    // Bun's fetch errors a response body when its request's signal aborts,
+    // and the SDK then cancels its own reader: that cancel rejected with the
+    // abort error and nothing handled it, which ended the host after every
+    // OpenCode turn. An open stream is closed by the cancel alone.
+    const requests: Request[] = [];
+    let cancelled = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        requests.push(request);
+        const body = new ReadableStream<Uint8Array>({
+          start(stream) {
+            stream.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+              ),
+            );
+          },
+          cancel() {
+            cancelled = true;
+          },
+        });
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      }),
+    );
+    const client = makeOfficialOpenCodeClient(
+      {
+        authorization: "Basic redacted",
+        pid: 1,
+        version: "opencode v2.0.22",
+        url: new URL("http://127.0.0.1:41721/"),
+      },
+      "/tmp/project",
+    );
+    const controller = new AbortController();
+    const iterator = (await client.subscribe(controller.signal))[Symbol.asyncIterator]();
+    await expect(iterator.next()).resolves.toMatchObject({ done: false });
+    const ended = iterator.next();
+    controller.abort();
+    await expect(ended).resolves.toMatchObject({ done: true });
+
+    expect(cancelled).toBe(true);
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual(["/api/event"]);
+    expect(requests[0]?.signal.aborted).toBe(false);
+  });
+
   it("replies to 2.x approvals with the decision body 2.0.22 requires and answers a question at its form", async () => {
     const requests: Request[] = [];
     vi.stubGlobal(

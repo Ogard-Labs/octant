@@ -2140,6 +2140,15 @@ needs a later release is switched off on an older supported one and never
 refuses the session: file changes and compaction from 2.2.0, the person's
 own configuration and steering from 2.4.1.
 
+A session's events come from the server's event stream (`/api/event`), one
+subscription per server. Ending it cancels the open stream rather than
+aborting its request; an abort while the stream is still opening cancels the
+request. Bun's fetch errors the body of a request whose signal aborts, and the
+SDK's own cancel of its reader then rejected with that error where nothing
+could catch it: the host ended on the unhandled rejection as each turn
+released its session, and a restart re-ran the turn and ended again (OpenCode
+SDK 1.18.0 on Bun 1.4.4, 2026-12-01).
+
 Session create takes no ruleset, so on its private configuration each launch
 writes its session posture — the level's rules in OpenCode's action names
 (`shell`, `subagent`, with the older `bash` and `task` spellings denied
