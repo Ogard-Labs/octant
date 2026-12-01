@@ -112,6 +112,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const stagedRef = useRef(stagedFiles);
   stagedRef.current = stagedFiles;
   const scaling = useRef(new Set<Promise<void>>());
+  const sendAwaitingScaling = useRef(false);
   // A file chosen here goes by the rules every composer applies to a message:
   // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
   // and the files together within the message's total. This composer staged
@@ -210,9 +211,16 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const submit = useCallback(() => {
     if (!canSubmit) return;
     // A picture still being scaled down is waited for, so it leaves with this
-    // message rather than staying behind for the next one.
+    // message rather than staying behind for the next one. One send waits:
+    // each waiting one sent once scaling ended, so pressing Send twice
+    // started two chats with the same first message.
     if (scaling.current.size > 0) {
-      void Promise.allSettled([...scaling.current]).then(() => submit());
+      if (sendAwaitingScaling.current) return;
+      sendAwaitingScaling.current = true;
+      void Promise.allSettled([...scaling.current]).then(() => {
+        sendAwaitingScaling.current = false;
+        submit();
+      });
       return;
     }
     const stagedFiles = stagedRef.current;

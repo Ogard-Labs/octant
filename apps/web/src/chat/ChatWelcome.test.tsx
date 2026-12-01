@@ -311,7 +311,7 @@ describe("ChatWelcome", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a large picture scaled down, and waits for it when Send comes first", async () => {
+  it("sends a large picture scaled down, once, however often Send comes first", async () => {
     let finishScaling: (file: File) => void = () => {};
     vi.mocked(fitAttachmentImage).mockImplementation(
       () =>
@@ -325,12 +325,15 @@ describe("ChatWelcome", () => {
 
     await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Start chat" }));
     expect(onCreateChat).not.toHaveBeenCalled();
 
     const scaled = picture("screen.png", 2);
     finishScaling(scaled);
     await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
     expect(onCreateChat.mock.calls[0]?.[3]?.[0]).toBe(scaled);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onCreateChat).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a file too large to attach and the picture that takes the message past its total", async () => {
