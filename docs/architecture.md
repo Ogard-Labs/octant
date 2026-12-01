@@ -2788,7 +2788,10 @@ only when their parent/mount is present and unmounted drives refused with
 `location-unavailable`, and existing worktrees staying where they were created,
 tracked by `customWorktreeRoot` on their host-owned receipt; maintainer
 decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
-before use, and are never silently reset or reused. When starting from remote,
+before use, and are never silently reset or reused. On Windows the host can use
+up to four Git checkout workers for new managed worktrees with at least 1,000
+eligible files. An explicit Git checkout worker or threshold setting takes
+precedence. When starting from remote,
 the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
 `<remote>/<branch>`. Operations use checkout-relative targets, symlink and
