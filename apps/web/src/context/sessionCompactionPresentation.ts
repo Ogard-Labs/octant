@@ -95,6 +95,8 @@ export function refusalClause(reason: ContextCompactionRefusalReason): string {
       return "the model no longer offers this thread's saved options";
     case "thread-paused":
       return "the thread is paused; resume its harness session first";
+    case "host-draining":
+      return "this computer is about to update; try again in a few minutes";
   }
 }
 

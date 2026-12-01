@@ -250,7 +250,7 @@ export interface SessionCompactionOptions {
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
     readonly projectId?: string;
-  }) => "admitted" | "paused";
+  }) => "admitted" | "paused" | "draining";
   /** The instance's driver; undefined when it is disabled, signed out or unreachable. */
   readonly availableDriver: (providerInstanceId: ProviderInstanceId) => ProviderDriver | undefined;
   readonly capacity: Pick<
@@ -1261,7 +1261,7 @@ export class SessionCompactionService {
   #turnAdmission(
     threadId: string,
     thread: SessionCompactionThread,
-  ): "admitted" | "model-options-unsupported" | "thread-paused" {
+  ): "admitted" | "model-options-unsupported" | "thread-paused" | "host-draining" {
     const model = this.#options.providerFacts(thread.providerInstanceId, thread.modelId)?.model;
     if (unsupportedModelOptionValues(thread.modelOptionValues, model?.options ?? []).length > 0) {
       return "model-options-unsupported";
@@ -1273,6 +1273,7 @@ export class SessionCompactionService {
       modelId: thread.modelId,
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
     });
+    if (admission === "draining") return "host-draining";
     return admission === "paused" ? "thread-paused" : "admitted";
   }
 

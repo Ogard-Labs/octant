@@ -215,6 +215,7 @@ import type {
   NativeHarnessTurnAdmission,
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
+import type { TurnAcceptance } from "../hostDrain";
 import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -998,6 +999,8 @@ export interface CodeOperationRuntimeOptions {
     ) => void;
     /** Absent means every turn is admitted. */
     readonly admitTurn?: (scope: NativeHarnessTurnScope) => NativeHarnessTurnAdmission;
+    /** Checked again right before a prepared turn is accepted; counts it until it starts or stops. */
+    readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
@@ -2566,8 +2569,9 @@ export function createCodeOperationRuntime(
               // ended, leaves no live turn to give back what this call reserved.
               if (ownsReservation && !turns.runsOperation(command.operationId))
                 turns.settleSpendReservation(command.operationId);
-            } else if (ownsReservation) {
-              turns.settleSpendReservation(command.operationId);
+            } else {
+              turns.abandonUnlaunched(command.threadId, command.operationId);
+              if (ownsReservation) turns.settleSpendReservation(command.operationId);
             }
           }
           if (observed !== undefined) {
@@ -2587,8 +2591,9 @@ export function createCodeOperationRuntime(
           // A throw is the service refusing or breaking, not the work finishing.
           // The record closes rather than staying open for a unit that will never
           // report again.
-          if (command.kind === "start-provider-turn" && ownsReservation) {
-            turns.settleSpendReservation(command.operationId);
+          if (command.kind === "start-provider-turn") {
+            turns.abandonUnlaunched(command.threadId, command.operationId);
+            if (ownsReservation) turns.settleSpendReservation(command.operationId);
           }
           if (observed !== undefined)
             observeRuntimeWorkOutcome(
@@ -3742,6 +3747,8 @@ interface ActiveTurn {
   /** Current-attempt failure receipt; no new evidence or journal authority. */
   reviewCaptureFailure?: { readonly current: () => boolean; readonly explanation: string };
   launch?: () => void;
+  /** Releases the HostDrain registration if the turn never reaches `turnStarted`. */
+  releaseDrain?: () => void;
   /** Told once the provider has accepted this turn's prompt and context. */
   readonly onContextDelivered?: () => void;
 }
@@ -3982,6 +3989,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const launch = active?.launch;
     if (active !== undefined) delete active.launch;
     launch?.();
+  }
+
+  /**
+   * Releases an accepted turn that never reached `launch` (for example because
+   * journaling its result threw or a concurrent Stop journaled `interrupted`).
+   */
+  abandonUnlaunched(threadId: CodeThreadId, operationId: CodeOperationId): void {
+    const key = String(threadId);
+    const active = this.#active.get(key);
+    if (
+      active === undefined ||
+      String(active.operationId) !== String(operationId) ||
+      active.launch === undefined
+    ) {
+      return;
+    }
+    delete active.launch;
+    const releaseDrain = active.releaseDrain;
+    delete active.releaseDrain;
+    this.#active.delete(key);
+    releaseDrain?.();
   }
 
   settleSpendReservation(operationId: CodeOperationId): void {
@@ -4709,6 +4737,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       : await this.#options
           .designSystemContext?.({ thread: input.thread, root: providerRoot, extraFolders })
           .catch(() => undefined);
+    // Best-effort multi-repo starting snapshots so changed files at settle are
+    // grouped by repository across every reachable Git checkout. Captured
+    // before the final admission check so nothing yields between acceptTurn
+    // and owning the turn.
+    let linkedCheckpoints: ActiveTurn["linkedCheckpoints"];
+    if (
+      !remoteThread &&
+      input.thread.linkedCheckouts !== undefined &&
+      input.thread.linkedCheckouts.length > 0 &&
+      mayWriteToRepository(input.thread.executionPolicy)
+    ) {
+      linkedCheckpoints = await this.#captureMultiRepoStartingCheckpoints(
+        input.windowId,
+        input.thread,
+        input.checkoutRoot,
+      );
+    }
     // Driver, credentials, and fork preparation may outlive the host's admission.
     if (
       input.folderCurrent?.() === false ||
@@ -4718,6 +4763,35 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       await serverTools?.close?.().catch(() => undefined);
       return refuseRevokedAdmission();
     }
+    if (this.#active.has(key)) {
+      await serverTools?.close?.().catch(() => undefined);
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart();
+    }
+    // A drain that began while the turn was prepared refuses it here, before
+    // connector history, feedback, or provenance is taken; from here the drain
+    // counts it, before its provider reports a start.
+    const acceptance = this.#options.nativeHarness?.acceptTurn?.({
+      threadId: String(input.thread.id),
+      mode: "code",
+      providerInstanceId: input.thread.providerInstanceId,
+      modelId: input.thread.modelId,
+      projectId: input.thread.projectId,
+    });
+    if (acceptance?.status === "refused") {
+      this.settleSpendReservation(input.operationId);
+      await serverTools?.close?.().catch(() => undefined);
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return {
+        state: "failed" as const,
+        admission: "refused" as const,
+        failure: {
+          category: "unavailable" as const,
+          message: acceptance.message,
+        },
+      };
+    }
+    const releaseDrain = acceptance?.status === "accepted" ? acceptance.release : undefined;
     if (
       !runtimeTurn &&
       !retainMentionedConnectorHistory(
@@ -4726,6 +4800,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         input.mentionedConnectorSources ?? [],
       )
     ) {
+      releaseDrain?.();
       await serverTools?.close?.().catch(() => undefined);
       await input.extensionTools?.close?.().catch(() => undefined);
       return failStart(CONNECTOR_MENTION_RETENTION_REFUSAL);
@@ -4755,6 +4830,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             },
       );
       if (taken.status === "claim-refused") {
+        releaseDrain?.();
         await serverTools?.close?.().catch(() => undefined);
         await input.extensionTools?.close?.().catch(() => undefined);
         return {
@@ -4765,6 +4841,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         };
       }
       if (taken.status === "feedback-changed") {
+        releaseDrain?.();
         await serverTools?.close?.().catch(() => undefined);
         await input.extensionTools?.close?.().catch(() => undefined);
         return {
@@ -4777,6 +4854,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       feedback = taken.delivery;
     }
     if (recordOutsideContent !== undefined && !outsideContentRecorded && !recordOutsideContent()) {
+      releaseDrain?.();
       await serverTools?.close?.().catch(() => undefined);
       await input.extensionTools?.close?.().catch(() => undefined);
       return {
@@ -4801,22 +4879,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...transferredAttachments,
       ...(feedback?.attachments ?? []),
     ];
-    // Best-effort multi-repo starting snapshots so changed files at settle are
-    // grouped by repository across every reachable Git checkout.
-    let linkedCheckpoints: ActiveTurn["linkedCheckpoints"];
-    if (
-      !remoteThread &&
-      input.thread.linkedCheckouts !== undefined &&
-      input.thread.linkedCheckouts.length > 0 &&
-      mayWriteToRepository(input.thread.executionPolicy)
-    ) {
-      linkedCheckpoints = await this.#captureMultiRepoStartingCheckpoints(
-        input.windowId,
-        input.thread,
-        input.checkoutRoot,
-      );
-    }
     const active: ActiveTurn = {
+      ...(releaseDrain === undefined ? {} : { releaseDrain }),
       ...(linkedCheckpoints === undefined || linkedCheckpoints.length === 0
         ? {}
         : { linkedCheckpoints }),
@@ -7149,6 +7213,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     if (replay.status !== "ok") {
       active.state = "waiting";
+      const releaseDrain = active.releaseDrain;
+      delete active.releaseDrain;
+      releaseDrain?.();
       // Nothing downstream reports an outcome for a turn that never reached the
       // provider, so the record it opened has to be closed here or the board
       // would read the thread as executing until the next restart.
@@ -7166,6 +7233,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
     this.#options.nativeHarness?.turnStarted(harnessScope);
+    delete active.releaseDrain;
     if (active.firstTurn && active.runtimeTurn !== true && !isRoutineHostScope(active.windowId)) {
       void this.#options.nativeHarness?.titleFirstTurn?.("code", String(active.thread.id), prompt);
     }

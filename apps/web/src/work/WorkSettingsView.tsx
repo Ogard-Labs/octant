@@ -2,11 +2,12 @@ import {
   StrictPreferenceControl,
   strictPreferenceValue,
 } from "../settings/StrictPreferenceControl";
-import type { ProviderRegistrySnapshot, WorkDefaultAccess } from "@octant/contracts";
+import type { AutoReviewer, ProviderRegistrySnapshot, WorkDefaultAccess } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
 import { useMemo } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { SettingRow, SettingsSection } from "../settings/primitives";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type { WorkSettingsController } from "./useWorkSettings";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -17,6 +18,14 @@ import {
   useFullAccessWarning,
 } from "../code/FullAccessWarning";
 import { useHostPlatform } from "../platform";
+
+const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{
+  readonly id: AutoReviewer;
+  readonly label: string;
+}> = [
+  { id: "provider", label: "Provider's own" },
+  { id: "octant-shield", label: "Octant Shield" },
+];
 
 const ACCESS_NOTES: Readonly<Record<WorkDefaultAccess, string>> = {
   auto: "The provider's own reviewer approves each command and file change, or it asks you when there is none.",
@@ -138,6 +147,29 @@ export function WorkSettingsView(props: {
             <OctantToggleGroupItem value="full-access">Full access</OctantToggleGroupItem>
           </OctantToggleGroup>
           {warning.dialog}
+        </SettingRow>
+        <SettingRow
+          description="Who approves at Auto."
+          more="Provider's own uses the provider's reviewer, or Octant Shield if it has none. Projects can choose their own."
+          focused={props.focusedSetting === "work-auto-reviewer"}
+          label="Auto reviewer"
+          scope="mode"
+          settingId="work-auto-reviewer"
+        >
+          <OctantSelectField
+            aria-label="Work Auto reviewer"
+            className="settings-view__select window-no-drag"
+            disabled={props.controller.busy}
+            onValueChange={(value) => {
+              const option = AUTO_REVIEWER_OPTIONS.find((candidate) => candidate.id === value);
+              if (option === undefined || option.id === (settings.autoReviewer ?? "provider")) {
+                return;
+              }
+              void props.controller.update({ autoReviewer: option.id });
+            }}
+            options={AUTO_REVIEWER_OPTIONS}
+            value={settings.autoReviewer ?? "provider"}
+          />
         </SettingRow>
         <SettingRow
           description="Strict keeps provider sign-ins, SSH keys and cloud credentials protected."

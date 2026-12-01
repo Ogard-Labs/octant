@@ -549,7 +549,12 @@ export async function startAgentRunDelegation(
       reason: refusal,
       ...(refusalMessage === undefined ? {} : { message: refusalMessage }),
     };
-  if (admission.kind === "refused") return { status: "refused", reason: admission.reason };
+  if (admission.kind === "refused")
+    return {
+      status: "refused",
+      reason: admission.reason,
+      ...(admission.message === undefined ? {} : { message: admission.message }),
+    };
   if (admission.kind === "invalid")
     return { status: "refused", reason: "invalid-delegation", message: admission.message };
   const accepted =
@@ -736,6 +741,9 @@ export async function followUpAgentRunDelegation(
   if (options.admission.settings.current().creationPosture !== "automatic")
     return { status: "refused", reason: "creation-posture-off" };
   if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
+  const drainRefusal = options.admission.drainRefusal?.();
+  if (drainRefusal !== undefined)
+    return { status: "refused", reason: "unavailable", message: drainRefusal };
   if (await markedDelegationRefused(options, signal))
     return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
   const run = options.persistence.getById(request.runId);

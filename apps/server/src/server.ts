@@ -285,6 +285,7 @@ export function startOctantServer(
       workTurnProjection,
       workTurnsCutOffByRestart,
       threadWakeups,
+      hostDrain,
       resolveThreadStrict,
       resolveProjectStrict,
       resolveHostStrict,
@@ -426,6 +427,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
       resolveThreadStrict,
@@ -835,7 +837,6 @@ export function startOctantServer(
       nativeHarnessComposition,
       nativeHarnessEgressRoutes,
       nativeHarnessHooks,
-      hostDrain,
       nativeHarnessRoutingRoutes,
       imageDescriber,
       shieldServerRoutes,
@@ -854,6 +855,7 @@ export function startOctantServer(
       observeTurnEnded,
       threadWork,
     } = wireHarness({
+      hostDrain,
       threadSecrets,
       hubActScopeSlot,
       threadMoveHolds,

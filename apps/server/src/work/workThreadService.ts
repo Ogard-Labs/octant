@@ -984,6 +984,9 @@ export class WorkThreadService {
           ...((command.defaultStrict ?? current.defaultStrict) === true
             ? { defaultStrict: true }
             : {}),
+          ...((command.autoReviewer ?? current.autoReviewer) === undefined
+            ? {}
+            : { autoReviewer: command.autoReviewer ?? current.autoReviewer }),
           // Absent reads as on, so only a stored off needs a value.
           ...((command.restartContinuation ?? current.restartContinuation) === false
             ? { restartContinuation: false }

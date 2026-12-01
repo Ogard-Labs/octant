@@ -12,6 +12,7 @@ import {
 import { AGENT_RUN_PROVIDER_SLOT_WAITING_REASON, evaluateAgentRunCommand } from "@octant/domain";
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
 import { boundedToolResultJson } from "../providers/toolResultJson";
+import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
@@ -99,6 +100,7 @@ function tool(
     ingestion?: "recorded" | "refused";
     strict?: boolean;
     childMarked?: boolean;
+    drainRefusal?: () => string | undefined;
     resultTexts?: Readonly<Record<string, string>>;
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   } = {},
@@ -114,6 +116,7 @@ function tool(
     currentRuns: () => runs,
     set: createAgentsManagedTools({
       admission: {
+        ...(options.drainRefusal === undefined ? {} : { drainRefusal: options.drainRefusal }),
         persistence: { getByRequestId: () => undefined },
         orchestration: {
           admit: (input: { command: unknown }) => {
@@ -1046,5 +1049,34 @@ describe("agents managed tools", () => {
     const outcome = await call(set, { operation: "delegate" });
     expect(outcome.result).toMatchObject({ status: "error", error: "invalid-agents-input" });
     expect(calls).toEqual([]);
+  });
+
+  it("refuses new helper delegation and follow-up while the host is draining before an update", async () => {
+    const { set, calls } = tool({
+      drainRefusal: () => HOST_DRAINING_REFUSAL,
+      runs: [queuedRun({ lifecycleStatus: "completed", executionKind: "octant-managed" })],
+    });
+    const delegated = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Check the docs",
+    });
+    expect(delegated.result).toMatchObject({
+      status: "refused",
+      reason: "unavailable",
+      message: HOST_DRAINING_REFUSAL,
+    });
+    const followedUp = await call(set, {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 1,
+      message: "Check one more section",
+    });
+    expect(followedUp.result).toMatchObject({
+      status: "refused",
+      reason: "unavailable",
+      message: HOST_DRAINING_REFUSAL,
+    });
+    expect(calls).toEqual(["authorize"]);
   });
 });

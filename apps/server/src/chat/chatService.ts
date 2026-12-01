@@ -3268,6 +3268,32 @@ export class ChatService {
     }
   }
 
+  /**
+   * Checked again right before a prepared attempt is journaled: a drain that
+   * began while the attempt prepared refuses it here, and an accepted attempt
+   * counts as running from here until its provider reports a start or the
+   * journal write fails.
+   */
+  async #acceptHarnessTurn(
+    thread: ChatThread,
+    prepared: { readonly appManagedTools?: { readonly close?: () => Promise<void> } },
+  ): Promise<() => void> {
+    const acceptance = this.#nativeHarness?.acceptTurn?.({
+      threadId: String(thread.id),
+      mode: "chat",
+      providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
+      modelId: decodeProviderModelId(thread.modelId),
+      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+    });
+    if (acceptance?.status === "refused") {
+      await prepared.appManagedTools?.close?.().catch(() => undefined);
+      throw new ChatServiceError(
+        decodeChatFailure({ category: "unavailable", message: acceptance.message }),
+      );
+    }
+    return acceptance?.status === "accepted" ? acceptance.release : () => {};
+  }
+
   async #sendTurn(
     command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "send-chat-turn" }>,
     executionContext?: ChatServiceExecutionContext,
@@ -3434,21 +3460,8 @@ export class ChatService {
       }
       // A drain that began while the send was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.
-      const acceptance = this.#nativeHarness?.acceptTurn?.({
-        threadId: String(thread.id),
-        mode: "chat",
-        providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
-        modelId: decodeProviderModelId(thread.modelId),
-        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-      });
-      if (acceptance?.status === "refused") {
-        await prepared.appManagedTools?.close?.().catch(() => undefined);
-        throw new ChatServiceError(
-          decodeChatFailure({ category: "unavailable", message: acceptance.message }),
-        );
-      }
       // A send whose journal write fails never starts, so it stops counting.
-      const releaseDrain = acceptance?.status === "accepted" ? acceptance.release : () => {};
+      const releaseDrain = await this.#acceptHarnessTurn(thread, prepared);
       try {
         this.#persistence.journal.append(
           {
@@ -3662,46 +3675,52 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
-          expectedVersion: command.expectedVersion,
-          events: [
-            this.#pending(
-              "chat.thread-updated@1",
-              {
-                kind: "thread-updated",
-                thread: updatedThread,
-              },
-              { actorKind: "system" },
-            ),
-            this.#pending(
-              "chat.turn-created@1",
-              { kind: "turn-created", turn },
-              { actorKind: "system" },
-            ),
-            ...(routing !== undefined && routing.decision.decision.kind === "selected"
-              ? [
-                  this.#pending(
-                    "chat.turn-route-decided@1",
-                    {
-                      kind: "turn-route-decided",
-                      decision: routing.decision,
-                    },
-                    { actorKind: "system" },
-                  ),
-                ]
-              : []),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            this.#writePreparedContent(connection, userMessage);
-            for (const content of prepared.describedContents ?? [])
-              this.#writePreparedContent(connection, content);
+      const releaseDrain = await this.#acceptHarnessTurn(thread, prepared);
+      try {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            expectedVersion: command.expectedVersion,
+            events: [
+              this.#pending(
+                "chat.thread-updated@1",
+                {
+                  kind: "thread-updated",
+                  thread: updatedThread,
+                },
+                { actorKind: "system" },
+              ),
+              this.#pending(
+                "chat.turn-created@1",
+                { kind: "turn-created", turn },
+                { actorKind: "system" },
+              ),
+              ...(routing !== undefined && routing.decision.decision.kind === "selected"
+                ? [
+                    this.#pending(
+                      "chat.turn-route-decided@1",
+                      {
+                        kind: "turn-route-decided",
+                        decision: routing.decision,
+                      },
+                      { actorKind: "system" },
+                    ),
+                  ]
+                : []),
+            ],
           },
-        },
-      );
+          {
+            beforeEvents: (connection) => {
+              this.#writePreparedContent(connection, userMessage);
+              for (const content of prepared.describedContents ?? [])
+                this.#writePreparedContent(connection, content);
+            },
+          },
+        );
+      } catch (error) {
+        releaseDrain();
+        throw error;
+      }
       const attempt = turn.attempts[0];
       if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
       return { kind: "accepted" as const, thread: updatedThread, turn, attempt, prepared, prompt };
@@ -3826,53 +3845,60 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
+      const releaseDrain = await this.#acceptHarnessTurn(thread, prepared);
       // The last step before the turn is journaled: nothing else can start on
       // this thread meanwhile, and the provider has seen none of the report.
       if (!reports.recordIngestion(String(thread.id), admitted)) {
+        releaseDrain();
         throw new ChatServiceError(
           decodeChatFailure({ category: "unavailable", message: SIDE_TASK_REPORT_MARK_REFUSAL }),
         );
       }
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
-          expectedVersion: command.expectedVersion,
-          events: [
-            this.#pending(
-              "chat.thread-updated@1",
-              {
-                kind: "thread-updated",
-                thread: updatedThread,
-              },
-              { actorKind: "system" },
-            ),
-            this.#pending(
-              "chat.turn-created@1",
-              { kind: "turn-created", turn },
-              { actorKind: "system" },
-            ),
-            ...(routing !== undefined && routing.decision.decision.kind === "selected"
-              ? [
-                  this.#pending(
-                    "chat.turn-route-decided@1",
-                    {
-                      kind: "turn-route-decided",
-                      decision: routing.decision,
-                    },
-                    { actorKind: "system" },
-                  ),
-                ]
-              : []),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            this.#writePreparedContent(connection, userMessage);
-            for (const content of prepared.describedContents ?? [])
-              this.#writePreparedContent(connection, content);
+      try {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            expectedVersion: command.expectedVersion,
+            events: [
+              this.#pending(
+                "chat.thread-updated@1",
+                {
+                  kind: "thread-updated",
+                  thread: updatedThread,
+                },
+                { actorKind: "system" },
+              ),
+              this.#pending(
+                "chat.turn-created@1",
+                { kind: "turn-created", turn },
+                { actorKind: "system" },
+              ),
+              ...(routing !== undefined && routing.decision.decision.kind === "selected"
+                ? [
+                    this.#pending(
+                      "chat.turn-route-decided@1",
+                      {
+                        kind: "turn-route-decided",
+                        decision: routing.decision,
+                      },
+                      { actorKind: "system" },
+                    ),
+                  ]
+                : []),
+            ],
           },
-        },
-      );
+          {
+            beforeEvents: (connection) => {
+              this.#writePreparedContent(connection, userMessage);
+              for (const content of prepared.describedContents ?? [])
+                this.#writePreparedContent(connection, content);
+            },
+          },
+        );
+      } catch (error) {
+        releaseDrain();
+        throw error;
+      }
       const attempt = turn.attempts[0];
       if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
       return { kind: "accepted" as const, thread: updatedThread, turn, attempt, prepared, prompt };
@@ -4634,6 +4660,7 @@ export class ChatService {
         providerInstanceId: attempt.providerInstanceId,
         modelId: attempt.modelId,
       };
+      this.#admitHarnessTurn(retryExecutionThread);
       const prepared = await this.#prepareTurnExecution(
         retryExecutionThread,
         prompt,
@@ -4685,28 +4712,34 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
-          expectedVersion: command.expectedVersion,
-          events: [
-            this.#pending("chat.thread-updated@1", {
-              kind: "thread-updated",
-              thread: updatedThread,
-            }),
-            this.#pending("chat.attempt-updated@1", {
-              kind: "attempt-updated",
-              attempt: nextAttempt,
-            }),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            for (const content of prepared.describedContents ?? [])
-              this.#writePreparedContent(connection, content);
+      const releaseDrain = await this.#acceptHarnessTurn(retryExecutionThread, prepared);
+      try {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            expectedVersion: command.expectedVersion,
+            events: [
+              this.#pending("chat.thread-updated@1", {
+                kind: "thread-updated",
+                thread: updatedThread,
+              }),
+              this.#pending("chat.attempt-updated@1", {
+                kind: "attempt-updated",
+                attempt: nextAttempt,
+              }),
+            ],
           },
-        },
-      );
+          {
+            beforeEvents: (connection) => {
+              for (const content of prepared.describedContents ?? [])
+                this.#writePreparedContent(connection, content);
+            },
+          },
+        );
+      } catch (error) {
+        releaseDrain();
+        throw error;
+      }
       executionContext?.onPersonTurnAdmitted?.(String(command.turnId), String(nextAttempt.id));
       return {
         thread: updatedThread,
@@ -5003,6 +5036,12 @@ export class ChatService {
           }),
         );
       }
+      const resumeExecutionThread: ChatThread = {
+        ...thread,
+        providerInstanceId: attempt.providerInstanceId,
+        modelId: attempt.modelId,
+      };
+      this.#admitHarnessTurn(resumeExecutionThread);
       // Validate extension selection authority BEFORE any provider probe,
       // credential, attachment, app-tool, or context work. Selection
       // revalidation on resume must fail closed before context, tools,
@@ -5027,11 +5066,6 @@ export class ChatService {
         );
       }
       const prompt = content.body;
-      const resumeExecutionThread: ChatThread = {
-        ...thread,
-        providerInstanceId: attempt.providerInstanceId,
-        modelId: attempt.modelId,
-      };
       const prepared = await this.#prepareTurnExecution(
         resumeExecutionThread,
         prompt,
@@ -5071,28 +5105,34 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
-          expectedVersion: command.expectedVersion,
-          events: [
-            this.#pending("chat.thread-updated@1", {
-              kind: "thread-updated",
-              thread: updatedThread,
-            }),
-            this.#pending("chat.attempt-updated@1", {
-              kind: "attempt-updated",
-              attempt: nextAttempt,
-            }),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            for (const content of prepared.describedContents ?? [])
-              this.#writePreparedContent(connection, content);
+      const releaseDrain = await this.#acceptHarnessTurn(resumeExecutionThread, prepared);
+      try {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            expectedVersion: command.expectedVersion,
+            events: [
+              this.#pending("chat.thread-updated@1", {
+                kind: "thread-updated",
+                thread: updatedThread,
+              }),
+              this.#pending("chat.attempt-updated@1", {
+                kind: "attempt-updated",
+                attempt: nextAttempt,
+              }),
+            ],
           },
-        },
-      );
+          {
+            beforeEvents: (connection) => {
+              for (const content of prepared.describedContents ?? [])
+                this.#writePreparedContent(connection, content);
+            },
+          },
+        );
+      } catch (error) {
+        releaseDrain();
+        throw error;
+      }
       return { thread: updatedThread, turn: updatedTurn, attempt: nextAttempt, prompt, prepared };
     });
     await this.#runAttempt({

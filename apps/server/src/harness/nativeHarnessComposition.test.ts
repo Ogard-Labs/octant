@@ -1101,7 +1101,7 @@ describe("native harness composition", () => {
       },
     );
 
-    it("refuses a second opinion once the thread has taken in outside content", async () => {
+    it("refuses a second opinion once the thread has taken in outside content under Strict below Full access", async () => {
       const { composition, asked } = harness(true);
       const tools = composition.forChat({ thread: chatThread, windowId: "window-1" });
       expect(
@@ -1112,6 +1112,93 @@ describe("native harness composition", () => {
         }),
       ).toMatchObject({ isError: true, result: { error: "second-opinion-tainted" } });
       expect(asked).toEqual([]);
+    });
+
+    it("allows a second opinion on a tainted thread at Full access or outside Strict", async () => {
+      // Full access under Strict: outside content never refuses second-opinion.
+      const fullAccessWork = harness(true, {
+        readStrict: () => true,
+        readWorkExecutionPolicy: () => "full-access",
+      });
+      const workTools = fullAccessWork.composition.forWork({
+        thread: workThread,
+        projectRoot: "/nonexistent",
+        windowId: "window-1",
+      });
+      expect(
+        await workTools?.execute({
+          name: "second-opinion",
+          inputJson: JSON.stringify({ question: "Check this approach?" }),
+          signal: new AbortController().signal,
+        }),
+      ).toMatchObject({ isError: false, result: { answer: "advice on Check this approach?" } });
+      expect(fullAccessWork.asked).toEqual([
+        expect.objectContaining({ threadId: String(workThread.id), mode: "work" }),
+      ]);
+
+      // Full access Code under Strict: also allowed.
+      const fullAccessCode = harness(true, {
+        readStrict: () => true,
+        readCodeExecutionPolicy: () => "full-access",
+      });
+      const codeTools = fullAccessCode.composition.forCode({
+        thread: codeThread,
+        checkoutRoot: "/nonexistent",
+        windowId: "window-1",
+      });
+      expect(
+        await codeTools?.execute({
+          name: "second-opinion",
+          inputJson: JSON.stringify({ question: "Check this diff?" }),
+          signal: new AbortController().signal,
+        }),
+      ).toMatchObject({ isError: false, result: { answer: "advice on Check this diff?" } });
+      expect(fullAccessCode.asked).toEqual([
+        expect.objectContaining({ threadId: String(codeThread.id), mode: "code" }),
+      ]);
+
+      // Below Full access outside Strict: outside content does not refuse second-opinion.
+      const relaxedCode = harness(true, {
+        readStrict: () => false,
+        readCodeExecutionPolicy: () => "approval-gated",
+      });
+      const relaxedCodeTools = relaxedCode.composition.forCode({
+        thread: codeThread,
+        checkoutRoot: "/nonexistent",
+        windowId: "window-1",
+      });
+      expect(
+        await relaxedCodeTools?.execute({
+          name: "second-opinion",
+          inputJson: JSON.stringify({ question: "Is this edge case handled?" }),
+          signal: new AbortController().signal,
+        }),
+      ).toMatchObject({
+        isError: false,
+        result: { answer: "advice on Is this edge case handled?" },
+      });
+      expect(relaxedCode.asked).toEqual([
+        expect.objectContaining({ threadId: String(codeThread.id), mode: "code" }),
+      ]);
+
+      // Below Full access under Strict: refused as tainted.
+      const strictCode = harness(true, {
+        readStrict: () => true,
+        readCodeExecutionPolicy: () => "approval-gated",
+      });
+      const strictCodeTools = strictCode.composition.forCode({
+        thread: codeThread,
+        checkoutRoot: "/nonexistent",
+        windowId: "window-1",
+      });
+      expect(
+        await strictCodeTools?.execute({
+          name: "second-opinion",
+          inputJson: JSON.stringify({ question: "Should we refactor?" }),
+          signal: new AbortController().signal,
+        }),
+      ).toMatchObject({ isError: true, result: { error: "second-opinion-tainted" } });
+      expect(strictCode.asked).toEqual([]);
     });
   });
 

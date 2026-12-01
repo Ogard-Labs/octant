@@ -416,7 +416,8 @@ export interface SessionCompactionFacts {
     | "admitted"
     | "project-unavailable"
     | "model-options-unsupported"
-    | "thread-paused";
+    | "thread-paused"
+    | "host-draining";
   readonly hasSession: boolean;
   readonly compactionRunning: boolean;
   readonly turnRunning: boolean;

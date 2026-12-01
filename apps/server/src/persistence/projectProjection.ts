@@ -36,6 +36,7 @@ import {
   decodeWorkProjectDeveloperToolsChanged,
   decodeWorkProjectActionsChanged,
   decodeWorkProjectPermissionModeChanged,
+  decodeWorkProjectAutoReviewerChanged,
   decodeCodeProjectActionsChanged,
   decodeProjectExtraFolderAdded,
   decodeProjectExtraFolderRemoved,
@@ -218,6 +219,8 @@ const projectDecoders = {
     decodeWorkProjectDeveloperToolsChanged(payload).project,
   "project.work-permission-mode-changed@1": (payload: unknown) =>
     decodeWorkProjectPermissionModeChanged(payload).project,
+  "project.work-auto-reviewer-changed@1": (payload: unknown) =>
+    decodeWorkProjectAutoReviewerChanged(payload).project,
   "project.work-actions-changed@1": (payload: unknown) =>
     decodeWorkProjectActionsChanged(payload).project,
   "project.agent-memory-writes-changed@1": (payload: unknown) =>

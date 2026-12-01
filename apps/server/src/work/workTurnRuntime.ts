@@ -80,6 +80,7 @@ import { subscribeThenSend } from "../providers/providerEventDelivery";
 import { TurnCompactions, type AutomaticCompactionSighting } from "../context/automaticCompaction";
 import {
   NO_RUNTIME_OUTSIDE_CONTENT_MARKS,
+  RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,
   RUNTIME_OUTSIDE_CONTENT_REFUSAL,
   type RuntimeOutsideContentMarking,
 } from "../context/runtimeOutsideContentMark";
@@ -141,6 +142,12 @@ export interface WorkTurnRuntimePort {
     readonly modelOptionValues?: ProviderModelOptionValues;
     /** The thread's access; absent reads as ask-first, which Work always was. */
     readonly access?: WorkAccess;
+    /**
+     * Whether the provider's own reviewer answers approvals for this turn.
+     * Resolved by the host from Auto access, the chosen Auto reviewer,
+     * provider capability, and Strict outside-content taint; absent keeps it off.
+     */
+    readonly harnessAutoReviewEnabled?: boolean;
     /** The thread's opt-in sandbox at Full access; dropped unless access is Full access. */
     readonly fullAccessSandbox?: boolean;
     /** Strict for this launch, as the host resolved it; absent is Strict. */
@@ -318,6 +325,7 @@ export function workSessionTerms(
     thread.fullAccessSandbox === true,
     thread.strict ?? null,
     project.defaultStrict ?? null,
+    project.autoReviewer ?? null,
     String(thread.providerInstanceId),
     String(thread.modelId),
     thread.modelOptionValues ?? null,
@@ -634,6 +642,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
               sandboxPolicy?.context.sessionId ?? null,
               sandboxTurn.strict ?? false,
               sandboxTurn.legacy ?? false,
+              input.harnessAutoReviewEnabled === true,
               input.attachmentsFolder ?? "",
               String(input.providerSessionId),
             ]),
@@ -657,7 +666,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         connection,
         sessionId: input.providerSessionId,
         providerInstanceId: input.command.authority.providerInstanceId,
-        takesSteeredResults: true,
+        takesSteeredResults: input.harnessAutoReviewEnabled !== true,
       });
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
@@ -674,10 +683,11 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           ? {}
           : { modelOptionValues: input.modelOptionValues }),
         // The session starts at the thread's level exactly as a Code session
-        // at that level does: shell, Git and edits follow it. Every driver
-        // still checks the root before it allows an edit, and one without a
-        // reviewer of its own keeps asking at Auto.
-        ...workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS),
+        // at that level does: shell, Git and edits follow it. The provider's
+        // own reviewer is enabled only when the host resolved it for this turn
+        // (respecting Auto reviewer choice, capability, and Strict taint).
+        executionPolicy: workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+        ...(input.harnessAutoReviewEnabled === true ? { autoApprove: true } : {}),
         ...(startFullAccessSandbox ? { fullAccessSandbox: true } : {}),
         tools: input.appManagedTools?.definitions ?? [],
         ...(input.nativeArtifacts === true ? { nativeArtifacts: true } : {}),
@@ -812,6 +822,18 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   const marked = outsideContentMarks.mark(String(input.command.threadId), event);
                   if (marked.status === "marked") {
                     markToolRow(event.toolCallId, event.toolName, []);
+                    // Under Strict the runtime's own reviewer, chosen for this
+                    // session while the thread was unmarked, would keep
+                    // answering approvals for the rest of it; the next turn
+                    // starts without it. Outside Strict the read only marks the
+                    // thread and the reviewer keeps answering, as it does in
+                    // the provider's own app.
+                    if (guard.strict && input.harnessAutoReviewEnabled === true) {
+                      return yield* Effect.fail<ProviderFailure>({
+                        category: "interrupted",
+                        message: RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,
+                      });
+                    }
                     return;
                   }
                   // The scope's finalizer interrupts the session, as for any

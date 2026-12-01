@@ -541,6 +541,11 @@ export const WorkProject = Schema.Struct({
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /** Strict for threads here that did not choose; absent follows Settings. */
   defaultStrict: Schema.optional(Schema.Boolean),
+  /**
+   * Who answers this Project's prompts at Auto, overriding Work's default in
+   * Settings. Absent follows Settings.
+   */
+  autoReviewer: Schema.optional(AutoReviewer),
   /** Named commands for the Project terminal. Absent means none were defined. */
   actions: Schema.optional(ProjectActions),
 });
@@ -625,6 +630,7 @@ const WorkProjectSummary = Schema.Struct({
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /** Strict for threads here that did not choose; absent follows Settings. */
   defaultStrict: Schema.optional(Schema.Boolean),
+  autoReviewer: Schema.optional(AutoReviewer),
   actions: Schema.optional(ProjectActions),
   designSystem: Schema.optional(DesignSystemChoice),
   linearTarget: Schema.optional(ProjectLinearTarget),
@@ -981,6 +987,12 @@ export const ProjectCommand = Schema.Union([
     strict: Schema.optional(Schema.NullOr(Schema.Boolean)),
   }),
   Schema.Struct({
+    kind: Schema.Literal("change-work-project-auto-reviewer"),
+    ...ProjectCommandFields,
+    /** Absent returns the Project to Work's default in Settings. */
+    autoReviewer: Schema.optional(AutoReviewer),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-work-project-actions"),
     ...ProjectCommandFields,
     /** The whole list; an empty list removes every action. */
@@ -1133,6 +1145,10 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-permission-mode-changed"),
+    project: WorkProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("work-project-auto-reviewer-changed"),
     project: WorkProject,
   }),
   Schema.Struct({
@@ -1429,6 +1445,11 @@ export const WorkProjectPermissionModeChanged = Schema.Struct({
   project: WorkProject,
 });
 export type WorkProjectPermissionModeChanged = typeof WorkProjectPermissionModeChanged.Type;
+/** The Work Project's Auto reviewer changed; the payload is the whole Project. */
+export const WorkProjectAutoReviewerChanged = Schema.Struct({
+  project: WorkProject,
+});
+export type WorkProjectAutoReviewerChanged = typeof WorkProjectAutoReviewerChanged.Type;
 export const WorkProjectActionsChanged = Schema.Struct({ project: WorkProject });
 export type WorkProjectActionsChanged = typeof WorkProjectActionsChanged.Type;
 export const ProjectAgentMemoryWritesChanged = Schema.Struct({ project: Project });
@@ -1640,6 +1661,10 @@ export const decodeWorkProjectDeveloperToolsChanged = Schema.decodeUnknownSync(
 );
 export const decodeWorkProjectPermissionModeChanged = Schema.decodeUnknownSync(
   WorkProjectPermissionModeChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeWorkProjectAutoReviewerChanged = Schema.decodeUnknownSync(
+  WorkProjectAutoReviewerChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkProjectActionsChanged = Schema.decodeUnknownSync(

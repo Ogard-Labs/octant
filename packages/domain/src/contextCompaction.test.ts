@@ -528,6 +528,7 @@ describe("session compaction on request", () => {
         "model-options-unsupported",
       ],
       [{ turnAdmission: "thread-paused", hasSession: false }, "thread-paused"],
+      [{ turnAdmission: "host-draining", hasSession: false }, "host-draining"],
       [{ hasSession: false, turnRunning: true }, "no-session"],
       [{ compactionRunning: true, turnRunning: true }, "compaction-running"],
       [{ turnRunning: true, providerAvailable: false }, "turn-running"],

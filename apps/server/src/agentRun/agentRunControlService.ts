@@ -279,6 +279,7 @@ export function buildControlRequestCommand(input: {
   readonly uuid: () => string;
   readonly parentContext?: AgentRunParentContextPort;
   readonly poolRouting?: AgentRunPoolRoutingContext;
+  readonly drainRefusal?: () => string | undefined;
 }): ReturnType<typeof buildAgentRunRequestCommand> {
   const facts = resolveAgentRunControlFacts({
     parent: input.parent,
@@ -302,6 +303,7 @@ export function buildControlRequestCommand(input: {
     nativeEvidence: input.nativeEvidence,
     ...(input.parentContext === undefined ? {} : { parentContext: input.parentContext }),
     ...(input.poolRouting === undefined ? {} : { poolRouting: input.poolRouting }),
+    ...(input.drainRefusal === undefined ? {} : { drainRefusal: input.drainRefusal }),
   });
   return {
     ...command,

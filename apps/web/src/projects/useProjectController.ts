@@ -344,14 +344,25 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Record who answers a Code Project's prompts at Auto; absent follows Settings. */
+  /** Record who answers a Work or Code Project's prompts at Auto; absent follows Settings. */
   async function setCodeAutoReviewer(
     projectId: ProjectId,
     autoReviewer: AutoReviewer | undefined,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project === undefined || project.type === "chat") return false;
     if (project.autoReviewer === autoReviewer) return true;
+    if (project.type === "work") {
+      return execute(
+        {
+          kind: "change-work-project-auto-reviewer",
+          projectId,
+          expectedVersion: project.version,
+          ...(autoReviewer === undefined ? {} : { autoReviewer }),
+        },
+        "Work Project Auto reviewer updated.",
+      );
+    }
     return execute(
       {
         kind: "change-code-project-auto-reviewer",

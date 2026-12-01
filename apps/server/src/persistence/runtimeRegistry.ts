@@ -119,6 +119,7 @@ import {
   WorkProjectDeveloperToolsChanged,
   WorkProjectActionsChanged,
   WorkProjectPermissionModeChanged,
+  WorkProjectAutoReviewerChanged,
   GUARDRAIL_LEVEL_LOWERED,
   GUARDRAIL_ACCESS_RAISED,
   GUARDRAIL_LEVEL_CHANGED,
@@ -713,6 +714,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("project.work-status-file-changed@1", 1, WorkProjectStatusFileChanged)
     .register("project.work-developer-tools-changed@1", 1, WorkProjectDeveloperToolsChanged)
     .register("project.work-permission-mode-changed@1", 1, WorkProjectPermissionModeChanged)
+    .register("project.work-auto-reviewer-changed@1", 1, WorkProjectAutoReviewerChanged)
     .register("project.work-actions-changed@1", 1, WorkProjectActionsChanged)
     .register("project.agent-memory-writes-changed@1", 1, ProjectAgentMemoryWritesChanged)
     .register(

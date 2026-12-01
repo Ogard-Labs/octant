@@ -125,6 +125,8 @@ import {
   personalSignInRefusals,
   type ImportedSessionHistory,
   type EventActor,
+  type AutoReviewer,
+  type ProviderCapabilities,
 } from "@octant/contracts";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
@@ -158,6 +160,7 @@ import {
   workProjectKeepsStatusFile,
   changedThreadToolStep,
   clampWorkAccess,
+  harnessAutoReviewEffective,
   hostProviderTurnRefusal,
   threadToolStepLimit,
   workThreadAccessOf,
@@ -547,6 +550,28 @@ export interface WorkTurnServiceDependencies {
   readonly outsideContentMarks?: RuntimeOutsideContentMarking;
   /** Strict for a thread now (`createStrictResolver`); absent reads as Strict. */
   readonly resolveStrict?: (threadId: string) => boolean;
+  /**
+   * The person's Auto reviewer for a thread (its Project's, else Work
+   * Settings'). Octant Shield chosen means the provider's own reviewer stays
+   * off, so its prompts reach Octant.
+   */
+  readonly chosenAutoReviewer?: (thread: WorkThread) => AutoReviewer | undefined;
+  /**
+   * Resolves the cached provider capabilities for a thread's provider, so the
+   * service can check `harnessAutoReview` without re-probing on every turn.
+   * Absent means capabilities are unknown, so delegation is never enabled.
+   */
+  readonly resolveProviderCapabilities?: (
+    thread: WorkThread,
+  ) => Pick<ProviderCapabilities, "harnessAutoReview"> | undefined;
+  /**
+   * Reads whether a thread has ingested untrusted external content. Used to
+   * withdraw the provider's own reviewer under Strict when taint is present.
+   * Absent fails closed so delegation is not enabled under Strict.
+   */
+  readonly readThreadExternalContentTaint?: (threadId: WorkThreadId) => {
+    readonly externalContentIngested: boolean;
+  };
   /** Journals the pushes and pull-request changes a runtime's own shell starts. */
   readonly forgeChanges?: RuntimeForgeChangeObserver;
   readonly onRequestSettled?: (
@@ -829,6 +854,9 @@ export class WorkTurnService {
   readonly #prepareProductFeedbackForTurn: WorkTurnServiceDependencies["prepareProductFeedbackForTurn"];
   readonly #outsideContentMarks: RuntimeOutsideContentMarking | undefined;
   readonly #resolveStrict: ((threadId: string) => boolean) | undefined;
+  readonly #chosenAutoReviewer: WorkTurnServiceDependencies["chosenAutoReviewer"];
+  readonly #resolveProviderCapabilities: WorkTurnServiceDependencies["resolveProviderCapabilities"];
+  readonly #readThreadExternalContentTaint: WorkTurnServiceDependencies["readThreadExternalContentTaint"];
   readonly #forgeChanges: RuntimeForgeChangeObserver | undefined;
   readonly #onRequestSettled: WorkTurnServiceDependencies["onRequestSettled"];
   readonly #resolveAppManagedTools: WorkTurnServiceDependencies["resolveAppManagedTools"];
@@ -911,6 +939,9 @@ export class WorkTurnService {
     this.#prepareProductFeedbackForTurn = dependencies.prepareProductFeedbackForTurn;
     this.#outsideContentMarks = dependencies.outsideContentMarks;
     this.#resolveStrict = dependencies.resolveStrict;
+    this.#chosenAutoReviewer = dependencies.chosenAutoReviewer;
+    this.#resolveProviderCapabilities = dependencies.resolveProviderCapabilities;
+    this.#readThreadExternalContentTaint = dependencies.readThreadExternalContentTaint;
     this.#forgeChanges = dependencies.forgeChanges;
     this.#recordAdoptedSession = dependencies.recordAdoptedSession;
     this.#readImportedSessionHistory = dependencies.readImportedSessionHistory;
@@ -3521,6 +3552,11 @@ export class WorkTurnService {
           ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
         });
       }
+      const harnessAutoReviewEnabled = this.#resolveHarnessAutoReview(
+        input.thread,
+        input.access,
+        launchStrict,
+      );
       const outcome = await this.#turnRuntime.run({
         ...(input.admissionCurrent === undefined
           ? {}
@@ -3546,6 +3582,7 @@ export class WorkTurnService {
                 ),
             }),
         ...(input.access === undefined ? {} : { access: input.access }),
+        ...(harnessAutoReviewEnabled ? { harnessAutoReviewEnabled: true } : {}),
         ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
         strict: launchStrict,
         ...(artifactToolName === undefined ? {} : { nativeArtifacts: true }),
@@ -4769,6 +4806,34 @@ export class WorkTurnService {
     if (thread === undefined || String(thread.projectId) !== String(projectId)) {
       throw this.#failure("unauthorized", "Work turn is unavailable for this window.");
     }
+  }
+
+  /**
+   * Computes whether the provider's own reviewer may answer approval prompts
+   * for this Work turn. Mirrors Code's `#resolveHarnessAutoReview`: clamps to
+   * `false` when Octant Shield is chosen, when the provider does not advertise
+   * the capability, when the posture produces no prompts, or under Strict when
+   * the thread has ingested untrusted content.
+   */
+  #resolveHarnessAutoReview(
+    thread: WorkThread | undefined,
+    access: WorkAccess | undefined,
+    strict: boolean,
+  ): boolean {
+    const resolvedAccess = workThreadAccessOf(access ?? DEFAULT_WORK_ACCESS);
+    if (resolvedAccess.autoApprove !== true || thread === undefined) return false;
+    if (this.#chosenAutoReviewer?.(thread) === "octant-shield") return false;
+    const capabilities = this.#resolveProviderCapabilities?.(thread);
+    if (capabilities === undefined) return false;
+    const taint = this.#readThreadExternalContentTaint?.(thread.id);
+    const externalContentIngested = taint?.externalContentIngested ?? true;
+    return harnessAutoReviewEffective({
+      autoApprove: true,
+      posture: resolvedAccess.executionPolicy,
+      externalContentIngested,
+      strict,
+      capabilitySupported: capabilities.harnessAutoReview === "supported",
+    });
   }
 
   #assertReady(): void {

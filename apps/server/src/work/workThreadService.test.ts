@@ -760,8 +760,21 @@ describe("WorkThreadService", () => {
         kind: "update-work-settings",
         expectedVersion: 1,
         defaultAccess: "full-access",
+        autoReviewer: "octant-shield",
       }),
-    ).resolves.toMatchObject({ settings: { defaultFullAccessSandbox: true } });
+    ).resolves.toMatchObject({
+      settings: { defaultFullAccessSandbox: true, autoReviewer: "octant-shield" },
+    });
+    // A later save that does not mention autoReviewer keeps it too.
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "update-work-settings",
+        expectedVersion: 2,
+        defaultAccess: "full-access",
+      }),
+    ).resolves.toMatchObject({
+      settings: { defaultFullAccessSandbox: true, autoReviewer: "octant-shield" },
+    });
     const create = {
       kind: "create-work-thread" as const,
       projectId: ids.project,

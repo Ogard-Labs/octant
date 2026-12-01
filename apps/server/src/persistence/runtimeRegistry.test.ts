@@ -1406,6 +1406,10 @@ function projectEvents(): ReadonlyArray<readonly [string, unknown]> {
       "project.code-auto-reviewer-changed@1",
       { project: { ...codeProject, autoReviewer: "octant-shield" } },
     ],
+    [
+      "project.work-auto-reviewer-changed@1",
+      { project: { ...boundProject(project), autoReviewer: "octant-shield" } },
+    ],
     ["memory.entry-created@1", { entry }],
     [
       "memory.entry-superseded@1",

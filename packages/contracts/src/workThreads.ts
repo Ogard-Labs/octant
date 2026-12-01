@@ -25,6 +25,7 @@ import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { BrowserProfileChoice } from "./projectBrowser";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import { FinishedReceiptId } from "./finishedReceipt";
+import { AutoReviewer } from "./shield";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -491,6 +492,11 @@ export const WorkSettings = Schema.Struct({
   /** Strict for Work threads whose thread and Project did not choose. Absent is off. */
   defaultStrict: Schema.optional(Schema.Boolean),
   /**
+   * Who answers a Work thread's prompts at Auto when no Project overrides it.
+   * Absent uses the provider's own reviewer where it has one.
+   */
+  autoReviewer: Schema.optional(AutoReviewer),
+  /**
    * Settings › Chat & Work › Continue after restart: whether the host continues, by
    * itself, a Work turn a restart cut off. Absent is on, which is also what a
    * store persisted before the switch existed reads as.
@@ -517,6 +523,8 @@ export const UpdateWorkSettingsCommand = Schema.Struct({
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /** Absent keeps the stored choice. */
   defaultStrict: Schema.optional(Schema.Boolean),
+  /** Absent keeps the stored choice. */
+  autoReviewer: Schema.optional(AutoReviewer),
   /** Absent keeps the stored choice. */
   restartContinuation: Schema.optional(Schema.Boolean),
 }).check(

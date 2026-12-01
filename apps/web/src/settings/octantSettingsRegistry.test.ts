@@ -431,6 +431,7 @@ describe("octantSettingsRegistry", () => {
       ["chat-restart-continuation", "mode"],
       ["work-default-model", "host"],
       ["work-default-access", "host"],
+      ["work-auto-reviewer", "mode"],
       ["work-strict", "host"],
       ["work-restart-continuation", "mode"],
     ]);

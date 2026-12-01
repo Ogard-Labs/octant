@@ -62,7 +62,8 @@ export type AgentRunCreationRejectionReason =
   | "unavailable"
   | "wider-than-parent"
   | "unconfirmed"
-  | "unauthorized";
+  | "unauthorized"
+  | "host-draining";
 
 export class AgentRunCreationRejected extends Error {
   override readonly name = "AgentRunCreationRejected";
@@ -236,6 +237,8 @@ export interface BuildAgentRunRequestCommandInput {
    */
   readonly nativeEvidence?: AgentRunNativeCapabilityEvidence;
   readonly executionSelection?: AgentRunExecutionSelection;
+  /** Returns the update-drain refusal while this host is draining; absent admits. */
+  readonly drainRefusal?: () => string | undefined;
 }
 
 /**
@@ -254,6 +257,10 @@ export interface BuildAgentRunRequestCommandInput {
 export function buildAgentRunRequestCommand(
   input: BuildAgentRunRequestCommandInput,
 ): Extract<AgentRunCommand, { kind: "request-agent-run" }> {
+  const drainRefusal = input.drainRefusal?.();
+  if (drainRefusal !== undefined) {
+    throw new AgentRunCreationRejected("host-draining", drainRefusal);
+  }
   const { request } = input;
   const workspaceReceipt = resolveWorkspaceReceipt(input);
 

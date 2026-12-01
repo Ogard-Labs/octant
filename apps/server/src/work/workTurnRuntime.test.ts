@@ -18,7 +18,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { RecordExternalContentIngestion } from "../context/inheritedExternalContentMark";
-import { RuntimeOutsideContentMarks } from "../context/runtimeOutsideContentMark";
+import {
+  RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,
+  RuntimeOutsideContentMarks,
+} from "../context/runtimeOutsideContentMark";
 import { OutlivingSessions } from "../providers/outlivingSessions";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
@@ -3455,6 +3458,169 @@ describe("WorkTurnRuntime", () => {
         { toolCallId: "call-1", toolName: "Read", state: "completed", summary: "done" },
         { toolCallId: "call-2", toolName: "Fetch", state: "started" },
       ]);
+    });
+  });
+
+  describe("provider auto-review and Strict outside-content withdrawal", () => {
+    const baseCommand = () =>
+      decodeStartWorkThreadTurnCommand({
+        kind: "start-work-thread-turn",
+        requestId: ids.request,
+        threadId: ids.thread,
+        turnId: ids.turn,
+        prompt: "Review the folder",
+        authority: decodeWorkTurnAuthority({
+          hostId: "local",
+          projectId: ids.project,
+          bindingRevisionId: ids.binding,
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: ids.provider,
+          modelId: "claude-sonnet",
+        }),
+      });
+
+    it("enables provider autoApprove only when harnessAutoReviewEnabled is set", async () => {
+      const starts: Array<Parameters<ProviderConnection["start"]>[0]> = [];
+      const driver: ProviderDriver = {
+        kind: "claude",
+        probe: () => Effect.die("unused"),
+        acquire: () =>
+          Effect.succeed({
+            subscribe: Effect.succeed(
+              Stream.fromIterable([
+                decodeProviderRuntimeEvent({
+                  kind: "completed",
+                  instanceId: ids.provider,
+                  sequence: 1,
+                  correlationId: ids.project,
+                  occurredAt: "2026-11-30T12:00:00.000Z",
+                  sessionId: ids.session,
+                }),
+              ]),
+            ),
+            start: (input) => {
+              starts.push(input);
+              return Effect.succeed({ sessionId: input.sessionId });
+            },
+            resume: () => Effect.die("unused"),
+            send: () => Effect.void,
+            interrupt: () => Effect.void,
+            stop: () => Effect.void,
+            answerApproval: () => Effect.void,
+            answerUserInput: () => Effect.void,
+            answerTool: () => Effect.void,
+          }),
+      };
+
+      await new WorkTurnRuntime().run({
+        command: baseCommand(),
+        providerSessionId: decodeProviderSessionId(ids.session),
+        projectRoot: "/tmp/work-project",
+        driver,
+        signal: new AbortController().signal,
+        access: "auto",
+      });
+      await new WorkTurnRuntime().run({
+        command: baseCommand(),
+        providerSessionId: decodeProviderSessionId(ids.session),
+        projectRoot: "/tmp/work-project",
+        driver,
+        signal: new AbortController().signal,
+        access: "auto",
+        harnessAutoReviewEnabled: true,
+      });
+
+      expect(starts[0]?.executionPolicy).toBe("approval-gated");
+      expect(starts[0]?.autoApprove).toBeUndefined();
+      expect(starts[1]?.executionPolicy).toBe("approval-gated");
+      expect(starts[1]?.autoApprove).toBe(true);
+    });
+
+    it("stops an auto-reviewed Work turn under Strict when outside content arrives, and keeps running outside Strict", async () => {
+      const runWithStrict = async (strict: boolean) => {
+        const record = vi.fn<RecordExternalContentIngestion>(() => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: ["runtime-outside-content"] },
+        }));
+        const outsideContentMarks = new RuntimeOutsideContentMarks(record);
+        const interrupted = vi.fn(() => Effect.void);
+        const events: ReadonlyArray<ProviderRuntimeEvent> = [
+          decodeProviderRuntimeEvent({
+            kind: "outside-content-read",
+            instanceId: ids.provider,
+            sequence: 1,
+            correlationId: ids.project,
+            occurredAt: "2026-11-30T12:00:00.000Z",
+            sessionId: ids.session,
+            toolCallId: "fetch-1",
+            toolName: "WebFetch",
+            source: "web-fetch",
+            target: "https://example.invalid/brief",
+          }),
+          decodeProviderRuntimeEvent({
+            kind: "text-delta",
+            instanceId: ids.provider,
+            sequence: 2,
+            correlationId: ids.project,
+            occurredAt: "2026-11-30T12:00:01.000Z",
+            sessionId: ids.session,
+            text: "Kept going",
+          }),
+          decodeProviderRuntimeEvent({
+            kind: "completed",
+            instanceId: ids.provider,
+            sequence: 3,
+            correlationId: ids.project,
+            occurredAt: "2026-11-30T12:00:02.000Z",
+            sessionId: ids.session,
+          }),
+        ];
+        const driver: ProviderDriver = {
+          kind: "claude",
+          probe: () => Effect.die("unused"),
+          acquire: () =>
+            Effect.succeed({
+              subscribe: Effect.succeed(Stream.fromIterable(events)),
+              start: (input) => Effect.succeed({ sessionId: input.sessionId }),
+              resume: () => Effect.die("unused"),
+              send: () => Effect.void,
+              interrupt: interrupted,
+              stop: () => Effect.void,
+              answerApproval: () => Effect.void,
+              answerUserInput: () => Effect.void,
+              answerTool: () => Effect.void,
+            }),
+        };
+        const outcome = await new WorkTurnRuntime().run({
+          command: baseCommand(),
+          providerSessionId: decodeProviderSessionId(ids.session),
+          projectRoot: "/tmp/work-project",
+          driver,
+          signal: new AbortController().signal,
+          access: "auto",
+          strict,
+          harnessAutoReviewEnabled: true,
+          outsideContentMarks,
+        });
+        return { outcome, interrupted, record };
+      };
+
+      const strictRun = await runWithStrict(true);
+      expect(strictRun.record).toHaveBeenCalledTimes(1);
+      expect(strictRun.interrupted).toHaveBeenCalledTimes(1);
+      expect(strictRun.outcome).toEqual({
+        kind: "waiting",
+        failure: {
+          category: "interrupted",
+          message: RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP,
+        },
+      });
+
+      const relaxedRun = await runWithStrict(false);
+      expect(relaxedRun.record).toHaveBeenCalledTimes(1);
+      expect(relaxedRun.interrupted).not.toHaveBeenCalled();
+      expect(relaxedRun.outcome).toEqual({ kind: "completed", response: "Kept going" });
     });
   });
 });

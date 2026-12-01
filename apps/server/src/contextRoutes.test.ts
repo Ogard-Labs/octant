@@ -261,6 +261,23 @@ describe("context routes", () => {
     });
   });
 
+  it("answers a compaction refused by a host drain with the update notice", async () => {
+    const route = handler({
+      execute: () => ({ kind: "compaction-refused", reason: "host-draining" }),
+    });
+
+    const response = await route(
+      request("/api/context/commands", { kind: "compact-session", subject, compactionId }),
+    );
+
+    expect(response?.status).toBe(409);
+    await expect(response?.json()).resolves.toEqual({
+      category: "compaction-refused",
+      message: "This computer is about to update. Try again in a few minutes.",
+      reason: "host-draining",
+    });
+  });
+
   it("names the device as who asked when a device the host's own person paired sends a command", async () => {
     const execute = vi.fn(() => ({ kind: "compaction-started" }) as never);
     const route = handler({ execute });

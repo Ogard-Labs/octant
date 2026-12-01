@@ -7413,6 +7413,9 @@ function serviceFixture(
     readonly strict?: boolean;
     readonly fullAccessSandbox?: boolean;
     readonly resolveStrict?: WorkTurnServiceDependencies["resolveStrict"];
+    readonly chosenAutoReviewer?: WorkTurnServiceDependencies["chosenAutoReviewer"];
+    readonly resolveProviderCapabilities?: WorkTurnServiceDependencies["resolveProviderCapabilities"];
+    readonly readThreadExternalContentTaint?: WorkTurnServiceDependencies["readThreadExternalContentTaint"];
     readonly documentDelivery?: "canvas" | "native-artifacts";
     readonly onTurnRequested?: WorkTurnServiceDependencies["onTurnRequested"];
     readonly onReportAdmitted?: WorkTurnServiceDependencies["onReportAdmitted"];
@@ -7638,6 +7641,15 @@ function serviceFixture(
       ? {}
       : { resolveSelectedExtensions: options.resolveSelectedExtensions }),
     ...(options.resolveStrict === undefined ? {} : { resolveStrict: options.resolveStrict }),
+    ...(options.chosenAutoReviewer === undefined
+      ? {}
+      : { chosenAutoReviewer: options.chosenAutoReviewer }),
+    ...(options.resolveProviderCapabilities === undefined
+      ? {}
+      : { resolveProviderCapabilities: options.resolveProviderCapabilities }),
+    ...(options.readThreadExternalContentTaint === undefined
+      ? {}
+      : { readThreadExternalContentTaint: options.readThreadExternalContentTaint }),
     ...(options.resolveFileMentionContext === undefined
       ? {}
       : { resolveFileMentionContext: options.resolveFileMentionContext }),
@@ -8428,5 +8440,90 @@ describe("loop stops on a Work thread", () => {
       status: "completed",
       response: "Continuing cleanly.",
     });
+  });
+});
+
+describe("Work Auto reviewer resolution and Strict outside-content withdrawal", () => {
+  it("enables provider auto-review at Auto only when the provider reviewer is chosen, supported, and not withdrawn by Strict taint", async () => {
+    const runCase = async (scenario: {
+      readonly chosenAutoReviewer?: "provider" | "octant-shield";
+      readonly harnessAutoReview?: "supported" | "unsupported";
+      readonly externalContentIngested: boolean;
+      readonly strict: boolean;
+    }): Promise<boolean | undefined> => {
+      let seen: boolean | undefined;
+      const fixture = serviceFixture({
+        threadAccess: "auto",
+        resolveStrict: () => scenario.strict,
+        chosenAutoReviewer: () => scenario.chosenAutoReviewer,
+        resolveProviderCapabilities: () =>
+          scenario.harnessAutoReview === undefined
+            ? undefined
+            : { harnessAutoReview: scenario.harnessAutoReview },
+        readThreadExternalContentTaint: () => ({
+          externalContentIngested: scenario.externalContentIngested,
+        }),
+        turnRuntime: {
+          run: async (input) => {
+            seen = input.harnessAutoReviewEnabled;
+            return { kind: "completed", response: "Done" };
+          },
+        },
+      });
+      const result = await fixture.service.startFirstTurn(ids.window, startCommand());
+      expect(result.kind).toBe("accepted");
+      await fixture.waitForIdle();
+      return seen;
+    };
+
+    // Provider's own reviewer, supported, untainted under Strict -> enabled.
+    expect(
+      await runCase({
+        chosenAutoReviewer: "provider",
+        harnessAutoReview: "supported",
+        externalContentIngested: false,
+        strict: true,
+      }),
+    ).toBe(true);
+
+    // Octant Shield chosen -> provider's own reviewer stays off.
+    expect(
+      await runCase({
+        chosenAutoReviewer: "octant-shield",
+        harnessAutoReview: "supported",
+        externalContentIngested: false,
+        strict: false,
+      }),
+    ).toBeUndefined();
+
+    // Provider lacks own reviewer -> stays off.
+    expect(
+      await runCase({
+        chosenAutoReviewer: "provider",
+        harnessAutoReview: "unsupported",
+        externalContentIngested: false,
+        strict: false,
+      }),
+    ).toBeUndefined();
+
+    // Tainted under Strict -> provider's own reviewer withdrawn at turn start.
+    expect(
+      await runCase({
+        chosenAutoReviewer: "provider",
+        harnessAutoReview: "supported",
+        externalContentIngested: true,
+        strict: true,
+      }),
+    ).toBeUndefined();
+
+    // Tainted outside Strict -> provider's own reviewer stays on.
+    expect(
+      await runCase({
+        chosenAutoReviewer: "provider",
+        harnessAutoReview: "supported",
+        externalContentIngested: true,
+        strict: false,
+      }),
+    ).toBe(true);
   });
 });
