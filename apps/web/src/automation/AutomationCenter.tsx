@@ -55,6 +55,8 @@ import { useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   OctantMenu,
   OctantMenuCheckboxItem,
@@ -202,6 +204,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
     controller.setFilter("all");
     setIncludeCompleted(false);
   };
+  const hasActiveFilters = controller.search.trim().length > 0 || filterCount > 0;
   const generateId = props.generateId ?? (() => crypto.randomUUID());
   const format: AutomationFormatOptions =
     props.displayTimeZone === undefined ? {} : { timeZone: props.displayTimeZone };
@@ -399,6 +402,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 initialRequest={describeRequest}
                 key={describeRequest}
                 now={nowInstant}
+                onCancel={() => setDescribeRequest(undefined)}
                 onConfirm={(requestDraft) => {
                   controller.select(undefined);
                   setDescribeRequest(undefined);
@@ -410,6 +414,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
 
             {controller.list.status === "ready" &&
             controller.list.items.length === 0 &&
+            !hasActiveFilters &&
             describeRequest === undefined ? (
               <SurfaceSection label="Suggested automations">
                 <div className="automation-center__suggestion-grid">
@@ -428,7 +433,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 </div>
               </SurfaceSection>
             ) : null}
-            {controller.list.status === "ready" && controller.list.items.length === 0 ? null : (
+            {controller.list.status === "ready" &&
+            controller.list.items.length === 0 &&
+            !hasActiveFilters ? null : (
               <div
                 aria-label="Automation controls"
                 className="surface-toolbar surface-toolbar--table"
@@ -510,8 +517,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
             )}
 
             {controller.list.status === "ready" &&
-            controller.list.items.length === 0 ? null : view === "calendar" &&
-              controller.list.status === "ready" ? (
+            controller.list.items.length === 0 &&
+            !hasActiveFilters ? null : view === "calendar" &&
+              (controller.list.status === "ready" || controller.list.status === "refreshing") ? (
               <RoutineCalendar
                 month={calendarMonth ?? nowInstant}
                 now={nowInstant}
@@ -535,6 +543,10 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 controller={controller}
                 format={format}
                 listRef={listRef}
+                onResetFilters={() => {
+                  resetFilters();
+                  controller.setSearch("");
+                }}
                 onRunCommand={runSummaryCommand}
                 onSelect={selectRow}
                 projectNames={projectNames}
@@ -613,6 +625,7 @@ function AutomationListBody(props: {
   readonly controller: AutomationCenterController;
   readonly format: AutomationFormatOptions;
   readonly listRef: React.RefObject<HTMLDivElement | null>;
+  readonly onResetFilters: () => void;
   readonly onRunCommand: (
     summary: AutomationSummary,
     command: AutomationClientCommand,
@@ -629,6 +642,7 @@ function AutomationListBody(props: {
 }) {
   const { controller } = props;
   const [switching, setSwitching] = useState<ReadonlySet<string>>(() => new Set());
+  const [archivingSummary, setArchivingSummary] = useState<AutomationSummary>();
   const switchRoutine = async (id: string, command: () => Promise<void>) => {
     setSwitching((current) => new Set([...current, id]));
     try {
@@ -668,15 +682,7 @@ function AutomationListBody(props: {
       <OctantEmpty
         layout="line"
         action={
-          <OctantButton
-            onClick={() => {
-              controller.setFilter("all");
-              controller.setSearch("");
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+          <OctantButton onClick={props.onResetFilters} size="sm" type="button" variant="secondary">
             Clear filters
           </OctantButton>
         }
@@ -869,17 +875,7 @@ function AutomationListBody(props: {
                                 <OctantMenuSeparator />
                                 <OctantMenuItem
                                   destructive
-                                  onClick={() =>
-                                    void props.onRunCommand(
-                                      summary,
-                                      {
-                                        kind: "archive-automation",
-                                        automationId: summary.id,
-                                        expectedVersion: summary.version,
-                                      },
-                                      "Automation archived.",
-                                    )
-                                  }
+                                  onClick={() => setArchivingSummary(summary)}
                                 >
                                   Archive
                                 </OctantMenuItem>
@@ -896,6 +892,33 @@ function AutomationListBody(props: {
           </ul>
         </section>
       ))}
+      <OctantDialogPresence>
+        {archivingSummary !== undefined ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep automation"
+            confirmLabel="Archive"
+            destructive
+            onCancel={() => setArchivingSummary(undefined)}
+            onConfirm={() => {
+              const target = archivingSummary;
+              setArchivingSummary(undefined);
+              void props.onRunCommand(
+                target,
+                {
+                  kind: "archive-automation",
+                  automationId: target.id,
+                  expectedVersion: target.version,
+                },
+                "Automation archived.",
+              );
+            }}
+            title={`Archive ${archivingSummary.displayName}?`}
+          >
+            Archiving stops future runs of {archivingSummary.displayName}. Past runs remain in its
+            history.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }
@@ -996,6 +1019,8 @@ function AutomationDetail(props: {
 }) {
   const { controller } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const archiveButtonRef = useRef<HTMLButtonElement>(null);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const detailReady = controller.detail.status === "ready";
 
   useEffect(() => {
@@ -1127,16 +1152,8 @@ function AutomationDetail(props: {
               Run now
             </OctantButton>
             <OctantButton
-              onClick={() =>
-                void controller.execute(
-                  {
-                    kind: "archive-automation",
-                    automationId: automation.id,
-                    expectedVersion: automation.version,
-                  },
-                  "Automation archived.",
-                )
-              }
+              onClick={() => setConfirmingArchive(true)}
+              ref={archiveButtonRef}
               type="button"
               variant="secondary"
             >
@@ -1356,6 +1373,32 @@ function AutomationDetail(props: {
           {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
         />
       </OctantCollapsible>
+      <OctantDialogPresence>
+        {confirmingArchive ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep automation"
+            confirmLabel="Archive"
+            destructive
+            onCancel={() => setConfirmingArchive(false)}
+            onConfirm={() => {
+              setConfirmingArchive(false);
+              void controller.execute(
+                {
+                  kind: "archive-automation",
+                  automationId: automation.id,
+                  expectedVersion: automation.version,
+                },
+                "Automation archived.",
+              );
+            }}
+            restoreFocus={archiveButtonRef}
+            title={`Archive ${automation.displayName}?`}
+          >
+            Archiving stops future runs of {automation.displayName}. Past runs remain in its
+            history.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </section>
   );
 }

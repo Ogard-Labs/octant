@@ -70,6 +70,8 @@ import {
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
@@ -334,6 +336,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const [timerMinutes, setTimerMinutes] = useState(DEFAULT_ZEN_TIMER_DURATION_MS / 60_000);
   const [referenceUrl, setReferenceUrl] = useState("");
   const [referenceLabel, setReferenceLabel] = useState("");
+  const [removingElement, setRemovingElement] = useState<ZenElementPayload>();
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Which cards may stream depends on how much of the space is on screen, and
   // the surface fills the window, so the only thing that changes that size is a
@@ -727,7 +730,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
     if (element.locked) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      props.onRemoveElement?.(element.elementId);
+      if (props.onRemoveElement !== undefined) {
+        setRemovingElement(element);
+      }
       return;
     }
     if (
@@ -747,13 +752,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       event.altKey
         ? resizeGeometry(
             element.geometry,
-            event.key === "ArrowRight"
-              ? "e"
-              : event.key === "ArrowLeft"
-                ? "w"
-                : event.key === "ArrowDown"
-                  ? "s"
-                  : "n",
+            event.key === "ArrowLeft" || event.key === "ArrowRight" ? "e" : "s",
             event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0,
             event.key === "ArrowUp" ? -16 : event.key === "ArrowDown" ? 16 : 0,
           )
@@ -774,6 +773,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // surface, and a person pressing Escape in the thread picker expects the
   // picker to close, not the whole focus zone.
   const closeTopPanel = useCallback((): boolean => {
+    if (removingElement !== undefined) {
+      return false;
+    }
     if (manualPanel !== null) {
       setManualPanel(null);
       return true;
@@ -787,11 +789,19 @@ export function ZenSurface(props: ZenSurfaceProps) {
       return true;
     }
     return false;
-  }, [manualPanel, props]);
+  }, [manualPanel, props, removingElement]);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Let modal dialogs, menus, selects, and popovers nested inside a Zen
+      // panel handle Escape first instead of dismissing the whole panel underneath them.
+      if (event.target instanceof Element) {
+        const nestedOverlay = event.target.closest(
+          '[role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="dialog-popup"], [data-slot="popover-popup"], [data-slot="select-popup"]',
+        );
+        if (nestedOverlay !== null) return;
+      }
       if (!closeTopPanel()) return;
       event.preventDefault();
       event.stopPropagation();
@@ -802,8 +812,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
 
   // A pane draws the frost offset by where it stands, so each one is told. A
   // window's place is its stored geometry; the bars and sheets are placed by
-  // the stylesheet, so theirs is measured, after every render that could have
-  // moved one and whenever one changes size.
+  // the stylesheet, so theirs is measured whenever layout-affecting state
+  // changes or a pane changes size.
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null || glassGround === "plain") return;
@@ -825,7 +835,18 @@ export function ZenSurface(props: ZenSurfaceProps) {
     observer.observe(surface);
     for (const pane of panes) observer.observe(pane);
     return () => observer.disconnect();
-  });
+  }, [
+    glassGround,
+    manualPanel,
+    props.assistantOpen,
+    props.barCollapsed,
+    props.space.elements.length,
+    props.space.layout,
+    props.space.spaceId,
+    props.threadPickerOpen,
+    surfaceSize.height,
+    surfaceSize.width,
+  ]);
 
   return (
     <div
@@ -838,7 +859,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       onPointerUp={finishPointerInteraction}
       onPointerCancel={finishPointerInteraction}
       ref={surfaceRef}
-      role="application"
+      role="region"
       style={
         {
           ...resolvedBackground.style,
@@ -1443,6 +1464,30 @@ export function ZenSurface(props: ZenSurfaceProps) {
           onOpenThreads={() => props.onOpenThreads?.()}
         />
       </div>
+      <OctantDialogPresence>
+        {removingElement !== undefined ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep"
+            confirmLabel="Remove"
+            destructive
+            onCancel={() => setRemovingElement(undefined)}
+            onConfirm={() => {
+              const target = removingElement;
+              setRemovingElement(undefined);
+              props.onRemoveElement?.(target.elementId);
+            }}
+            title={`Remove ${
+              "title" in removingElement &&
+              typeof removingElement.title === "string" &&
+              removingElement.title.trim().length > 0
+                ? removingElement.title
+                : removingElement.kind
+            } from this space?`}
+          >
+            This removes the card from this Zen space.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }

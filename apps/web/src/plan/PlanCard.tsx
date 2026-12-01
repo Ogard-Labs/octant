@@ -76,6 +76,16 @@ export function PlanCard(props: PlanCardProps) {
       </ol>
       {props.onApprove === undefined && props.onWithdraw === undefined ? null : (
         <footer className="plan-card__actions">
+          {plan.status === "withdrawn" || props.onWithdraw === undefined ? null : (
+            <OctantButton
+              disabled={props.busy === true}
+              onClick={props.onWithdraw}
+              type="button"
+              variant="secondary"
+            >
+              Withdraw
+            </OctantButton>
+          )}
           {plan.status !== "proposed" || props.onApprove === undefined ? null : (
             <OctantButton
               disabled={props.busy === true}
@@ -84,16 +94,6 @@ export function PlanCard(props: PlanCardProps) {
               variant="default"
             >
               Approve plan
-            </OctantButton>
-          )}
-          {plan.status === "withdrawn" || props.onWithdraw === undefined ? null : (
-            <OctantButton
-              disabled={props.busy === true}
-              onClick={props.onWithdraw}
-              type="button"
-              variant="ghost"
-            >
-              Withdraw
             </OctantButton>
           )}
         </footer>

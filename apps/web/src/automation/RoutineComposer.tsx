@@ -15,6 +15,8 @@ export interface RoutineComposerProps {
   readonly timeZone: string;
   /** Hands the confirmed draft to whoever opens the editor with it filled in. */
   readonly onConfirm: (draft: RoutineRequestDraft) => void;
+  /** Closes the natural-language composer without creating a draft. */
+  readonly onCancel?: () => void;
 }
 
 /**
@@ -46,10 +48,17 @@ export function RoutineComposer(props: RoutineComposerProps) {
 
   return (
     <section aria-label="Describe an automation" className="routine-composer">
-      <label className="routine-composer__label" htmlFor="routine-composer-request">
-        <Sparkles aria-hidden="true" size={14} />
-        What do you want automated?
-      </label>
+      <div className="routine-composer__head">
+        <label className="routine-composer__label" htmlFor="routine-composer-request">
+          <Sparkles aria-hidden="true" size={14} />
+          What do you want automated?
+        </label>
+        {props.onCancel === undefined ? null : (
+          <OctantButton onClick={props.onCancel} size="sm" type="button" variant="secondary">
+            Cancel
+          </OctantButton>
+        )}
+      </div>
       <OctantTextarea
         className="routine-composer__input textarea"
         id="routine-composer-request"

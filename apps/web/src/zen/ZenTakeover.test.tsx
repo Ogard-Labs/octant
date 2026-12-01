@@ -126,7 +126,7 @@ describe("Zen takeover shell restore", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole("application", { name: "Zen workspace" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Zen workspace" })).toBeInTheDocument();
     });
     expect(screen.getByTestId("shell-mode").closest(".zen-root__shell")).toHaveAttribute(
       "aria-hidden",
@@ -135,7 +135,7 @@ describe("Zen takeover shell restore", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Exit Zen" }));
 
-    expect(screen.queryByRole("application", { name: "Zen workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Zen workspace" })).not.toBeInTheDocument();
     expect(screen.getByTestId("shell-mode")).toHaveTextContent("code");
     expect(screen.getByTestId("shell-project")).toHaveTextContent("Octant");
     expect(screen.getByTestId("shell-tab")).toHaveTextContent("Controller foundation");

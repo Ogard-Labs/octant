@@ -154,13 +154,19 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     if (busy || !open || deferred) return;
     setBusy(true);
     setNotice(undefined);
-    const result = await props.onAnswer(request, response);
-    if (!mounted.current) return;
-    // An answered row stays disabled until the next read takes it away, so a
-    // second click cannot answer it twice.
-    if (result.status === "answered") return;
-    setBusy(false);
-    setNotice(result.message);
+    try {
+      const result = await props.onAnswer(request, response);
+      if (!mounted.current) return;
+      // An answered row stays disabled until the next read takes it away, so a
+      // second click cannot answer it twice.
+      if (result.status === "answered") return;
+      setBusy(false);
+      setNotice(result.message);
+    } catch {
+      if (!mounted.current) return;
+      setBusy(false);
+      setNotice("Could not send that answer. Try again.");
+    }
   }
 
   /** Number keys 1 to 9 pick a choice; a tenth choice is a click away. */
@@ -386,20 +392,20 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
             <>
               <OctantButton
                 disabled={busy}
+                onClick={() => void answer({ kind: "deny" })}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Deny
+              </OctantButton>
+              <OctantButton
+                disabled={busy}
                 onClick={() => void answer({ kind: "approve" })}
                 size="sm"
                 type="button"
               >
                 Approve
-              </OctantButton>
-              <OctantButton
-                disabled={busy}
-                onClick={() => void answer({ kind: "deny" })}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Deny
               </OctantButton>
             </>
           ) : (

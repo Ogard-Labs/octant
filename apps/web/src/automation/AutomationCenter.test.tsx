@@ -252,6 +252,8 @@ describe("AutomationCenter row actions", () => {
 
     await userEvent.click(within(row).getByRole("button", { name: "Actions for Weekly summary" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    const archiveDialog = await screen.findByRole("dialog", { name: "Archive Weekly summary?" });
+    await userEvent.click(within(archiveDialog).getByRole("button", { name: "Archive" }));
     await waitFor(() =>
       expect(client.execute).toHaveBeenLastCalledWith({
         kind: "archive-automation",

@@ -6,6 +6,10 @@ import {
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
+import {
+  ThreadConnectionLostContext,
+  ThreadConnectionNotice,
+} from "../transcript/ThreadConnectionNotice";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
   attachAllowingFiles,
@@ -2755,6 +2759,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   }, [props.threadId]);
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
@@ -3060,1175 +3065,1188 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 }),
         });
 
+  const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
+
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
-      <section aria-label="Thread workspace" className="work-thread-workspace">
-        <h1 className="sr-only">{props.title}</h1>
-        <OctantDialogPresence>
-          {!readOnly && confirmArtifacts ? (
-            <ThreadArtifactsConfirm
-              onCancel={() => setConfirmArtifacts(false)}
-              onConfirm={() => void changeDocumentDelivery("native-artifacts")}
-              pending={deliveryChanging}
-            />
-          ) : null}
-        </OctantDialogPresence>
+      <ThreadConnectionLostContext value={connectionLost}>
+        <section aria-label="Thread workspace" className="work-thread-workspace">
+          <ThreadConnectionNotice connected={!connectionLost} />
+          <h1 className="sr-only">{props.title}</h1>
+          <OctantDialogPresence>
+            {!readOnly && confirmArtifacts ? (
+              <ThreadArtifactsConfirm
+                onCancel={() => setConfirmArtifacts(false)}
+                onConfirm={() => void changeDocumentDelivery("native-artifacts")}
+                pending={deliveryChanging}
+              />
+            ) : null}
+          </OctantDialogPresence>
 
-        <SelectionThreadScope
-          mode="work"
-          {...(readOnly
-            ? {}
-            : {
-                onAddToChat: (text, source) => {
-                  void loadComposerQuoteTools().then(({ appendComposerQuote }) => {
-                    // The prompt as it stands once the quote code has loaded.
-                    const current = textareaRef.current?.value ?? composerDraft.text;
-                    const next = appendComposerQuote(
-                      current,
-                      {
-                        source: source?.label ?? REPLY_QUOTE_SOURCE,
-                        text,
-                        comment: "",
-                      },
-                      { threadId: typedScope, result: source },
-                    );
-                    composerDraft.setDraft(next, next.length);
-                    textareaRef.current?.focus();
-                  });
-                },
-              })}
-          projectId={thread?.projectId ?? projectId}
-        >
-          <TranscriptWindow
-            ariaLabel="Work transcript"
-            className="work-thread-workspace__conversation transcript-scroll"
-            estimateSize={92}
-            gap={20}
-            compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
-            itemAt={workRowHappenedAt}
-            itemKey={(row) => row.key}
-            items={transcriptRows}
-            loadResultRow={() => {
-              if (!firstPageSettled) return true;
-              if (!loaded.hasEarlier || earlierState === "failed") return false;
-              if (earlierState === "idle") void loadEarlier();
-              return true;
-            }}
-            {...(revealKey === undefined ? {} : { revealKey })}
-            {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
-            lead={
-              <>
-                <ImportedTerminalHistory
-                  threadId={String(props.threadId)}
-                  {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-                  {...(props.windowCapability === undefined
-                    ? {}
-                    : { windowCapability: props.windowCapability })}
-                />
-                {earlierRow === undefined ? null : (
-                  <LoadEarlierMessages onLoad={() => void loadEarlier()} state={earlierRow} />
-                )}
-              </>
-            }
-            listClassName="thread-column"
-            {...(canvasClient === undefined &&
-            (imageClient === undefined || imageProfiles === undefined)
+          <SelectionThreadScope
+            mode="work"
+            {...(readOnly
               ? {}
               : {
-                  afterItem: (row: WorkTranscriptRow) => (
-                    <>
-                      {canvasClient === undefined ? null : (
-                        <ThreadCanvases
-                          cards={canvasPlacement.byRow.get(row.key)}
-                          client={canvasClient}
-                          {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                          {...(props.canvasOpenLabel === undefined
-                            ? {}
-                            : { openLabel: props.canvasOpenLabel })}
-                        />
-                      )}
-                      {imageClient === undefined || imageProfiles === undefined ? null : (
-                        <GeneratedImageJobs
-                          canSaveToProject
-                          client={imageClient}
-                          jobs={imagePlacement.byRow.get(row.key) ?? []}
-                          label="Images from this turn"
-                          onAttach={(file) => images.attach([file])}
-                          onEnqueued={threadImages.refresh}
-                          onSaveToProject={saveGeneratedImage}
-                          profiles={imageProfiles}
-                          scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                          threadKind="work-thread"
-                        />
-                      )}
-                      {row.key === artifactsOfferRow ? (
-                        <ThreadArtifactsOffer
-                          onChoose={(choice) => void changeDocumentDelivery(choice)}
-                          pending={deliveryChanging}
-                        />
-                      ) : null}
-                    </>
-                  ),
+                  onAddToChat: (text, source) => {
+                    void loadComposerQuoteTools().then(({ appendComposerQuote }) => {
+                      // The prompt as it stands once the quote code has loaded.
+                      const current = textareaRef.current?.value ?? composerDraft.text;
+                      const next = appendComposerQuote(
+                        current,
+                        {
+                          source: source?.label ?? REPLY_QUOTE_SOURCE,
+                          text,
+                          comment: "",
+                        },
+                        { threadId: typedScope, result: source },
+                      );
+                      composerDraft.setDraft(next, next.length);
+                      textareaRef.current?.focus();
+                    });
+                  },
                 })}
-            renderItem={(row) => {
-              const withRowHandoff = (
-                handoff: TranscriptHandoffEntry | undefined,
-                content: ReactNode,
-              ) =>
-                handoff === undefined ? (
-                  content
-                ) : (
-                  <div className="code-thread-workspace__row">
-                    <TranscriptHandoff
-                      entry={handoff}
-                      providerGroups={props.providerGroups ?? []}
-                    />
-                    {content}
-                  </div>
-                );
-              if (row.kind === "empty") {
-                return (
-                  <p className="work-thread-workspace__opening">
-                    Describe what to make. Files stay in this thread’s folder.
-                  </p>
-                );
+            projectId={thread?.projectId ?? projectId}
+          >
+            <TranscriptWindow
+              ariaLabel="Work transcript"
+              className="work-thread-workspace__conversation transcript-scroll"
+              estimateSize={92}
+              gap={20}
+              compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
+              itemAt={workRowHappenedAt}
+              itemKey={(row) => row.key}
+              items={transcriptRows}
+              loadResultRow={() => {
+                if (!firstPageSettled) return true;
+                if (!loaded.hasEarlier || earlierState === "failed") return false;
+                if (earlierState === "idle") void loadEarlier();
+                return true;
+              }}
+              {...(revealKey === undefined ? {} : { revealKey })}
+              {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
+              lead={
+                <>
+                  <ImportedTerminalHistory
+                    threadId={String(props.threadId)}
+                    {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+                    {...(props.windowCapability === undefined
+                      ? {}
+                      : { windowCapability: props.windowCapability })}
+                  />
+                  {earlierRow === undefined ? null : (
+                    <LoadEarlierMessages onLoad={() => void loadEarlier()} state={earlierRow} />
+                  )}
+                </>
               }
-              if (row.kind === "message") {
-                if (row.entry.role === "user") {
-                  if (row.delivered === true) {
-                    const reportDelivery = row.turn.delivery?.kind === "side-task-report";
+              listClassName="thread-column"
+              {...(canvasClient === undefined &&
+              (imageClient === undefined || imageProfiles === undefined)
+                ? {}
+                : {
+                    afterItem: (row: WorkTranscriptRow) => (
+                      <>
+                        {canvasClient === undefined ? null : (
+                          <ThreadCanvases
+                            cards={canvasPlacement.byRow.get(row.key)}
+                            client={canvasClient}
+                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                            {...(props.canvasOpenLabel === undefined
+                              ? {}
+                              : { openLabel: props.canvasOpenLabel })}
+                          />
+                        )}
+                        {imageClient === undefined || imageProfiles === undefined ? null : (
+                          <GeneratedImageJobs
+                            canSaveToProject
+                            client={imageClient}
+                            jobs={imagePlacement.byRow.get(row.key) ?? []}
+                            label="Images from this turn"
+                            onAttach={(file) => images.attach([file])}
+                            onEnqueued={threadImages.refresh}
+                            onSaveToProject={saveGeneratedImage}
+                            profiles={imageProfiles}
+                            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+                            threadKind="work-thread"
+                          />
+                        )}
+                        {row.key === artifactsOfferRow ? (
+                          <ThreadArtifactsOffer
+                            onChoose={(choice) => void changeDocumentDelivery(choice)}
+                            pending={deliveryChanging}
+                          />
+                        ) : null}
+                      </>
+                    ),
+                  })}
+              renderItem={(row) => {
+                const withRowHandoff = (
+                  handoff: TranscriptHandoffEntry | undefined,
+                  content: ReactNode,
+                ) =>
+                  handoff === undefined ? (
+                    content
+                  ) : (
+                    <div className="code-thread-workspace__row">
+                      <TranscriptHandoff
+                        entry={handoff}
+                        providerGroups={props.providerGroups ?? []}
+                      />
+                      {content}
+                    </div>
+                  );
+                if (row.kind === "empty") {
+                  return (
+                    <p className="work-thread-workspace__opening">
+                      Describe what to make. Files stay in this thread’s folder.
+                    </p>
+                  );
+                }
+                if (row.kind === "message") {
+                  if (row.entry.role === "user") {
+                    if (row.delivered === true) {
+                      const reportDelivery = row.turn.delivery?.kind === "side-task-report";
+                      return withRowHandoff(
+                        row.handoff,
+                        <article
+                          aria-label={reportDelivery ? "Report from side task" : "Agent results"}
+                          className="turn-child-result"
+                        >
+                          {reportDelivery ? (
+                            <SideTaskReportCards text={row.entry.text} />
+                          ) : (
+                            <ChildResultCards
+                              rowKey={row.key}
+                              providerGroups={props.providerGroups}
+                              text={row.entry.text}
+                            />
+                          )}
+                        </article>,
+                      );
+                    }
+                    const followUpPrompt = parseAutomationFollowUpTurnPrompt(row.entry.text);
+                    if (followUpPrompt !== undefined) {
+                      return withRowHandoff(
+                        row.handoff,
+                        <article aria-label="Scheduled follow-up" className="turn-user">
+                          <ScheduledFollowUpMark />
+                          <div className="bubble">
+                            <TrackerReferenceText asParagraph text={followUpPrompt} />
+                          </div>
+                          {row.at === undefined ? null : (
+                            <TurnTime at={row.at} copyValue={followUpPrompt} />
+                          )}
+                        </article>,
+                      );
+                    }
+                    const sentBy = agentTurnSender(String(props.threadId), String(row.turn.turnId));
                     return withRowHandoff(
                       row.handoff,
                       <article
-                        aria-label={reportDelivery ? "Report from side task" : "Agent results"}
-                        className="turn-child-result"
+                        aria-label={
+                          sentBy === undefined ? "Your message" : `Message from ${sentBy}`
+                        }
+                        className="turn-user"
                       >
-                        {reportDelivery ? (
-                          <SideTaskReportCards text={row.entry.text} />
-                        ) : (
-                          <ChildResultCards
-                            rowKey={row.key}
-                            providerGroups={props.providerGroups}
-                            text={row.entry.text}
-                          />
-                        )}
+                        <TurnActionMenu
+                          actions={turnActionsFor("user", row.turn).actions}
+                          onAction={(value) => onTurnAction(value, "user", row.turn)}
+                        >
+                          <div className="bubble">
+                            <SentMessageText
+                              text={row.entry.text}
+                              threadMentionIds={row.turn.threadMentionIds}
+                              trackerMentions={row.turn.trackerMentions}
+                            />
+                          </div>
+                          {row.at === undefined ? null : (
+                            <TurnTime at={row.at} copyValue={row.entry.text} />
+                          )}
+                          <AgentTurnSender agentName={sentBy} />
+                        </TurnActionMenu>
                       </article>,
                     );
                   }
-                  const followUpPrompt = parseAutomationFollowUpTurnPrompt(row.entry.text);
-                  if (followUpPrompt !== undefined) {
-                    return withRowHandoff(
-                      row.handoff,
-                      <article aria-label="Scheduled follow-up" className="turn-user">
-                        <ScheduledFollowUpMark />
-                        <div className="bubble">
-                          <TrackerReferenceText asParagraph text={followUpPrompt} />
-                        </div>
-                        {row.at === undefined ? null : (
-                          <TurnTime at={row.at} copyValue={followUpPrompt} />
-                        )}
-                      </article>,
-                    );
-                  }
-                  const sentBy = agentTurnSender(String(props.threadId), String(row.turn.turnId));
+                  // A reply is markdown, as it is in Chat and Code: the same headings,
+                  // lists, and code blocks render the same way here.
                   return withRowHandoff(
                     row.handoff,
-                    <article
-                      aria-label={sentBy === undefined ? "Your message" : `Message from ${sentBy}`}
-                      className="turn-user"
-                    >
+                    <article aria-label="Assistant message" className="turn-agent">
                       <TurnActionMenu
-                        actions={turnActionsFor("user", row.turn).actions}
-                        onAction={(value) => onTurnAction(value, "user", row.turn)}
+                        actions={turnActionsFor("assistant", row.turn).actions}
+                        onAction={(value) => onTurnAction(value, "assistant", row.turn)}
                       >
-                        <div className="bubble">
-                          <SentMessageText
-                            text={row.entry.text}
-                            threadMentionIds={row.turn.threadMentionIds}
-                            trackerMentions={row.turn.trackerMentions}
-                          />
-                        </div>
-                        {row.at === undefined ? null : (
-                          <TurnTime at={row.at} copyValue={row.entry.text} />
+                        {row.head === undefined ? null : (
+                          <>
+                            <WorkTurnHeader
+                              serverUrl={props.serverUrl}
+                              windowCapability={props.windowCapability}
+                              {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
+                              providerGroups={props.providerGroups ?? []}
+                              turn={row.head}
+                              previousStrictKept={previousStrictKeptOf(row.head)}
+                              {...(readOnly ||
+                              props.turnClient === undefined ||
+                              stoppableTurn === undefined ||
+                              String(stoppableTurn.requestId) !== String(row.head.requestId)
+                                ? {}
+                                : { onStopTurn: () => void onStop() })}
+                              {...(thread?.usageResume === undefined ||
+                              String(thread.usageResume.record.turnId) !== String(row.head.turnId)
+                                ? {}
+                                : { usageResume: thread.usageResume })}
+                            />
+                            <HarnessRetryStatus
+                              events={workRetryEvents(retries, String(row.head.requestId))}
+                            />
+                            <WorkToolGroup
+                              serverUrl={props.serverUrl}
+                              turn={row.head}
+                              {...subagentsUntil(nextTurnStart.get(workTurnKey(row.head)))}
+                              windowCapability={props.windowCapability}
+                              {...(props.canvasClient === undefined
+                                ? {}
+                                : { canvasClient: props.canvasClient })}
+                            />
+                          </>
                         )}
-                        <AgentTurnSender agentName={sentBy} />
+                        {/* The turn's Canvases sit between its steps and its last
+                      reply, so a summary reads first and the reply adds to it. */}
+                        {canvasClient === undefined ? null : (
+                          <ThreadCanvases
+                            cards={canvasPlacement.beforeReply.get(row.key)}
+                            client={canvasClient}
+                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                            {...(props.canvasOpenLabel === undefined
+                              ? {}
+                              : { openLabel: props.canvasOpenLabel })}
+                          />
+                        )}
+                        {row.entry.text === "" ? null : (
+                          <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                        )}
+                        {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
+                        row.entry
+                          ? workTurnActions(row.turn, row.entry.text)
+                          : null}
                       </TurnActionMenu>
                     </article>,
                   );
                 }
-                // A reply is markdown, as it is in Chat and Code: the same headings,
-                // lists, and code blocks render the same way here.
-                return withRowHandoff(
-                  row.handoff,
-                  <article aria-label="Assistant message" className="turn-agent">
-                    <TurnActionMenu
-                      actions={turnActionsFor("assistant", row.turn).actions}
-                      onAction={(value) => onTurnAction(value, "assistant", row.turn)}
+                if (row.kind === "head") {
+                  return withRowHandoff(
+                    row.handoff,
+                    <div className="turn-agent">
+                      <WorkTurnHeader
+                        serverUrl={props.serverUrl}
+                        windowCapability={props.windowCapability}
+                        {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
+                        providerGroups={props.providerGroups ?? []}
+                        turn={row.turn}
+                        previousStrictKept={previousStrictKeptOf(row.turn)}
+                        {...(readOnly ||
+                        props.turnClient === undefined ||
+                        stoppableTurn === undefined ||
+                        String(stoppableTurn.requestId) !== String(row.turn.requestId)
+                          ? {}
+                          : { onStopTurn: () => void onStop() })}
+                        {...(thread?.usageResume === undefined ||
+                        String(thread.usageResume.record.turnId) !== String(row.turn.turnId)
+                          ? {}
+                          : { usageResume: thread.usageResume })}
+                      />
+                      <HarnessRetryStatus
+                        events={workRetryEvents(retries, String(row.turn.requestId))}
+                      />
+                      <WorkToolGroup
+                        serverUrl={props.serverUrl}
+                        turn={row.turn}
+                        {...subagentsUntil(nextTurnStart.get(workTurnKey(row.turn)))}
+                        windowCapability={props.windowCapability}
+                        {...(props.canvasClient === undefined
+                          ? {}
+                          : { canvasClient: props.canvasClient })}
+                      />
+                      {workTurnActions(row.turn, undefined)}
+                    </div>,
+                  );
+                }
+                if (row.kind === "files") {
+                  return (
+                    <section
+                      aria-label="Files this turn changed"
+                      className="work-thread-workspace__files"
                     >
-                      {row.head === undefined ? null : (
-                        <>
-                          <WorkTurnHeader
-                            serverUrl={props.serverUrl}
-                            windowCapability={props.windowCapability}
-                            {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
-                            providerGroups={props.providerGroups ?? []}
-                            turn={row.head}
-                            previousStrictKept={previousStrictKeptOf(row.head)}
-                            {...(readOnly ||
-                            props.turnClient === undefined ||
-                            stoppableTurn === undefined ||
-                            String(stoppableTurn.requestId) !== String(row.head.requestId)
-                              ? {}
-                              : { onStopTurn: () => void onStop() })}
-                            {...(thread?.usageResume === undefined ||
-                            String(thread.usageResume.record.turnId) !== String(row.head.turnId)
-                              ? {}
-                              : { usageResume: thread.usageResume })}
-                          />
-                          <HarnessRetryStatus
-                            events={workRetryEvents(retries, String(row.head.requestId))}
-                          />
-                          <WorkToolGroup
-                            serverUrl={props.serverUrl}
-                            turn={row.head}
-                            {...subagentsUntil(nextTurnStart.get(workTurnKey(row.head)))}
-                            windowCapability={props.windowCapability}
-                            {...(props.canvasClient === undefined
-                              ? {}
-                              : { canvasClient: props.canvasClient })}
-                          />
-                        </>
-                      )}
-                      {/* The turn's Canvases sit between its steps and its last
-                      reply, so a summary reads first and the reply adds to it. */}
-                      {canvasClient === undefined ? null : (
-                        <ThreadCanvases
-                          cards={canvasPlacement.beforeReply.get(row.key)}
-                          client={canvasClient}
-                          {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                          {...(props.canvasOpenLabel === undefined
-                            ? {}
-                            : { openLabel: props.canvasOpenLabel })}
-                        />
-                      )}
-                      {row.entry.text === "" ? null : (
-                        <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
-                      )}
-                      {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
-                      row.entry
-                        ? workTurnActions(row.turn, row.entry.text)
-                        : null}
-                    </TurnActionMenu>
-                  </article>,
-                );
-              }
-              if (row.kind === "head") {
-                return withRowHandoff(
-                  row.handoff,
-                  <div className="turn-agent">
-                    <WorkTurnHeader
-                      serverUrl={props.serverUrl}
-                      windowCapability={props.windowCapability}
-                      {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
-                      providerGroups={props.providerGroups ?? []}
-                      turn={row.turn}
-                      previousStrictKept={previousStrictKeptOf(row.turn)}
-                      {...(readOnly ||
-                      props.turnClient === undefined ||
-                      stoppableTurn === undefined ||
-                      String(stoppableTurn.requestId) !== String(row.turn.requestId)
-                        ? {}
-                        : { onStopTurn: () => void onStop() })}
-                      {...(thread?.usageResume === undefined ||
-                      String(thread.usageResume.record.turnId) !== String(row.turn.turnId)
-                        ? {}
-                        : { usageResume: thread.usageResume })}
-                    />
-                    <HarnessRetryStatus
-                      events={workRetryEvents(retries, String(row.turn.requestId))}
-                    />
-                    <WorkToolGroup
-                      serverUrl={props.serverUrl}
-                      turn={row.turn}
-                      {...subagentsUntil(nextTurnStart.get(workTurnKey(row.turn)))}
-                      windowCapability={props.windowCapability}
-                      {...(props.canvasClient === undefined
-                        ? {}
-                        : { canvasClient: props.canvasClient })}
-                    />
-                    {workTurnActions(row.turn, undefined)}
-                  </div>,
-                );
-              }
-              if (row.kind === "files") {
-                return (
-                  <section
-                    aria-label="Files this turn changed"
-                    className="work-thread-workspace__files"
-                  >
-                    <h3 className="oct-section-label">
-                      {/* A watcher that failed reports no paths and marks itself
+                      <h3 className="oct-section-label">
+                        {/* A watcher that failed reports no paths and marks itself
                       truncated. Counting that as zero told the person nothing
                       changed, which is not what the host observed. An empty
                       list that is not truncated really is nothing. */}
-                      {row.wrote.paths.length === 0 && row.wrote.truncated
-                        ? "Changed files could not be observed while this ran"
-                        : row.wrote.paths.length === 1
-                          ? "1 file changed while this ran"
-                          : `${String(row.wrote.paths.length)} files changed while this ran`}
-                    </h3>
-                    <ul className="work-thread-workspace__file-list">
-                      {row.wrote.paths.map((path) => (
-                        <li className="work-thread-workspace__file" key={path}>
-                          <FileText aria-hidden="true" size={14} />
-                          <span>{path}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {row.wrote.truncated ? (
-                      <p className="oct-row-detail" role="status">
-                        {/* "More changed" claims a file changed. A watcher that
+                        {row.wrote.paths.length === 0 && row.wrote.truncated
+                          ? "Changed files could not be observed while this ran"
+                          : row.wrote.paths.length === 1
+                            ? "1 file changed while this ran"
+                            : `${String(row.wrote.paths.length)} files changed while this ran`}
+                      </h3>
+                      <ul className="work-thread-workspace__file-list">
+                        {row.wrote.paths.map((path) => (
+                          <li className="work-thread-workspace__file" key={path}>
+                            <FileText aria-hidden="true" size={14} />
+                            <span>{path}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {row.wrote.truncated ? (
+                        <p className="oct-row-detail" role="status">
+                          {/* "More changed" claims a file changed. A watcher that
                         failed establishes no such thing. */}
-                        {row.wrote.paths.length === 0
-                          ? "Octant could not watch the folder during this run. Open Files to see it."
-                          : "More changed than Octant could record. Open Files to see it."}
-                      </p>
-                    ) : null}
-                  </section>
-                );
-              }
-              if (row.kind === "finished-receipt") {
+                          {row.wrote.paths.length === 0
+                            ? "Octant could not watch the folder during this run. Open Files to see it."
+                            : "More changed than Octant could record. Open Files to see it."}
+                        </p>
+                      ) : null}
+                    </section>
+                  );
+                }
+                if (row.kind === "finished-receipt") {
+                  return (
+                    <FinishedReceiptInline
+                      last={row.last}
+                      loadedTurnIds={row.loadedTurnIds}
+                      turnId={row.turnId}
+                    />
+                  );
+                }
+                if (row.kind === "side-tasks") {
+                  return (
+                    <SideTaskInline
+                      last={row.last}
+                      loadedTurnIds={row.loadedTurnIds}
+                      running={row.running}
+                      turnId={row.turnId}
+                    />
+                  );
+                }
+                if (row.kind === "steered-messages") {
+                  return <SteeredMessages steered={row.steered} />;
+                }
+                if (row.kind === "steered") {
+                  return (
+                    <SteeredChildResults
+                      rowKey={row.key}
+                      providerGroups={props.providerGroups}
+                      steered={row.steered}
+                    />
+                  );
+                }
+                if (row.kind === "tasks") {
+                  return (
+                    <ThreadTasksPanel
+                      tasks={{
+                        running: row.turn.status === "accepted" || row.turn.status === "running",
+                        tasks: row.tasks.map(threadTaskRow),
+                      }}
+                    />
+                  );
+                }
+                if (row.kind === "live") {
+                  return (
+                    <TurnLiveLine
+                      outcome={turnHeaderOutcome(row.turn)}
+                      startedAt={row.turn.acceptedAt}
+                      step={runningStepTitle(
+                        toolStepsActivity(
+                          row.turn.toolSteps,
+                          row.turn.toolStepsTruncated,
+                          row.turn.reasoningMs,
+                        ),
+                      )}
+                    />
+                  );
+                }
                 return (
-                  <FinishedReceiptInline
-                    last={row.last}
-                    loadedTurnIds={row.loadedTurnIds}
-                    turnId={row.turnId}
-                  />
+                  // The surrounding list is already a live region; a nested status
+                  // here would announce the same trail line twice.
+                  <p className="oct-row-detail">{row.text}</p>
                 );
-              }
-              if (row.kind === "side-tasks") {
-                return (
-                  <SideTaskInline
-                    last={row.last}
-                    loadedTurnIds={row.loadedTurnIds}
-                    running={row.running}
-                    turnId={row.turnId}
+              }}
+              restoreKey={`work:${String(props.threadId)}`}
+              role="log"
+              trail={
+                <>
+                  <ThreadSecrets
+                    key={`secrets-${String(props.threadId)}`}
+                    threadId={String(props.threadId)}
+                    serverUrl={props.serverUrl}
+                    windowCapability={props.windowCapability}
+                    paired={props.pairedThreadSecrets}
                   />
-                );
+                  {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
+                  props.browserAutomationClient === undefined ? null : (
+                    <div className="work-thread-workspace__transcript-trail">
+                      {imageClient === undefined ||
+                      props.imageGenerationProfiles === undefined ? null : (
+                        <GeneratedImageJobs
+                          canSaveToProject
+                          client={imageClient}
+                          jobs={threadImages.jobs.filter(
+                            (job) => !imagePlacement.placed.has(String(job.id)),
+                          )}
+                          onAttach={(file) => images.attach([file])}
+                          onEnqueued={threadImages.refresh}
+                          onSaveToProject={saveGeneratedImage}
+                          profiles={props.imageGenerationProfiles}
+                          scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+                          threadKind="work-thread"
+                        />
+                      )}
+                      {props.browserAutomationClient === undefined ? null : (
+                        <BrowserCaptureList
+                          client={props.browserAutomationClient}
+                          threadId={decodeBrowserThreadId(String(props.threadId))}
+                        />
+                      )}
+                    </div>
+                  )}
+                </>
               }
-              if (row.kind === "steered-messages") {
-                return <SteeredMessages steered={row.steered} />;
-              }
-              if (row.kind === "steered") {
-                return (
-                  <SteeredChildResults
-                    rowKey={row.key}
-                    providerGroups={props.providerGroups}
-                    steered={row.steered}
-                  />
-                );
-              }
-              if (row.kind === "tasks") {
-                return (
-                  <ThreadTasksPanel
-                    tasks={{
-                      running: row.turn.status === "accepted" || row.turn.status === "running",
-                      tasks: row.tasks.map(threadTaskRow),
-                    }}
-                  />
-                );
-              }
-              if (row.kind === "live") {
-                return (
-                  <TurnLiveLine
-                    outcome={turnHeaderOutcome(row.turn)}
-                    startedAt={row.turn.acceptedAt}
-                    step={runningStepTitle(
-                      toolStepsActivity(
-                        row.turn.toolSteps,
-                        row.turn.toolStepsTruncated,
-                        row.turn.reasoningMs,
-                      ),
-                    )}
-                  />
-                );
-              }
-              return (
-                // The surrounding list is already a live region; a nested status
-                // here would announce the same trail line twice.
-                <p className="oct-row-detail">{row.text}</p>
-              );
-            }}
-            restoreKey={`work:${String(props.threadId)}`}
-            role="log"
-            trail={
-              <>
-                <ThreadSecrets
-                  key={`secrets-${String(props.threadId)}`}
-                  threadId={String(props.threadId)}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                  paired={props.pairedThreadSecrets}
-                />
-                {(imageClient === undefined || props.imageGenerationProfiles === undefined) &&
-                props.browserAutomationClient === undefined ? null : (
-                  <div className="work-thread-workspace__transcript-trail">
-                    {imageClient === undefined ||
-                    props.imageGenerationProfiles === undefined ? null : (
-                      <GeneratedImageJobs
-                        canSaveToProject
-                        client={imageClient}
-                        jobs={threadImages.jobs.filter(
-                          (job) => !imagePlacement.placed.has(String(job.id)),
-                        )}
-                        onAttach={(file) => images.attach([file])}
-                        onEnqueued={threadImages.refresh}
-                        onSaveToProject={saveGeneratedImage}
-                        profiles={props.imageGenerationProfiles}
-                        scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                        threadKind="work-thread"
-                      />
-                    )}
-                    {props.browserAutomationClient === undefined ? null : (
-                      <BrowserCaptureList
-                        client={props.browserAutomationClient}
-                        threadId={decodeBrowserThreadId(String(props.threadId))}
-                      />
-                    )}
-                  </div>
+            />
+          </SelectionThreadScope>
+          <OctantDialogPresence>
+            {!readOnly && rewind !== undefined ? (
+              <RewindDialog
+                busy={rewind?.busy === true}
+                files={{
+                  kind: "unavailable",
+                  reason: "Work keeps no file checkpoints. Rewind changes the conversation only.",
+                }}
+                {...(rewind?.message === undefined ? {} : { message: rewind.message })}
+                onClose={() => {
+                  if (rewind?.busy !== true) setRewind(undefined);
+                }}
+                onRewind={() => void runRewind()}
+                open
+                removedTurns={rewind?.removedTurns}
+              />
+            ) : null}
+          </OctantDialogPresence>
+
+          {props.canvasClient === undefined ? null : (
+            <div className="thread-column">
+              <CanvasThreadReferenceCardList
+                cards={threadCanvases.cards.filter(
+                  (card) => !canvasPlacement.placed.has(String(card.canvasId)),
                 )}
-              </>
+                error={threadCanvases.error}
+                {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
+              />
+            </div>
+          )}
+
+          <McpSignInNotice
+            className="thread-column"
+            client={readOnly ? undefined : props.extensionClient}
+            mode="work"
+            onResolveReference={extensionDraft.resolveReference}
+            receipts={extensionDraft.receipts}
+            queued={messageQueue.snapshot?.items}
+            // A resume scheduled at a usage limit sends its turn's selections again.
+            selections={
+              (thread?.usageResume?.status === "scheduled"
+                ? turns.find(
+                    (turn) => String(turn.turnId) === String(thread.usageResume?.record.turnId),
+                  )?.extensionSelections
+                : undefined) ?? []
             }
+            threadId={String(props.threadId)}
+            turnActive={turnRunning}
           />
-        </SelectionThreadScope>
-        <OctantDialogPresence>
-          {!readOnly && rewind !== undefined ? (
-            <RewindDialog
-              busy={rewind?.busy === true}
-              files={{
-                kind: "unavailable",
-                reason: "Work keeps no file checkpoints. Rewind changes the conversation only.",
-              }}
-              {...(rewind?.message === undefined ? {} : { message: rewind.message })}
-              onClose={() => {
-                if (rewind?.busy !== true) setRewind(undefined);
-              }}
-              onRewind={() => void runRewind()}
-              open
-              removedTurns={rewind?.removedTurns}
-            />
-          ) : null}
-        </OctantDialogPresence>
-
-        {props.canvasClient === undefined ? null : (
-          <div className="thread-column">
-            <CanvasThreadReferenceCardList
-              cards={threadCanvases.cards.filter(
-                (card) => !canvasPlacement.placed.has(String(card.canvasId)),
-              )}
-              error={threadCanvases.error}
-              {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
-            />
-          </div>
-        )}
-
-        <McpSignInNotice
-          className="thread-column"
-          client={readOnly ? undefined : props.extensionClient}
-          mode="work"
-          onResolveReference={extensionDraft.resolveReference}
-          receipts={extensionDraft.receipts}
-          queued={messageQueue.snapshot?.items}
-          // A resume scheduled at a usage limit sends its turn's selections again.
-          selections={
-            (thread?.usageResume?.status === "scheduled"
-              ? turns.find(
-                  (turn) => String(turn.turnId) === String(thread.usageResume?.record.turnId),
-                )?.extensionSelections
-              : undefined) ?? []
-          }
-          threadId={String(props.threadId)}
-          turnActive={turnRunning}
-        />
-        <ExtensionToolApprovalPrompt
-          className="thread-column"
-          client={readOnly ? undefined : props.extensionClient}
-          threadId={String(props.threadId)}
-          turnActive={turnRunning}
-        />
-        <RoutineProposalPrompt
-          className="thread-column"
-          client={props.automationClient}
-          threadId={String(props.threadId)}
-          turnActive={turnRunning}
-        />
-        <ProjectMemoryProposalPrompt
-          className="thread-column"
-          client={props.memoryProposalClient}
-          threadId={String(props.threadId)}
-          turnActive={turnRunning}
-        />
-        <ServiceOfferPrompt
-          className="thread-column"
-          client={props.serviceOfferClient}
-          keptIn="project"
-          profiles={props.imageGenerationProfiles ?? []}
-          scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-          threadKind="work-thread"
-          turnActive={turnRunning}
-        />
-        <ThreadVideoClips
-          className="thread-column"
-          scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-          threadKind="work-thread"
-        />
-        {readOnly || pendingBrowserApproval === undefined ? null : (
-          <OctantApprovalCard
-            actions={
-              <>
-                <OctantButton
-                  disabled={browserApprovalBusy}
-                  onClick={() => void decideBrowserApproval("denied")}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
-                </OctantButton>
-                {/*
+          <ExtensionToolApprovalPrompt
+            className="thread-column"
+            client={readOnly ? undefined : props.extensionClient}
+            threadId={String(props.threadId)}
+            turnActive={turnRunning}
+          />
+          <RoutineProposalPrompt
+            className="thread-column"
+            client={props.automationClient}
+            threadId={String(props.threadId)}
+            turnActive={turnRunning}
+          />
+          <ProjectMemoryProposalPrompt
+            className="thread-column"
+            client={props.memoryProposalClient}
+            threadId={String(props.threadId)}
+            turnActive={turnRunning}
+          />
+          <ServiceOfferPrompt
+            className="thread-column"
+            client={props.serviceOfferClient}
+            keptIn="project"
+            profiles={props.imageGenerationProfiles ?? []}
+            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+            threadKind="work-thread"
+            turnActive={turnRunning}
+          />
+          <ThreadVideoClips
+            className="thread-column"
+            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+            threadKind="work-thread"
+          />
+          {readOnly || pendingBrowserApproval === undefined ? null : (
+            <OctantApprovalCard
+              actions={
+                <>
+                  <OctantButton
+                    disabled={browserApprovalBusy}
+                    onClick={() => void decideBrowserApproval("denied")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
+                  </OctantButton>
+                  {/*
                   A sign-in's, a script's, or a page tool call's answer is never
                   remembered. An upload's
                   or a download's is remembered for that site and this thread's
                   workspace, never for a whole profile.
                 */}
-                {pendingBrowserApproval.signIn === undefined &&
-                pendingBrowserApproval.script === undefined &&
-                pendingBrowserApproval.pageTool === undefined ? (
-                  <>
-                    <OctantButton
-                      disabled={browserApprovalBusy}
-                      onClick={() => void decideBrowserApproval("approved", "site")}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Always allow
-                    </OctantButton>
-                    {pendingBrowserApproval.profile === undefined ||
-                    pendingBrowserApproval.upload !== undefined ||
-                    pendingBrowserApproval.download !== undefined ? null : (
+                  {pendingBrowserApproval.signIn === undefined &&
+                  pendingBrowserApproval.script === undefined &&
+                  pendingBrowserApproval.pageTool === undefined ? (
+                    <>
                       <OctantButton
                         disabled={browserApprovalBusy}
-                        onClick={() => void decideBrowserApproval("approved", "profile")}
+                        onClick={() => void decideBrowserApproval("approved", "site")}
                         size="sm"
                         type="button"
                         variant="secondary"
                       >
-                        Allow all sites in this profile
+                        Always allow
                       </OctantButton>
-                    )}
-                  </>
-                ) : null}
-                <OctantButton
-                  disabled={browserApprovalBusy}
-                  onClick={() => void decideBrowserApproval("approved")}
-                  size="sm"
-                  type="button"
-                >
-                  {pendingBrowserApproval.signIn !== undefined
-                    ? "Continue"
-                    : pendingBrowserApproval.pageTool !== undefined
-                      ? "Call once"
-                      : pendingBrowserApproval.download !== undefined
-                        ? "Save once"
-                        : pendingBrowserApproval.upload === undefined
-                          ? "Approve once"
-                          : "Upload once"}
-                </OctantButton>
-              </>
-            }
-            className="thread-column"
-            icon={Globe}
-            detail={browserApprovalDetail(pendingBrowserApproval)}
-            error={browserApprovalMessage}
-            label={
-              pendingBrowserApproval.signIn !== undefined
-                ? "Browser sign-in"
-                : pendingBrowserApproval.pageTool !== undefined
-                  ? "Browser page tool"
-                  : pendingBrowserApproval.download !== undefined
-                    ? "Browser download approval"
-                    : pendingBrowserApproval.upload === undefined
-                      ? "Browser origin approval"
-                      : "Browser upload approval"
-            }
-            summary={browserApprovalSummary(pendingBrowserApproval)}
-          />
-        )}
-        {pendingRequests.length === 0 ? null : (
-          <PendingRequests>
-            {pendingRequests.map((request) => (
-              <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
-            ))}
-          </PendingRequests>
-        )}
-        <ThreadComposer
-          readOnly={readOnly}
-          stash={readOnly ? undefined : stash}
-          queue={
-            <>
-              <ThreadBackgroundWork
-                threadId={props.threadId}
-                {...(unifiedWaitsClient === undefined
-                  ? { client: sessionClient }
-                  : {
-                      unified: {
-                        mode: "work",
-                        client: unifiedWaitsClient,
-                        turnRunning,
-                        resting:
-                          thread === undefined ||
-                          thread.lifecycle !== "active" ||
-                          thread.completedAt !== undefined,
-                      },
-                    })}
-              />
-              <CodeNativeSession
-                threadId={props.threadId}
-                client={sessionClient}
-                threadHasTurns={turns.length > 0}
-              />
-              <ThreadMessageQueue queue={messageQueue} showUnavailable={queueFollowUp} />
-            </>
-          }
-          threadBusy={turnRunning || (messageQueue.snapshot?.items.length ?? 0) > 0}
-          presentation="follow-up"
-          {...(threadDropKey === undefined ? {} : { threadDropKey })}
-          {...(thread === undefined
-            ? {}
-            : {
-                info: (
-                  <ThreadInfo
-                    notes={{
-                      threadId: String(thread.id),
-                      onInsert: (note) => {
-                        const next = appendToResultQuoteDraft(
-                          typedScope,
-                          prompt,
-                          draftWithNote(prompt, note),
-                        );
-                        composerDraft.setDraft(next, next.length);
-                      },
-                    }}
+                      {pendingBrowserApproval.profile === undefined ||
+                      pendingBrowserApproval.upload !== undefined ||
+                      pendingBrowserApproval.download !== undefined ? null : (
+                        <OctantButton
+                          disabled={browserApprovalBusy}
+                          onClick={() => void decideBrowserApproval("approved", "profile")}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Allow all sites in this profile
+                        </OctantButton>
+                      )}
+                    </>
+                  ) : null}
+                  <OctantButton
+                    disabled={browserApprovalBusy}
+                    onClick={() => void decideBrowserApproval("approved")}
+                    size="sm"
+                    type="button"
                   >
-                    <ThreadGuardrailLevel
-                      factsVersion={thread.version}
-                      factsActivity={`${runningTurn?.requestId ?? ""}:${latestStatus ?? "idle"}`}
-                      autoSupported={autoSupported}
-                      mode={workModeOf(thread.access)}
-                      projectId={String(thread.projectId)}
-                      surface="work"
-                    />
-                    <ThreadReplyDetailMenu labelled />
-                    <ThreadNativeSetupControl
-                      disabled={accessChanging || creating || completionLocked}
-                      providerInstanceId={thread.providerInstanceId}
-                      threadId={String(thread.id)}
-                    />
-                    <ActiveThreadSecrets
-                      threadId={String(props.threadId)}
-                      serverUrl={props.serverUrl}
-                      windowCapability={props.windowCapability}
-                    />
-                    <ContinueElsewhere
-                      mode="work"
-                      threadId={String(thread.id)}
-                      groups={
-                        turns.length > 0
-                          ? startedConversationPickerGroups(props.providerGroups ?? [], {
-                              providerInstanceId: thread.providerInstanceId,
-                              modelId: thread.modelId,
-                            })
-                          : (props.providerGroups ?? [])
-                      }
-                      selected={thread}
-                      policy={continuation.policy}
-                      onPolicyChange={continuation.change}
-                      onProviderChange={changeProvider}
-                      disabled={providerChanging || creating || completionLocked || turnRunning}
-                    />
-                    <ThreadAccountControl
-                      groups={props.providerGroups ?? []}
-                      providerInstanceId={thread.providerInstanceId}
-                      modelId={thread.modelId}
-                      usageLimitHandoff={thread.usageLimitHandoff}
-                      disabled={creating || completionLocked}
-                      onMove={async (providerInstanceId) => {
-                        const result = await props.threadClient.execute({
-                          kind: "move-work-thread-account",
-                          threadId: thread.id,
-                          expectedVersion: thread.version,
-                          providerInstanceId,
-                        });
-                        if (!("kind" in result) || result.kind !== "thread-updated") {
-                          return "The conversation could not be moved. Nothing changed.";
-                        }
-                        setThread(result.thread);
-                        props.onThreadUpdated?.(result.thread);
-                        return undefined;
-                      }}
-                      onUsageLimitHandoffChange={async (providerInstanceId) => {
-                        const result = await props.threadClient.execute({
-                          kind: "set-work-thread-usage-limit-handoff",
-                          threadId: thread.id,
-                          expectedVersion: thread.version,
-                          ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
-                        });
-                        if (!("kind" in result) || result.kind !== "thread-updated") {
-                          return "The choice could not be saved. Nothing changed.";
-                        }
-                        setThread(result.thread);
-                        props.onThreadUpdated?.(result.thread);
-                        return undefined;
-                      }}
-                    />
-                  </ThreadInfo>
-                ),
-              })}
-          // A local thread's Project and folder are in the Environment panel. A
-          // thread on a server has no such panel row, so the row keeps saying
-          // where it runs.
-          context={
-            thread === undefined || serverWorkProject !== undefined ? (
-              <div className="composer-place" role="group" aria-label="Project and folder">
-                {placeControl}
-              </div>
-            ) : undefined
-          }
-          className="thread-composer thread-column"
-          chips={
-            <>
-              {extensionDraft.receipts.length > 0 ? (
-                <ul aria-label="Selected extensions" className="composer-chips">
-                  {extensionDraft.receipts.map((receipt) => (
-                    <li className="chip" key={receipt.reference}>
-                      <span>{receipt.label}</span>
-                      {receipt.status.kind === "blocked" ? (
-                        <span>{`Blocked: ${receipt.status.reason}`}</span>
-                      ) : null}
-                      <OctantButton
-                        aria-label={`Remove ${receipt.label} extension`}
-                        className="chip-x window-no-drag"
-                        onClick={() => extensionDraft.remove(receipt.reference)}
-                        type="button"
-                        variant="bare"
-                      >
-                        ×
-                      </OctantButton>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <TrackerReferenceComposerHints draft={prompt} />
-              <WorkImageAttachmentChips images={images} withMessage={false} />
-            </>
-          }
-          input={
-            <ComposerInput
-              typedScope={typedScope}
-              recall={promptsToRecall(
-                {
-                  images: images.staged.length,
-                  receipts: extensionDraft.receipts.length,
-                  files: fileMentions.selectedPaths.length,
-                },
-                () =>
-                  sentPromptsNewestFirst(
-                    turns.flatMap((turn) =>
-                      turn.delivery === undefined
-                        ? turn.transcript.flatMap((entry, index) =>
-                            entry.role === "user"
-                              ? [{ id: `${turn.turnId}:${index}`, text: entry.text }]
-                              : [],
-                          )
-                        : [],
-                    ),
-                    (entry) =>
-                      parseAutomationFollowUpTurnPrompt(entry.text) === undefined
-                        ? entry
-                        : undefined,
-                  ),
-              )}
-              {...(readOnly || completionLocked
-                ? {}
-                : { onPasteAsFile: (file: File) => images.attach([file]) })}
-              inlineChips={mention.inlineChips}
-              renderModelChip={atMenu.renderModelChip}
-              aria-label="Work prompt"
-              aria-autocomplete="list"
-              aria-expanded={atMenu.open || slash.open || mention.listed}
-              aria-controls={
-                atMenu.open
-                  ? atMenu.listId
-                  : slash.open
-                    ? slash.listId
-                    : mention.listed
-                      ? mentionListId
-                      : undefined
+                    {pendingBrowserApproval.signIn !== undefined
+                      ? "Continue"
+                      : pendingBrowserApproval.pageTool !== undefined
+                        ? "Call once"
+                        : pendingBrowserApproval.download !== undefined
+                          ? "Save once"
+                          : pendingBrowserApproval.upload === undefined
+                            ? "Approve once"
+                            : "Upload once"}
+                  </OctantButton>
+                </>
               }
-              aria-activedescendant={
-                atMenu.active !== undefined
-                  ? `${atMenu.listId}-${atMenu.active.id}`
-                  : slash.active !== undefined
-                    ? `${slash.listId}-${slash.active.id}`
-                    : mention.activeOptionId === undefined
-                      ? undefined
-                      : `${mentionListId}-${mention.activeOptionId}`
+              className="thread-column"
+              icon={Globe}
+              detail={browserApprovalDetail(pendingBrowserApproval)}
+              error={browserApprovalMessage}
+              label={
+                pendingBrowserApproval.signIn !== undefined
+                  ? "Browser sign-in"
+                  : pendingBrowserApproval.pageTool !== undefined
+                    ? "Browser page tool"
+                    : pendingBrowserApproval.download !== undefined
+                      ? "Browser download approval"
+                      : pendingBrowserApproval.upload === undefined
+                        ? "Browser origin approval"
+                        : "Browser upload approval"
               }
-              autoFocus
-              className="composer-input"
-              disabled={
-                (creating && !preparingQueue.current) ||
-                completionLocked ||
-                (props.mutationClient === undefined && props.turnClient === undefined)
-              }
-              onChange={(event) => {
-                rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
-                syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
-              }}
-              onClick={(event) => {
-                rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
-                syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
-              }}
-              onKeyDown={handleKeyDown}
-              onKeyUp={(event) => {
-                rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
-                // Escape closed a menu on key down; re-reading the token on its
-                // release would open it again, as the Code composer knows.
-                if (event.key === "Escape") return;
-                syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                if (folderDrops.onDrop(event) || attachFromTransfer(event.dataTransfer))
-                  event.preventDefault();
-              }}
-              onPaste={(event: ClipboardEvent<ComposerInputElement>) => {
-                if ((creating && !preparingQueue.current) || completionLocked) return;
-                if (attachFromTransfer(event.clipboardData)) event.preventDefault();
-              }}
-              data-suggested={suggestionInput.suggested ? "true" : undefined}
-              placeholder={suggestionInput.placeholder}
-              ref={textareaRef}
-              value={prompt}
+              summary={browserApprovalSummary(pendingBrowserApproval)}
             />
-          }
-          typeahead={
-            atMenu.open ? (
-              <ComposerAtTypeahead controller={atMenu} />
-            ) : slash.open ? (
-              <ComposerSlashTypeahead controller={slash} />
-            ) : (
+          )}
+          {pendingRequests.length === 0 ? null : (
+            <PendingRequests>
+              {pendingRequests.map((request) => (
+                <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
+              ))}
+            </PendingRequests>
+          )}
+          <ThreadComposer
+            readOnly={readOnly}
+            stash={readOnly ? undefined : stash}
+            queue={
               <>
-                {mention.open ? (
-                  <ThreadMentionTypeahead
-                    activeIndex={mention.activeIndex}
-                    {...(threadMentions.composer?.busy === undefined
-                      ? {}
-                      : { busy: threadMentions.composer.busy })}
-                    candidates={threadMentions.composer?.candidates ?? []}
-                    listId={mentionListId}
-                    onChoose={mention.choose}
-                    onChooseTracker={mention.chooseTracker}
-                    trackers={mention.trackers}
-                    onHover={mention.setActiveIndex}
-                  />
-                ) : null}
-                {fileMentionOpen ? (
-                  <PathMentionTypeahead
-                    activeIndex={fileMentions.activeIndex}
-                    busy={fileMentions.busy}
-                    candidates={fileMentions.candidates}
-                    listId={fileMentionListId}
-                    onChoose={fileMentions.choose}
-                    onHover={fileMentions.setActiveIndex}
-                  />
-                ) : null}
+                <ThreadBackgroundWork
+                  threadId={props.threadId}
+                  {...(unifiedWaitsClient === undefined
+                    ? { client: sessionClient }
+                    : {
+                        unified: {
+                          mode: "work",
+                          client: unifiedWaitsClient,
+                          turnRunning,
+                          resting:
+                            thread === undefined ||
+                            thread.lifecycle !== "active" ||
+                            thread.completedAt !== undefined,
+                        },
+                      })}
+                />
+                <CodeNativeSession
+                  threadId={props.threadId}
+                  client={sessionClient}
+                  threadHasTurns={turns.length > 0}
+                />
+                <ThreadMessageQueue
+                  connectionLost={connectionLost}
+                  queue={messageQueue}
+                  showUnavailable={queueFollowUp}
+                />
               </>
-            )
-          }
-          row={{
-            attach:
-              props.turnClient === undefined && taskActions.length === 0 ? undefined : (
-                <ComposerAttachButton
-                  busy={creating || completionLocked}
-                  refusedReason={
-                    props.turnClient === undefined
-                      ? "Attachments need a connection to this computer."
-                      : undefined
+            }
+            threadBusy={turnRunning || (messageQueue.snapshot?.items.length ?? 0) > 0}
+            presentation="follow-up"
+            {...(threadDropKey === undefined ? {} : { threadDropKey })}
+            {...(thread === undefined
+              ? {}
+              : {
+                  info: (
+                    <ThreadInfo
+                      notes={{
+                        threadId: String(thread.id),
+                        onInsert: (note) => {
+                          const next = appendToResultQuoteDraft(
+                            typedScope,
+                            prompt,
+                            draftWithNote(prompt, note),
+                          );
+                          composerDraft.setDraft(next, next.length);
+                        },
+                      }}
+                    >
+                      <ThreadGuardrailLevel
+                        factsVersion={thread.version}
+                        factsActivity={`${runningTurn?.requestId ?? ""}:${latestStatus ?? "idle"}`}
+                        autoSupported={autoSupported}
+                        mode={workModeOf(thread.access)}
+                        projectId={String(thread.projectId)}
+                        surface="work"
+                      />
+                      <ThreadReplyDetailMenu labelled />
+                      <ThreadNativeSetupControl
+                        disabled={accessChanging || creating || completionLocked}
+                        providerInstanceId={thread.providerInstanceId}
+                        threadId={String(thread.id)}
+                      />
+                      <ActiveThreadSecrets
+                        threadId={String(props.threadId)}
+                        serverUrl={props.serverUrl}
+                        windowCapability={props.windowCapability}
+                      />
+                      <ContinueElsewhere
+                        mode="work"
+                        threadId={String(thread.id)}
+                        groups={
+                          turns.length > 0
+                            ? startedConversationPickerGroups(props.providerGroups ?? [], {
+                                providerInstanceId: thread.providerInstanceId,
+                                modelId: thread.modelId,
+                              })
+                            : (props.providerGroups ?? [])
+                        }
+                        selected={thread}
+                        policy={continuation.policy}
+                        onPolicyChange={continuation.change}
+                        onProviderChange={changeProvider}
+                        disabled={providerChanging || creating || completionLocked || turnRunning}
+                      />
+                      <ThreadAccountControl
+                        groups={props.providerGroups ?? []}
+                        providerInstanceId={thread.providerInstanceId}
+                        modelId={thread.modelId}
+                        usageLimitHandoff={thread.usageLimitHandoff}
+                        disabled={creating || completionLocked}
+                        onMove={async (providerInstanceId) => {
+                          const result = await props.threadClient.execute({
+                            kind: "move-work-thread-account",
+                            threadId: thread.id,
+                            expectedVersion: thread.version,
+                            providerInstanceId,
+                          });
+                          if (!("kind" in result) || result.kind !== "thread-updated") {
+                            return "The conversation could not be moved. Nothing changed.";
+                          }
+                          setThread(result.thread);
+                          props.onThreadUpdated?.(result.thread);
+                          return undefined;
+                        }}
+                        onUsageLimitHandoffChange={async (providerInstanceId) => {
+                          const result = await props.threadClient.execute({
+                            kind: "set-work-thread-usage-limit-handoff",
+                            threadId: thread.id,
+                            expectedVersion: thread.version,
+                            ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                          });
+                          if (!("kind" in result) || result.kind !== "thread-updated") {
+                            return "The choice could not be saved. Nothing changed.";
+                          }
+                          setThread(result.thread);
+                          props.onThreadUpdated?.(result.thread);
+                          return undefined;
+                        }}
+                      />
+                    </ThreadInfo>
+                  ),
+                })}
+            // A local thread's Project and folder are in the Environment panel. A
+            // thread on a server has no such panel row, so the row keeps saying
+            // where it runs.
+            context={
+              thread === undefined || serverWorkProject !== undefined ? (
+                <div className="composer-place" role="group" aria-label="Project and folder">
+                  {placeControl}
+                </div>
+              ) : undefined
+            }
+            className="thread-composer thread-column"
+            chips={
+              <>
+                {extensionDraft.receipts.length > 0 ? (
+                  <ul aria-label="Selected extensions" className="composer-chips">
+                    {extensionDraft.receipts.map((receipt) => (
+                      <li className="chip" key={receipt.reference}>
+                        <span>{receipt.label}</span>
+                        {receipt.status.kind === "blocked" ? (
+                          <span>{`Blocked: ${receipt.status.reason}`}</span>
+                        ) : null}
+                        <OctantButton
+                          aria-label={`Remove ${receipt.label} extension`}
+                          className="chip-x window-no-drag"
+                          onClick={() => extensionDraft.remove(receipt.reference)}
+                          type="button"
+                          variant="bare"
+                        >
+                          ×
+                        </OctantButton>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <TrackerReferenceComposerHints draft={prompt} />
+                <WorkImageAttachmentChips images={images} withMessage={false} />
+              </>
+            }
+            input={
+              <ComposerInput
+                typedScope={typedScope}
+                recall={promptsToRecall(
+                  {
+                    images: images.staged.length,
+                    receipts: extensionDraft.receipts.length,
+                    files: fileMentions.selectedPaths.length,
+                  },
+                  () =>
+                    sentPromptsNewestFirst(
+                      turns.flatMap((turn) =>
+                        turn.delivery === undefined
+                          ? turn.transcript.flatMap((entry, index) =>
+                              entry.role === "user"
+                                ? [{ id: `${turn.turnId}:${index}`, text: entry.text }]
+                                : [],
+                            )
+                          : [],
+                      ),
+                      (entry) =>
+                        parseAutomationFollowUpTurnPrompt(entry.text) === undefined
+                          ? entry
+                          : undefined,
+                    ),
+                )}
+                {...(readOnly || completionLocked
+                  ? {}
+                  : { onPasteAsFile: (file: File) => images.attach([file]) })}
+                inlineChips={mention.inlineChips}
+                renderModelChip={atMenu.renderModelChip}
+                aria-label="Work prompt"
+                aria-autocomplete="list"
+                aria-expanded={atMenu.open || slash.open || mention.listed}
+                aria-controls={
+                  atMenu.open
+                    ? atMenu.listId
+                    : slash.open
+                      ? slash.listId
+                      : mention.listed
+                        ? mentionListId
+                        : undefined
+                }
+                aria-activedescendant={
+                  atMenu.active !== undefined
+                    ? `${atMenu.listId}-${atMenu.active.id}`
+                    : slash.active !== undefined
+                      ? `${slash.listId}-${slash.active.id}`
+                      : mention.activeOptionId === undefined
+                        ? undefined
+                        : `${mentionListId}-${mention.activeOptionId}`
+                }
+                autoFocus
+                className="composer-input"
+                disabled={
+                  (creating && !preparingQueue.current) ||
+                  completionLocked ||
+                  (props.mutationClient === undefined && props.turnClient === undefined)
+                }
+                onChange={(event) => {
+                  rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
+                  syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
+                }}
+                onClick={(event) => {
+                  rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
+                  syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
+                }}
+                onKeyDown={handleKeyDown}
+                onKeyUp={(event) => {
+                  rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
+                  // Escape closed a menu on key down; re-reading the token on its
+                  // release would open it again, as the Code composer knows.
+                  if (event.key === "Escape") return;
+                  syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
+                }}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  if (folderDrops.onDrop(event) || attachFromTransfer(event.dataTransfer))
+                    event.preventDefault();
+                }}
+                onPaste={(event: ClipboardEvent<ComposerInputElement>) => {
+                  if ((creating && !preparingQueue.current) || completionLocked) return;
+                  if (attachFromTransfer(event.clipboardData)) event.preventDefault();
+                }}
+                data-suggested={suggestionInput.suggested ? "true" : undefined}
+                placeholder={suggestionInput.placeholder}
+                ref={textareaRef}
+                value={prompt}
+              />
+            }
+            typeahead={
+              atMenu.open ? (
+                <ComposerAtTypeahead controller={atMenu} />
+              ) : slash.open ? (
+                <ComposerSlashTypeahead controller={slash} />
+              ) : (
+                <>
+                  {mention.open ? (
+                    <ThreadMentionTypeahead
+                      activeIndex={mention.activeIndex}
+                      {...(threadMentions.composer?.busy === undefined
+                        ? {}
+                        : { busy: threadMentions.composer.busy })}
+                      candidates={threadMentions.composer?.candidates ?? []}
+                      listId={mentionListId}
+                      onChoose={mention.choose}
+                      onChooseTracker={mention.chooseTracker}
+                      trackers={mention.trackers}
+                      onHover={mention.setActiveIndex}
+                    />
+                  ) : null}
+                  {fileMentionOpen ? (
+                    <PathMentionTypeahead
+                      activeIndex={fileMentions.activeIndex}
+                      busy={fileMentions.busy}
+                      candidates={fileMentions.candidates}
+                      listId={fileMentionListId}
+                      onChoose={fileMentions.choose}
+                      onHover={fileMentions.setActiveIndex}
+                    />
+                  ) : null}
+                </>
+              )
+            }
+            row={{
+              attach:
+                props.turnClient === undefined && taskActions.length === 0 ? undefined : (
+                  <ComposerAttachButton
+                    busy={creating || completionLocked}
+                    refusedReason={
+                      props.turnClient === undefined
+                        ? "Attachments need a connection to this computer."
+                        : undefined
+                    }
+                    onRefused={images.refuse}
+                    onFileSelected={(file) =>
+                      attachAllowingFiles(
+                        [file],
+                        imageSupport,
+                        images.attach,
+                        images.refuse,
+                        "This model cannot read images. Pick one that can.",
+                      )
+                    }
+                    threadActions={taskActions}
+                  />
+                ),
+              leading: (
+                <>
+                  {props.imageGenerationClient === undefined ||
+                  props.imageGenerationProfiles === undefined ? null : (
+                    <ImageGenerationAction
+                      client={props.imageGenerationClient}
+                      disabled={completionLocked}
+                      {...(props.onOpenImageSettings === undefined
+                        ? {}
+                        : { onOpenSettings: props.onOpenImageSettings })}
+                      presentation="icon"
+                      profiles={props.imageGenerationProfiles}
+                      scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+                      threadKind="work-thread"
+                    />
+                  )}
+                </>
+              ),
+              // How the task runs sits at the row's trailing edge, beside send:
+              // the model's name, the approval control, then the context ring.
+              approval: (
+                <>
+                  {thread === undefined ? null : (
+                    <PermissionModePicker
+                      autoSupported={autoSupported}
+                      disabled={accessChanging || creating || completionLocked}
+                      onChange={(mode) => void changeAccess(workAccessOfMode(mode))}
+                      value={workModeOf(thread.access)}
+                      warningScope={{ projectId: String(thread.projectId) }}
+                      strict={
+                        thread.strict ??
+                        (thread.fullAccessSandbox === true && thread.access === "full-access"
+                          ? true
+                          : resolveStrict({
+                              project: project?.type === "work" ? project : undefined,
+                              settings: { defaultStrict: props.workDefaultStrict },
+                            }))
+                      }
+                      legacyStrict={
+                        thread.strict === undefined && thread.fullAccessSandbox === true
+                      }
+                      fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
+                        props.providerGroups ?? [],
+                        thread.providerInstanceId,
+                      )}
+                      driverKind={threadProviderDriverKind(
+                        props.providerGroups ?? [],
+                        thread.providerInstanceId,
+                      )}
+                      onStrictChange={(strict) => void changeAccess(thread.access, strict)}
+                    />
+                  )}
+                </>
+              ),
+              trailing: (
+                <>
+                  {thread === undefined ? null : (
+                    <span
+                      aria-label="Bound provider and model"
+                      className="work-thread-workspace__bound-model"
+                    >
+                      <ComposerModelPicker
+                        threadId={String(thread.id)}
+                        benchmarkScope={
+                          thread.projectId === undefined
+                            ? undefined
+                            : { kind: "work", projectId: thread.projectId }
+                        }
+                        ariaLabel="Provider and model"
+                        disabled={providerChanging || creating}
+                        locked={completionLocked}
+                        // Once any turn ran, the host checks the latest one
+                        // whatever its status, so the thread's history lives with
+                        // its provider kind; offering a move the host refuses led
+                        // straight to a stuck thread.
+                        groups={
+                          turns.length > 0
+                            ? startedConversationPickerGroups(props.providerGroups ?? [], {
+                                providerInstanceId: thread.providerInstanceId,
+                                modelId: thread.modelId,
+                              })
+                            : (props.providerGroups ?? [])
+                        }
+                        {...(thread.modelOptionValues === undefined
+                          ? {}
+                          : { modelOptionValues: thread.modelOptionValues })}
+                        onModelOptionChange={(optionId, value) => {
+                          const values = { ...thread.modelOptionValues };
+                          if (value === undefined) delete values[optionId];
+                          else values[optionId] = value;
+                          void changeProvider({
+                            providerInstanceId: thread.providerInstanceId,
+                            modelId: thread.modelId,
+                            modelOptionValues: values,
+                          });
+                        }}
+                        onSelect={changeProvider}
+                        {...(props.onOpenSettings === undefined
+                          ? {}
+                          : { onOpenSettings: props.onOpenSettings })}
+                        selectedModelId={thread.modelId}
+                        selectedProviderInstanceId={thread.providerInstanceId}
+                      />
+                    </span>
+                  )}
+                </>
+              ),
+              dictate: (
+                <ComposerVoiceButton
+                  disabled={creating || completionLocked}
+                  onTranscript={(transcript) =>
+                    rememberDraft(appendTranscript(typedScope, prompt, transcript), null)
                   }
-                  onRefused={images.refuse}
-                  onFileSelected={(file) =>
-                    attachAllowingFiles(
-                      [file],
-                      imageSupport,
-                      images.attach,
-                      images.refuse,
-                      "This model cannot read images. Pick one that can.",
-                    )
-                  }
-                  threadActions={taskActions}
                 />
               ),
-            leading: (
-              <>
-                {props.imageGenerationClient === undefined ||
-                props.imageGenerationProfiles === undefined ? null : (
-                  <ImageGenerationAction
-                    client={props.imageGenerationClient}
-                    disabled={completionLocked}
-                    {...(props.onOpenImageSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenImageSettings })}
-                    presentation="icon"
-                    profiles={props.imageGenerationProfiles}
-                    scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-                    threadKind="work-thread"
-                  />
-                )}
-              </>
-            ),
-            // How the task runs sits at the row's trailing edge, beside send:
-            // the model's name, the approval control, then the context ring.
-            approval: (
-              <>
-                {thread === undefined ? null : (
-                  <PermissionModePicker
-                    autoSupported={autoSupported}
-                    disabled={accessChanging || creating || completionLocked}
-                    onChange={(mode) => void changeAccess(workAccessOfMode(mode))}
-                    value={workModeOf(thread.access)}
-                    warningScope={{ projectId: String(thread.projectId) }}
-                    strict={
-                      thread.strict ??
-                      (thread.fullAccessSandbox === true && thread.access === "full-access"
-                        ? true
-                        : resolveStrict({
-                            project: project?.type === "work" ? project : undefined,
-                            settings: { defaultStrict: props.workDefaultStrict },
-                          }))
-                    }
-                    legacyStrict={thread.strict === undefined && thread.fullAccessSandbox === true}
-                    fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
-                      props.providerGroups ?? [],
-                      thread.providerInstanceId,
-                    )}
-                    driverKind={threadProviderDriverKind(
-                      props.providerGroups ?? [],
-                      thread.providerInstanceId,
-                    )}
-                    onStrictChange={(strict) => void changeAccess(thread.access, strict)}
-                  />
-                )}
-              </>
-            ),
-            trailing: (
-              <>
-                {thread === undefined ? null : (
-                  <span
-                    aria-label="Bound provider and model"
-                    className="work-thread-workspace__bound-model"
-                  >
-                    <ComposerModelPicker
-                      threadId={String(thread.id)}
-                      benchmarkScope={
-                        thread.projectId === undefined
-                          ? undefined
-                          : { kind: "work", projectId: thread.projectId }
-                      }
-                      ariaLabel="Provider and model"
-                      disabled={providerChanging || creating}
-                      locked={completionLocked}
-                      // Once any turn ran, the host checks the latest one
-                      // whatever its status, so the thread's history lives with
-                      // its provider kind; offering a move the host refuses led
-                      // straight to a stuck thread.
-                      groups={
-                        turns.length > 0
-                          ? startedConversationPickerGroups(props.providerGroups ?? [], {
-                              providerInstanceId: thread.providerInstanceId,
-                              modelId: thread.modelId,
-                            })
-                          : (props.providerGroups ?? [])
-                      }
-                      {...(thread.modelOptionValues === undefined
-                        ? {}
-                        : { modelOptionValues: thread.modelOptionValues })}
-                      onModelOptionChange={(optionId, value) => {
-                        const values = { ...thread.modelOptionValues };
-                        if (value === undefined) delete values[optionId];
-                        else values[optionId] = value;
-                        void changeProvider({
-                          providerInstanceId: thread.providerInstanceId,
-                          modelId: thread.modelId,
-                          modelOptionValues: values,
-                        });
-                      }}
-                      onSelect={changeProvider}
-                      {...(props.onOpenSettings === undefined
-                        ? {}
-                        : { onOpenSettings: props.onOpenSettings })}
-                      selectedModelId={thread.modelId}
-                      selectedProviderInstanceId={thread.providerInstanceId}
-                    />
-                  </span>
-                )}
-              </>
-            ),
-            dictate: (
-              <ComposerVoiceButton
-                disabled={creating || completionLocked}
-                onTranscript={(transcript) =>
-                  rememberDraft(appendTranscript(typedScope, prompt, transcript), null)
-                }
-              />
-            ),
-            actions: {
-              kind: "send-or-stop",
-              cellClassName: "composer-actions",
-              sending: turnRunning,
-              send: {
-                ariaLabel: queueFollowUp
-                  ? !turnRunning
-                    ? "Queue message"
-                    : turnSendPreference === "queue"
-                      ? "Queue for the next turn"
-                      : "Send into the running turn"
-                  : props.turnClient === undefined && !turnRunning
-                    ? "Create artifact"
-                    : "Send follow-up",
-                disabled: !canSubmit,
-                onSend: () => void submit(),
+              actions: {
+                kind: "send-or-stop",
+                cellClassName: "composer-actions",
+                sending: turnRunning,
+                send: {
+                  ariaLabel: queueFollowUp
+                    ? !turnRunning
+                      ? "Queue message"
+                      : turnSendPreference === "queue"
+                        ? "Queue for the next turn"
+                        : "Send into the running turn"
+                    : props.turnClient === undefined && !turnRunning
+                      ? "Create artifact"
+                      : "Send follow-up",
+                  disabled: !canSubmit,
+                  onSend: () => void submit(),
+                },
+                stop: {
+                  ariaLabel: "Stop turn",
+                  ...(props.turnClient === undefined || stoppableTurn === undefined
+                    ? { disabledReason: "Stopping is available once the turn has started." }
+                    : {}),
+                  onStop: () => void onStop(),
+                  ...(forceStop.offered
+                    ? { forceStop: { onForceStop: () => void onForceStop() } }
+                    : {}),
+                },
               },
-              stop: {
-                ariaLabel: "Stop turn",
-                ...(props.turnClient === undefined || stoppableTurn === undefined
-                  ? { disabledReason: "Stopping is available once the turn has started." }
-                  : {}),
-                onStop: () => void onStop(),
-                ...(forceStop.offered
-                  ? { forceStop: { onForceStop: () => void onForceStop() } }
-                  : {}),
-              },
-            },
-          }}
-          progress={
-            // A keyboard hint, or what Submit does while a turn runs: said in
-            // the quiet line, never in a card.
-            completionLocked
-              ? undefined
-              : turnRunning
-                ? { text: "Submit adds this message to the queue" }
-                : props.turnClient === undefined
-                  ? { text: "Enter saves a Markdown artifact · Shift+Enter for a new line" }
-                  : undefined
-          }
-          notices={[
-            ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
-            ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
-            ...(images.message === undefined
-              ? []
-              : [{ key: "image", tone: "warning" as const, text: images.message }]),
-            ...(turnActionMessage === undefined
-              ? []
-              : [{ key: "turn-action", tone: "neutral" as const, text: turnActionMessage }]),
-            ...(sideChatNotice === undefined ? [] : [sideChatNotice]),
-            ...(composerDraft.stagedDropped === true
-              ? [
-                  {
-                    key: "staged-dropped",
-                    tone: "neutral" as const,
-                    text: COMPOSER_STAGED_DROPPED_NOTE,
-                  },
-                ]
-              : []),
-            ...(composerDraft.persistError === undefined
-              ? []
-              : [
-                  {
-                    key: "persist-error",
-                    tone: "warning" as const,
-                    text: composerDraft.persistError,
-                  },
-                ]),
-            ...(errorMessage === undefined
-              ? []
-              : [
-                  {
-                    key: "error",
-                    tone: "danger" as const,
-                    role: "alert" as const,
-                    text: errorMessage,
-                  },
-                ]),
-            ...(toolCatalogHandoffRequired
-              ? [
-                  {
-                    key: "tool-catalog",
-                    tone: "warning" as const,
-                    text: TOOL_CATALOG_CONTINUATION_COPY,
-                    action: (
-                      <OctantButton
-                        disabled={!canSubmit || queueFollowUp || creating}
-                        onClick={() => void sendWorkTurn(false, true)}
-                        size="sm"
-                        type="button"
-                      >
-                        Continue with updated tools
-                      </OctantButton>
-                    ),
-                  },
-                ]
-              : []),
-            ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
-            ...(handoffNotice === undefined || completionLocked || turnRunning
-              ? []
-              : [{ key: "handoff", tone: "neutral" as const, text: handoffNotice }]),
-            // A settled thread says when, with the way back; a task marked
-            // Done says so below instead, and its Reopen also un-settles it.
-            ...(completionLocked
-              ? []
-              : [
-                  settledThreadNotice({
-                    settledAt: thread?.completedAt,
-                    busy: completing,
-                    onUnsettle: readOnly ? undefined : () => void reopenCompleted(),
-                  }),
-                ].filter((notice) => notice !== undefined)),
-            // A locked task is a fact the person acts on: it stays until
-            // they reopen it, which is one click from here.
-            ...(completionLocked
-              ? [
-                  {
-                    key: "locked",
-                    tone: "neutral" as const,
-                    text: "This thread is marked Done.",
-                    action: (
-                      <OctantButton
-                        disabled={completing}
-                        onClick={() => void reopenCompleted()}
-                        size="sm"
-                        type="button"
-                      >
-                        Reopen
-                      </OctantButton>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </section>
+            }}
+            progress={
+              // A keyboard hint, or what Submit does while a turn runs: said in
+              // the quiet line, never in a card.
+              completionLocked
+                ? undefined
+                : turnRunning
+                  ? { text: "Submit adds this message to the queue" }
+                  : props.turnClient === undefined
+                    ? { text: "Enter saves a Markdown artifact · Shift+Enter for a new line" }
+                    : undefined
+            }
+            notices={[
+              ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
+              ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
+              ...(images.message === undefined
+                ? []
+                : [{ key: "image", tone: "warning" as const, text: images.message }]),
+              ...(turnActionMessage === undefined
+                ? []
+                : [{ key: "turn-action", tone: "neutral" as const, text: turnActionMessage }]),
+              ...(sideChatNotice === undefined ? [] : [sideChatNotice]),
+              ...(composerDraft.stagedDropped === true
+                ? [
+                    {
+                      key: "staged-dropped",
+                      tone: "neutral" as const,
+                      text: COMPOSER_STAGED_DROPPED_NOTE,
+                    },
+                  ]
+                : []),
+              ...(composerDraft.persistError === undefined
+                ? []
+                : [
+                    {
+                      key: "persist-error",
+                      tone: "warning" as const,
+                      text: composerDraft.persistError,
+                    },
+                  ]),
+              ...(errorMessage === undefined || connectionLost
+                ? []
+                : [
+                    {
+                      key: "error",
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: errorMessage,
+                    },
+                  ]),
+              ...(toolCatalogHandoffRequired
+                ? [
+                    {
+                      key: "tool-catalog",
+                      tone: "warning" as const,
+                      text: TOOL_CATALOG_CONTINUATION_COPY,
+                      action: (
+                        <OctantButton
+                          disabled={!canSubmit || queueFollowUp || creating}
+                          onClick={() => void sendWorkTurn(false, true)}
+                          size="sm"
+                          type="button"
+                        >
+                          Continue with updated tools
+                        </OctantButton>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
+              ...(handoffNotice === undefined || completionLocked || turnRunning
+                ? []
+                : [{ key: "handoff", tone: "neutral" as const, text: handoffNotice }]),
+              // A settled thread says when, with the way back; a task marked
+              // Done says so below instead, and its Reopen also un-settles it.
+              ...(completionLocked
+                ? []
+                : [
+                    settledThreadNotice({
+                      settledAt: thread?.completedAt,
+                      busy: completing,
+                      onUnsettle: readOnly ? undefined : () => void reopenCompleted(),
+                    }),
+                  ].filter((notice) => notice !== undefined)),
+              // A locked task is a fact the person acts on: it stays until
+              // they reopen it, which is one click from here.
+              ...(completionLocked
+                ? [
+                    {
+                      key: "locked",
+                      tone: "neutral" as const,
+                      text: "This thread is marked Done.",
+                      action: (
+                        <OctantButton
+                          disabled={completing}
+                          onClick={() => void reopenCompleted()}
+                          size="sm"
+                          type="button"
+                        >
+                          Reopen
+                        </OctantButton>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </section>
+      </ThreadConnectionLostContext>
     </ThreadTranscriptScope>
   );
 }

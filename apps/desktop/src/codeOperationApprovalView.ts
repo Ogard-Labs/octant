@@ -339,13 +339,13 @@ export function createCodeOperationApprovalViewController<TWindow>(
       return;
     }
     const initialBounds =
-      pending.anchor === undefined
-        ? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId))
+      (pending.anchor === undefined
+        ? undefined
         : options.host.boundsForAnchor(
             pending.window,
             pending.anchor,
             pendingCount(pending.windowId),
-          );
+          )) ?? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId));
     if (initialBounds === undefined) {
       pending.beginInFlight = false;
       return;
@@ -380,13 +380,13 @@ export function createCodeOperationApprovalViewController<TWindow>(
         return;
       }
       const bounds =
-        pending.anchor === undefined
-          ? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId))
+        (pending.anchor === undefined
+          ? undefined
           : options.host.boundsForAnchor(
               pending.window,
               pending.anchor,
               pendingCount(pending.windowId),
-            );
+            )) ?? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId));
       if (bounds === undefined) return;
       const viewToken = token();
       const view = options.host.createView(viewToken);
@@ -697,12 +697,21 @@ export function codeApprovalBoundsForAnchor(
   }
   const width = Math.min(560, Math.max(320, Math.floor(bounds.width)), content.width - 24);
   const maxHeight = pendingCount > 1 ? 260 : 216;
-  const height = Math.min(maxHeight, Math.max(180, Math.floor(bounds.y - 44)));
-  if (width < 320 || height < 180) return undefined;
+  if (width < 320) return undefined;
   const x = Math.min(Math.max(12, Math.floor(bounds.x)), content.width - width - 12);
-  const y = Math.floor(bounds.y - height - 8);
-  if (y < 36) return undefined;
-  return { x, y, width, height };
+  const aboveAvailable = Math.floor(bounds.y - 44);
+  if (aboveAvailable >= 180) {
+    const height = Math.min(maxHeight, aboveAvailable);
+    const y = Math.floor(bounds.y - height - 8);
+    if (y >= 36) return { x, y, width, height };
+  }
+  const belowTop = Math.floor(bounds.y + bounds.height + 8);
+  const belowAvailable = Math.floor(content.height - belowTop - 12);
+  if (belowAvailable >= 180) {
+    const height = Math.min(maxHeight, belowAvailable);
+    return { x, y: belowTop, width, height };
+  }
+  return undefined;
 }
 
 export function codeApprovalFallbackBounds(

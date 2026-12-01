@@ -1162,6 +1162,10 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   }
 }
 
+html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="true"] {
+  animation: none;
+}
+
 /* Syntax the one renderer added that the two hand-written parsers it replaced
    could not produce: a table, a nested list, and struck text. Without these a
    table arrived with browser default borders, which read as a foreign object

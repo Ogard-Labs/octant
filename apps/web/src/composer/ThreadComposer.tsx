@@ -329,25 +329,38 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // the text and taller for the row, so reading the box would flip the shape
   // back and forth. A grown box returns to one row only once the prompt is
   // empty. The stylesheet reads data-shape ("pill" is the one-row layout).
+  const applyComposerShape = () => {
+    const surface = surfaceRef.current;
+    if (surface === null) return;
+    const prompt = surface.querySelector<HTMLElement>(".composer-input");
+    const field = surface.querySelector<HTMLElement>(".composer-field");
+    const empty = prompt !== null && "value" in prompt && prompt.value === "";
+    let prev = field?.previousElementSibling ?? null;
+    while (prev !== null && prev.classList.contains("composer-thread-drop-cue")) {
+      prev = prev.previousElementSibling;
+    }
+    const crowded = prev !== null;
+    const grown = prompt !== null && prompt.offsetHeight > COMPOSER_ONE_ROW_MAX_HEIGHT;
+    const wasBox = surface.dataset["shape"] === "box";
+    surface.dataset["shape"] = crowded || grown || (wasBox && !empty) ? "box" : "pill";
+  };
+  useLayoutEffect(applyComposerShape);
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null) return;
-    const apply = () => {
-      const prompt = surface.querySelector<HTMLElement>(".composer-input");
-      const field = surface.querySelector<HTMLElement>(".composer-field");
-      const empty = prompt !== null && "value" in prompt && prompt.value === "";
-      const crowded = field !== null && field.previousElementSibling !== null;
-      const grown = prompt !== null && prompt.offsetHeight > COMPOSER_ONE_ROW_MAX_HEIGHT;
-      const wasBox = surface.dataset["shape"] === "box";
-      surface.dataset["shape"] = crowded || grown || (wasBox && !empty) ? "box" : "pill";
-    };
-    apply();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(apply);
+    applyComposerShape();
+    surface.addEventListener("input", applyComposerShape);
+    if (typeof ResizeObserver === "undefined") {
+      return () => surface.removeEventListener("input", applyComposerShape);
+    }
+    const observer = new ResizeObserver(applyComposerShape);
     observer.observe(surface);
     const prompt = surface.querySelector<HTMLElement>(".composer-input");
     if (prompt !== null) observer.observe(prompt);
-    return () => observer.disconnect();
+    return () => {
+      surface.removeEventListener("input", applyComposerShape);
+      observer.disconnect();
+    };
   }, [props.held]);
   // A typeahead floats over the page rather than growing the box. It opens
   // above the box, over the transcript, unless the box stands in the upper half

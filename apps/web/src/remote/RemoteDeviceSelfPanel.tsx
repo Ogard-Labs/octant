@@ -65,9 +65,11 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
   const alive = useRef(true);
   const focusReturnRef = useRef<HTMLButtonElement>(null);
   const rotateButtonRef = useRef<HTMLButtonElement>(null);
+  const revokeButtonRef = useRef<HTMLButtonElement>(null);
   const [metadata, setMetadata] =
     useState<Awaited<ReturnType<typeof fetchRemoteOwnDeviceMetadata>>>();
   const [confirmingRotate, setConfirmingRotate] = useState(false);
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [status, setStatus] = useState("");
   const [statusAssertive, setStatusAssertive] = useState(false);
   const ready = state.kind === "ready";
@@ -201,15 +203,10 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
         </OctantButton>
         <OctantButton
           disabled={!ready}
-          onClick={() =>
-            void runAction(
-              "Revoke this device",
-              () => remoteRevokeSelf({ bridge: props.bridge }),
-              props.onRevoked,
-            )
-          }
+          onClick={() => setConfirmingRevoke(true)}
+          ref={revokeButtonRef}
           type="button"
-          variant="ghost"
+          variant="destructive"
         >
           Revoke this device
         </OctantButton>
@@ -237,6 +234,31 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
             Replace this browser&apos;s device key? The current key stops working immediately and
             cannot be restored. Use this if the current key may be compromised. Only this browser is
             affected. It stays paired, but this session ends and you must reconnect.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingRevoke && ready ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep this device"
+            confirmLabel="Revoke this device"
+            destructive
+            onCancel={() => setConfirmingRevoke(false)}
+            onConfirm={() => {
+              setConfirmingRevoke(false);
+              void runAction(
+                "Revoke this device",
+                () => remoteRevokeSelf({ bridge: props.bridge }),
+                props.onRevoked,
+                undefined,
+                revokeButtonRef,
+              );
+            }}
+            restoreFocus={revokeButtonRef}
+            title="Revoke this device?"
+          >
+            This browser will lose access to this computer immediately and will need a new pairing
+            link to reconnect.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
