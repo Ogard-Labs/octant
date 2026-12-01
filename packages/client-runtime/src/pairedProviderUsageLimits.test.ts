@@ -36,6 +36,11 @@ const snapshot = decodeProviderUsageLimitsSnapshot({
     },
   ],
 });
+const catalog = {
+  instances: [instance],
+  defaults: { permissionPersistence: "current-session", version: 0 },
+  observedStates: [],
+};
 const paired: ClientHostRegistration = {
   hostId: decodeHostId("mini"),
   displayName: "Mini",
@@ -48,15 +53,7 @@ const paired: ClientHostRegistration = {
 describe("paired-computer limits", () => {
   it("keeps identical account ids distinct across computers and reads only directly paired hosts", async () => {
     const fetch = vi.fn<FederatedRemoteTransport["authenticatedFetch"]>(async ({ path }) =>
-      Response.json(
-        path === "/api/provider-usage-limits"
-          ? snapshot
-          : {
-              instances: [instance],
-              defaults: { permissionPersistence: "current-session", version: 0 },
-              observedStates: [],
-            },
-      ),
+      Response.json(path === "/api/provider-usage-limits" ? snapshot : catalog),
     );
     const remoteTransportFor = vi.fn(() => ({
       hostId: String(paired.hostId),
@@ -106,15 +103,7 @@ describe("paired-computer limits", () => {
                 authenticatedFetch: async ({ path }) =>
                   status !== 200
                     ? new Response(null, { status })
-                    : Response.json(
-                        path === "/api/provider-usage-limits"
-                          ? snapshot
-                          : {
-                              instances: [instance],
-                              defaults: { permissionPersistence: "current-session", version: 0 },
-                              observedStates: [],
-                            },
-                      ),
+                    : Response.json(path === "/api/provider-usage-limits" ? snapshot : catalog),
               }
             : undefined,
       },
@@ -137,4 +126,34 @@ describe("paired-computer limits", () => {
     reachable = false;
     expect(await read()).toMatchObject([{ freshness: "unavailable", accounts: [] }]);
   });
+
+  it.each([401, 403])(
+    "clears the last reading when the provider catalog refuses access with %s",
+    async (refusal) => {
+      let catalogStatus = 200;
+      const read = createPairedProviderUsageLimits({
+        registry: { list: async () => [paired] },
+        transports: {
+          get: () => undefined,
+          remoteTransportFor: () => ({
+            hostId: String(paired.hostId),
+            authenticatedFetch: async ({ path }) => {
+              if (path === "/api/provider-usage-limits") return Response.json(snapshot);
+              if (catalogStatus !== 200) return new Response(null, { status: catalogStatus });
+              return Response.json(catalog);
+            },
+          }),
+        },
+      });
+
+      expect(await read()).toMatchObject([{ freshness: "ready", accounts: [{ stale: false }] }]);
+      catalogStatus = 503;
+      expect(await read()).toMatchObject([{ freshness: "stale", accounts: [{ stale: true }] }]);
+
+      catalogStatus = refusal;
+      expect(await read()).toMatchObject([{ freshness: "unauthorized", accounts: [] }]);
+      catalogStatus = 503;
+      expect(await read()).toMatchObject([{ freshness: "unavailable", accounts: [] }]);
+    },
+  );
 });
