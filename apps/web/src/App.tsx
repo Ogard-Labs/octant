@@ -457,7 +457,13 @@ import { OctantDialog } from "./ui/base/OctantDialog";
 import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
-import { TodoQuickAddDialog, useNewTodoShortcut } from "./todos/TodoQuickAddDialog";
+import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
+
+const TodoQuickAddDialog = lazy(() =>
+  import("./todos/TodoQuickAddDialog").then((module) => ({
+    default: module.TodoQuickAddDialog,
+  })),
+);
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
@@ -11190,17 +11196,19 @@ function LaunchedShell(
                                 </OctantDialog>
                               )}
                               {todoQuickAddOpen ? (
-                                <TodoQuickAddDialog
-                                  list={todoList}
-                                  listKey={todoListChoiceKey}
-                                  {...(todoThisHostId === undefined
-                                    ? {}
-                                    : { thisHostId: todoThisHostId })}
-                                  onClose={() => setTodoQuickAddOpen(false)}
-                                  open
-                                  projects={todoProjects}
-                                  readOnly={todoListReadOnly}
-                                />
+                                <Suspense fallback={null}>
+                                  <TodoQuickAddDialog
+                                    list={todoList}
+                                    listKey={todoListChoiceKey}
+                                    {...(todoThisHostId === undefined
+                                      ? {}
+                                      : { thisHostId: todoThisHostId })}
+                                    onClose={() => setTodoQuickAddOpen(false)}
+                                    open
+                                    projects={todoProjects}
+                                    readOnly={todoListReadOnly}
+                                  />
+                                </Suspense>
                               ) : null}
                               {projectActionRun === undefined ? null : (
                                 <Suspense

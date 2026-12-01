@@ -1963,6 +1963,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }
         }}
         onKeyDown={(event) => {
+          if (event.defaultPrevented) return;
           if (event.key === "Escape" && activeTool !== "select") {
             setTool("select");
             return;

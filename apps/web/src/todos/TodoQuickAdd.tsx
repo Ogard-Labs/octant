@@ -1,3 +1,4 @@
+import "../styles/todos.css";
 import {
   TODO_TITLE_MAX_CHARACTERS,
   decodeTodoCommand,

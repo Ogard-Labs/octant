@@ -24,13 +24,19 @@ import { OctantButton } from "../ui/base/OctantButton";
 
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
+  /** Clears visible scrollback/output while keeping active terminal modes intact. */
+  readonly clear: () => void;
+  /** Pastes clipboard text through the terminal engine so bracketed-paste modes apply. */
+  readonly paste: (text: string) => void;
   readonly replace: (output: string) => void;
 }
 
 export interface XtermAdapterSession {
   readonly appendOutput?: (chunk: string) => void;
+  readonly clear?: () => void;
   readonly dispose: () => void;
   readonly focus: () => void;
+  readonly paste?: (text: string) => void;
   /** The text the user has selected in the terminal, empty when none is. */
   readonly readSelection?: () => string;
   readonly replaceOutput?: (output: string) => void;
@@ -140,6 +146,28 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
           return;
         }
         deliverToSession(mounted, { replace: false, text: chunk });
+      },
+      clear: () => {
+        const mounted = session.current;
+        if (mounted === undefined) {
+          pendingWrites.current = [];
+          return;
+        }
+        if (mounted.clear !== undefined) {
+          mounted.clear();
+          return;
+        }
+        deliverToSession(mounted, { replace: true, text: "" });
+      },
+      paste: (text) => {
+        if (text === "" || !latestProps.current.interactive) return;
+        const mounted = session.current;
+        if (mounted === undefined) return;
+        if (mounted.paste !== undefined) {
+          mounted.paste(text);
+          return;
+        }
+        latestProps.current.onData(text);
       },
       replace: (output) => {
         const mounted = session.current;

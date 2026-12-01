@@ -609,14 +609,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     if (!interactive) return;
     try {
       const text = await navigator.clipboard.readText();
-      if (text !== "") enqueueWrite(text);
+      if (text !== "") outputSink.current?.paste(text);
     } catch {
       setFailure("Could not read clipboard for paste.");
     }
   };
 
   const clearOutput = () => {
-    outputSink.current?.replace("");
+    outputSink.current?.clear();
     setNotice(undefined);
   };
 

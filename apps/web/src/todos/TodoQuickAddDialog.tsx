@@ -1,13 +1,12 @@
 import type { StableHostId } from "@octant/contracts/remote-access";
-import { matchKeybinding } from "@octant/domain";
-import { useEffect, useMemo, useRef } from "react";
-import { useKeybindings } from "../keybindings/useKeybindings";
-import { isApplePlatform } from "../platform";
+import { useMemo, useRef } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { TodoQuickAdd } from "./TodoQuickAdd";
-import { holdUnsentTodo } from "./TodosView";
+import { holdUnsentTodo } from "./todoUnsentStorage";
 import { todoProjectChoices, type TodoProjectSource } from "./todoListModel";
 import type { TodoList } from "./useTodoList";
+
+export { useNewTodoShortcut } from "./useNewTodoShortcut";
 
 /**
  * New to-do over whatever page is in front: the same quick add line as the
@@ -56,23 +55,4 @@ export function TodoQuickAddDialog(props: {
       />
     </OctantDialog>
   );
-}
-
-/**
- * Runs `onNew` on the new-to-do chord (Mod+Shift+L by default). It answers in
- * a text field too: the chord types nothing there.
- */
-export function useNewTodoShortcut(onNew: () => void): void {
-  const { keybindings } = useKeybindings();
-  const latest = useRef(onNew);
-  latest.current = onNew;
-  useEffect(() => {
-    function onKeyDown(event: globalThis.KeyboardEvent): void {
-      if (matchKeybinding(keybindings, event, isApplePlatform()) !== "new-todo") return;
-      event.preventDefault();
-      latest.current();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [keybindings]);
 }
