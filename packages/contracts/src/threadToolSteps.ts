@@ -106,10 +106,12 @@ export const ThreadCanvasPreviewReceipt = Schema.Struct({
 export type ThreadCanvasPreviewReceipt = typeof ThreadCanvasPreviewReceipt.Type;
 
 /**
- * What a tool call did to a pull request or an issue. Only writes are
- * recorded: a call that merely read one (a view, a list, a search) touched
- * nothing, and recording reads would link a thread to every pull request its
- * agent glanced at.
+ * What a tool call did to a pull request or an issue. Every write is
+ * recorded. `viewed` is a read of one pull request the call named (its view,
+ * diff, checks or checkout): a thread asked to assess pull requests lists
+ * them as it reads them (maintainer request, 2026-11-30). A list or a search
+ * names none and records nothing, or a thread would list every open pull
+ * request its agent glanced at; a read of an issue records nothing either.
  */
 export const ThreadForgeAction = Schema.Literals([
   "created",
@@ -119,6 +121,7 @@ export const ThreadForgeAction = Schema.Literals([
   "edited",
   "closed",
   "reopened",
+  "viewed",
 ]);
 export type ThreadForgeAction = typeof ThreadForgeAction.Type;
 
@@ -126,8 +129,8 @@ export type ThreadForgeAction = typeof ThreadForgeAction.Type;
 export const MAX_THREAD_FORGE_REFERENCES_PER_CALL = 10;
 
 /**
- * A GitHub pull request or issue a finished tool call wrote to, read by the
- * adapter from the call's command and result. Owner, repository and number
+ * A GitHub pull request or issue a finished tool call wrote to, or a pull
+ * request it read, taken by the adapter from the call's command and result. Owner, repository and number
  * are exact identity; the title and state are what the result said at the
  * time and only describe it.
  */
@@ -156,8 +159,26 @@ export const ThreadLinearForgeReference = Schema.Struct({
 });
 export type ThreadLinearForgeReference = typeof ThreadLinearForgeReference.Type;
 
+/**
+ * A pull request a finished tool call read by its number alone (`gh pr diff
+ * 12`), where neither the command nor its result named the repository. `gh`
+ * resolves such a number against the folder it ran in, so the host reads it
+ * as one of the thread's own repository's, as it reads the numbers of
+ * Octant's own pull-request operations. Only a read is recorded this way: a
+ * write is left out until its repository is known.
+ */
+export const ThreadGithubPullRequestNumberReference = Schema.Struct({
+  forge: Schema.Literal("github"),
+  kind: Schema.Literal("pull-request-number"),
+  action: Schema.Literal("viewed"),
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+});
+export type ThreadGithubPullRequestNumberReference =
+  typeof ThreadGithubPullRequestNumberReference.Type;
+
 export const ThreadForgeReference = Schema.Union([
   ThreadGithubForgeReference,
+  ThreadGithubPullRequestNumberReference,
   ThreadLinearForgeReference,
 ]);
 export type ThreadForgeReference = typeof ThreadForgeReference.Type;

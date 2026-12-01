@@ -3525,9 +3525,25 @@ mark. The card draws them from the navigation entry alone, with no forge or
 tracker call. A pull request the thread's tool calls
 created, merged or reviewed links the thread as its own branch does, and every
 GitHub and Linear issue those calls touched is listed in the thread's
-Environment tool and in the card (maintainer decisions, 2026-11-23). Only a write
-counts (created, merged, reviewed, commented on, edited, closed, reopened),
-never a read, and only an exact identity the call itself gave; the Claude and
+Environment tool and in the card (maintainer decisions, 2026-11-23). A write
+counts (created, merged, reviewed, commented on, edited, closed, reopened), by
+the exact identity the call itself gave. A read of one pull request counts
+too (maintainer request, 2026-11-30: a thread asked to assess pull requests
+lists them as it reads them): `gh pr view`, `diff`, `checks` or `checkout` of a
+pull request the command names, and a GitHub tool that reads one by owner,
+repository and number. A read that names a number and no repository, which
+`gh` resolves against the folder it ran in, is placed in the thread's own
+repository, as the number of one of Octant's own pull-request operations is;
+in a Project of several repositories that can name another repository's pull
+request, and the person unlinks it. A list, a status or a search links
+nothing, or a thread would list every open pull request its agent glanced at,
+and reading an issue links nothing. A thread that only read a pull request is
+listed with it and is not taken to be working on it: while every record of the
+pull request in its journal is a read and the pull request is not on its
+branch, the second-model reviewer neither runs for that thread nor hands
+findings back to it, and failing checks open no follow-up on it. Its first
+write to the pull request ends that. What a person starts by hand (Auto-fix, a
+watch, a guide) may still name such a thread. The Claude and
 Codex adapters report them, and an adapter that cannot see a call's command and
 result reports none. Thread rows
 are not indented under their Project, so every row's fill sits the same

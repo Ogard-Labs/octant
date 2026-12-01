@@ -20,6 +20,12 @@ export interface ForgeToolCall {
   readonly input?: unknown;
   /** The call's result text. */
   readonly output?: string;
+  /**
+   * A shell tool's exit status, when the runtime reports one. A call that
+   * exited non-zero is credited only with a read gh documents as ending that
+   * way: `gh pr checks` exits 8 when it read checks that are still pending.
+   */
+  readonly exitCode?: number;
 }
 
 type Kind = ThreadGithubForgeReference["kind"];
@@ -34,6 +40,16 @@ const GH_PR_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
   close: "closed",
   reopen: "reopened",
 };
+
+/**
+ * `gh pr` reads of the one pull request they name. `list`, `status` and a
+ * search name none, and linking what they print would list every open pull
+ * request on a thread that only looked.
+ */
+const GH_PR_READS: ReadonlySet<string> = new Set(["view", "diff", "checks", "checkout", "co"]);
+
+/** `gh pr checks`'s documented exit status for a read whose checks are still pending. */
+const GH_CHECKS_PENDING_EXIT = 8;
 
 const GH_ISSUE_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
   create: "created",
@@ -141,6 +157,18 @@ interface ShellCommand {
    * failed, and an earlier list's exit status is not the call's.
    */
   readonly exitSpeaks: boolean;
+  /**
+   * Whether it runs whatever the commands before it in its `;`-separated list
+   * did: it opens the list, or only pipes and `&` join it to the start. After
+   * `&&` or `||` it may have been skipped.
+   */
+  readonly starts: boolean;
+  /**
+   * Whether it ran if the call succeeded: it is in the call's last list, and
+   * that list joins its commands with `&&` and `|` alone, so the call's
+   * success means every one of them ran.
+   */
+  readonly ranIfSucceeded: boolean;
 }
 
 /** The writes gh's own output says happened, each as "action identity". */
@@ -181,10 +209,19 @@ function endsTheShellWell(words: ReadonlyArray<string>): boolean {
  * breaks. It is not a shell: it only has to find `gh` invocations and their
  * arguments, and which of them the exit status speaks for.
  */
+type ShellJoin = "&&" | "||" | "|" | "&";
+
 function shellCommands(command: string): ReadonlyArray<ShellCommand> {
-  const lists: Array<{ readonly commands: string[][]; andOnly: boolean }> = [];
-  let list: { readonly commands: string[][]; andOnly: boolean } = { commands: [], andOnly: true };
+  interface ShellList {
+    readonly commands: string[][];
+    /** The operator before each command; the first has none. */
+    readonly operators: Array<ShellJoin | undefined>;
+    andOnly: boolean;
+  }
+  const lists: ShellList[] = [];
+  let list: ShellList = { commands: [], operators: [], andOnly: true };
   let words: string[] = [];
+  let joinedBy: ShellJoin | undefined;
   // Whether `&&`, `||` or `|` still waits for the command it joins: a line
   // break after one of them does not end the list.
   let joins = false;
@@ -200,6 +237,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     endWord();
     if (words.length > 0) {
       list.commands.push(words);
+      list.operators.push(list.commands.length === 1 ? undefined : joinedBy);
       joins = false;
     }
     words = [];
@@ -207,8 +245,9 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
   const endList = () => {
     endCommand();
     joins = false;
+    joinedBy = undefined;
     if (list.commands.length > 0) lists.push(list);
-    list = { commands: [], andOnly: true };
+    list = { commands: [], operators: [], andOnly: true };
   };
   for (let index = 0; index < command.length; index += 1) {
     const character = command.charAt(index);
@@ -240,6 +279,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     if (character === "&" && next === "&") {
       endCommand();
       joins = true;
+      joinedBy = "&&";
       index += 1;
       continue;
     }
@@ -252,6 +292,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     if (character === "|" || character === "&") {
       endCommand();
       joins = character === "|";
+      joinedBy = character === "&" ? "&" : next === "|" ? "||" : "|";
       if (character === "|" && (next === "|" || next === "&")) index += 1;
       list.andOnly = false;
       continue;
@@ -272,10 +313,18 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
   const commands: ShellCommand[] = [];
   let mayHaveEnded = false;
   for (const [index, each] of lists.entries()) {
-    for (const found of each.commands) {
+    const last = index === lists.length - 1;
+    const allRunOnSuccess = each.operators.every(
+      (join) => join === undefined || join === "&&" || join === "|",
+    );
+    for (const [position, found] of each.commands.entries()) {
       commands.push({
         words: found,
-        exitSpeaks: each.andOnly && index === lists.length - 1 && !mayHaveEnded,
+        exitSpeaks: each.andOnly && last && !mayHaveEnded,
+        starts:
+          !mayHaveEnded &&
+          each.operators.slice(1, position + 1).every((join) => join === "|" || join === "&"),
+        ranIfSucceeded: !mayHaveEnded && last && allRunOnSuccess,
       });
       mayHaveEnded ||= endsTheShellWell(found);
     }
@@ -287,6 +336,10 @@ interface GhInvocation {
   readonly kind: Kind;
   /** Undefined for a read (`view`, `list`, `checks`, `diff`, …). */
   readonly action: ThreadForgeAction | undefined;
+  /** A read of the one pull request the command names (`gh pr view 12`). */
+  readonly reads: boolean;
+  /** A `gh pr checks`, which exits 8 after reading checks that are still pending. */
+  readonly checks: boolean;
   /** A `gh pr merge`, whose outcome gh reports: merged, queued, or left to GitHub. */
   readonly merges: boolean;
   /** The identity the command names itself, when it names one fully. */
@@ -295,6 +348,16 @@ interface GhInvocation {
   readonly number: number | undefined;
   /** Whether the call's exit status says this command succeeded. */
   readonly exitSpeaks: boolean;
+  /** Whether it ran whatever the commands before it in its list did. */
+  readonly starts: boolean;
+  /** Whether it ran if the call succeeded. */
+  readonly ranIfSucceeded: boolean;
+  /**
+   * Whether it names a repository this host cannot place: one on another
+   * GitHub host, by `--repo`, `GH_REPO` or `GH_HOST`. Its number then belongs
+   * to no repository Octant knows.
+   */
+  readonly elsewhere: boolean;
 }
 
 /**
@@ -356,12 +419,19 @@ const GH_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--json",
   "--jq",
   "-q",
+  "--interval",
+  "-i",
+  "--branch",
+  "--color",
+  "--exclude",
+  "-e",
 ]);
 
 /** Flags of one subcommand that take no value, though others' of the same name do. */
 const GH_SWITCHES: Readonly<Record<string, ReadonlySet<string>>> = {
   "pr review": new Set(["-a", "-c", "--comment", "-r"]),
   "pr merge": new Set(["-m", "-r"]),
+  "pr view": new Set(["-c"]),
 };
 
 /** Words that run the command after them, with their own options and durations. */
@@ -392,9 +462,39 @@ function runsTheNextWord(word: string): boolean {
   );
 }
 
-function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undefined {
+/** `[HOST/]OWNER/REPO` as gh takes it; only a github.com repository is exact here. */
+function githubRepository(
+  value: string,
+): { readonly owner: string; readonly repository: string } | undefined {
+  const parts = value.split("/");
+  const owner = parts.at(-2);
+  const name = parts.at(-1);
+  if (
+    owner !== undefined &&
+    name !== undefined &&
+    (parts.length === 2 || (parts.length === 3 && parts[0] === "github.com")) &&
+    new RegExp(`^${OWNER}$`).test(owner) &&
+    new RegExp(`^${REPOSITORY}$`).test(name)
+  ) {
+    return { owner, repository: name };
+  }
+  return undefined;
+}
+
+function ghInvocation({
+  words,
+  exitSpeaks,
+  starts,
+  ranIfSucceeded,
+}: ShellCommand): GhInvocation | undefined {
   const at = words.findIndex((candidate) => candidate === "gh" || candidate.endsWith("/gh"));
   if (at === -1 || !words.slice(0, at).every(runsTheNextWord)) return undefined;
+  const assigned = (name: string) =>
+    words
+      .slice(0, at)
+      .findLast((word) => word.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  const host = assigned("GH_HOST");
   const noun = words[at + 1];
   const verb = words[at + 2];
   if ((noun !== "pr" && noun !== "issue") || verb === undefined) return undefined;
@@ -407,7 +507,8 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
     merges && rest.some((word) => /^--(disable-)?auto$/.test(word))
       ? "edited"
       : (noun === "pr" ? GH_PR_WRITES : GH_ISSUE_WRITES)[verb];
-  let repository: { readonly owner: string; readonly repository: string } | undefined;
+  // `--repo` wins over `GH_REPO`, as in gh.
+  let repositoryValue = assigned("GH_REPO");
   let number: number | undefined;
   let named: GithubIdentity | undefined;
   for (let index = 0; index < rest.length; index += 1) {
@@ -419,26 +520,17 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
     if (argument.startsWith("-") && argument.includes("=") && !argument.startsWith("--repo=")) {
       continue;
     }
+    // `-R acme/app`, `--repo=acme/app`, or the value attached: `-Racme/app`.
     const repoValue =
       argument === "--repo" || argument === "-R"
         ? rest[index + 1]
         : argument.startsWith("--repo=")
           ? argument.slice("--repo=".length)
-          : undefined;
+          : /^-R[^=]/.test(argument)
+            ? argument.slice(2)
+            : undefined;
     if (repoValue !== undefined) {
-      // `[HOST/]OWNER/REPO`; only github.com identities are exact here.
-      const parts = repoValue.split("/");
-      const owner = parts.at(-2);
-      const name = parts.at(-1);
-      if (
-        owner !== undefined &&
-        name !== undefined &&
-        (parts.length === 2 || (parts.length === 3 && parts[0] === "github.com")) &&
-        new RegExp(`^${OWNER}$`).test(owner) &&
-        new RegExp(`^${REPOSITORY}$`).test(name)
-      ) {
-        repository = { owner, repository: name };
-      }
+      repositoryValue = repoValue;
       continue;
     }
     if (named === undefined) {
@@ -451,34 +543,87 @@ function ghInvocation({ words, exitSpeaks }: ShellCommand): GhInvocation | undef
       number = Number(argument.replace("#", ""));
     }
   }
+  const repository = repositoryValue === undefined ? undefined : githubRepository(repositoryValue);
+  // `GH_HOST` places a repository named without its host.
+  const otherHost = host !== undefined && host !== "github.com";
+  const elsewhere =
+    repositoryValue === undefined
+      ? otherHost
+      : repository === undefined || (otherHost && repositoryValue.split("/").length === 2);
   if (named === undefined && repository !== undefined && number !== undefined) {
     named = { kind, ...repository, number };
   }
-  return { kind, action, merges, named, number, exitSpeaks };
+  const reads = noun === "pr" && action === undefined && GH_PR_READS.has(verb);
+  return {
+    kind,
+    action,
+    reads,
+    checks: reads && verb === "checks",
+    merges,
+    named,
+    number,
+    exitSpeaks,
+    starts,
+    ranIfSucceeded,
+    elsewhere,
+  };
 }
 
 function fromShell(
   command: string,
   output: string | undefined,
+  exitCode: number | undefined,
 ): ReadonlyArray<ThreadForgeReference> {
   const invocations = shellCommands(command)
     .map(ghInvocation)
     .filter((invocation): invocation is GhInvocation => invocation !== undefined);
   const found = [...githubUrlsIn(output ?? ""), ...githubSuccessLinesIn(output ?? "")];
+  // A read's output may cite any pull request (a body, a comment), so only
+  // gh's own field for the one it read names it.
+  const readTargets = readTargetsIn(output ?? "");
   // What the output proves was written: gh's success line for that very write
   // ("Closed issue acme/app#7" proves no reopen), the new thing's address for a
   // create, and its own anchor for a comment. A read in a fallback prints
   // addresses too, so a bare address proves nothing else.
   const confirmed = confirmedWritesIn(output ?? "");
   const references: ThreadForgeReference[] = [];
+  const failed = exitCode !== undefined && exitCode !== 0;
   for (const invocation of invocations) {
-    if (invocation.action === undefined) continue;
+    if (invocation.action === undefined && !invocation.reads) continue;
+    // A number on another GitHub host names no pull request Octant can place.
+    if (invocation.elsewhere) continue;
+    // A failed call wrote nothing and read nothing it can be credited with,
+    // except a `gh pr checks` at the head of the list whose status 8 the call
+    // ended with. It ran, so it read its pull request: the 8 is its own
+    // (checks still pending) or a later command's after it succeeded.
+    if (
+      failed &&
+      !(
+        invocation.checks &&
+        invocation.exitSpeaks &&
+        invocation.starts &&
+        exitCode === GH_CHECKS_PENDING_EXIT
+      )
+    ) {
+      continue;
+    }
+    // A read counts only when it ran: after `||`, or behind an `exit`, it
+    // may not have.
+    if (
+      invocation.action === undefined &&
+      !failed &&
+      !invocation.starts &&
+      !invocation.ranIfSucceeded
+    ) {
+      continue;
+    }
     const sameKind = invocations.filter((candidate) => candidate.kind === invocation.kind);
+    const pool = invocation.action === undefined ? readTargets : found;
     let identity = invocation.named;
     if (identity === undefined && invocation.number !== undefined) {
       // A number without a repository: the output names the repository, and
       // only an exact match on kind and number completes it.
-      const matches = found.filter(
+      const matches = pool.filter(
         (candidate) => candidate.kind === invocation.kind && candidate.number === invocation.number,
       );
       const repositories = new Set(matches.map((candidate) => identityKey(candidate)));
@@ -490,11 +635,37 @@ function fromShell(
       // kind is the one it wrote. Several, or a read of the same kind in the
       // same command, leave it unknown rather than guessed.
       const ofKind = new Map(
-        found
+        pool
           .filter((candidate) => candidate.kind === invocation.kind)
           .map((candidate) => [identityKey(candidate), candidate] as const),
       );
       if (ofKind.size === 1) identity = [...ofKind.values()][0];
+    }
+    if (invocation.action === undefined) {
+      // A read of one pull request that ran. A read changes nothing, so it
+      // is not held to the exit-status rule a write is: most reads are piped
+      // (`gh pr view 12 --json title | jq`). `gh` resolves a
+      // bare number against the folder it ran in, and `--json` output and a
+      // diff name no repository, so such a read is recorded by number alone
+      // for the host to place in the thread's own repository.
+      if (identity !== undefined) {
+        references.push({
+          forge: "github",
+          kind: "pull-request",
+          action: "viewed",
+          owner: identity.owner,
+          repository: identity.repository,
+          number: identity.number,
+        });
+      } else if (invocation.number !== undefined) {
+        references.push({
+          forge: "github",
+          kind: "pull-request-number",
+          action: "viewed",
+          number: invocation.number,
+        });
+      }
+      continue;
     }
     if (identity === undefined) continue;
     // When the call's exit status does not speak for this command (it ran
@@ -522,6 +693,27 @@ function fromShell(
     });
   }
   return references;
+}
+
+/**
+ * The pull requests gh says a read was of: its `url:` field (`gh pr view`
+ * without `--json`), the address `--web` opens, or a top-level `url` in
+ * `--json` output. Addresses anywhere else are what the pull request cites.
+ */
+function readTargetsIn(output: string): ReadonlyArray<GithubIdentity> {
+  const addresses: string[] = [];
+  for (const line of output.split("\n")) {
+    const field =
+      /^url:\s+(\S+)\s*$/.exec(line) ?? /^Opening (\S+) in your browser\.?\s*$/.exec(line);
+    if (field?.[1] !== undefined) addresses.push(field[1]);
+  }
+  const url = record(parseJson(output))?.["url"];
+  if (typeof url === "string") addresses.push(url);
+  return addresses.flatMap((address) =>
+    GITHUB_URL_ALONE.test(address)
+      ? githubUrlsIn(address).filter((identity) => identity.kind === "pull-request")
+      : [],
+  );
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
@@ -627,11 +819,42 @@ interface ResultIdentity {
   readonly state?: string;
 }
 
+/** Reads of one thing by its identity; a list, a search or a find names none. */
+const SINGLE_READ_WORDS = /(^|_)(get|read|fetch|view)(_|$)/;
+const MANY_READ_WORDS = /(^|_)(list|search|find)(_|$)/;
+
+/** The one pull request a structured tool read, when its arguments name it fully. */
+function fromGithubToolRead(
+  operation: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): ReadonlyArray<ThreadForgeReference> {
+  if (
+    !operation.includes("pull_request") ||
+    !SINGLE_READ_WORDS.test(operation) ||
+    MANY_READ_WORDS.test(operation)
+  ) {
+    return [];
+  }
+  const owner = text(input?.owner, 39);
+  const repository = text(input?.repo ?? input?.repository, 100);
+  const number = numberField(input, ["pullNumber", "pull_number", "number"]);
+  if (
+    owner === undefined ||
+    repository === undefined ||
+    number === undefined ||
+    !new RegExp(`^${OWNER}$`).test(owner) ||
+    !new RegExp(`^${REPOSITORY}$`).test(repository)
+  ) {
+    return [];
+  }
+  return [{ forge: "github", kind: "pull-request", action: "viewed", owner, repository, number }];
+}
+
 function fromGithubTool(call: ForgeToolCall): ReadonlyArray<ThreadForgeReference> {
   const input = record(call.input);
   const operation = operationName(call.toolName);
   const action = githubToolAction(operation, input);
-  if (action === undefined) return [];
+  if (action === undefined) return fromGithubToolRead(operation, input);
   const parsed = parseJson(call.output);
   const objects = objectsIn(parsed);
   // The result's own address is the most exact identity; a create has no
@@ -761,9 +984,10 @@ function fromLinearTool(call: ForgeToolCall): ReadonlyArray<ThreadForgeReference
 }
 
 /**
- * The pull requests and issues one finished tool call wrote to, by exact
- * identity, for an adapter to put on its `tool-success` event. A read never
- * counts, a title or branch name never stands in for an identity, and an
+ * The pull requests and issues one finished tool call wrote to, and the pull
+ * requests it read one at a time, for an adapter to put on its `tool-success`
+ * event. A list or a search never counts, nor does a read of an issue; a
+ * title or branch name never stands in for an identity; and a write whose
  * identity the call does not pin down exactly is left out rather than
  * guessed. Returns undefined when the call touched none.
  */
@@ -773,7 +997,7 @@ export function forgeReferencesFromToolCall(
   const lower = call.toolName.toLowerCase();
   const found =
     call.command !== undefined
-      ? fromShell(call.command, call.output)
+      ? fromShell(call.command, call.output, call.exitCode)
       : lower.includes("github")
         ? fromGithubTool(call)
         : lower.includes("linear")
@@ -785,10 +1009,19 @@ export function forgeReferencesFromToolCall(
     if (!isThreadForgeReference(reference)) continue;
     const key = identityKey(reference);
     const earlier = unique.get(key);
+    if (reference.kind === "pull-request-number") {
+      unique.set(key, reference);
+      continue;
+    }
+    // A read after a write in one call does not undo what the write said.
+    if (reference.action === "viewed" && earlier !== undefined && earlier.action !== "viewed") {
+      continue;
+    }
+    const described = earlier?.kind === "pull-request-number" ? undefined : earlier;
     // One call can write to the same thing twice (comment, then close). The
     // last write stands, with the state and title it did not report itself.
-    const state = reference.state ?? earlier?.state;
-    const title = reference.title ?? earlier?.title;
+    const state = reference.state ?? described?.state;
+    const title = reference.title ?? described?.title;
     unique.set(key, {
       ...reference,
       ...(title === undefined ? {} : { title }),

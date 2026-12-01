@@ -192,6 +192,23 @@ describe("secret redaction at the driver boundary", () => {
                 },
               ],
             }),
+            event({
+              kind: "tool-failure",
+              toolCallId: "call",
+              message: "Tool failed.",
+              exitCode: 8,
+              forgeReferences: [
+                { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 },
+                {
+                  forge: "github",
+                  kind: "pull-request",
+                  action: "viewed",
+                  owner: "acme-private",
+                  repository: "app",
+                  number: 12,
+                },
+              ],
+            }),
           ]),
         ),
       );
@@ -210,7 +227,13 @@ describe("secret redaction at the driver boundary", () => {
             { forge: "linear", kind: "issue", action: "edited", identifier: "ABC-1" },
           ],
         },
+        {
+          forgeReferences: [
+            { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 },
+          ],
+        },
       ]);
+      expect(events[4]?.kind === "tool-failure" && events[4].forgeReferences).toHaveLength(1);
       expect(events[2]).not.toHaveProperty("forgeReferences");
       for (const item of events) expect(decodeProviderRuntimeEvent(item)).toEqual(item);
       expect(JSON.stringify(events)).not.toContain("acme-private");

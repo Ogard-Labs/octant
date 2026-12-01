@@ -3054,10 +3054,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     published: Schema.optional(ThreadPublishedPage),
     /**
      * The pull requests and issues the call wrote to (created, merged,
-     * reviewed, commented on, edited, closed or reopened), read by the
-     * adapter from the call's own command and result with the shared
-     * `forgeReferencesFromToolCall` rules. A call that only read one carries
-     * none. The thread is linked to each of them.
+     * reviewed, commented on, edited, closed or reopened) and the pull
+     * requests it read one at a time (`viewed`), read by the adapter from the
+     * call's own command and result with the shared
+     * `forgeReferencesFromToolCall` rules. The thread is linked to each of
+     * them.
      */
     forgeReferences: Schema.optional(ThreadForgeReferences),
   }),
@@ -3068,6 +3069,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     message: NonEmptyTrimmedString,
     /** A shell tool's exit status, when the runtime reports one. */
     exitCode: Schema.optional(Schema.Int),
+    /**
+     * The reads a failed call still proves, by the same rules: only a
+     * `gh pr checks` that exited 8 because the checks it read are pending.
+     */
+    forgeReferences: Schema.optional(ThreadForgeReferences),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

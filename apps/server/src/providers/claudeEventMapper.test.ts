@@ -802,7 +802,7 @@ describe("mapClaudeMessage", () => {
     ]);
   });
 
-  it("names the pull request a shell command merged on its success, and none for a read", () => {
+  it("names the pull request a shell command merged on its success, and the one another viewed", () => {
     const ctx = context();
     mapped(ctx, {
       kind: "assistant",
@@ -837,7 +837,7 @@ describe("mapClaudeMessage", () => {
           {
             toolUseId: "sdk-view",
             isError: false,
-            text: "https://github.com/acme/app/pull/328",
+            text: "title:\tAdd search\nurl:\thttps://github.com/acme/app/pull/328\n",
           },
         ],
       }),
@@ -857,9 +857,20 @@ describe("mapClaudeMessage", () => {
           },
         ],
       },
-      { kind: "tool-success" },
+      {
+        kind: "tool-success",
+        forgeReferences: [
+          {
+            forge: "github",
+            kind: "pull-request",
+            action: "viewed",
+            owner: "acme",
+            repository: "app",
+            number: 328,
+          },
+        ],
+      },
     ]);
-    expect(settled[1]).not.toHaveProperty("forgeReferences");
   });
 
   it("reports a streamed tool call's input once its whole message arrives", () => {

@@ -18,6 +18,7 @@ import type {
   CodeProjectPullRequestDetailRefreshCommand,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestFreshness,
+  CodeProjectPullRequestLinkedThread,
   CodeProjectPullRequestMergeCommand,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestMergeRecorded,
@@ -49,6 +50,7 @@ import {
   boundActivePullRequestRefresh,
   CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS,
   matchLinkedThreadsToPullRequest,
+  threadOnlyViewedPullRequest,
   threadUnlinkedPullRequest,
   type CodeProjectLinkedThreadFact,
 } from "@octant/domain/code-project-pull-request-policy";
@@ -466,23 +468,33 @@ export class CodeProjectPullRequestService {
     threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
   ): BoardSnapshot {
     const cachedRows = this.#authorizedRows(projects);
-    // Cached rows carry the linked threads of their last refresh; a person's
-    // unlink since then holds at once, not only after the next refresh.
+    // Cached rows carry the linked threads of their last refresh. The journal
+    // decides what holds now: a person's unlink since then holds at once, and
+    // a thread that wrote to the pull request since then no longer only read
+    // it, without waiting for the next refresh.
     const factById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
     const rows = this.#boundRows(
       this.#mergeRows(cachedRows, this.#knownRows(projects, threads)),
     ).map((row) => {
-      const linkedThreads = row.linkedThreads.filter((linked) => {
+      const pullRequest = {
+        repository: { owner: row.repositoryOwner, name: row.repositoryName },
+        number: row.number,
+        headBranch: row.headBranch,
+      };
+      const linkedThreads = row.linkedThreads.flatMap((linked) => {
         const fact = factById.get(String(linked.threadId));
-        return (
-          fact === undefined ||
-          !this.#unlinkedFrom(fact, row.projectId, {
-            repository: { owner: row.repositoryOwner, name: row.repositoryName },
-            number: row.number,
-          })
-        );
+        if (fact === undefined) return [linked];
+        if (this.#unlinkedFrom(fact, row.projectId, pullRequest)) return [];
+        return [this.#linkedThread(fact, row.projectId, pullRequest)];
       });
-      return linkedThreads.length === row.linkedThreads.length ? row : { ...row, linkedThreads };
+      const unchanged =
+        linkedThreads.length === row.linkedThreads.length &&
+        linkedThreads.every(
+          (linked, index) =>
+            linked.viewedOnly === row.linkedThreads[index]?.viewedOnly &&
+            linked.title === row.linkedThreads[index]?.title,
+        );
+      return unchanged ? row : { ...row, linkedThreads };
     });
     const freshness = this.#queryFreshness();
     const boardFreshness =
@@ -1897,7 +1909,13 @@ export class CodeProjectPullRequestService {
                 number: link.number,
               })
               ? []
-              : [{ threadId: decodeCodeThreadId(fact.threadId), title: fact.title }];
+              : [
+                  this.#linkedThread(fact, project.projectId, {
+                    repository: { owner: link.repositoryOwner, name: link.repositoryName },
+                    number: link.number,
+                    ...(link.headBranch === undefined ? {} : { headBranch: link.headBranch }),
+                  }),
+                ];
           })
           .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS);
         if (linkedThreads.length === 0) continue;
@@ -1960,12 +1978,23 @@ export class CodeProjectPullRequestService {
             mergeability: "unknown",
             author: "Unknown author",
             baseBranch: link?.baseBranch ?? "unknown",
-            headBranch: link?.headBranch ?? thread.deliveryBranch ?? "unknown",
+            // A pull request the thread only read is someone else's work, so
+            // its head is not assumed to be the thread's branch.
+            headBranch:
+              link?.headBranch ??
+              (identity.viewedOnly === true ? undefined : thread.deliveryBranch) ??
+              "unknown",
             updatedAt: identity.observedAt,
             checks: "unknown",
             review: "unknown",
             ...(link === undefined ? {} : { linkId: link.linkId }),
-            linkedThreads: [{ threadId: decodeCodeThreadId(thread.threadId), title: thread.title }],
+            linkedThreads: [
+              this.#linkedThread(thread, project.projectId, {
+                repository,
+                number: identity.number,
+                ...(link?.headBranch === undefined ? {} : { headBranch: link.headBranch }),
+              }),
+            ],
           });
         }
       }
@@ -2519,7 +2548,7 @@ export class CodeProjectPullRequestService {
       readonly recordedLink?: PullRequestLinkRecord;
     },
     threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
-  ): ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }> {
+  ): ReadonlyArray<CodeProjectPullRequestLinkedThread> {
     const link =
       target.recordedLink ??
       this.#resolveLink({
@@ -2541,14 +2570,22 @@ export class CodeProjectPullRequestService {
           : { pullRequestNodeId: target.pullRequestNodeId }),
       });
     const threadById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
-    const matched: Array<{ readonly threadId: CodeThreadId; readonly title: string }> = [];
+    const matched: CodeProjectPullRequestLinkedThread[] = [];
     const seen = new Set<string>();
-    const add = (threadId: string, title: string) => {
-      if (seen.has(threadId) || matched.length >= MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS) {
+    const pullRequest = {
+      repository: { owner: target.owner, name: target.name },
+      number: target.number,
+      headBranch: target.headBranch,
+    };
+    const add = (fact: CodeProjectLinkedThreadFact) => {
+      if (
+        seen.has(fact.threadId) ||
+        matched.length >= MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS
+      ) {
         return;
       }
-      seen.add(threadId);
-      matched.push({ threadId: decodeCodeThreadId(threadId), title });
+      seen.add(fact.threadId);
+      matched.push(this.#linkedThread(fact, project.projectId, pullRequest));
     };
     if (link !== undefined) {
       for (const id of link.threadIds) {
@@ -2562,7 +2599,7 @@ export class CodeProjectPullRequestService {
             number: target.number,
           })
         ) {
-          add(fact.threadId, fact.title);
+          add(fact);
         }
       }
     }
@@ -2577,9 +2614,31 @@ export class CodeProjectPullRequestService {
       threads,
       sameRepository: (left, right) => this.#areSameRepository(project.projectId, left, right),
     })) {
-      add(thread.threadId, thread.title);
+      const fact = threadById.get(thread.threadId);
+      if (fact !== undefined) add(fact);
     }
     return matched;
+  }
+
+  /**
+   * A thread as a pull request lists it, marked when reads alone link it. The
+   * mark is worked out from the thread's journal each time, so a link recorded
+   * while the thread had only read the pull request loses it once the thread
+   * writes to it.
+   */
+  #linkedThread(
+    thread: CodeProjectLinkedThreadFact,
+    projectId: ProjectId,
+    pullRequest: Parameters<typeof threadOnlyViewedPullRequest>[1],
+  ): CodeProjectPullRequestLinkedThread {
+    const viewedOnly = threadOnlyViewedPullRequest(thread, pullRequest, (left, right) =>
+      this.#areSameRepository(projectId, left, right),
+    );
+    return {
+      threadId: decodeCodeThreadId(thread.threadId),
+      title: thread.title,
+      ...(viewedOnly ? { viewedOnly: true as const } : {}),
+    };
   }
 
   #lookupRepositoryForLink(

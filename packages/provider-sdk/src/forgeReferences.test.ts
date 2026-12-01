@@ -79,7 +79,8 @@ describe("forgeReferencesFromToolCall", () => {
           "failed to create review: Can not approve your own pull request\nhttps://github.com/acme/app/pull/12",
       }),
       // The fallback view printed the address, but no line says a review was
-      // submitted, so the approval is not credited.
+      // submitted, so the approval is not credited; and a view after `||` may
+      // not have run, so neither is it.
     ).toBeUndefined();
     expect(
       forgeReferencesFromToolCall({
@@ -143,7 +144,7 @@ describe("forgeReferencesFromToolCall", () => {
     const states = (command: string) =>
       forgeReferencesFromToolCall({ toolName: "Bash", command })?.map((reference) => ({
         key: "number" in reference ? reference.number : reference.identifier,
-        state: reference.state,
+        state: "state" in reference ? reference.state : undefined,
       }));
     expect(
       states("gh issue comment 7 -R acme/app --body Fixed && gh issue close 7 -R acme/app"),
@@ -237,7 +238,9 @@ describe("forgeReferencesFromToolCall", () => {
       }) ?? [];
     expect(reference).toBeDefined();
     expect(() => Schema.decodeUnknownSync(ThreadForgeReference)(reference)).not.toThrow();
-    expect(reference?.title).toBe("\u6f22".repeat(85));
+    expect(reference !== undefined && "title" in reference ? reference.title : undefined).toBe(
+      "\u6f22".repeat(85),
+    );
   });
 
   it("keeps a connecting operator's effect across the line break after it", () => {
@@ -247,7 +250,8 @@ describe("forgeReferencesFromToolCall", () => {
       );
     // Closing 12 succeeded, so 13 never ran; neither exit status is known.
     expect(numbers("gh pr close 12 -R acme/app ||\n  gh pr close 13 -R acme/app")).toBeUndefined();
-    expect(numbers("gh pr view 12 |\n\n gh pr close 13 -R acme/app")).toBeUndefined();
+    // Only the view is known to have happened.
+    expect(numbers("gh pr view 12 |\n\n gh pr close 13 -R acme/app")).toEqual([12]);
     expect(numbers("gh pr close 12 -R acme/app &&\n  gh pr close 13 -R acme/app")).toEqual([
       12, 13,
     ]);
@@ -279,7 +283,9 @@ describe("forgeReferencesFromToolCall", () => {
         output,
       });
     expect(commented("https://github.com/acme/app/pull/12")).toBeUndefined();
-    expect(commented("https://github.com/acme/app/pull/12#issuecomment-9")).toHaveLength(1);
+    expect(
+      commented("https://github.com/acme/app/pull/12#issuecomment-9")?.map((each) => each.action),
+    ).toEqual(["commented"]);
   });
 
   it("does not credit the exit status to a write that an earlier exit may have skipped", () => {
@@ -377,14 +383,189 @@ describe("forgeReferencesFromToolCall", () => {
     expect(numbers("env GH_PAGER= command gh pr close 12 -R acme/app")).toEqual([12]);
   });
 
-  it("records nothing for a command that only read pull requests", () => {
+  it("records the one pull request a command viewed, and nothing for a list of them", () => {
     expect(
       forgeReferencesFromToolCall({
         toolName: "Bash",
         command: "gh pr view 343 --web; gh pr list",
-        output: "https://github.com/acme/app/pull/343",
+        output: "Opening https://github.com/acme/app/pull/343 in your browser.",
+      }),
+    ).toEqual([
+      {
+        forge: "github",
+        kind: "pull-request",
+        action: "viewed",
+        owner: "acme",
+        repository: "app",
+        number: 343,
+      },
+    ]);
+    // A list prints every open pull request; the thread only looked.
+    expect(
+      forgeReferencesFromToolCall({
+        toolName: "Bash",
+        command: "gh pr list --state open; gh pr status",
+        output:
+          "343\tAdd search\tfeature/search\tOPEN\nhttps://github.com/acme/app/pull/343\nhttps://github.com/acme/app/pull/344",
       }),
     ).toBeUndefined();
+    // Reading an issue links nothing: a thread lists the issues it wrote to.
+    expect(
+      forgeReferencesFromToolCall({
+        toolName: "Bash",
+        command: "gh issue view 7 -R acme/app",
+        output: "https://github.com/acme/app/issues/7",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("names the pull request a read was of from gh's own field, never from an address it cites", () => {
+    const read = (command: string, output: string) =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output });
+    const acme12 = {
+      forge: "github",
+      kind: "pull-request",
+      action: "viewed",
+      owner: "acme",
+      repository: "app",
+      number: 12,
+    };
+    // The current branch's pull request, whose body cites another.
+    expect(
+      read("gh pr view --json body", '{"body":"Related: https://github.com/acme/app/pull/99"}'),
+    ).toBeUndefined();
+    expect(
+      read(
+        "gh pr view --json url,body",
+        '{"url":"https://github.com/acme/app/pull/12","body":"See https://github.com/acme/app/pull/99"}',
+      ),
+    ).toEqual([acme12]);
+    expect(
+      read("gh pr view", "title:\tAdd search\nurl:\thttps://github.com/acme/app/pull/12\n"),
+    ).toEqual([acme12]);
+    // A cited address with the same number does not place it in another repository.
+    expect(read("gh pr view 12", "body:\tPorts https://github.com/other/repo/pull/12")).toEqual([
+      { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 },
+    ]);
+  });
+
+  it("records a read only when the command surely ran", () => {
+    const read = (command: string) =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output: "" });
+    const numbered = (number: number) => ({
+      forge: "github",
+      kind: "pull-request-number",
+      action: "viewed",
+      number,
+    });
+    // After `||` a command runs only if the one before failed.
+    expect(read("gh pr view 12 || gh pr view 13")).toEqual([numbered(12)]);
+    // Nothing after an exit ran.
+    expect(read("exit 0; gh pr view 12")).toBeUndefined();
+    // A successful `&&` chain ran every command, piped or not.
+    expect(read("cd app && gh pr view 12 --json title | jq .title")).toEqual([numbered(12)]);
+    // A list before the last one says nothing of its `&&`, but its head ran.
+    expect(read("gh pr view 12 && gh pr view 13; true")).toEqual([numbered(12)]);
+  });
+
+  it("records a pull request read by its number alone when nothing names the repository", () => {
+    const read = (command: string, output = "") =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output });
+    const numbered = (number: number) => ({
+      forge: "github",
+      kind: "pull-request-number",
+      action: "viewed",
+      number,
+    });
+    // `--json` output, a diff and a checks table name no repository, and most
+    // reads are piped, so the call's exit status is another command's.
+    expect(
+      read("gh pr view 3041 --json title,body,files | jq .title", '"Start at sign-in"'),
+    ).toEqual([numbered(3041)]);
+    expect(read("gh pr diff 3040 --name-only | head -50", "apps/web/src/App.tsx")).toEqual([
+      numbered(3040),
+    ]);
+    expect(read("gh pr checks 3037 --interval 10 && gh pr checkout 3036 -b review")).toEqual([
+      numbered(3037),
+      numbered(3036),
+    ]);
+    // A switch takes no value, so the number after it is the pull request.
+    expect(read("gh pr view -c 12")).toEqual([numbered(12)]);
+    // The result's own address still completes the identity.
+    expect(
+      read("gh pr view 12", "title:\tAdd search\nurl:\thttps://github.com/acme/app/pull/12\n"),
+    ).toEqual([
+      {
+        forge: "github",
+        kind: "pull-request",
+        action: "viewed",
+        owner: "acme",
+        repository: "app",
+        number: 12,
+      },
+    ]);
+    for (const reference of read("gh pr view 12; gh pr view 13 -R acme/app") ?? [])
+      expect(() => Schema.decodeUnknownSync(ThreadForgeReference)(reference)).not.toThrow();
+  });
+
+  it("records the pull request whose pending checks a failed call read, and nothing else a failed call did", () => {
+    const failed = (command: string, exitCode: number, output = "") =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output, exitCode });
+    const numbered = { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 };
+    // gh documents status 8 for checks that are still pending.
+    expect(failed("gh pr checks 12", 8, "build\tpending\t0\thttps://example.test")).toEqual([
+      numbered,
+    ]);
+    // Only a command that leads its list surely ran: in a failed `a && b`, b
+    // may not have, and a's status could be the 8.
+    expect(failed("gh pr checks 12 && gh pr checks 13", 8)).toEqual([numbered]);
+    expect(failed("cd app && gh pr checks 12 --required", 8)).toBeUndefined();
+    expect(failed("false; gh pr checks 12", 8)).toEqual([numbered]);
+    // Status 1 is also how gh says the pull request was not found.
+    expect(failed("gh pr checks 12", 1)).toBeUndefined();
+    // Status 8 speaks only for `gh pr checks`, and only when it is the call's own.
+    expect(failed("gh pr view 12", 8)).toBeUndefined();
+    expect(failed("gh pr checks 12; false", 8)).toBeUndefined();
+    expect(failed("gh pr create --fill", 8, "https://github.com/acme/app/pull/44")).toBeUndefined();
+  });
+
+  it("records nothing for a pull request on another GitHub host, named by flag or environment", () => {
+    const call = (command: string, output = "") =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output });
+    // Its number belongs to a repository Octant cannot place, never the thread's own.
+    expect(call("gh pr view 12 -R ghe.example.com/acme/app")).toBeUndefined();
+    expect(call("GH_HOST=ghe.example.com gh pr view 12")).toBeUndefined();
+    expect(call("GH_HOST=ghe.example.com gh pr view 12 --repo acme/app")).toBeUndefined();
+    expect(call("GH_REPO=ghe.example.com/acme/app gh pr diff 12")).toBeUndefined();
+    expect(
+      call(
+        "gh pr merge 12 --squash -R ghe.example.com/acme/app",
+        "✓ Merged pull request acme/app#12",
+      ),
+    ).toBeUndefined();
+    // github.com, by either name, stays exact.
+    const viewed = {
+      forge: "github",
+      kind: "pull-request",
+      action: "viewed",
+      owner: "acme",
+      repository: "app",
+      number: 12,
+    };
+    expect(call("GH_REPO=acme/app gh pr view 12")).toEqual([viewed]);
+    expect(call("gh pr view 12 -Racme/app")).toEqual([viewed]);
+    expect(call("gh pr diff 12 -Rghe.example.com/acme/app")).toBeUndefined();
+    expect(call("GH_HOST=github.com gh pr view 12 -R github.com/acme/app")).toEqual([viewed]);
+  });
+
+  it("keeps what a write said when the same call also views the pull request", () => {
+    expect(
+      forgeReferencesFromToolCall({
+        toolName: "Bash",
+        command: "gh pr comment 12 -R acme/app --body x && gh pr view 12 -R acme/app",
+        output: "https://github.com/acme/app/pull/12#issuecomment-9",
+      })?.map((reference) => reference.action),
+    ).toEqual(["commented"]);
   });
 
   it("leaves a write unresolved when the output names more than one pull request", () => {
@@ -394,7 +575,9 @@ describe("forgeReferencesFromToolCall", () => {
         command: "gh pr create --fill && gh pr view 9",
         output: "https://github.com/acme/app/pull/10\nhttps://github.com/acme/app/pull/9",
       }),
-    ).toBeUndefined();
+      // Which one was created is not known. The view is recorded by its
+      // number: a bare address in the output is not gh's field for it.
+    ).toEqual([{ forge: "github", kind: "pull-request-number", action: "viewed", number: 9 }]);
   });
 
   it("never completes a bare number from an unrelated repository's address", () => {
@@ -448,14 +631,35 @@ describe("forgeReferencesFromToolCall", () => {
     ]);
   });
 
-  it("records nothing for a GitHub tool that only reads", () => {
+  it("records the pull request a GitHub tool read by its identity, and nothing for a list or a search", () => {
     expect(
       forgeReferencesFromToolCall({
         toolName: "mcp__github__pull_request_read",
-        input: { owner: "acme", repo: "app", pullNumber: 41 },
-        output: '{"html_url":"https://github.com/acme/app/pull/41"}',
+        input: { method: "get_diff", owner: "acme", repo: "app", pullNumber: 41 },
+        output: "diff --git a/a b/a",
       }),
-    ).toBeUndefined();
+    ).toEqual([
+      {
+        forge: "github",
+        kind: "pull-request",
+        action: "viewed",
+        owner: "acme",
+        repository: "app",
+        number: 41,
+      },
+    ]);
+    for (const toolName of [
+      "mcp__github__list_pull_requests",
+      "mcp__github__search_pull_requests",
+      "mcp__github__issue_read",
+    ])
+      expect(
+        forgeReferencesFromToolCall({
+          toolName,
+          input: { owner: "acme", repo: "app", pullNumber: 41, issue_number: 41 },
+          output: '[{"html_url":"https://github.com/acme/app/pull/41"}]',
+        }),
+      ).toBeUndefined();
   });
 
   it("records a Linear issue a tool saved, with its key, title and state", () => {

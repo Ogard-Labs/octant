@@ -177,8 +177,8 @@ function linkedPullRequestChecksKey(threadId: string, row: CodeProjectPullReques
  * last definitive state was anything else (including never observed, so a
  * first observation of `unknown → failing` and a pull request already failing
  * when its thread link first appears both count). Re-observing the same
- * failing state, non-failing checks, unlinked pull requests, and `unknown`
- * observations never trigger. The returned map is the caller's next
+ * failing state, non-failing checks, unlinked pull requests, a thread that
+ * only read the pull request, and `unknown` observations never trigger. The returned map is the caller's next
  * `lastDefinitiveChecks`; it is process-local by design, matching the snapshot
  * it observes.
  */
@@ -194,6 +194,8 @@ export function deriveFailingChecksFollowUpTriggers(input: {
   for (const row of input.rows) {
     if (row.checks === "unknown") continue;
     for (const linked of row.linkedThreads) {
+      // A thread that only read the pull request does not own its checks.
+      if (linked.viewedOnly === true) continue;
       const key = linkedPullRequestChecksKey(String(linked.threadId), row);
       if (row.checks === "failing" && next.get(key) !== "failing") {
         triggers.push({

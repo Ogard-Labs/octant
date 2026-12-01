@@ -602,6 +602,49 @@ describe("mapCodexMessage", () => {
     );
   });
 
+  it("names the pull request whose pending checks a failed command read", () => {
+    const failed = (command: string, exitCode: number | null) => {
+      const ctx = context();
+      map(
+        ctx,
+        notification("item/started", {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          item: { ...commandItem, command },
+          startedAtMs: 10,
+        }),
+      );
+      return map(
+        ctx,
+        notification("item/completed", {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          item: {
+            ...commandItem,
+            command,
+            status: "failed",
+            exitCode,
+            aggregatedOutput: "build\tpending\t0\thttps://github.com/acme/app/actions/runs/1\n",
+          },
+          completedAtMs: 20,
+        }),
+      ).flatMap((result) => (result.kind === "event" ? [result.event] : []));
+    };
+
+    // gh exits 8 when the checks it read are still pending.
+    expect(failed("/bin/zsh -lc 'gh pr checks 12'", 8)).toEqual([
+      expect.objectContaining({
+        kind: "tool-failure",
+        exitCode: 8,
+        forgeReferences: [
+          { forge: "github", kind: "pull-request-number", action: "viewed", number: 12 },
+        ],
+      }),
+    ]);
+    expect(failed("/bin/zsh -lc 'gh pr checks 12'", 1)[0]).not.toHaveProperty("forgeReferences");
+    expect(failed("/bin/zsh -lc 'gh pr checks 12'", null)[0]).not.toHaveProperty("forgeReferences");
+  });
+
   it("names a started file change by its Project-relative path, never its diff", () => {
     const results = map(
       context(),

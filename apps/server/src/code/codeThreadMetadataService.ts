@@ -643,44 +643,61 @@ export const MAX_CODE_THREAD_TOUCHED_ISSUES = 100;
 /**
  * A pull request the journal proves this thread touched. `repository` is set
  * when a tool call named it; absent, the pull request is in the thread's own
- * delivery repository, which is where Octant's own pull-request operations run.
+ * delivery repository, which is where Octant's own pull-request operations run
+ * and where `gh` resolves a number a tool call read without naming one.
  */
 export interface CodeThreadKnownPullRequest {
   readonly number: number;
   readonly observedAt: string;
   readonly repository?: { readonly owner: string; readonly name: string };
+  /** Set when every record of the pull request in the journal is a read. */
+  readonly viewedOnly?: true;
 }
 
 /**
  * Recover only exact PR identities from the authoritative operation journal:
- * Octant's own pull-request operations, and the pull requests a tool call
- * wrote to (created, merged, reviewed, commented on, edited, closed or
- * reopened). GitHub status remains external cache data: callers must label
- * these identities stale/unknown until a refresh observes them again.
+ * Octant's own pull-request operations, the pull requests a tool call wrote
+ * to (created, merged, reviewed, commented on, edited, closed or reopened),
+ * and the ones a tool call read one at a time. A read that named a number
+ * and no repository is in the thread's own repository, as an operation's is.
+ * GitHub status remains external cache data: callers must label these
+ * identities stale/unknown until a refresh observes them again.
  */
 export function pullRequestIdentitiesFromHistory(
   history: CodeThreadOperationHistory,
 ): ReadonlyArray<CodeThreadKnownPullRequest> {
   if (history.status !== "ok") return [];
   const latest = new Map<string, CodeThreadKnownPullRequest>();
-  const note = (entry: CodeThreadKnownPullRequest) => {
+  // A pull request the thread wrote to, or handled through an operation, stays
+  // one it worked on however often it is read afterwards.
+  const worked = new Set<string>();
+  const note = (entry: CodeThreadKnownPullRequest, evidence: "worked" | "viewed" = "worked") => {
     const key =
       entry.repository === undefined
         ? `#${String(entry.number)}`
         : `${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
+    if (evidence === "worked") worked.add(key);
     latest.delete(key);
-    latest.set(key, entry);
+    latest.set(key, worked.has(key) ? entry : { ...entry, viewedOnly: true });
   };
   for (const frame of history.frames) {
     const event = frame.event;
     if (event.kind === "tool-activity") {
       for (const reference of event.forgeReferences ?? []) {
-        if (reference.forge !== "github" || reference.kind !== "pull-request") continue;
-        note({
-          number: reference.number,
-          observedAt: frame.occurredAt,
-          repository: { owner: reference.owner, name: reference.repository },
-        });
+        if (reference.forge !== "github") continue;
+        if (reference.kind === "pull-request-number") {
+          note({ number: reference.number, observedAt: frame.occurredAt }, "viewed");
+          continue;
+        }
+        if (reference.kind !== "pull-request") continue;
+        note(
+          {
+            number: reference.number,
+            observedAt: frame.occurredAt,
+            repository: { owner: reference.owner, name: reference.repository },
+          },
+          reference.action === "viewed" ? "viewed" : "worked",
+        );
       }
       continue;
     }

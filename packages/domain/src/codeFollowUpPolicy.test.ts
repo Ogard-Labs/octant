@@ -202,6 +202,28 @@ describe("failing checks follow-up trigger derivation", () => {
     expect(triggers[1]).toMatchObject({ threadId: otherThreadId, origin: "automatic" });
   });
 
+  it("opens no follow-up on a thread that only read the failing pull request, until it works on it", () => {
+    const linked = (viewedOnly: boolean) => [
+      { threadId: String(threadId), title: "Board join" },
+      {
+        threadId: String(otherThreadId),
+        title: "Assess the open pull requests",
+        ...(viewedOnly ? { viewedOnly: true as const } : {}),
+      },
+    ];
+    const read = deriveFailingChecksFollowUpTriggers({
+      rows: [checksRow({ linkedThreads: linked(true) })],
+      lastDefinitiveChecks: emptyState,
+    });
+    expect(read.triggers.map((trigger) => trigger.threadId)).toEqual([threadId]);
+
+    const worked = deriveFailingChecksFollowUpTriggers({
+      rows: [checksRow({ linkedThreads: linked(false) })],
+      lastDefinitiveChecks: read.lastDefinitiveChecks,
+    });
+    expect(worked.triggers.map((trigger) => trigger.threadId)).toEqual([otherThreadId]);
+  });
+
   it("re-observing the same failing checks triggers nothing new", () => {
     const first = deriveFailingChecksFollowUpTriggers({
       rows: [checksRow()],

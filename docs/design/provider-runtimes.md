@@ -820,17 +820,45 @@ publish, the mapper attaches both to the call's `tool-success` as
 content (`hosted-tool`), because claude.ai's answer reaches the model. In
 the same way a `tool-success` may carry `forgeReferences`: the pull requests
 and issues the call wrote to (created, merged, reviewed, commented on, edited,
-closed or reopened), at most ten, which the adapter reads from the call's own
+closed or reopened) and the pull requests it read one at a time (`viewed`), at
+most ten, which the adapter reads from the call's own
 command or arguments and its result with the shared
-`forgeReferencesFromToolCall` rules in `@octant/provider-sdk`. A read never
-counts, an identity the call does not pin down is left out, and a shell write
+`forgeReferencesFromToolCall` rules in `@octant/provider-sdk`. A write whose
+identity the call does not pin down is left out, and a shell write
 counts only when the call's exit status speaks for that command (it is in the
 last `;`-separated list, joined by `&&` alone, with no earlier successful exit)
-or `gh`'s own output says that very write happened.
-The Claude
+or `gh`'s own output says that very write happened. A read is `gh pr view`,
+`diff`, `checks` or `checkout` of a pull request the command names, or a
+GitHub tool whose name says it gets one and whose arguments give owner,
+repository and number; a list, a status, a search and a read of an issue
+record nothing. A read is not held to the exit-status rule, because it changes
+nothing and most are piped (`gh pr view 12 --json title | jq`): the call
+succeeding is enough, provided the read surely ran: it opens its list or
+follows only pipes, or the call's last list joins its commands with `&&` and
+`|` alone, so the call's success means each of them ran. A read after `||`,
+or behind an `exit`, records nothing. A read's result names its pull request
+only in gh's own field for it (the `url:` line, the address `--web` opens, or
+a top-level `url` in `--json` output); an address it merely cites, in a body
+or a comment, names nothing. When neither the command nor its result names the
+repository (`--json` output and a diff name none), the read is recorded as a
+`pull-request-number` reference, the number alone, which the host places in
+the thread's own repository
+([Workspace](workspace.md#sidebar)).
+A failed call keeps one read and nothing else: a `gh pr checks` that opens the
+call's last list when the call ended with status 8, which gh documents for
+checks that are still pending, so an agent that looks at a pull request mid-run
+still links it. Opening the list, it surely ran and read its pull request,
+whether the 8 is its own or a later command's; in a failed `a && b`, `b` may
+never have run. Its `tool-failure` carries that read as `forgeReferences`. A
+`gh` command that names a repository on another GitHub host (`--repo
+HOST/OWNER/REPO`, `GH_REPO`, or `GH_HOST`) records nothing, because its number
+belongs to no repository Octant can place. The Claude runtime
+reports a failed call without its exit status, so there that read records
+nothing. The Claude
 mapper keeps a shell, GitHub or Linear call's input until its result arrives
-for this; the Codex mapper reads a command that exited cleanly and its printed
-output, because its tool-server items arrive without arguments or result. The
+for this; the Codex mapper reads a finished command, its exit status and its
+printed output, because its tool-server items arrive without arguments or
+result. The
 same probe showed that
 `strictMcpConfig: true`, which a query sets while the account's tool servers
 are off, keeps the account's claude.ai connectors (listed by 2.1.304 with
