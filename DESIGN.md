@@ -546,8 +546,16 @@ under the fill).
   offset by where the pane stands, so it lines up with the ground around it.
   A pane therefore shows the ground and never a pane under it: the fill alone
   over a gradient was tried and let one window's text read through the window
-  in front. Over the application's ground, or a picture that cannot be read,
-  nothing here can blur it and the pane keeps the dense 96% float. The fill
+  in front. The application's ground is frosted the same way when it shows a
+  first-party picture or the person's photo: from its still frame, from the
+  light print in a light window, and for a photo at its strength over the
+  page colour. Shown pixelated or dithered, the picture is still frosted,
+  because cells of at most 16px blur 48px to the picture itself; shown in
+  ASCII it is not, because glyphs over half-strength cells blur darker and
+  flatter than their picture. Over an ASCII print, a drawn ground (the ASCII
+  field, the pixel ground, Flowing), the plain page, or a picture that cannot
+  be read, nothing here can blur it faithfully and the pane keeps the dense
+  96% float. The fill
   is `--oct-glass-pane` for a pane that carries running text (dark: the page's
   grey a step up at 67%; light: near white at 60%) and `--oct-glass-pane-clear`
   for the bars (56% and 54%). The person's dimming is not applied inside a

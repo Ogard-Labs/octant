@@ -3283,7 +3283,7 @@ Zen is the desk for following several threads at once, from any mode, beside the
 
 - The account menu, the command palette and Settings › Keybindings name it the Zen desk.
 - Its ground, pictures and timer are how the desk looks, not what it is for.
-- Every pane on the desk is clear glass: the ground reads through it blurred and brightened, with a lit rim, a sheen and the desk's largest corner radius. The desktop app's window draws no backdrop filter, so there a pane paints the ground behind itself, and it keeps the dense fill over a ground it cannot draw ([Design system: Translucency](../../DESIGN.md#translucency)).
+- Every pane on the desk is clear glass: the ground reads through it blurred and brightened, with a lit rim, a sheen and the desk's largest corner radius. The desktop app's window draws no backdrop filter, so there a pane paints the ground behind itself, the application's picture or photo included, and keeps the dense fill over a drawn ground, an ASCII print or a picture it cannot read ([Design system: Translucency](../../DESIGN.md#translucency)).
 - What the assistant may do to a space is the [Zen assistant tool](#zen-assistant-tool) decision.
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
