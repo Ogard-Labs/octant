@@ -155,7 +155,7 @@ export function niceAxis(domain: YDomain, includeZero: boolean, target = 4): Nic
   const end = Math.ceil(max / step) * step;
   // Rounded through the step's own precision so 0.1 + 0.2 never labels a line
   // 0.30000000000000004, and counted by index so nothing accumulates.
-  const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1);
+  const decimals = Math.min(100, Math.max(0, -Math.floor(Math.log10(step)) + 1));
   const count = Math.round((end - start) / step);
   const ticks: number[] = [];
   for (let index = 0; index <= count; index += 1) {

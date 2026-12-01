@@ -139,7 +139,7 @@ const MarkdownBlock = memo(function MarkdownBlock(props: {
 });
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
-const DEFINITION = /^ {0,3}\[[^\]]+\]:/m;
+const DEFINITION_LINE = /^ {0,3}\[[^\]]+\]:/;
 const CONTINUES_PREVIOUS_BLOCK = /^(\s|[-*+>|]|\d+[.)])/;
 
 /**
@@ -148,17 +148,17 @@ const CONTINUES_PREVIOUS_BLOCK = /^(\s|[-*+>|]|\d+[.)])/;
  * indented, with a list or quote marker, or with a table pipe may belong to
  * the block above (a loose list, a list item's paragraph), so it stays joined.
  * A blank line inside a fence is code, not a boundary. Link and footnote
- * definitions resolve across the whole document, so a document with any of
- * them is parsed whole.
+ * definitions resolve across the whole document, so a document with any
+ * outside fenced code is parsed whole.
  */
 export function settledMarkdownBlocks(body: string): ReadonlyArray<string> {
-  if (DEFINITION.test(body)) return [body];
   const lines = body.split("\n");
   const blocks: string[] = [];
   let current: string[] = [];
   let fence: string | undefined;
   let afterBlank = false;
   for (const line of lines) {
+    if (fence === undefined && DEFINITION_LINE.test(line)) return [body];
     if (fence === undefined && afterBlank && line.trim() !== "") {
       if (!CONTINUES_PREVIOUS_BLOCK.test(line) && current.some((entry) => entry.trim() !== "")) {
         blocks.push(current.join("\n"));

@@ -1,5 +1,5 @@
 import { Check, Copy } from "../ui/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EditorColorProjection } from "@octant/theme/editor-colors";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -24,7 +24,7 @@ const COPY_RECEIPT_MS = 1600;
 export function CodeBlock(props: CodeBlockProps) {
   const [state, setState] = useState<CopyState>("idle");
   const colors = useEditorColorProjection();
-  const lines = useColorizedLines(props.code, props.language, colors);
+  const display = useColorizedLines(props.code, props.language, colors);
 
   useEffect(() => {
     if (state === "idle") return;
@@ -60,9 +60,11 @@ export function CodeBlock(props: CodeBlockProps) {
       </div>
       <pre className="code-block__pre">
         <code>
-          {lines === undefined
-            ? props.code
-            : lines.map((line, lineIndex) => (
+          {display === undefined ? (
+            props.code
+          ) : (
+            <>
+              {display.lines.map((line, lineIndex) => (
                 <span key={lineIndex}>
                   {lineIndex === 0 ? null : "\n"}
                   {line.map((run, runIndex) => (
@@ -72,6 +74,9 @@ export function CodeBlock(props: CodeBlockProps) {
                   ))}
                 </span>
               ))}
+              {display.tail.length > 0 ? display.tail : null}
+            </>
+          )}
         </code>
       </pre>
     </div>
@@ -81,6 +86,51 @@ export function CodeBlock(props: CodeBlockProps) {
 interface ColoredRun {
   readonly className: string;
   readonly text: string;
+}
+
+interface ColorizedDisplay {
+  readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
+  /** Plain text appended after the last highlighted prefix while streaming. */
+  readonly tail: string;
+}
+
+const MAX_COLORIZED_CACHE = 128;
+const STREAM_COLORIZE_DELAY_MS = 150;
+const colorizedCacheByTheme = new WeakMap<
+  EditorColorProjection,
+  Map<string, ReadonlyArray<ReadonlyArray<ColoredRun>>>
+>();
+
+function readColorizedCache(
+  colors: EditorColorProjection,
+  key: string,
+): ReadonlyArray<ReadonlyArray<ColoredRun>> | undefined {
+  const bucket = colorizedCacheByTheme.get(colors);
+  const hit = bucket?.get(key);
+  if (bucket !== undefined && hit !== undefined) {
+    bucket.delete(key);
+    bucket.set(key, hit);
+  }
+  return hit;
+}
+
+function writeColorizedCache(
+  colors: EditorColorProjection,
+  key: string,
+  lines: ReadonlyArray<ReadonlyArray<ColoredRun>>,
+): void {
+  let bucket = colorizedCacheByTheme.get(colors);
+  if (bucket === undefined) {
+    bucket = new Map();
+    colorizedCacheByTheme.set(colors, bucket);
+  }
+  bucket.delete(key);
+  bucket.set(key, lines);
+  while (bucket.size > MAX_COLORIZED_CACHE) {
+    const oldest = bucket.keys().next().value;
+    if (oldest === undefined) break;
+    bucket.delete(oldest);
+  }
 }
 
 /**
@@ -95,27 +145,71 @@ function useColorizedLines(
   code: string,
   language: string | undefined,
   colors: EditorColorProjection,
-): ReadonlyArray<ReadonlyArray<ColoredRun>> | undefined {
+): ColorizedDisplay | undefined {
+  const cacheKey = language === undefined || code.length === 0 ? undefined : `${language}\0${code}`;
+  const cached = cacheKey === undefined ? undefined : readColorizedCache(colors, cacheKey);
   const [colored, setColored] = useState<{
     readonly code: string;
+    readonly colors: EditorColorProjection;
+    readonly language: string;
     readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   }>();
+  const hasRequestedRef = useRef(false);
+
   useEffect(() => {
-    if (language === undefined || code.length === 0) return undefined;
+    if (language === undefined || code.length === 0 || cacheKey === undefined) return undefined;
+    const hit = readColorizedCache(colors, cacheKey);
+    if (hit !== undefined) {
+      hasRequestedRef.current = true;
+      setColored((current) =>
+        current?.code === code && current.language === language && current.colors === colors
+          ? current
+          : { code, colors, language, lines: hit },
+      );
+      return undefined;
+    }
     let current = true;
-    void import("../code/monacoRuntime")
-      .then((runtime) => runtime.colorizeCode(code, language, colors))
-      .then((html) => {
-        if (current && html !== undefined) setColored({ code, lines: coloredLines(html) });
-      })
-      .catch(() => undefined);
+    // Run the first highlight immediately for settled blocks; throttle subsequent
+    // updates on the same mounted block so streaming tokens do not call Monaco
+    // and DOMParser on every single delta.
+    const delayMs = hasRequestedRef.current ? STREAM_COLORIZE_DELAY_MS : 0;
+    const run = () => {
+      hasRequestedRef.current = true;
+      void import("../code/monacoRuntime")
+        .then((runtime) => runtime.colorizeCode(code, language, colors))
+        .then((html) => {
+          if (!current || html === undefined) return;
+          const lines = coloredLines(html);
+          writeColorizedCache(colors, cacheKey, lines);
+          setColored({ code, colors, language, lines });
+        })
+        .catch(() => undefined);
+    };
+    if (delayMs === 0) {
+      run();
+      return () => {
+        current = false;
+      };
+    }
+    const timer = setTimeout(run, delayMs);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [code, language, colors]);
-  // A newer code string draws plain until its own colours arrive, never with
-  // an older string's runs.
-  return colored?.code === code ? colored.lines : undefined;
+  }, [cacheKey, code, language, colors]);
+
+  if (cached !== undefined) {
+    return { lines: cached, tail: "" };
+  }
+  if (
+    colored !== undefined &&
+    colored.language === language &&
+    colored.colors === colors &&
+    (colored.code === code || code.startsWith(colored.code))
+  ) {
+    return { lines: colored.lines, tail: code.slice(colored.code.length) };
+  }
+  return undefined;
 }
 
 /** Monaco's colorized HTML as lines of runs: its `<br>` ends a line, a `mtkN` span is a run. */

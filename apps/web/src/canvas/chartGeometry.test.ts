@@ -158,4 +158,9 @@ describe("value axis edge cases", () => {
     const thousands = niceAxis({ min: 10_000, max: 90_000 }, false);
     expect(thousands.ticks.map((tick) => formatTick(tick, thousands.step))).toContain("40k");
   });
+
+  it("builds an axis without throwing when values are smaller than 1e-100", () => {
+    const tiny = niceAxis({ min: 1e-120, max: 5e-120 }, false);
+    expect(tiny.ticks.length).toBeGreaterThan(0);
+  });
 });

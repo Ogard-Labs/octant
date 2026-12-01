@@ -22,6 +22,15 @@ export function drawZenGround(
   effect: ZenGroundEffect,
 ): boolean {
   const cell = effect.cell;
+  if (
+    cell <= 0 ||
+    imageSize.width <= 0 ||
+    imageSize.height <= 0 ||
+    viewport.width <= 0 ||
+    viewport.height <= 0
+  ) {
+    return false;
+  }
   const width = Math.max(1, Math.ceil(viewport.width / cell));
   const height = Math.max(1, Math.ceil(viewport.height / cell));
   if (target.width !== width || target.height !== height) {

@@ -53,7 +53,7 @@ export function GeneratedVideoBlock({
     return () => {
       active = false;
     };
-  }, [block, runtime]);
+  }, [block.blockId, runtime]);
 
   return (
     <figure className="canvas-block__image canvas-block__video">

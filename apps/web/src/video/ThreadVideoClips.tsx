@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ContextType,
 } from "react";
@@ -86,10 +87,25 @@ function VideoClipCard(props: {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const resumePlaybackRef = useRef<
+    { readonly time: number; readonly playing: boolean } | undefined
+  >(undefined);
   const ready = job.status === "completed" && job.clip !== undefined;
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && videoRef.current !== null && !videoRef.current.paused) {
+        videoRef.current.pause();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  useEffect(() => {
     setSrc(undefined);
+    resumePlaybackRef.current = undefined;
     if (!ready) return;
     const lifetime = new AbortController();
     let loadedUrl: string | undefined;
@@ -102,6 +118,13 @@ function VideoClipCard(props: {
           // later cleanup will see it.
           revokeClipUrl(ticket.url);
           return;
+        }
+        if (loadedUrl !== undefined && loadedUrl !== ticket.url && videoRef.current !== null) {
+          // Preserve playback position when a short-lived ticket rotates mid-watch.
+          resumePlaybackRef.current = {
+            time: videoRef.current.currentTime,
+            playing: !videoRef.current.paused && !videoRef.current.ended,
+          };
         }
         if (loadedUrl !== ticket.url) revokeClipUrl(loadedUrl);
         loadedUrl = ticket.url;
@@ -236,8 +259,19 @@ function VideoClipCard(props: {
             controls
             playsInline
             preload="metadata"
+            ref={videoRef}
             src={src}
             onError={() => setFailed(true)}
+            onLoadedMetadata={() => {
+              const resume = resumePlaybackRef.current;
+              const video = videoRef.current;
+              if (resume === undefined || video === null) return;
+              resumePlaybackRef.current = undefined;
+              if (resume.time > 0) video.currentTime = resume.time;
+              if (resume.playing && !document.hidden) {
+                void video.play().catch(() => undefined);
+              }
+            }}
           />
         )
       ) : job.status === "failed" ? (

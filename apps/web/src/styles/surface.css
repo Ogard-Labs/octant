@@ -1102,7 +1102,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   transform-origin: center;
 }
 
-.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-fallback {
+.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-fallback,
+.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-grain {
   display: none;
 }
 
@@ -1112,6 +1113,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 
 .app-backdrop__flowing[data-engine="css"][data-animated="true"] .app-backdrop__flowing-fallback {
   animation: octant-flowing-drift var(--oct-motion-flowing) ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .app-backdrop__flowing-grain {
@@ -1128,20 +1130,16 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   }
 }
 
+html[data-octant-reduced-motion="true"] .app-backdrop__flowing .app-backdrop__flowing-fallback {
+  animation: none;
+}
+
 @keyframes octant-flowing-drift {
   from {
-    background-position:
-      12% 8%,
-      40% 42%,
-      28% 22%,
-      0% 0%;
+    transform: translate3d(-4%, -3%, 0) scale(1.22);
   }
   to {
-    background-position:
-      78% 72%,
-      62% 58%,
-      48% 44%,
-      0% 0%;
+    transform: translate3d(4%, 3%, 0) scale(1.22);
   }
 }
 

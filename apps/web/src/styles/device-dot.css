@@ -1,4 +1,5 @@
 .device-dot {
+  position: relative;
   flex: none;
   width: 7px;
   height: 7px;
@@ -8,6 +9,15 @@
 
 .device-dot[data-dot="running"] {
   background: var(--oct-success);
+}
+
+.device-dot[data-dot="running"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--oct-success) 45%, transparent);
+  pointer-events: none;
   animation: device-dot-pulse var(--oct-motion-pulse) ease-out infinite;
 }
 
@@ -21,20 +31,24 @@
 
 @keyframes device-dot-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--oct-success) 45%, transparent);
+    transform: scale(1);
+    opacity: 0.9;
   }
   70%,
   100% {
-    box-shadow: 0 0 0 5px transparent;
+    transform: scale(2.4);
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .device-dot[data-dot="running"] {
+  .device-dot[data-dot="running"]::after {
     animation: none;
+    opacity: 0;
   }
 }
 
-html[data-octant-reduced-motion="true"] .device-dot[data-dot="running"] {
+html[data-octant-reduced-motion="true"] .device-dot[data-dot="running"]::after {
   animation: none;
+  opacity: 0;
 }
