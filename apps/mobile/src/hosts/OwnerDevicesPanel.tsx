@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Switch, View } from "react-native";
+import { Text } from "../ui/Text";
 import {
   ownerActionNotice,
   ownerUnlockRequirementDone,
