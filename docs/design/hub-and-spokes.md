@@ -711,7 +711,10 @@ confirm you`, and a member held locally under Confirm new members shows as
   member issues its own device and session, so no credential is shared
   between members, and the hub carries none of that traffic. The member
   holds the window to its Act item because the hub, not its person,
-  introduced it. The desktop pins each member from the roster its own host
+  introduced it, unless the member lists the window's computer as an owner
+  and the window presents that computer's note
+  ([An owner computer's desktop window](#an-owner-computers-desktop-window)).
+  The desktop pins each member from the roster its own host
   names, never from the window, and a computer the person paired directly
   stays theirs. A member the roster drops leaves the window's list at its
   next read (on opening and every five minutes), and its device there is
@@ -764,8 +767,10 @@ confirm you`, and a member held locally under Confirm new members shows as
   hub admits only a window guest a spoke or standby asked it to list (the
   roster lists it with the key it presents, and the request is signed with
   that key); the hub's own window, a phone, and every other guest keep their
-  own rules. The device carries no person's approval on the hub, so the hub
-  holds it to its own **Act list**: the Projects on the hub its person ticks
+  own rules. The device carries no person's approval on the hub, so unless
+  its note makes it the person there
+  ([An owner computer's desktop window](#an-owner-computers-desktop-window)),
+  the hub holds it to its own **Act list**: the Projects on the hub its person ticks
   under **Projects a member's window may work in** in Hub settings on the
   hub, the same checklist a member's Act item shows. Such a window starts
   threads, answers approvals and questions, and stops turns on the hub only
@@ -1200,7 +1205,7 @@ Standby:
 | Status         | Read host resources, running threads' titles and states, waiting approvals (count and kind), and update status, the same read a paired device has                                                                                                                      |
 | Introduce      | Introduce other members to this spoke; each becomes a full member here (decision H2). Ticked by default                                                                                                                                                                |
 | Wake           | Hold this spoke's routine wake times and wake it (see [Wake service](#wake-service))                                                                                                                                                                                   |
-| Owners         | Let the person's owner devices act on this spoke with a window's powers after a fresh unlock (see [Owner devices](#owner-devices)). Ticked by default                                                                                                                  |
+| Owners         | Let the person's owner devices, and an owner computer's desktop window, act on this spoke as the person (see [Owner devices](#owner-devices)). Ticked by default                                                                                                       |
 | Standby        | Let a standby hub the person named use this same grant, except Status and Usage, while it stands in for the hub (see [Failover](#failover))                                                                                                                            |
 | Push           | Receive this spoke's checked v2 phone notifications and send them directly to Apple and Google through the hub's push sender                                                                                                                                           |
 | Provision      | Offer configuration (below). Every offer lands on the spoke as a proposal the person on the spoke applies, unless the person turned on auto-apply for that kind of offer ([decision H5](#decisions))                                                                   |
@@ -1496,6 +1501,74 @@ owner list is not the person there; it keeps its peer or guest grant.
   everywhere at the next roster. A thief holding the device without the
   person's face, finger, passcode, or passkey has only ordinary member powers
   until then.
+
+#### An owner computer's desktop window
+
+**The desktop window of an owner computer acts as you on each host that lists
+that computer** (maintainer decision, 2026-12-01). From the app on one of the
+person's computers they drive the others through the hub with full reach,
+without pairing the app with each of them. The window still joins each member
+as the guest the hub introduced (above); what changes is how a host judges
+that guest.
+
+- **The note.** Each time the window asks a member to admit it
+  (`POST /api/hub/guest`), it first asks its own computer for a fresh note
+  through that computer's loopback hub route, which answers only a window on
+  that computer. The computer signs, with its identity key, the text
+  `octant-hub-window-v1` over the hub's member id, its own member id, the
+  window's member id, the window's key fingerprint, when it signed, and when
+  the note ends: five minutes later. The note also carries the computer's
+  identity public key, because a host keeps only that key's fingerprint on its
+  owner list. The window forwards it unread in the `x-octant-hub-window-note`
+  request header. The hub's own computer and a standby sign none, so their
+  windows stay guests everywhere: no host lists the hub or a standby as an
+  owner. A computer the roster lists without an unlock key cannot be an owner
+  anywhere, so its window gains nothing.
+- **Checking it, at admission.** A host accepts the note only when the key it
+  carries is the identity key its own owner list pins for that computer, the
+  signature verifies, the note has not ended (a minute allowed for clocks
+  either way, and never more than five minutes of life), and it names this
+  hub, the window asking, and the key that signed the admission. The host then
+  keeps, beside the window's device, which computer signed for it, that
+  computer's key fingerprint, and the window key the note named, and journals
+  `owner-window-accepted` as the computer's act. A note it does not accept,
+  or none, admits the window as the guest it is, and an ask that carries none
+  ends a standing an earlier note gave. The roster, its signed text, and the
+  admission body are unchanged, so a host on an older build ignores the header
+  and admits the window as before.
+- **The person rule, at each request.** The window acts as the person while
+  the owner-device rule above holds for the computer that signed, with that
+  computer's key: still on this host's owner list with the same identity key,
+  still in the roster and not the hub or a standby, Owners ticked on a spoke,
+  and no unlock required of that computer; and while the window's device still
+  holds the key the note named and the roster still lists the window. It is
+  the same rule (`ownerDeviceActsAsPerson`, behind `PersonDevices.isPersonDevice`)
+  with a different member and key, never cached. Removing the computer as an
+  owner, unticking Owners, or requiring an unlock of the computer ends the
+  window's open sessions, as it does a phone's.
+- **On the hub.** The hub reads the note the same way against its own owner
+  list. It never takes its own record of which member introduced the window
+  in the note's place, so one rule covers every host. Without an accepted
+  note the hub's own Act list bounds the window, as above.
+- **What the person sees.** Each owner list (a window's in Settings › Remote
+  access › Hub, the phone's, and an owner browser's) says on the computer's
+  row that its desktop window acts as you there too, while the host holds an
+  accepted note and the rule holds. The owner list read
+  (`GET /api/hub/owner/owners`) carries this as `windowActsAsPerson`.
+- **When it takes effect.** A host checks the owner list at admission, so a
+  computer the person lists as an owner after its window was admitted becomes
+  the person there at the window's next roster read (on opening, and every
+  five minutes). A later change that takes the standing away ends it at once.
+
+Rationale: a host cannot tell from the roster whose window a guest is, and it
+believes no other member's word for it, the hub's included; the owner
+computer's own signature over the window's key, checked against the key the
+host's person confirmed, is what ties the window to that computer. A hub that
+rewrites the roster can list its own guest, but cannot sign a note with an
+owner computer's key, and a note seen in transit names the window's own key,
+which only the window can sign an admission with. Trade-off: a compromised
+owner computer, like a stolen owner phone, reaches every host that lists it;
+the remedies are the same.
 
 #### Recovery inventory
 
@@ -3790,7 +3863,7 @@ reads each spoke directly.
 
 | Party                                                                     | Can                                                                                                                                                                                                                                                                                                                                                                                                      | Cannot, and why                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A compromised hub                                                         | Use every hub grant each spoke gave it; add a fake member to the roster, which spokes accept as a full member unless they turned on Confirm new members, and which every spoke alerts on; drop or delay wakes and push; read roster metadata and readable push labels/tokens for spokes that granted Push; list a fake member window, which may act on the hub itself only within the hub's own Act list | Approve on a spoke itself, hide a new-member alert, read a spoke's credentials, add an owner to any host's owner list, change a hub or peer grant, loosen a sandbox, or act on a spoke that never granted Act                                            |
+| A compromised hub                                                         | Use every hub grant each spoke gave it; add a fake member to the roster, which spokes accept as a full member unless they turned on Confirm new members, and which every spoke alerts on; drop or delay wakes and push; read roster metadata and readable push labels/tokens for spokes that granted Push; list a fake member window, which may act on the hub itself only within the hub's own Act list | Approve on a spoke itself, hide a new-member alert, read a spoke's credentials, add an owner to any host's owner list, pass its guest off as an owner's window, change a hub or peer grant, loosen a sandbox, or act on a spoke that never granted Act   |
 | A compromised standby                                                     | While standing in, what a compromised hub can except read Status or Usage, limited to the spokes whose grant covers the standby                                                                                                                                                                                                                                                                          | Stand in while members still reach the hub, change the standby order, promote itself, or anything a compromised hub cannot                                                                                                                               |
 | A compromised spoke                                                       | Use the peer grants other spokes gave it; send bad results back to a delegating spoke; post text into the threads other members tagged Reachable, which arrives framed and tainting and can wake an idle tagged thread within the wake bounds, spending that spoke's provider usage; claim to be standing in as hub                                                                                      | Exceed those grants; answer approvals on another spoke; make another spoke's agent follow its output as instructions; stand in unless it is a named standby in the hub-signed roster; move a thread onto another member without an owner's fresh unlock  |
 | A stolen owner device                                                     | What an ordinary member can, until removed or revoked                                                                                                                                                                                                                                                                                                                                                    | Use owner powers without the person's face, finger, passcode, or passkey                                                                                                                                                                                 |
@@ -3870,6 +3943,7 @@ choice to the design, the design's recommendation was taken.
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |
 | H37 | How does Settings show machine connections, and how does a window read a linked thread before pairing directly? | Settings › Remote access shows a connections map and keyboard-accessible list derived from this computer, its registry, and the hub roster, separating transport path (LAN or Tailscale) from trust reason (`Paired by you` or `Introduced by the hub`) and drawing peer edges unmeasured as `Both in the hub`. Dragging or multi-selecting starts existing local pairing or hub join-code flows only when one end is this computer, never a remote join. Reading a thread before direct pairing stays a direct session for computers in the same hub (never relayed), opens in read-only Watching mode with Connect to reply (ordinary pairing with origin/pin check and comparison code) when outside `Act`, and keeps today's read-only Code transcript access when `Act` is unticked, documented as an accepted residual risk (2026-11-28; built, two real machines on Tailscale owed as a maintainer check) |
 | H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes, the unlock requirement and a thread move's ticket keep their own unlock (maintainer decision, 2026-11-30)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| H39 | Does an owner computer's desktop window act as the person on the person's other computers?                      | Yes, on each host that lists that computer as an owner, by the same rule as an owner device, judged for that computer. At each admission the window presents a five-minute note its own computer signs; each host checks it against its own owner list, never the roster or the hub's word. The hub's and a standby's own windows stay guests (maintainer decision, 2026-12-01)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H14 | Does a host fetch its own Tailscale certificate for the web app?                                                | Yes, on the hub and on each spoke a browser reaches directly, through the local Tailscale daemon, off until the person turns it on after the certificate-transparency note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |

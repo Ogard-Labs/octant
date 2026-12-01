@@ -322,8 +322,11 @@ The design rests on a small set of invariants that every package obeys:
   2026-11-12). So is an owner device: one the host's person confirmed onto
   that host's own owner list acts there as the person, with no unlock, unless
   the person requires an unlock of that device (maintainer decision,
-  2026-11-30). Agents, routines, and peer hosts never gain that, and any other
-  device the host knows only through the hub's roster keeps the hub grant
+  2026-11-30). So is an owner computer's desktop window, which presents a note
+  its computer signed and is judged by that same rule for the computer
+  (maintainer decision, 2026-12-01). Agents, routines, and peer hosts never
+  gain that, and any other device the host knows only through the hub's
+  roster keeps the hub grant
   ([Hub and spokes: owner devices](design/hub-and-spokes.md#owner-devices)).
 - **Browser control belongs to the person's own device.** A device the
   host's own person paired, or an owner device the host honors as its person,
@@ -20494,7 +20497,11 @@ approval-gated` command that undoes it. The terminal shows no one-time
     whether the host honors it as an owner device acting as its person: on the
     host's own owner list with the key the host registered, still in the
     roster, Owners ticked on a spoke, and no unlock required of it (maintainer
-    decision, 2026-11-30). `authorizePrincipalAction` judges a device so marked as
+    decision, 2026-11-30). A desktop window whose admission carried its owner
+    computer's signed note is asked the same of the computer that signed, with
+    that computer's key, while its device still holds the window key the note
+    named and the roster still lists the window (maintainer decision,
+    2026-12-01). `authorizePrincipalAction` judges a device so marked as
     `person-paired-device`, which passes the local-host-required actions, and
     the product dispatch hands it every forwarded route. Any other roster member
     (a guest, and an owner device the person requires an unlock of), a principal built without that mark,
@@ -20793,7 +20800,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   route
   ([Person and agent together](design/browser-agent-tool.md#person-and-agent-together)).
   An owner device on a host's own owner list acts on the product routes as the
-  person, with no unlock (maintainer decision, 2026-11-30). While the person
+  person, with no unlock (maintainer decision, 2026-11-30), and so does that
+  owner computer's desktop window (maintainer decision, 2026-12-01). While the person
   requires an unlock of it, it is held there as a roster member, with no
   per-action unlock on the product routes (removed by maintainer decision,
   2026-11-13), and acts through the hub's own owner routes, where it raises a
@@ -21311,10 +21319,23 @@ approval-gated` command that undoes it. The terminal shows no one-time
       member directly, over this same channel, to admit its guest key
       (`POST /api/hub/guest`, carried only to such a member), records the
       device that member issued with that member's pin and identity key
-      fingerprint, and opens a session there as for any paired computer. The
+      fingerprint, and opens a session there as for any paired computer.
+      Before each ask the window gets a fresh note from its own host through
+      the loopback hub route `window-note`, which answers only that host's
+      window: the host signs, with its identity key, the hub, itself, the
+      window's member id and key fingerprint, and a five-minute life, and adds
+      its identity public key. The window forwards it unread in the
+      `x-octant-hub-window-note` header, which main carries only with the
+      signed request's other headers; the hub's own host and a standby sign
+      none. The member reads the note at admission against its own owner list
+      and keeps which computer signed for the window beside the device, which
+      then acts there as the person by the owner-device rule for that
+      computer ([Hub and spokes: an owner computer's desktop window](design/hub-and-spokes.md#an-owner-computers-desktop-window)).
+      A member on an older build ignores the header. The
       hub admits on `POST /api/hub/guest` only a window guest a spoke or
       standby asked it to list, and holds that device to the hub's own Act
-      list as each member holds it to its Act item; the session is between
+      list as each member holds it to its Act item, unless the window's note
+      makes it the person there by the same rule; the session is between
       the window and the hub alone. The registry marks such a host
       `through: hub` (and the hub `role: hub`, which Settings shows as
       "hub"), and the window takes it off when the host stops naming it or
